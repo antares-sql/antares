@@ -175,6 +175,37 @@ test.describe('SQLite import and export (worker threads)', () => {
       await invoke('disconnect', uid).catch((): null => null);
    });
 
+   /**
+    * Native addons must be loaded from app.asar.unpacked: a `.node` left inside app.asar still loads,
+    * because Electron extracts it to a temp file, but breaks where the temp dir is mounted `noexec`.
+    */
+   test('loads the SQLite native addon from app.asar.unpacked', async () => {
+      const { prebuild, mapped } = await electronApp.evaluate(() => {
+         const nodeRequire = process.mainModule.require;
+         const fs = nodeRequire('fs');
+         const path = nodeRequire('path');
+         const unpacked = path.join(process.resourcesPath, 'app.asar.unpacked');
+         const prebuild = path.join(unpacked, 'node_modules', 'better-sqlite3', 'prebuilds', `${process.platform}-${process.arch}.node`);
+
+         // Linux only: native libraries mapped by this process (the connect above loaded better-sqlite3)
+         const mapped: string[] = process.platform === 'linux'
+            ? [...new Set(fs.readFileSync('/proc/self/maps', 'utf-8')
+               .split('\n')
+               .map((line: string) => line.slice(line.indexOf('/')))
+               .filter((file: string) => file.endsWith('.node')))] as string[]
+            : null;
+
+         return { prebuild: fs.existsSync(prebuild) ? prebuild : null, mapped };
+      });
+
+      expect(prebuild, 'better-sqlite3 prebuild missing from app.asar.unpacked').not.toBeNull();
+
+      if (mapped) {
+         expect(mapped.some(file => file.includes('better-sqlite3')), mapped.join('\n')).toBe(true);
+         expect(mapped.filter(file => !file.includes('app.asar.unpacked'))).toEqual([]);
+      }
+   });
+
    test('imports a SQL file', async () => {
       const file = path.join(tmpDir, 'import.sql');
       fs.writeFileSync(file, [
