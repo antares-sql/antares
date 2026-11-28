@@ -1,7 +1,7 @@
 
 <!-- markdownlint-disable -->
 <p align="center">
-    <img width="800" src="https://raw.githubusercontent.com/antares-sql/antares/master/docs/gh-logo.png">
+    <img width="800" src="docs/gh-banner.png" alt="Antares SQL, the modern, open source SQL client">
 </p>
 <!-- markdownlint-restore -->
 
