@@ -616,6 +616,44 @@ exports[`maria client SQL generation > update builder 1`] = `
 }
 `;
 
+exports[`mssql client SQL generation > alterFunction 1`] = `
+{
+  "queries": [
+    {
+      "args": {
+        "split": false,
+      },
+      "sql": "CREATE FUNCTION [test_schema].[product_price] (@p_id INT(11)) RETURNS DECIMAL(10) AS BEGIN RETURN (SELECT price FROM products WHERE id = p_id); END",
+    },
+    {
+      "sql": "DROP FUNCTION [test_schema].[product_price_old]",
+    },
+    {
+      "sql": "IF EXISTS (SELECT 1 FROM sys.extended_properties WHERE class = 1 AND major_id = OBJECT_ID(N'[test_schema].[product_price]') AND minor_id = 0 AND name = N'MS_Description') EXEC sys.sp_dropextendedproperty @name = N'MS_Description', @level0type = N'SCHEMA', @level0name = N'test_schema', @level1type = N'FUNCTION', @level1name = N'product_price'; EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Price of a product', @level0type = N'SCHEMA', @level0name = N'test_schema', @level1type = N'FUNCTION', @level1name = N'product_price'",
+    },
+  ],
+}
+`;
+
+exports[`mssql client SQL generation > alterRoutine 1`] = `
+{
+  "queries": [
+    {
+      "args": {
+        "split": false,
+      },
+      "sql": "CREATE PROCEDURE [test_schema].[get_product] @p_id INT(11), @p_name NVARCHAR(100) OUTPUT AS BEGIN SELECT name INTO p_name FROM products WHERE id = p_id; END",
+    },
+    {
+      "sql": "DROP PROCEDURE [test_schema].[get_product_old]",
+    },
+    {
+      "sql": "IF EXISTS (SELECT 1 FROM sys.extended_properties WHERE class = 1 AND major_id = OBJECT_ID(N'[test_schema].[get_product]') AND minor_id = 0 AND name = N'MS_Description') EXEC sys.sp_dropextendedproperty @name = N'MS_Description', @level0type = N'SCHEMA', @level0name = N'test_schema', @level1type = N'PROCEDURE', @level1name = N'get_product'; EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Fetch a product', @level0type = N'SCHEMA', @level0name = N'test_schema', @level1type = N'PROCEDURE', @level1name = N'get_product'",
+    },
+  ],
+}
+`;
+
 exports[`mssql client SQL generation > alterSchema 1`] = `
 {
   "queries": [],
@@ -640,15 +678,65 @@ exports[`mssql client SQL generation > alterTable 1`] = `
 
 exports[`mssql client SQL generation > alterTrigger 1`] = `
 {
-  "error": "Error: Not implemented yet",
-  "queries": [],
+  "queries": [
+    {
+      "args": {
+        "split": false,
+      },
+      "sql": "CREATE TRIGGER [test_schema].[products_bi] ON [test_schema].[products] BEFORE INSERT AS BEGIN SET NEW.price = ABS(NEW.price); END",
+    },
+    {
+      "sql": "DROP TRIGGER [test_schema].[products_bi_old]",
+    },
+  ],
 }
 `;
 
 exports[`mssql client SQL generation > alterView 1`] = `
 {
-  "error": "Error: Not implemented yet",
-  "queries": [],
+  "queries": [
+    {
+      "args": {
+        "split": false,
+      },
+      "sql": "CREATE VIEW [test_schema].[expensive_products] AS SELECT * FROM products WHERE price > 100",
+    },
+    {
+      "sql": "DROP VIEW [test_schema].[old_expensive_products]",
+    },
+  ],
+}
+`;
+
+exports[`mssql client SQL generation > createFunction 1`] = `
+{
+  "queries": [
+    {
+      "args": {
+        "split": false,
+      },
+      "sql": "CREATE FUNCTION [test_schema].[product_price] (@p_id INT(11)) RETURNS DECIMAL(10) AS BEGIN RETURN (SELECT price FROM products WHERE id = p_id); END",
+    },
+    {
+      "sql": "EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Price of a product', @level0type = N'SCHEMA', @level0name = N'test_schema', @level1type = N'FUNCTION', @level1name = N'product_price'",
+    },
+  ],
+}
+`;
+
+exports[`mssql client SQL generation > createRoutine 1`] = `
+{
+  "queries": [
+    {
+      "args": {
+        "split": false,
+      },
+      "sql": "CREATE PROCEDURE [test_schema].[get_product] @p_id INT(11), @p_name NVARCHAR(100) OUTPUT AS BEGIN SELECT name INTO p_name FROM products WHERE id = p_id; END",
+    },
+    {
+      "sql": "EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Fetch a product', @level0type = N'SCHEMA', @level0name = N'test_schema', @level1type = N'PROCEDURE', @level1name = N'get_product'",
+    },
+  ],
 }
 `;
 
@@ -677,15 +765,27 @@ exports[`mssql client SQL generation > createTable 1`] = `
 
 exports[`mssql client SQL generation > createTrigger 1`] = `
 {
-  "error": "Error: Not implemented yet",
-  "queries": [],
+  "queries": [
+    {
+      "args": {
+        "split": false,
+      },
+      "sql": "CREATE TRIGGER [test_schema].[products_bi] ON [test_schema].[products] BEFORE INSERT AS BEGIN SET NEW.price = ABS(NEW.price); END",
+    },
+  ],
 }
 `;
 
 exports[`mssql client SQL generation > createView 1`] = `
 {
-  "error": "Error: Not implemented yet",
-  "queries": [],
+  "queries": [
+    {
+      "args": {
+        "split": false,
+      },
+      "sql": "CREATE VIEW [test_schema].[expensive_products] AS SELECT * FROM products WHERE price > 100",
+    },
+  ],
 }
 `;
 
@@ -705,6 +805,26 @@ exports[`mssql client SQL generation > disableTrigger 1`] = `
   "queries": [
     {
       "sql": "SELECT OBJECT_NAME(parent_id) AS [table] FROM sys.triggers WHERE object_id = OBJECT_ID(N'[test_schema].[products_bi]')",
+    },
+  ],
+}
+`;
+
+exports[`mssql client SQL generation > dropFunction 1`] = `
+{
+  "queries": [
+    {
+      "sql": "DROP FUNCTION [test_schema].[product_price]",
+    },
+  ],
+}
+`;
+
+exports[`mssql client SQL generation > dropRoutine 1`] = `
+{
+  "queries": [
+    {
+      "sql": "DROP PROCEDURE [test_schema].[get_product]",
     },
   ],
 }

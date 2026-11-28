@@ -84,7 +84,7 @@
                      <div class="input-group">
                         <BaseSelect
                            v-model="localTrigger.activation"
-                           :options="['BEFORE', 'AFTER']"
+                           :options="customizations.triggerActivations"
                            class="form-select"
                         />
                         <BaseSelect

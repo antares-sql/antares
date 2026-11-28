@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { SQLServerDialect } from '../../../src/main/libs/db/engines/sqlserver/SQLServerDialect';
-import { moduleBody, parseVersion, referentialAction, unwrapDefault } from '../../../src/main/libs/db/engines/sqlserver/SQLServerParsers';
+import { moduleBody, parseVersion, referentialAction, returnsClause, typeLength, unwrapDefault } from '../../../src/main/libs/db/engines/sqlserver/SQLServerParsers';
 import { formatTemporal } from '../../../src/main/libs/db/engines/sqlserver/SQLServerValues';
 
 describe('SQL Server moduleBody', () => {
@@ -15,6 +15,23 @@ describe('SQL Server moduleBody', () => {
       expect(moduleBody(def)).toBe('SELECT @x');
       expect(moduleBody('CREATE FUNCTION f (@a INT) RETURNS @t TABLE (id INT) WITH EXECUTE AS CALLER AS BEGIN RETURN END')).toBe('BEGIN RETURN END');
       expect(moduleBody('CREATE FUNCTION f () RETURNS TABLE AS RETURN (SELECT 1 AS a)')).toBe('RETURN (SELECT 1 AS a)');
+   });
+});
+
+describe('SQL Server returnsClause', () => {
+   it('returns what follows RETURNS outside the parameters', () => {
+      expect(returnsClause('CREATE FUNCTION f (@a INT = (SELECT 1)) RETURNS @t TABLE (n INT) AS BEGIN RETURN END')).toBe('@t TABLE (n INT) AS BEGIN RETURN END');
+      expect(returnsClause('CREATE VIEW v AS SELECT 1')).toBe('');
+   });
+});
+
+describe('SQL Server typeLength', () => {
+   it('writes lengths as in SQL', () => {
+      expect(typeLength('nvarchar', 100, 0, 0)).toBe('50');
+      expect(typeLength('varbinary', -1, 0, 0)).toBe('MAX');
+      expect(typeLength('decimal', 9, 10, 2)).toBe('10,2');
+      expect(typeLength('datetime2', 8, 27, 7)).toBe('7');
+      expect(typeLength('int', 4, 10, 0)).toBe('');
    });
 });
 

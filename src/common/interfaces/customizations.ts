@@ -106,6 +106,10 @@ export interface Customizations {
    triggerUpdateColumns?: boolean;
    triggerOnlyRename?: boolean;
    triggerEnableDisable?: boolean;
+   /** Trigger timings offered by the trigger tabs, the first is the default */
+   triggerActivations?: string[];
+   /** Return values of functions offered besides the data types (e.g. VOID, TABLE) */
+   functionReturns?: string[];
    triggerFunctionSql?: string;
    triggerFunctionlanguages?: string[];
    parametersLength?: boolean;
@@ -118,8 +122,8 @@ export interface Customizations {
    sqlDialect?: 'mysql' | 'mariadb' | 'postgresql' | 'sqlite' | 'firebird' | 'sqlserver' | 'sql';
    /** sql-formatter language used by "format query" */
    formatterLanguage?: 'mysql' | 'mariadb' | 'postgresql' | 'transactsql' | 'sql';
-   /** SQL to run a stored procedure: {name} and {params} placeholders */
+   /** SQL to run a stored procedure: {schema}, {name} and {params} placeholders */
    procedureCall?: string;
-   /** SQL to call a function: {name} and {params} placeholders */
+   /** SQL to call a function: {schema}, {name} and {params} placeholders */
    functionCall?: string;
 }

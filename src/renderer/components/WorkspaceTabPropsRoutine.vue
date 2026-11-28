@@ -371,7 +371,7 @@ const runRoutineCheck = () => {
 const runRoutine = (params?: string[]) => {
    if (!params) params = [];
 
-   const sql = buildProcedureCall(props.connection.client, originalRoutine.value.name, params);
+   const sql = buildProcedureCall(props.connection.client, originalRoutine.value.name, params, props.schema);
 
    newTab({ uid: props.connection.uid, content: sql, type: 'query', autorun: true });
 };

@@ -2,12 +2,12 @@ import * as antares from 'common/interfaces/antares';
 import { removeComments } from 'common/libs/sqlUtils';
 import sql = require('mssql');
 
-import { CancelQueriesCapability, DatabaseClient, DatabasesCapability, DbConfigCapability, SchemasCapability, TableCheckCapability, TableDdlCapability, TriggerToggleCapability } from '../db/core/contracts';
+import { CancelQueriesCapability, DatabaseClient, DatabasesCapability, DbConfigCapability, FunctionsCapability, RoutinesCapability, SchemasCapability, TableCheckCapability, TableDdlCapability, TriggerToggleCapability } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { SQLServerConnections, SQLServerParams } from '../db/engines/sqlserver/SQLServerConnections';
 import { SQLServerDdl } from '../db/engines/sqlserver/SQLServerDdl';
 import { SQLServerDialect } from '../db/engines/sqlserver/SQLServerDialect';
-import { moduleBody, parseVersion, referentialAction, unwrapDefault } from '../db/engines/sqlserver/SQLServerParsers';
+import { moduleBody, parseVersion, referentialAction, returnsClause, typeLength, unwrapDefault } from '../db/engines/sqlserver/SQLServerParsers';
 import { convertRow, typeName } from '../db/engines/sqlserver/SQLServerValues';
 import { BaseClient } from './BaseClient';
 
@@ -40,7 +40,7 @@ interface ResultColumn {
 
 type ResultField = Omit<antares.TableField, 'key'> & { key?: string };
 
-export class SQLServerClient extends BaseClient implements DatabaseClient, SchemasCapability, DatabasesCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, TriggerToggleCapability {
+export class SQLServerClient extends BaseClient implements DatabaseClient, SchemasCapability, DatabasesCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, TriggerToggleCapability, RoutinesCapability, FunctionsCapability {
    protected readonly _ddl = new SQLServerDdl();
    protected readonly _dialect = new SQLServerDialect();
    private _schema?: string;
@@ -476,12 +476,32 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
       };
    }
 
-   async createView (): Promise<unknown> {
-      throw new Error('Not implemented yet');
+   /** Module DDL is the only statement of its batch */
+   private _runModule (sql: string) {
+      return this.raw(sql, { split: false });
    }
 
-   async alterView (): Promise<unknown> {
-      throw new Error('Not implemented yet');
+   /**
+    * Changes a module (view, trigger, procedure, function) with CREATE OR ALTER, which keeps its permissions.
+    * A renamed one is created with the new name before the old one is dropped (sp_rename leaves the
+    * definition in sys.sql_modules with the old name).
+    */
+   private async _alterModule (oldName: string | undefined, name: string, create: (orAlter: boolean) => string, drop: () => string) {
+      if (!oldName || oldName === name)
+         return await this._runModule(create(true));
+
+      await this._runModule(create(false));
+      return await this.raw(drop());
+   }
+
+   async createView (params: antares.CreateViewParams) {
+      return await this._runModule(this._ddl.createView(params));
+   }
+
+   async alterView ({ view }: { view: antares.AlterViewParams }) {
+      return await this._alterModule(view.oldName, view.name,
+         orAlter => this._ddl.createView(view, orAlter),
+         () => this._ddl.dropView({ schema: view.schema, view: view.oldName }));
    }
 
    async dropView (params: { schema: string; view: string }) {
@@ -518,12 +538,134 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
       }))[0];
    }
 
-   async createTrigger (): Promise<unknown> {
-      throw new Error('Not implemented yet');
+   async createTrigger (params: antares.CreateTriggerParams) {
+      return await this._runModule(this._ddl.createTrigger(params));
    }
 
-   async alterTrigger (): Promise<unknown> {
-      throw new Error('Not implemented yet');
+   async alterTrigger ({ trigger }: { trigger: antares.AlterTriggerParams }) {
+      return await this._alterModule(trigger.oldName, trigger.name,
+         orAlter => this._ddl.createTrigger(trigger, orAlter),
+         () => this._ddl.dropTrigger({ schema: trigger.schema, trigger: trigger.oldName }));
+   }
+
+   /** Parameters of a procedure or function (parameter 0 is the return value of scalar functions) */
+   private async _parameters (schema: string, name: string) {
+      /* eslint-disable camelcase */
+      interface ParameterRow {
+         parameter_id: number;
+         name: string;
+         type: string;
+         max_length: number;
+         precision: number;
+         scale: number;
+         is_output: boolean;
+      }
+      /* eslint-enable camelcase */
+
+      const { rows } = await this.raw<antares.QueryResult<ParameterRow>>(`
+         SELECT parameter_id, name, TYPE_NAME(user_type_id) AS type, max_length, precision, scale, is_output
+         FROM sys.parameters WHERE object_id = ${this._objectId(schema, name)} ORDER BY parameter_id
+      `);
+
+      return rows.map(row => ({
+         id: row.parameter_id,
+         param: {
+            _antares_id: String(row.parameter_id),
+            name: row.name.replace(/^@/, ''),
+            type: row.type.toUpperCase(),
+            length: typeLength(row.type, row.max_length, row.precision, row.scale),
+            context: row.is_output ? 'OUT' : 'IN'
+         }
+      }));
+   }
+
+   private async _moduleComment (schema: string, name: string) {
+      const { rows } = await this.raw<antares.QueryResult<{ comment: string }>>(`
+         SELECT CAST(value AS nvarchar(max)) AS comment FROM sys.extended_properties
+         WHERE class = 1 AND major_id = ${this._objectId(schema, name)} AND minor_id = 0 AND name = N'MS_Description'
+      `);
+      return rows[0]?.comment ?? '';
+   }
+
+   async getRoutineInformations ({ schema, routine }: { schema: string; routine: string }) {
+      const definition = await this._moduleDefinition(schema, routine);
+      const parameters = (await this._parameters(schema, routine)).filter(({ id }) => id > 0).map(({ param }) => param);
+
+      return {
+         definer: '',
+         parameters,
+         name: routine,
+         comment: await this._moduleComment(schema, routine),
+         security: '',
+         deterministic: null as null,
+         dataAccess: null as null,
+         sql: moduleBody(definition)
+      };
+   }
+
+   /** The comment of a procedure/function is set after it is created */
+   private async _setModuleComment (schema: string, name: string, objectType: string, comment?: string, replace = true) {
+      if (comment == null || (!comment && !replace)) return;
+      await this.raw(this._ddl.comment(schema, name, null, comment, replace, objectType));
+   }
+
+   async createRoutine (routine: antares.CreateRoutineParams) {
+      const result = await this._runModule(this._ddl.createRoutine(routine));
+      await this._setModuleComment(routine.schema, routine.name, 'PROCEDURE', routine.comment, false);
+      return result;
+   }
+
+   async alterRoutine ({ routine }: { routine: antares.AlterRoutineParams }) {
+      const result = await this._alterModule(routine.oldName, routine.name,
+         orAlter => this._ddl.createRoutine(routine, orAlter),
+         () => this._ddl.dropRoutine({ schema: routine.schema, routine: routine.oldName }));
+      await this._setModuleComment(routine.schema, routine.name, 'PROCEDURE', routine.comment);
+      return result;
+   }
+
+   async dropRoutine (params: { schema: string; routine: string }) {
+      return await this.raw(this._ddl.dropRoutine(params));
+   }
+
+   async getFunctionInformations ({ schema, func }: { schema: string; func: string }) {
+      const definition = await this._moduleDefinition(schema, func);
+      const { rows: [object] } = await this.raw<antares.QueryResult<{ type: string }>>(`SELECT RTRIM(type) AS type FROM sys.objects WHERE object_id = ${this._objectId(schema, func)}`);
+      const all = await this._parameters(schema, func);
+      const result = all.find(({ id }) => id === 0)?.param;
+      const parameters = all.filter(({ id }) => id > 0).map(({ param }) => param);
+      const type = object?.type;
+
+      return {
+         definer: '',
+         parameters,
+         name: func,
+         comment: await this._moduleComment(schema, func),
+         security: '',
+         deterministic: null as null,
+         dataAccess: null as null,
+         // Table-valued: inline (IF) bodies follow AS, multi-statement (TF) ones keep their table variable
+         returns: type === 'IF' || type === 'TF' ? 'TABLE' : result?.type ?? '',
+         returnsLength: type === 'IF' || type === 'TF' ? '' : result?.length ?? '',
+         sql: type === 'TF' ? returnsClause(definition) : moduleBody(definition)
+      };
+   }
+
+   async createFunction (func: antares.CreateFunctionParams) {
+      const result = await this._runModule(this._ddl.createFunction(func));
+      await this._setModuleComment(func.schema, func.name, 'FUNCTION', func.comment, false);
+      return result;
+   }
+
+   async alterFunction ({ func }: { func: antares.AlterFunctionParams }) {
+      const result = await this._alterModule(func.oldName, func.name,
+         orAlter => this._ddl.createFunction(func, orAlter),
+         () => this._ddl.dropFunction({ schema: func.schema, func: func.oldName }));
+      await this._setModuleComment(func.schema, func.name, 'FUNCTION', func.comment);
+      return result;
+   }
+
+   async dropFunction (params: { schema: string; func: string }) {
+      return await this.raw(this._ddl.dropFunction(params));
    }
 
    async dropTrigger (params: { schema: string; trigger: string }) {

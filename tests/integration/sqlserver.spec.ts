@@ -314,6 +314,124 @@ for (const engine of getTestEngines().filter(e => e.name === 'mssql')) {
          });
       });
 
+      describe('modules', () => {
+         const S = 'dbo';
+         const drop = async () => {
+            for (const sql of [
+               'DROP VIEW IF EXISTS dbo.it_mod_view', 'DROP VIEW IF EXISTS dbo.it_mod_view2',
+               'DROP PROCEDURE IF EXISTS dbo.it_mod_proc', 'DROP PROCEDURE IF EXISTS dbo.it_mod_proc2',
+               'DROP FUNCTION IF EXISTS dbo.it_mod_scalar', 'DROP FUNCTION IF EXISTS dbo.it_mod_inline', 'DROP FUNCTION IF EXISTS dbo.it_mod_multi',
+               'DROP TRIGGER IF EXISTS dbo.it_mod_trg', 'DROP TRIGGER IF EXISTS dbo.it_mod_trg2'
+            ]) await client.raw(sql).catch((): null => null);
+         };
+
+         beforeAll(drop);
+         afterAll(drop);
+
+         it('creates, alters and renames a view', async () => {
+            const view = { schema: S, name: 'it_mod_view', algorithm: '', definer: '', security: '', updateOption: '', sql: `SELECT id FROM dbo.${TABLE}` };
+            await client.createView(view);
+            await client.alterView({ view: { ...view, oldName: 'it_mod_view', sql: `SELECT id, label FROM dbo.${TABLE}` } });
+            expect((await client.getViewInformations({ schema: S, view: 'it_mod_view' })).sql).toBe(`SELECT id, label FROM dbo.${TABLE}`);
+
+            await client.alterView({ view: { ...view, name: 'it_mod_view2', oldName: 'it_mod_view' } });
+            expect((await client.getViewInformations({ schema: S, view: 'it_mod_view2' })).sql).toBe(`SELECT id FROM dbo.${TABLE}`);
+            expect((await client.raw('SELECT OBJECT_ID(N\'dbo.it_mod_view\') AS id')).rows[0].id).toBeNull();
+         });
+
+         it('creates, reads back and alters a procedure with output parameters and a comment', async () => {
+            const routine = {
+               schema: S,
+               name: 'it_mod_proc',
+               definer: '',
+               deterministic: false,
+               dataAccess: '',
+               security: '',
+               comment: 'Doubles a value',
+               parameters: [
+                  { _antares_id: '1', name: 'value', type: 'DECIMAL', length: '10,2', context: 'IN' },
+                  { _antares_id: '2', name: 'result', type: 'NVARCHAR', length: '50', context: 'OUT' }
+               ],
+               sql: 'BEGIN\n   SET @result = CAST(@value * 2 AS NVARCHAR(50));\nEND'
+            };
+            await client.createRoutine(routine);
+
+            const info = await client.getRoutineInformations({ schema: S, routine: 'it_mod_proc' });
+            expect(info).toMatchObject({ name: 'it_mod_proc', comment: 'Doubles a value', sql: routine.sql });
+            expect(info.parameters.map((p: Record<string, unknown>) => [p.name, p.type, p.length, p.context])).toEqual([
+               ['value', 'DECIMAL', '10,2', 'IN'],
+               ['result', 'NVARCHAR', '50', 'OUT']
+            ]);
+
+            const { rows } = await client.raw('DECLARE @r NVARCHAR(50); EXEC dbo.it_mod_proc 2.5, @r OUTPUT; SELECT @r AS r');
+            expect(rows[0].r).toBe('5.00');
+
+            await client.alterRoutine({ routine: { ...info, schema: S, name: 'it_mod_proc2', oldName: 'it_mod_proc', comment: '' } });
+            const renamed = await client.getRoutineInformations({ schema: S, routine: 'it_mod_proc2' });
+            expect(renamed.comment).toBe('');
+            expect(renamed.parameters).toHaveLength(2);
+         });
+
+         it('creates and alters scalar, inline and multi-statement functions', async () => {
+            const base = { schema: S, definer: '', deterministic: false, dataAccess: '', security: '', comment: '' };
+            await client.createFunction({
+               ...base,
+               name: 'it_mod_scalar',
+               parameters: [{ _antares_id: '1', name: 'a', type: 'INT', length: '', context: 'IN' }],
+               returns: 'DECIMAL',
+               returnsLength: '10,2',
+               sql: 'BEGIN\n   RETURN @a * 1.5;\nEND'
+            });
+            await client.createFunction({ ...base, name: 'it_mod_inline', parameters: [], returns: 'TABLE', returnsLength: '', sql: `RETURN (SELECT id FROM dbo.${TABLE})` });
+            await client.createFunction({
+               ...base,
+               name: 'it_mod_multi',
+               parameters: [],
+               returns: 'TABLE',
+               returnsLength: '',
+               sql: '@t TABLE (n INT)\nAS\nBEGIN\n   INSERT INTO @t VALUES (1), (2);\n   RETURN;\nEND'
+            });
+
+            const scalar = await client.getFunctionInformations({ schema: S, func: 'it_mod_scalar' });
+            expect(scalar).toMatchObject({ returns: 'DECIMAL', returnsLength: '10,2', sql: 'BEGIN\n   RETURN @a * 1.5;\nEND' });
+            expect(scalar.parameters[0]).toMatchObject({ name: 'a', type: 'INT' });
+            expect((await client.raw('SELECT dbo.it_mod_scalar(2) AS v')).rows[0].v).toBe(3);
+
+            const inline = await client.getFunctionInformations({ schema: S, func: 'it_mod_inline' });
+            expect(inline).toMatchObject({ returns: 'TABLE', sql: `RETURN (SELECT id FROM dbo.${TABLE})` });
+
+            const multi = await client.getFunctionInformations({ schema: S, func: 'it_mod_multi' });
+            expect(multi).toMatchObject({ returns: 'TABLE', sql: '@t TABLE (n INT)\nAS\nBEGIN\n   INSERT INTO @t VALUES (1), (2);\n   RETURN;\nEND' });
+
+            // Read back and saved again as they are
+            await client.alterFunction({ func: { ...multi, schema: S, oldName: 'it_mod_multi' } });
+            expect((await client.raw('SELECT COUNT(*) AS n FROM dbo.it_mod_multi()')).rows[0].n).toBe(2);
+            await client.alterFunction({ func: { ...scalar, schema: S, oldName: 'it_mod_scalar', sql: 'BEGIN\n   RETURN @a * 2;\nEND' } });
+            expect((await client.raw('SELECT dbo.it_mod_scalar(2) AS v')).rows[0].v).toBe(4);
+         });
+
+         it('creates, alters, disables and renames a trigger', async () => {
+            const trigger = { schema: S, name: 'it_mod_trg', table: TABLE, activation: 'AFTER', event: ['INSERT', 'UPDATE'], sql: 'BEGIN\n   SET NOCOUNT ON;\nEND' };
+            await client.createTrigger(trigger);
+            let info = await client.getTriggerInformations({ schema: S, trigger: 'it_mod_trg' });
+            expect(info).toMatchObject({ table: TABLE, activation: 'AFTER', event: ['INSERT', 'UPDATE'], sql: trigger.sql, enabled: true });
+
+            await client.alterTrigger({ trigger: { ...trigger, oldName: 'it_mod_trg', activation: 'INSTEAD OF', event: ['DELETE'] } });
+            info = await client.getTriggerInformations({ schema: S, trigger: 'it_mod_trg' });
+            expect(info).toMatchObject({ activation: 'INSTEAD OF', event: ['DELETE'] });
+
+            await client.disableTrigger({ schema: S, trigger: 'it_mod_trg' });
+            expect((await client.getTriggerInformations({ schema: S, trigger: 'it_mod_trg' })).enabled).toBe(false);
+            await client.enableTrigger({ schema: S, trigger: 'it_mod_trg' });
+
+            await client.alterTrigger({ trigger: { ...trigger, name: 'it_mod_trg2', oldName: 'it_mod_trg' } });
+            const structure = await client.getStructure(new Set([S]));
+            const names = structure.find((s: { name: string }) => s.name === S).triggers.map((t: { name: string }) => t.name);
+            expect(names).toContain('it_mod_trg2');
+            expect(names).not.toContain('it_mod_trg');
+         });
+      });
+
       describe('AdventureWorksLT sample', () => {
          it('lists schemas and the objects of the requested ones', async ({ skip }) => {
             if (!samples) skip();

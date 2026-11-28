@@ -162,7 +162,7 @@
               }
             ],
             "keys": [],
-            "duration": 34
+            "duration": 19
           }
         },
         {
@@ -223,7 +223,7 @@
               }
             ],
             "keys": [],
-            "duration": 9
+            "duration": 4
           }
         }
       ],
@@ -650,7 +650,7 @@
               }
             ],
             "keys": [],
-            "duration": 34
+            "duration": 29
           }
         }
       ],
@@ -1077,7 +1077,7 @@
               }
             ],
             "keys": [],
-            "duration": 27
+            "duration": 30
           }
         }
       ],
@@ -1252,7 +1252,7 @@
               }
             ],
             "keys": [],
-            "duration": 32
+            "duration": 33
           }
         }
       ],
@@ -1429,7 +1429,7 @@
               }
             ],
             "keys": [],
-            "duration": 34
+            "duration": 35
           }
         }
       ],
@@ -1490,7 +1490,7 @@
               }
             ],
             "keys": [],
-            "duration": 3
+            "duration": 2
           }
         },
         {
@@ -1608,7 +1608,7 @@
               }
             ],
             "keys": [],
-            "duration": 9
+            "duration": 10
           }
         },
         {
@@ -1715,7 +1715,7 @@
               }
             ],
             "keys": [],
-            "duration": 1
+            "duration": 2
           }
         }
       ],
@@ -1878,7 +1878,7 @@
               }
             ],
             "keys": [],
-            "duration": 6
+            "duration": 3
           }
         }
       ],
@@ -2719,11 +2719,404 @@
               }
             ],
             "keys": [],
-            "duration": 3
+            "duration": 4
           }
         }
       ],
       "output": "CREATE TABLE [antares_fixtures].[products] (\n   [id] INT IDENTITY(1,1) NOT NULL,\n   [name] NVARCHAR(100) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL CONSTRAINT [DF_products_name] DEFAULT (N'unnamed'),\n   [price] DECIMAL(10,2) NOT NULL CONSTRAINT [DF_products_price] DEFAULT (0),\n   [created_at] DATETIME2(3) NULL CONSTRAINT [DF_products_created_at] DEFAULT (sysdatetime()),\n   [category_id] INT NULL,\n   [data] NVARCHAR(MAX) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,\n   [flag] BIT NOT NULL CONSTRAINT [DF_products_flag] DEFAULT (0),\n   [code] CHAR(4) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,\n   [guid] UNIQUEIDENTIFIER NULL CONSTRAINT [DF_products_guid] DEFAULT (newid()),\n   [total] AS ([price]*(2)),\n   CONSTRAINT [products_name_uq] UNIQUE ([name]),\n   CONSTRAINT [products_pk] PRIMARY KEY ([id]),\n   CONSTRAINT [products_category_fk] FOREIGN KEY ([category_id]) REFERENCES [antares_fixtures].[categories] ([id]) ON UPDATE CASCADE ON DELETE SET NULL,\n   CONSTRAINT [products_price_chk] CHECK ([price]>=(0))\n);\nGO\nCREATE UNIQUE INDEX [products_code_uq] ON [antares_fixtures].[products] ([code]) WHERE [code] IS NOT NULL;\nGO\nCREATE INDEX [products_price_idx] ON [antares_fixtures].[products] ([price], [created_at]);\nGO\nEXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Product name', @level0type = N'SCHEMA', @level0name = N'antares_fixtures', @level1type = N'TABLE', @level1name = N'products', @level2type = N'COLUMN', @level2name = N'name';\n"
+    },
+    {
+      "method": "getRoutineInformations",
+      "params": [
+        {
+          "schema": "antares_fixtures",
+          "routine": "get_product"
+        }
+      ],
+      "queries": [
+        {
+          "sql": "SELECT OBJECT_DEFINITION(OBJECT_ID(N'[antares_fixtures].[get_product]')) AS definition",
+          "result": {
+            "rows": [
+              {
+                "definition": "CREATE PROCEDURE antares_fixtures.get_product @p_id INT, @p_name NVARCHAR(100) OUTPUT AS BEGIN SELECT @p_name = name FROM antares_fixtures.products WHERE id = @p_id; END"
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "definition",
+                "alias": "definition",
+                "orgName": "definition",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR(MAX)",
+                "length": 65535
+              }
+            ],
+            "keys": [],
+            "duration": 2
+          }
+        },
+        {
+          "sql": "SELECT parameter_id, name, TYPE_NAME(user_type_id) AS type, max_length, precision, scale, is_output FROM sys.parameters WHERE object_id = OBJECT_ID(N'[antares_fixtures].[get_product]') ORDER BY parameter_id",
+          "result": {
+            "rows": [
+              {
+                "parameter_id": 1,
+                "name": "@p_id",
+                "type": "int",
+                "max_length": 4,
+                "precision": 10,
+                "scale": 0,
+                "is_output": 0
+              },
+              {
+                "parameter_id": 2,
+                "name": "@p_name",
+                "type": "nvarchar",
+                "max_length": 200,
+                "precision": 0,
+                "scale": 0,
+                "is_output": 1
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "parameter_id",
+                "alias": "parameter_id",
+                "orgName": "parameter_id",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "INT"
+              },
+              {
+                "name": "name",
+                "alias": "name",
+                "orgName": "name",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR",
+                "length": 256
+              },
+              {
+                "name": "type",
+                "alias": "type",
+                "orgName": "type",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR",
+                "length": 256
+              },
+              {
+                "name": "max_length",
+                "alias": "max_length",
+                "orgName": "max_length",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "SMALLINT"
+              },
+              {
+                "name": "precision",
+                "alias": "precision",
+                "orgName": "precision",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "TINYINT"
+              },
+              {
+                "name": "scale",
+                "alias": "scale",
+                "orgName": "scale",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "TINYINT"
+              },
+              {
+                "name": "is_output",
+                "alias": "is_output",
+                "orgName": "is_output",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "BIT"
+              }
+            ],
+            "keys": [],
+            "duration": 5
+          }
+        },
+        {
+          "sql": "SELECT CAST(value AS nvarchar(max)) AS comment FROM sys.extended_properties WHERE class = 1 AND major_id = OBJECT_ID(N'[antares_fixtures].[get_product]') AND minor_id = 0 AND name = N'MS_Description'",
+          "result": {
+            "rows": [],
+            "report": null,
+            "fields": [
+              {
+                "name": "comment",
+                "alias": "comment",
+                "orgName": "comment",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR(MAX)",
+                "length": 65535
+              }
+            ],
+            "keys": [],
+            "duration": 3
+          }
+        }
+      ],
+      "output": {
+        "definer": "",
+        "parameters": [
+          {
+            "_antares_id": "1",
+            "name": "p_id",
+            "type": "INT",
+            "length": "",
+            "context": "IN"
+          },
+          {
+            "_antares_id": "2",
+            "name": "p_name",
+            "type": "NVARCHAR",
+            "length": "100",
+            "context": "OUT"
+          }
+        ],
+        "name": "get_product",
+        "comment": "",
+        "security": "",
+        "deterministic": null,
+        "dataAccess": null,
+        "sql": "BEGIN SELECT @p_name = name FROM antares_fixtures.products WHERE id = @p_id; END"
+      }
+    },
+    {
+      "method": "getFunctionInformations",
+      "params": [
+        {
+          "schema": "antares_fixtures",
+          "func": "product_price"
+        }
+      ],
+      "queries": [
+        {
+          "sql": "SELECT OBJECT_DEFINITION(OBJECT_ID(N'[antares_fixtures].[product_price]')) AS definition",
+          "result": {
+            "rows": [
+              {
+                "definition": "CREATE FUNCTION antares_fixtures.product_price (@p_id INT) RETURNS DECIMAL(10, 2) AS BEGIN RETURN (SELECT price FROM antares_fixtures.products WHERE id = @p_id); END"
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "definition",
+                "alias": "definition",
+                "orgName": "definition",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR(MAX)",
+                "length": 65535
+              }
+            ],
+            "keys": [],
+            "duration": 2
+          }
+        },
+        {
+          "sql": "SELECT RTRIM(type) AS type FROM sys.objects WHERE object_id = OBJECT_ID(N'[antares_fixtures].[product_price]')",
+          "result": {
+            "rows": [
+              {
+                "type": "FN"
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "type",
+                "alias": "type",
+                "orgName": "type",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR",
+                "length": 2
+              }
+            ],
+            "keys": [],
+            "duration": 3
+          }
+        },
+        {
+          "sql": "SELECT parameter_id, name, TYPE_NAME(user_type_id) AS type, max_length, precision, scale, is_output FROM sys.parameters WHERE object_id = OBJECT_ID(N'[antares_fixtures].[product_price]') ORDER BY parameter_id",
+          "result": {
+            "rows": [
+              {
+                "parameter_id": 0,
+                "name": "",
+                "type": "decimal",
+                "max_length": 9,
+                "precision": 10,
+                "scale": 2,
+                "is_output": 1
+              },
+              {
+                "parameter_id": 1,
+                "name": "@p_id",
+                "type": "int",
+                "max_length": 4,
+                "precision": 10,
+                "scale": 0,
+                "is_output": 0
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "parameter_id",
+                "alias": "parameter_id",
+                "orgName": "parameter_id",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "INT"
+              },
+              {
+                "name": "name",
+                "alias": "name",
+                "orgName": "name",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR",
+                "length": 256
+              },
+              {
+                "name": "type",
+                "alias": "type",
+                "orgName": "type",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR",
+                "length": 256
+              },
+              {
+                "name": "max_length",
+                "alias": "max_length",
+                "orgName": "max_length",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "SMALLINT"
+              },
+              {
+                "name": "precision",
+                "alias": "precision",
+                "orgName": "precision",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "TINYINT"
+              },
+              {
+                "name": "scale",
+                "alias": "scale",
+                "orgName": "scale",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "TINYINT"
+              },
+              {
+                "name": "is_output",
+                "alias": "is_output",
+                "orgName": "is_output",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "BIT"
+              }
+            ],
+            "keys": [],
+            "duration": 4
+          }
+        },
+        {
+          "sql": "SELECT CAST(value AS nvarchar(max)) AS comment FROM sys.extended_properties WHERE class = 1 AND major_id = OBJECT_ID(N'[antares_fixtures].[product_price]') AND minor_id = 0 AND name = N'MS_Description'",
+          "result": {
+            "rows": [],
+            "report": null,
+            "fields": [
+              {
+                "name": "comment",
+                "alias": "comment",
+                "orgName": "comment",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR(MAX)",
+                "length": 65535
+              }
+            ],
+            "keys": [],
+            "duration": 3
+          }
+        }
+      ],
+      "output": {
+        "definer": "",
+        "parameters": [
+          {
+            "_antares_id": "1",
+            "name": "p_id",
+            "type": "INT",
+            "length": "",
+            "context": "IN"
+          }
+        ],
+        "name": "product_price",
+        "comment": "",
+        "security": "",
+        "deterministic": null,
+        "dataAccess": null,
+        "returns": "DECIMAL",
+        "returnsLength": "10,2",
+        "sql": "BEGIN RETURN (SELECT price FROM antares_fixtures.products WHERE id = @p_id); END"
+      }
     }
   ]
 }

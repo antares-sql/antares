@@ -86,8 +86,8 @@ export class SQLServerDdl extends DdlGenerator {
    }
 
    /** Sets (or removes, with an empty comment) the MS_Description of a table or column; `replace` drops the existing one */
-   comment (schema: string, table: string, column: string | null, comment: string, replace = true): string {
-      const levels = `@level0type = N'SCHEMA', @level0name = ${this._str(schema)}, @level1type = N'TABLE', @level1name = ${this._str(table)}` +
+   comment (schema: string, table: string, column: string | null, comment: string, replace = true, objectType = 'TABLE'): string {
+      const levels = `@level0type = N'SCHEMA', @level0name = ${this._str(schema)}, @level1type = N'${objectType}', @level1name = ${this._str(table)}` +
          (column ? `, @level2type = N'COLUMN', @level2name = ${this._str(column)}` : '');
       const minor = column ? `COLUMNPROPERTY(${this._objectId(schema, table)}, ${this._str(column)}, 'ColumnId')` : '0';
       const statements = replace
@@ -277,6 +277,46 @@ export class SQLServerDdl extends DdlGenerator {
 
    dropTable (params: { schema: string; table: string }): string {
       return `DROP TABLE ${this._ref(params.schema, params.table)}`;
+   }
+
+   createView (params: antares.CreateViewParams, orAlter = false): string {
+      return `CREATE ${orAlter ? 'OR ALTER ' : ''}VIEW ${this._ref(params.schema, params.name)} AS\n${params.sql}`;
+   }
+
+   /** Events as a list: INSERT, UPDATE */
+   createTrigger (params: antares.CreateTriggerParams, orAlter = false): string {
+      const events = Array.isArray(params.event) ? params.event.join(', ') : params.event;
+      return `CREATE ${orAlter ? 'OR ALTER ' : ''}TRIGGER ${this._ref(params.schema, params.name)} ON ${this._ref(params.schema, params.table)} ` +
+         `${params.activation} ${events} AS\n${params.sql}`;
+   }
+
+   /** @name TYPE(length) [OUTPUT]: names are written without the @ in the UI */
+   private _parameterSql (param: antares.FunctionParam): string {
+      const name = param.name.startsWith('@') ? param.name : `@${param.name}`;
+      const output = ['OUT', 'INOUT', 'OUTPUT'].includes((param.context || '').toUpperCase()) ? ' OUTPUT' : '';
+      return `${name} ${param.type}${param.length ? `(${param.length})` : ''}${output}`;
+   }
+
+   createRoutine (params: antares.CreateRoutineParams, orAlter = false): string {
+      const parameters = (params.parameters ?? []).map(param => this._parameterSql(param));
+      const parametersSql = parameters.length ? `\n   ${parameters.join(',\n   ')}` : '';
+      return `CREATE ${orAlter ? 'OR ALTER ' : ''}PROCEDURE ${this._ref(params.schema, params.name)}${parametersSql}\nAS\n${params.sql}`;
+   }
+
+   /**
+    * Scalar functions return a type. Table-valued ones have returns = TABLE: an inline function's body is
+    * RETURN (SELECT ...), a multi-statement function's sql is all that follows RETURNS (@t TABLE (...) AS BEGIN ... END)
+    */
+   createFunction (params: antares.CreateFunctionParams, orAlter = false): string {
+      const parameters = (params.parameters ?? []).map(param => this._parameterSql({ ...param, context: 'IN' }));
+      const head = `CREATE ${orAlter ? 'OR ALTER ' : ''}FUNCTION ${this._ref(params.schema, params.name)} (${parameters.join(', ')})`;
+      const sql = params.sql.trim();
+
+      if ((params.returns || '').toUpperCase() === 'TABLE')
+         return sql.startsWith('@') ? `${head}\nRETURNS ${sql}` : `${head}\nRETURNS TABLE\nAS\n${sql}`;
+
+      const returns = `${params.returns}${params.returnsLength ? `(${params.returnsLength})` : ''}`;
+      return `${head}\nRETURNS ${returns}\nAS\n${sql}`;
    }
 
    dropView (params: { schema: string; view: string }): string {

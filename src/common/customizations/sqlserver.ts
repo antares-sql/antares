@@ -52,9 +52,31 @@ export const customizations: Customizations = {
    nullable: true,
    autoIncrement: true,
    comment: true,
+   viewAdd: true,
+   viewSettings: true,
+   triggerAdd: true,
+   triggerSettings: true,
+   triggerMultipleEvents: true,
+   triggerEnableDisable: true,
+   triggerActivations: ['AFTER', 'INSTEAD OF'],
+   triggerSql: 'BEGIN\r\n   SET NOCOUNT ON;\r\n\r\nEND',
+   routines: true,
+   functions: true,
+   routineAdd: true,
+   functionAdd: true,
+   routineSettings: true,
+   functionSettings: true,
+   procedureContext: true,
+   procedureContextValues: ['IN', 'OUT'],
+   procedureSql: 'BEGIN\r\n   SET NOCOUNT ON;\r\n\r\nEND',
+   functionSql: 'BEGIN\r\n   RETURN NULL;\r\nEND',
+   parametersLength: true,
+   // Table-valued functions: RETURN (SELECT ...) or @table TABLE (...) AS BEGIN ... END
+   functionReturns: ['TABLE'],
    connectionIcon: 'brand:sqlserver',
    sqlDialect: 'sqlserver',
    formatterLanguage: 'transactsql',
-   procedureCall: 'EXEC {name} {params}',
-   functionCall: 'SELECT {name}({params})'
+   procedureCall: 'EXEC [{schema}].[{name}] {params}',
+   // Scalar functions are called with their schema
+   functionCall: 'SELECT [{schema}].[{name}]({params})'
 };

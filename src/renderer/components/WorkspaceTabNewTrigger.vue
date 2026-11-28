@@ -85,7 +85,7 @@
                      <div class="input-group">
                         <BaseSelect
                            v-model="localTrigger.activation"
-                           :options="['BEFORE', 'AFTER']"
+                           :options="customizations.triggerActivations"
                            class="form-select"
                         />
                         <BaseSelect
@@ -308,7 +308,7 @@ originalTrigger.value = {
    sql: customizations.value.triggerSql,
    definer: '',
    table: schemaTables.value.length ? schemaTables.value[0].name : null,
-   activation: 'BEFORE',
+   activation: customizations.value.triggerActivations[0],
    event: customizations.value.triggerMultipleEvents ? ['INSERT'] : 'INSERT',
    name: ''
 };

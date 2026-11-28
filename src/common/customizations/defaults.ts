@@ -100,6 +100,8 @@ export const defaults: Customizations = {
    triggerUpdateColumns: false,
    triggerOnlyRename: false,
    triggerEnableDisable: false,
+   triggerActivations: ['BEFORE', 'AFTER'],
+   functionReturns: ['VOID'],
    triggerFunctionSql: null,
    triggerFunctionlanguages: null,
    parametersLength: false,

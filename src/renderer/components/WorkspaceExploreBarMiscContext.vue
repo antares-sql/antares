@@ -316,7 +316,7 @@ const runRoutineCheck = async () => {
 const runRoutine = (params?: string[]) => {
    if (!params) params = [];
 
-   const sql = buildProcedureCall(workspace.value.client, localElement.value.name, params);
+   const sql = buildProcedureCall(workspace.value.client, localElement.value.name, params, props.selectedSchema);
 
    newTab({
       uid: workspace.value.uid,
@@ -355,7 +355,7 @@ const runFunctionCheck = async () => {
 const runFunction = (params?: string[]) => {
    if (!params) params = [];
 
-   const sql = buildFunctionCall(workspace.value.client, localElement.value.name, params);
+   const sql = buildFunctionCall(workspace.value.client, localElement.value.name, params, props.selectedSchema);
 
    newTab({
       uid: workspace.value.uid,

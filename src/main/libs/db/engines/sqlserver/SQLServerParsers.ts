@@ -81,3 +81,40 @@ export function parseVersion (version: string) {
 
    return { name, number, arch, os };
 }
+
+/**
+ * What follows RETURNS in a function definition, outside the parameter list:
+ * `@t TABLE (id INT) AS BEGIN ... END` for multi-statement table-valued functions.
+ */
+export function returnsClause (definition: string): string {
+   if (!definition) return '';
+
+   let depth = 0;
+   for (const segment of scanSql(definition, 'mssql')) {
+      if (segment.type !== 'code') continue;
+      const code = definition.slice(segment.start, segment.end);
+      const token = /\(|\)|\b[A-Za-z_][\w@#$]*\b/g;
+      let match: RegExpExecArray;
+
+      while ((match = token.exec(code))) {
+         if (match[0] === '(') depth++;
+         else if (match[0] === ')') depth--;
+         else if (depth === 0 && match[0].toUpperCase() === 'RETURNS')
+            return definition.slice(segment.start + match.index + 7).replace(/^\s+/, '').trimEnd();
+      }
+   }
+
+   return '';
+}
+
+/** Length of a parameter or return type as written in SQL: 50, MAX, 10,2 (empty for types without one) */
+export function typeLength (type: string, maxLength: number, precision: number, scale: number): string {
+   const name = type.toLowerCase();
+   if (['varchar', 'char', 'varbinary', 'binary', 'nvarchar', 'nchar'].includes(name)) {
+      if (maxLength === -1) return 'MAX';
+      return String(['nvarchar', 'nchar'].includes(name) ? maxLength / 2 : maxLength);
+   }
+   if (['decimal', 'numeric'].includes(name)) return `${precision},${scale}`;
+   if (['time', 'datetime2', 'datetimeoffset'].includes(name)) return String(scale);
+   return '';
+}

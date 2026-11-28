@@ -102,7 +102,7 @@
                      <BaseSelect
                         v-model="localFunction.returns"
                         class="form-select text-uppercase"
-                        :options="[{ name: 'VOID' }, ...(workspace.dataTypes as any)]"
+                        :options="[...customizations.functionReturns.map(name => ({ name })), ...(workspace.dataTypes as any)]"
                         group-label="group"
                         group-values="types"
                         option-label="name"
