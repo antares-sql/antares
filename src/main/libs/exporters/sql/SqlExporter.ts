@@ -33,6 +33,10 @@ export abstract class SqlExporter extends BaseExporter {
    protected _extraItemsOrder: ExtraItem[] = ['functions', 'views', 'triggers', 'routines', 'schedulers'];
    /** SQL to execute after the extra items */
    protected _postExtrasSql = '';
+   /** Most rows in one INSERT statement (SQL Server accepts 1000) */
+   protected _maxInsertRows = Infinity;
+   /** End of an INSERT statement (SQL Server dumps add a GO batch separator) */
+   protected _statementEnd = ';\n';
 
    get schemaName () {
       return this._options.schema;
@@ -175,7 +179,7 @@ export abstract class SqlExporter extends BaseExporter {
       if (!columns.length) return;
 
       const { sqlInsertDivider, sqlInsertAfter } = this._options;
-      const maxRows = sqlInsertDivider === 'rows' ? Math.max(1, Number(sqlInsertAfter) || 1) : Infinity;
+      const maxRows = Math.min(sqlInsertDivider === 'rows' ? Math.max(1, Number(sqlInsertAfter) || 1) : Infinity, this._maxInsertRows);
       const maxLength = sqlInsertDivider === 'bytes' ? Math.max(1, Number(sqlInsertAfter) || 1) * 1024 : Infinity;
       const insertHead = this.getInsertHead(tableName, columns);
       const formatters = columns.map(column => column.format);
@@ -202,14 +206,14 @@ export abstract class SqlExporter extends BaseExporter {
 
          let sql: string;
          if (!this._multiRowInsert)
-            sql = `${insertHead} ${tuple};\n`;
+            sql = `${insertHead} ${tuple}${this._statementEnd}`;
          else {
             sql = statementRows === 0 ? `${insertHead}\n\t${tuple}` : `,\n\t${tuple}`;
             statementRows++;
             statementLength += sql.length;
 
             if (statementRows >= maxRows || statementLength >= maxLength) {
-               sql += ';\n';
+               sql += this._statementEnd;
                statementRows = 0;
                statementLength = 0;
             }
@@ -219,7 +223,7 @@ export abstract class SqlExporter extends BaseExporter {
       }
 
       if (statementRows > 0)
-         await this.writeString(';\n');
+         await this.writeString(this._statementEnd);
 
       if (hasRows)
          await this.writeString(this.getAfterTableData(tableName));

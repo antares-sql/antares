@@ -30,7 +30,7 @@ describe('EngineRegistry', () => {
          ['pg', true, true],
          ['sqlite', true, true],
          ['firebird', true, true],
-         ['mssql', false, false]
+         ['mssql', true, true]
       ]);
    });
 

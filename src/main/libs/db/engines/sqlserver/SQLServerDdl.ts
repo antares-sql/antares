@@ -8,7 +8,7 @@ import { SQLServerDialect } from './SQLServerDialect';
 export type CurrentColumn = Pick<antares.TableField, 'name' | 'type' | 'charLength' | 'numLength' | 'numPrecision' | 'numScale' | 'datePrecision' | 'nullable' | 'default' | 'comment' | 'collation' | 'autoIncrement'> & { generated?: string };
 
 /** A column as sent by the UI: computed columns carry their expression */
-type Field = antares.TableField & { generated?: string };
+type Field = antares.TableField & { generated?: string; defaultConstraint?: string; identity?: string };
 
 /** Types with a collation */
 const COLLATABLE = ['CHAR', 'VARCHAR', 'NCHAR', 'NVARCHAR', 'VARCHAR(MAX)', 'NVARCHAR(MAX)', 'TEXT', 'NTEXT'];
@@ -78,10 +78,10 @@ export class SQLServerDdl extends DdlGenerator {
 
       const parts = [this._q(field.name), this.typeSql(field)];
       if (field.collation && COLLATABLE.includes(field.type.toUpperCase())) parts.push(`COLLATE ${field.collation}`);
-      if (field.autoIncrement) parts.push('IDENTITY(1,1)');
+      if (field.autoIncrement) parts.push(`IDENTITY(${field.identity ?? '1,1'})`);
       parts.push(field.nullable ? 'NULL' : 'NOT NULL');
       if (field.default != null && !field.autoIncrement)
-         parts.push(`CONSTRAINT ${this._q(this._defaultName(table, field.name))} DEFAULT (${this._defaultValue(field.default)})`);
+         parts.push(`CONSTRAINT ${this._q(field.defaultConstraint ?? this._defaultName(table, field.name))} DEFAULT (${this._defaultValue(field.default)})`);
       return parts.join(' ');
    }
 
@@ -144,6 +144,11 @@ export class SQLServerDdl extends DdlGenerator {
    private _action (action: string) {
       const value = (action || 'NO ACTION').toUpperCase();
       return value === 'RESTRICT' ? 'NO ACTION' : value;
+   }
+
+   /** ALTER TABLE ... ADD CONSTRAINT ... FOREIGN KEY (dumps create the foreign keys after all the tables) */
+   addForeignKey (schema: string, table: string, foreign: antares.TableForeign): string {
+      return `ALTER TABLE ${this._ref(schema, table)} ADD ${this._foreignSql(schema, foreign)}`;
    }
 
    private _foreignSql (schema: string, foreign: antares.TableForeign): string {
@@ -227,7 +232,7 @@ export class SQLServerDdl extends DdlGenerator {
             if (defaultChanged && !change.autoIncrement) {
                statements.push(this._dropDefault(schema, table, change.name, ++defaults));
                if (change.default != null)
-                  statements.push(`ALTER TABLE ${ref} ADD CONSTRAINT ${this._q(this._defaultName(table, change.name))} DEFAULT (${this._defaultValue(change.default)}) FOR ${this._q(change.name)}`);
+                  statements.push(`ALTER TABLE ${ref} ADD CONSTRAINT ${this._q(change.defaultConstraint ?? this._defaultName(table, change.name))} DEFAULT (${this._defaultValue(change.default)}) FOR ${this._q(change.name)}`);
             }
          }
 

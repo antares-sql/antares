@@ -162,7 +162,7 @@
               }
             ],
             "keys": [],
-            "duration": 19
+            "duration": 37
           }
         },
         {
@@ -223,7 +223,7 @@
               }
             ],
             "keys": [],
-            "duration": 4
+            "duration": 9
           }
         }
       ],
@@ -333,7 +333,7 @@
       ],
       "queries": [
         {
-          "sql": "SELECT c.name, c.column_id, TYPE_NAME(c.user_type_id) AS type_name, TYPE_NAME(c.system_type_id) AS system_type, c.max_length, c.precision, c.scale, c.is_nullable, c.is_identity, c.is_computed, c.collation_name, dc.definition AS default_definition, cc.definition AS computed_definition, CAST(ep.value AS nvarchar(max)) AS comment FROM sys.all_columns c LEFT JOIN sys.default_constraints dc ON dc.object_id = c.default_object_id LEFT JOIN sys.computed_columns cc ON cc.object_id = c.object_id AND cc.column_id = c.column_id LEFT JOIN sys.extended_properties ep ON ep.class = 1 AND ep.major_id = c.object_id AND ep.minor_id = c.column_id AND ep.name = 'MS_Description' WHERE c.object_id = OBJECT_ID(N'[antares_fixtures].[products]') ORDER BY c.column_id",
+          "sql": "SELECT c.name, c.column_id, TYPE_NAME(c.user_type_id) AS type_name, COALESCE(TYPE_NAME(c.system_type_id), TYPE_NAME(c.user_type_id)) AS system_type, c.max_length, c.precision, c.scale, c.is_nullable, c.is_identity, c.is_computed, c.collation_name, dc.definition AS default_definition, CASE WHEN dc.is_system_named = 0 THEN dc.name END AS default_name, cc.definition AS computed_definition, CAST(ic.seed_value AS varchar(40)) AS identity_seed, CAST(ic.increment_value AS varchar(40)) AS identity_increment, CAST(ep.value AS nvarchar(max)) AS comment FROM sys.all_columns c LEFT JOIN sys.default_constraints dc ON dc.object_id = c.default_object_id LEFT JOIN sys.computed_columns cc ON cc.object_id = c.object_id AND cc.column_id = c.column_id LEFT JOIN sys.identity_columns ic ON ic.object_id = c.object_id AND ic.column_id = c.column_id LEFT JOIN sys.extended_properties ep ON ep.class = 1 AND ep.major_id = c.object_id AND ep.minor_id = c.column_id AND ep.name = 'MS_Description' WHERE c.object_id = OBJECT_ID(N'[antares_fixtures].[products]') ORDER BY c.column_id",
           "result": {
             "rows": [
               {
@@ -349,7 +349,10 @@
                 "is_computed": 0,
                 "collation_name": null,
                 "default_definition": null,
+                "default_name": null,
                 "computed_definition": null,
+                "identity_seed": "1",
+                "identity_increment": "1",
                 "comment": null
               },
               {
@@ -365,7 +368,10 @@
                 "is_computed": 0,
                 "collation_name": "SQL_Latin1_General_CP1_CI_AS",
                 "default_definition": "(N'unnamed')",
+                "default_name": "products_name_df",
                 "computed_definition": null,
+                "identity_seed": null,
+                "identity_increment": null,
                 "comment": "Product name"
               },
               {
@@ -381,7 +387,10 @@
                 "is_computed": 0,
                 "collation_name": null,
                 "default_definition": "((0))",
+                "default_name": null,
                 "computed_definition": null,
+                "identity_seed": null,
+                "identity_increment": null,
                 "comment": null
               },
               {
@@ -397,7 +406,10 @@
                 "is_computed": 0,
                 "collation_name": null,
                 "default_definition": "(sysdatetime())",
+                "default_name": null,
                 "computed_definition": null,
+                "identity_seed": null,
+                "identity_increment": null,
                 "comment": null
               },
               {
@@ -413,7 +425,10 @@
                 "is_computed": 0,
                 "collation_name": null,
                 "default_definition": null,
+                "default_name": null,
                 "computed_definition": null,
+                "identity_seed": null,
+                "identity_increment": null,
                 "comment": null
               },
               {
@@ -429,7 +444,10 @@
                 "is_computed": 0,
                 "collation_name": "SQL_Latin1_General_CP1_CI_AS",
                 "default_definition": null,
+                "default_name": null,
                 "computed_definition": null,
+                "identity_seed": null,
+                "identity_increment": null,
                 "comment": null
               },
               {
@@ -445,7 +463,10 @@
                 "is_computed": 0,
                 "collation_name": null,
                 "default_definition": "((0))",
+                "default_name": null,
                 "computed_definition": null,
+                "identity_seed": null,
+                "identity_increment": null,
                 "comment": null
               },
               {
@@ -461,7 +482,10 @@
                 "is_computed": 0,
                 "collation_name": "SQL_Latin1_General_CP1_CI_AS",
                 "default_definition": null,
+                "default_name": null,
                 "computed_definition": null,
+                "identity_seed": null,
+                "identity_increment": null,
                 "comment": null
               },
               {
@@ -477,7 +501,10 @@
                 "is_computed": 0,
                 "collation_name": null,
                 "default_definition": "(newid())",
+                "default_name": null,
                 "computed_definition": null,
+                "identity_seed": null,
+                "identity_increment": null,
                 "comment": null
               },
               {
@@ -493,7 +520,10 @@
                 "is_computed": 1,
                 "collation_name": null,
                 "default_definition": null,
+                "default_name": null,
                 "computed_definition": "([price]*(2))",
+                "identity_seed": null,
+                "identity_increment": null,
                 "comment": null
               }
             ],
@@ -627,6 +657,17 @@
                 "length": 65535
               },
               {
+                "name": "default_name",
+                "alias": "default_name",
+                "orgName": "default_name",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR",
+                "length": 256
+              },
+              {
                 "name": "computed_definition",
                 "alias": "computed_definition",
                 "orgName": "computed_definition",
@@ -636,6 +677,28 @@
                 "orgTable": null,
                 "type": "NVARCHAR(MAX)",
                 "length": 65535
+              },
+              {
+                "name": "identity_seed",
+                "alias": "identity_seed",
+                "orgName": "identity_seed",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR",
+                "length": 40
+              },
+              {
+                "name": "identity_increment",
+                "alias": "identity_increment",
+                "orgName": "identity_increment",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR",
+                "length": 40
               },
               {
                 "name": "comment",
@@ -650,7 +713,7 @@
               }
             ],
             "keys": [],
-            "duration": 29
+            "duration": 59
           }
         }
       ],
@@ -693,6 +756,7 @@
           "zerofill": null,
           "order": 2,
           "default": "N'unnamed'",
+          "defaultConstraint": "products_name_df",
           "charset": null,
           "collation": "SQL_Latin1_General_CP1_CI_AS",
           "autoIncrement": false,
@@ -888,7 +952,7 @@
       ],
       "queries": [
         {
-          "sql": "SELECT c.name, c.column_id, TYPE_NAME(c.user_type_id) AS type_name, TYPE_NAME(c.system_type_id) AS system_type, c.max_length, c.precision, c.scale, c.is_nullable, c.is_identity, c.is_computed, c.collation_name, dc.definition AS default_definition, cc.definition AS computed_definition, CAST(ep.value AS nvarchar(max)) AS comment FROM sys.all_columns c LEFT JOIN sys.default_constraints dc ON dc.object_id = c.default_object_id LEFT JOIN sys.computed_columns cc ON cc.object_id = c.object_id AND cc.column_id = c.column_id LEFT JOIN sys.extended_properties ep ON ep.class = 1 AND ep.major_id = c.object_id AND ep.minor_id = c.column_id AND ep.name = 'MS_Description' WHERE c.object_id = OBJECT_ID(N'[antares_fixtures].[categories]') ORDER BY c.column_id",
+          "sql": "SELECT c.name, c.column_id, TYPE_NAME(c.user_type_id) AS type_name, COALESCE(TYPE_NAME(c.system_type_id), TYPE_NAME(c.user_type_id)) AS system_type, c.max_length, c.precision, c.scale, c.is_nullable, c.is_identity, c.is_computed, c.collation_name, dc.definition AS default_definition, CASE WHEN dc.is_system_named = 0 THEN dc.name END AS default_name, cc.definition AS computed_definition, CAST(ic.seed_value AS varchar(40)) AS identity_seed, CAST(ic.increment_value AS varchar(40)) AS identity_increment, CAST(ep.value AS nvarchar(max)) AS comment FROM sys.all_columns c LEFT JOIN sys.default_constraints dc ON dc.object_id = c.default_object_id LEFT JOIN sys.computed_columns cc ON cc.object_id = c.object_id AND cc.column_id = c.column_id LEFT JOIN sys.identity_columns ic ON ic.object_id = c.object_id AND ic.column_id = c.column_id LEFT JOIN sys.extended_properties ep ON ep.class = 1 AND ep.major_id = c.object_id AND ep.minor_id = c.column_id AND ep.name = 'MS_Description' WHERE c.object_id = OBJECT_ID(N'[antares_fixtures].[categories]') ORDER BY c.column_id",
           "result": {
             "rows": [
               {
@@ -904,7 +968,10 @@
                 "is_computed": 0,
                 "collation_name": null,
                 "default_definition": null,
+                "default_name": null,
                 "computed_definition": null,
+                "identity_seed": "1",
+                "identity_increment": "1",
                 "comment": null
               },
               {
@@ -920,7 +987,10 @@
                 "is_computed": 0,
                 "collation_name": "SQL_Latin1_General_CP1_CI_AS",
                 "default_definition": null,
+                "default_name": null,
                 "computed_definition": null,
+                "identity_seed": null,
+                "identity_increment": null,
                 "comment": null
               }
             ],
@@ -1054,6 +1124,17 @@
                 "length": 65535
               },
               {
+                "name": "default_name",
+                "alias": "default_name",
+                "orgName": "default_name",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR",
+                "length": 256
+              },
+              {
                 "name": "computed_definition",
                 "alias": "computed_definition",
                 "orgName": "computed_definition",
@@ -1063,6 +1144,28 @@
                 "orgTable": null,
                 "type": "NVARCHAR(MAX)",
                 "length": 65535
+              },
+              {
+                "name": "identity_seed",
+                "alias": "identity_seed",
+                "orgName": "identity_seed",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR",
+                "length": 40
+              },
+              {
+                "name": "identity_increment",
+                "alias": "identity_increment",
+                "orgName": "identity_increment",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR",
+                "length": 40
               },
               {
                 "name": "comment",
@@ -1077,7 +1180,7 @@
               }
             ],
             "keys": [],
-            "duration": 30
+            "duration": 35
           }
         }
       ],
@@ -1252,7 +1355,7 @@
               }
             ],
             "keys": [],
-            "duration": 33
+            "duration": 49
           }
         }
       ],
@@ -1429,7 +1532,7 @@
               }
             ],
             "keys": [],
-            "duration": 35
+            "duration": 48
           }
         }
       ],
@@ -1715,7 +1818,7 @@
               }
             ],
             "keys": [],
-            "duration": 2
+            "duration": 3
           }
         }
       ],
@@ -1818,7 +1921,7 @@
               }
             ],
             "keys": [],
-            "duration": 5
+            "duration": 6
           }
         }
       ],
@@ -1878,7 +1981,7 @@
               }
             ],
             "keys": [],
-            "duration": 3
+            "duration": 6
           }
         }
       ],
@@ -1899,7 +2002,7 @@
       ],
       "queries": [
         {
-          "sql": "SELECT c.name, c.column_id, TYPE_NAME(c.user_type_id) AS type_name, TYPE_NAME(c.system_type_id) AS system_type, c.max_length, c.precision, c.scale, c.is_nullable, c.is_identity, c.is_computed, c.collation_name, dc.definition AS default_definition, cc.definition AS computed_definition, CAST(ep.value AS nvarchar(max)) AS comment FROM sys.all_columns c LEFT JOIN sys.default_constraints dc ON dc.object_id = c.default_object_id LEFT JOIN sys.computed_columns cc ON cc.object_id = c.object_id AND cc.column_id = c.column_id LEFT JOIN sys.extended_properties ep ON ep.class = 1 AND ep.major_id = c.object_id AND ep.minor_id = c.column_id AND ep.name = 'MS_Description' WHERE c.object_id = OBJECT_ID(N'[antares_fixtures].[products]') ORDER BY c.column_id",
+          "sql": "SELECT c.name, c.column_id, TYPE_NAME(c.user_type_id) AS type_name, COALESCE(TYPE_NAME(c.system_type_id), TYPE_NAME(c.user_type_id)) AS system_type, c.max_length, c.precision, c.scale, c.is_nullable, c.is_identity, c.is_computed, c.collation_name, dc.definition AS default_definition, CASE WHEN dc.is_system_named = 0 THEN dc.name END AS default_name, cc.definition AS computed_definition, CAST(ic.seed_value AS varchar(40)) AS identity_seed, CAST(ic.increment_value AS varchar(40)) AS identity_increment, CAST(ep.value AS nvarchar(max)) AS comment FROM sys.all_columns c LEFT JOIN sys.default_constraints dc ON dc.object_id = c.default_object_id LEFT JOIN sys.computed_columns cc ON cc.object_id = c.object_id AND cc.column_id = c.column_id LEFT JOIN sys.identity_columns ic ON ic.object_id = c.object_id AND ic.column_id = c.column_id LEFT JOIN sys.extended_properties ep ON ep.class = 1 AND ep.major_id = c.object_id AND ep.minor_id = c.column_id AND ep.name = 'MS_Description' WHERE c.object_id = OBJECT_ID(N'[antares_fixtures].[products]') ORDER BY c.column_id",
           "result": {
             "rows": [
               {
@@ -1915,7 +2018,10 @@
                 "is_computed": 0,
                 "collation_name": null,
                 "default_definition": null,
+                "default_name": null,
                 "computed_definition": null,
+                "identity_seed": "1",
+                "identity_increment": "1",
                 "comment": null
               },
               {
@@ -1931,7 +2037,10 @@
                 "is_computed": 0,
                 "collation_name": "SQL_Latin1_General_CP1_CI_AS",
                 "default_definition": "(N'unnamed')",
+                "default_name": "products_name_df",
                 "computed_definition": null,
+                "identity_seed": null,
+                "identity_increment": null,
                 "comment": "Product name"
               },
               {
@@ -1947,7 +2056,10 @@
                 "is_computed": 0,
                 "collation_name": null,
                 "default_definition": "((0))",
+                "default_name": null,
                 "computed_definition": null,
+                "identity_seed": null,
+                "identity_increment": null,
                 "comment": null
               },
               {
@@ -1963,7 +2075,10 @@
                 "is_computed": 0,
                 "collation_name": null,
                 "default_definition": "(sysdatetime())",
+                "default_name": null,
                 "computed_definition": null,
+                "identity_seed": null,
+                "identity_increment": null,
                 "comment": null
               },
               {
@@ -1979,7 +2094,10 @@
                 "is_computed": 0,
                 "collation_name": null,
                 "default_definition": null,
+                "default_name": null,
                 "computed_definition": null,
+                "identity_seed": null,
+                "identity_increment": null,
                 "comment": null
               },
               {
@@ -1995,7 +2113,10 @@
                 "is_computed": 0,
                 "collation_name": "SQL_Latin1_General_CP1_CI_AS",
                 "default_definition": null,
+                "default_name": null,
                 "computed_definition": null,
+                "identity_seed": null,
+                "identity_increment": null,
                 "comment": null
               },
               {
@@ -2011,7 +2132,10 @@
                 "is_computed": 0,
                 "collation_name": null,
                 "default_definition": "((0))",
+                "default_name": null,
                 "computed_definition": null,
+                "identity_seed": null,
+                "identity_increment": null,
                 "comment": null
               },
               {
@@ -2027,7 +2151,10 @@
                 "is_computed": 0,
                 "collation_name": "SQL_Latin1_General_CP1_CI_AS",
                 "default_definition": null,
+                "default_name": null,
                 "computed_definition": null,
+                "identity_seed": null,
+                "identity_increment": null,
                 "comment": null
               },
               {
@@ -2043,7 +2170,10 @@
                 "is_computed": 0,
                 "collation_name": null,
                 "default_definition": "(newid())",
+                "default_name": null,
                 "computed_definition": null,
+                "identity_seed": null,
+                "identity_increment": null,
                 "comment": null
               },
               {
@@ -2059,7 +2189,10 @@
                 "is_computed": 1,
                 "collation_name": null,
                 "default_definition": null,
+                "default_name": null,
                 "computed_definition": "([price]*(2))",
+                "identity_seed": null,
+                "identity_increment": null,
                 "comment": null
               }
             ],
@@ -2193,6 +2326,17 @@
                 "length": 65535
               },
               {
+                "name": "default_name",
+                "alias": "default_name",
+                "orgName": "default_name",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR",
+                "length": 256
+              },
+              {
                 "name": "computed_definition",
                 "alias": "computed_definition",
                 "orgName": "computed_definition",
@@ -2202,6 +2346,28 @@
                 "orgTable": null,
                 "type": "NVARCHAR(MAX)",
                 "length": 65535
+              },
+              {
+                "name": "identity_seed",
+                "alias": "identity_seed",
+                "orgName": "identity_seed",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR",
+                "length": 40
+              },
+              {
+                "name": "identity_increment",
+                "alias": "identity_increment",
+                "orgName": "identity_increment",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR",
+                "length": 40
               },
               {
                 "name": "comment",
@@ -2216,7 +2382,7 @@
               }
             ],
             "keys": [],
-            "duration": 2
+            "duration": 3
           }
         },
         {
@@ -2505,7 +2671,7 @@
               }
             ],
             "keys": [],
-            "duration": 3
+            "duration": 2
           }
         },
         {
@@ -2658,7 +2824,7 @@
               }
             ],
             "keys": [],
-            "duration": 9
+            "duration": 10
           }
         },
         {
@@ -2719,11 +2885,11 @@
               }
             ],
             "keys": [],
-            "duration": 4
+            "duration": 3
           }
         }
       ],
-      "output": "CREATE TABLE [antares_fixtures].[products] (\n   [id] INT IDENTITY(1,1) NOT NULL,\n   [name] NVARCHAR(100) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL CONSTRAINT [DF_products_name] DEFAULT (N'unnamed'),\n   [price] DECIMAL(10,2) NOT NULL CONSTRAINT [DF_products_price] DEFAULT (0),\n   [created_at] DATETIME2(3) NULL CONSTRAINT [DF_products_created_at] DEFAULT (sysdatetime()),\n   [category_id] INT NULL,\n   [data] NVARCHAR(MAX) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,\n   [flag] BIT NOT NULL CONSTRAINT [DF_products_flag] DEFAULT (0),\n   [code] CHAR(4) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,\n   [guid] UNIQUEIDENTIFIER NULL CONSTRAINT [DF_products_guid] DEFAULT (newid()),\n   [total] AS ([price]*(2)),\n   CONSTRAINT [products_name_uq] UNIQUE ([name]),\n   CONSTRAINT [products_pk] PRIMARY KEY ([id]),\n   CONSTRAINT [products_category_fk] FOREIGN KEY ([category_id]) REFERENCES [antares_fixtures].[categories] ([id]) ON UPDATE CASCADE ON DELETE SET NULL,\n   CONSTRAINT [products_price_chk] CHECK ([price]>=(0))\n);\nGO\nCREATE UNIQUE INDEX [products_code_uq] ON [antares_fixtures].[products] ([code]) WHERE [code] IS NOT NULL;\nGO\nCREATE INDEX [products_price_idx] ON [antares_fixtures].[products] ([price], [created_at]);\nGO\nEXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Product name', @level0type = N'SCHEMA', @level0name = N'antares_fixtures', @level1type = N'TABLE', @level1name = N'products', @level2type = N'COLUMN', @level2name = N'name';\n"
+      "output": "CREATE TABLE [antares_fixtures].[products] (\n   [id] INT IDENTITY(1,1) NOT NULL,\n   [name] NVARCHAR(100) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL CONSTRAINT [products_name_df] DEFAULT (N'unnamed'),\n   [price] DECIMAL(10,2) NOT NULL CONSTRAINT [DF_products_price] DEFAULT (0),\n   [created_at] DATETIME2(3) NULL CONSTRAINT [DF_products_created_at] DEFAULT (sysdatetime()),\n   [category_id] INT NULL,\n   [data] NVARCHAR(MAX) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,\n   [flag] BIT NOT NULL CONSTRAINT [DF_products_flag] DEFAULT (0),\n   [code] CHAR(4) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,\n   [guid] UNIQUEIDENTIFIER NULL CONSTRAINT [DF_products_guid] DEFAULT (newid()),\n   [total] AS ([price]*(2)),\n   CONSTRAINT [products_name_uq] UNIQUE ([name]),\n   CONSTRAINT [products_pk] PRIMARY KEY ([id]),\n   CONSTRAINT [products_category_fk] FOREIGN KEY ([category_id]) REFERENCES [antares_fixtures].[categories] ([id]) ON UPDATE CASCADE ON DELETE SET NULL,\n   CONSTRAINT [products_price_chk] CHECK ([price]>=(0))\n);\nGO\nCREATE UNIQUE INDEX [products_code_uq] ON [antares_fixtures].[products] ([code]) WHERE [code] IS NOT NULL;\nGO\nCREATE INDEX [products_price_idx] ON [antares_fixtures].[products] ([price], [created_at]);\nGO\nEXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Product name', @level0type = N'SCHEMA', @level0name = N'antares_fixtures', @level1type = N'TABLE', @level1name = N'products', @level2type = N'COLUMN', @level2name = N'name';\n"
     },
     {
       "method": "getRoutineInformations",
@@ -2757,7 +2923,7 @@
               }
             ],
             "keys": [],
-            "duration": 2
+            "duration": 3
           }
         },
         {
@@ -2859,7 +3025,7 @@
               }
             ],
             "keys": [],
-            "duration": 5
+            "duration": 2
           }
         },
         {
@@ -2881,7 +3047,7 @@
               }
             ],
             "keys": [],
-            "duration": 3
+            "duration": 2
           }
         }
       ],
@@ -2969,7 +3135,7 @@
               }
             ],
             "keys": [],
-            "duration": 3
+            "duration": 2
           }
         },
         {
@@ -3071,7 +3237,7 @@
               }
             ],
             "keys": [],
-            "duration": 4
+            "duration": 1
           }
         },
         {
@@ -3093,7 +3259,7 @@
               }
             ],
             "keys": [],
-            "duration": 3
+            "duration": 1
           }
         }
       ],

@@ -39,15 +39,33 @@ export class SQLServerConnections {
       return !!this._poolSize;
    }
 
-   /** Driver configuration (also passed to the export/import workers) */
-   async getDbConfig (): Promise<sql.config> {
-      const { ssl } = this._params;
+   /**
+    * Client params for the export/import workers: they connect through the SSH tunnel of this client,
+    * so host and port are the local end of the tunnel
+    */
+   async getDbConfig (): Promise<SQLServerParams> {
+      const params = { ...this._params };
+
+      if (params.ssh) {
+         this._tunnel ??= new SshTunnel(params.ssh);
+         params.port = await this._tunnel.open(params.host, params.port);
+         params.host = '127.0.0.1';
+         params.ssh = undefined;
+      }
+
+      return params;
+   }
+
+   /** Driver configuration */
+   private async _driverConfig (): Promise<sql.config> {
+      const params = await this.getDbConfig();
+      const { ssl } = params;
       const config: sql.config = {
-         server: this._params.host,
-         port: this._params.port,
-         user: this._params.user,
-         password: this._params.password,
-         database: this._params.database || 'master',
+         server: params.host,
+         port: params.port,
+         user: params.user,
+         password: params.password,
+         database: params.database || 'master',
          connectionTimeout: 30000,
          // Queries of the editor can run for a long time: they are canceled by the user
          requestTimeout: 0,
@@ -70,12 +88,6 @@ export class SQLServerConnections {
          };
       }
 
-      if (this._params.ssh) {
-         this._tunnel ??= new SshTunnel(this._params.ssh);
-         config.server = '127.0.0.1';
-         config.port = await this._tunnel.open(this._params.host, this._params.port);
-      }
-
       return config;
    }
 
@@ -85,7 +97,7 @@ export class SQLServerConnections {
 
    /** A new pool with `size` connections (1 = a single session, e.g. for the exporter) */
    async createPool (size = 1) {
-      const config = await this.getDbConfig();
+      const config = await this._driverConfig();
       const pool = new sql.ConnectionPool({
          ...config,
          pool: { min: 0, max: size, idleTimeoutMillis: size === 1 ? Number.MAX_SAFE_INTEGER : 30000 }

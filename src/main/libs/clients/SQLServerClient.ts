@@ -260,19 +260,24 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
          is_computed: boolean;
          collation_name: string | null;
          default_definition: string | null;
+         default_name: string | null;
+         identity_seed: string | null;
+         identity_increment: string | null;
          computed_definition: string | null;
          comment: string | null;
       }
       /* eslint-enable camelcase */
 
       const { rows } = await this.raw<antares.QueryResult<ColumnRow>>(`
-         SELECT c.name, c.column_id, TYPE_NAME(c.user_type_id) AS type_name, TYPE_NAME(c.system_type_id) AS system_type,
+         SELECT c.name, c.column_id, TYPE_NAME(c.user_type_id) AS type_name, COALESCE(TYPE_NAME(c.system_type_id), TYPE_NAME(c.user_type_id)) AS system_type,
             c.max_length, c.precision, c.scale, c.is_nullable, c.is_identity, c.is_computed, c.collation_name,
-            dc.definition AS default_definition, cc.definition AS computed_definition,
+            dc.definition AS default_definition, CASE WHEN dc.is_system_named = 0 THEN dc.name END AS default_name, cc.definition AS computed_definition,
+            CAST(ic.seed_value AS varchar(40)) AS identity_seed, CAST(ic.increment_value AS varchar(40)) AS identity_increment,
             CAST(ep.value AS nvarchar(max)) AS comment
          FROM sys.all_columns c
          LEFT JOIN sys.default_constraints dc ON dc.object_id = c.default_object_id
          LEFT JOIN sys.computed_columns cc ON cc.object_id = c.object_id AND cc.column_id = c.column_id
+         LEFT JOIN sys.identity_columns ic ON ic.object_id = c.object_id AND ic.column_id = c.column_id
          LEFT JOIN sys.extended_properties ep ON ep.class = 1 AND ep.major_id = c.object_id AND ep.minor_id = c.column_id AND ep.name = 'MS_Description'
          WHERE c.object_id = ${this._objectId(schema, table)}
          ORDER BY c.column_id
@@ -302,6 +307,12 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
             zerofill: null as null,
             order: column.column_id,
             default: column.is_computed ? null : unwrapDefault(column.default_definition),
+            /** Name given to the default constraint (system generated names are not kept) */
+            defaultConstraint: column.default_name ?? undefined,
+            /** IDENTITY(seed, increment) when not (1, 1) */
+            identity: column.is_identity && (column.identity_seed !== '1' || column.identity_increment !== '1')
+               ? `${column.identity_seed},${column.identity_increment}`
+               : undefined,
             charset: null as null,
             collation: column.collation_name,
             autoIncrement: !!column.is_identity,

@@ -3,8 +3,12 @@
  * result columns traced back to their tables, query tab transactions and query cancellation.
  * Introspection is checked on the AdventureWorksLT sample when it is loaded (npm run test:db:samples).
  */
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { createClient, getEngine } from '../../src/main/libs/db/EngineRegistry';
 import { getTestEngines } from './helpers/engines';
 
 const TABLE = 'it_mssql_values';
@@ -440,6 +444,137 @@ for (const engine of getTestEngines().filter(e => e.name === 'mssql')) {
             expect(names).toContain('it_mod_trg2');
             expect(names).not.toContain('it_mod_trg');
          });
+      });
+
+      describe('export and import', () => {
+         const SRC = 'it_export_src';
+         const file = path.join(os.tmpdir(), `antares-it-dump-mssql-${process.pid}.sql`);
+
+         /** Drops every object of the schema, then the schema */
+         const dropSchema = async () => {
+            await client.raw(`
+               DECLARE @sql nvarchar(max) = N'';
+               SELECT @sql += N'ALTER TABLE ' + QUOTENAME(SCHEMA_NAME(t.schema_id)) + N'.' + QUOTENAME(t.name) + N' DROP CONSTRAINT ' + QUOTENAME(f.name) + N';'
+               FROM sys.foreign_keys f JOIN sys.tables t ON t.object_id = f.parent_object_id WHERE t.schema_id = SCHEMA_ID(N'${SRC}');
+               SELECT @sql += N'DROP ' + CASE o.type WHEN 'V' THEN N'VIEW' WHEN 'P' THEN N'PROCEDURE' WHEN 'U' THEN N'TABLE' ELSE N'FUNCTION' END
+                  + N' ' + QUOTENAME(SCHEMA_NAME(o.schema_id)) + N'.' + QUOTENAME(o.name) + N';'
+               FROM sys.objects o WHERE o.schema_id = SCHEMA_ID(N'${SRC}') AND o.type IN ('V', 'P', 'U', 'FN', 'IF', 'TF');
+               EXEC (@sql);
+               DROP SCHEMA IF EXISTS ${SRC};
+            `);
+         };
+
+         const checks = [
+            `SELECT id, label, amount, big, money_value, ratio, happened, offset_value, day, guid, bin, CAST(place AS nvarchar(100)) AS place, doubled, flag FROM ${SRC}.items ORDER BY id`,
+            `SELECT * FROM ${SRC}.parts ORDER BY item_id, part_no`,
+            `SELECT * FROM ${SRC}.cheap ORDER BY id`,
+            `SELECT ${SRC}.twice(21) AS twice`,
+            // Default constraints get system generated names: their definitions are compared
+            `SELECT name, type_desc FROM sys.objects WHERE schema_id = SCHEMA_ID(N'${SRC}') AND type NOT IN ('S', 'IT', 'D') ORDER BY name`,
+            `SELECT c.name, dc.definition FROM sys.default_constraints dc JOIN sys.columns c ON c.object_id = dc.parent_object_id AND c.column_id = dc.parent_column_id WHERE dc.schema_id = SCHEMA_ID(N'${SRC}') ORDER BY c.name`,
+            `SELECT name, definition FROM sys.check_constraints WHERE schema_id = SCHEMA_ID(N'${SRC}') ORDER BY name`,
+            `SELECT i.name, i.is_unique, i.filter_definition FROM sys.indexes i JOIN sys.tables t ON t.object_id = i.object_id WHERE t.schema_id = SCHEMA_ID(N'${SRC}') AND i.type > 0 ORDER BY i.name`
+         ];
+         const runChecks = async () => {
+            const results = [];
+            for (const sql of checks) results.push(JSON.parse(JSON.stringify((await client.raw(sql)).rows)));
+            return results;
+         };
+
+         afterAll(async () => {
+            await dropSchema().catch((): null => null);
+            fs.rmSync(file, { force: true });
+         });
+
+         it('dumps a schema and imports it back', async () => {
+            await dropSchema();
+            for (const statement of [
+               `CREATE SCHEMA ${SRC}`,
+               `CREATE TABLE ${SRC}.items (
+                  id INT IDENTITY(10, 5) PRIMARY KEY,
+                  label NVARCHAR(100) NOT NULL DEFAULT (N'none'),
+                  amount DECIMAL(38, 10) NULL,
+                  big BIGINT NULL,
+                  money_value MONEY NULL,
+                  ratio FLOAT NULL,
+                  happened DATETIME2(7) NULL,
+                  offset_value DATETIMEOFFSET(3) NULL,
+                  day DATE NULL,
+                  guid UNIQUEIDENTIFIER NULL,
+                  bin VARBINARY(MAX) NULL,
+                  place GEOGRAPHY NULL,
+                  version ROWVERSION,
+                  doubled AS (amount * 2),
+                  flag BIT NOT NULL DEFAULT ((0)),
+                  CONSTRAINT items_amount_chk CHECK (amount >= 0)
+               )`,
+               `CREATE UNIQUE INDEX items_label_uq ON ${SRC}.items (label) WHERE label <> N'none'`,
+               `CREATE TABLE ${SRC}.parts (item_id INT NOT NULL REFERENCES ${SRC}.items (id) ON DELETE CASCADE, part_no INT NOT NULL, note NVARCHAR(MAX) NULL, PRIMARY KEY (item_id, part_no))`,
+               `INSERT INTO ${SRC}.items (label, amount, big, money_value, ratio, happened, offset_value, day, guid, bin, place, flag) VALUES
+                  (N'漢字 it''s "x" ✓', 1234567890123456789012345678.0123456789, 9223372036854775807, 922337203685477.5807, 0.1,
+                   '2024-02-29 23:59:58.1234567', '2024-01-01 10:00:00.5 +02:00', '0001-01-01', NEWID(), 0x00FF10,
+                   geography::Point(45.5, 9.2, 4326), 1),
+                  (N'none', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 0x, NULL, 0)`,
+               `INSERT INTO ${SRC}.parts VALUES (10, 1, N'line\nbreak'), (10, 2, NULL)`,
+               `CREATE VIEW ${SRC}.cheap AS SELECT id, label FROM ${SRC}.items WHERE amount IS NULL`,
+               `CREATE FUNCTION ${SRC}.twice (@x INT) RETURNS INT AS BEGIN RETURN @x * 2; END`,
+               `CREATE PROCEDURE ${SRC}.touch AS BEGIN SET NOCOUNT ON; UPDATE ${SRC}.items SET flag = flag; END`,
+               `CREATE TRIGGER ${SRC}.items_trg ON ${SRC}.items AFTER INSERT AS BEGIN SET NOCOUNT ON; END`
+            ]) await client.raw(statement, { split: false });
+
+            const expected = await runChecks();
+
+            const structure = await client.getStructure(new Set([SRC]));
+            const tables = structure.find((s: { name: string }) => s.name === SRC).tables
+               .filter((t: { type: string }) => t.type === 'table')
+               .map((t: { name: string }) => ({ table: t.name, includeStructure: true, includeContent: true, includeDropStatement: true }));
+            const exporter = getEngine('mssql').createExporter(client, tables, {
+               schema: SRC,
+               tables,
+               includes: { functions: true, views: true, triggers: true, routines: true },
+               outputFormat: 'sql',
+               outputFile: file,
+               sqlInsertAfter: 5000,
+               sqlInsertDivider: 'rows'
+            });
+            await new Promise<void>((resolve, reject) => {
+               exporter.once('end', () => resolve());
+               exporter.once('error', reject);
+               exporter.run().catch((): null => null);
+            });
+
+            await dropSchema();
+
+            // Import with a client configured like the import worker does
+            const importClient = createClient({ client: 'mssql', params: { ...await client.getDbConfig(), schema: SRC }, poolSize: 1 });
+            const importer = await getEngine('mssql').createImporter(importClient, { uid: 'it', schema: SRC, type: 'mssql', file });
+            const errors: string[] = [];
+            importer.on('query-error', (err: { message: string; sql: string }) => errors.push(`${err.message}\n${err.sql}`));
+            await new Promise<void>((resolve, reject) => {
+               importer.once('end', () => resolve());
+               importer.once('error', reject);
+               importer.run();
+            });
+            await importClient.destroy();
+
+            expect(errors).toEqual([]);
+            expect(await runChecks()).toEqual(expected);
+
+            // Identity continues after the imported values, the procedure runs
+            await client.raw(`INSERT INTO ${SRC}.items (label) VALUES (N'after')`);
+            expect((await client.raw(`SELECT MAX(id) AS id FROM ${SRC}.items`)).rows[0].id).toBe(20);
+            await client.raw(`EXEC ${SRC}.touch`);
+
+            // Running the dump again replaces the objects
+            const again = await getEngine('mssql').createImporter(createClient({ client: 'mssql', params: await client.getDbConfig(), poolSize: 1 }), { uid: 'it', schema: SRC, type: 'mssql', file });
+            const againErrors: string[] = [];
+            again.on('query-error', (err: { message: string }) => againErrors.push(err.message));
+            await new Promise<void>(resolve => {
+               again.once('end', () => resolve());
+               again.run();
+            });
+            expect(againErrors).toEqual([]);
+         }, 60000);
       });
 
       describe('AdventureWorksLT sample', () => {

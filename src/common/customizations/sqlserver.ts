@@ -39,6 +39,8 @@ export const customizations: Customizations = {
    tables: true,
    views: true,
    triggers: true,
+   schemaExport: true,
+   schemaImport: true,
    // Misc
    elementsWrapper: '"',
    stringsWrapper: '\'',
