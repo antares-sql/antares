@@ -27,6 +27,11 @@ const props = defineProps({
    items: Array,
    itemHeight: Number,
    visibleHeight: Number,
+   /** Items rendered beyond each edge of the visible area */
+   offset: {
+      type: Number,
+      default: 50
+   },
    scrollElement: {
       type: HTMLDivElement,
       default: null
@@ -52,7 +57,7 @@ const checkScrollPosition = () => {
 const updateWindow = () => {
    const visibleItemsCount = Math.ceil(props.visibleHeight / props.itemHeight);
    const totalScrollHeight = props.items.length * props.itemHeight;
-   const offset = 50;
+   const offset = props.offset;
 
    const scrollTop = localScrollElement.value?.scrollTop;
 

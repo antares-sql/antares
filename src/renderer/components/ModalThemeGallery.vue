@@ -64,48 +64,70 @@
                </button>
             </div>
          </div>
-         <div v-else class="columns gallery-list">
-            <div
-               v-for="entry in filteredThemes"
-               :key="entry.id"
-               class="column col-4 mb-3"
+         <div
+            v-else
+            ref="listElement"
+            class="gallery-list"
+         >
+            <BaseVirtualScroll
+               v-if="rows.length"
+               ref="virtualScroll"
+               :items="rows"
+               :item-height="rowHeight"
+               :visible-height="listHeight"
+               :scroll-element="scrollElement"
+               :offset="3"
             >
-               <div class="gallery-card">
-                  <img
-                     v-if="entry.thumbnail"
-                     :src="entry.thumbnail"
-                     :alt="entry.name"
-                     class="img-responsive gallery-preview"
-                     loading="lazy"
-                     decoding="async"
+               <template #default="{ items }">
+                  <div
+                     v-for="row in items"
+                     :key="row.key"
+                     class="columns gallery-row"
                   >
-                  <div class="gallery-card-footer p-vcentered">
-                     <BaseIcon
-                        :icon-name="entry.appearance === 'dark' ? 'moon' : 'sun'"
-                        class="mr-1"
-                        :size="16"
-                     />
-                     <div class="gallery-card-name cut-text" :title="entry.description">
-                        <span>{{ entry.name }}</span>
-                        <small v-if="entry.author" class="text-gray">{{ entry.author }}</small>
-                     </div>
-                     <button
-                        class="btn btn-sm p-vcentered"
-                        :class="isInstalled(entry.id) ? 'btn-link' : 'btn-primary'"
-                        :disabled="installing === entry.id"
-                        @click="install(entry)"
+                     <div
+                        v-for="entry in row.themes"
+                        :key="entry.id"
+                        class="column col-4"
                      >
-                        <BaseIcon
-                           :icon-name="isInstalled(entry.id) ? 'refresh' : 'download'"
-                           class="mr-1"
-                           :size="16"
-                        />
-                        <span>{{ isInstalled(entry.id) ? t('application.updateTheme') : t('application.installTheme') }}</span>
-                     </button>
+                        <div class="gallery-card">
+                           <img
+                              v-if="entry.thumbnail"
+                              :src="entry.thumbnail"
+                              :alt="entry.name"
+                              class="img-responsive gallery-preview"
+                              loading="lazy"
+                              decoding="async"
+                           >
+                           <div class="gallery-card-footer p-vcentered">
+                              <BaseIcon
+                                 :icon-name="entry.appearance === 'dark' ? 'moon' : 'sun'"
+                                 class="mr-1"
+                                 :size="16"
+                              />
+                              <div class="gallery-card-name cut-text" :title="entry.description">
+                                 <span>{{ entry.name }}</span>
+                                 <small v-if="entry.author" class="text-gray">{{ entry.author }}</small>
+                              </div>
+                              <button
+                                 class="btn btn-sm p-vcentered"
+                                 :class="isInstalled(entry.id) ? 'btn-link' : 'btn-primary'"
+                                 :disabled="installing === entry.id"
+                                 @click="install(entry)"
+                              >
+                                 <BaseIcon
+                                    :icon-name="isInstalled(entry.id) ? 'refresh' : 'download'"
+                                    class="mr-1"
+                                    :size="16"
+                                 />
+                                 <span>{{ isInstalled(entry.id) ? t('application.updateTheme') : t('application.installTheme') }}</span>
+                              </button>
+                           </div>
+                        </div>
+                     </div>
                   </div>
-               </div>
-            </div>
-            <div v-if="!filteredThemes.length" class="column col-12 empty">
+               </template>
+            </BaseVirtualScroll>
+            <div v-else class="empty">
                <p class="empty-subtitle">
                   {{ t('database.noResultsPresent') }}
                </p>
@@ -118,11 +140,12 @@
 <script setup lang="ts">
 import { shell } from 'electron';
 import { storeToRefs } from 'pinia';
-import { computed, Ref, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ConfirmModal from '@/components/BaseConfirmModal.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
+import BaseVirtualScroll from '@/components/BaseVirtualScroll.vue';
 import { useNotificationsStore } from '@/stores/notifications';
 import { GalleryTheme, themeGalleryRepository, useThemesStore } from '@/stores/themes';
 
@@ -149,7 +172,54 @@ const filteredThemes = computed(() => {
    );
 });
 
-const isInstalled = (id: string) => installed.value.some(theme => theme.id === id);
+// Virtual scroll: only the rows near the visible area are rendered (the gallery can grow to hundreds of themes)
+const COLUMNS = 3;
+const rows = computed(() => {
+   const list = [];
+   for (let i = 0; i < filteredThemes.value.length; i += COLUMNS) {
+      const themes = filteredThemes.value.slice(i, i + COLUMNS);
+      list.push({ key: themes.map(entry => entry.id).join(), themes });
+   }
+   return list;
+});
+
+const listElement: Ref<HTMLDivElement> = ref(null);
+const scrollElement: Ref<HTMLDivElement> = ref(null);
+const virtualScroll: Ref<{ updateWindow: () => void }> = ref(null);
+const rowHeight = ref(250); // until the first row is measured: cards scale with the modal width
+const listHeight = ref(500);
+
+let measuredRow: HTMLElement = null;
+
+const refreshWindow = () => {
+   const row = listElement.value?.querySelector<HTMLElement>('.gallery-row');
+   if (row !== measuredRow) { // a row grows when its images get their size: observed too
+      if (measuredRow) resizeObserver.unobserve(measuredRow);
+      if (row) resizeObserver.observe(row);
+      measuredRow = row;
+   }
+   if (row) rowHeight.value = row.offsetHeight;
+   if (listElement.value) listHeight.value = listElement.value.clientHeight;
+   virtualScroll.value?.updateWindow();
+};
+
+const resizeObserver = new ResizeObserver(() => refreshWindow());
+
+watch(listElement, (element, previous) => {
+   if (previous) resizeObserver.unobserve(previous);
+   scrollElement.value = element;
+   if (element) resizeObserver.observe(element);
+});
+
+watch(rows, async () => {
+   if (listElement.value) listElement.value.scrollTop = 0;
+   await nextTick();
+   refreshWindow();
+});
+
+onBeforeUnmount(() => resizeObserver.disconnect());
+
+const isInstalled =(id: string) => installed.value.some(theme => theme.id === id);
 
 const openOutside = (link: string) => shell.openExternal(link);
 
@@ -190,7 +260,14 @@ load();
 
 .gallery-list {
   max-height: 60vh;
-  overflow: auto;
+  margin: 0 -0.4rem; // the gutter of the columns, as when the list itself was a .columns
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.gallery-row {
+  margin: 0;
+  padding-bottom: 0.8rem; // inside the row: the virtual scroll measures its offsetHeight
 }
 
 .gallery-card {
@@ -202,6 +279,7 @@ load();
   }
 
   .gallery-preview {
+    width: 100%; // sized by aspect-ratio before loading (lazy images have no intrinsic size yet)
     border-radius: var(--radius);
     aspect-ratio: 1024 / 800;
     object-fit: cover;
@@ -209,6 +287,7 @@ load();
   }
 
   .gallery-card-footer {
+    height: 2rem; // same height with or without the author: the rows must be equal for the virtual scroll
     margin-top: 4px;
   }
 
