@@ -69,7 +69,7 @@ async function createMainWindow () {
 
    try {
       if (isDevelopment)
-         await window.loadURL('http://localhost:9080');
+         await window.loadURL(`http://localhost:${process.env.ANTARES_DEV_PORT || 9080}`);
       else {
          const indexPath = path.resolve(__dirname, 'index.html');
          await window.loadFile(indexPath);

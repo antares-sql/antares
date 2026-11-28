@@ -11,6 +11,7 @@ const webpack = require('webpack');
 const WebpackDevServer = require('webpack-dev-server');
 const kill = require('tree-kill');
 
+const net = require('net');
 const path = require('path');
 const { spawn } = require('child_process');
 
@@ -103,7 +104,26 @@ function startMain () {
    });
 }
 
-function startRenderer (callback) {
+// Windows (WinNAT: Hyper-V, WSL, Docker) reserves random port ranges that can include 9080:
+// fall back to a free port assigned by the OS, which never hands out reserved ones
+function findDevServerPort (preferred = 9080) {
+   const tryListen = port => new Promise((resolve, reject) => {
+      const probe = net.createServer();
+      probe.once('error', reject);
+      probe.listen(port, () => {
+         const { port: assigned } = probe.address();
+         probe.close(() => resolve(assigned));
+      });
+   });
+
+   return tryListen(preferred).catch(() => tryListen(0));
+}
+
+async function startRenderer (callback) {
+   const port = await findDevServerPort();
+   if (port !== 9080) console.log(chalk.yellow(`\nPort 9080 unavailable, dev server on port ${port}`));
+   process.env.ANTARES_DEV_PORT = String(port);
+
    const compiler = webpack(rendererConfig);
    const { name } = compiler;
 
@@ -113,7 +133,7 @@ function startRenderer (callback) {
    });
 
    const server = new WebpackDevServer(compiler, {
-      port: 9080,
+      port,
       hot: true,
       client: {
          overlay: true,
