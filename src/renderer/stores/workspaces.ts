@@ -558,7 +558,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
 
          persistentStore.set(uid, (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid).tabs);
       },
-      _replaceTab ({ uid, tab: tUid, type, schema, content, elementName, elementType, filePath }: WorkspaceTab) {
+      _replaceTab ({ uid, tab: tUid, type, database, schema, content, elementName, elementType, filePath }: WorkspaceTab) {
          this.workspaces = (this.workspaces as Workspace[]).map(workspace => {
             if (workspace.uid === uid) {
                return {
@@ -568,6 +568,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
                         return {
                            ...tab,
                            type,
+                           ...(database !== undefined ? { database } : {}),
                            schema,
                            content,
                            elementName,
@@ -634,7 +635,12 @@ export const useWorkspacesStore = defineStore('workspaces', {
                   tabUid = existentTab.uid;
                }
                else {
-                  const tempTabs = workspaceTabs ? workspaceTabs.tabs.filter(tab => tab.type.includes('temp-')) : false;
+                  // Only the temp tab of the current database: the ones of the other databases are hidden, and
+                  // reusing one would load this element in a tab bound to another database
+                  const tempTabs = workspaceTabs
+                     ? workspaceTabs.tabs.filter(tab => tab.type.includes('temp-') &&
+                        (!workspaceTabs.customizations?.database || tab.database === workspaceTabs.database))
+                     : false;
 
                   if (tempTabs && tempTabs.length) { // if temp tab already opened
                      for (const tab of tempTabs) {
