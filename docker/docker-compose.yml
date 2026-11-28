@@ -69,6 +69,27 @@ services:
       timeout: 5s
       retries: 40
 
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    # amd64 only: runs under emulation on ARM hosts
+    platform: linux/amd64
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      # SQL Server enforces a password policy: the shared "antares" password is too weak
+      MSSQL_SA_PASSWORD: "Antares_Test1!"
+    ports:
+      - "31433:1433"
+    # No tmpfs: SQL Server needs O_DIRECT, which tmpfs doesn't support.
+    # The image has no init scripts: the healthcheck creates the test database (idempotent),
+    # so `up --wait` returns only once it exists
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -b -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q \"IF DB_ID('antares_test') IS NULL CREATE DATABASE antares_test\""]
+      interval: 3s
+      timeout: 10s
+      retries: 60
+      start_period: 10s
+
   # SSH server for tunnel tests: clients connect to it and reach the databases by service name
   ssh:
     image: lscr.io/linuxserver/openssh-server:latest
