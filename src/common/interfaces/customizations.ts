@@ -42,6 +42,10 @@ export interface Customizations {
    // Misc
    elementsWrapper: string;
    stringsWrapper: string;
+   /** Prefix of string literals (N for SQL Server Unicode strings) */
+   stringsPrefix?: string;
+   /** Binary literal of generated SQL: {hex} is the data in hexadecimal */
+   blobLiteral?: string;
    tableAdd?: boolean;
    tableSettings?: boolean;
    tableDuplicate?: boolean;

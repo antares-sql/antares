@@ -10,7 +10,7 @@
 ![GitHub package.json version](https://img.shields.io/github/package-json/v/antares-sql/antares) ![GitHub](https://img.shields.io/github/license/antares-sql/antares) ![Test e2e](https://github.com/antares-sql/antares/actions/workflows/test-e2e-win.yml/badge.svg?branch=develop) ![Mastodon Follow](https://img.shields.io/mastodon/follow/%20110860460902482117?domain=https%3A%2F%2Ffosstodon.org&style=social) [![Plant a Tree](https://raw.githubusercontent.com/Fabio286/treedom-badge/master/svg/plant-a-tree.svg)](https://www.treedom.net/en/user/fabio-di-stasio/event/antares-for-the-planet)
 
 Antares is a free and open source SQL client built with [Electron.js](https://github.com/electron/electron) and [Vue.js](https://github.com/vuejs/vue), designed above all with developers in mind.  
-It currently supports **MySQL/MariaDB, PostgreSQL, SQLite and Firebird SQL**, and runs on Windows, Linux and macOS. Our goal is to support as many databases and platforms as possible, including ARM.
+It currently supports **MySQL/MariaDB, PostgreSQL, SQLite, Firebird SQL and SQL Server**, and runs on Windows, Linux and macOS. Our goal is to support as many databases and platforms as possible, including ARM.
 
 Antares is still under active development and new features arrive with every release, but it already covers everything you need for day-to-day database work. Give it a try and let us know what you think: your feedback really helps.
 
@@ -94,8 +94,8 @@ Download the `.dmg` and follow [this guide](https://support.apple.com/guide/mac-
 - [x] PostgreSQL
 - [x] SQLite
 - [x] Firebird SQL
+- [x] SQL Server
 - [ ] DuckDB
-- [ ] SQL Server
 - [ ] More...
 
 ### Operating Systems

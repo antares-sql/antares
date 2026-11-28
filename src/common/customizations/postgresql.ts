@@ -41,6 +41,7 @@ export const customizations: Customizations = {
    // Misc
    elementsWrapper: '"',
    stringsWrapper: '\'',
+   blobLiteral: 'decode(\'{hex}\', \'hex\')',
    tableAdd: true,
    tableDuplicate: true,
    tableDdl: true,

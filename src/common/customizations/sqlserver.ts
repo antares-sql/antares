@@ -44,6 +44,8 @@ export const customizations: Customizations = {
    // Misc
    elementsWrapper: '"',
    stringsWrapper: '\'',
+   stringsPrefix: 'N',
+   blobLiteral: '0x{hex}',
    tableAdd: true,
    tableSettings: true,
    tableDuplicate: true,
