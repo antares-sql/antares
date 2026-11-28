@@ -16,7 +16,8 @@ const binaryKey: Partial<Record<EngineName, string>> = {
    mysql: 'BINARY(16)',
    maria: 'BINARY(16)',
    pg: 'BYTEA',
-   sqlite: 'BLOB'
+   sqlite: 'BLOB',
+   mssql: 'BINARY(16)'
 };
 
 /** Columns with a syntax of their own (name → type) per engine */
@@ -25,7 +26,8 @@ const structuredColumns: Record<EngineName, Record<string, string>> = {
    maria: { j: 'JSON' },
    pg: { j: 'JSON', jb: 'JSONB', x: 'XML' },
    sqlite: { j: 'JSON' },
-   firebird: { j: 'BLOB SUB_TYPE TEXT' }
+   firebird: { j: 'BLOB SUB_TYPE TEXT' },
+   mssql: { j: 'NVARCHAR(MAX)', x: 'XML' }
 };
 
 const asRendererSendsIt = <T>(value: T): T => JSON.parse(JSON.stringify(value));

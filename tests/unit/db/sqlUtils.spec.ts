@@ -21,6 +21,15 @@ describe('valueToSqlString', () => {
       expect(valueToSqlString({ val: null, client: 'pg', field: { type: 'TEXT' } })).toBe('NULL');
    });
 
+   it('writes binary, BIT and Unicode values with the literals of each engine', () => {
+      const bytes = new Uint8Array([0, 255]);
+      expect(valueToSqlString({ val: bytes, client: 'mysql', field: { type: 'BLOB' } })).toBe('X\'00FF\'');
+      expect(valueToSqlString({ val: bytes, client: 'pg', field: { type: 'BYTEA' } })).toBe('decode(\'00FF\', \'hex\')');
+      expect(valueToSqlString({ val: bytes, client: 'mssql', field: { type: 'VARBINARY(MAX)' } })).toBe('0x00FF');
+      expect(valueToSqlString({ val: 1, client: 'mssql', field: { type: 'BIT' } })).toBe('1');
+      expect(escapeAndQuote('it\'s ✓', 'mssql')).toBe('N\'it\'\'s ✓\'');
+   });
+
    // #667: a Julian day was formatted as milliseconds since 1970
    it('keeps numeric SQLite dates as numbers', () => {
       expect(valueToSqlString({ val: 2459067.57491964, client: 'sqlite', field: { type: 'DATETIME' } })).toBe('2459067.57491964');

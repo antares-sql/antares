@@ -19,7 +19,7 @@ const FIXTURES_DIR = path.join(__dirname, '../fixtures/introspection');
 const S = 'antares_fixtures';
 
 /** Objects created for the recording, per engine. Statements run one by one (no splitting) */
-const schemaSql: Record<EngineName, { schema: string; setup: string[]; teardown: string[] }> = {
+const schemaSql: Partial<Record<EngineName, { schema: string; setup: string[]; teardown: string[] }>> = {
    mysql: {
       schema: S,
       setup: [
@@ -151,6 +151,45 @@ const schemaSql: Record<EngineName, { schema: string; setup: string[]; teardown:
    }
 };
 schemaSql.maria = schemaSql.mysql;
+schemaSql.mssql = {
+   schema: S,
+   setup: [
+      `CREATE SCHEMA ${S}`,
+      `CREATE TABLE ${S}.categories (id INT IDENTITY(1, 1) PRIMARY KEY, name NVARCHAR(50) NOT NULL)`,
+      `EXEC sp_addextendedproperty 'MS_Description', N'Categories', 'SCHEMA', '${S}', 'TABLE', 'categories'`,
+      `CREATE TABLE ${S}.products (
+         id INT IDENTITY(1, 1) NOT NULL,
+         name NVARCHAR(100) NOT NULL CONSTRAINT products_name_df DEFAULT (N'unnamed'),
+         price DECIMAL(10, 2) NOT NULL DEFAULT ((0)),
+         created_at DATETIME2(3) NULL DEFAULT (SYSDATETIME()),
+         category_id INT NULL,
+         data NVARCHAR(MAX) NULL,
+         flag BIT NOT NULL DEFAULT ((0)),
+         code CHAR(4) NULL,
+         guid UNIQUEIDENTIFIER NULL DEFAULT (NEWID()),
+         total AS (price * 2),
+         CONSTRAINT products_pk PRIMARY KEY (id),
+         CONSTRAINT products_name_uq UNIQUE (name),
+         CONSTRAINT products_category_fk FOREIGN KEY (category_id) REFERENCES ${S}.categories (id) ON UPDATE CASCADE ON DELETE SET NULL,
+         CONSTRAINT products_price_chk CHECK (price >= 0)
+      )`,
+      `EXEC sp_addextendedproperty 'MS_Description', N'Product name', 'SCHEMA', '${S}', 'TABLE', 'products', 'COLUMN', 'name'`,
+      `CREATE INDEX products_price_idx ON ${S}.products (price DESC, created_at)`,
+      `CREATE UNIQUE INDEX products_code_uq ON ${S}.products (code) WHERE code IS NOT NULL`,
+      `CREATE VIEW ${S}.cheap_products AS SELECT id, name FROM ${S}.products WHERE price < 10`,
+      `CREATE TRIGGER ${S}.products_bi ON ${S}.products AFTER INSERT, UPDATE AS BEGIN SET NOCOUNT ON; UPDATE p SET price = ABS(p.price) FROM ${S}.products p JOIN inserted i ON i.id = p.id; END`,
+      `CREATE PROCEDURE ${S}.get_product @p_id INT, @p_name NVARCHAR(100) OUTPUT AS BEGIN SELECT @p_name = name FROM ${S}.products WHERE id = @p_id; END`,
+      `CREATE FUNCTION ${S}.product_price (@p_id INT) RETURNS DECIMAL(10, 2) AS BEGIN RETURN (SELECT price FROM ${S}.products WHERE id = @p_id); END`
+   ],
+   teardown: [
+      `DROP FUNCTION IF EXISTS ${S}.product_price`,
+      `DROP PROCEDURE IF EXISTS ${S}.get_product`,
+      `DROP VIEW IF EXISTS ${S}.cheap_products`,
+      `DROP TABLE IF EXISTS ${S}.products`,
+      `DROP TABLE IF EXISTS ${S}.categories`,
+      `DROP SCHEMA IF EXISTS ${S}`
+   ]
+};
 
 /** Introspection calls to record: [method, params, required capability] */
 const callsFor = (engine: EngineName, schema: string): [string, unknown[], string?][] => [

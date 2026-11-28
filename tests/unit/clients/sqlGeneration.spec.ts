@@ -10,6 +10,7 @@ import { FirebirdSQLClient } from '../../../src/main/libs/clients/FirebirdSQLCli
 import { MySQLClient } from '../../../src/main/libs/clients/MySQLClient';
 import { PostgreSQLClient } from '../../../src/main/libs/clients/PostgreSQLClient';
 import { SQLiteClient } from '../../../src/main/libs/clients/SQLiteClient';
+import { SQLServerClient } from '../../../src/main/libs/clients/SQLServerClient';
 import { captureRaw } from '../helpers/captureSql';
 import { buildFixtures, engineTypes } from './fixtures';
 
@@ -23,7 +24,8 @@ const engines = [
    { name: 'maria', create: () => new MySQLClient({ client: 'maria', uid: 'test', params: {} as never }), types: engineTypes.mysql },
    { name: 'pg', create: () => new PostgreSQLClient({ client: 'pg', uid: 'test', params: {} as never }), types: engineTypes.pg },
    { name: 'sqlite', create: () => new SQLiteClient({ client: 'sqlite', uid: 'test', params: {} as never }), types: engineTypes.sqlite },
-   { name: 'firebird', create: () => new FirebirdSQLClient({ client: 'firebird', uid: 'test', params: {} as never }), types: engineTypes.firebird }
+   { name: 'firebird', create: () => new FirebirdSQLClient({ client: 'firebird', uid: 'test', params: {} as never }), types: engineTypes.firebird },
+   { name: 'mssql', create: () => new SQLServerClient({ client: 'mssql', uid: 'test', params: {} as never }), types: engineTypes.mssql }
 ] as const;
 
 interface Operation {

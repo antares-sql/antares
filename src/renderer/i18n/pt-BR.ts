@@ -91,7 +91,7 @@ export const ptBR = {
       createConnection: 'Criar Conexão',
       createNewConnection: 'Criar Nova Conexão',
       askCredentials: 'Pedir Credenciais',
-      testConnection: 'Testar Conexão',
+      testConnection: 'Testar',
       editConnection: 'Editar Conexão',
       deleteConnection: 'Apagar Conexão',
       connectionSuccessfullyMade: 'Conexão feita com sucesso!',

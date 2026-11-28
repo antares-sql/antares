@@ -91,7 +91,7 @@ export const caES = {
       createConnection: 'Crea connexió',
       createNewConnection: 'Crea una nova connexió',
       askCredentials: 'Demana credencials',
-      testConnection: 'Prova la connexió',
+      testConnection: 'Prova',
       editConnection: 'Edita la connexió',
       deleteConnection: 'Esborra la connexió',
       connectionSuccessfullyMade: 'Connexió realitzada amb èxit!',

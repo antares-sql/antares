@@ -63,7 +63,7 @@ export const deDE = {
       createConnection: 'Verbindung erstellen',
       createNewConnection: 'Neue Verbindung erstellen',
       askCredentials: 'Frage nach Zugangsdaten',
-      testConnection: 'Verbindung testen',
+      testConnection: 'Testen',
       editConnection: 'Verbindung bearbeiten',
       deleteConnection: 'Verbindung löschen',
       connectionSuccessfullyMade: 'Verbindung erfolgreich erstellt!',

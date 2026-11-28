@@ -273,7 +273,8 @@ const clients = new Map([
    ['maria', 'MariaDB'],
    ['pg', 'PostgreSQL'],
    ['sqlite', 'SQLite'],
-   ['firebird', 'Firebird SQL']
+   ['firebird', 'Firebird SQL'],
+   ['mssql', 'SQL Server']
 ]);
 
 const searchTerm = ref('');

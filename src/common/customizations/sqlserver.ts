@@ -1,0 +1,90 @@
+import sqlserverTypes from '../data-types/sqlserver';
+import { Customizations } from '../interfaces/customizations';
+import { defaults } from './defaults';
+
+/**
+ * SQL Server: the connection opens one database, whose schemas are listed (like PostgreSQL).
+ * Identifiers are quoted with double quotes, valid with QUOTED_IDENTIFIER ON (the driver default).
+ */
+export const customizations: Customizations = {
+   ...defaults,
+   // Defaults
+   defaultPort: 1433,
+   defaultUser: 'sa',
+   defaultDatabase: 'master',
+   dataTypes: sqlserverTypes,
+   indexTypes: [
+      'PRIMARY',
+      'INDEX',
+      'UNIQUE'
+   ],
+   foreignActions: [
+      'NO ACTION',
+      'CASCADE',
+      'SET NULL',
+      'SET DEFAULT'
+   ],
+   // Core
+   database: true,
+   sslConnection: true,
+   sshConnection: true,
+   cancelQueries: true,
+   singleConnectionMode: true,
+   authTypes: ['sql', 'ntlm', 'entra-default', 'entra-service-principal'],
+   // Tools
+   processesList: true,
+   usersManagement: true,
+   // Structure
+   schemas: true,
+   tables: true,
+   views: true,
+   triggers: true,
+   schemaExport: true,
+   schemaImport: true,
+   // Misc
+   elementsWrapper: '"',
+   stringsWrapper: '\'',
+   stringsPrefix: 'N',
+   blobLiteral: '0x{hex}',
+   tableAdd: true,
+   tableSettings: true,
+   tableDuplicate: true,
+   tableDdl: true,
+   tableCheck: true,
+   tableRealCount: true,
+   indexes: true,
+   partialIndexes: true,
+   foreigns: true,
+   nullable: true,
+   autoIncrement: true,
+   comment: true,
+   collation: true,
+   viewAdd: true,
+   viewSettings: true,
+   triggerAdd: true,
+   triggerSettings: true,
+   triggerMultipleEvents: true,
+   triggerEnableDisable: true,
+   triggerActivations: ['AFTER', 'INSTEAD OF'],
+   triggerSql: 'BEGIN\r\n   SET NOCOUNT ON;\r\n\r\nEND',
+   routines: true,
+   functions: true,
+   routineAdd: true,
+   functionAdd: true,
+   routineSettings: true,
+   functionSettings: true,
+   procedureContext: true,
+   procedureContextValues: ['IN', 'OUT'],
+   procedureSql: 'BEGIN\r\n   SET NOCOUNT ON;\r\n\r\nEND',
+   functionSql: 'BEGIN\r\n   RETURN NULL;\r\nEND',
+   parametersLength: true,
+   routineSecurity: false,
+   // Table-valued functions: RETURN (SELECT ...) or @table TABLE (...) AS BEGIN ... END
+   functionReturns: ['TABLE'],
+   connectionIcon: 'brand:sqlserver',
+   sqlDialect: 'sqlserver',
+   formatterLanguage: 'transactsql',
+   procedureCall: 'EXEC [{schema}].[{name}] {params}',
+   // Scalar functions are called with their schema
+   functionCall: 'SELECT [{schema}].[{name}]({params})'
+};

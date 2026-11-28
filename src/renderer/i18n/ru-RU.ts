@@ -98,7 +98,7 @@ export const ruRU = {
       createConnection: 'Создать подключение',
       createNewConnection: 'Создать новое подключение',
       askCredentials: 'Спрашивать учетные данные',
-      testConnection: 'Тест подключения',
+      testConnection: 'Тест',
       editConnection: 'Редактировать подключение',
       deleteConnection: 'Удалить подключение',
       connectionSuccessfullyMade: 'Соединение успешно установлено!',

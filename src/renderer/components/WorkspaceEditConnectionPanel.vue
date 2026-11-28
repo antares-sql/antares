@@ -137,9 +137,46 @@
                            >
                         </div>
                      </div>
-                     <div v-if="!clientCustomizations.fileConnection" class="form-group columns">
+                     <div v-if="authTypeOptions.length" class="form-group columns">
                         <div class="column col-5 col-sm-12">
-                           <label class="form-label cut-text">{{ t('connection.user') }}</label>
+                           <label class="form-label cut-text">{{ t('connection.authentication') }}</label>
+                        </div>
+                        <div class="column col-7 col-sm-12">
+                           <BaseSelect
+                              :model-value="localConnection.authType || authTypeOptions[0].value"
+                              :options="authTypeOptions"
+                              class="form-select"
+                              @update:model-value="localConnection.authType = $event"
+                           />
+                        </div>
+                     </div>
+                     <div v-if="authFieldsOf.domain" class="form-group columns">
+                        <div class="column col-5 col-sm-12">
+                           <label class="form-label cut-text">{{ t('connection.domain') }}</label>
+                        </div>
+                        <div class="column col-7 col-sm-12">
+                           <input
+                              v-model="localConnection.domain"
+                              class="form-input"
+                              type="text"
+                           >
+                        </div>
+                     </div>
+                     <div v-if="authFieldsOf.tenantId" class="form-group columns">
+                        <div class="column col-5 col-sm-12">
+                           <label class="form-label cut-text">{{ t('connection.tenantId') }}</label>
+                        </div>
+                        <div class="column col-7 col-sm-12">
+                           <input
+                              v-model="localConnection.tenantId"
+                              class="form-input"
+                              type="text"
+                           >
+                        </div>
+                     </div>
+                     <div v-if="!clientCustomizations.fileConnection && authFieldsOf.user" class="form-group columns">
+                        <div class="column col-5 col-sm-12">
+                           <label class="form-label cut-text">{{ t(authFieldsOf.user) }}</label>
                         </div>
                         <div class="column col-7 col-sm-12">
                            <input
@@ -150,9 +187,9 @@
                            >
                         </div>
                      </div>
-                     <div v-if="!clientCustomizations.fileConnection" class="form-group columns">
+                     <div v-if="!clientCustomizations.fileConnection && authFieldsOf.password" class="form-group columns">
                         <div class="column col-5 col-sm-12">
-                           <label class="form-label cut-text">{{ t('connection.password') }}</label>
+                           <label class="form-label cut-text">{{ t(authFieldsOf.password) }}</label>
                         </div>
                         <div class="column col-7 col-sm-12">
                            <input
@@ -184,7 +221,7 @@
                            </label>
                         </div>
                      </div>
-                     <div v-if="!clientCustomizations.fileConnection" class="form-group columns mb-0">
+                     <div v-if="!clientCustomizations.fileConnection && authFieldsOf.password" class="form-group columns mb-0">
                         <div class="column col-5 col-sm-12" />
                         <div class="column col-7 col-sm-12">
                            <label class="form-checkbox form-inline my-0">
@@ -490,6 +527,7 @@
 <script setup lang="ts">
 import customizations from 'common/customizations';
 import { ConnectionParams } from 'common/interfaces/antares';
+import { authFields, AuthType, authTypeLabels } from 'common/libs/connectionAuth';
 import { webUtils } from 'electron';
 import { computed, Prop, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -519,7 +557,8 @@ const clients = [
    { name: 'MariaDB', slug: 'maria' },
    { name: 'PostgreSQL', slug: 'pg' },
    { name: 'SQLite', slug: 'sqlite' },
-   { name: 'Firebird SQL', slug: 'firebird' }
+   { name: 'Firebird SQL', slug: 'firebird' },
+   { name: 'SQL Server', slug: 'mssql' }
 ];
 
 const firstInput: Ref<HTMLInputElement> = ref(null);
@@ -534,6 +573,17 @@ const selectedTab = ref('general');
 
 const clientCustomizations = computed(() => {
    return customizations[localConnection.value.client];
+});
+
+/** Authentication methods of the engine (none = user and password) */
+const authTypeOptions = computed(() => (clientCustomizations.value.authTypes ?? [])
+   .map((value: AuthType) => ({ value, label: t(authTypeLabels[value]) })));
+const authFieldsOf = computed(() => authFields(localConnection.value?.authType));
+
+// The default user of the engine (e.g. sa) is not a client id
+watch(() => localConnection.value?.authType, authType => {
+   if (authFields(authType).user !== 'connection.user' && localConnection.value.user === clientCustomizations.value.defaultUser)
+      localConnection.value.user = '';
 });
 
 const isBusy = computed(() => {

@@ -111,7 +111,7 @@ export const heIL = {
       createConnection: 'צור חיבור',
       createNewConnection: 'צור חיבור חדש',
       askCredentials: 'בקש אישורים',
-      testConnection: 'בדוק חיבור',
+      testConnection: 'בדיקה',
       editConnection: 'ערוך חיבור',
       deleteConnection: 'מחק חיבור',
       connectionSuccessfullyMade: 'החיבור בוצע בהצלחה!',

@@ -119,7 +119,7 @@
                   >
                </div>
             </div>
-            <div class="column col-auto">
+            <div v-if="customizations.routineSecurity" class="column col-auto">
                <div class="form-group">
                   <label class="form-label">
                      {{ t('database.sqlSecurity') }}
@@ -371,7 +371,7 @@ const runRoutineCheck = () => {
 const runRoutine = (params?: string[]) => {
    if (!params) params = [];
 
-   const sql = buildProcedureCall(props.connection.client, originalRoutine.value.name, params);
+   const sql = buildProcedureCall(props.connection.client, originalRoutine.value.name, params, props.schema);
 
    newTab({ uid: props.connection.uid, content: sql, type: 'query', autorun: true });
 };

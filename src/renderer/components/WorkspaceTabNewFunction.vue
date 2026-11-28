@@ -102,7 +102,7 @@
                      <BaseSelect
                         v-model="localFunction.returns"
                         class="form-select text-uppercase"
-                        :options="[{ name: 'VOID' }, ...(workspace.dataTypes as any)]"
+                        :options="[...customizations.functionReturns.map(name => ({ name })), ...(workspace.dataTypes as any)]"
                         group-label="group"
                         group-values="types"
                         option-label="name"
@@ -132,7 +132,7 @@
                   >
                </div>
             </div>
-            <div class="column col-auto">
+            <div v-if="customizations.routineSecurity" class="column col-auto">
                <div class="form-group">
                   <label class="form-label">
                      {{ t('database.sqlSecurity') }}

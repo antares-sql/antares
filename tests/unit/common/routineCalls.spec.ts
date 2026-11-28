@@ -14,6 +14,11 @@ describe('routine calls', () => {
       expect(buildFunctionCall(client, 'f', ['1', '\'a\''])).toBe(func);
    });
 
+   it('qualifies SQL Server routines with their schema', () => {
+      expect(buildProcedureCall('mssql', 'p', ['1', '\'a\''], 'dbo')).toBe('EXEC [dbo].[p] 1,\'a\'');
+      expect(buildFunctionCall('mssql', 'f', ['1'], 'Sales')).toBe('SELECT [Sales].[f](1)');
+   });
+
    it('keeps "$" in names (valid in PostgreSQL identifiers)', () => {
       expect(buildFunctionCall('pg', 'calc$total', ['1'])).toBe('SELECT calc$total(1)');
       expect(buildProcedureCall('pg', 'p$&', [])).toBe('CALL p$&()');

@@ -75,7 +75,7 @@ for (const engine of getTestEngines().filter(e => e.customizations.partialIndexe
 
          const [index] = await readIndexes();
          expect(index).toMatchObject({ name: 'email_uq', type: 'UNIQUE', fields: ['email'] });
-         expect(index.where).toMatch(/deleted = 0/);
+         expect(index.where).toMatch(/deleted\]? ?= ?\(?0/);
 
          // Unique only among the rows matching the condition
          await client.raw(`INSERT INTO ${table} (id, email, deleted) VALUES (1, 'a@b.c', 1), (2, 'a@b.c', 1), (3, 'a@b.c', 0)`);
@@ -86,7 +86,7 @@ for (const engine of getTestEngines().filter(e => e.customizations.partialIndexe
          await alterIndexes({}, [{ name: 'note', type: engine.types.varchar, charLength: 20, nullable: true, default: null, numScale: null, order: 4 }]);
 
          const [index] = await readIndexes();
-         expect(index.where).toMatch(/deleted = 0/);
+         expect(index.where).toMatch(/deleted\]? ?= ?\(?0/);
       });
 
       it('turns the partial index into a full unique index with the same name', async () => {
@@ -102,7 +102,7 @@ for (const engine of getTestEngines().filter(e => e.customizations.partialIndexe
          await alterIndexes({ changes: [{ ...index, where: 'deleted = 0', oldName: index.name, oldType: index.type }] });
 
          const [changed] = await readIndexes();
-         expect(changed.where).toMatch(/deleted = 0/);
+         expect(changed.where).toMatch(/deleted\]? ?= ?\(?0/);
       });
 
       it('drops a partial index', async () => {

@@ -4,7 +4,7 @@ import * as pg from 'pg';
 import { BaseExporter } from 'src/main/libs/exporters/BaseExporter';
 import { BaseImporter } from 'src/main/libs/importers/BaseImporter';
 
-export type ClientCode = 'mysql' | 'maria' | 'pg' | 'sqlite' | 'firebird'
+export type ClientCode = 'mysql' | 'maria' | 'pg' | 'sqlite' | 'firebird' | 'mssql'
 export type Exporter = BaseExporter
 export type Importer = BaseImporter
 
@@ -43,6 +43,12 @@ export interface ConnectionParams {
    port: number;
    user: string;
    password: string;
+   /** Authentication method (customizations.authTypes), missing = user and password */
+   authType?: string;
+   /** Windows domain (NTLM authentication) */
+   domain?: string;
+   /** Microsoft Entra tenant (service principal authentication) */
+   tenantId?: string;
    ask: boolean;
    readonly: boolean;
    singleConnectionMode: boolean;

@@ -39,7 +39,8 @@ export const loadLanguage = async (mode: string): Promise<Extension> => {
       case 'mariadb':
       case 'postgresql':
       case 'sqlite':
-      case 'firebird': {
+      case 'firebird':
+      case 'sqlserver': {
          const { getSqlDialect } = await import('./sql/dialects');
          return getSqlDialect(mode).dialect;
       }

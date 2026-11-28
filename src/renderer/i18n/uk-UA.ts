@@ -96,7 +96,7 @@ export const ukUA = {
       createConnection: 'Створити підключення',
       createNewConnection: 'Створити нове підключення',
       askCredentials: 'Запитати облікові дані',
-      testConnection: 'Перевірити підключення',
+      testConnection: 'Перевірити',
       editConnection: 'Редагувати підключення',
       deleteConnection: 'Видалити підключення',
       connectionSuccessfullyMade: 'Підключення успішно виконано!',

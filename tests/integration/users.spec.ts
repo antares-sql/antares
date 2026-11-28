@@ -59,9 +59,12 @@ for (const engine of getTestEngines().filter(e => e.customizations.usersManageme
             globalPrivileges: hasHost ? ['PROCESS', 'GRANT OPTION'] : [],
             privileges: engine.name === 'pg'
                ? { database: { antares_test: ['CONNECT', 'TEMPORARY'] }, schema: { public: ['USAGE'] } }
-               : hasHost ? { database: { [engine.schema]: ['SELECT', 'INSERT'] } } : {},
-            roles: engine.name === 'pg' ? ['pg_read_all_data'] : []
+               : engine.name === 'mssql'
+                  ? { database: { antares_test: ['CONNECT', 'db_datareader'] } }
+                  : hasHost ? { database: { [engine.schema]: ['SELECT', 'INSERT'] } } : {},
+            roles: engine.name === 'pg' ? ['pg_read_all_data'] : engine.name === 'mssql' ? ['dbcreator'] : []
          };
+         if (engine.name === 'mssql') user.globalPrivileges = ['VIEW SERVER STATE'];
          if (engine.name === 'firebird') attributes.firstName = 'Mario';
          if (engine.name === 'pg') attributes.connectionLimit = 3;
          if (hasHost) attributes.maxUserConnections = 4;
@@ -81,6 +84,7 @@ for (const engine of getTestEngines().filter(e => e.customizations.usersManageme
          if (engine.name === 'firebird') expect(details.attributes).toMatchObject({ firstName: 'Mario', active: true, admin: false });
          if (engine.name === 'pg') expect(details.attributes).toMatchObject({ canLogin: true, connectionLimit: 3, validUntil: null });
          if (hasHost) expect(details.attributes).toMatchObject({ maxUserConnections: 4, accountLocked: false });
+         if (engine.name === 'mssql') expect(details.attributes).toMatchObject({ canLogin: true, checkPolicy: true, checkExpiration: false, defaultDatabase: 'master' });
       });
 
       it('logs in with the new password and sees only what it may manage', async () => {
@@ -128,6 +132,13 @@ for (const engine of getTestEngines().filter(e => e.customizations.usersManageme
             user.attributes.active = false;
             user.attributes.lastName = 'O\'Rossi';
          }
+         if (engine.name === 'mssql') {
+            user.attributes.canLogin = false;
+            user.attributes.defaultDatabase = 'antares_test';
+            user.globalPrivileges = [];
+            user.privileges.database.antares_test = ['CONNECT'];
+            user.roles = [];
+         }
 
          await client.alterUser({ original, user, password: 'Changed_1' });
 
@@ -149,6 +160,10 @@ for (const engine of getTestEngines().filter(e => e.customizations.usersManageme
          }
          if (engine.name === 'firebird')
             expect(details.attributes).toMatchObject({ lastName: 'O\'Rossi', firstName: 'Mario' });
+         if (engine.name === 'mssql') {
+            expect(details.attributes).toMatchObject({ canLogin: false, defaultDatabase: 'antares_test' });
+            expect(details.privileges.database).toEqual({ antares_test: ['CONNECT'] });
+         }
       });
 
       it('drops the user', async () => {

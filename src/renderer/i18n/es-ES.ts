@@ -112,7 +112,7 @@ export const esES = {
       createConnection: 'Crear conexión',
       createNewConnection: 'Crear nueva conexión',
       askCredentials: 'Preguntar credenciales',
-      testConnection: 'Comprobar conexión',
+      testConnection: 'Comprobar',
       editConnection: 'Editar conexión',
       deleteConnection: 'Eliminar conexión',
       connectionSuccessfullyMade: 'Conexión realizada correctamente!',

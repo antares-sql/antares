@@ -81,7 +81,7 @@ for (const engine of getTestEngines()) {
 
       it('cancels a running tab query', async ({ skip }) => {
          if (!hasCapability(client, 'cancelQueries')) skip();
-         const sleep = engine.name === 'pg' ? 'SELECT pg_sleep(20)' : 'SELECT SLEEP(20)';
+         const sleep = engine.name === 'pg' ? 'SELECT pg_sleep(20)' : engine.name === 'mssql' ? 'WAITFOR DELAY \'00:00:20\'' : 'SELECT SLEEP(20)';
          const started = Date.now();
          const running = client.raw(sleep, { autocommit: true, tabUid: 'slow' }).catch((err: Error) => err);
 

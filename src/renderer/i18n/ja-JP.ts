@@ -102,7 +102,7 @@ export const jaJP = {
       createConnection: '接続を作成',
       createNewConnection: '新規接続の作成',
       askCredentials: '認証情報を接続時に尋ねる',
-      testConnection: '接続をテスト',
+      testConnection: 'テスト',
       editConnection: '接続を編集',
       deleteConnection: '接続を削除',
       connectionSuccessfullyMade: '接続に成功しました。',

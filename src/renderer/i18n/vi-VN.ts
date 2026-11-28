@@ -85,7 +85,7 @@ export const viVN = {
       createConnection: 'Tạo kết nối',
       createNewConnection: 'Tạo kết nối mới',
       askCredentials: 'Yêu cầu thông tin đăng nhập',
-      testConnection: 'Chạy thử kết nối',
+      testConnection: 'Chạy thử',
       editConnection: 'Sửa kết nối',
       deleteConnection: 'Xoá kết nối',
       connectionSuccessfullyMade: 'Kết nối được thực hiện thành công!',

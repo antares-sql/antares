@@ -1,7 +1,7 @@
 # AGENTS.md
 
 Guide for AI agents (and humans) working on **Antares SQL**, a cross-platform SQL client built with Electron + Vue 3 + TypeScript.
-Supported engines: MySQL/MariaDB, PostgreSQL, SQLite, Firebird SQL.
+Supported engines: MySQL/MariaDB, PostgreSQL, SQLite, Firebird SQL, SQL Server.
 
 See also [ARCHITECTURE.md](ARCHITECTURE.md) for how processes and layers fit together, [CONTRIBUTING.md](CONTRIBUTING.md) for the original contributor guide and [DESIGN.md](DESIGN.md) for UI guidelines.
 
@@ -14,7 +14,7 @@ See also [ARCHITECTURE.md](ARCHITECTURE.md) for how processes and layers fit tog
 | Bundling | webpack 5 (three configs: main, renderer, workers), `ts-loader`, `babel-loader`, `vue-loader` |
 | Language | TypeScript **5.8** (project-local, non-strict) |
 | Persistence | `electron-store` (settings, connections; credentials encrypted via `safeStorage`) |
-| DB drivers | `mysql2`, `pg` + `pg-query-stream`, `better-sqlite3` (N-API, prebuilds bundled), `node-firebird`, SSH tunnels via `@fabio286/ssh2-promise` |
+| DB drivers | `mysql2`, `pg` + `pg-query-stream`, `better-sqlite3` (N-API, prebuilds bundled), `node-firebird`, `mssql` (tedious, pure JS), SSH tunnels via `@fabio286/ssh2-promise` |
 | Packaging | electron-builder (config in `package.json` → `build`) |
 | Tests | Vitest unit + integration ([tests/unit/](tests/unit/), [tests/integration/](tests/integration/)), Playwright e2e ([tests/app.spec.ts](tests/app.spec.ts), minimal) and packaged-app smoke tests ([tests/packaged/](tests/packaged/)) |
 
@@ -63,7 +63,7 @@ tests/
   fixtures/introspection/  Rows recorded from the docker DBs + expected outputs: unit tests replay them offline
                         (clients/introspection.spec.ts). Re-record: `npm run test:fixtures:record`
   helpers/              rawRecorder (record/replay raw()), offlineClient
-docker/                 docker-compose.yml with test DBs (MySQL, MariaDB, PostgreSQL, Firebird) and an SSH server
+docker/                 docker-compose.yml with test DBs (MySQL, MariaDB, PostgreSQL, Firebird, SQL Server) and an SSH server
                         (tunnel tests) on non-standard ports
 ```
 
@@ -108,7 +108,7 @@ npm run test:unit:watch     # unit tests in watch mode
 npm run test:db:up          # start test DBs (docker compose, waits until healthy)
 npm run test:integration    # integration tests (ANTARES_TEST_ENGINES=sqlite,pg to pick engines)
 npm run test:db:samples     # load sample DBs (sakila, pagila, chinook, ...) into the running test DBs and SQLite
-                            # samples into docker/samples/sqlite; re-run to reset them (args: mysql maria pg firebird sqlite)
+                            # samples into docker/samples/sqlite; re-run to reset them (args: mysql maria pg firebird sqlserver sqlite)
 npm run test:db:down        # stop and remove test DBs
 npm run test:fixtures:record # re-record introspection fixtures (needs test DBs) after changing an introspection query
 npm run test:e2e            # compile + playwright
@@ -131,9 +131,10 @@ VS Code debugging: start `npm run debug` (or `debug-runner`) in a terminal, then
 - **`ELECTRON_RUN_AS_NODE`**: terminals spawned by VS Code / Electron tools may have it set; Electron then starts as plain Node (`app` is undefined). `scripts/devRunner.js` deletes it before spawning Electron.
 - **TypeScript in VS Code**: the editor's bundled TS (6.x) defaults to `strict: true` and deprecates `baseUrl`. The tsconfig therefore sets `"strict": false` explicitly and avoids `baseUrl`; do not re-add it. The codebase is **not** strict-null-safe — don't "fix" thousands of strictness errors unless that is the task.
 - `validateSender` currently returns `true` on Windows (`TEMP HOTFIX`).
-- **Stored connections** are encrypted with a key cached in the renderer's `localStorage`; if the key is lost (e.g. running more than one app instance in dev) the connections are reset. In development, *Settings → Data → Apply debug connections* re-creates the connections to the docker test DBs (params in [testConnections.ts](src/common/libs/testConnections.ts), shared with the integration tests). `npm run test:db:samples` fills them with the sample databases of [antares-sql/test-databases](https://github.com/antares-sql/test-databases) (downloaded once into the gitignored `docker/samples/`) and adds SQLite sample files there, which become `SQLite <name>` debug connections. The Firebird sample (`docker/firebird/samples/bookshop.sql`, versioned here) is created as a separate database, `samples.fdb` (debug connection `Docker Firebird samples`).
+- **Stored connections** are encrypted with a key cached in the renderer's `localStorage`; if the key is lost (e.g. running more than one app instance in dev) the connections are reset. In development, *Settings → Data → Apply debug connections* re-creates the connections to the docker test DBs (params in [testConnections.ts](src/common/libs/testConnections.ts), shared with the integration tests). `npm run test:db:samples` fills them with the sample databases of [antares-sql/test-databases](https://github.com/antares-sql/test-databases) (downloaded once into the gitignored `docker/samples/`) and adds SQLite sample files there, which become `SQLite <name>` debug connections. Engines without schemas get their samples as separate databases: Firebird `samples.fdb` (debug connection `Docker Firebird samples`), SQL Server `Northwind`, `pubs` and `AdventureWorksLT`. When a sample changes, update the test-databases repo first and bump `SAMPLES_REF` in [sampleDatabases.js](scripts/sampleDatabases.js). The SQL Server container uses its own sa password (`Antares_Test1!`): the shared one is too weak for its password policy.
 - **Tests run inside Electron** (`ELECTRON_RUN_AS_NODE`, see [scripts/vitest.js](scripts/vitest.js)) so they use the same Node runtime as the app. Always use the npm scripts, not `npx vitest`.
 - **Module interop**: webpack compiles to CommonJS, Vitest loads ESM. `import * as x` namespaces are read-only and not callable under Vitest: for CommonJS modules that are called, instantiated or mutated (moment, better-sqlite3, pg-query-stream, ...) use `import x = require('...')`; for classes use named imports (`import { EventEmitter } from 'events'`).
+- **SQL Server** (client code `mssql`): T-SQL is split into batches on `GO` lines only, never on semicolons (`splitBatches` in `sqlScanner.ts`); a batch can return several result sets. Queries run with `request.batch()` (not `sp_executesql`), so `#temp` tables and `SET` options outlive the request; query tabs with autocommit off and the importer use a single-connection pool. Never `USE` another database on a pooled connection: run statements there with `EXEC [db].sys.sp_executesql`. Columns declared with `MAX` are types of their own (`NVARCHAR(MAX)`, `VARBINARY(MAX)`). The docker test database has `READ_COMMITTED_SNAPSHOT` on, like Azure SQL.
 - **SQL snapshots**: [`tests/unit/clients/__snapshots__`](tests/unit/clients/__snapshots__) pins the SQL generated by each client. A changed snapshot must be intentional: update with `npm run test:unit -- -u` and justify it in the PR.
 - **Themes**: a theme is a validated JSON file (`common/themes/theme.ts`: metadata, `appearance` dark/light, UI color tokens, shape tokens, editor colors + syntax, folder color palette `accent`). Built-in `dark`/`light` token values live in `src/renderer/scss/themes/*.scss`; installed themes (imported from file) are stored in `themes.json` (electron-store) and applied by `stores/themes.ts` as CSS variables on `#wrapper`, over the built-in theme of the same appearance. The setting `application_theme` holds the active theme id. Gallery repo: antares-sql/themes.
 - **CI**: [.github/workflows/test.yml](.github/workflows/test.yml) runs on PRs and on `develop`, and gates the beta/stable release workflows.
@@ -143,7 +144,7 @@ VS Code debugging: start `npm run debug` (or `debug-runner`) in a terminal, then
 
 - Indentation: **3 spaces**; single quotes; semicolons; `simple-import-sort` for imports. Run `npm run lint:fix`.
 - IPC event names: kebab-case. Vue component files: PascalCase with prefixes `Base`/`The`/tightly coupled names.
-- Commits: Conventional Commits enforced by commitlint (`feat|fix|docs|chore|style|refactor|build|ci|test|revert|perf`, subject not upper/Pascal/Start case). Common scopes (from `.vscode/settings.json`): `UI, core, MySQL, PostgreSQL, SQLite, Firebird SQL, Windows, Linux, MacOS, translation, deps, Flatpak`.
+- Commits: Conventional Commits enforced by commitlint (`feat|fix|docs|chore|style|refactor|build|ci|test|revert|perf`, subject not upper/Pascal/Start case). Common scopes (from `.vscode/settings.json`): `UI, core, MySQL, PostgreSQL, SQLite, Firebird SQL, SQL Server, Windows, Linux, MacOS, translation, deps, Flatpak`.
 - Branches: work on `develop`; `master` is the release branch (stable build workflow only runs there). Releases via `standard-version` (`npm run release` / `release:beta`).
 - New UI strings: add to `src/renderer/i18n/en-US.ts` first; other locales fall back to English.
 

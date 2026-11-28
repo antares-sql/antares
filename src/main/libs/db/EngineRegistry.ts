@@ -7,6 +7,7 @@ import { firebirdEngine } from './engines/firebird';
 import { mysqlEngine } from './engines/mysql';
 import { postgresqlEngine } from './engines/postgresql';
 import { sqliteEngine } from './engines/sqlite';
+import { sqlserverEngine } from './engines/sqlserver';
 
 /**
  * Everything the app needs to know about a database engine.
@@ -22,7 +23,7 @@ export interface EngineDefinition {
    createImporter? (client: DatabaseClient, options: importer.ImportOptions): Promise<antares.Importer>;
 }
 
-const engines: EngineDefinition[] = [mysqlEngine, postgresqlEngine, sqliteEngine, firebirdEngine];
+const engines: EngineDefinition[] = [mysqlEngine, postgresqlEngine, sqliteEngine, firebirdEngine, sqlserverEngine];
 
 export function getEngine (code: antares.ClientCode): EngineDefinition {
    const engine = engines.find(e => e.codes.includes(code));

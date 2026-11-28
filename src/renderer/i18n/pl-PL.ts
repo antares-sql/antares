@@ -110,7 +110,7 @@ export const plPL = {
       createConnection: 'Utwórz połączenie',
       createNewConnection: 'Utwórz nowe połączenie',
       askCredentials: 'Pytaj o dane uwierzytelniające',
-      testConnection: 'Testuj połączenie',
+      testConnection: 'Testuj',
       editConnection: 'Edytuj połączenie',
       deleteConnection: 'Usuń połączenie',
       connectionSuccessfullyMade: 'Połączenie nawiązane pomyślnie!',

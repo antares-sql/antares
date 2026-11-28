@@ -2,7 +2,10 @@ export const TEXT = [
    'CHAR',
    'VARCHAR',
    'CHARACTER',
-   'CHARACTER VARYING'
+   'CHARACTER VARYING',
+   'NCHAR',
+   'NVARCHAR',
+   'SYSNAME'
 ];
 
 export const LONG_TEXT = [
@@ -11,8 +14,10 @@ export const LONG_TEXT = [
    'MEDIUMTEXT',
    'LONGTEXT',
    'CLOB',
-   'VARBINARY',
-   'BLOB-TEXT'
+   'BLOB-TEXT',
+   'NTEXT',
+   'VARCHAR(MAX)',
+   'NVARCHAR(MAX)'
 ];
 
 /**
@@ -57,7 +62,8 @@ export const FLOAT = [
    'DOUBLE',
    'REAL',
    'DOUBLE PRECISION',
-   'MONEY'
+   'MONEY',
+   'SMALLMONEY'
 ];
 
 export const IS_BIGINT = [
@@ -82,13 +88,17 @@ export const DATETIME = [
    'DATETIME',
    'TIMESTAMP',
    'TIMESTAMP WITHOUT TIME ZONE',
-   'TIMESTAMP WITH TIME ZONE'
+   'TIMESTAMP WITH TIME ZONE',
+   'DATETIME2',
+   'SMALLDATETIME',
+   'DATETIMEOFFSET'
 ];
 
 // Used to check datetime fields only
 export const HAS_TIMEZONE = [
    'TIMESTAMP WITH TIME ZONE',
-   'TIME WITH TIME ZONE'
+   'TIME WITH TIME ZONE',
+   'DATETIMEOFFSET'
 ];
 
 export const BLOB = [
@@ -98,7 +108,10 @@ export const BLOB = [
    'LONGBLOB',
    'LONG_BLOB',
    'BYTEA',
-   'CHAR-BINARY'
+   'CHAR-BINARY',
+   'VARBINARY',
+   'VARBINARY(MAX)',
+   'IMAGE'
 ];
 
 export const BIT = [
@@ -111,7 +124,8 @@ export const BINARY = [
 ];
 
 export const UUID = [
-   'UUID'
+   'UUID',
+   'UNIQUEIDENTIFIER'
 ];
 
 export const SPATIAL = [

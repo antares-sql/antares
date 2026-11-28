@@ -53,12 +53,12 @@ export const objectToGeoJSON = (val: any) => {
  * @returns {string} - The escaped and quoted string.
  */
 export const escapeAndQuote = (val: string, client: ClientCode) => {
-   const { stringsWrapper: sw } = customizations[client];
+   const { stringsWrapper: sw, stringsPrefix = '' } = customizations[client];
 
-   // Standard SQL (PostgreSQL with standard_conforming_strings, SQLite, Firebird):
+   // Standard SQL (PostgreSQL with standard_conforming_strings, SQLite, Firebird, SQL Server):
    // backslash is a literal character, quotes are escaped by doubling them
    if (sw === '\'')
-      return `'${val.replaceAll('\'', '\'\'')}'`;
+      return `${stringsPrefix}'${val.replaceAll('\'', '\'\'')}'`;
 
    // eslint-disable-next-line no-control-regex
    const CHARS_TO_ESCAPE = sw === '"' ? /[\0\b\t\n\r\x1a"'\\]/g : /[\0\b\t\n\r\x1a'\\]/g;
@@ -146,6 +146,8 @@ export const valueToSqlString = (args: {
    }
    else if (TEXT_SEARCH.includes(field.type))
       parsedValue = `'${val.replaceAll('\'', '\'\'')}'`;
+   else if (BIT.includes(field.type) && (typeof val === 'number' || typeof val === 'boolean'))
+      parsedValue = String(Number(val)); // SQL Server BIT: 0/1
    else if (BIT.includes(field.type))
       parsedValue = `b'${hexToBinary(Buffer.from(new Uint8Array(Object.values(val))).toString('hex') as undefined as HexChar[])}'`;
    else if (BLOB.includes(field.type)) {
@@ -155,10 +157,7 @@ export const valueToSqlString = (args: {
       else
          buffer = val;
 
-      if (['mysql', 'maria'].includes(client))
-         parsedValue = `X'${buffer.toString('hex').toUpperCase()}'`;
-      else if (client === 'pg')
-         parsedValue = `decode('${buffer.toString('hex').toUpperCase()}', 'hex')`;
+      parsedValue = customizations[client].blobLiteral.replaceAll('{hex}', () => buffer.toString('hex').toUpperCase());
    }
    else if (NUMBER.includes(field.type))
       parsedValue = val;

@@ -40,7 +40,7 @@ export const arSA = {
       createConnection: 'إنشاء إتصال',
       createNewConnection: 'إنشاء إتصال جديد',
       askCredentials: 'إطلب بيانات الدخول',
-      testConnection: 'إختبر الإتصال',
+      testConnection: 'إختبار',
       editConnection: 'عدل الإتصال',
       deleteConnection: 'إحذف الإتصال',
       connectionSuccessfullyMade: 'تم الإتصال بنجاح!'

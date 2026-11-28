@@ -1,10 +1,10 @@
-import { MariaSQL, MySQL, PostgreSQL, SQLDialect, SQLDialectSpec, SQLite } from '@codemirror/lang-sql';
+import { MariaSQL, MSSQL, MySQL, PostgreSQL, SQLDialect, SQLDialectSpec, SQLite } from '@codemirror/lang-sql';
 import { parseMixed } from '@lezer/common';
 
 import { aceSqlWords, SqlWordLists } from './aceSqlWords';
 
 /** Code of a SQL dialect, set per engine by the `sqlDialect` customization */
-export type SqlDialectCode = 'mysql' | 'mariadb' | 'postgresql' | 'sqlite' | 'firebird' | 'sql';
+export type SqlDialectCode = 'mysql' | 'mariadb' | 'postgresql' | 'sqlite' | 'firebird' | 'sqlserver' | 'sql';
 
 export interface SqlSnippet {
    /** Text typed to pick the snippet */
@@ -120,6 +120,8 @@ const dialects: Record<string, SqlDialectDefinition> = {
    postgresql: { dialect: postgresqlDialect },
    sqlite: { dialect: SQLDialect.define(withWords(SQLite.spec, aceSqlWords.sql)), snippets: sqlSnippets },
    firebird: { dialect: SQLDialect.define(withWords(firebirdSpec, aceSqlWords.sql)), snippets: sqlSnippets },
+   // T-SQL: [bracket] and "double quote" identifiers, @variables, ## temp tables
+   sqlserver: { dialect: SQLDialect.define(withWords(MSSQL.spec, aceSqlWords.sql)), snippets: sqlSnippets },
    // Generic SQL: the standard keywords (SQLite's are the standard ones plus a few) and the words of Ace's "sql" mode
    sql: { dialect: SQLDialect.define(withWords({ keywords: SQLite.spec.keywords, types: SQLite.spec.types }, aceSqlWords.sql)), snippets: sqlSnippets }
 };

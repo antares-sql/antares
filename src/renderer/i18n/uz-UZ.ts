@@ -98,7 +98,7 @@ export const uzUZ = {
       createConnection: 'Ulanish yaratish',
       createNewConnection: 'Yangi ulanish yaratish',
       askCredentials: 'Hisob maʼlumotlarini soʻrash',
-      testConnection: 'Ulanishni sinash',
+      testConnection: 'Sinash',
       editConnection: 'Ulanishni tahrirlash',
       deleteConnection: 'Ulanishni oʻchirish',
       connectionSuccessfullyMade: 'Ulanish muvaffaqiyatli amalga oshirildi!',

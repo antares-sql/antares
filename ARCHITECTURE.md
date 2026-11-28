@@ -67,7 +67,7 @@ ipc-handlers ──► DatabaseClient (contracts.ts)
                           index.ts                    EngineDefinition (client + exporter + importer factories)
 ```
 
-- [EngineRegistry.ts](src/main/libs/db/EngineRegistry.ts) maps client codes (`mysql`, `maria`, `pg`, `sqlite`, `firebird`) to an `EngineDefinition`. It is the only place that knows which engines exist.
+- [EngineRegistry.ts](src/main/libs/db/EngineRegistry.ts) maps client codes (`mysql`, `maria`, `pg`, `sqlite`, `firebird`, `mssql`) to an `EngineDefinition`. It is the only place that knows which engines exist.
 - [contracts.ts](src/main/libs/db/core/contracts.ts) splits the client API in two: `DatabaseClient` (what every engine has) and **capabilities** (`routines`, `schedulers`, `users`, `userTypes`, ...), optional interfaces an engine declares with `implements`. Handlers call them through `requireCapability()`, which throws `UnsupportedCapabilityError` instead of reaching a stub.
 - `QueryBuilder` builds one query per instance; `QueryDialect` and the `*Ddl` classes are pure (input → SQL string), which is what the SQL snapshot tests pin.
 - `SshTunnel` opens one tunnel per client, shared by the pool, the query tabs and the workers. `ConnectionLease` lends a pooled connection for `raw()` and gives it back on `release()`.
