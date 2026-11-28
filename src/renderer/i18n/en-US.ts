@@ -548,6 +548,8 @@ export const enUS = {
       openNotes: 'Open notes',
       debugConsole: 'Debug console', // <- console tab name
       executedQueries: 'Executed queries', // <- console tab name
+      followNewLogs: 'Follow new entries', // <- console: keep scrolled to the latest log
+      copyAllLogs: 'Copy all',
       sizeLimitError: 'Maximum size of {size} exceeded',
       fullScreen: 'Full screen',
       zoomIn: 'Zoom in',

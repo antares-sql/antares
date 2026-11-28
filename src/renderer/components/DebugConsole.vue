@@ -2,8 +2,6 @@
    <div
       ref="wrapper"
       class="console-wrapper"
-      @mouseenter="isHover = true"
-      @mouseleave="isHover = false"
    >
       <div ref="resizer" class="console-resizer" />
       <div
@@ -21,25 +19,68 @@
                   <a class="tab-link" @click="selectedTab = 'debug'">{{ t('application.debugConsole') }}</a>
                </li>
             </ul>
-            <div class="d-flex">
-               <div
-                  v-if="isDevelopment"
-                  v-button="t('application.openDevTools')"
-                  class="c-hand mr-2"
-                  @click="openDevTools()"
+            <div class="console-toolbar">
+               <input
+                  v-model="filter"
+                  class="form-input input-sm console-filter"
+                  type="search"
+                  :placeholder="t('general.filter')"
+                  :aria-label="t('general.filter')"
                >
-                  <BaseIcon icon-name="bug+play" :size="22" />
-               </div>
-               <div
-                  v-if="isDevelopment"
-                  v-button="t('application.reload')"
-                  class="c-hand mr-2"
-                  @click="reload()"
-               >
-                  <BaseIcon icon-name="refresh" :size="22" />
-               </div>
                <button
-                  class="btn btn-clear mr-1"
+                  type="button"
+                  class="console-action"
+                  :class="{'active': follow[selectedTab]}"
+                  :title="t('application.followNewLogs')"
+                  :aria-label="t('application.followNewLogs')"
+                  :aria-pressed="follow[selectedTab]"
+                  @click="toggleFollow"
+               >
+                  <BaseIcon icon-name="arrow-down" :size="18" />
+               </button>
+               <button
+                  type="button"
+                  class="console-action"
+                  :disabled="!visibleLogs.length"
+                  :title="t('application.copyAllLogs')"
+                  :aria-label="t('application.copyAllLogs')"
+                  @click="copyAll"
+               >
+                  <BaseIcon icon-name="copy" :size="18" />
+               </button>
+               <button
+                  type="button"
+                  class="console-action"
+                  :disabled="!currentLogs.length"
+                  :title="t('general.clear')"
+                  :aria-label="t('general.clear')"
+                  @click="clearLogs(selectedTab, props.uid)"
+               >
+                  <BaseIcon icon-name="eraser" :size="18" />
+               </button>
+               <template v-if="isDevelopment">
+                  <span class="console-toolbar-divider" />
+                  <button
+                     type="button"
+                     class="console-action"
+                     :title="t('application.openDevTools')"
+                     :aria-label="t('application.openDevTools')"
+                     @click="openDevTools()"
+                  >
+                     <BaseIcon icon-name="bug+play" :size="18" />
+                  </button>
+                  <button
+                     type="button"
+                     class="console-action"
+                     :title="t('application.reload')"
+                     :aria-label="t('application.reload')"
+                     @click="reload()"
+                  >
+                     <BaseIcon icon-name="refresh" :size="18" />
+                  </button>
+               </template>
+               <button
+                  class="btn btn-clear ml-2 mr-1"
                   :aria-label="t('general.close')"
                   @click="resizeConsole(0)"
                />
@@ -49,30 +90,47 @@
             v-show="selectedTab === 'query'"
             ref="queryConsoleBody"
             class="console-body"
+            role="log"
+            aria-live="off"
+            :aria-label="t('application.executedQueries')"
+            tabindex="0"
+            @scroll="onScroll('query')"
+            @keydown="onKeydown"
          >
             <div
-               v-for="(wLog, i) in workspaceQueryLogs"
+               v-for="(wLog, i) in filteredQueryLogs"
                :key="i"
-               class="console-log"
-               tabindex="0"
+               class="console-log console-log-query"
+               tabindex="-1"
                @contextmenu.prevent="contextMenu($event, wLog)"
             >
-               <span class="console-log-datetime">{{ moment(wLog.date).format('HH:mm:ss') }}</span>: <code class="console-log-sql" v-html="highlight(wLog.sql, {html: true})" />
+               <span class="console-log-datetime">{{ formatTime(wLog.date) }}</span>
+               <span class="console-log-sql" v-html="sqlHtml(wLog)" />
             </div>
          </div>
          <div
             v-show="selectedTab === 'debug'"
             ref="logConsoleBody"
             class="console-body"
+            role="log"
+            aria-live="off"
+            :aria-label="t('application.debugConsole')"
+            tabindex="0"
+            @scroll="onScroll('debug')"
+            @keydown="onKeydown"
          >
             <div
-               v-for="(log, i) in debugLogs"
+               v-for="(log, i) in filteredDebugLogs"
                :key="i"
-               class="console-log"
-               tabindex="0"
+               class="console-log console-log-debug"
+               :class="`console-log-level-${log.level}`"
+               tabindex="-1"
                @contextmenu.prevent="contextMenu($event, log)"
             >
-               <span class="console-log-datetime">{{ moment(log.date).format('HH:mm:ss') }}</span> <small>[{{ log.process.substring(0, 1).toUpperCase() }}]</small>: <span class="console-log-message" :class="`console-log-level-${log.level}`">{{ log.message }}</span>
+               <span class="console-log-datetime">{{ formatTime(log.date) }}</span>
+               <span class="console-log-process">{{ log.process.toUpperCase() }}</span>
+               <span class="console-log-level">{{ log.level.toUpperCase() }}</span>
+               <span class="console-log-message">{{ log.message }}</span>
             </div>
          </div>
       </div>
@@ -97,19 +155,19 @@ import { getCurrentWindow } from '@electron/remote';
 import * as moment from 'moment';
 import { storeToRefs } from 'pinia';
 import { highlight } from 'sql-highlight';
-import { computed, nextTick, onMounted, Ref, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, reactive, Ref, ref, toRaw, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseContextMenu from '@/components/BaseContextMenu.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import { copyText } from '@/libs/copyText';
-import { useConsoleStore } from '@/stores/console';
+import { DebugLog, LogType, QueryLog, useConsoleStore } from '@/stores/console';
 
 const { t } = useI18n();
 
 const consoleStore = useConsoleStore();
 
-const { resizeConsole, getLogsByWorkspace } = consoleStore;
+const { resizeConsole, getLogsByWorkspace, clearLogs } = consoleStore;
 const {
    isConsoleOpen,
    consoleHeight,
@@ -125,18 +183,26 @@ const props = defineProps({
    }
 });
 
+/** Distance from the bottom (px) within which the log is considered scrolled to the end */
+const FOLLOW_THRESHOLD = 8;
+
 const wrapper: Ref<HTMLInputElement> = ref(null);
 const queryConsole: Ref<HTMLInputElement> = ref(null);
-const queryConsoleBody: Ref<HTMLInputElement> = ref(null);
-const logConsoleBody: Ref<HTMLInputElement> = ref(null);
+const queryConsoleBody: Ref<HTMLDivElement> = ref(null);
+const logConsoleBody: Ref<HTMLDivElement> = ref(null);
 const resizer: Ref<HTMLInputElement> = ref(null);
 const localHeight = ref(consoleHeight.value);
-const isHover = ref(false);
 const isContext = ref(false);
 const contextContent: Ref<string> = ref(null);
 const contextEvent: Ref<MouseEvent> = ref(null);
+const filter = ref('');
+/** Per tab: keep the log scrolled to the latest entry (off while the user reads older entries) */
+const follow = reactive<Record<LogType, boolean>>({ query: true, debug: true });
 const w = ref(getCurrentWindow());
 const isDevelopment = ref(process.env.NODE_ENV === 'development');
+
+/** Highlighted SQL, computed once per log record */
+const sqlHtmlCache = new WeakMap<QueryLog, string>();
 
 const resize = (e: MouseEvent) => {
    const el = queryConsole.value;
@@ -149,6 +215,65 @@ const workspaceQueryLogs = computed(() => {
    return getLogsByWorkspace(props.uid);
 });
 
+const filterTerm = computed(() => filter.value.trim().toLowerCase());
+
+const filteredQueryLogs = computed(() => {
+   if (!filterTerm.value) return workspaceQueryLogs.value;
+   return workspaceQueryLogs.value.filter(log => log.sql.toLowerCase().includes(filterTerm.value));
+});
+
+const filteredDebugLogs = computed(() => {
+   if (!filterTerm.value) return debugLogs.value;
+   return debugLogs.value.filter(log =>
+      `${log.process} ${log.level} ${log.message}`.toLowerCase().includes(filterTerm.value)
+   );
+});
+
+const currentLogs = computed(() => selectedTab.value === 'query' ? workspaceQueryLogs.value : debugLogs.value);
+const visibleLogs = computed(() => selectedTab.value === 'query' ? filteredQueryLogs.value : filteredDebugLogs.value);
+
+const formatTime = (date: Date) => moment(date).format('HH:mm:ss.SSS');
+
+const sqlHtml = (log: QueryLog) => {
+   const raw = toRaw(log);
+   let html = sqlHtmlCache.get(raw);
+   if (html === undefined) {
+      html = highlight(log.sql, { html: true });
+      sqlHtmlCache.set(raw, html);
+   }
+   return html;
+};
+
+const logLine = (log: QueryLog | DebugLog) => {
+   if ('sql' in log)
+      return `${formatTime(log.date)}  ${log.sql}`;
+   return `${formatTime(log.date)}  ${log.process.toUpperCase()}  ${log.level.toUpperCase()}  ${log.message}`;
+};
+
+const bodyOf = (tab: LogType) => tab === 'query' ? queryConsoleBody.value : logConsoleBody.value;
+
+const scrollToEnd = (tab: LogType) => {
+   const body = bodyOf(tab);
+   if (body) body.scrollTop = body.scrollHeight;
+};
+
+const scrollAllToEnd = () => {
+   if (follow.query) scrollToEnd('query');
+   if (follow.debug) scrollToEnd('debug');
+};
+
+const onScroll = (tab: LogType) => {
+   const body = bodyOf(tab);
+   if (!body || !body.clientHeight) return; // hidden tab
+   follow[tab] = body.scrollHeight - body.scrollTop - body.clientHeight <= FOLLOW_THRESHOLD;
+};
+
+const toggleFollow = () => {
+   const tab = selectedTab.value;
+   follow[tab] = !follow[tab];
+   if (follow[tab]) scrollToEnd(tab);
+};
+
 const stopResize = () => {
    if (localHeight.value < 0) localHeight.value = 0;
    resizeConsole(localHeight.value);
@@ -156,15 +281,60 @@ const stopResize = () => {
    window.removeEventListener('mouseup', stopResize);
 };
 
-const contextMenu = (event: MouseEvent, wLog: {date: Date; sql?: string; message?: string}) => {
+const contextMenu = (event: MouseEvent, log: QueryLog | DebugLog) => {
    contextEvent.value = event;
-   contextContent.value = wLog.sql || wLog.message;
+   contextContent.value = 'sql' in log ? log.sql : log.message;
    isContext.value = true;
 };
 
 const copyLog = () => {
    copyText(contextContent.value);
    isContext.value = false;
+};
+
+const copyAll = () => {
+   copyText((visibleLogs.value as (QueryLog | DebugLog)[]).map(logLine).join('\n'));
+};
+
+/**
+ * Keyboard navigation of the log entries: the log body is the only tab stop,
+ * arrows/Home/End move between the entries, Ctrl/Cmd+C copies the focused entry
+ * (the context menu key opens its menu)
+ */
+const onKeydown = (e: KeyboardEvent) => {
+   const body = e.currentTarget as HTMLElement;
+   const rows = Array.from(body.querySelectorAll<HTMLElement>('.console-log'));
+   if (!rows.length) return;
+   const current = rows.indexOf(document.activeElement as HTMLElement);
+
+   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && current !== -1) {
+      if (window.getSelection()?.toString()) return; // copy the selected text
+      e.preventDefault();
+      const log = (selectedTab.value === 'query' ? filteredQueryLogs.value : filteredDebugLogs.value)[current];
+      if (log) copyText('sql' in log ? log.sql : log.message);
+      return;
+   }
+
+   let next: number;
+   switch (e.key) {
+      case 'ArrowDown':
+         next = current === -1 ? 0 : Math.min(current + 1, rows.length - 1);
+         break;
+      case 'ArrowUp':
+         next = current === -1 ? rows.length - 1 : Math.max(current - 1, 0);
+         break;
+      case 'Home':
+         next = 0;
+         break;
+      case 'End':
+         next = rows.length - 1;
+         break;
+      default:
+         return;
+   }
+
+   e.preventDefault();
+   rows[next].focus();
 };
 
 const openDevTools = () => {
@@ -175,28 +345,23 @@ const reload = () => {
    w.value.reload();
 };
 
-watch(workspaceQueryLogs, async () => {
-   if (!isHover.value) {
+watch(() => workspaceQueryLogs.value.length, async () => {
+   if (follow.query) {
       await nextTick();
-      queryConsoleBody.value.scrollTop = queryConsoleBody.value.scrollHeight;
+      scrollToEnd('query');
    }
 });
 
 watch(() => debugLogs.value.length, async () => {
-   if (!isHover.value) {
+   if (follow.debug) {
       await nextTick();
-      logConsoleBody.value.scrollTop = logConsoleBody.value.scrollHeight;
+      scrollToEnd('debug');
    }
 });
 
-watch(isConsoleOpen, async () => {
-   queryConsoleBody.value.scrollTop = queryConsoleBody.value.scrollHeight;
-   logConsoleBody.value.scrollTop = logConsoleBody.value.scrollHeight;
-});
-
-watch(selectedTab, async () => {
-   queryConsoleBody.value.scrollTop = queryConsoleBody.value.scrollHeight;
-   logConsoleBody.value.scrollTop = logConsoleBody.value.scrollHeight;
+watch([isConsoleOpen, selectedTab, filter], async () => {
+   await nextTick();
+   scrollAllToEnd();
 });
 
 watch(consoleHeight, async (val) => {
@@ -205,8 +370,8 @@ watch(consoleHeight, async (val) => {
 });
 
 onMounted(() => {
-   queryConsoleBody.value.scrollTop = queryConsoleBody.value.scrollHeight;
-   logConsoleBody.value.scrollTop = logConsoleBody.value.scrollHeight;
+   scrollToEnd('query');
+   scrollToEnd('debug');
 
    resizer.value.addEventListener('mousedown', (e: MouseEvent) => {
       e.preventDefault();
@@ -239,11 +404,13 @@ onMounted(() => {
   }
 
   .console {
+    display: flex;
+    flex-direction: column;
     padding: 0;
-    padding-bottom: $footer-height;
 
     .console-header {
       display: flex;
+      flex: 0 0 auto;
       justify-content: space-between;
       align-items: center;
       padding: 0 4px;
@@ -265,51 +432,104 @@ onMounted(() => {
       }
     }
 
-    .console-body {
-      overflow: auto;
+    .console-toolbar {
       display: flex;
-      flex-direction: column;
-      max-height: 100%;
-      padding: 0 6px 3px;
+      align-items: center;
+      gap: 2px;
+
+      .console-filter {
+        width: 180px;
+        height: 1.2rem;
+        margin-right: 0.3rem;
+      }
+
+      .console-toolbar-divider {
+        width: var(--border-width);
+        height: 1rem;
+        margin: 0 0.3rem;
+        background: var(--separator);
+      }
+
+      .console-action {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 2px;
+        border: 0;
+        border-radius: $border-radius;
+        background: transparent;
+        color: inherit;
+        opacity: 0.6;
+        cursor: pointer;
+
+        &:hover:not(:disabled) {
+          opacity: 1;
+        }
+
+        &.active {
+          opacity: 1;
+          color: var(--primary-color);
+        }
+
+        &:disabled {
+          opacity: 0.3;
+          cursor: default;
+        }
+      }
+    }
+
+    .console-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow: auto;
+      padding: 2px 0 4px;
+      font-family: "SF Mono", "Cascadia Mono", Consolas, "Roboto Mono", Menlo, monospace;
+      font-size: 0.7rem;
+      line-height: 1.5;
 
       .console-log {
-        padding: 1px 3px;
-        margin: 1px 0;
-        border-radius: $border-radius;
+        display: grid;
+        column-gap: 2ch;
+        padding: 1px 8px;
         user-select: text;
 
-        &-datetime {
-            opacity: .6;
-            font-size: 90%;
+        > * {
+          min-width: 0;
         }
 
-        &-sql {
-          font-size: 95%;
-          opacity: 0.8;
-          font-weight: 700;
-
-          &:hover {
-            user-select: text;
-          }
+        &-query {
+          grid-template-columns: 12ch minmax(0, 1fr);
         }
 
-        &-message {
-          font-size: 95%;
+        &-debug {
+          grid-template-columns: 12ch 8ch 5ch minmax(0, 1fr);
+        }
+
+        &-datetime,
+        &-process {
+          opacity: 0.5;
+          white-space: nowrap;
         }
 
         &-level {
-         // &-log,
-         // &-info {}
-         &-warn {
-            color: var(--warning);
-         }
-         &-error {
-            color: var(--error);
-         }
+          font-weight: 600;
+          opacity: 0.7;
         }
 
-        small {
-         opacity: .6;
+        &-sql,
+        &-message {
+          white-space: pre-wrap;
+          overflow-wrap: anywhere;
+        }
+
+        &.console-log-level-warn .console-log-level {
+          color: var(--warning);
+          opacity: 1;
+        }
+
+        &.console-log-level-error .console-log-level {
+          color: var(--error);
+          opacity: 1;
         }
       }
     }

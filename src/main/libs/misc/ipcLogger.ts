@@ -16,7 +16,7 @@ export const ipcLogger = ({ content, cUid, level }: {content: string; cUid: stri
    }
    else if (level === 'query') {
       // Remove comments, newlines and multiple spaces
-      const escapedSql = content.replace(/(\/\*(.|[\r\n])*?\*\/)|(--(.*|[\r\n]))/gm, '').replace(/\s\s+/g, ' ');
+      const escapedSql = content.replace(/(\/\*(.|[\r\n])*?\*\/)|(--(.*|[\r\n]))/gm, '').replace(/\s\s+/g, ' ').trim();
       if (process.type !== undefined) {
          const contents = require('electron').webContents.getAllWebContents();
          let mainWindow = require('electron').webContents.fromId(1);

@@ -42,6 +42,13 @@ export const useConsoleStore = defineStore('console', {
                this.debugLogs = this.debugLogs.slice(-logsSize);
          }
       },
+      /** Empties the debug logs, or the query logs of the connection `cUid` */
+      clearLogs (type: LogType, cUid?: string) {
+         if (type === 'query')
+            this.queryLogs = this.queryLogs.filter((r: QueryLog) => r.cUid !== cUid);
+         else if (type === 'debug')
+            this.debugLogs = [];
+      },
       openConsole () {
          this.isConsoleOpen = true;
          this.consoleHeight = 250;

@@ -374,6 +374,16 @@
     background-color: var(--bg-surface);
 
     .console-log {
+      border-bottom: var(--border-width) solid color-mix(in srgb, var(--separator) 50%, transparent);
+
+      &.console-log-level-warn {
+        background: color-mix(in srgb, var(--warning) 8%, transparent);
+      }
+
+      &.console-log-level-error {
+        background: color-mix(in srgb, var(--error) 10%, transparent);
+      }
+
       &:hover,
       &:focus {
         background: var(--bg-panel);
