@@ -78,6 +78,7 @@ export const customizations: Customizations = {
    procedureSql: 'BEGIN\r\n   SET NOCOUNT ON;\r\n\r\nEND',
    functionSql: 'BEGIN\r\n   RETURN NULL;\r\nEND',
    parametersLength: true,
+   routineSecurity: false,
    // Table-valued functions: RETURN (SELECT ...) or @table TABLE (...) AS BEGIN ... END
    functionReturns: ['TABLE'],
    connectionIcon: 'brand:sqlserver',

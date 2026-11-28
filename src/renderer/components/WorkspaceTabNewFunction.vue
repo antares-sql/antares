@@ -132,7 +132,7 @@
                   >
                </div>
             </div>
-            <div class="column col-auto">
+            <div v-if="customizations.routineSecurity" class="column col-auto">
                <div class="form-group">
                   <label class="form-label">
                      {{ t('database.sqlSecurity') }}

@@ -6,7 +6,7 @@ import { formatTemporal } from '../../../src/main/libs/db/engines/sqlserver/SQLS
 
 describe('SQL Server moduleBody', () => {
    it('returns the body after AS', () => {
-      expect(moduleBody('CREATE VIEW [s].[v] AS\r\nSELECT 1 AS a')).toBe('SELECT 1 AS a');
+      expect(moduleBody('CREATE VIEW [s].[v] AS\r\nSELECT 1 AS a\r\nFROM t')).toBe('SELECT 1 AS a\nFROM t');
       expect(moduleBody('CREATE TRIGGER t ON s.x AFTER INSERT, UPDATE AS\nBEGIN SET NOCOUNT ON; END')).toBe('BEGIN SET NOCOUNT ON; END');
    });
 

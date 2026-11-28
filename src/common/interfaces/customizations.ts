@@ -91,6 +91,8 @@ export interface Customizations {
    onUpdate?: boolean;
    viewAlgorithm?: boolean;
    viewSqlSecurity?: boolean;
+   /** SQL SECURITY (definer/invoker) of procedures and functions */
+   routineSecurity?: boolean;
    viewUpdateOption?: boolean;
    procedureDeterministic?: boolean;
    procedureDataAccess?: boolean;

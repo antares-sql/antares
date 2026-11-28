@@ -9,10 +9,11 @@ import { scanSql } from 'common/libs/sqlScanner';
  * the text after the first AS keyword outside strings, comments, quoted identifiers and parentheses
  * (parameter defaults can contain AS, e.g. CAST(x AS int)). For functions the AS follows RETURNS ...:
  * `RETURNS TABLE AS RETURN ...`, `RETURNS int AS BEGIN ... END`.
- * Returns the whole definition if no AS is found.
+ * Returns the whole definition if no AS is found. Line ends are LF, like in the editor.
  */
 export function moduleBody (definition: string): string {
    if (!definition) return '';
+   definition = definition.replace(/\r\n?/g, '\n');
 
    let depth = 0;
    let previous = '';
@@ -88,6 +89,7 @@ export function parseVersion (version: string) {
  */
 export function returnsClause (definition: string): string {
    if (!definition) return '';
+   definition = definition.replace(/\r\n?/g, '\n');
 
    let depth = 0;
    for (const segment of scanSql(definition, 'mssql')) {

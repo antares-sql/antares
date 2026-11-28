@@ -83,6 +83,7 @@ export const defaults: Customizations = {
    onUpdate: false,
    viewAlgorithm: false,
    viewSqlSecurity: false,
+   routineSecurity: true,
    viewUpdateOption: false,
    procedureDeterministic: false,
    procedureDataAccess: false,

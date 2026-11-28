@@ -328,8 +328,8 @@ export const itIT = {
       lastName: 'Cognome',
       active: 'Attivo',
       admin: 'Amministratore',
-      checkPolicy: 'Applica i criteri password',
-      checkExpiration: 'Applica la scadenza password',
+      checkPolicy: 'Criteri password',
+      checkExpiration: 'Scadenza password',
       defaultDatabase: 'Database predefinito'
    },
    application: {
