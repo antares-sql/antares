@@ -72,11 +72,12 @@
             >
                <div class="gallery-card">
                   <img
-                     v-if="entry.preview"
-                     :src="entry.preview"
+                     v-if="entry.thumbnail"
+                     :src="entry.thumbnail"
                      :alt="entry.name"
                      class="img-responsive gallery-preview"
                      loading="lazy"
+                     decoding="async"
                   >
                   <div class="gallery-card-footer p-vcentered">
                      <BaseIcon

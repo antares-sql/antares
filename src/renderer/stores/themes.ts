@@ -77,6 +77,8 @@ export interface GalleryTheme {
    /** Absolute URLs */
    theme: string;
    preview: string;
+   /** Small copy of the preview for the gallery cards (the preview itself in older indexes) */
+   thumbnail: string;
 }
 
 const fetchWithTimeout = async (url: string, timeout = 15000) => {
@@ -217,7 +219,8 @@ export const useThemesStore = defineStore('themes', {
                description: typeof entry.description === 'string' ? entry.description : undefined,
                tags: Array.isArray(entry.tags) ? entry.tags.filter(tag => typeof tag === 'string') : [],
                theme: url(entry.theme),
-               preview: entry.preview ? url(entry.preview) : ''
+               preview: entry.preview ? url(entry.preview) : '',
+               thumbnail: entry.thumbnail || entry.preview ? url(entry.thumbnail || entry.preview) : ''
             }));
       },
       /** Downloads, validates, installs and activates a gallery theme */
