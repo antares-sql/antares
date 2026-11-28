@@ -8,6 +8,7 @@ import { defaults } from './defaults';
  */
 export const customizations: Customizations = {
    ...defaults,
+   preview: true,
    // Defaults
    defaultPort: 1433,
    defaultUser: 'sa',

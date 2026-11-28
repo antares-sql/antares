@@ -527,14 +527,16 @@ const { isConsoleOpen } = storeToRefs(useConsoleStore());
 
 const { connectWorkspace, selectWorkspace } = workspacesStore;
 
-const clients = [
+const clients = computed(() => [
    { name: 'MySQL', slug: 'mysql' },
    { name: 'MariaDB', slug: 'maria' },
    { name: 'PostgreSQL', slug: 'pg' },
    { name: 'SQLite', slug: 'sqlite' },
    { name: 'Firebird SQL', slug: 'firebird' },
    { name: 'SQL Server', slug: 'mssql' }
-];
+].map(client => customizations[client.slug as keyof typeof customizations].preview
+   ? { ...client, name: `${client.name} (${t('connection.preview')})` }
+   : client));
 
 const connection = ref({
    name: '',

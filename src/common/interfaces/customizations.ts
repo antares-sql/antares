@@ -20,6 +20,8 @@ export interface Customizations {
    sslConnection?: boolean;
    sshConnection?: boolean;
    fileConnection?: boolean;
+   /** Recent engine support: "(Preview)" next to its name in the connection panels */
+   preview?: boolean;
    cancelQueries?: boolean;
    singleConnectionMode?: boolean;
    /** Per-connection option to load table sizes in the structure */

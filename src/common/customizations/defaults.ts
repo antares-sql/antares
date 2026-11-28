@@ -19,6 +19,7 @@ export const defaults: Customizations = {
    sslConnection: false,
    sshConnection: false,
    fileConnection: false,
+   preview: false,
    cancelQueries: false,
    singleConnectionMode: false,
    showTableSizeOption: false,

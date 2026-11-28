@@ -92,6 +92,7 @@ export const enUS = {
    },
    connection: { // Database connection
       connection: 'Connection',
+      preview: 'Preview',
       connectionName: 'Connection name',
       hostName: 'Host name',
       client: 'Client',

@@ -72,6 +72,7 @@ export const itIT = {
    },
    connection: {
       connectionName: 'Nome connessione',
+      preview: 'Anteprima',
       client: 'Client',
       hostName: 'Nome host',
       port: 'Porta',

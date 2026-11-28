@@ -552,14 +552,16 @@ const { editConnection } = useConnectionsStore();
 const { addNotification } = useNotificationsStore();
 const { connectWorkspace } = useWorkspacesStore();
 
-const clients = [
+const clients = computed(() => [
    { name: 'MySQL', slug: 'mysql' },
    { name: 'MariaDB', slug: 'maria' },
    { name: 'PostgreSQL', slug: 'pg' },
    { name: 'SQLite', slug: 'sqlite' },
    { name: 'Firebird SQL', slug: 'firebird' },
    { name: 'SQL Server', slug: 'mssql' }
-];
+].map(client => customizations[client.slug as keyof typeof customizations].preview
+   ? { ...client, name: `${client.name} (${t('connection.preview')})` }
+   : client));
 
 const firstInput: Ref<HTMLInputElement> = ref(null);
 const localConnection: Ref<ConnectionParams & { connString: string }> = ref(null);
