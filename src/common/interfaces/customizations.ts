@@ -121,6 +121,8 @@ export interface Customizations {
    parametersLength?: boolean;
    languages?: string[];
    readOnlyMode?: boolean;
+   /** Authentication methods offered by the connection panel (common/libs/connectionAuth.ts), the first is the default */
+   authTypes?: string[];
    /** Connection string field in the connection panel */
    connectionString?: boolean;
    // Editor

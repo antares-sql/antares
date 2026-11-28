@@ -30,6 +30,7 @@ export const customizations: Customizations = {
    sshConnection: true,
    cancelQueries: true,
    singleConnectionMode: true,
+   authTypes: ['sql', 'ntlm', 'entra-default', 'entra-service-principal'],
    // Tools
    processesList: true,
    usersManagement: true,

@@ -136,9 +136,46 @@
                               >
                            </div>
                         </div>
-                        <div v-if="!clientCustomizations.fileConnection" class="form-group columns">
+                        <div v-if="authTypeOptions.length" class="form-group columns">
                            <div class="column col-5 col-sm-12">
-                              <label class="form-label cut-text">{{ t('connection.user') }}</label>
+                              <label class="form-label cut-text">{{ t('connection.authentication') }}</label>
+                           </div>
+                           <div class="column col-7 col-sm-12">
+                              <BaseSelect
+                                 :model-value="connection.authType || authTypeOptions[0].value"
+                                 :options="authTypeOptions"
+                                 class="form-select"
+                                 @update:model-value="connection.authType = $event"
+                              />
+                           </div>
+                        </div>
+                        <div v-if="authFieldsOf.domain" class="form-group columns">
+                           <div class="column col-5 col-sm-12">
+                              <label class="form-label cut-text">{{ t('connection.domain') }}</label>
+                           </div>
+                           <div class="column col-7 col-sm-12">
+                              <input
+                                 v-model="connection.domain"
+                                 class="form-input"
+                                 type="text"
+                              >
+                           </div>
+                        </div>
+                        <div v-if="authFieldsOf.tenantId" class="form-group columns">
+                           <div class="column col-5 col-sm-12">
+                              <label class="form-label cut-text">{{ t('connection.tenantId') }}</label>
+                           </div>
+                           <div class="column col-7 col-sm-12">
+                              <input
+                                 v-model="connection.tenantId"
+                                 class="form-input"
+                                 type="text"
+                              >
+                           </div>
+                        </div>
+                        <div v-if="!clientCustomizations.fileConnection && authFieldsOf.user" class="form-group columns">
+                           <div class="column col-5 col-sm-12">
+                              <label class="form-label cut-text">{{ t(authFieldsOf.user) }}</label>
                            </div>
                            <div class="column col-7 col-sm-12">
                               <input
@@ -149,9 +186,9 @@
                               >
                            </div>
                         </div>
-                        <div v-if="!clientCustomizations.fileConnection" class="form-group columns">
+                        <div v-if="!clientCustomizations.fileConnection && authFieldsOf.password" class="form-group columns">
                            <div class="column col-5 col-sm-12">
-                              <label class="form-label cut-text">{{ t('connection.password') }}</label>
+                              <label class="form-label cut-text">{{ t(authFieldsOf.password) }}</label>
                            </div>
                            <div class="column col-7 col-sm-12">
                               <input
@@ -183,7 +220,7 @@
                               </label>
                            </div>
                         </div>
-                        <div v-if="!clientCustomizations.fileConnection" class="form-group columns mb-0">
+                        <div v-if="!clientCustomizations.fileConnection && authFieldsOf.password" class="form-group columns mb-0">
                            <div class="column col-5 col-sm-12" />
                            <div class="column col-7 col-sm-12">
                               <label class="form-checkbox form-inline my-0">
@@ -462,6 +499,7 @@
 <script setup lang="ts">
 import customizations from 'common/customizations';
 import { ConnectionParams } from 'common/interfaces/antares';
+import { authFields, AuthType, authTypeLabels } from 'common/libs/connectionAuth';
 import { uidGen } from 'common/libs/uidGen';
 import { webUtils } from 'electron';
 import { storeToRefs } from 'pinia';
@@ -538,6 +576,17 @@ const selectedTab = ref('general');
 
 const clientCustomizations = computed(() => {
    return customizations[connection.value.client];
+});
+
+/** Authentication methods of the engine (none = user and password) */
+const authTypeOptions = computed(() => (clientCustomizations.value.authTypes ?? [])
+   .map((value: AuthType) => ({ value, label: t(authTypeLabels[value]) })));
+const authFieldsOf = computed(() => authFields(connection.value?.authType));
+
+// The default user of the engine (e.g. sa) is not a client id
+watch(() => connection.value?.authType, authType => {
+   if (authFields(authType).user !== 'connection.user' && connection.value.user === clientCustomizations.value.defaultUser)
+      connection.value.user = '';
 });
 
 const isBusy = computed(() => {

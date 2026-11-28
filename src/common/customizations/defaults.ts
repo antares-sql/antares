@@ -111,6 +111,7 @@ export const defaults: Customizations = {
    languages: null,
    readOnlyMode: false,
    connectionString: false,
+   authTypes: [],
    // Editor
    sqlDialect: 'sql',
    formatterLanguage: 'sql',

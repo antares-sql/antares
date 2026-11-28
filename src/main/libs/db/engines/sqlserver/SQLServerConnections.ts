@@ -1,4 +1,5 @@
 import * as antares from 'common/interfaces/antares';
+import { isEntraAuth } from 'common/libs/connectionAuth';
 import sql = require('mssql');
 
 import { LostConnectionError } from '../../core/connectionHealth';
@@ -6,7 +7,27 @@ import { ConnectionLease, createLease } from '../../core/ConnectionLease';
 import { ClientConnectionParams } from '../../core/connectionParams';
 import { SshTunnel } from '../../core/SshTunnel';
 
-export type SQLServerParams = ClientConnectionParams;
+export type SQLServerParams = ClientConnectionParams & {
+   /** Server name checked in the TLS certificate when the host is the local end of an SSH tunnel */
+   tlsServerName?: string;
+};
+
+/** Authentication of the driver for the method of the connection (common/libs/connectionAuth.ts) */
+export function driverAuthentication (params: SQLServerParams): sql.config['authentication'] | undefined {
+   switch (params.authType) {
+      case 'ntlm':
+         return { type: 'ntlm', options: { userName: params.user, password: params.password, domain: params.domain ?? '' } };
+      case 'entra-default': // @azure/identity DefaultAzureCredential: Azure CLI, environment variables, managed identity...
+         return { type: 'azure-active-directory-default', options: {} };
+      case 'entra-service-principal':
+         return {
+            type: 'azure-active-directory-service-principal-secret',
+            options: { clientId: params.user, clientSecret: params.password, tenantId: params.tenantId ?? '' }
+         };
+      default: // SQL Server login: user and password
+         return undefined;
+   }
+}
 
 /**
  * A connection is a pool: tedious connections are not used directly. The tab pools (autocommit off)
@@ -49,6 +70,7 @@ export class SQLServerConnections {
       if (params.ssh) {
          this._tunnel ??= new SshTunnel(params.ssh);
          params.port = await this._tunnel.open(params.host, params.port);
+         params.tlsServerName = params.host;
          params.host = '127.0.0.1';
          params.ssh = undefined;
       }
@@ -57,9 +79,12 @@ export class SQLServerConnections {
    }
 
    /** Driver configuration */
-   private async _driverConfig (): Promise<sql.config> {
+   async driverConfig (): Promise<sql.config> {
       const params = await this.getDbConfig();
       const { ssl } = params;
+      // Microsoft Entra ID needs an encrypted connection (Azure SQL refuses the others)
+      const encrypt = !!ssl || isEntraAuth(params.authType);
+      const authentication = driverAuthentication(params);
       const config: sql.config = {
          server: params.host,
          port: params.port,
@@ -73,10 +98,13 @@ export class SQLServerConnections {
             appName: 'Antares SQL',
             // Dates are read as UTC: the values are the ones stored, independent from the local time zone
             useUTC: true,
-            encrypt: !!ssl,
-            trustServerCertificate: ssl ? !ssl.rejectUnauthorized : true,
-            enableArithAbort: true
-         }
+            encrypt,
+            // Without SSL options the certificate is trusted, except for Entra ID (Azure servers have valid certificates)
+            trustServerCertificate: ssl ? !ssl.rejectUnauthorized : !isEntraAuth(params.authType),
+            enableArithAbort: true,
+            ...(params.tlsServerName ? { serverName: params.tlsServerName } : {})
+         },
+         ...(authentication ? { authentication } : {})
       };
 
       if (ssl?.ca || ssl?.cert || ssl?.key) {
@@ -97,7 +125,7 @@ export class SQLServerConnections {
 
    /** A new pool with `size` connections (1 = a single session, e.g. for the exporter) */
    async createPool (size = 1) {
-      const config = await this._driverConfig();
+      const config = await this.driverConfig();
       const pool = new sql.ConnectionPool({
          ...config,
          pool: { min: 0, max: size, idleTimeoutMillis: size === 1 ? Number.MAX_SAFE_INTEGER : 30000 }

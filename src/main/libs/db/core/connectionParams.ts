@@ -17,6 +17,9 @@ export interface ClientConnectionParams {
    port: number;
    user: string;
    password: string;
+   authType?: string;
+   domain?: string;
+   tenantId?: string;
    // eslint-disable-next-line camelcase
    application_name: string;
    readonly: boolean;
@@ -45,6 +48,9 @@ export function buildClientParams (conn: antares.ConnectionParams, readFile: Rea
       port: +conn.port,
       user: conn.user,
       password: conn.password,
+      authType: conn.authType,
+      domain: conn.domain,
+      tenantId: conn.tenantId,
       application_name: 'Antares SQL',
       readonly: conn.readonly,
       showTableSize: !!conn.showTableSize,
