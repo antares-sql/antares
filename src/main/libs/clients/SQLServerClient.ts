@@ -2,7 +2,7 @@ import * as antares from 'common/interfaces/antares';
 import { removeComments } from 'common/libs/sqlUtils';
 import sql = require('mssql');
 
-import { CancelQueriesCapability, DatabaseClient, DatabasesCapability, DbConfigCapability, SchemasCapability, TableCheckCapability, TriggerToggleCapability } from '../db/core/contracts';
+import { CancelQueriesCapability, DatabaseClient, DatabasesCapability, DbConfigCapability, SchemasCapability, TableCheckCapability, TableDdlCapability, TriggerToggleCapability } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { SQLServerConnections, SQLServerParams } from '../db/engines/sqlserver/SQLServerConnections';
 import { SQLServerDdl } from '../db/engines/sqlserver/SQLServerDdl';
@@ -40,7 +40,7 @@ interface ResultColumn {
 
 type ResultField = Omit<antares.TableField, 'key'> & { key?: string };
 
-export class SQLServerClient extends BaseClient implements DatabaseClient, SchemasCapability, DatabasesCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TriggerToggleCapability {
+export class SQLServerClient extends BaseClient implements DatabaseClient, SchemasCapability, DatabasesCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, TriggerToggleCapability {
    protected readonly _ddl = new SQLServerDdl();
    protected readonly _dialect = new SQLServerDialect();
    private _schema?: string;
@@ -405,16 +405,48 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
       return await this.raw(this._ddl.dropSchema(params));
    }
 
-   async createTable (): Promise<unknown> {
-      throw new Error('Not implemented yet');
+   async createTable (params: antares.CreateTableParams) {
+      return await this.raw(this._ddl.createTable(params), { split: false });
    }
 
-   async alterTable (): Promise<unknown> {
-      throw new Error('Not implemented yet');
+   /** The current columns decide what changes: ALTER COLUMN is emitted only for what differs */
+   async alterTable (params: antares.AlterTableParams) {
+      const current = params.changes.length ? await this.getTableColumns({ schema: params.schema, table: params.table }) : [];
+      const sql = this._ddl.alterTable(params, current);
+      if (sql) return await this.raw(sql, { split: false });
    }
 
-   async duplicateTable (): Promise<unknown> {
-      throw new Error('Not implemented yet');
+   async duplicateTable (params: { schema: string; table: string }) {
+      return await this.raw(this._ddl.duplicateTable(params));
+   }
+
+   /** CREATE TABLE rebuilt from the catalog (SQL Server has no SHOW CREATE TABLE) */
+   async getTableDll ({ schema, table }: { schema: string; table: string }) {
+      const fields = await this.getTableColumns({ schema, table });
+      if (!fields.length) return '';
+
+      const indexRows = await this.getTableIndexes({ schema, table });
+      const indexes = indexRows.reduce((acc, row) => {
+         const index = acc.find(i => i.name === row.name);
+         if (index) index.fields.push(row.column);
+         else acc.push({ name: row.name, type: row.type, fields: [row.column], ...(row.where ? { where: row.where } : {}) });
+         return acc;
+      }, [] as antares.TableIndex[]);
+
+      const keyRows = await this.getKeyUsage({ schema, table });
+      const foreigns = keyRows.map(key => ({ ...key, table, field: key.field, refField: key.refField }));
+      const checks = await this.getTableChecks({ schema, table });
+      const structure = await this.getStructure(new Set([schema]));
+      const comment = structure.find(s => s.name === schema)?.tables.find(t => t.name === table)?.comment;
+
+      return this._ddl.createTable({
+         schema,
+         fields: fields as unknown as antares.TableField[],
+         indexes,
+         foreigns: foreigns as antares.TableForeign[],
+         checks,
+         options: { name: table, comment }
+      }).replaceAll(';\n', ';\nGO\n') + ';\n';
    }
 
    async truncateTable (params: { schema: string; table: string; force?: boolean }) {

@@ -158,6 +158,162 @@ for (const engine of getTestEngines().filter(e => e.name === 'mssql')) {
          expect(version.number).toMatch(/^\d+\./);
       });
 
+      describe('table DDL', () => {
+         const ALTERED = 'it_mssql_alter';
+         const RENAMED = 'it_mssql_renamed';
+         const noChanges = () => ({ additions: [] as unknown[], changes: [] as unknown[], deletions: [] as unknown[] });
+         const field = (props: Record<string, unknown>) => ({
+            schema: 'dbo',
+            table: ALTERED,
+            alias: props.name,
+            tableAlias: ALTERED,
+            orgTable: ALTERED,
+            orgName: props.name,
+            nullable: false,
+            unsigned: false,
+            zerofill: false,
+            default: null as string,
+            numScale: null as number,
+            ...props
+         });
+         const columns = async (table = ALTERED) => Object.fromEntries(
+            (await client.getTableColumns({ schema: 'dbo', table })).map((c: { name: string }) => [c.name, c])
+         );
+         const alter = async (changes: Record<string, unknown>) => {
+            const current = Object.values(await columns()) as Record<string, unknown>[];
+            await client.alterTable({
+               schema: 'dbo',
+               table: ALTERED,
+               tableStructure: { name: ALTERED, fields: [], foreigns: [], indexes: [] },
+               additions: [],
+               changes: [],
+               deletions: [],
+               indexChanges: noChanges(),
+               foreignChanges: noChanges(),
+               checkChanges: noChanges(),
+               options: {},
+               ...changes,
+               // Changes start from the columns as read, like the table props tab
+               ...(changes.changes ? { changes: (changes.changes as Record<string, unknown>[]).map(c => ({ ...current.find(f => f.name === c.orgName), ...c })) } : {})
+            });
+         };
+
+         beforeAll(async () => {
+            for (const table of [RENAMED, ALTERED, `${ALTERED}_copy`])
+               await client.raw(`DROP TABLE IF EXISTS dbo.${table}`);
+         });
+
+         afterAll(async () => {
+            for (const table of [RENAMED, ALTERED, `${ALTERED}_copy`])
+               await client.raw(`DROP TABLE IF EXISTS dbo.${table}`).catch((): null => null);
+         });
+
+         it('creates a table with keys, defaults, checks, indexes and comments', async () => {
+            await client.createTable({
+               schema: 'dbo',
+               fields: [
+                  field({ name: 'id', type: 'INT', autoIncrement: true }),
+                  field({ name: 'code', type: 'NVARCHAR', charLength: 20, comment: 'Product code' }),
+                  field({ name: 'price', type: 'DECIMAL', numLength: 10, numScale: 2, default: '0' }),
+                  field({ name: 'notes', type: 'NVARCHAR(MAX)', nullable: true }),
+                  field({ name: 'created', type: 'DATETIME2', datePrecision: 3, default: 'SYSDATETIME()' })
+               ],
+               indexes: [
+                  { name: 'PRIMARY', type: 'PRIMARY', fields: ['id'] },
+                  { name: 'it_alter_code_uq', type: 'UNIQUE', fields: ['code'] },
+                  { name: 'it_alter_price_idx', type: 'INDEX', fields: ['price'] }
+               ],
+               foreigns: [],
+               checks: [{ name: 'it_alter_price_chk', clause: 'price >= 0' }],
+               options: { name: ALTERED, comment: 'Altered table' }
+            });
+            await client.raw(`INSERT INTO dbo.${ALTERED} (code, price) VALUES (N'a', 5)`);
+
+            const cols = await columns();
+            expect(cols.id).toMatchObject({ autoIncrement: true });
+            expect(cols.code).toMatchObject({ type: 'NVARCHAR', charLength: 20, comment: 'Product code' });
+            expect(cols.price).toMatchObject({ type: 'DECIMAL', numPrecision: 10, numScale: 2, default: '0' });
+            expect(cols.notes).toMatchObject({ type: 'NVARCHAR(MAX)', nullable: true });
+            expect(cols.created).toMatchObject({ type: 'DATETIME2', datePrecision: 3, default: 'sysdatetime()' });
+
+            const indexes = await client.getTableIndexes({ schema: 'dbo', table: ALTERED });
+            expect(indexes.map((i: { name: string; type: string }) => [i.name, i.type])).toEqual([
+               ['it_alter_code_uq', 'UNIQUE'], ['it_alter_price_idx', 'INDEX'], [`PK_${ALTERED}`, 'PRIMARY']
+            ]);
+            expect(await client.getTableChecks({ schema: 'dbo', table: ALTERED })).toEqual([{ name: 'it_alter_price_chk', clause: '[price]>=(0)' }]);
+         });
+
+         it('changes the type and default of a column used by an index, dropping and recreating them', async () => {
+            await alter({
+               changes: [{ orgName: 'price', name: 'price', type: 'DECIMAL', numLength: 12, numScale: 3, default: '1' }],
+               indexChanges: {
+                  additions: [],
+                  changes: [{ name: 'it_alter_price_idx', type: 'INDEX', fields: ['price'], oldName: 'it_alter_price_idx', oldType: 'INDEX' }],
+                  deletions: []
+               },
+               checkChanges: {
+                  additions: [],
+                  changes: [{ name: 'it_alter_price_chk', clause: 'price >= 0', oldName: 'it_alter_price_chk' }],
+                  deletions: []
+               }
+            });
+            expect((await columns()).price).toMatchObject({ numPrecision: 12, numScale: 3, default: '1' });
+         });
+
+         it('only changes the comment of an indexed column without altering it', async () => {
+            await alter({ changes: [{ orgName: 'code', name: 'code', comment: 'New comment' }] });
+            expect((await columns()).code).toMatchObject({ comment: 'New comment', charLength: 20 });
+         });
+
+         it('renames a column, adds and drops columns with defaults', async () => {
+            await alter({
+               additions: [field({ name: 'stock', type: 'INT', default: '0' })],
+               changes: [{ orgName: 'notes', name: 'description' }],
+               deletions: [field({ name: 'created', type: 'DATETIME2' })]
+            });
+            const cols = await columns();
+            expect(Object.keys(cols)).toEqual(['id', 'code', 'price', 'description', 'stock']);
+            expect(cols.stock).toMatchObject({ default: '0' });
+         });
+
+         it('refuses to add IDENTITY to an existing column', async () => {
+            await expect(alter({ changes: [{ orgName: 'stock', name: 'stock', autoIncrement: true }] })).rejects.toThrow(/IDENTITY/);
+         });
+
+         it('builds the DDL of the table', async () => {
+            const ddl = await client.getTableDll({ schema: 'dbo', table: ALTERED });
+            expect(ddl).toContain(`CREATE TABLE [dbo].[${ALTERED}]`);
+            expect(ddl).toContain('[id] INT IDENTITY(1,1) NOT NULL');
+            expect(ddl).toContain('CONSTRAINT [it_alter_price_chk] CHECK ([price]>=(0))');
+
+            // It runs as it is (under another name)
+            await client.raw(`EXEC sp_rename N'dbo.${ALTERED}', N'${ALTERED}_old'`);
+            try {
+               await client.raw(`EXEC sp_rename N'dbo.PK_${ALTERED}', N'PK_old', N'OBJECT'`);
+               await client.raw('EXEC sp_rename N\'dbo.it_alter_code_uq\', N\'old_code_uq\', N\'OBJECT\'');
+               await client.raw('EXEC sp_rename N\'dbo.it_alter_price_chk\', N\'old_price_chk\', N\'OBJECT\'');
+               await client.raw(`EXEC sp_rename N'dbo.DF_${ALTERED}_price', N'old_df_price', N'OBJECT'`);
+               await client.raw(`EXEC sp_rename N'dbo.DF_${ALTERED}_stock', N'old_df_stock', N'OBJECT'`);
+               await client.raw(ddl);
+               expect(Object.keys(await columns())).toEqual(['id', 'code', 'price', 'description', 'stock']);
+               await client.raw(`DROP TABLE dbo.${ALTERED}`);
+            }
+            finally {
+               await client.raw(`EXEC sp_rename N'dbo.${ALTERED}_old', N'${ALTERED}'`);
+            }
+         });
+
+         it('duplicates and renames the table', async () => {
+            await client.duplicateTable({ schema: 'dbo', table: ALTERED });
+            expect(Object.keys(await columns(`${ALTERED}_copy`))).toEqual(['id', 'code', 'price', 'description', 'stock']);
+
+            await alter({ options: { name: RENAMED, comment: '' } });
+            const structure = await client.getStructure(new Set(['dbo']));
+            const renamed = structure.find((s: { name: string }) => s.name === 'dbo').tables.find((t: { name: string }) => t.name === RENAMED);
+            expect(renamed).toMatchObject({ comment: '' });
+         });
+      });
+
       describe('AdventureWorksLT sample', () => {
          it('lists schemas and the objects of the requested ones', async ({ skip }) => {
             if (!samples) skip();

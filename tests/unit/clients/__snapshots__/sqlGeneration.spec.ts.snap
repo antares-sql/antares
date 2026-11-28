@@ -616,6 +616,224 @@ exports[`maria client SQL generation > update builder 1`] = `
 }
 `;
 
+exports[`mssql client SQL generation > alterSchema 1`] = `
+{
+  "queries": [],
+}
+`;
+
+exports[`mssql client SQL generation > alterTable 1`] = `
+{
+  "queries": [
+    {
+      "sql": "SELECT c.name, c.column_id, TYPE_NAME(c.user_type_id) AS type_name, TYPE_NAME(c.system_type_id) AS system_type, c.max_length, c.precision, c.scale, c.is_nullable, c.is_identity, c.is_computed, c.collation_name, dc.definition AS default_definition, cc.definition AS computed_definition, CAST(ep.value AS nvarchar(max)) AS comment FROM sys.all_columns c LEFT JOIN sys.default_constraints dc ON dc.object_id = c.default_object_id LEFT JOIN sys.computed_columns cc ON cc.object_id = c.object_id AND cc.column_id = c.column_id LEFT JOIN sys.extended_properties ep ON ep.class = 1 AND ep.major_id = c.object_id AND ep.minor_id = c.column_id AND ep.name = 'MS_Description' WHERE c.object_id = OBJECT_ID(N'[test_schema].[products]') ORDER BY c.column_id",
+    },
+    {
+      "args": {
+        "split": false,
+      },
+      "sql": "ALTER TABLE [test_schema].[products] DROP CONSTRAINT [products_old_fk]; ALTER TABLE [test_schema].[products] DROP CONSTRAINT [products_category_fk]; ALTER TABLE [test_schema].[products] DROP CONSTRAINT [products_old_chk]; ALTER TABLE [test_schema].[products] DROP CONSTRAINT [products_price_chk]; IF EXISTS (SELECT 1 FROM sys.key_constraints WHERE parent_object_id = OBJECT_ID(N'[test_schema].[products]') AND name = N'products_name_uq') ALTER TABLE [test_schema].[products] DROP CONSTRAINT [products_name_uq] ELSE DROP INDEX [products_name_uq] ON [test_schema].[products]; IF EXISTS (SELECT 1 FROM sys.key_constraints WHERE parent_object_id = OBJECT_ID(N'[test_schema].[products]') AND name = N'products_price_idx') ALTER TABLE [test_schema].[products] DROP CONSTRAINT [products_price_idx] ELSE DROP INDEX [products_price_idx] ON [test_schema].[products]; DECLARE @df1 nvarchar(max) = (SELECT N'ALTER TABLE [test_schema].[products] DROP CONSTRAINT ' + QUOTENAME(dc.name) FROM sys.default_constraints dc JOIN sys.columns c ON c.object_id = dc.parent_object_id AND c.column_id = dc.parent_column_id WHERE dc.parent_object_id = OBJECT_ID(N'[test_schema].[products]') AND c.name = N'created_at'); IF @df1 IS NOT NULL EXEC (@df1); ALTER TABLE [test_schema].[products] DROP COLUMN [created_at]; EXEC sp_rename N'[test_schema].[products].[name]', N'title', N'COLUMN'; ALTER TABLE [test_schema].[products] ADD [stock] INT NOT NULL CONSTRAINT [DF_products_stock] DEFAULT (0); ALTER TABLE [test_schema].[products] ALTER COLUMN [title] NVARCHAR(150) NULL; DECLARE @df2 nvarchar(max) = (SELECT N'ALTER TABLE [test_schema].[products] DROP CONSTRAINT ' + QUOTENAME(dc.name) FROM sys.default_constraints dc JOIN sys.columns c ON c.object_id = dc.parent_object_id AND c.column_id = dc.parent_column_id WHERE dc.parent_object_id = OBJECT_ID(N'[test_schema].[products]') AND c.name = N'title'); IF @df2 IS NOT NULL EXEC (@df2); ALTER TABLE [test_schema].[products] ADD CONSTRAINT [DF_products_title] DEFAULT (N'unnamed') FOR [title]; IF EXISTS (SELECT 1 FROM sys.extended_properties WHERE class = 1 AND major_id = OBJECT_ID(N'[test_schema].[products]') AND minor_id = COLUMNPROPERTY(OBJECT_ID(N'[test_schema].[products]'), N'title', 'ColumnId') AND name = N'MS_Description') EXEC sys.sp_dropextendedproperty @name = N'MS_Description', @level0type = N'SCHEMA', @level0name = N'test_schema', @level1type = N'TABLE', @level1name = N'products', @level2type = N'COLUMN', @level2name = N'title'; EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Product name', @level0type = N'SCHEMA', @level0name = N'test_schema', @level1type = N'TABLE', @level1name = N'products', @level2type = N'COLUMN', @level2name = N'title'; CREATE INDEX [products_stock_idx] ON [test_schema].[products] ([stock]); CREATE INDEX [products_price_idx] ON [test_schema].[products] ([price]); ALTER TABLE [test_schema].[products] ADD CONSTRAINT [products_stock_chk] CHECK (stock >= 0); ALTER TABLE [test_schema].[products] ADD CONSTRAINT [products_price_chk] CHECK (price > 0); ALTER TABLE [test_schema].[products] ADD CONSTRAINT [products_supplier_fk] FOREIGN KEY ([supplier_id]) REFERENCES [test_schema].[suppliers] ([id]) ON UPDATE CASCADE ON DELETE NO ACTION; ALTER TABLE [test_schema].[products] ADD CONSTRAINT [products_category_fk] FOREIGN KEY ([category_id]) REFERENCES [test_schema].[categories] ([id]) ON UPDATE CASCADE ON DELETE CASCADE; IF EXISTS (SELECT 1 FROM sys.extended_properties WHERE class = 1 AND major_id = OBJECT_ID(N'[test_schema].[products]') AND minor_id = 0 AND name = N'MS_Description') EXEC sys.sp_dropextendedproperty @name = N'MS_Description', @level0type = N'SCHEMA', @level0name = N'test_schema', @level1type = N'TABLE', @level1name = N'products'; EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Updated comment', @level0type = N'SCHEMA', @level0name = N'test_schema', @level1type = N'TABLE', @level1name = N'products'; EXEC sp_rename N'[test_schema].[products]', N'items'",
+    },
+  ],
+}
+`;
+
+exports[`mssql client SQL generation > alterTrigger 1`] = `
+{
+  "error": "Error: Not implemented yet",
+  "queries": [],
+}
+`;
+
+exports[`mssql client SQL generation > alterView 1`] = `
+{
+  "error": "Error: Not implemented yet",
+  "queries": [],
+}
+`;
+
+exports[`mssql client SQL generation > createSchema 1`] = `
+{
+  "queries": [
+    {
+      "sql": "CREATE SCHEMA [new_schema]",
+    },
+  ],
+}
+`;
+
+exports[`mssql client SQL generation > createTable 1`] = `
+{
+  "queries": [
+    {
+      "args": {
+        "split": false,
+      },
+      "sql": "CREATE TABLE [test_schema].[products] ( [id] INT IDENTITY(1,1) NOT NULL, [name] NVARCHAR(100) NULL CONSTRAINT [DF_products_name] DEFAULT (N'unnamed'), [price] DECIMAL(10,2) NOT NULL CONSTRAINT [DF_products_price] DEFAULT (0), [created_at] DATETIME2 NULL, CONSTRAINT [PK_products] PRIMARY KEY ([id]), CONSTRAINT [products_name_uq] UNIQUE ([name]), CONSTRAINT [products_category_fk] FOREIGN KEY ([category_id]) REFERENCES [test_schema].[categories] ([id]) ON UPDATE CASCADE ON DELETE NO ACTION, CONSTRAINT [products_price_chk] CHECK (price >= 0) ); CREATE INDEX [products_price_idx] ON [test_schema].[products] ([price], [created_at]); EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Products table', @level0type = N'SCHEMA', @level0name = N'test_schema', @level1type = N'TABLE', @level1name = N'products'; EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Product name', @level0type = N'SCHEMA', @level0name = N'test_schema', @level1type = N'TABLE', @level1name = N'products', @level2type = N'COLUMN', @level2name = N'name'",
+    },
+  ],
+}
+`;
+
+exports[`mssql client SQL generation > createTrigger 1`] = `
+{
+  "error": "Error: Not implemented yet",
+  "queries": [],
+}
+`;
+
+exports[`mssql client SQL generation > createView 1`] = `
+{
+  "error": "Error: Not implemented yet",
+  "queries": [],
+}
+`;
+
+exports[`mssql client SQL generation > delete builder 1`] = `
+{
+  "queries": [
+    {
+      "sql": "DELETE FROM [test_schema].[products] WHERE [id] = 1",
+    },
+  ],
+}
+`;
+
+exports[`mssql client SQL generation > disableTrigger 1`] = `
+{
+  "error": "Error: Trigger not found: test_schema.products_bi",
+  "queries": [
+    {
+      "sql": "SELECT OBJECT_NAME(parent_id) AS [table] FROM sys.triggers WHERE object_id = OBJECT_ID(N'[test_schema].[products_bi]')",
+    },
+  ],
+}
+`;
+
+exports[`mssql client SQL generation > dropSchema 1`] = `
+{
+  "queries": [
+    {
+      "sql": "DROP SCHEMA [new_schema]",
+    },
+  ],
+}
+`;
+
+exports[`mssql client SQL generation > dropTable 1`] = `
+{
+  "queries": [
+    {
+      "sql": "DROP TABLE [test_schema].[products]",
+    },
+  ],
+}
+`;
+
+exports[`mssql client SQL generation > dropTrigger 1`] = `
+{
+  "queries": [
+    {
+      "sql": "DROP TRIGGER [test_schema].[products_bi]",
+    },
+  ],
+}
+`;
+
+exports[`mssql client SQL generation > dropView 1`] = `
+{
+  "queries": [
+    {
+      "sql": "DROP VIEW [test_schema].[expensive_products]",
+    },
+  ],
+}
+`;
+
+exports[`mssql client SQL generation > duplicateTable 1`] = `
+{
+  "queries": [
+    {
+      "sql": "SELECT * INTO [test_schema].[products_copy] FROM [test_schema].[products] WHERE 1 = 0",
+    },
+  ],
+}
+`;
+
+exports[`mssql client SQL generation > enableTrigger 1`] = `
+{
+  "error": "Error: Trigger not found: test_schema.products_bi",
+  "queries": [
+    {
+      "sql": "SELECT OBJECT_NAME(parent_id) AS [table] FROM sys.triggers WHERE object_id = OBJECT_ID(N'[test_schema].[products_bi]')",
+    },
+  ],
+}
+`;
+
+exports[`mssql client SQL generation > insert builder 1`] = `
+{
+  "queries": [
+    {
+      "sql": "IF EXISTS (SELECT 1 FROM sys.identity_columns WHERE object_id = OBJECT_ID(N'[test_schema].[products]') AND name IN (N'id', N'name')) SET IDENTITY_INSERT [test_schema].[products] ON; INSERT INTO [test_schema].[products] ([id], [name]) VALUES (1, 'a'), (2, 'b'); IF EXISTS (SELECT 1 FROM sys.identity_columns WHERE object_id = OBJECT_ID(N'[test_schema].[products]') AND name IN (N'id', N'name')) SET IDENTITY_INSERT [test_schema].[products] OFF",
+    },
+  ],
+}
+`;
+
+exports[`mssql client SQL generation > killProcess 1`] = `
+{
+  "queries": [
+    {
+      "sql": "KILL 42",
+    },
+  ],
+}
+`;
+
+exports[`mssql client SQL generation > select builder 1`] = `
+{
+  "queries": [
+    {
+      "args": {
+        "schema": "test_schema",
+      },
+      "sql": "SELECT id, name FROM [test_schema].[products] WHERE price > 10 AND stock > 0 ORDER BY [name] ASC OFFSET 100 ROWS FETCH NEXT 50 ROWS ONLY",
+    },
+  ],
+}
+`;
+
+exports[`mssql client SQL generation > truncateTable 1`] = `
+{
+  "queries": [
+    {
+      "sql": "TRUNCATE TABLE [test_schema].[products]",
+    },
+  ],
+}
+`;
+
+exports[`mssql client SQL generation > truncateTable force 1`] = `
+{
+  "queries": [
+    {
+      "sql": "DELETE FROM [test_schema].[products]",
+    },
+  ],
+}
+`;
+
+exports[`mssql client SQL generation > update builder 1`] = `
+{
+  "queries": [
+    {
+      "sql": "UPDATE TOP (1) [test_schema].[products] SET [name] 'foo', [price] 12.5 WHERE [id] = 1",
+    },
+  ],
+}
+`;
+
 exports[`mysql client SQL generation > alterEvent 1`] = `
 {
   "queries": [

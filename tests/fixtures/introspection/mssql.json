@@ -162,7 +162,7 @@
               }
             ],
             "keys": [],
-            "duration": 16
+            "duration": 34
           }
         },
         {
@@ -223,7 +223,7 @@
               }
             ],
             "keys": [],
-            "duration": 3
+            "duration": 9
           }
         }
       ],
@@ -650,7 +650,7 @@
               }
             ],
             "keys": [],
-            "duration": 3
+            "duration": 34
           }
         }
       ],
@@ -1077,7 +1077,7 @@
               }
             ],
             "keys": [],
-            "duration": 3
+            "duration": 27
           }
         }
       ],
@@ -1252,7 +1252,7 @@
               }
             ],
             "keys": [],
-            "duration": 2
+            "duration": 32
           }
         }
       ],
@@ -1429,7 +1429,7 @@
               }
             ],
             "keys": [],
-            "duration": 3
+            "duration": 34
           }
         }
       ],
@@ -1458,6 +1458,1056 @@
         }
       ],
       "queries": [
+        {
+          "sql": "SELECT name FROM sys.schemas WHERE NOT (schema_id >= 16384 AND schema_id < 16400) AND name <> 'guest' ORDER BY name",
+          "result": {
+            "rows": [
+              {
+                "name": "antares_fixtures"
+              },
+              {
+                "name": "dbo"
+              },
+              {
+                "name": "INFORMATION_SCHEMA"
+              },
+              {
+                "name": "sys"
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "name",
+                "alias": "name",
+                "orgName": "name",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR",
+                "length": 256
+              }
+            ],
+            "keys": [],
+            "duration": 3
+          }
+        },
+        {
+          "sql": "SELECT s.name AS schema_name, o.name, RTRIM(o.type) AS type, CAST(ep.value AS nvarchar(max)) AS comment, st.rows, st.size FROM sys.all_objects o JOIN sys.schemas s ON s.schema_id = o.schema_id LEFT JOIN sys.extended_properties ep ON ep.class = 1 AND ep.major_id = o.object_id AND ep.minor_id = 0 AND ep.name = 'MS_Description' OUTER APPLY ( SELECT SUM(CASE WHEN p.index_id IN (0, 1) AND a.type = 1 THEN p.rows ELSE 0 END) AS rows, SUM(a.total_pages) * 8192 AS size FROM sys.partitions p JOIN sys.allocation_units a ON a.container_id = p.partition_id WHERE o.type = 'U' AND p.object_id = o.object_id ) st WHERE s.name IN (N'antares_fixtures') AND o.type IN ('U', 'V', 'P', 'PC', 'FN', 'IF', 'TF', 'FS', 'FT') ORDER BY o.name",
+          "result": {
+            "rows": [
+              {
+                "schema_name": "antares_fixtures",
+                "name": "categories",
+                "type": "U",
+                "comment": "Categories",
+                "rows": "0",
+                "size": "0"
+              },
+              {
+                "schema_name": "antares_fixtures",
+                "name": "cheap_products",
+                "type": "V",
+                "comment": null,
+                "rows": null,
+                "size": null
+              },
+              {
+                "schema_name": "antares_fixtures",
+                "name": "get_product",
+                "type": "P",
+                "comment": null,
+                "rows": null,
+                "size": null
+              },
+              {
+                "schema_name": "antares_fixtures",
+                "name": "product_price",
+                "type": "FN",
+                "comment": null,
+                "rows": null,
+                "size": null
+              },
+              {
+                "schema_name": "antares_fixtures",
+                "name": "products",
+                "type": "U",
+                "comment": null,
+                "rows": "0",
+                "size": "0"
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "schema_name",
+                "alias": "schema_name",
+                "orgName": "schema_name",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR",
+                "length": 256
+              },
+              {
+                "name": "name",
+                "alias": "name",
+                "orgName": "name",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR",
+                "length": 256
+              },
+              {
+                "name": "type",
+                "alias": "type",
+                "orgName": "type",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR",
+                "length": 2
+              },
+              {
+                "name": "comment",
+                "alias": "comment",
+                "orgName": "comment",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR(MAX)",
+                "length": 65535
+              },
+              {
+                "name": "rows",
+                "alias": "rows",
+                "orgName": "rows",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "BIGINT",
+                "length": 8
+              },
+              {
+                "name": "size",
+                "alias": "size",
+                "orgName": "size",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "BIGINT",
+                "length": 8
+              }
+            ],
+            "keys": [],
+            "duration": 9
+          }
+        },
+        {
+          "sql": "SELECT s.name AS schema_name, t.name, OBJECT_NAME(t.parent_id) AS table_name, t.is_disabled FROM sys.triggers t JOIN sys.objects o ON o.object_id = t.object_id JOIN sys.schemas s ON s.schema_id = o.schema_id WHERE t.parent_class = 1 AND s.name IN (N'antares_fixtures') ORDER BY t.name",
+          "result": {
+            "rows": [
+              {
+                "schema_name": "antares_fixtures",
+                "name": "products_bi",
+                "table_name": "products",
+                "is_disabled": 0
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "schema_name",
+                "alias": "schema_name",
+                "orgName": "schema_name",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR",
+                "length": 256
+              },
+              {
+                "name": "name",
+                "alias": "name",
+                "orgName": "name",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR",
+                "length": 256
+              },
+              {
+                "name": "table_name",
+                "alias": "table_name",
+                "orgName": "table_name",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR",
+                "length": 256
+              },
+              {
+                "name": "is_disabled",
+                "alias": "is_disabled",
+                "orgName": "is_disabled",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "BIT"
+              }
+            ],
+            "keys": [],
+            "duration": 3
+          }
+        }
+      ],
+      "output": {
+        "name": "products",
+        "type": "table",
+        "rows": 0,
+        "size": 0,
+        "collation": "",
+        "comment": "",
+        "engine": ""
+      }
+    },
+    {
+      "method": "getViewInformations",
+      "params": [
+        {
+          "schema": "antares_fixtures",
+          "view": "cheap_products"
+        }
+      ],
+      "queries": [
+        {
+          "sql": "SELECT OBJECT_DEFINITION(OBJECT_ID(N'[antares_fixtures].[cheap_products]')) AS definition",
+          "result": {
+            "rows": [
+              {
+                "definition": "CREATE VIEW antares_fixtures.cheap_products AS SELECT id, name FROM antares_fixtures.products WHERE price < 10"
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "definition",
+                "alias": "definition",
+                "orgName": "definition",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR(MAX)",
+                "length": 65535
+              }
+            ],
+            "keys": [],
+            "duration": 1
+          }
+        }
+      ],
+      "output": {
+        "algorithm": "",
+        "definer": "",
+        "security": "",
+        "updateOption": "",
+        "sql": "SELECT id, name FROM antares_fixtures.products WHERE price < 10",
+        "name": "cheap_products"
+      }
+    },
+    {
+      "method": "getTriggerInformations",
+      "params": [
+        {
+          "schema": "antares_fixtures",
+          "trigger": "products_bi"
+        }
+      ],
+      "queries": [
+        {
+          "sql": "SELECT t.name, OBJECT_NAME(t.parent_id) AS table_name, t.is_instead_of_trigger, t.is_disabled, OBJECT_DEFINITION(t.object_id) AS definition, (SELECT STRING_AGG(te.type_desc, ',') FROM sys.trigger_events te WHERE te.object_id = t.object_id) AS events FROM sys.triggers t WHERE t.object_id = OBJECT_ID(N'[antares_fixtures].[products_bi]')",
+          "result": {
+            "rows": [
+              {
+                "name": "products_bi",
+                "table_name": "products",
+                "is_instead_of_trigger": 0,
+                "is_disabled": 0,
+                "definition": "CREATE TRIGGER antares_fixtures.products_bi ON antares_fixtures.products AFTER INSERT, UPDATE AS BEGIN SET NOCOUNT ON; UPDATE p SET price = ABS(p.price) FROM antares_fixtures.products p JOIN inserted i ON i.id = p.id; END",
+                "events": "INSERT,UPDATE"
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "name",
+                "alias": "name",
+                "orgName": "name",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR",
+                "length": 256
+              },
+              {
+                "name": "table_name",
+                "alias": "table_name",
+                "orgName": "table_name",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR",
+                "length": 256
+              },
+              {
+                "name": "is_instead_of_trigger",
+                "alias": "is_instead_of_trigger",
+                "orgName": "is_instead_of_trigger",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "BIT"
+              },
+              {
+                "name": "is_disabled",
+                "alias": "is_disabled",
+                "orgName": "is_disabled",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "BIT"
+              },
+              {
+                "name": "definition",
+                "alias": "definition",
+                "orgName": "definition",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR(MAX)",
+                "length": 65535
+              },
+              {
+                "name": "events",
+                "alias": "events",
+                "orgName": "events",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR",
+                "length": 8000
+              }
+            ],
+            "keys": [],
+            "duration": 5
+          }
+        }
+      ],
+      "output": {
+        "sql": "BEGIN SET NOCOUNT ON; UPDATE p SET price = ABS(p.price) FROM antares_fixtures.products p JOIN inserted i ON i.id = p.id; END",
+        "name": "products_bi",
+        "table": "products",
+        "event": [
+          "INSERT",
+          "UPDATE"
+        ],
+        "activation": "AFTER",
+        "enabled": true
+      }
+    },
+    {
+      "method": "getTableChecks",
+      "params": [
+        {
+          "schema": "antares_fixtures",
+          "table": "products"
+        }
+      ],
+      "queries": [
+        {
+          "sql": "SELECT name, definition FROM sys.check_constraints WHERE parent_object_id = OBJECT_ID(N'[antares_fixtures].[products]') ORDER BY name",
+          "result": {
+            "rows": [
+              {
+                "name": "products_price_chk",
+                "definition": "([price]>=(0))"
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "name",
+                "alias": "name",
+                "orgName": "name",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR",
+                "length": 256
+              },
+              {
+                "name": "definition",
+                "alias": "definition",
+                "orgName": "definition",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR(MAX)",
+                "length": 65535
+              }
+            ],
+            "keys": [],
+            "duration": 6
+          }
+        }
+      ],
+      "output": [
+        {
+          "name": "products_price_chk",
+          "clause": "[price]>=(0)"
+        }
+      ]
+    },
+    {
+      "method": "getTableDll",
+      "params": [
+        {
+          "schema": "antares_fixtures",
+          "table": "products"
+        }
+      ],
+      "queries": [
+        {
+          "sql": "SELECT c.name, c.column_id, TYPE_NAME(c.user_type_id) AS type_name, TYPE_NAME(c.system_type_id) AS system_type, c.max_length, c.precision, c.scale, c.is_nullable, c.is_identity, c.is_computed, c.collation_name, dc.definition AS default_definition, cc.definition AS computed_definition, CAST(ep.value AS nvarchar(max)) AS comment FROM sys.all_columns c LEFT JOIN sys.default_constraints dc ON dc.object_id = c.default_object_id LEFT JOIN sys.computed_columns cc ON cc.object_id = c.object_id AND cc.column_id = c.column_id LEFT JOIN sys.extended_properties ep ON ep.class = 1 AND ep.major_id = c.object_id AND ep.minor_id = c.column_id AND ep.name = 'MS_Description' WHERE c.object_id = OBJECT_ID(N'[antares_fixtures].[products]') ORDER BY c.column_id",
+          "result": {
+            "rows": [
+              {
+                "name": "id",
+                "column_id": 1,
+                "type_name": "int",
+                "system_type": "int",
+                "max_length": 4,
+                "precision": 10,
+                "scale": 0,
+                "is_nullable": 0,
+                "is_identity": 1,
+                "is_computed": 0,
+                "collation_name": null,
+                "default_definition": null,
+                "computed_definition": null,
+                "comment": null
+              },
+              {
+                "name": "name",
+                "column_id": 2,
+                "type_name": "nvarchar",
+                "system_type": "nvarchar",
+                "max_length": 200,
+                "precision": 0,
+                "scale": 0,
+                "is_nullable": 0,
+                "is_identity": 0,
+                "is_computed": 0,
+                "collation_name": "SQL_Latin1_General_CP1_CI_AS",
+                "default_definition": "(N'unnamed')",
+                "computed_definition": null,
+                "comment": "Product name"
+              },
+              {
+                "name": "price",
+                "column_id": 3,
+                "type_name": "decimal",
+                "system_type": "decimal",
+                "max_length": 9,
+                "precision": 10,
+                "scale": 2,
+                "is_nullable": 0,
+                "is_identity": 0,
+                "is_computed": 0,
+                "collation_name": null,
+                "default_definition": "((0))",
+                "computed_definition": null,
+                "comment": null
+              },
+              {
+                "name": "created_at",
+                "column_id": 4,
+                "type_name": "datetime2",
+                "system_type": "datetime2",
+                "max_length": 7,
+                "precision": 23,
+                "scale": 3,
+                "is_nullable": 1,
+                "is_identity": 0,
+                "is_computed": 0,
+                "collation_name": null,
+                "default_definition": "(sysdatetime())",
+                "computed_definition": null,
+                "comment": null
+              },
+              {
+                "name": "category_id",
+                "column_id": 5,
+                "type_name": "int",
+                "system_type": "int",
+                "max_length": 4,
+                "precision": 10,
+                "scale": 0,
+                "is_nullable": 1,
+                "is_identity": 0,
+                "is_computed": 0,
+                "collation_name": null,
+                "default_definition": null,
+                "computed_definition": null,
+                "comment": null
+              },
+              {
+                "name": "data",
+                "column_id": 6,
+                "type_name": "nvarchar",
+                "system_type": "nvarchar",
+                "max_length": -1,
+                "precision": 0,
+                "scale": 0,
+                "is_nullable": 1,
+                "is_identity": 0,
+                "is_computed": 0,
+                "collation_name": "SQL_Latin1_General_CP1_CI_AS",
+                "default_definition": null,
+                "computed_definition": null,
+                "comment": null
+              },
+              {
+                "name": "flag",
+                "column_id": 7,
+                "type_name": "bit",
+                "system_type": "bit",
+                "max_length": 1,
+                "precision": 1,
+                "scale": 0,
+                "is_nullable": 0,
+                "is_identity": 0,
+                "is_computed": 0,
+                "collation_name": null,
+                "default_definition": "((0))",
+                "computed_definition": null,
+                "comment": null
+              },
+              {
+                "name": "code",
+                "column_id": 8,
+                "type_name": "char",
+                "system_type": "char",
+                "max_length": 4,
+                "precision": 0,
+                "scale": 0,
+                "is_nullable": 1,
+                "is_identity": 0,
+                "is_computed": 0,
+                "collation_name": "SQL_Latin1_General_CP1_CI_AS",
+                "default_definition": null,
+                "computed_definition": null,
+                "comment": null
+              },
+              {
+                "name": "guid",
+                "column_id": 9,
+                "type_name": "uniqueidentifier",
+                "system_type": "uniqueidentifier",
+                "max_length": 16,
+                "precision": 0,
+                "scale": 0,
+                "is_nullable": 1,
+                "is_identity": 0,
+                "is_computed": 0,
+                "collation_name": null,
+                "default_definition": "(newid())",
+                "computed_definition": null,
+                "comment": null
+              },
+              {
+                "name": "total",
+                "column_id": 10,
+                "type_name": "decimal",
+                "system_type": "decimal",
+                "max_length": 9,
+                "precision": 12,
+                "scale": 2,
+                "is_nullable": 1,
+                "is_identity": 0,
+                "is_computed": 1,
+                "collation_name": null,
+                "default_definition": null,
+                "computed_definition": "([price]*(2))",
+                "comment": null
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "name",
+                "alias": "name",
+                "orgName": "name",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR",
+                "length": 256
+              },
+              {
+                "name": "column_id",
+                "alias": "column_id",
+                "orgName": "column_id",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "INT"
+              },
+              {
+                "name": "type_name",
+                "alias": "type_name",
+                "orgName": "type_name",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR",
+                "length": 256
+              },
+              {
+                "name": "system_type",
+                "alias": "system_type",
+                "orgName": "system_type",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR",
+                "length": 256
+              },
+              {
+                "name": "max_length",
+                "alias": "max_length",
+                "orgName": "max_length",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "SMALLINT"
+              },
+              {
+                "name": "precision",
+                "alias": "precision",
+                "orgName": "precision",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "TINYINT"
+              },
+              {
+                "name": "scale",
+                "alias": "scale",
+                "orgName": "scale",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "TINYINT"
+              },
+              {
+                "name": "is_nullable",
+                "alias": "is_nullable",
+                "orgName": "is_nullable",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "BIT",
+                "length": 1
+              },
+              {
+                "name": "is_identity",
+                "alias": "is_identity",
+                "orgName": "is_identity",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "BIT"
+              },
+              {
+                "name": "is_computed",
+                "alias": "is_computed",
+                "orgName": "is_computed",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "BIT",
+                "length": 1
+              },
+              {
+                "name": "collation_name",
+                "alias": "collation_name",
+                "orgName": "collation_name",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR",
+                "length": 256
+              },
+              {
+                "name": "default_definition",
+                "alias": "default_definition",
+                "orgName": "default_definition",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR(MAX)",
+                "length": 65535
+              },
+              {
+                "name": "computed_definition",
+                "alias": "computed_definition",
+                "orgName": "computed_definition",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR(MAX)",
+                "length": 65535
+              },
+              {
+                "name": "comment",
+                "alias": "comment",
+                "orgName": "comment",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR(MAX)",
+                "length": 65535
+              }
+            ],
+            "keys": [],
+            "duration": 2
+          }
+        },
+        {
+          "sql": "SELECT i.name, c.name AS column_name, i.is_primary_key, i.is_unique, i.filter_definition, i.type_desc FROM sys.indexes i JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id JOIN sys.all_columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id WHERE i.object_id = OBJECT_ID(N'[antares_fixtures].[products]') AND i.type > 0 AND i.is_hypothetical = 0 AND ic.is_included_column = 0 ORDER BY i.name, ic.key_ordinal",
+          "result": {
+            "rows": [
+              {
+                "name": "products_code_uq",
+                "column_name": "code",
+                "is_primary_key": 0,
+                "is_unique": 1,
+                "filter_definition": "([code] IS NOT NULL)",
+                "type_desc": "NONCLUSTERED"
+              },
+              {
+                "name": "products_name_uq",
+                "column_name": "name",
+                "is_primary_key": 0,
+                "is_unique": 1,
+                "filter_definition": null,
+                "type_desc": "NONCLUSTERED"
+              },
+              {
+                "name": "products_pk",
+                "column_name": "id",
+                "is_primary_key": 1,
+                "is_unique": 1,
+                "filter_definition": null,
+                "type_desc": "CLUSTERED"
+              },
+              {
+                "name": "products_price_idx",
+                "column_name": "price",
+                "is_primary_key": 0,
+                "is_unique": 0,
+                "filter_definition": null,
+                "type_desc": "NONCLUSTERED"
+              },
+              {
+                "name": "products_price_idx",
+                "column_name": "created_at",
+                "is_primary_key": 0,
+                "is_unique": 0,
+                "filter_definition": null,
+                "type_desc": "NONCLUSTERED"
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "name",
+                "alias": "name",
+                "orgName": "name",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR",
+                "length": 256
+              },
+              {
+                "name": "column_name",
+                "alias": "column_name",
+                "orgName": "column_name",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR",
+                "length": 256
+              },
+              {
+                "name": "is_primary_key",
+                "alias": "is_primary_key",
+                "orgName": "is_primary_key",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "BIT",
+                "length": 1
+              },
+              {
+                "name": "is_unique",
+                "alias": "is_unique",
+                "orgName": "is_unique",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "BIT",
+                "length": 1
+              },
+              {
+                "name": "filter_definition",
+                "alias": "filter_definition",
+                "orgName": "filter_definition",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR(MAX)",
+                "length": 65535
+              },
+              {
+                "name": "type_desc",
+                "alias": "type_desc",
+                "orgName": "type_desc",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR",
+                "length": 120
+              }
+            ],
+            "keys": [],
+            "duration": 2
+          }
+        },
+        {
+          "sql": "SELECT fk.name AS constraint_name, ps.name AS table_schema, pt.name AS table_name, pc.name AS column_name, fkc.constraint_column_id AS position, rs.name AS ref_schema, rt.name AS ref_table, rc.name AS ref_column, fk.update_referential_action_desc AS update_action, fk.delete_referential_action_desc AS delete_action FROM sys.foreign_keys fk JOIN sys.foreign_key_columns fkc ON fkc.constraint_object_id = fk.object_id JOIN sys.objects pt ON pt.object_id = fk.parent_object_id JOIN sys.schemas ps ON ps.schema_id = pt.schema_id JOIN sys.columns pc ON pc.object_id = fkc.parent_object_id AND pc.column_id = fkc.parent_column_id JOIN sys.objects rt ON rt.object_id = fk.referenced_object_id JOIN sys.schemas rs ON rs.schema_id = rt.schema_id JOIN sys.columns rc ON rc.object_id = fkc.referenced_object_id AND rc.column_id = fkc.referenced_column_id WHERE fk.parent_object_id = OBJECT_ID(N'[antares_fixtures].[products]') ORDER BY fk.name, fkc.constraint_column_id",
+          "result": {
+            "rows": [
+              {
+                "constraint_name": "products_category_fk",
+                "table_schema": "antares_fixtures",
+                "table_name": "products",
+                "column_name": "category_id",
+                "position": 1,
+                "ref_schema": "antares_fixtures",
+                "ref_table": "categories",
+                "ref_column": "id",
+                "update_action": "CASCADE",
+                "delete_action": "SET_NULL"
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "constraint_name",
+                "alias": "constraint_name",
+                "orgName": "constraint_name",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR",
+                "length": 256
+              },
+              {
+                "name": "table_schema",
+                "alias": "table_schema",
+                "orgName": "table_schema",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR",
+                "length": 256
+              },
+              {
+                "name": "table_name",
+                "alias": "table_name",
+                "orgName": "table_name",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR",
+                "length": 256
+              },
+              {
+                "name": "column_name",
+                "alias": "column_name",
+                "orgName": "column_name",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR",
+                "length": 256
+              },
+              {
+                "name": "position",
+                "alias": "position",
+                "orgName": "position",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "INT"
+              },
+              {
+                "name": "ref_schema",
+                "alias": "ref_schema",
+                "orgName": "ref_schema",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR",
+                "length": 256
+              },
+              {
+                "name": "ref_table",
+                "alias": "ref_table",
+                "orgName": "ref_table",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR",
+                "length": 256
+              },
+              {
+                "name": "ref_column",
+                "alias": "ref_column",
+                "orgName": "ref_column",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR",
+                "length": 256
+              },
+              {
+                "name": "update_action",
+                "alias": "update_action",
+                "orgName": "update_action",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR",
+                "length": 120
+              },
+              {
+                "name": "delete_action",
+                "alias": "delete_action",
+                "orgName": "delete_action",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR",
+                "length": 120
+              }
+            ],
+            "keys": [],
+            "duration": 2
+          }
+        },
+        {
+          "sql": "SELECT name, definition FROM sys.check_constraints WHERE parent_object_id = OBJECT_ID(N'[antares_fixtures].[products]') ORDER BY name",
+          "result": {
+            "rows": [
+              {
+                "name": "products_price_chk",
+                "definition": "([price]>=(0))"
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "name",
+                "alias": "name",
+                "orgName": "name",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR",
+                "length": 256
+              },
+              {
+                "name": "definition",
+                "alias": "definition",
+                "orgName": "definition",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "NVARCHAR(MAX)",
+                "length": 65535
+              }
+            ],
+            "keys": [],
+            "duration": 3
+          }
+        },
         {
           "sql": "SELECT name FROM sys.schemas WHERE NOT (schema_id >= 16384 AND schema_id < 16400) AND name <> 'guest' ORDER BY name",
           "result": {
@@ -1669,225 +2719,11 @@
               }
             ],
             "keys": [],
-            "duration": 2
-          }
-        }
-      ],
-      "output": {
-        "name": "products",
-        "type": "table",
-        "rows": 0,
-        "size": 0,
-        "collation": "",
-        "comment": "",
-        "engine": ""
-      }
-    },
-    {
-      "method": "getViewInformations",
-      "params": [
-        {
-          "schema": "antares_fixtures",
-          "view": "cheap_products"
-        }
-      ],
-      "queries": [
-        {
-          "sql": "SELECT OBJECT_DEFINITION(OBJECT_ID(N'[antares_fixtures].[cheap_products]')) AS definition",
-          "result": {
-            "rows": [
-              {
-                "definition": "CREATE VIEW antares_fixtures.cheap_products AS SELECT id, name FROM antares_fixtures.products WHERE price < 10"
-              }
-            ],
-            "report": null,
-            "fields": [
-              {
-                "name": "definition",
-                "alias": "definition",
-                "orgName": "definition",
-                "schema": null,
-                "table": null,
-                "tableAlias": null,
-                "orgTable": null,
-                "type": "NVARCHAR(MAX)",
-                "length": 65535
-              }
-            ],
-            "keys": [],
-            "duration": 1
-          }
-        }
-      ],
-      "output": {
-        "algorithm": "",
-        "definer": "",
-        "security": "",
-        "updateOption": "",
-        "sql": "SELECT id, name FROM antares_fixtures.products WHERE price < 10",
-        "name": "cheap_products"
-      }
-    },
-    {
-      "method": "getTriggerInformations",
-      "params": [
-        {
-          "schema": "antares_fixtures",
-          "trigger": "products_bi"
-        }
-      ],
-      "queries": [
-        {
-          "sql": "SELECT t.name, OBJECT_NAME(t.parent_id) AS table_name, t.is_instead_of_trigger, t.is_disabled, OBJECT_DEFINITION(t.object_id) AS definition, (SELECT STRING_AGG(te.type_desc, ',') FROM sys.trigger_events te WHERE te.object_id = t.object_id) AS events FROM sys.triggers t WHERE t.object_id = OBJECT_ID(N'[antares_fixtures].[products_bi]')",
-          "result": {
-            "rows": [
-              {
-                "name": "products_bi",
-                "table_name": "products",
-                "is_instead_of_trigger": 0,
-                "is_disabled": 0,
-                "definition": "CREATE TRIGGER antares_fixtures.products_bi ON antares_fixtures.products AFTER INSERT, UPDATE AS BEGIN SET NOCOUNT ON; UPDATE p SET price = ABS(p.price) FROM antares_fixtures.products p JOIN inserted i ON i.id = p.id; END",
-                "events": "INSERT,UPDATE"
-              }
-            ],
-            "report": null,
-            "fields": [
-              {
-                "name": "name",
-                "alias": "name",
-                "orgName": "name",
-                "schema": null,
-                "table": null,
-                "tableAlias": null,
-                "orgTable": null,
-                "type": "NVARCHAR",
-                "length": 256
-              },
-              {
-                "name": "table_name",
-                "alias": "table_name",
-                "orgName": "table_name",
-                "schema": null,
-                "table": null,
-                "tableAlias": null,
-                "orgTable": null,
-                "type": "NVARCHAR",
-                "length": 256
-              },
-              {
-                "name": "is_instead_of_trigger",
-                "alias": "is_instead_of_trigger",
-                "orgName": "is_instead_of_trigger",
-                "schema": null,
-                "table": null,
-                "tableAlias": null,
-                "orgTable": null,
-                "type": "BIT"
-              },
-              {
-                "name": "is_disabled",
-                "alias": "is_disabled",
-                "orgName": "is_disabled",
-                "schema": null,
-                "table": null,
-                "tableAlias": null,
-                "orgTable": null,
-                "type": "BIT"
-              },
-              {
-                "name": "definition",
-                "alias": "definition",
-                "orgName": "definition",
-                "schema": null,
-                "table": null,
-                "tableAlias": null,
-                "orgTable": null,
-                "type": "NVARCHAR(MAX)",
-                "length": 65535
-              },
-              {
-                "name": "events",
-                "alias": "events",
-                "orgName": "events",
-                "schema": null,
-                "table": null,
-                "tableAlias": null,
-                "orgTable": null,
-                "type": "NVARCHAR",
-                "length": 8000
-              }
-            ],
-            "keys": [],
-            "duration": 2
-          }
-        }
-      ],
-      "output": {
-        "sql": "BEGIN SET NOCOUNT ON; UPDATE p SET price = ABS(p.price) FROM antares_fixtures.products p JOIN inserted i ON i.id = p.id; END",
-        "name": "products_bi",
-        "table": "products",
-        "event": [
-          "INSERT",
-          "UPDATE"
-        ],
-        "activation": "AFTER",
-        "enabled": true
-      }
-    },
-    {
-      "method": "getTableChecks",
-      "params": [
-        {
-          "schema": "antares_fixtures",
-          "table": "products"
-        }
-      ],
-      "queries": [
-        {
-          "sql": "SELECT name, definition FROM sys.check_constraints WHERE parent_object_id = OBJECT_ID(N'[antares_fixtures].[products]') ORDER BY name",
-          "result": {
-            "rows": [
-              {
-                "name": "products_price_chk",
-                "definition": "([price]>=(0))"
-              }
-            ],
-            "report": null,
-            "fields": [
-              {
-                "name": "name",
-                "alias": "name",
-                "orgName": "name",
-                "schema": null,
-                "table": null,
-                "tableAlias": null,
-                "orgTable": null,
-                "type": "NVARCHAR",
-                "length": 256
-              },
-              {
-                "name": "definition",
-                "alias": "definition",
-                "orgName": "definition",
-                "schema": null,
-                "table": null,
-                "tableAlias": null,
-                "orgTable": null,
-                "type": "NVARCHAR(MAX)",
-                "length": 65535
-              }
-            ],
-            "keys": [],
             "duration": 3
           }
         }
       ],
-      "output": [
-        {
-          "name": "products_price_chk",
-          "clause": "[price]>=(0)"
-        }
-      ]
+      "output": "CREATE TABLE [antares_fixtures].[products] (\n   [id] INT IDENTITY(1,1) NOT NULL,\n   [name] NVARCHAR(100) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL CONSTRAINT [DF_products_name] DEFAULT (N'unnamed'),\n   [price] DECIMAL(10,2) NOT NULL CONSTRAINT [DF_products_price] DEFAULT (0),\n   [created_at] DATETIME2(3) NULL CONSTRAINT [DF_products_created_at] DEFAULT (sysdatetime()),\n   [category_id] INT NULL,\n   [data] NVARCHAR(MAX) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,\n   [flag] BIT NOT NULL CONSTRAINT [DF_products_flag] DEFAULT (0),\n   [code] CHAR(4) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,\n   [guid] UNIQUEIDENTIFIER NULL CONSTRAINT [DF_products_guid] DEFAULT (newid()),\n   [total] AS ([price]*(2)),\n   CONSTRAINT [products_name_uq] UNIQUE ([name]),\n   CONSTRAINT [products_pk] PRIMARY KEY ([id]),\n   CONSTRAINT [products_category_fk] FOREIGN KEY ([category_id]) REFERENCES [antares_fixtures].[categories] ([id]) ON UPDATE CASCADE ON DELETE SET NULL,\n   CONSTRAINT [products_price_chk] CHECK ([price]>=(0))\n);\nGO\nCREATE UNIQUE INDEX [products_code_uq] ON [antares_fixtures].[products] ([code]) WHERE [code] IS NOT NULL;\nGO\nCREATE INDEX [products_price_idx] ON [antares_fixtures].[products] ([price], [created_at]);\nGO\nEXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Product name', @level0type = N'SCHEMA', @level0name = N'antares_fixtures', @level1type = N'TABLE', @level1name = N'products', @level2type = N'COLUMN', @level2name = N'name';\n"
     }
   ]
 }

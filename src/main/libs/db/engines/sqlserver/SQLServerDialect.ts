@@ -73,15 +73,26 @@ export class SQLServerDialect extends QueryDialect {
       return `SELECT${topRaw} ${columns}${fromRaw}${whereRaw}${groupByRaw}${orderByRaw}`;
    }
 
+   /**
+    * Values for an IDENTITY column are refused unless IDENTITY_INSERT is ON for the table:
+    * it's switched on (and off again) only when one of the inserted columns is the identity one.
+    */
    private renderInsert (query: antares.QueryBuilderObject): string {
-      const fields = Object.keys(query.insert[0]).map(field => this.insertField(field)).join(', ');
+      const columns = Object.keys(query.insert[0]);
+      const fields = columns.map(field => this.insertField(field)).join(', ');
+      const table = this.tableRef(query);
       const statements: string[] = [];
 
       for (let i = 0; i < query.insert.length; i += MAX_INSERT_ROWS) {
          const rows = query.insert.slice(i, i + MAX_INSERT_ROWS).map(row => `(${Object.values(row).join(', ')})`);
-         statements.push(`INSERT INTO ${this.tableRef(query)} (${fields}) VALUES ${rows.join(', ')}`);
+         statements.push(`INSERT INTO ${table} (${fields}) VALUES ${rows.join(', ')}`);
       }
 
-      return statements.join(';\n');
+      const hasIdentity = `EXISTS (SELECT 1 FROM sys.identity_columns WHERE object_id = OBJECT_ID(${this.quoteString(table)}) AND name IN (${columns.map(c => this.quoteString(c)).join(', ')}))`;
+      return [
+         `IF ${hasIdentity} SET IDENTITY_INSERT ${table} ON`,
+         ...statements,
+         `IF ${hasIdentity} SET IDENTITY_INSERT ${table} OFF`
+      ].join(';\n');
    }
 }

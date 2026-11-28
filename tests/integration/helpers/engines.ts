@@ -98,11 +98,11 @@ const factories: Record<EngineName, () => Omit<TestEngine, 'name' | 'customizati
       schema: 'dbo',
       types: engineTypes.mssql,
       connect: opts => connectClient('mssql', {
-         host: db.sqlserver.host,
-         port: db.sqlserver.port,
-         user: db.sqlserver.user,
-         password: db.sqlserver.password,
-         database: db.sqlserver.database
+         host: db.mssql.host,
+         port: db.mssql.port,
+         user: db.mssql.user,
+         password: db.mssql.password,
+         database: db.mssql.database
       }, opts)
    })
 };

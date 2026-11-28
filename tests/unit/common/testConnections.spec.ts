@@ -15,9 +15,9 @@ describe('getDebugConnections', () => {
          'CDEBUGMARIA', 'CDEBUGMARIASSH',
          'CDEBUGPG', 'CDEBUGPGSSH',
          'CDEBUGFIREBIRD',
-         'CDEBUGSQLSERVER', 'CDEBUGSQLSERVERSSH',
+         'CDEBUGMSSQL', 'CDEBUGMSSQLSSH',
          'CDEBUGFIREBIRDSAMPLES',
-         'CDEBUGSQLSERVERNORTHWIND', 'CDEBUGSQLSERVERPUBS', 'CDEBUGSQLSERVERADVENTUREWORKSLT'
+         'CDEBUGMSSQLNORTHWIND', 'CDEBUGMSSQLPUBS', 'CDEBUGMSSQLADVENTUREWORKSLT'
       ]);
       expect(uids.every(uid => uid.startsWith(DEBUG_CONNECTION_PREFIX))).toBe(true);
    });
@@ -28,7 +28,7 @@ describe('getDebugConnections', () => {
    });
 
    it('adds the SQL Server sample databases, with the SQL Server password', () => {
-      const samples = getDebugConnections(noSamples).find(c => c.uid === 'CDEBUGSQLSERVERADVENTUREWORKSLT');
+      const samples = getDebugConnections(noSamples).find(c => c.uid === 'CDEBUGMSSQLADVENTUREWORKSLT');
       expect(samples).toMatchObject({ client: 'mssql', port: 31433, user: 'sa', password: 'Antares_Test1!', database: 'AdventureWorksLT', name: 'Docker SQL Server AdventureWorksLT' });
    });
 

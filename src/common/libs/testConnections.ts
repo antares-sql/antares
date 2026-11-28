@@ -10,7 +10,7 @@ import * as path from 'path';
  */
 type Env = Record<string, string | undefined>;
 
-export type TestEngineName = 'mysql' | 'maria' | 'pg' | 'firebird' | 'sqlserver';
+export type TestEngineName = 'mysql' | 'maria' | 'pg' | 'firebird' | 'mssql';
 
 export interface TestDatabase {
    client: ClientCode;
@@ -75,7 +75,7 @@ export function getTestDatabases (env: Env = process.env): Record<TestEngineName
          database: '/var/lib/firebird/data/antares_test.fdb',
          remote: ['firebird', 3050]
       },
-      sqlserver: {
+      mssql: {
          client: 'mssql',
          label: 'SQL Server',
          host,
@@ -211,11 +211,11 @@ export function getDebugConnections (env: Env = process.env): ConnectionParams[]
    });
 
    // SQL Server samples are databases of their own too
-   const sqlserver = databases.sqlserver;
+   const sqlserver = databases.mssql;
    for (const database of SAMPLE_SQLSERVER_DATABASES) {
       connections.push({
          ...baseConnection(),
-         uid: `${DEBUG_CONNECTION_PREFIX}SQLSERVER${database.toUpperCase()}`,
+         uid: `${DEBUG_CONNECTION_PREFIX}MSSQL${database.toUpperCase()}`,
          name: `Docker ${sqlserver.label} ${database}`,
          client: sqlserver.client,
          host: sqlserver.host,
