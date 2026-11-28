@@ -8,7 +8,7 @@ import { SQLServerConnections, SQLServerParams } from '../db/engines/sqlserver/S
 import { SQLServerDdl } from '../db/engines/sqlserver/SQLServerDdl';
 import { SQLServerDialect } from '../db/engines/sqlserver/SQLServerDialect';
 import { moduleBody, parseVersion, referentialAction, unwrapDefault } from '../db/engines/sqlserver/SQLServerParsers';
-import { convertRow } from '../db/engines/sqlserver/SQLServerValues';
+import { convertRow, typeName } from '../db/engines/sqlserver/SQLServerValues';
 import { BaseClient } from './BaseClient';
 
 /** Types whose max_length is in bytes of 2-byte characters */
@@ -257,14 +257,16 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
 
       return rows.map(column => {
          const base = column.system_type;
-         const charLength = LENGTH_TYPES.includes(base)
-            ? column.max_length === -1 ? -1 : UNICODE_TYPES.includes(base) ? column.max_length / 2 : column.max_length
+         // MAX lengths are types of their own (NVARCHAR(MAX)); user-defined alias types keep their name
+         const isAlias = column.type_name !== base;
+         const charLength = LENGTH_TYPES.includes(base) && column.max_length !== -1
+            ? UNICODE_TYPES.includes(base) ? column.max_length / 2 : column.max_length
             : null;
 
          return {
             name: column.name,
             key: null as null,
-            type: column.type_name.toUpperCase(),
+            type: isAlias ? column.type_name.toUpperCase() : typeName(base, column.max_length),
             schema,
             table,
             numPrecision: DECIMAL_TYPES.includes(base) || ['float'].includes(base) ? column.precision : null,
@@ -680,7 +682,8 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
                      table: source?.source_table ?? null,
                      tableAlias: source?.source_table ?? null,
                      orgTable: source?.source_table ?? null,
-                     type: column.type.toUpperCase(),
+                     // tedious reports MAX lengths as 65535
+                     type: typeName(column.type, column.length === 65535 ? -1 : column.length),
                      length: column.length ?? column.precision,
                      key: undefined as string
                   };

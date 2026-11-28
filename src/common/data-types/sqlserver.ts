@@ -84,6 +84,12 @@ export default [
             unsigned: false
          },
          {
+            name: 'VARCHAR(MAX)',
+            length: false,
+            collation: true,
+            unsigned: false
+         },
+         {
             name: 'NCHAR',
             length: true,
             collation: true,
@@ -92,6 +98,12 @@ export default [
          {
             name: 'NVARCHAR',
             length: true,
+            collation: true,
+            unsigned: false
+         },
+         {
+            name: 'NVARCHAR(MAX)',
+            length: false,
             collation: true,
             unsigned: false
          },
@@ -125,6 +137,11 @@ export default [
          {
             name: 'VARBINARY',
             length: true,
+            unsigned: false
+         },
+         {
+            name: 'VARBINARY(MAX)',
+            length: false,
             unsigned: false
          },
          {

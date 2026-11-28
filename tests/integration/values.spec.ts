@@ -19,7 +19,7 @@ const columns: Record<EngineName, Record<'txt' | 'bin' | 'flag' | 'doc', [string
    pg: { txt: ['TEXT', 'TEXT'], bin: ['BYTEA', 'BYTEA'], flag: ['BOOLEAN', 'BOOLEAN'], doc: ['JSON', 'JSON'] },
    sqlite: { txt: ['TEXT', 'TEXT'], bin: ['BLOB', 'BLOB'], flag: ['BOOLEAN', 'BOOLEAN'], doc: ['TEXT', 'TEXT'] },
    firebird: { txt: ['VARCHAR(200)', 'VARCHAR'], bin: ['BLOB SUB_TYPE BINARY', 'BLOB'], flag: ['BOOLEAN', 'BOOLEAN'], doc: null },
-   mssql: { txt: ['NVARCHAR(MAX)', 'NVARCHAR'], bin: ['VARBINARY(MAX)', 'VARBINARY'], flag: ['BIT', 'BIT'], doc: ['NVARCHAR(MAX)', 'NVARCHAR'] }
+   mssql: { txt: ['NVARCHAR(MAX)', 'NVARCHAR(MAX)'], bin: ['VARBINARY(MAX)', 'VARBINARY(MAX)'], flag: ['BIT', 'BIT'], doc: ['NVARCHAR(MAX)', 'NVARCHAR(MAX)'] }
 };
 
 const tricky = 'it\'s "quoted" \\ back\\slash 50% _ünïcødé_\nnew line';

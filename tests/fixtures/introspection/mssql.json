@@ -44,7 +44,7 @@
               }
             ],
             "keys": [],
-            "duration": 3
+            "duration": 2
           }
         },
         {
@@ -135,7 +135,7 @@
                 "table": null,
                 "tableAlias": null,
                 "orgTable": null,
-                "type": "NVARCHAR",
+                "type": "NVARCHAR(MAX)",
                 "length": 65535
               },
               {
@@ -162,7 +162,7 @@
               }
             ],
             "keys": [],
-            "duration": 71
+            "duration": 16
           }
         },
         {
@@ -173,7 +173,7 @@
                 "schema_name": "antares_fixtures",
                 "name": "products_bi",
                 "table_name": "products",
-                "is_disabled": false
+                "is_disabled": 0
               }
             ],
             "report": null,
@@ -223,7 +223,7 @@
               }
             ],
             "keys": [],
-            "duration": 9
+            "duration": 3
           }
         }
       ],
@@ -344,9 +344,9 @@
                 "max_length": 4,
                 "precision": 10,
                 "scale": 0,
-                "is_nullable": false,
-                "is_identity": true,
-                "is_computed": false,
+                "is_nullable": 0,
+                "is_identity": 1,
+                "is_computed": 0,
                 "collation_name": null,
                 "default_definition": null,
                 "computed_definition": null,
@@ -360,9 +360,9 @@
                 "max_length": 200,
                 "precision": 0,
                 "scale": 0,
-                "is_nullable": false,
-                "is_identity": false,
-                "is_computed": false,
+                "is_nullable": 0,
+                "is_identity": 0,
+                "is_computed": 0,
                 "collation_name": "SQL_Latin1_General_CP1_CI_AS",
                 "default_definition": "(N'unnamed')",
                 "computed_definition": null,
@@ -376,9 +376,9 @@
                 "max_length": 9,
                 "precision": 10,
                 "scale": 2,
-                "is_nullable": false,
-                "is_identity": false,
-                "is_computed": false,
+                "is_nullable": 0,
+                "is_identity": 0,
+                "is_computed": 0,
                 "collation_name": null,
                 "default_definition": "((0))",
                 "computed_definition": null,
@@ -392,9 +392,9 @@
                 "max_length": 7,
                 "precision": 23,
                 "scale": 3,
-                "is_nullable": true,
-                "is_identity": false,
-                "is_computed": false,
+                "is_nullable": 1,
+                "is_identity": 0,
+                "is_computed": 0,
                 "collation_name": null,
                 "default_definition": "(sysdatetime())",
                 "computed_definition": null,
@@ -408,9 +408,9 @@
                 "max_length": 4,
                 "precision": 10,
                 "scale": 0,
-                "is_nullable": true,
-                "is_identity": false,
-                "is_computed": false,
+                "is_nullable": 1,
+                "is_identity": 0,
+                "is_computed": 0,
                 "collation_name": null,
                 "default_definition": null,
                 "computed_definition": null,
@@ -424,9 +424,9 @@
                 "max_length": -1,
                 "precision": 0,
                 "scale": 0,
-                "is_nullable": true,
-                "is_identity": false,
-                "is_computed": false,
+                "is_nullable": 1,
+                "is_identity": 0,
+                "is_computed": 0,
                 "collation_name": "SQL_Latin1_General_CP1_CI_AS",
                 "default_definition": null,
                 "computed_definition": null,
@@ -440,9 +440,9 @@
                 "max_length": 1,
                 "precision": 1,
                 "scale": 0,
-                "is_nullable": false,
-                "is_identity": false,
-                "is_computed": false,
+                "is_nullable": 0,
+                "is_identity": 0,
+                "is_computed": 0,
                 "collation_name": null,
                 "default_definition": "((0))",
                 "computed_definition": null,
@@ -456,9 +456,9 @@
                 "max_length": 4,
                 "precision": 0,
                 "scale": 0,
-                "is_nullable": true,
-                "is_identity": false,
-                "is_computed": false,
+                "is_nullable": 1,
+                "is_identity": 0,
+                "is_computed": 0,
                 "collation_name": "SQL_Latin1_General_CP1_CI_AS",
                 "default_definition": null,
                 "computed_definition": null,
@@ -472,9 +472,9 @@
                 "max_length": 16,
                 "precision": 0,
                 "scale": 0,
-                "is_nullable": true,
-                "is_identity": false,
-                "is_computed": false,
+                "is_nullable": 1,
+                "is_identity": 0,
+                "is_computed": 0,
                 "collation_name": null,
                 "default_definition": "(newid())",
                 "computed_definition": null,
@@ -488,9 +488,9 @@
                 "max_length": 9,
                 "precision": 12,
                 "scale": 2,
-                "is_nullable": true,
-                "is_identity": false,
-                "is_computed": true,
+                "is_nullable": 1,
+                "is_identity": 0,
+                "is_computed": 1,
                 "collation_name": null,
                 "default_definition": null,
                 "computed_definition": "([price]*(2))",
@@ -623,7 +623,7 @@
                 "table": null,
                 "tableAlias": null,
                 "orgTable": null,
-                "type": "NVARCHAR",
+                "type": "NVARCHAR(MAX)",
                 "length": 65535
               },
               {
@@ -634,7 +634,7 @@
                 "table": null,
                 "tableAlias": null,
                 "orgTable": null,
-                "type": "NVARCHAR",
+                "type": "NVARCHAR(MAX)",
                 "length": 65535
               },
               {
@@ -645,12 +645,12 @@
                 "table": null,
                 "tableAlias": null,
                 "orgTable": null,
-                "type": "NVARCHAR",
+                "type": "NVARCHAR(MAX)",
                 "length": 65535
               }
             ],
             "keys": [],
-            "duration": 29
+            "duration": 3
           }
         }
       ],
@@ -768,14 +768,14 @@
         {
           "name": "data",
           "key": null,
-          "type": "NVARCHAR",
+          "type": "NVARCHAR(MAX)",
           "schema": "antares_fixtures",
           "table": "products",
           "numPrecision": null,
           "numLength": null,
           "numScale": null,
           "datePrecision": null,
-          "charLength": -1,
+          "charLength": null,
           "nullable": true,
           "unsigned": null,
           "zerofill": null,
@@ -899,9 +899,9 @@
                 "max_length": 4,
                 "precision": 10,
                 "scale": 0,
-                "is_nullable": false,
-                "is_identity": true,
-                "is_computed": false,
+                "is_nullable": 0,
+                "is_identity": 1,
+                "is_computed": 0,
                 "collation_name": null,
                 "default_definition": null,
                 "computed_definition": null,
@@ -915,9 +915,9 @@
                 "max_length": 100,
                 "precision": 0,
                 "scale": 0,
-                "is_nullable": false,
-                "is_identity": false,
-                "is_computed": false,
+                "is_nullable": 0,
+                "is_identity": 0,
+                "is_computed": 0,
                 "collation_name": "SQL_Latin1_General_CP1_CI_AS",
                 "default_definition": null,
                 "computed_definition": null,
@@ -1050,7 +1050,7 @@
                 "table": null,
                 "tableAlias": null,
                 "orgTable": null,
-                "type": "NVARCHAR",
+                "type": "NVARCHAR(MAX)",
                 "length": 65535
               },
               {
@@ -1061,7 +1061,7 @@
                 "table": null,
                 "tableAlias": null,
                 "orgTable": null,
-                "type": "NVARCHAR",
+                "type": "NVARCHAR(MAX)",
                 "length": 65535
               },
               {
@@ -1072,12 +1072,12 @@
                 "table": null,
                 "tableAlias": null,
                 "orgTable": null,
-                "type": "NVARCHAR",
+                "type": "NVARCHAR(MAX)",
                 "length": 65535
               }
             ],
             "keys": [],
-            "duration": 29
+            "duration": 3
           }
         }
       ],
@@ -1144,40 +1144,40 @@
               {
                 "name": "products_code_uq",
                 "column_name": "code",
-                "is_primary_key": false,
-                "is_unique": true,
+                "is_primary_key": 0,
+                "is_unique": 1,
                 "filter_definition": "([code] IS NOT NULL)",
                 "type_desc": "NONCLUSTERED"
               },
               {
                 "name": "products_name_uq",
                 "column_name": "name",
-                "is_primary_key": false,
-                "is_unique": true,
+                "is_primary_key": 0,
+                "is_unique": 1,
                 "filter_definition": null,
                 "type_desc": "NONCLUSTERED"
               },
               {
                 "name": "products_pk",
                 "column_name": "id",
-                "is_primary_key": true,
-                "is_unique": true,
+                "is_primary_key": 1,
+                "is_unique": 1,
                 "filter_definition": null,
                 "type_desc": "CLUSTERED"
               },
               {
                 "name": "products_price_idx",
                 "column_name": "price",
-                "is_primary_key": false,
-                "is_unique": false,
+                "is_primary_key": 0,
+                "is_unique": 0,
                 "filter_definition": null,
                 "type_desc": "NONCLUSTERED"
               },
               {
                 "name": "products_price_idx",
                 "column_name": "created_at",
-                "is_primary_key": false,
-                "is_unique": false,
+                "is_primary_key": 0,
+                "is_unique": 0,
                 "filter_definition": null,
                 "type_desc": "NONCLUSTERED"
               }
@@ -1236,7 +1236,7 @@
                 "table": null,
                 "tableAlias": null,
                 "orgTable": null,
-                "type": "NVARCHAR",
+                "type": "NVARCHAR(MAX)",
                 "length": 65535
               },
               {
@@ -1252,7 +1252,7 @@
               }
             ],
             "keys": [],
-            "duration": 31
+            "duration": 2
           }
         }
       ],
@@ -1429,7 +1429,7 @@
               }
             ],
             "keys": [],
-            "duration": 35
+            "duration": 3
           }
         }
       ],
@@ -1581,7 +1581,7 @@
                 "table": null,
                 "tableAlias": null,
                 "orgTable": null,
-                "type": "NVARCHAR",
+                "type": "NVARCHAR(MAX)",
                 "length": 65535
               },
               {
@@ -1619,7 +1619,7 @@
                 "schema_name": "antares_fixtures",
                 "name": "products_bi",
                 "table_name": "products",
-                "is_disabled": false
+                "is_disabled": 0
               }
             ],
             "report": null,
@@ -1669,7 +1669,7 @@
               }
             ],
             "keys": [],
-            "duration": 3
+            "duration": 2
           }
         }
       ],
@@ -1710,12 +1710,12 @@
                 "table": null,
                 "tableAlias": null,
                 "orgTable": null,
-                "type": "NVARCHAR",
+                "type": "NVARCHAR(MAX)",
                 "length": 65535
               }
             ],
             "keys": [],
-            "duration": 2
+            "duration": 1
           }
         }
       ],
@@ -1744,8 +1744,8 @@
               {
                 "name": "products_bi",
                 "table_name": "products",
-                "is_instead_of_trigger": false,
-                "is_disabled": false,
+                "is_instead_of_trigger": 0,
+                "is_disabled": 0,
                 "definition": "CREATE TRIGGER antares_fixtures.products_bi ON antares_fixtures.products AFTER INSERT, UPDATE AS BEGIN SET NOCOUNT ON; UPDATE p SET price = ABS(p.price) FROM antares_fixtures.products p JOIN inserted i ON i.id = p.id; END",
                 "events": "INSERT,UPDATE"
               }
@@ -1802,7 +1802,7 @@
                 "table": null,
                 "tableAlias": null,
                 "orgTable": null,
-                "type": "NVARCHAR",
+                "type": "NVARCHAR(MAX)",
                 "length": 65535
               },
               {
@@ -1818,7 +1818,7 @@
               }
             ],
             "keys": [],
-            "duration": 5
+            "duration": 2
           }
         }
       ],
@@ -1873,12 +1873,12 @@
                 "table": null,
                 "tableAlias": null,
                 "orgTable": null,
-                "type": "NVARCHAR",
+                "type": "NVARCHAR(MAX)",
                 "length": 65535
               }
             ],
             "keys": [],
-            "duration": 5
+            "duration": 3
           }
         }
       ],

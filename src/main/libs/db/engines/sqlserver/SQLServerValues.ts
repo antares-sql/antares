@@ -42,7 +42,20 @@ export function formatTemporal (value: Date, type: string, scale?: number): stri
    }
 }
 
-/** Row values ready for the renderer: dates as text in the SQL Server format */
+/** Row values ready for the renderer: dates as text in the SQL Server format, BIT as 0/1 */
 export function convertRow (row: unknown[], columns: { type: string; scale?: number }[]): unknown[] {
-   return row.map((value, i) => value instanceof Date ? formatTemporal(value, columns[i]?.type, columns[i]?.scale) : value);
+   return row.map((value, i) => {
+      if (value instanceof Date) return formatTemporal(value, columns[i]?.type, columns[i]?.scale);
+      if (typeof value === 'boolean') return value ? 1 : 0;
+      return value;
+   });
+}
+
+/** Types that can be declared with a MAX length: reported as types of their own (VARCHAR(MAX)...) */
+const MAX_TYPES = ['varchar', 'nvarchar', 'varbinary'];
+
+/** Type name as shown by the app: VARCHAR(MAX) instead of VARCHAR with length -1 */
+export function typeName (type: string, maxLength?: number): string {
+   const name = type.toUpperCase();
+   return MAX_TYPES.includes(type.toLowerCase()) && maxLength === -1 ? `${name}(MAX)` : name;
 }

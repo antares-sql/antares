@@ -23,8 +23,10 @@ export class SQLServerDialect extends QueryDialect {
       return `0x${data.toString('hex')}`;
    }
 
-   /** BIT columns hold 0/1 */
+   /** BIT columns hold 0/1 (the UI may send a bit string or a boolean) */
    bitLiteral (bits: string) {
+      if (bits === 'true' || bits === 'false')
+         return bits === 'true' ? '1' : '0';
       if (!/^[01]+$/.test(bits))
          throw new Error(`Invalid bit value: ${bits}`);
       return /1/.test(bits) ? '1' : '0';

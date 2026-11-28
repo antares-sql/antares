@@ -91,7 +91,7 @@ for (const engine of getTestEngines().filter(e => e.name === 'mssql')) {
          await client.insert([{ label: client.dialect.quoteString('漢字 ✓'), flag: client.dialect.booleanLiteral(true) }])
             .schema('dbo').into(TABLE).run();
          const { rows } = await client.raw(`SELECT label, flag FROM dbo.${TABLE} WHERE label = N'漢字 ✓'`);
-         expect(rows).toEqual([{ label: '漢字 ✓', flag: true }]);
+         expect(rows).toEqual([{ label: '漢字 ✓', flag: 1 }]);
       });
 
       it('pages table data with TOP and OFFSET ... FETCH', async () => {
@@ -118,7 +118,7 @@ for (const engine of getTestEngines().filter(e => e.name === 'mssql')) {
          expect(byName.amount).toMatchObject({ type: 'DECIMAL', numPrecision: 10, numScale: 2, nullable: true });
          expect(byName.flag).toMatchObject({ type: 'BIT', default: '0' });
          expect(byName.happened).toMatchObject({ type: 'DATETIME2', datePrecision: 7 });
-         expect(byName.data).toMatchObject({ type: 'VARBINARY', charLength: -1 });
+         expect(byName.data).toMatchObject({ type: 'VARBINARY(MAX)', charLength: null });
          expect(byName.doubled).toMatchObject({ generated: '[amount]*(2)', default: null });
       });
 
