@@ -32,6 +32,8 @@ export const customizations: Customizations = {
    singleConnectionMode: true,
    // Tools
    processesList: true,
+   usersManagement: true,
+   variables: true,
    // Structure
    schemas: true,
    tables: true,
@@ -52,6 +54,7 @@ export const customizations: Customizations = {
    nullable: true,
    autoIncrement: true,
    comment: true,
+   collation: true,
    viewAdd: true,
    viewSettings: true,
    triggerAdd: true,

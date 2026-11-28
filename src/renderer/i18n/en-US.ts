@@ -375,7 +375,10 @@ export const enUS = {
       middleName: 'Middle name',
       lastName: 'Last name',
       active: 'Active',
-      admin: 'Administrator'
+      admin: 'Administrator',
+      checkPolicy: 'Enforce password policy',
+      checkExpiration: 'Enforce password expiration',
+      defaultDatabase: 'Default database'
    },
    application: { // Application related terms
       settings: 'Settings',

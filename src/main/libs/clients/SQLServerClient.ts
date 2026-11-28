@@ -2,12 +2,14 @@ import * as antares from 'common/interfaces/antares';
 import { removeComments } from 'common/libs/sqlUtils';
 import sql = require('mssql');
 
-import { CancelQueriesCapability, DatabaseClient, DatabasesCapability, DbConfigCapability, FunctionsCapability, RoutinesCapability, SchemasCapability, TableCheckCapability, TableDdlCapability, TriggerToggleCapability } from '../db/core/contracts';
+import { CancelQueriesCapability, DatabaseClient, DatabasesCapability, DbConfigCapability, FunctionsCapability, RoutinesCapability, SchemasCapability, TableCheckCapability, TableDdlCapability, TriggerToggleCapability, UsersCapability } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
+import { maskSecrets } from '../db/core/users';
 import { SQLServerConnections, SQLServerParams } from '../db/engines/sqlserver/SQLServerConnections';
 import { SQLServerDdl } from '../db/engines/sqlserver/SQLServerDdl';
 import { SQLServerDialect } from '../db/engines/sqlserver/SQLServerDialect';
 import { moduleBody, parseVersion, referentialAction, returnsClause, typeLength, unwrapDefault } from '../db/engines/sqlserver/SQLServerParsers';
+import { databasePrivileges, DatabaseUsers, SQLServerUsers } from '../db/engines/sqlserver/SQLServerUsers';
 import { convertRow, typeName } from '../db/engines/sqlserver/SQLServerValues';
 import { BaseClient } from './BaseClient';
 
@@ -40,9 +42,10 @@ interface ResultColumn {
 
 type ResultField = Omit<antares.TableField, 'key'> & { key?: string };
 
-export class SQLServerClient extends BaseClient implements DatabaseClient, SchemasCapability, DatabasesCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, TriggerToggleCapability, RoutinesCapability, FunctionsCapability {
+export class SQLServerClient extends BaseClient implements DatabaseClient, SchemasCapability, DatabasesCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, TriggerToggleCapability, RoutinesCapability, FunctionsCapability, UsersCapability {
    protected readonly _ddl = new SQLServerDdl();
    protected readonly _dialect = new SQLServerDialect();
+   private readonly _users = new SQLServerUsers();
    private _schema?: string;
    private readonly _connections: SQLServerConnections;
 
@@ -95,12 +98,32 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
       this._schema = schema;
    }
 
-   getCollations (): null[] {
-      return [];
+   /**
+    * Column collations. Kana/width/variation selector sensitive and legacy _BIN variants are left out:
+    * they are thousands and rarely used
+    */
+   async getCollations () {
+      const { rows } = await this.raw<antares.QueryResult<{ name: string; isDefault: number }>>(`
+         SELECT name, CASE WHEN name = CAST(DATABASEPROPERTYEX(DB_NAME(), 'Collation') AS nvarchar(128)) THEN 1 ELSE 0 END AS isDefault
+         FROM sys.fn_helpcollations()
+         WHERE name NOT LIKE '%[_]KS%' AND name NOT LIKE '%[_]WS%' AND name NOT LIKE '%[_]VSS%' AND name NOT LIKE '%[_]BIN'
+         ORDER BY name
+      `);
+
+      return rows.map(row => ({
+         charset: '',
+         collation: row.name,
+         compiled: true,
+         default: !!row.isDefault,
+         id: null as null,
+         sortLen: 0
+      }));
    }
 
-   getVariables (): null[] {
-      return [];
+   /** Server configuration options (sp_configure) */
+   async getVariables () {
+      const { rows } = await this.raw<antares.QueryResult<{ name: string; value: unknown }>>('SELECT name, value_in_use AS value FROM sys.configurations ORDER BY name');
+      return rows.map(row => ({ name: row.name, value: String(row.value) }));
    }
 
    async getEngines () {
@@ -391,6 +414,158 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
    async getUsers () {
       const { rows } = await this.raw<antares.QueryResult<{ name: string }>>('SELECT name FROM sys.server_principals WHERE type IN (\'S\', \'U\', \'G\', \'E\', \'X\') ORDER BY name');
       return rows.map(row => ({ name: row.name, host: '', password: '' }));
+   }
+
+   /** Logins (SQL, Windows users and groups, Entra ID), without the internal certificate ones (##...##) */
+   private readonly _loginTypes = '(\'S\', \'U\', \'G\', \'E\', \'X\')';
+
+   private async _usersContext () {
+      const { rows: [row] } = await this.raw<antares.QueryResult<{ name: string; canManage: number }>>(
+         'SELECT SUSER_SNAME() AS name, HAS_PERMS_BY_NAME(NULL, NULL, \'ALTER ANY LOGIN\') AS canManage'
+      );
+      return { currentUser: { name: row.name }, canManage: !!row.canManage };
+   }
+
+   /** Databases where privileges can be granted: online and accessible */
+   private async _userDatabases () {
+      const { rows } = await this.raw<antares.QueryResult<{ name: string }>>(
+         'SELECT name FROM sys.databases WHERE state = 0 AND HAS_DBACCESS(name) = 1 AND name <> \'tempdb\' ORDER BY name'
+      );
+      return rows.map(row => row.name);
+   }
+
+   async getUsersManagementInfo (): Promise<antares.UsersManagementInfo> {
+      const { currentUser, canManage } = await this._usersContext();
+      const { rows: roles } = await this.raw<antares.QueryResult<{ name: string }>>('SELECT name FROM sys.server_principals WHERE type = \'R\' AND name <> \'public\' ORDER BY name');
+      // CONNECT SQL is granted to every new login: it's not offered
+      const { rows: permissions } = await this.raw<antares.QueryResult<{ name: string }>>(
+         'SELECT DISTINCT permission_name AS name FROM sys.fn_builtin_permissions(\'SERVER\') WHERE permission_name <> \'CONNECT SQL\' ORDER BY permission_name'
+      );
+
+      return {
+         currentUser,
+         canManage,
+         hasHost: false,
+         canRename: true,
+         passwordRequired: true,
+         attributes: [
+            { name: 'canLogin', type: 'boolean', group: 'account', default: true, disabled: !canManage },
+            { name: 'checkPolicy', type: 'boolean', group: 'account', default: true, disabled: !canManage },
+            { name: 'checkExpiration', type: 'boolean', group: 'account', default: false, disabled: !canManage },
+            { name: 'defaultDatabase', type: 'text', group: 'account', default: 'master', disabled: !canManage }
+         ],
+         globalPrivileges: permissions.map(row => row.name),
+         scopes: [{ name: 'database', objects: await this._userDatabases(), privileges: databasePrivileges }],
+         roles: roles.map(row => row.name)
+      };
+   }
+
+   async getUsersList (): Promise<antares.UserAccount[]> {
+      const { currentUser, canManage } = await this._usersContext();
+      const { rows } = await this.raw<antares.QueryResult<{ name: string; isDisabled: boolean }>>(`
+         SELECT name, is_disabled AS isDisabled FROM sys.server_principals
+         WHERE type IN ${this._loginTypes} AND name NOT LIKE '##%' ORDER BY name
+      `);
+
+      return rows.map(row => ({
+         name: row.name,
+         editable: canManage || row.name === currentUser.name,
+         disabled: !!row.isDisabled
+      }));
+   }
+
+   /** Database user mapped to the login in each accessible database */
+   private async _databaseUsers (login: string) {
+      const databases = await this._userDatabases();
+      if (!databases.length) return {} as DatabaseUsers;
+
+      const union = databases.map(database => `SELECT ${this._str(database)} AS db, name FROM ${this._dialect.quoteIdentifier(database)}.sys.database_principals WHERE sid = SUSER_SID(${this._str(login)}) AND type IN ('S', 'U', 'G', 'E', 'X')`).join(' UNION ALL ');
+      const { rows } = await this.raw<antares.QueryResult<{ db: string; name: string }>>(union);
+      return Object.fromEntries(rows.map(row => [row.db, row.name])) as DatabaseUsers;
+   }
+
+   async getUserDetails (user: antares.UserIdentity): Promise<antares.UserDetails> {
+      /* eslint-disable camelcase */
+      interface LoginRow {
+         name: string;
+         principal_id: number;
+         is_disabled: boolean;
+         default_database_name: string;
+         is_policy_checked: boolean | null;
+         is_expiration_checked: boolean | null;
+      }
+      /* eslint-enable camelcase */
+
+      const { rows: [login] } = await this.raw<antares.QueryResult<LoginRow>>(`
+         SELECT p.name, p.principal_id, p.is_disabled, p.default_database_name, l.is_policy_checked, l.is_expiration_checked
+         FROM sys.server_principals p LEFT JOIN sys.sql_logins l ON l.principal_id = p.principal_id
+         WHERE p.name = ${this._str(user.name)}
+      `);
+      if (!login) throw new Error(`User ${user.name} not found`);
+
+      const { rows: roles } = await this.raw<antares.QueryResult<{ name: string }>>(`
+         SELECT r.name FROM sys.server_role_members m JOIN sys.server_principals r ON r.principal_id = m.role_principal_id
+         WHERE m.member_principal_id = ${login.principal_id} ORDER BY r.name
+      `);
+      const { rows: permissions } = await this.raw<antares.QueryResult<{ name: string }>>(`
+         SELECT permission_name AS name FROM sys.server_permissions
+         WHERE grantee_principal_id = ${login.principal_id} AND state IN ('G', 'W') AND class = 100 AND permission_name <> 'CONNECT SQL'
+         ORDER BY permission_name
+      `);
+
+      const users = await this._databaseUsers(user.name);
+      const database: Record<string, string[]> = {};
+      for (const [db, name] of Object.entries(users)) {
+         const ref = this._dialect.quoteIdentifier(db);
+         const { rows } = await this.raw<antares.QueryResult<{ privilege: string }>>(`
+            SELECT N'CONNECT' AS privilege FROM ${ref}.sys.database_permissions p
+            JOIN ${ref}.sys.database_principals u ON u.principal_id = p.grantee_principal_id
+            WHERE u.name = ${this._str(name)} AND p.permission_name = 'CONNECT' AND p.state IN ('G', 'W') AND p.class = 0
+            UNION ALL
+            SELECT r.name FROM ${ref}.sys.database_role_members m
+            JOIN ${ref}.sys.database_principals u ON u.principal_id = m.member_principal_id
+            JOIN ${ref}.sys.database_principals r ON r.principal_id = m.role_principal_id
+            WHERE u.name = ${this._str(name)}
+         `);
+         database[db] = rows.map(row => row.privilege).filter(privilege => databasePrivileges.includes(privilege));
+      }
+
+      return {
+         name: login.name,
+         attributes: {
+            canLogin: !login.is_disabled,
+            checkPolicy: !!login.is_policy_checked,
+            checkExpiration: !!login.is_expiration_checked,
+            defaultDatabase: login.default_database_name
+         },
+         globalPrivileges: permissions.map(row => row.name),
+         privileges: { database },
+         roles: roles.map(row => row.name)
+      };
+   }
+
+   /** Runs users management statements one by one, with passwords masked in the logs */
+   private async _runUserStatements (statements: string[], secrets: string[] = []) {
+      const quoted = secrets.filter(Boolean).map(secret => this._str(secret));
+      for (const statement of statements)
+         await this.raw(statement, { split: false, logContent: maskSecrets(statement, quoted) });
+   }
+
+   async createUser (params: antares.SaveUserParams) {
+      await this._runUserStatements(this._users.createUser(params), [params.password]);
+   }
+
+   async alterUser (params: antares.SaveUserParams) {
+      const { currentUser, canManage } = await this._usersContext();
+      const login = params.original?.name ?? params.user.name;
+      // Without ALTER ANY LOGIN, a user changes its own password giving the current one (the one of this connection)
+      const oldPassword = params.password && !canManage && login === currentUser.name ? this._params.password : undefined;
+      const users = await this._databaseUsers(login);
+      await this._runUserStatements(this._users.alterUser(params, users, oldPassword), [params.password, oldPassword]);
+   }
+
+   async dropUser (user: antares.UserIdentity) {
+      await this._runUserStatements(this._users.dropUser(user, await this._databaseUsers(user.name)));
    }
 
    async createSchema (params: { name: string }) {

@@ -35,6 +35,7 @@ exports[`client capabilities > mssql capabilities 1`] = `
   "triggerToggle",
   "routines",
   "functions",
+  "users",
 ]
 `;
 
