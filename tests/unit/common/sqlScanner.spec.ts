@@ -169,7 +169,7 @@ SELECT 2`;
    ];
 
    /** Splits a script given in chunks of the given size, like the import does */
-   const splitInChunks = (sql: string, dbType: 'firebird' | 'mysql', size: number) => {
+   const splitInChunks = (sql: string, dbType: 'firebird' | 'mysql' | 'mssql', size: number) => {
       const statements: string[] = [];
       let rest = '';
       let terminator: string;
@@ -200,5 +200,56 @@ SELECT 2`;
       // Only as a command at the start of a statement
       expect(querySplitter('SELECT 1 AS delimiter; SELECT 2;', 'mysql')).toEqual(['SELECT 1 AS delimiter;', 'SELECT 2;']);
       expect(querySplitter('DELIMITER //\nSELECT 1//\nSELECT 2//', 'pg')).toEqual(['DELIMITER //\nSELECT 1//\nSELECT 2//']);
+   });
+});
+
+describe('SQL Server batches', () => {
+   const script = [
+      'CREATE TABLE [t;x] (id INT)',
+      'GO',
+      'CREATE PROCEDURE p AS',
+      'BEGIN',
+      '   SELECT 1; SELECT \'GO\'',
+      '   GOTO done',
+      '   done:',
+      'END',
+      'go 2',
+      '/* GO',
+      'GO */ SELECT N\'',
+      'GO',
+      '\' AS a; SELECT 2 AS b',
+      'GO -- end of batch',
+      '-- only a comment',
+      'GO'
+   ].join('\n');
+
+   const batches = [
+      'CREATE TABLE [t;x] (id INT)',
+      'CREATE PROCEDURE p AS\nBEGIN\n   SELECT 1; SELECT \'GO\'\n   GOTO done\n   done:\nEND',
+      '/* GO\nGO */ SELECT N\'\nGO\n\' AS a; SELECT 2 AS b'
+   ];
+
+   it('splits on GO lines only, not on semicolons', () => {
+      expect(querySplitter(script, 'mssql')).toEqual(batches);
+      expect(querySplitter('SELECT 1; SELECT 2', 'mssql')).toEqual(['SELECT 1; SELECT 2']);
+      expect(querySplitter('SELECT 1\r\nGO\r\nSELECT 2', 'mssql')).toEqual(['SELECT 1', 'SELECT 2']);
+   });
+
+   it('splits a script read in chunks like the whole script', () => {
+      for (const size of [1, 2, 3, 7, 16, 50]) {
+         const statements: string[] = [];
+         let rest = '';
+         for (let i = 0; i < script.length; i += size) {
+            const result = splitStatements(rest + script.slice(i, i + size), 'mssql');
+            statements.push(...result.statements);
+            rest = result.rest;
+         }
+         statements.push(...splitStatements(rest, 'mssql', { final: true }).statements);
+         expect(statements, `chunks of ${size}`).toEqual(batches);
+      }
+   });
+
+   it('keeps comments inside [identifiers]', () => {
+      expect(removeComments('SELECT [a--b], 1 -- x', 'mssql')).toBe('SELECT [a--b], 1 ');
    });
 });

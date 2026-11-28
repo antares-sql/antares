@@ -115,9 +115,9 @@ export interface Customizations {
    connectionString?: boolean;
    // Editor
    /** SQL dialect of the query editor (highlighting and autocompletion), see renderer/libs/editor/sql/dialects.ts */
-   sqlDialect?: 'mysql' | 'mariadb' | 'postgresql' | 'sqlite' | 'firebird' | 'sql';
+   sqlDialect?: 'mysql' | 'mariadb' | 'postgresql' | 'sqlite' | 'firebird' | 'sqlserver' | 'sql';
    /** sql-formatter language used by "format query" */
-   formatterLanguage?: 'mysql' | 'mariadb' | 'postgresql' | 'sql';
+   formatterLanguage?: 'mysql' | 'mariadb' | 'postgresql' | 'transactsql' | 'sql';
    /** SQL to run a stored procedure: {name} and {params} placeholders */
    procedureCall?: string;
    /** SQL to call a function: {name} and {params} placeholders */

@@ -10,7 +10,7 @@ import * as path from 'path';
  */
 type Env = Record<string, string | undefined>;
 
-export type TestEngineName = 'mysql' | 'maria' | 'pg' | 'firebird';
+export type TestEngineName = 'mysql' | 'maria' | 'pg' | 'firebird' | 'sqlserver';
 
 export interface TestDatabase {
    client: ClientCode;
@@ -74,6 +74,17 @@ export function getTestDatabases (env: Env = process.env): Record<TestEngineName
          password,
          database: '/var/lib/firebird/data/antares_test.fdb',
          remote: ['firebird', 3050]
+      },
+      sqlserver: {
+         client: 'mssql',
+         label: 'SQL Server',
+         host,
+         port: +get('ANTARES_TEST_SQLSERVER_PORT', '31433'),
+         user: 'sa',
+         // The SQL Server password policy refuses the shared test password
+         password: get('ANTARES_TEST_SQLSERVER_PASSWORD', 'Antares_Test1!'),
+         database: 'antares_test',
+         remote: ['sqlserver', 1433]
       }
    };
 }
@@ -109,6 +120,9 @@ export function getSampleSqliteFiles (env: Env = process.env): string[] {
       return [];
    }
 }
+
+/** SQL Server sample databases, created by `npm run test:db:samples` */
+export const SAMPLE_SQLSERVER_DATABASES = ['Northwind', 'pubs', 'AdventureWorksLT'];
 
 /** Firebird sample database in the docker container, created by `npm run test:db:samples` */
 export function getSampleFirebirdDatabase (): string {
@@ -195,6 +209,22 @@ export function getDebugConnections (env: Env = process.env): ConnectionParams[]
       password: firebird.password,
       database: getSampleFirebirdDatabase()
    });
+
+   // SQL Server samples are databases of their own too
+   const sqlserver = databases.sqlserver;
+   for (const database of SAMPLE_SQLSERVER_DATABASES) {
+      connections.push({
+         ...baseConnection(),
+         uid: `${DEBUG_CONNECTION_PREFIX}SQLSERVER${database.toUpperCase()}`,
+         name: `Docker ${sqlserver.label} ${database}`,
+         client: sqlserver.client,
+         host: sqlserver.host,
+         port: sqlserver.port,
+         user: sqlserver.user,
+         password: sqlserver.password,
+         database
+      });
+   }
 
    for (const databasePath of getSampleSqliteFiles(env)) {
       const name = path.basename(databasePath, '.db');

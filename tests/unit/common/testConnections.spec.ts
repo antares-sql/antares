@@ -15,7 +15,9 @@ describe('getDebugConnections', () => {
          'CDEBUGMARIA', 'CDEBUGMARIASSH',
          'CDEBUGPG', 'CDEBUGPGSSH',
          'CDEBUGFIREBIRD',
-         'CDEBUGFIREBIRDSAMPLES'
+         'CDEBUGSQLSERVER', 'CDEBUGSQLSERVERSSH',
+         'CDEBUGFIREBIRDSAMPLES',
+         'CDEBUGSQLSERVERNORTHWIND', 'CDEBUGSQLSERVERPUBS', 'CDEBUGSQLSERVERADVENTUREWORKSLT'
       ]);
       expect(uids.every(uid => uid.startsWith(DEBUG_CONNECTION_PREFIX))).toBe(true);
    });
@@ -23,6 +25,11 @@ describe('getDebugConnections', () => {
    it('adds the Firebird sample database (a database of its own)', () => {
       const samples = getDebugConnections(noSamples).find(c => c.uid === 'CDEBUGFIREBIRDSAMPLES');
       expect(samples).toMatchObject({ client: 'firebird', port: 33050, database: '/var/lib/firebird/data/samples.fdb', name: 'Docker Firebird samples' });
+   });
+
+   it('adds the SQL Server sample databases, with the SQL Server password', () => {
+      const samples = getDebugConnections(noSamples).find(c => c.uid === 'CDEBUGSQLSERVERADVENTUREWORKSLT');
+      expect(samples).toMatchObject({ client: 'mssql', port: 31433, user: 'sa', password: 'Antares_Test1!', database: 'AdventureWorksLT', name: 'Docker SQL Server AdventureWorksLT' });
    });
 
    it('uses docker-compose ports and honors env overrides', () => {

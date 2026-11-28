@@ -6,6 +6,7 @@ import { FirebirdSQLClient } from '../../../src/main/libs/clients/FirebirdSQLCli
 import { MySQLClient } from '../../../src/main/libs/clients/MySQLClient';
 import { PostgreSQLClient } from '../../../src/main/libs/clients/PostgreSQLClient';
 import { SQLiteClient } from '../../../src/main/libs/clients/SQLiteClient';
+import { SQLServerClient } from '../../../src/main/libs/clients/SQLServerClient';
 import {
    Capability,
    capabilityMethods,
@@ -20,7 +21,8 @@ const engines: [keyof typeof customizations, () => DatabaseClient][] = [
    ['maria', () => new MySQLClient({ client: 'maria', uid: 'test', params: {} as never })],
    ['pg', () => new PostgreSQLClient({ client: 'pg', uid: 'test', params: {} as never })],
    ['sqlite', () => new SQLiteClient({ client: 'sqlite', uid: 'test', params: {} as never })],
-   ['firebird', () => new FirebirdSQLClient({ client: 'firebird', uid: 'test', params: {} as never })]
+   ['firebird', () => new FirebirdSQLClient({ client: 'firebird', uid: 'test', params: {} as never })],
+   ['mssql', () => new SQLServerClient({ client: 'mssql', uid: 'test', params: {} as never })]
 ];
 
 /** Capabilities backing a UI feature flag: if the UI enables the feature, the client must implement it */

@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+
+import { SQLServerDialect } from '../../../src/main/libs/db/engines/sqlserver/SQLServerDialect';
+import { moduleBody, parseVersion, referentialAction, unwrapDefault } from '../../../src/main/libs/db/engines/sqlserver/SQLServerParsers';
+import { formatTemporal } from '../../../src/main/libs/db/engines/sqlserver/SQLServerValues';
+
+describe('SQL Server moduleBody', () => {
+   it('returns the body after AS', () => {
+      expect(moduleBody('CREATE VIEW [s].[v] AS\r\nSELECT 1 AS a')).toBe('SELECT 1 AS a');
+      expect(moduleBody('CREATE TRIGGER t ON s.x AFTER INSERT, UPDATE AS\nBEGIN SET NOCOUNT ON; END')).toBe('BEGIN SET NOCOUNT ON; END');
+   });
+
+   it('skips AS inside parameters, quoted names, comments and EXECUTE AS', () => {
+      const def = '/* AS */ CREATE PROCEDURE [dbo].[p AS q] @x INT = CAST(1 AS INT) -- AS\nWITH EXECUTE AS OWNER\nAS\nSELECT @x';
+      expect(moduleBody(def)).toBe('SELECT @x');
+      expect(moduleBody('CREATE FUNCTION f (@a INT) RETURNS @t TABLE (id INT) WITH EXECUTE AS CALLER AS BEGIN RETURN END')).toBe('BEGIN RETURN END');
+      expect(moduleBody('CREATE FUNCTION f () RETURNS TABLE AS RETURN (SELECT 1 AS a)')).toBe('RETURN (SELECT 1 AS a)');
+   });
+});
+
+describe('SQL Server metadata', () => {
+   it('unwraps default and check definitions', () => {
+      expect(unwrapDefault('((0))')).toBe('0');
+      expect(unwrapDefault('(getdate())')).toBe('getdate()');
+      expect(unwrapDefault('(N\'(x)\')')).toBe('N\'(x)\'');
+      expect(unwrapDefault('((1)+(2))')).toBe('(1)+(2)');
+      expect(unwrapDefault(null)).toBeNull();
+   });
+
+   it('writes referential actions as SQL', () => {
+      expect(referentialAction('NO_ACTION')).toBe('NO ACTION');
+      expect(referentialAction('SET_DEFAULT')).toBe('SET DEFAULT');
+   });
+
+   it('parses @@VERSION', () => {
+      const version = 'Microsoft SQL Server 2022 (RTM-CU28) (KB5125472) - 16.0.4325.4 (X64) \n\tNov  4 2026 14:09:11 \n\tCopyright (C) 2022 Microsoft Corporation\n\tDeveloper Edition (64-bit) on Linux (Ubuntu 22.04.5 LTS) <X64>';
+      expect(parseVersion(version)).toEqual({ name: 'Microsoft SQL Server 2022', number: '16.0.4325.4', arch: 'X64', os: 'Linux (Ubuntu 22.04.5 LTS) <X64>' });
+   });
+});
+
+describe('SQL Server temporal values', () => {
+   const date = (iso: string, nanosecondsDelta?: number) => Object.assign(new Date(iso), { nanosecondsDelta });
+
+   it('formats each type with its precision', () => {
+      expect(formatTemporal(date('2024-02-29T23:59:58.123Z', 0.0004567), 'datetime2', 7)).toBe('2024-02-29 23:59:58.1234567');
+      expect(formatTemporal(date('2024-02-29T23:59:58.123Z', 0.0004567), 'datetime2', 2)).toBe('2024-02-29 23:59:58.12');
+      expect(formatTemporal(date('2024-02-29T23:59:58.123Z'), 'datetime2', 0)).toBe('2024-02-29 23:59:58');
+      expect(formatTemporal(date('2024-02-29T00:00:00Z'), 'date')).toBe('2024-02-29');
+      expect(formatTemporal(date('1970-01-01T10:11:12.345Z'), 'time', 3)).toBe('10:11:12.345');
+      expect(formatTemporal(date('2024-01-01T10:00:00.003Z'), 'datetime')).toBe('2024-01-01 10:00:00.003');
+      expect(formatTemporal(date('2024-01-01T10:00:00Z'), 'smalldatetime')).toBe('2024-01-01 10:00:00');
+      expect(formatTemporal(date('2024-01-01T08:00:00.5Z'), 'datetimeoffset', 3)).toBe('2024-01-01 08:00:00.500 +00:00');
+   });
+});
+
+describe('SQL Server dialect', () => {
+   const dialect = new SQLServerDialect();
+
+   it('quotes identifiers and literals', () => {
+      expect(dialect.quoteIdentifier('a]b')).toBe('[a]]b]');
+      expect(dialect.quoteString('it\'s')).toBe('N\'it\'\'s\'');
+      expect(dialect.blobLiteral(Buffer.from([1, 255]))).toBe('0x01ff');
+      expect(dialect.booleanLiteral('true')).toBe('1');
+      expect(dialect.booleanLiteral(false)).toBe('0');
+   });
+});

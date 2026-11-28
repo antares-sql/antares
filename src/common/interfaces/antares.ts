@@ -4,7 +4,7 @@ import * as pg from 'pg';
 import { BaseExporter } from 'src/main/libs/exporters/BaseExporter';
 import { BaseImporter } from 'src/main/libs/importers/BaseImporter';
 
-export type ClientCode = 'mysql' | 'maria' | 'pg' | 'sqlite' | 'firebird'
+export type ClientCode = 'mysql' | 'maria' | 'pg' | 'sqlite' | 'firebird' | 'mssql'
 export type Exporter = BaseExporter
 export type Importer = BaseImporter
 

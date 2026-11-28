@@ -494,7 +494,8 @@ const clients = [
    { name: 'MariaDB', slug: 'maria' },
    { name: 'PostgreSQL', slug: 'pg' },
    { name: 'SQLite', slug: 'sqlite' },
-   { name: 'Firebird SQL', slug: 'firebird' }
+   { name: 'Firebird SQL', slug: 'firebird' },
+   { name: 'SQL Server', slug: 'mssql' }
 ];
 
 const connection = ref({

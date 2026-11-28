@@ -24,6 +24,17 @@ exports[`client capabilities > maria capabilities 1`] = `
 ]
 `;
 
+exports[`client capabilities > mssql capabilities 1`] = `
+[
+  "schemas",
+  "databases",
+  "dbConfig",
+  "cancelQueries",
+  "tableCheck",
+  "triggerToggle",
+]
+`;
+
 exports[`client capabilities > mysql capabilities 1`] = `
 [
   "schemas",

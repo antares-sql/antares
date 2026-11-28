@@ -1,0 +1,83 @@
+import { scanSql } from 'common/libs/sqlScanner';
+
+/**
+ * Pure parsers of SQL Server metadata.
+ */
+
+/**
+ * Body of a module definition read from sys.sql_modules (CREATE VIEW/PROCEDURE/FUNCTION/TRIGGER ... AS body):
+ * the text after the first AS keyword outside strings, comments, quoted identifiers and parentheses
+ * (parameter defaults can contain AS, e.g. CAST(x AS int)). For functions the AS follows RETURNS ...:
+ * `RETURNS TABLE AS RETURN ...`, `RETURNS int AS BEGIN ... END`.
+ * Returns the whole definition if no AS is found.
+ */
+export function moduleBody (definition: string): string {
+   if (!definition) return '';
+
+   let depth = 0;
+   let previous = '';
+   for (const segment of scanSql(definition, 'mssql')) {
+      if (segment.type !== 'code') {
+         if (segment.type !== 'comment') previous = '';
+         continue;
+      }
+      const code = definition.slice(segment.start, segment.end);
+      const token = /\(|\)|\b[A-Za-z_][\w@#$]*\b/g;
+      let match: RegExpExecArray;
+
+      while ((match = token.exec(code))) {
+         const word = match[0].toUpperCase();
+         if (word === '(') depth++;
+         else if (word === ')') depth--;
+         // WITH EXECUTE AS CALLER|OWNER|SELF|'user' is an option, not the start of the body
+         else if (depth === 0 && word === 'AS' && previous !== 'EXECUTE')
+            return definition.slice(segment.start + match.index + 2).replace(/^\s+/, '').trimEnd();
+         previous = word;
+      }
+   }
+
+   return definition.trim();
+}
+
+/** Default constraint definitions are stored wrapped in parentheses: ((0)), (getdate()), (N'x') */
+export function unwrapDefault (definition: string | null): string | null {
+   if (definition == null) return null;
+
+   let value = definition.trim();
+   while (value.startsWith('(') && value.endsWith(')') && isWrapped(value))
+      value = value.slice(1, -1).trim();
+   return value;
+}
+
+/** True if the first parenthesis closes at the end (not "(1) + (2)") */
+function isWrapped (value: string): boolean {
+   let depth = 0;
+   for (const segment of scanSql(value, 'mssql')) {
+      if (segment.type !== 'code') continue;
+      for (let i = segment.start; i < segment.end; i++) {
+         if (value[i] === '(') depth++;
+         else if (value[i] === ')') {
+            depth--;
+            if (depth === 0 && i < value.length - 1) return false;
+         }
+      }
+   }
+   return depth === 0;
+}
+
+/** Referential action of sys.foreign_keys (NO_ACTION, SET_NULL...) as written in SQL */
+export function referentialAction (desc: string): string {
+   return (desc || 'NO_ACTION').replaceAll('_', ' ');
+}
+
+/** Parses @@VERSION: "Microsoft SQL Server 2022 (RTM-CU28) (KB...) - 16.0.4325.4 (X64) \n\tNov ... \n\tDeveloper Edition (64-bit) on Linux (...)" */
+export function parseVersion (version: string) {
+   const lines = (version || '').split('\n').map(line => line.trim()).filter(Boolean);
+   const head = lines[0] || '';
+   const name = head.split(' - ')[0].replace(/\s*\(.*$/, '').trim();
+   const number = /-\s*([\d.]+)/.exec(head)?.[1] ?? '';
+   const arch = /\((X64|X86|ARM64)\)/i.exec(head)?.[1] ?? '';
+   const os = lines[lines.length - 1]?.split(' on ')[1] ?? '';
+
+   return { name, number, arch, os };
+}

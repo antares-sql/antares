@@ -4,6 +4,7 @@ import { FirebirdSQLClient } from '../../../src/main/libs/clients/FirebirdSQLCli
 import { MySQLClient } from '../../../src/main/libs/clients/MySQLClient';
 import { PostgreSQLClient } from '../../../src/main/libs/clients/PostgreSQLClient';
 import { SQLiteClient } from '../../../src/main/libs/clients/SQLiteClient';
+import { SQLServerClient } from '../../../src/main/libs/clients/SQLServerClient';
 import { buildClientParams } from '../../../src/main/libs/db/core/connectionParams';
 import { createClient, getEngine, registeredClientCodes } from '../../../src/main/libs/db/EngineRegistry';
 
@@ -13,7 +14,8 @@ describe('EngineRegistry', () => {
       ['maria', MySQLClient],
       ['pg', PostgreSQLClient],
       ['sqlite', SQLiteClient],
-      ['firebird', FirebirdSQLClient]
+      ['firebird', FirebirdSQLClient],
+      ['mssql', SQLServerClient]
    ] as const)('creates the %s client', (code, Client) => {
       const client = createClient({ client: code, uid: 'x', params: {} as never });
       expect(client).toBeInstanceOf(Client);
@@ -27,7 +29,8 @@ describe('EngineRegistry', () => {
          ['maria', true, true],
          ['pg', true, true],
          ['sqlite', true, true],
-         ['firebird', true, true]
+         ['firebird', true, true],
+         ['mssql', false, false]
       ]);
    });
 

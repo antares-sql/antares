@@ -62,7 +62,7 @@ export function scanSql (sql: string, dbType: ClientCode): Segment[] {
          push(isMySQL(dbType) ? 'string' : 'identifier', quotedEnd(sql, i, '"', isMySQL(dbType)));
       else if (char === '`' && (isMySQL(dbType) || dbType === 'sqlite'))
          push('identifier', quotedEnd(sql, i, '`', false));
-      else if (char === '[' && dbType === 'sqlite')
+      else if (char === '[' && (dbType === 'sqlite' || dbType === 'mssql'))
          push('identifier', quotedEnd(sql, i, ']', false));
       else if (char === '-' && next === '-' && (!isMySQL(dbType) || !sql[i + 2] || /\s/.test(sql[i + 2]))) {
          // MySQL needs a whitespace after "--" (SELECT 1--1 is a subtraction)
@@ -148,6 +148,9 @@ export interface SplitResult {
  * to prepend to the next chunk. With final, the rest is the last statement (end of the script).
  */
 export function splitStatements (sql: string, dbType: ClientCode, options: { terminator?: string; final?: boolean } = {}): SplitResult {
+   if (dbType === 'mssql')
+      return splitBatches(sql, options);
+
    const statements: string[] = [];
    const ends: number[] = [];
    let statementStart = 0;
@@ -290,4 +293,51 @@ export function splitStatements (sql: string, dbType: ClientCode, options: { ter
 
    endStatement(sql.length);
    return { statements, ends, rest: '', terminator };
+}
+
+/** GO on a line of its own (optionally with a repeat count and a comment): the sqlcmd/SSMS batch separator */
+const BATCH_SEPARATOR = /^[ \t]*GO(?:[ \t]+\d+)?[ \t]*(?:--[^\n]*)?$/gim;
+
+/**
+ * T-SQL scripts are split into batches on GO lines, not on semicolons: semicolons are optional in T-SQL,
+ * so statements can't be told apart lexically, and the server runs a whole batch at once
+ * (CREATE PROCEDURE/VIEW/TRIGGER must be the only statement of their batch).
+ * GO inside strings, comments and quoted identifiers is ignored; the separators are not returned.
+ */
+function splitBatches (sql: string, options: { terminator?: string; final?: boolean }): SplitResult {
+   const segments = scanSql(sql, 'mssql');
+   const isCode = (position: number) => segments.some(segment => segment.type === 'code' && segment.start <= position && position < segment.end);
+   const hasContent = (text: string) => scanSql(text, 'mssql').some(segment => segment.type !== 'comment' && /\S/.test(text.slice(segment.start, segment.end)));
+
+   const statements: string[] = [];
+   const ends: number[] = [];
+   let batchStart = 0;
+   let match: RegExpExecArray;
+
+   BATCH_SEPARATOR.lastIndex = 0;
+   while ((match = BATCH_SEPARATOR.exec(sql))) {
+      const goPosition = match.index + match[0].search(/G/i);
+      if (!isCode(goPosition)) continue;
+
+      const end = match.index + match[0].length;
+      // In a chunk, a GO at the very end may be the start of a longer line (GOTO, GO 5): read it with the next chunk
+      if (!options.final && end === sql.length) break;
+
+      const batch = sql.slice(batchStart, match.index).trim();
+      if (hasContent(batch)) {
+         statements.push(batch);
+         ends.push(end);
+      }
+      batchStart = end;
+   }
+
+   const rest = sql.slice(batchStart);
+   if (!options.final)
+      return { statements, ends, rest, terminator: 'GO' };
+
+   if (hasContent(rest)) {
+      statements.push(rest.trim());
+      ends.push(sql.length);
+   }
+   return { statements, ends, rest: '', terminator: 'GO' };
 }

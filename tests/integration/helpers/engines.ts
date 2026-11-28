@@ -15,7 +15,7 @@ import { EngineTypes, engineTypes } from '../../unit/clients/fixtures';
  */
 const db = getTestDatabases();
 
-export type EngineName = 'mysql' | 'maria' | 'pg' | 'sqlite' | 'firebird';
+export type EngineName = 'mysql' | 'maria' | 'pg' | 'sqlite' | 'firebird' | 'mssql';
 
 export interface ConnectOptions {
    /** Overrides connection params (e.g. host/port/ssh for tunnels) */
@@ -92,6 +92,17 @@ const factories: Record<EngineName, () => Omit<TestEngine, 'name' | 'customizati
          user: db.firebird.user,
          password: db.firebird.password,
          database: db.firebird.database
+      }, opts)
+   }),
+   mssql: () => ({
+      schema: 'dbo',
+      types: engineTypes.mssql,
+      connect: opts => connectClient('mssql', {
+         host: db.sqlserver.host,
+         port: db.sqlserver.port,
+         user: db.sqlserver.user,
+         password: db.sqlserver.password,
+         database: db.sqlserver.database
       }, opts)
    })
 };
