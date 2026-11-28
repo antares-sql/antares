@@ -104,7 +104,7 @@ export const zhTW = {
       createConnection: '建立連線',
       createNewConnection: '建立新連線',
       askCredentials: '詢問憑據',
-      testConnection: '測試連線',
+      testConnection: '測試',
       editConnection: '編輯連線',
       deleteConnection: '刪除連線',
       connectionSuccessfullyMade: '連線成功了!',

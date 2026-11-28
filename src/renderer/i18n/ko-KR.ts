@@ -88,7 +88,7 @@ export const koKR = {
       createConnection: '연결 생성',
       createNewConnection: '새로운 연결 생성',
       askCredentials: '자격 증명 요청',
-      testConnection: '연결 테스트',
+      testConnection: '테스트',
       editConnection: '연결 편집',
       deleteConnection: '연결 삭제',
       connectionSuccessfullyMade: '성공적으로 연결되었습니다!',

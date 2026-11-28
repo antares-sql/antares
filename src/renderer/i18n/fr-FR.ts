@@ -90,7 +90,7 @@ export const frFR = {
       createConnection: 'Créer une connexion',
       createNewConnection: 'Créer une nouvelle connexion',
       askCredentials: 'Demander les informations d\'identification',
-      testConnection: 'Tester la connexion',
+      testConnection: 'Tester',
       editConnection: 'Modifier la connexion',
       deleteConnection: 'Supprimer la connexion',
       connectionSuccessfullyMade: 'Connexion établie avec succès !',

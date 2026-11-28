@@ -98,7 +98,7 @@ export const nlNL = {
       createConnection: 'Maak verbinding',
       createNewConnection: 'Maak nieuwe connection',
       askCredentials: 'Vraag om credentials',
-      testConnection: 'Test verbinding',
+      testConnection: 'Test',
       editConnection: 'Bewerk verbinding',
       deleteConnection: 'Verwijder verbinding',
       connectionSuccessfullyMade: 'Connection successfully made!',

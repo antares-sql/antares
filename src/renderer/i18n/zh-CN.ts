@@ -102,7 +102,7 @@ export const zhCN = {
       createConnection: '创建连接',
       createNewConnection: '创建新连接',
       askCredentials: '询问凭据',
-      testConnection: '测试连接',
+      testConnection: '测试',
       editConnection: '编辑连接',
       deleteConnection: '删除连接',
       connectionSuccessfullyMade: '连接成功了!',

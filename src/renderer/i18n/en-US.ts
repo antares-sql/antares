@@ -127,7 +127,7 @@ export const enUS = {
       tenantId: 'Tenant ID',
       clientId: 'Client ID',
       clientSecret: 'Client secret',
-      testConnection: 'Test connection',
+      testConnection: 'Test',
       editConnection: 'Edit connection',
       deleteConnection: 'Delete connection',
       connectionSuccessfullyMade: 'Connection successfully made!',

@@ -88,7 +88,7 @@ export const idID = {
       createConnection: 'Buat koneksi',
       createNewConnection: 'Buat koneksi baru',
       askCredentials: 'Mintalah kredensial',
-      testConnection: 'Tes koneksi',
+      testConnection: 'Tes',
       editConnection: 'Mengedit koneksi',
       deleteConnection: 'Hapus koneksi',
       connectionSuccessfullyMade: 'Sambungan berhasil dibuat!',

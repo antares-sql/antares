@@ -103,7 +103,7 @@ export const itIT = {
       tenantId: 'ID tenant',
       clientId: 'ID client',
       clientSecret: 'Segreto client',
-      testConnection: 'Testa connessione',
+      testConnection: 'Testa',
       editConnection: 'Modifica connessione',
       deleteConnection: 'Elimina connessione',
       connectionSuccessfullyMade: 'Connessione avvenuta con successo!',
