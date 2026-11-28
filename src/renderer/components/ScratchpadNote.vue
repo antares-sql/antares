@@ -37,7 +37,7 @@
                v-if="note.type === 'query'"
                ref="noteParagraph"
                class="tile-paragraph sql"
-               v-html="highlight(note.note, {html: true})"
+               v-html="highlightSql(note.note, sqlDialect)"
             />
             <div
                v-else
@@ -104,14 +104,15 @@
 </template>
 <script setup lang="ts">
 import { useElementBounding } from '@vueuse/core';
+import customizations from 'common/customizations';
 import { marked } from 'marked';
-import { highlight } from 'sql-highlight';
 import { computed, PropType, Ref, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
 import { useFilters } from '@/composables/useFilters';
 import { copyText } from '@/libs/copyText';
+import { highlightSql } from '@/libs/editor/sql/highlightSql';
 import { useConnectionsStore } from '@/stores/connections';
 import { ConnectionNote } from '@/stores/scratchpad';
 
@@ -132,7 +133,10 @@ const props = defineProps({
 
 const { t } = useI18n();
 const { formatDate } = useFilters();
-const { getConnectionName } = useConnectionsStore();
+const { getConnectionName, getConnectionByUid } = useConnectionsStore();
+
+/** SQL dialect of the note's connection (generic SQL for notes of all connections) */
+const sqlDialect = computed(() => customizations[getConnectionByUid(props.note.cUid)?.client]?.sqlDialect);
 
 defineEmits([
    'edit-note',

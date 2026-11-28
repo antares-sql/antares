@@ -500,37 +500,21 @@ option:checked {
   }
 }
 
-/* sql-highlight: same colors as the code editor of the active theme (--syntax-* set by App.vue) */
+/*
+ * SQL highlighted outside the code editor (libs/editor/sql/highlightSql): same tokens and styles as the
+ * editor of the active theme (--syntax-* set by App.vue). Tokens the theme doesn't style keep the text color,
+ * as in the editor: containers can set it to the editor's one with var(--syntax-foreground).
+ */
 code.sql {
   font-family: monospace;
 }
 
-.sql-hl-keyword {
-  color: var(--syntax-keyword, var(--primary-color));
-}
-
-.sql-hl-function {
-  color: var(--syntax-builtin, darkorchid);
-}
-
-.sql-hl-number {
-  color: var(--syntax-number, $number-color);
-}
-
-.sql-hl-string {
-  color: var(--syntax-string, $string-color);
-}
-
-.sql-hl-special {
-  color: var(--syntax-operator, goldenrod);
-}
-
-.sql-hl-bracket {
-  color: var(--syntax-punctuation, darkorchid);
-}
-
-.sql-hl-comment {
-  color: var(--syntax-comment, inherit);
+@each $token in (keyword, operator, type, builtin, number, atom, string, regexp, comment, variable, property, punctuation, meta, invalid) {
+  .sql-hl-#{$token} {
+    color: var(--syntax-#{$token}, inherit);
+    font-style: var(--syntax-#{$token}-font-style, normal);
+    font-weight: var(--syntax-#{$token}-font-weight, inherit);
+  }
 }
 
 /* Accessibility */

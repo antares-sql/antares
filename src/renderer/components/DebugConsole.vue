@@ -154,20 +154,22 @@
 import { getCurrentWindow } from '@electron/remote';
 import * as moment from 'moment';
 import { storeToRefs } from 'pinia';
-import { highlight } from 'sql-highlight';
 import { computed, nextTick, onMounted, reactive, Ref, ref, toRaw, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseContextMenu from '@/components/BaseContextMenu.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import { copyText } from '@/libs/copyText';
+import { highlightSql } from '@/libs/editor/sql/highlightSql';
 import { DebugLog, LogType, QueryLog, useConsoleStore } from '@/stores/console';
+import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
 
 const consoleStore = useConsoleStore();
 
 const { resizeConsole, getLogsByWorkspace, clearLogs } = consoleStore;
+const { getWorkspace } = useWorkspacesStore();
 const {
    isConsoleOpen,
    consoleHeight,
@@ -232,13 +234,16 @@ const filteredDebugLogs = computed(() => {
 const currentLogs = computed(() => selectedTab.value === 'query' ? workspaceQueryLogs.value : debugLogs.value);
 const visibleLogs = computed(() => selectedTab.value === 'query' ? filteredQueryLogs.value : filteredDebugLogs.value);
 
+/** SQL dialect of the connection, to tokenize the queries as its code editor does */
+const sqlDialect = computed(() => props.uid ? getWorkspace(props.uid)?.customizations?.sqlDialect : undefined);
+
 const formatTime = (date: Date) => moment(date).format('HH:mm:ss.SSS');
 
 const sqlHtml = (log: QueryLog) => {
    const raw = toRaw(log);
    let html = sqlHtmlCache.get(raw);
    if (html === undefined) {
-      html = highlight(log.sql, { html: true });
+      html = highlightSql(log.sql, sqlDialect.value);
       sqlHtmlCache.set(raw, html);
    }
    return html;
@@ -520,6 +525,11 @@ onMounted(() => {
         &-message {
           white-space: pre-wrap;
           overflow-wrap: anywhere;
+        }
+
+        // Text of the tokens the theme doesn't style, as in the code editor
+        &-sql {
+          color: var(--syntax-foreground, inherit);
         }
 
         &.console-log-level-warn .console-log-level {

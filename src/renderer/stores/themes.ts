@@ -143,11 +143,19 @@ export const useThemesStore = defineStore('themes', {
       editorTheme (): EditorThemeDefinition {
          return this.editorThemeOf(this.activeTheme);
       },
-      /** Editor syntax colors as --syntax-<token> variables, so SQL highlighted outside the editor matches it */
+      /**
+       * Editor syntax styles as --syntax-<token>[-font-style|-font-weight] variables (plus --syntax-foreground,
+       * the color of unstyled tokens), so SQL highlighted outside the editor matches it (libs/editor/sql/highlightSql)
+       */
       syntaxVariables (): Record<string, string> {
-         const vars: Record<string, string> = {};
-         for (const [token, style] of Object.entries((this.editorTheme as EditorThemeDefinition).tokens))
-            if (style?.color) vars[`--syntax-${token.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}`] = style.color;
+         const { editor, tokens } = this.editorTheme as EditorThemeDefinition;
+         const vars: Record<string, string> = { '--syntax-foreground': editor.foreground };
+         for (const [token, style] of Object.entries(tokens)) {
+            const name = `--syntax-${token.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}`;
+            if (style?.color) vars[name] = style.color;
+            if (style?.fontStyle) vars[`${name}-font-style`] = style.fontStyle;
+            if (style?.fontWeight) vars[`${name}-font-weight`] = style.fontWeight;
+         }
 
          return vars;
       }

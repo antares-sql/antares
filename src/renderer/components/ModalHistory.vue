@@ -84,7 +84,7 @@
                                     <code
                                        class="cut-text"
                                        :title="query.sql"
-                                       v-html="highlight(query.sql, {html: true})"
+                                       v-html="highlightSql(query.sql, sqlDialect)"
                                     />
                                  </div>
                                  <div class="tile-bottom-content">
@@ -134,8 +134,8 @@
 </template>
 
 <script setup lang="ts">
+import customizations from 'common/customizations';
 import { ConnectionParams } from 'common/interfaces/antares';
-import { highlight } from 'sql-highlight';
 import {
    Component,
    computed,
@@ -155,6 +155,7 @@ import BaseVirtualScroll from '@/components/BaseVirtualScroll.vue';
 import { useFilters } from '@/composables/useFilters';
 import { useFocusTrap } from '@/composables/useFocusTrap';
 import { copyText } from '@/libs/copyText';
+import { highlightSql } from '@/libs/editor/sql/highlightSql';
 import { useConnectionsStore } from '@/stores/connections';
 import { HistoryRecord, useHistoryStore } from '@/stores/history';
 
@@ -183,6 +184,8 @@ const searchTerm = ref('');
 const localSearchTerm = ref('');
 
 const connectionName = computed(() => getConnectionName(props.connection.uid));
+/** SQL dialect of the connection, to tokenize the queries as its code editor does */
+const sqlDialect = computed(() => customizations[props.connection.client]?.sqlDialect);
 const history: ComputedRef<HistoryRecord[]> = computed(() => (getHistoryByWorkspace(props.connection.uid) || []));
 const filteredHistory = computed(() => history.value.filter(q => q.sql.toLowerCase().includes(localSearchTerm.value.toLowerCase())));
 

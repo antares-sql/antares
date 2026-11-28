@@ -14,7 +14,7 @@ export const getEditorTheme = (code: string): EditorThemeDefinition => {
 };
 
 /** Highlighting tags styled by each semantic token (sub-tags inherit the style of their parent) */
-const tokenTags: Record<ThemeTokenKey, Tag[]> = {
+export const tokenTags: Record<ThemeTokenKey, Tag[]> = {
    keyword: [t.keyword],
    operator: [t.operator, t.operatorKeyword],
    type: [t.typeName, t.className],
