@@ -54,6 +54,9 @@
       "buildResources": "assets"
     },
     "asarUnpack": "**\\*.{node,dll}",
+    "electronLanguages": [
+      "en-US"
+    ],
     "files": [
       "dist/**/*",
       "node_modules",
