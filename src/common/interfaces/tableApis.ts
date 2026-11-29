@@ -1,5 +1,3 @@
-import { UsableLocale } from '@faker-js/faker';
-
 export interface TableUpdateParams {
    uid: string;
    schema: string;
@@ -50,5 +48,5 @@ export interface InsertRowsParams {
    }>;
    repeat: number;
    fields: Record<string, string>;
-   locale: UsableLocale;
+   locale: string; // key of allFakers in @faker-js/faker
 }

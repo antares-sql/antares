@@ -152,7 +152,7 @@
     "@codemirror/view": "~6.43.15",
     "@electron/remote": "~2.1.4",
     "@fabio286/ssh2-promise": "~1.0.4-b",
-    "@faker-js/faker": "~6.1.2",
+    "@faker-js/faker": "~10.6.0",
     "@lezer/common": "~1.5.6",
     "@lezer/highlight": "~1.2.5",
     "@turf/helpers": "~6.5.0",

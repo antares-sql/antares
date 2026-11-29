@@ -279,10 +279,11 @@
 
 <script setup lang="ts">
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { faker } from '@faker-js/faker';
 import { BLOB, DATE, DATETIME, LONG_TEXT, STRUCTURED_TEXT, TEXT, TIME } from 'common/fieldTypes';
 import { QueryForeign, QueryResult, TableField } from 'common/interfaces/antares';
 import { TableUpdateParams } from 'common/interfaces/tableApis';
-import { fakerCustom } from 'common/libs/fakerCustom';
+import { fakeValue as generateFakeValue } from 'common/libs/fakerCustom';
 import { escapeAndQuote, jsonToSqlInsert } from 'common/libs/sqlUtils';
 import { uidGen } from 'common/libs/uidGen';
 import * as json2php from 'json2php';
@@ -825,7 +826,7 @@ const fillCell = (event: { name: string; group: string; type: string }) => {
          datePrecision += i === 0 ? '.S' : 'S';
    }
 
-   fakeValue = (fakerCustom as any)[event.group][event.name]();
+   fakeValue = generateFakeValue(faker, event.group, event.name);
    const isDateType = [...DATE, ...DATETIME].includes(selectedCell.value.type);
    if (isDateType)
       fakeValue = moment(fakeValue).format(`YYYY-MM-DD HH:mm:ss${datePrecision}`);

@@ -1,6 +1,7 @@
+import { allFakers, faker } from '@faker-js/faker';
 import { DATE, DATETIME } from 'common/fieldTypes';
 import { InsertRowsParams } from 'common/interfaces/tableApis';
-import { fakerCustom } from 'common/libs/fakerCustom';
+import { FakeValue, fakeValue as generateFakeValue } from 'common/libs/fakerCustom';
 import { ipcMain } from 'electron';
 import * as fs from 'fs';
 import moment = require('moment');
@@ -169,6 +170,7 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
       const client = connections[params.uid];
 
       try {
+         const localeFaker = (params.locale && allFakers[params.locale as keyof typeof allFakers]) || faker;
          const rows: Record<string, string | number | boolean | Date | Buffer>[] = [];
 
          for (let i = 0; i < +params.repeat; i++) {
@@ -184,23 +186,18 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
                   insertObj[key] = escapedParam;
                }
                else { // Faker value
-                  const parsedParams: Record<string, string | number | boolean | Date | Buffer> = {};
-                  let fakeValue;
-
-                  if (params.locale)
-                     fakerCustom.locale = params.locale;
+                  const parsedParams: Record<string, number> = {};
+                  let fakeValue: FakeValue;
 
                   if (Object.keys(params.row[key].params).length) {
                      Object.keys(params.row[key].params).forEach(param => {
                         if (!isNaN(params.row[key].params[param]))// Converts string numerics params to number
                            parsedParams[param] = Number(params.row[key].params[param]);
                      });
-                     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                     fakeValue = (fakerCustom as any)[params.row[key].group][params.row[key].method](parsedParams);
+                     fakeValue = generateFakeValue(localeFaker, params.row[key].group, params.row[key].method, parsedParams);
                   }
                   else
-                     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                     fakeValue = (fakerCustom as any)[params.row[key].group][params.row[key].method]();
+                     fakeValue = generateFakeValue(localeFaker, params.row[key].group, params.row[key].method);
 
                   if (typeof fakeValue === 'string') {
                      if (params.row[key].length)
@@ -209,7 +206,7 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
                      fakeValue = client.dialect.quoteString(fakeValue);
                   }
                   else if ([...DATE, ...DATETIME].includes(type))
-                     fakeValue = `'${moment(fakeValue).format('YYYY-MM-DD HH:mm:ss.SSSSSS')}'`;
+                     fakeValue = `'${moment(fakeValue as Date | string | number).format('YYYY-MM-DD HH:mm:ss.SSSSSS')}'`;
 
                   insertObj[key] = fakeValue;
                }
