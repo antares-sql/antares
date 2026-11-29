@@ -168,7 +168,6 @@
     "json2php": "~0.0.7",
     "leaflet": "~1.7.1",
     "marked": "~12.0.0",
-    "moment": "~2.30.1",
     "mssql": "~12.8.3",
     "mysql2": "~3.9.7",
     "node-firebird": "~2.21.0",

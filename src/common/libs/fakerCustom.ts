@@ -1,11 +1,11 @@
 import { type Faker, faker as englishFaker } from '@faker-js/faker';
-import moment = require('moment');
+import { formatDateTime } from 'common/libs/dates';
 
 type FakerParams = Record<string, number>;
 export type FakeValue = string | number | boolean | Date;
 type FakerGenerator = (faker: Faker, params?: FakerParams) => FakeValue;
 
-const time = (date: Date) => moment(date).format('HH:mm:ss');
+const time = (date: Date) => formatDateTime(date, 'HH:mm:ss');
 
 // Faker 6 defaults (0-99999): from Faker 8 the maximum is Number.MAX_SAFE_INTEGER, too big for INT columns
 const numberRange = (params?: FakerParams) => {
@@ -65,7 +65,7 @@ export const fakerGenerators: Record<string, Record<string, FakerGenerator>> = {
       engine: f => f.database.engine()
    },
    date: {
-      now: () => moment().format('YYYY-MM-DD HH:mm:ss'),
+      now: () => formatDateTime(new Date(), 'YYYY-MM-DD HH:mm:ss'),
       past: f => f.date.past(),
       future: f => f.date.future(),
       recent: f => f.date.recent(),

@@ -1,4 +1,4 @@
-import moment = require('moment');
+import { formatDateTime } from 'common/libs/dates';
 
 import { BaseExporter } from '../BaseExporter';
 
@@ -271,7 +271,7 @@ export abstract class SqlExporter extends BaseExporter {
       }
 
       if (value instanceof Uint8Array) return blobLiteral(Buffer.from(value.buffer, value.byteOffset, value.byteLength));
-      if (value instanceof Date) return quoteString(moment(value).format('YYYY-MM-DD HH:mm:ss.SSS'));
+      if (value instanceof Date) return quoteString(formatDateTime(value, 'YYYY-MM-DD HH:mm:ss.SSS'));
 
       return quoteString(JSON.stringify(value));
    }
@@ -294,14 +294,14 @@ https://github.com/antares-sql/antares
 
 Host: ${this.host} (${serverVersion})
 Database: ${this.schemaName}
-Generation time: ${moment().format()}
+Generation time: ${formatDateTime(new Date())}
 ************************************************************`;
 
       return this.buildComment(header);
    }
 
    async getFooter () {
-      return this.buildComment(`Dump completed on ${moment().format()}`);
+      return this.buildComment(`Dump completed on ${formatDateTime(new Date())}`);
    }
 
    abstract getCreateTable (tableName: string): Promise<string>;

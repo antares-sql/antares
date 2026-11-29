@@ -296,8 +296,8 @@
 import { ClientCode, SchemaInfos } from 'common/interfaces/antares';
 import { Customizations } from 'common/interfaces/customizations';
 import { ExportOptions, ExportState } from 'common/interfaces/exporter';
+import { formatDateTime } from 'common/libs/dates';
 import { ipcRenderer, IpcRendererEvent } from 'electron';
-import * as moment from 'moment';
 import { storeToRefs } from 'pinia';
 import { computed, onBeforeUnmount, Ref, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -362,7 +362,7 @@ const schemaItems = computed(() => {
    return [];
 });
 const filename = computed(() => {
-   const date = moment().format('YYYY-MM-DD_HH-mm-ss');
+   const date = formatDateTime(new Date(), 'YYYY-MM-DD_HH-mm-ss');
    return `${selectedTable.value || selectedSchema.value}_${date}`;
 });
 const dumpFilePath = computed(() => `${basePath.value}/${chosenFilename.value || filename.value}.${options.value.outputFormat}`);

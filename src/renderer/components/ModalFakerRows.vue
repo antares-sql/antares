@@ -112,8 +112,8 @@
 <script setup lang="ts">
 import { BIT, BLOB, DATE, DATETIME, FLOAT, LONG_TEXT, NUMBER, STRUCTURED_TEXT, TEXT, TIME } from 'common/fieldTypes';
 import { TableField, TableForeign } from 'common/interfaces/antares';
+import { dateTimePattern, formatDateTime } from 'common/libs/dates';
 import { fakerLocales } from 'common/libs/fakerLocales';
-import * as moment from 'moment';
 import { storeToRefs } from 'pinia';
 import { computed, onBeforeMount, onMounted, Prop, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -281,12 +281,9 @@ onMounted(() => {
             else if (BIT.includes(field.type))
                fieldDefault = field.default?.replaceAll('\'', '').replaceAll('b', '');
             else if (DATETIME.includes(field.type)) {
-               if (field.default && ['current_timestamp', 'now()'].some(term => field.default.toLowerCase().includes(term))) {
-                  let datePrecision = '';
-                  for (let i = 0; i < field.datePrecision; i++)
-                     datePrecision += i === 0 ? '.S' : 'S';
-                  fieldDefault = moment().format(`YYYY-MM-DD HH:mm:ss${datePrecision}`);
-               }
+               if (field.default && ['current_timestamp', 'now()'].some(term => field.default.toLowerCase().includes(term)))
+                  fieldDefault = formatDateTime(new Date(), dateTimePattern(field.datePrecision));
+
                else
                   fieldDefault = field.default;
             }

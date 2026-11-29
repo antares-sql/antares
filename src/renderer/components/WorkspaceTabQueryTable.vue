@@ -283,11 +283,11 @@ import { faker } from '@faker-js/faker';
 import { BLOB, DATE, DATETIME, LONG_TEXT, STRUCTURED_TEXT, TEXT, TIME } from 'common/fieldTypes';
 import { QueryForeign, QueryResult, TableField } from 'common/interfaces/antares';
 import { TableUpdateParams } from 'common/interfaces/tableApis';
+import { dateTimePattern, formatDateTime, isValidDateTime } from 'common/libs/dates';
 import { fakeValue as generateFakeValue } from 'common/libs/fakerCustom';
 import { escapeAndQuote, jsonToSqlInsert } from 'common/libs/sqlUtils';
 import { uidGen } from 'common/libs/uidGen';
 import * as json2php from 'json2php';
-import * as moment from 'moment';
 import { storeToRefs } from 'pinia';
 import { Component, computed, nextTick, onMounted, onUnmounted, onUpdated, Prop, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -545,13 +545,9 @@ const updateField = (payload: { field: string; key?: string; type: string; conte
    const orgRow: any = localResults.value.find((lr: any) => lr._antares_id === row._antares_id);
 
    Object.keys(orgRow).forEach(key => { // remap the row
-      if (orgRow[key] instanceof Date && moment(orgRow[key]).isValid()) { // if datetime
-         let datePrecision = '';
+      if (orgRow[key] instanceof Date && isValidDateTime(orgRow[key])) { // if datetime
          const precision = fields.value.find(field => field.name === key)?.datePrecision;
-         for (let i = 0; i < precision; i++)
-            datePrecision += i === 0 ? '.S' : 'S';
-
-         orgRow[key] = moment(orgRow[key]).format(`YYYY-MM-DD HH:mm:ss${datePrecision}`);
+         orgRow[key] = formatDateTime(orgRow[key], dateTimePattern(precision));
       }
    });
 
@@ -829,7 +825,7 @@ const fillCell = (event: { name: string; group: string; type: string }) => {
    fakeValue = generateFakeValue(faker, event.group, event.name);
    const isDateType = [...DATE, ...DATETIME].includes(selectedCell.value.type);
    if (isDateType)
-      fakeValue = moment(fakeValue).format(`YYYY-MM-DD HH:mm:ss${datePrecision}`);
+      fakeValue = formatDateTime(fakeValue as Date | string | number, `YYYY-MM-DD HH:mm:ss${datePrecision}`);
    else if (['string', 'number'].includes(typeof fakeValue)) {
       if (typeof fakeValue === 'number')
          fakeValue = String(fakeValue);
@@ -837,7 +833,7 @@ const fillCell = (event: { name: string; group: string; type: string }) => {
          fakeValue = fakeValue.substring(0, selectedCell.value.length < 1024 ? Number(selectedCell.value.length) : 1024);
    }
    else if (TIME.includes(selectedCell.value.type))
-      fakeValue = moment(fakeValue).format(`HH:mm:ss${datePrecision}`);
+      fakeValue = formatDateTime(fakeValue as Date | string | number, `HH:mm:ss${datePrecision}`);
 
    const params = {
       primary: primaryField.value?.name,

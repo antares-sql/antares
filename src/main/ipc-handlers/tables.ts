@@ -1,10 +1,10 @@
 import { allFakers, faker } from '@faker-js/faker';
 import { DATE, DATETIME } from 'common/fieldTypes';
 import { InsertRowsParams } from 'common/interfaces/tableApis';
+import { formatDateTime } from 'common/libs/dates';
 import { FakeValue, fakeValue as generateFakeValue } from 'common/libs/fakerCustom';
 import { ipcMain } from 'electron';
 import * as fs from 'fs';
-import moment = require('moment');
 
 import { DatabaseClient, requireCapability } from '../libs/db/core/contracts';
 import { formatValue, rowValueCondition, rowValueLiteral } from '../libs/db/core/formatValue';
@@ -206,7 +206,7 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
                      fakeValue = client.dialect.quoteString(fakeValue);
                   }
                   else if ([...DATE, ...DATETIME].includes(type))
-                     fakeValue = `'${moment(fakeValue as Date | string | number).format('YYYY-MM-DD HH:mm:ss.SSSSSS')}'`;
+                     fakeValue = `'${formatDateTime(fakeValue as Date | string | number, 'YYYY-MM-DD HH:mm:ss.SSSSSS')}'`;
 
                   insertObj[key] = fakeValue;
                }

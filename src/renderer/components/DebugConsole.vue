@@ -152,7 +152,7 @@
 </template>
 <script setup lang="ts">
 import { getCurrentWindow } from '@electron/remote';
-import * as moment from 'moment';
+import { formatDateTime } from 'common/libs/dates';
 import { storeToRefs } from 'pinia';
 import { computed, nextTick, onMounted, reactive, Ref, ref, toRaw, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -237,7 +237,7 @@ const visibleLogs = computed(() => selectedTab.value === 'query' ? filteredQuery
 /** SQL dialect of the connection, to tokenize the queries as its code editor does */
 const sqlDialect = computed(() => props.uid ? getWorkspace(props.uid)?.customizations?.sqlDialect : undefined);
 
-const formatTime = (date: Date) => moment(date).format('HH:mm:ss.SSS');
+const formatTime = (date: Date) => formatDateTime(date, 'HH:mm:ss.SSS');
 
 const sqlHtml = (log: QueryLog) => {
    const raw = toRaw(log);

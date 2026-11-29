@@ -1,7 +1,7 @@
 import { ClientCode } from 'common/interfaces/antares';
+import { formatDateTime } from 'common/libs/dates';
 import { jsonToSqlInsert } from 'common/libs/sqlUtils';
 import * as json2php from 'json2php';
-import * as moment from 'moment';
 
 export type ExportFormat = 'csv' | 'json' | 'sql' | 'php' | 'md';
 
@@ -49,7 +49,7 @@ const markdownCell = (col: unknown): string => {
    let value: string;
 
    if (col === null || col === undefined) value = 'NULL';
-   else if (col instanceof Date) value = moment(col).format('YYYY-MM-DD HH:mm:ss');
+   else if (col instanceof Date) value = formatDateTime(col, 'YYYY-MM-DD HH:mm:ss');
    else if (col instanceof Buffer) value = col.toString('base64');
    else if (col instanceof Uint8Array) value = Buffer.from(col).toString('base64');
    else if (typeof col === 'object') value = JSON.stringify(col);
@@ -110,7 +110,7 @@ export const formatRows = (args: ExportRowsArgs): string => {
          for (const row of args.content) {
             csv.push(Object.values(row).map(col => {
                if (typeof col === 'string') return `${sd}${col}${sd}`;
-               if (col instanceof Date) return `${sd}${moment(col).format('YYYY-MM-DD HH:mm:ss')}${sd}`;
+               if (col instanceof Date) return `${sd}${formatDateTime(col, 'YYYY-MM-DD HH:mm:ss')}${sd}`;
                if (col instanceof Buffer) return col.toString('base64');
                if (col instanceof Uint8Array) return Buffer.from(col).toString('base64');
                return col;

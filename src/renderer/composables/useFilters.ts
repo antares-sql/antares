@@ -1,4 +1,4 @@
-import * as moment from 'moment';
+import { formatDateTime, isValidDateTime } from 'common/libs/dates';
 
 import { i18n } from '@/i18n';
 
@@ -18,7 +18,7 @@ export function useFilters () {
       return string;
    };
 
-   const formatDate = (date: Date) => moment(date).isValid() ? moment(date).format('HH:mm:ss - YYYY/MM/DD') : date;
+   const formatDate = (date: Date) => isValidDateTime(date) ? formatDateTime(date, 'HH:mm:ss - YYYY/MM/DD') : date;
 
    const localeString = (number: number | null) => {
       if (number !== null)

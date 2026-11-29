@@ -3,7 +3,7 @@
 import { lineString, point, polygon } from '@turf/helpers';
 import { BIT, BLOB, DATE, DATETIME, FLOAT, IS_MULTI_SPATIAL, NUMBER, SPATIAL, TEXT_SEARCH } from 'common/fieldTypes';
 import { ClientCode } from 'common/interfaces/antares';
-import moment = require('moment');
+import { dateTimePattern, formatDateTime, isValidDateTime } from 'common/libs/dates';
 
 import customizations from '../customizations';
 import { getArrayDepth } from './getArrayDepth';
@@ -114,17 +114,13 @@ export const valueToSqlString = (args: {
    else if (typeof val === 'number' && [...DATE, ...DATETIME].includes(field.type))
       parsedValue = String(val); // Numeric SQLite dates (Julian day, Unix time), not milliseconds
    else if (DATE.includes(field.type)) {
-      parsedValue = moment(val).isValid()
-         ? escapeAndQuote(moment(val).format('YYYY-MM-DD'), client)
+      parsedValue = isValidDateTime(val)
+         ? escapeAndQuote(formatDateTime(val, 'YYYY-MM-DD'), client)
          : val;
    }
    else if (DATETIME.includes(field.type)) {
-      let datePrecision = '';
-      for (let i = 0; i < field.datePrecision; i++)
-         datePrecision += i === 0 ? '.S' : 'S';
-
-      parsedValue = moment(val).isValid()
-         ? escapeAndQuote(moment(val).format(`YYYY-MM-DD HH:mm:ss${datePrecision}`), client)
+      parsedValue = isValidDateTime(val)
+         ? escapeAndQuote(formatDateTime(val, dateTimePattern(field.datePrecision)), client)
          : escapeAndQuote(val, client);
    }
    else if ('isArray' in field && field.isArray) {

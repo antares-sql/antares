@@ -36,6 +36,17 @@ describe('valueToSqlString', () => {
       expect(valueToSqlString({ val: 1596671273, client: 'sqlite', field: { type: 'DATE' } })).toBe('1596671273');
       expect(valueToSqlString({ val: '2020-08-06 01:47:53', client: 'sqlite', field: { type: 'DATETIME' } })).toBe('\'2020-08-06 01:47:53\'');
    });
+
+   it('keeps the microseconds of DATETIME(6) values (moment truncated them to milliseconds)', () => {
+      const field = { type: 'DATETIME', datePrecision: 6 };
+      expect(valueToSqlString({ val: '2024-01-05 10:20:30.123456', client: 'pg', field })).toBe('\'2024-01-05 10:20:30.123456\'');
+      expect(valueToSqlString({ val: '2024-01-05 10:20:30.123456', client: 'pg', field: { ...field, datePrecision: 3 } })).toBe('\'2024-01-05 10:20:30.123\'');
+   });
+
+   it('leaves zero and impossible dates as they are', () => {
+      expect(valueToSqlString({ val: '0000-00-00', client: 'pg', field: { type: 'DATE' } })).toBe('0000-00-00');
+      expect(valueToSqlString({ val: '0000-00-00 00:00:00', client: 'pg', field: { type: 'DATETIME' } })).toBe('\'0000-00-00 00:00:00\'');
+   });
 });
 
 describe('querySplitter (PostgreSQL dollar quoting)', () => {
