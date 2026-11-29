@@ -80,6 +80,10 @@ describe('masked input: deleting', () => {
       expect(maskDelete(D, '2024-01-05', 0, 0, 'backward')).toBeNull();
       expect(maskDelete(D, '2024-01-05', 10, 10, 'forward')).toBeNull();
    });
+
+   it('only moves the caret over digits that are already 0 (no empty undo step)', () => {
+      expect(maskDelete(D, '2024-01-05', 6, 6, 'backward')).toEqual({ start: 5, end: 5, text: '', caret: 5 });
+   });
 });
 
 describe('masked input: arrow keys', () => {

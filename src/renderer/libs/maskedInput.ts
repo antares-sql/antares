@@ -95,6 +95,8 @@ export const maskDelete = (mask: string, value: string, selStart: number, selEnd
    // Inside the value: digits become 0, nothing shifts
    const text = [...value.slice(start, end)].map((char, i) => mask[start + i] === '#' ? '0' : char).join('');
    const caret = direction === 'backward' ? start : end;
+   // Digits already 0: only the caret moves, without an empty step in the undo history
+   if (text === value.slice(start, end)) return { start: caret, end: caret, text: '', caret };
    return { start, end, text, caret };
 };
 
