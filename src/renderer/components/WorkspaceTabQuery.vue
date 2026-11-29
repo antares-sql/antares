@@ -362,7 +362,7 @@
                   class="mr-1"
                   icon-name="equal"
                   :size="16"
-               /> <b>{{ resultsCount.toLocaleString() }}</b>
+               /> <b>{{ localeString(resultsCount) }}</b>
             </div>
             <div
                v-if="hasAffected"
@@ -418,6 +418,7 @@ import QueryEditor from '@/components/QueryEditor.vue';
 import WorkspaceTabQueryEmptyState from '@/components/WorkspaceTabQueryEmptyState.vue';
 import WorkspaceTabQueryTable from '@/components/WorkspaceTabQueryTable.vue';
 import WorkspaceTabResultsBar from '@/components/WorkspaceTabResultsBar.vue';
+import { useFilters } from '@/composables/useFilters';
 import { useResultTables } from '@/composables/useResultTables';
 import Application from '@/ipc-api/Application';
 import Schema from '@/ipc-api/Schema';
@@ -433,6 +434,7 @@ import { useSettingsStore } from '@/stores/settings';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
+const { localeString } = useFilters();
 
 const props = defineProps({
    tabUid: String,

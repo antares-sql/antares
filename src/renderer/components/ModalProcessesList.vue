@@ -115,7 +115,7 @@
                </div>
                <div class="workspace-query-info">
                   <div v-if="sortedResults.length">
-                     {{ t('database.processes') }}: <b>{{ sortedResults.length.toLocaleString() }}</b>
+                     {{ t('database.processes') }}: <b>{{ localeString(sortedResults.length) }}</b>
                   </div>
                </div>
             </div>
@@ -197,6 +197,7 @@ import BaseIcon from '@/components/BaseIcon.vue';
 import BaseVirtualScroll from '@/components/BaseVirtualScroll.vue';
 import ModalProcessesListContext from '@/components/ModalProcessesListContext.vue';
 import ModalProcessesListRow from '@/components/ModalProcessesListRow.vue';
+import { useFilters } from '@/composables/useFilters';
 import { useFocusTrap } from '@/composables/useFocusTrap';
 import Schema from '@/ipc-api/Schema';
 import { copyText } from '@/libs/copyText';
@@ -206,6 +207,7 @@ import { useNotificationsStore } from '@/stores/notifications';
 import { exportRows } from '../libs/exportRows';
 
 const { t } = useI18n();
+const { localeString } = useFilters();
 
 const { addNotification } = useNotificationsStore();
 const { getConnectionName } = useConnectionsStore();

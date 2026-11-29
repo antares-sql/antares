@@ -1,5 +1,7 @@
 import * as moment from 'moment';
 
+import { i18n } from '@/i18n';
+
 export function useFilters () {
    const cutText = (string: string, length: number, escape?: boolean) => {
       if (typeof string !== 'string') return string;
@@ -20,7 +22,7 @@ export function useFilters () {
 
    const localeString = (number: number | null) => {
       if (number !== null)
-         return number.toLocaleString();
+         return number.toLocaleString(i18n.global.locale.value); // UI language, not the OS one
    };
 
    const wrapNumber = (num: number) => {
