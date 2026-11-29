@@ -2,6 +2,68 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.7.36-beta.4](https://github.com/antares-sql/antares/compare/v0.7.36-beta.3...v0.7.36-beta.4) (2026-11-29)
+
+
+### Features
+
+* app icon restyle ([7425d11](https://github.com/antares-sql/antares/commit/7425d112117b99136fcd7c18538f7f35fcd487b6))
+* **dev:** implement dynamic port assignment for development server ([4d4a2f3](https://github.com/antares-sql/antares/commit/4d4a2f3a3f982ddf5b642ca99428a252cb7cf1e1))
+* **icons:** add SQL Server and DuckDB logos to brand icons ([78188a4](https://github.com/antares-sql/antares/commit/78188a482f5d1e58b73b55a9233ddceab7a7dd9c))
+* **README:** update logo to use new banner image ([ea007f1](https://github.com/antares-sql/antares/commit/ea007f19d31a2c99a978aa022eab880cb2bdc437))
+* **SQL Server:** add SQL Server client with connection, structure and query support ([9b54faa](https://github.com/antares-sql/antares/commit/9b54faa2fb963d8e48b0fcd4778fa771e8df22e2))
+* **SQL Server:** create, alter, duplicate tables and table DDL ([0c25e32](https://github.com/antares-sql/antares/commit/0c25e323f4b44b357ab002cc036412c4ffbf7110))
+* **SQL Server:** edit binary, bit and MAX length values ([affb58b](https://github.com/antares-sql/antares/commit/affb58b6d7af59bc100f9a86572863d0b4bb09b6))
+* **SQL Server:** preview label in the connection panels ([6e7c592](https://github.com/antares-sql/antares/commit/6e7c592897526aad3df89f96f250cc26e366fc07))
+* **SQL Server:** schema export and import ([90d59a7](https://github.com/antares-sql/antares/commit/90d59a71fa77623bf48acfc0754ee9a7659c65bc))
+* **SQL Server:** Unicode, binary and bit literals in generated SQL, docs ([fdebb1e](https://github.com/antares-sql/antares/commit/fdebb1ee260ae90d0c19bd0d6e185f30703d5d54))
+* **SQL Server:** users management, server options and column collations ([6e6fadb](https://github.com/antares-sql/antares/commit/6e6fadb3ecfa7931fe236babfd3e82aed89c4bf9))
+* **SQL Server:** views, triggers, stored procedures and functions ([505e0cb](https://github.com/antares-sql/antares/commit/505e0cb3f2cdf63596e9a14ca9fbfd9fd67e9d80))
+* **SQL Server:** Windows (NTLM) and Microsoft Entra ID authentication ([53281b0](https://github.com/antares-sql/antares/commit/53281b035c3ab7431aaa430de1be8653e8ac5c59))
+* **tests:** add test for loading SQLite native addon from app.asar.unpacked ([12ea5dc](https://github.com/antares-sql/antares/commit/12ea5dcecb6a8148a718c16f9958bb9efd48bcff))
+* **UI:** add offset prop to BaseVirtualScroll for improved scrolling behavior ([8d72a21](https://github.com/antares-sql/antares/commit/8d72a21edcdb251ebde379965570302b772f2455))
+* **UI:** date and time inputs overwrite digits instead of shifting them ([d23f66e](https://github.com/antares-sql/antares/commit/d23f66e7123eb8dc2d6b77376647a4c6cd140a87))
+* **UI:** keyboard radio groups for theme, icon and color pickers ([57b772b](https://github.com/antares-sql/antares/commit/57b772bea8b5dafb1ceacf7b38066d36ed530edc))
+* **UI:** log-style console with filter, follow and copy all ([7a7d575](https://github.com/antares-sql/antares/commit/7a7d5750110631f0c2cdeb48beee95b8fdf7fc33))
+* **UI:** overwrite editing logic for masked date inputs ([8b9182f](https://github.com/antares-sql/antares/commit/8b9182f842955e2daa3088af0e398802fcafb5a5))
+* **UI:** screen reader announcements and focus after connecting ([c43d478](https://github.com/antares-sql/antares/commit/c43d47893274e5dab86bd821d02c529add216f98))
+
+
+### Bug Fixes
+
+* **core:** temp tabs of other databases reused after switching database ([ddfa3d4](https://github.com/antares-sql/antares/commit/ddfa3d4371d6192fbe49d510f499150755280b12))
+* **SQL Server:** hide the variables placeholder of the tools menu ([0d46e57](https://github.com/antares-sql/antares/commit/0d46e57c794be69f273cd2215b846581b211142f))
+* **SQL Server:** module definitions with LF line ends, no SQL security for routines ([79c9b38](https://github.com/antares-sql/antares/commit/79c9b38ff36bc42fe17909ea5579e5383e48587c))
+* **tests:** update getDebugConnections test to include Firebird sample databases ([d9c3aed](https://github.com/antares-sql/antares/commit/d9c3aed8e9a58e783a7e68a2338e22ce21ee8ed8))
+* **UI:** accessible names for editors, tabs, tab lists, menus and overlays ([f0e3f9f](https://github.com/antares-sql/antares/commit/f0e3f9f007f006a2878af1ec82c041a0123f29c7))
+* **UI:** appearance dialogs did not handle Escape themselves ([6884397](https://github.com/antares-sql/antares/commit/68843978e16a83efe8f45f31a81980f067671a3b))
+* **UI:** auto-refresh menu reachable with the keyboard ([ef5ec38](https://github.com/antares-sql/antares/commit/ef5ec3885686f12a710999c40b23a625c2e6301e))
+* **UI:** combobox semantics and keyboard focus for selects ([862b850](https://github.com/antares-sql/antares/commit/862b8507cf8b028e045068a4f31cfc95a6351595))
+* **UI:** console dropped new entries after 1000 logs ([ce085c1](https://github.com/antares-sql/antares/commit/ce085c1c267634e318ca934a341cf2556091839b))
+* **UI:** deleting a digit that is already 0 doesn't add an empty undo step ([d9257de](https://github.com/antares-sql/antares/commit/d9257dec4e227a03aada43379d82034011dd5333))
+* **UI:** dialog focus trap skipped fixed-position controls ([9ed2f06](https://github.com/antares-sql/antares/commit/9ed2f0628e270cf1bfcf77096587f2d59faa7b9b))
+* **UI:** edit table structure fields with the keyboard ([54d0338](https://github.com/antares-sql/antares/commit/54d03384a0d1c95cba6a49159e218ffde2d12bed))
+* **UI:** Enter and Space on clickable icons threw instead of clicking ([477c90e](https://github.com/antares-sql/antares/commit/477c90ebc55581d556fc24f963a15a5099f97bd3))
+* **UI:** Escape in the delete confirmation also closed all connections ([96591f7](https://github.com/antares-sql/antares/commit/96591f727b30207242ac57f1981446ed7d2307e4))
+* **UI:** file pickers usable with the keyboard ([c5a1d02](https://github.com/antares-sql/antares/commit/c5a1d02e02f7aaab4a5c6cffb3aa7fb4e67b58cb))
+* **UI:** format result counts with the UI language instead of the system locale ([ef27d5a](https://github.com/antares-sql/antares/commit/ef27d5a6989ab082a3756abaaf8d748d07d4a25a))
+* **UI:** highlight SQL outside the editor with the editor tokenizer ([28b4db5](https://github.com/antares-sql/antares/commit/28b4db525fb5b6f3d9239ca180677af9f1d3144a))
+* **UI:** inline select editors confirm on blur again after a keyboard choice ([09e6423](https://github.com/antares-sql/antares/commit/09e642350c6368137c10e45de2507c541705a5e7))
+* **UI:** keyboard access to the remaining mouse-only controls ([4e95539](https://github.com/antares-sql/antares/commit/4e9553963bf8484d1a417d467c35103e26dcd83f))
+* **UI:** keyboard selection in the structure side lists ([76c7aef](https://github.com/antares-sql/antares/commit/76c7aef2b1b310c8e35e795dc3eb784e244f03b9))
+* **UI:** keys in a dialog opened from a context menu closed the dialog ([b431650](https://github.com/antares-sql/antares/commit/b43165036f45f946d0b2863b0e871d3887f2fe66))
+* **UI:** no focus ring around a dialog focused at startup ([82deeb0](https://github.com/antares-sql/antares/commit/82deeb0ae43c7d673c2ca399b3cfb720000c5207))
+* **UI:** notes panel controls usable with the keyboard ([05a42ca](https://github.com/antares-sql/antares/commit/05a42caa5dcb97ddc110f90bcf9fbdef5cc1570b))
+* **UI:** shorter label of the test connection button ([a4f1f22](https://github.com/antares-sql/antares/commit/a4f1f225b937921a5943055a22ca3fb6ac94e9c5))
+* **UI:** structure type and collation editors named and return the focus to their cell ([c1940eb](https://github.com/antares-sql/antares/commit/c1940ebd662e4d842de786233a8acbf1c236eade))
+* **UI:** tree semantics for the database explorer ([644f785](https://github.com/antares-sql/antares/commit/644f78588a87ae9fcaccd3a337c7dfba9b4aeaca))
+* **workspaces:** update database handling during workspace switching ([7c154ff](https://github.com/antares-sql/antares/commit/7c154ff6a12092ac46382ece418c74bed482a8a9))
+
+
+### Improvements
+
+* **UI:** theme gallery cards use the gallery thumbnails ([dd0af1f](https://github.com/antares-sql/antares/commit/dd0af1fbde75e1d93a6f3b6c25a5aac8abcb1cc1))
+
 ### [0.7.36-beta.3](https://github.com/antares-sql/antares/compare/v0.7.36-beta.2...v0.7.36-beta.3) (2026-11-27)
 
 
