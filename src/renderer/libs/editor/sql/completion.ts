@@ -63,8 +63,9 @@ const tableColumnsSource = (provider: SqlCompletionProvider): CompletionSource =
 const notAfterDot = (source: CompletionSource): CompletionSource => (context: CompletionContext) =>
    context.matchBefore(afterDot) ? null : source(context);
 
+/** Keywords are inserted upper case, to tell them apart from names and values */
 const keywordsSource = (definition: SqlDialectDefinition): CompletionSource =>
-   keywordCompletionSource(definition.dialect, false, label => ({ label, type: 'keyword', detail: 'keyword', boost: -1 }));
+   keywordCompletionSource(definition.dialect, true, label => ({ label, type: 'keyword', detail: 'keyword', boost: -1 }));
 
 const snippetsSource = (definition: SqlDialectDefinition): CompletionSource => {
    const snippets = (definition.snippets ?? []).map(snippet => snippetCompletion(snippet.template, {
@@ -107,10 +108,16 @@ const wordsSource = (definition: SqlDialectDefinition, provider: SqlCompletionPr
          add({ label: entity.name, type: entity.type, detail: entity.type, boost: entityBoost });
       for (const column of columns)
          add({ label: column, type: 'column', detail: 'column', boost: entityBoost });
-      for (const keyword of keywordResult?.options ?? [])
+      const keywordLabels = new Set<string>();
+      for (const keyword of keywordResult?.options ?? []) {
          add(keyword);
-      for (const local of localResult?.options ?? [])
-         add({ ...local, type: 'local', detail: 'local', boost: -2 });
+         keywordLabels.add(keyword.label.toLowerCase());
+      }
+      // A keyword already written lower case in the document is offered once, as keyword
+      for (const local of localResult?.options ?? []) {
+         if (!keywordLabels.has(local.label.toLowerCase()))
+            add({ ...local, type: 'local', detail: 'local', boost: -2 });
+      }
 
       return {
          from: word ? word.from : context.pos,
