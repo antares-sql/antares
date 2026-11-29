@@ -7,16 +7,15 @@ import { afterEach, describe, expect, it } from 'vitest';
 const noSamples = { ANTARES_TEST_SQLITE_DIR: path.join(os.tmpdir(), 'antares-no-samples') };
 
 describe('getDebugConnections', () => {
-   it('creates a direct connection per engine and an SSH one only where SSH is supported', () => {
+   it('creates a direct connection per engine and an SSH one only where SSH is supported, samples next to their engine', () => {
       const uids = getDebugConnections(noSamples).map(c => c.uid);
 
       expect(uids).toEqual([
          'CDEBUGMYSQL', 'CDEBUGMYSQLSSH',
          'CDEBUGMARIA', 'CDEBUGMARIASSH',
          'CDEBUGPG', 'CDEBUGPGSSH',
-         'CDEBUGFIREBIRD',
+         'CDEBUGFIREBIRD', 'CDEBUGFIREBIRDSAMPLES',
          'CDEBUGMSSQL', 'CDEBUGMSSQLSSH',
-         'CDEBUGFIREBIRDSAMPLES',
          'CDEBUGMSSQLNORTHWIND', 'CDEBUGMSSQLPUBS', 'CDEBUGMSSQLADVENTUREWORKSLT'
       ]);
       expect(uids.every(uid => uid.startsWith(DEBUG_CONNECTION_PREFIX))).toBe(true);

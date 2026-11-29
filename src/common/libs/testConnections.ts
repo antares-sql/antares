@@ -180,50 +180,45 @@ export function getDebugConnections (env: Env = process.env): ConnectionParams[]
          port: db.port
       });
 
-      if (!customizations[db.client].sshConnection) continue;
+      if (customizations[db.client].sshConnection) {
+         connections.push({
+            ...common,
+            uid: `${DEBUG_CONNECTION_PREFIX}${engine.toUpperCase()}SSH`,
+            name: `Docker ${db.label} (SSH)`,
+            host: db.remote[0],
+            port: db.remote[1],
+            ssh: true,
+            sshHost: ssh.host,
+            sshPort: ssh.port,
+            sshUser: ssh.username,
+            sshPass: ssh.password
+         });
+      }
 
-      connections.push({
-         ...common,
-         uid: `${DEBUG_CONNECTION_PREFIX}${engine.toUpperCase()}SSH`,
-         name: `Docker ${db.label} (SSH)`,
-         host: db.remote[0],
-         port: db.remote[1],
-         ssh: true,
-         sshHost: ssh.host,
-         sshPort: ssh.port,
-         sshUser: ssh.username,
-         sshPass: ssh.password
-      });
-   }
-
-   // Firebird samples are a database of their own (see scripts/sampleDatabases.js)
-   const firebird = databases.firebird;
-   connections.push({
-      ...baseConnection(),
-      uid: `${DEBUG_CONNECTION_PREFIX}FIREBIRDSAMPLES`,
-      name: `Docker ${firebird.label} samples`,
-      client: firebird.client,
-      host: firebird.host,
-      port: firebird.port,
-      user: firebird.user,
-      password: firebird.password,
-      database: getSampleFirebirdDatabase()
-   });
-
-   // SQL Server samples are databases of their own too
-   const sqlserver = databases.mssql;
-   for (const database of SAMPLE_SQLSERVER_DATABASES) {
-      connections.push({
-         ...baseConnection(),
-         uid: `${DEBUG_CONNECTION_PREFIX}MSSQL${database.toUpperCase()}`,
-         name: `Docker ${sqlserver.label} ${database}`,
-         client: sqlserver.client,
-         host: sqlserver.host,
-         port: sqlserver.port,
-         user: sqlserver.user,
-         password: sqlserver.password,
-         database
-      });
+      // Engines without schemas get their samples as databases of their own (see scripts/sampleDatabases.js),
+      // listed right after the engine's own connections
+      if (engine === 'firebird') {
+         connections.push({
+            ...common,
+            uid: `${DEBUG_CONNECTION_PREFIX}FIREBIRDSAMPLES`,
+            name: `Docker ${db.label} samples`,
+            host: db.host,
+            port: db.port,
+            database: getSampleFirebirdDatabase()
+         });
+      }
+      else if (engine === 'mssql') {
+         for (const database of SAMPLE_SQLSERVER_DATABASES) {
+            connections.push({
+               ...common,
+               uid: `${DEBUG_CONNECTION_PREFIX}MSSQL${database.toUpperCase()}`,
+               name: `Docker ${db.label} ${database}`,
+               host: db.host,
+               port: db.port,
+               database
+            });
+         }
+      }
    }
 
    for (const databasePath of getSampleSqliteFiles(env)) {
