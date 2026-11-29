@@ -59,7 +59,9 @@
       "node_modules",
       "package.json",
       "!node_modules/better-sqlite3/{binding.gyp,build,deps,src}${/*}",
-      "!node_modules/better-sqlite3/prebuilds/!(${platform}*)"
+      "!node_modules/better-sqlite3/prebuilds/!(${platform}*)",
+      "!node_modules/**/*.{map,md,markdown}",
+      "!node_modules/**/*.d.{ts,mts,cts}"
     ],
     "win": {
       "target": [
