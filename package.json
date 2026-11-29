@@ -57,7 +57,9 @@
     "files": [
       "dist/**/*",
       "node_modules",
-      "package.json"
+      "package.json",
+      "!node_modules/better-sqlite3/{binding.gyp,build,deps,src}${/*}",
+      "!node_modules/better-sqlite3/prebuilds/!(${platform}*)"
     ],
     "win": {
       "target": [
