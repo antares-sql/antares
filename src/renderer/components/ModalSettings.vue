@@ -345,7 +345,7 @@
                               v-button
                               role="link"
                               class="c-hand"
-                              @click="openOutside('https://github.com/Fabio286')"
+                              @click="openOutside('https://fabiodistasio.it')"
                            >{{ appAuthor }}</a></small><br>
                         </p>
                         <div class="mb-2">
