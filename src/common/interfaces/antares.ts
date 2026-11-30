@@ -545,6 +545,11 @@ export interface QueryParams {
    tabUid?: string;
    /** Logged instead of the SQL (e.g. with masked passwords) */
    logContent?: string;
+   /**
+    * Rows kept of each result set (query tabs): the others are not loaded and the result is `truncated`.
+    * A whole huge result would exceed the memory of the app
+    */
+   maxRows?: number;
 }
 
 /**
@@ -573,4 +578,6 @@ export interface QueryResult<T = any> {
    fields: QueryField[];
    keys: QueryForeign[];
    duration: number;
+   /** The result set had more rows than `maxRows` */
+   truncated?: boolean;
 }

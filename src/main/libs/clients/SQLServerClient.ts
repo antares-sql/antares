@@ -975,6 +975,42 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
       return { fields, keys };
    }
 
+   /**
+    * request.batch() keeping at most `maxRows` rows of each result set (`truncatedSets` gets the indexes of the cut ones).
+    * The rows beyond are streamed and discarded: cancelling would skip the statements after the SELECT in the batch
+    */
+   private async _batchLimited (request: sql.Request, batch: string, maxRows: number, truncatedSets: Set<number>) {
+      const recordsets: unknown[][][] = [];
+      const columns: unknown[] = [];
+      let rowsAffected: number[] = [];
+      let error: Error;
+
+      request.stream = true;
+      request.on('recordset', (recordsetColumns: unknown) => {
+         recordsets.push([]);
+         columns.push(recordsetColumns);
+      });
+      request.on('row', (row: unknown[]) => {
+         const recordset = recordsets[recordsets.length - 1];
+         if (recordset.length < maxRows)
+            recordset.push(row);
+         else
+            truncatedSets.add(recordsets.length - 1);
+      });
+      request.on('error', (err: Error) => {
+         error ??= err;
+      });
+      request.on('done', (result: { rowsAffected: number[] }) => {
+         rowsAffected = result.rowsAffected ?? [];
+      });
+
+      // In stream mode errors are emitted, not thrown
+      await request.batch(batch);
+      if (error) throw error;
+
+      return { recordsets, columns, rowsAffected };
+   }
+
    async raw<T = antares.QueryResult> (query: string, args?: antares.QueryParams) {
       this._logger({ cUid: this._cUid, content: args?.logContent ?? query, level: 'query' });
 
@@ -1006,7 +1042,10 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
 
             const timeStart = Date.now();
             // A batch (not sp_executesql): #temp tables, SET options and USE outlive the request
-            const res = await request.batch(batch) as unknown as sql.IResult<unknown[]> & { columns?: sql.IColumnMetadata[][] };
+            const truncatedSets = new Set<number>();
+            const res = (args.maxRows
+               ? await this._batchLimited(request, batch, args.maxRows, truncatedSets)
+               : await request.batch(batch)) as unknown as sql.IResult<unknown[]> & { columns?: sql.IColumnMetadata[][] };
             const duration = Date.now() - timeStart;
 
             if (!res.recordsets?.length) {
@@ -1059,7 +1098,8 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
                   report: null,
                   fields: fields as antares.TableField[],
                   keys,
-                  duration: i === 0 ? duration : 0
+                  duration: i === 0 ? duration : 0,
+                  ...(truncatedSets.has(i) ? { truncated: true } : {})
                });
             }
          }

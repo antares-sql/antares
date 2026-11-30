@@ -24,6 +24,8 @@ export const useSettingsStore = defineStore('settings', {
       explorebarSize: settingsStore.get('explorebar_size', null) as number,
       notificationsTimeout: settingsStore.get('notifications_timeout', 5) as number,
       dataTabLimit: settingsStore.get('data_tab_limit', 1000) as number,
+      /** Rows kept of each result of the query tabs (0 = all): a whole huge result exceeds the memory of the app */
+      queryResultsLimit: settingsStore.get('query_results_limit', 100000) as number,
       autoComplete: settingsStore.get('auto_complete', true) as boolean,
       lineWrap: settingsStore.get('line_wrap', true) as boolean,
       executeSelected: settingsStore.get('execute_selected', true) as boolean,
@@ -44,6 +46,10 @@ export const useSettingsStore = defineStore('settings', {
       changePageSize (limit: number) {
          this.dataTabLimit = limit;
          settingsStore.set('data_tab_limit', this.dataTabLimit);
+      },
+      changeQueryResultsLimit (limit: number) {
+         this.queryResultsLimit = limit;
+         settingsStore.set('query_results_limit', this.queryResultsLimit);
       },
       changeAllowPrerelease (allow: boolean) {
          this.allowPrerelease = allow;

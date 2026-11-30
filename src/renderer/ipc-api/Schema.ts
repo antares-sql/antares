@@ -111,7 +111,7 @@ export default class {
       return ipcRenderer.invoke('use-schema', unproxify(params));
    }
 
-   static rawQuery (params: { uid: string; query: string; schema: string; tabUid: string; autocommit?: boolean }): Promise<IpcResponse/* <QueryResult> */> {
+   static rawQuery (params: { uid: string; query: string; schema: string; tabUid: string; autocommit?: boolean; maxRows?: number }): Promise<IpcResponse/* <QueryResult> */> {
       return ipcRenderer.invoke('raw-query', unproxify(params));
    }
 

@@ -6,7 +6,7 @@ import EncodingToCharset = require('../../../../node_modules/mysql2/lib/constant
 import { CancelQueriesCapability, DatabaseClient, DatabaseCollationCapability, DbConfigCapability, FunctionsCapability, RoutinesCapability, SchedulersCapability, SchemasCapability, TableCheckCapability, TableDdlCapability, UsersCapability } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { maskSecrets } from '../db/core/users';
-import { MySQLConnections, MySQLParams } from '../db/engines/mysql/MySQLConnections';
+import { MySQLConnection, MySQLConnections, MySQLParams } from '../db/engines/mysql/MySQLConnections';
 import { MySQLDdl } from '../db/engines/mysql/MySQLDdl';
 import { MariaDBDialect, MySQLDialect } from '../db/engines/mysql/MySQLDialect';
 import { ColumnRow, mapColumn, parameterLength, parseCreateTableColumns, parseEvent, parseReturnType, parseRoutine, parseTrigger, parseViewAlgorithm } from '../db/engines/mysql/MySQLParsers';
@@ -1215,6 +1215,42 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
       this._connections.closeTab(tabUid);
    }
 
+   /**
+    * query() of the promise API keeping at most `maxRows` rows of each result set (`truncatedRows` gets the cut ones).
+    * The rows beyond are read and discarded: stopping the query would close the connection, and its session
+    */
+   private _queryLimited (connection: MySQLConnection, options: mysql.QueryOptions, maxRows: number, truncatedRows: WeakSet<unknown[]>) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const core = ('pool' in connection ? connection.pool : (connection as any).connection) as any;
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      return new Promise<[any, mysql.FieldPacket[]]>((resolve, reject) => {
+         // One set per 'fields' event: rows, or the OK packet of a statement without rows (undefined fields)
+         const sets: { fields?: mysql.FieldPacket[]; rows: unknown[]; header?: unknown }[] = [];
+
+         core.query(options)
+            .on('error', reject)
+            .on('fields', (fields?: mysql.FieldPacket[]) => {
+               sets.push({ fields, rows: [] });
+            })
+            .on('result', (row: unknown) => {
+               const set = sets[sets.length - 1];
+               if (!set.fields)
+                  set.header = row;
+               else if (set.rows.length < maxRows)
+                  set.rows.push(row);
+               else
+                  truncatedRows.add(set.rows);
+            })
+            .on('end', () => {
+               // The shape of the promise API: a single set, or arrays of sets (procedures)
+               const response = sets.map(set => set.fields ? set.rows : set.header);
+               const fields = sets.map(set => set.fields);
+               resolve(sets.length === 1 ? [response[0], fields[0]] : [response, fields as unknown as mysql.FieldPacket[]]);
+            });
+      });
+   }
+
    async raw<T = antares.QueryResult> (sql: string, args?: antares.QueryParams) {
       this._logger({ cUid: this._cUid, content: args?.logContent ?? sql, level: 'query' });
 
@@ -1247,7 +1283,12 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
          // eslint-disable-next-line @typescript-eslint/no-explicit-any
          const resultSets: any[] = await new Promise((resolve, reject) => {
             // Nested results are read as arrays: object rows would lose columns with the same name
-            connection.query({ sql: query, rowsAsArray: args.nest }).then(async ([response, fields]) => {
+            const queryOptions = { sql: query, rowsAsArray: args.nest };
+            const truncatedRows = new WeakSet<unknown[]>();
+            (args.maxRows
+               ? this._queryLimited(connection, queryOptions, args.maxRows, truncatedRows)
+               : connection.query(queryOptions)
+            ).then(async ([response, fields]) => {
                timeStop = new Date();
                // Procedures (CALL) return an array of result sets, each with its fields, plus a final OK packet
                const isMultiResult = Array.isArray(fields?.[0]);
@@ -1260,8 +1301,10 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
 
                try {
                   const results = [];
-                  for (const [setResponse, setFields] of sets)
-                     results.push(await toResult(setResponse, setFields));
+                  for (const [setResponse, setFields] of sets) {
+                     const result = await toResult(setResponse, setFields);
+                     results.push(truncatedRows.has(setResponse) ? { ...result, truncated: true } : result);
+                  }
                   resolve(results);
                }
                catch (err) {

@@ -329,7 +329,9 @@ const props = defineProps({
       required: false
    },
    isSelected: Boolean,
-   elementType: { type: String, default: 'table' }
+   elementType: { type: String, default: 'table' },
+   /** Query mode: the query can be run again sorted by a column (a single SELECT) */
+   isSortableQuery: { type: Boolean, default: true }
 });
 
 const emit = defineEmits([
@@ -385,6 +387,7 @@ const primaryField = computed(() => {
 });
 
 const isSortable = computed(() => {
+   if (props.mode === 'query' && !props.isSortableQuery) return false;
    return fields.value.every(field => field.name);
 });
 
@@ -988,7 +991,9 @@ const sort = (field: TableField) => {
    // if (isHardSort.value) {
    emit('hard-sort', {
       field: currentSort.value[resultsetIndex.value].field,
-      dir: currentSort.value[resultsetIndex.value].dir
+      dir: currentSort.value[resultsetIndex.value].dir,
+      // Position in the result, to sort queries by column number (names can repeat or be expressions)
+      position: fields.value.indexOf(field) + 1
    });
    // }
 };

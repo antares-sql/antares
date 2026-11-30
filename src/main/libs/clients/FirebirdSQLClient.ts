@@ -910,6 +910,7 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
          const timeStart = new Date();
          let timeStop;
          let keysArr: antares.QueryForeign[] = [];
+         let truncated = false;
 
          // eslint-disable-next-line @typescript-eslint/no-explicit-any
          const { rows, report, fields, keys, duration }: any = await new Promise((resolve, reject) => {
@@ -929,6 +930,19 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
               }[];
 
                try {
+                  // With maxRows the rows are streamed: the ones beyond the limit are read and discarded
+                  const keptRows: unknown[] = [];
+                  const queryOptions = args.maxRows
+                     ? {
+                        asObject: false,
+                        asStream: true,
+                        on: (row: unknown) => {
+                           if (keptRows.length < args.maxRows) keptRows.push(row);
+                           else truncated = true;
+                        }
+                     }
+                     : { asObject: false };
+
                   queryResult = await new Promise<unknown[]>((resolve, reject) => {
                      // eslint-disable-next-line @typescript-eslint/no-explicit-any
                      (connection as any).query(query, [], async (err: any, res: any, fields: FieldData[]) => { // <- fields is not natively typed or documented
@@ -936,6 +950,8 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
                            reject(err);
                            return;
                         }
+                        // Streamed rows: the driver returns an empty array
+                        if (args.maxRows && Array.isArray(res)) res = keptRows;
 
                         try { // An error here would leave the query pending forever
                            const remappedResponse = [];
@@ -997,7 +1013,7 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
                         catch (error) {
                            reject(error);
                         }
-                     }, { asObject: false });
+                     }, queryOptions);
                   });
 
                   if (args.details) {
@@ -1063,7 +1079,7 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
             })();
          });
 
-         resultsArr.push({ rows, report, fields, keys, duration });
+         resultsArr.push({ rows, report, fields, keys, duration, ...(truncated ? { truncated } : {}) });
       }
 
       lease.release();

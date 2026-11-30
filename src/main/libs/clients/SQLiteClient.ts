@@ -517,6 +517,7 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
          const timeStart = new Date();
          let timeStop;
          const keysArr: antares.QueryForeign[] = [];
+         let truncated = false;
 
          // eslint-disable-next-line @typescript-eslint/no-explicit-any
          const { rows, report, fields, keys, duration }: any = await new Promise((resolve, reject) => {
@@ -537,7 +538,20 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
                      // Array rows: object rows would lose columns with the same name
                      aliases = uniqueColumnNames(fields.map(field => field.name));
                      // Read integers as BigInt so values beyond 2^53 are not rounded (they may be primary keys)
-                     const arrayRows = stmt.safeIntegers(true).raw(true).all() as unknown[][];
+                     const reader = stmt.safeIntegers(true).raw(true);
+                     let arrayRows: unknown[][];
+                     if (args.maxRows) { // Stops reading at the first row beyond the limit
+                        arrayRows = [];
+                        for (const row of reader.iterate() as IterableIterator<unknown[]>) {
+                           if (arrayRows.length === args.maxRows) {
+                              truncated = true;
+                              break; // Closes the iterator: the statement is reset
+                           }
+                           arrayRows.push(row);
+                        }
+                     }
+                     else
+                        arrayRows = reader.all() as unknown[][];
                      queryAllResult = arrayRowsToObjects(arrayRows, aliases).map(normalizeIntegers);
 
                      if (queryAllResult.length) {
@@ -633,7 +647,7 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
             })();
          });
 
-         resultsArr.push({ rows, report, fields, keys, duration });
+         resultsArr.push({ rows, report, fields, keys, duration, ...(truncated ? { truncated } : {}) });
       }
 
       const result = resultsArr.length === 1 ? resultsArr[0] : resultsArr;

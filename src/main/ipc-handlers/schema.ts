@@ -109,7 +109,7 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
       }
    });
 
-   ipc.handle('raw-query', async (event, { uid, query, schema, tabUid, autocommit }) => {
+   ipc.handle('raw-query', async (event, { uid, query, schema, tabUid, autocommit, maxRows }) => {
       if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
 
       if (!query) return;
@@ -121,7 +121,8 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
             comments: false,
             schema,
             tabUid,
-            autocommit
+            autocommit,
+            maxRows
          });
 
          return { status: 'success', response: result };

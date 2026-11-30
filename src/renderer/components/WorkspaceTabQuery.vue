@@ -365,6 +365,17 @@
                /> <b>{{ localeString(resultsCount) }}</b>
             </div>
             <div
+               v-if="isTruncated"
+               class="d-flex text-warning"
+               :title="t('application.queryResultsTruncated', { rows: localeString(queryResultsLimit) })"
+            >
+               <BaseIcon
+                  class="mr-1"
+                  icon-name="alert-triangle"
+                  :size="16"
+               /> {{ t('application.queryResultsLimited', { rows: localeString(queryResultsLimit) }) }}
+            </div>
+            <div
                v-if="hasAffected"
                class="d-flex"
                :title="t('database.affectedRows')"
@@ -385,7 +396,9 @@
             :tab-uid="tab.uid"
             :conn-uid="connection.uid"
             :is-selected="isSelected"
+            :is-sortable-query="isSortableQuery"
             mode="query"
+            @hard-sort="sortResults"
             @update-field="updateField"
             @delete-selected="deleteSelected"
          />
@@ -402,6 +415,7 @@
 <script setup lang="ts">
 import { getCurrentWindow, Menu } from '@electron/remote';
 import { ClientCode, ConnectionParams } from 'common/interfaces/antares';
+import { sortedQuery } from 'common/libs/sortedQuery';
 import { querySplitter } from 'common/libs/sqlUtils';
 import { uidGen } from 'common/libs/uidGen';
 import { ipcRenderer } from 'electron';
@@ -459,7 +473,13 @@ const { showScratchpad } = useApplicationStore();
 const { addNote } = useScratchpadStore();
 
 const { consoleHeight } = storeToRefs(useConsoleStore());
-const { executeSelected } = storeToRefs(useSettingsStore());
+const { executeSelected, queryResultsLimit } = storeToRefs(useSettingsStore());
+
+/** Column of the result (1-based position) to sort a query by */
+interface QuerySort {
+   position: number;
+   dir: 'asc' | 'desc';
+}
 
 const {
    getWorkspace,
@@ -596,17 +616,21 @@ watch(isChanged, (val) => {
    setUnsavedChanges({ uid: props.connection.uid, tUid: props.tabUid, isChanged: val });
 });
 
-const runQuery = async (query: string) => {
+/**
+ * Runs a query of the editor, or (`rerun`) the last one again sorted by a column of its result: the result
+ * can be limited to the first rows, so it's sorted by the database (not saved in the history)
+ */
+const runQuery = async (query: string, { rerun = false, sort }: { rerun?: boolean; sort?: QuerySort } = {}) => {
    if (!query || isQuering.value) return;
    isQuering.value = true;
 
-   if (executeSelected.value) {
+   if (executeSelected.value && !rerun) {
       const selectedQuery = queryEditor.value.getSelectedText();
       if (selectedQuery) query = selectedQuery;
    }
 
    clearTabData();
-   queryTable.value.resetSort();
+   if (!rerun) queryTable.value.resetSort();
 
    try { // Query Data
       const params = {
@@ -614,7 +638,8 @@ const runQuery = async (query: string) => {
          schema: selectedSchema.value,
          tabUid: props.tab.uid,
          autocommit: autocommit.value,
-         query
+         query: sort ? sortedQuery(query, workspace.value.client as ClientCode, sort.position, sort.dir) : query,
+         maxRows: queryResultsLimit.value || undefined
       };
 
       const { status, response } = await Schema.rawQuery(params);
@@ -634,11 +659,13 @@ const runQuery = async (query: string) => {
             ? t('application.queryDoneAffected', { affected: affectedCount.value, duration: durationsCount.value / 1000 })
             : t('application.queryDone', { rows: resultsCount.value, duration: durationsCount.value / 1000 }));
 
-         saveHistory(params);
          if (!autocommit.value)
             setUnsavedChanges({ uid: props.connection.uid, tUid: props.tabUid, isChanged: true });
 
-         queryEditor.value.focus();
+         if (!rerun) {
+            saveHistory(params);
+            queryEditor.value.focus();
+         }
       }
       else
          addNotification({ status: 'error', message: response });
@@ -648,8 +675,23 @@ const runQuery = async (query: string) => {
    }
 
    isQuering.value = false;
-   lastQuery.value = query;
+   if (!rerun) lastQuery.value = query;
 };
+
+/** Sort of a column header: the last query runs again sorted by that column, or as written when the sort is removed */
+const sortResults = ({ position, dir, field }: QuerySort & { field: string }) => {
+   runQuery(lastQuery.value, { rerun: true, sort: field ? { position, dir } : undefined });
+};
+
+/** A single SELECT can be sorted by the database (sortedQuery): other statements, or scripts, are not sorted */
+const isSortableQuery = computed(() => {
+   const client = workspace.value.client as ClientCode;
+   return !!lastQuery.value &&
+      querySplitter(lastQuery.value, client).length === 1 &&
+      sortedQuery(lastQuery.value, client, 1, 'asc') !== null;
+});
+
+const isTruncated = computed(() => results.value.some(result => result.truncated));
 
 const killTabQuery = async () => {
    if (isCancelling.value) return;

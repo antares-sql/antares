@@ -2,6 +2,7 @@ import * as antares from 'common/interfaces/antares';
 import { pgTypeIdentifier } from 'common/libs/pgIdentifiers';
 import { removeComments } from 'common/libs/sqlUtils';
 import * as pg from 'pg';
+import QueryStream = require('pg-query-stream');
 import * as pgAst from 'pgsql-ast-parser';
 
 import { CancelQueriesCapability, DatabaseClient, DatabasesCapability, DbConfigCapability, FunctionsCapability, MaterializedViewsCapability, RoutinesCapability, SchemasCapability, TableDdlCapability, TriggerFunctionsCapability, TriggerToggleCapability, UsersCapability, UserTypesCapability } from '../db/core/contracts';
@@ -88,6 +89,9 @@ type builtinsTypes =
    'JSONB' |
    'REGNAMESPACE' |
    'REGROLE';
+/** Statements returning rows, read through a cursor when their rows are limited (other commands run as usual) */
+const READS_ROWS = /^\s*(?:\(\s*)*(?:SELECT|WITH|VALUES|TABLE|SHOW|EXPLAIN)\b/i;
+
 export class PostgreSQLClient extends BaseClient implements DatabaseClient, SchemasCapability, DatabasesCapability, DbConfigCapability, CancelQueriesCapability, TableDdlCapability, MaterializedViewsCapability, TriggerToggleCapability, RoutinesCapability, FunctionsCapability, TriggerFunctionsCapability, UsersCapability, UserTypesCapability {
    protected readonly _ddl = new PostgreSQLDdl();
    protected readonly _dialect = new PostgreSQLDialect();
@@ -1447,6 +1451,29 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
       this._connections.closeTab(tabUid);
    }
 
+   /**
+    * Rows of a statement up to `maxRows`, read through a cursor: the rows beyond are never sent by the server.
+    * Breaking the loop destroys the stream, which closes the cursor
+    */
+   private async _readRows (connection: pg.Client | pg.PoolClient, text: string, nest: boolean, maxRows: number) {
+      const stream = connection.query(new QueryStream(text, [], {
+         rowMode: nest ? 'array' : undefined,
+         batchSize: Math.min(maxRows + 1, 1000)
+      }));
+      const rows: unknown[] = [];
+      let truncated = false;
+
+      for await (const row of stream) {
+         if (rows.length === maxRows) {
+            truncated = true;
+            break;
+         }
+         rows.push(row);
+      }
+
+      return { rows, fields: (stream._result?.fields ?? []) as pg.FieldDef[], truncated };
+   }
+
    async raw<T = antares.QueryResult> (sql: string, args?: antares.QueryParams) {
       this._logger({ cUid: this._cUid, content: args?.logContent ?? sql, level: 'query' });
 
@@ -1480,12 +1507,21 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
          const timeStart = new Date();
          let timeStop: Date;
          let keysArr: antares.QueryForeign[] = [];
+         let truncated = false;
 
          // eslint-disable-next-line @typescript-eslint/no-explicit-any
          const { rows, report, fields, keys, duration }: any = await new Promise((resolve, reject) => {
             (async () => {
                try {
-                  const res = await connection.query({ rowMode: args.nest ? 'array' : null, text: query });
+                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                  let res: { rows: any[]; fields: pg.FieldDef[] };
+                  if (args.maxRows && READS_ROWS.test(query)) {
+                     const limited = await this._readRows(connection, query, args.nest, args.maxRows);
+                     res = limited;
+                     truncated = limited.truncated;
+                  }
+                  else
+                     res = await connection.query({ rowMode: args.nest ? 'array' : null, text: query });
 
                   timeStop = new Date();
 
@@ -1608,7 +1644,7 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
             })();
          });
 
-         resultsArr.push({ rows, report, fields, keys, duration });
+         resultsArr.push({ rows, report, fields, keys, duration, ...(truncated ? { truncated } : {}) });
       }
 
       lease.release();

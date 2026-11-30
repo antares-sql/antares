@@ -148,6 +148,23 @@
                                     />
                                  </div>
                               </div>
+                              <div class="form-group column col-12">
+                                 <div class="col-5 col-sm-12">
+                                    <label class="form-label">
+                                       {{ t('application.queryResultsLimit') }}
+                                    </label>
+                                 </div>
+                                 <div class="col-3 col-sm-12">
+                                    <BaseSelect
+                                       v-model="localQueryResultsLimit"
+                                       class="form-select"
+                                       :options="queryResultsLimits"
+                                       option-track-by="value"
+                                       option-label="label"
+                                       @change="changeQueryResultsLimit(+localQueryResultsLimit)"
+                                    />
+                                 </div>
+                              </div>
                               <div class="form-group column col-12 mb-0">
                                  <div class="col-5 col-sm-12">
                                     <label class="form-label">
@@ -381,6 +398,7 @@ const {
 const {
    locale: selectedLocale,
    dataTabLimit: pageSize,
+   queryResultsLimit,
    autoComplete: selectedAutoComplete,
    lineWrap: selectedLineWrap,
    executeSelected: selectedExecuteSelected,
@@ -393,6 +411,7 @@ const {
 const {
    changeLocale,
    changePageSize,
+   changeQueryResultsLimit,
    changeRestoreTabs,
    changeDisableBlur,
    changeAutoComplete,
@@ -409,12 +428,17 @@ const {
 
 const appAuthor = 'Fabio Di Stasio';
 const pageSizes = [30, 40, 100, 250, 500, 1000];
+const queryResultsLimits = computed(() => [1000, 10000, 100000, 1000000, 0].map(value => ({
+   value,
+   label: value ? value.toLocaleString(selectedLocale.value) : t('application.noLimit')
+})));
 const contributors = process.env.APP_CONTRIBUTORS;
 const appLogo = require('../images/logo.svg');
 
 const localLocale: Ref<AvailableLocale> = ref(null);
 const defaultCopyType: Ref<string> = ref(null);
 const localPageSize: Ref<number> = ref(null);
+const localQueryResultsLimit: Ref<number> = ref(null);
 const localTimeout: Ref<number> = ref(null);
 const selectedTab: Ref<string> = ref('general');
 
@@ -487,6 +511,7 @@ const toggleExecuteSelected = () => {
 localLocale.value = selectedLocale.value;
 defaultCopyType.value = selectedCopyType.value;
 localPageSize.value = pageSize.value as number;
+localQueryResultsLimit.value = queryResultsLimit.value as number;
 localTimeout.value = notificationsTimeout.value as number;
 selectedTab.value = selectedSettingTab.value;
 window.addEventListener('keydown', onKey);
