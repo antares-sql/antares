@@ -4,6 +4,11 @@
          v-if="isTabContext"
          :context-event="contextEvent"
          :selected-tab="selectedContextTab"
+         :can-split="canSplit"
+         :is-split="isSplitView"
+         :tab-group="contextTabGroup"
+         @move-to-group="moveContextTab"
+         @join-groups="joinTabGroups({ uid: connection.uid })"
          @close-all-tabs="closeAllTabs"
          @close-other-tabs="closeOtherTabs"
          @close-to-left="closeTabsToLeft"
@@ -16,29 +21,38 @@
          :is-selected="isSelected"
       />
       <div class="workspace-tabs column" role="main">
-         <div v-if="workspace?.connectionStatus === 'connected'" class="columns col-gapless">
+         <div
+            v-if="workspace?.connectionStatus === 'connected'"
+            ref="groupsWrap"
+            class="workspace-groups"
+            :class="{'is-split': isSplitView}"
+         >
             <Draggable
-               ref="tabWrap"
-               v-model="draggableTabs"
+               v-for="group in barGroups"
+               :key="group"
+               :ref="(el: unknown) => setTabWrap(group, el)"
+               :model-value="barTabs(group)"
                tag="ul"
                item-key="uid"
                group="tabs"
-               class="tab tab-block column col-12"
+               class="tab tab-block workspace-tab-bar"
+               :class="[`group-${group}`, {'is-active-group': !isSplitView || group === currentGroup, 'is-inactive-group': isSplitView && group !== currentGroup}]"
                draggable=".tab-draggable"
                role="tablist"
-               :aria-label="t('application.openTabs')"
-               @mouseover="addWheelEvent"
+               :aria-label="barLabel(group)"
+               @update:model-value="setBarTabs(group, $event)"
+               @mouseover="addWheelEvent(group)"
             >
                <template #item="{element}">
                   <li
                      class="tab-item tab-draggable"
                      :draggable="true"
-                     :class="{'active': selectedTab === element.uid}"
+                     :class="{'active': isShownInBar(group, element)}"
                      role="tab"
                      :data-tab-uid="element.uid"
-                     :aria-selected="selectedTab === element.uid"
-                     :tabindex="selectedTab === element.uid ? 0 : -1"
-                     @keydown="onTabKeydown($event, element)"
+                     :aria-selected="isShownInBar(group, element)"
+                     :tabindex="isShownInBar(group, element) ? 0 : -1"
+                     @keydown="onTabKeydown($event, element, group)"
                      @mousedown.left="selectTab({uid: workspace.uid, tab: element.uid})"
                      @mouseup.middle="closeTab(element)"
                      @contextmenu.prevent="contextMenu($event, element)"
@@ -435,7 +449,7 @@
                </template>
                <template #header>
                   <li
-                     v-if="hasTools"
+                     v-if="hasTools && group === 0"
                      class="tab-item dropdown tools-dropdown"
                      role="none"
                   >
@@ -525,15 +539,28 @@
                         v-button="t('application.openNewTab')"
                         class="tab-add"
                         :title="t('application.openNewTab')"
-                        @click="addQueryTab"
+                        @click="addQueryTab(group)"
                      >
                         <BaseIcon icon-name="plus" :size="24" />
                      </a>
                   </li>
                </template>
             </Draggable>
-            <WorkspaceEmptyState v-if="!draggableTabs.length" @new-tab="addQueryTab" />
-            <template v-for="tab of draggableTabs" :key="tab.uid">
+            <WorkspaceEmptyState
+               v-if="!draggableTabs.length"
+               class="workspace-tab-pane"
+               @new-tab="addQueryTab()"
+            />
+            <!-- One list for both groups: moving a tab to the other group doesn't remount it -->
+            <div
+               v-for="tab of draggableTabs"
+               v-show="isTabVisible(tab)"
+               :key="tab.uid"
+               class="workspace-tab-pane columns col-gapless"
+               :class="[`group-${paneGroup(tab)}`, {'is-active-group': isTabActive(tab)}]"
+               @mousedown.capture="activateTab(tab)"
+               @focusin="onPaneFocusin(tab)"
+            >
                <WorkspaceTabQuery
                   v-if="tab.type ==='query'"
                   :tab-uid="tab.uid"
@@ -720,7 +747,7 @@
                   :is-active="isTabActive(tab)"
                   :schema="tab.schema"
                />
-            </template>
+            </div>
          </div>
          <div v-else class="connection-panel-wrapper p-relative">
             <WorkspaceEditConnectionPanel :connection="connection" />
@@ -783,6 +810,8 @@ import WorkspaceTabsContext from '@/components/WorkspaceTabsContext.vue';
 import WorkspaceTabTable from '@/components/WorkspaceTabTable.vue';
 import { useFilters } from '@/composables/useFilters';
 import Connection from '@/ipc-api/Connection';
+import { isKeyboardModality } from '@/libs/a11y/inputModality';
+import { activeGroup, groupTabs, isSplit, shownTab, TabGroup, tabGroup } from '@/libs/tabGroups';
 import { useConsoleStore } from '@/stores/console';
 import { useWorkspacesStore, WorkspaceTab } from '@/stores/workspaces';
 
@@ -819,7 +848,10 @@ const {
    selectTab,
    newTab,
    removeTab,
-   updateTabs,
+   updateGroupTabs,
+   moveTabToGroup,
+   joinTabGroups,
+   getActiveGroupTabs,
    selectNextTab,
    selectPrevTab
 } = workspacesStore;
@@ -833,27 +865,25 @@ const props = defineProps({
    connection: Object as Prop<ConnectionParams>
 });
 
-const hasWheelEvent = ref(false);
+const wheelBars = new WeakSet<HTMLElement>();
 const isProcessesModal = ref(false);
 const isUsersModal = ref(false);
 const unsavedTab = ref(null);
-const tabWrap = ref(null);
+const groupsWrap = ref<HTMLElement>(null);
+/** Tab bar of each group (not reactive: set while rendering) */
+const tabWraps: Partial<Record<TabGroup, { $el: HTMLElement }>> = {};
 const contextEvent = ref(null);
 const isTabContext = ref(false);
-const selectedContextTab = ref(null);
+const selectedContextTab = ref<WorkspaceTab>(null);
 
 const workspace = computed(() => getWorkspace(props.connection.uid));
 
-const draggableTabs = computed<WorkspaceTab[]>({
-   get () {
-      if (workspace.value.customizations.database)
-         return workspace.value.tabs.filter(tab => tab.type === 'query' || tab.database === workspace.value.database);
-      else
-         return workspace.value.tabs;
-   },
-   set (val) {
-      updateTabs({ uid: props.connection.uid, tabs: val });
-   }
+/** Tabs of the current database (all the tabs for engines without databases) */
+const draggableTabs = computed<WorkspaceTab[]>(() => {
+   if (workspace.value.customizations.database)
+      return workspace.value.tabs.filter(tab => tab.type === 'query' || tab.database === workspace.value.database);
+   else
+      return workspace.value.tabs;
 });
 
 const isSelected = computed(() => {
@@ -864,11 +894,80 @@ const selectedTab = computed(() => {
    return workspace.value ? workspace.value.selectedTab : null;
 });
 
-/** The tab is shown: it is the selected one of the selected workspace */
-const isTabVisible = (tab: WorkspaceTab) => isSelected.value && selectedTab.value === tab.uid;
+const isSplitView = computed(() => isSplit(draggableTabs.value));
+
+const barGroups = computed<TabGroup[]>(() => isSplitView.value ? [0, 1] : [0]);
+
+/** Group shown on the left or right: without split everything is in the left one */
+const paneGroup = (tab: WorkspaceTab): TabGroup => isSplitView.value ? tabGroup(tab) : 0;
+
+/** Group of the active tab */
+const currentGroup = computed<TabGroup>(() => isSplitView.value ? activeGroup(draggableTabs.value, selectedTab.value) : 0);
+
+const barTabsByGroup = computed<WorkspaceTab[][]>(() => isSplitView.value
+   ? [groupTabs(draggableTabs.value, 0), groupTabs(draggableTabs.value, 1)]
+   : [draggableTabs.value, []]);
+
+const barTabs = (group: TabGroup) => barTabsByGroup.value[group];
+
+/** New order of a tab bar, or a tab dropped there from the other one */
+const setBarTabs = (group: TabGroup, tabs: WorkspaceTab[]) => {
+   // Without split the bar can show the right group (the left one holds only tabs of other databases)
+   const target = isSplitView.value ? group : tabGroup(draggableTabs.value[0]);
+   updateGroupTabs({ uid: props.connection.uid, group: target, tabs });
+};
+
+/** Tab shown by each group */
+const shownTabs = computed<string[]>(() => {
+   if (!isSplitView.value) return [selectedTab.value, null];
+   const selection = { selectedTab: selectedTab.value, inactiveGroupTab: workspace.value.inactiveGroupTab };
+   return [shownTab(draggableTabs.value, 0, selection), shownTab(draggableTabs.value, 1, selection)];
+});
+
+const isShownInBar = (group: TabGroup, tab: WorkspaceTab) => shownTabs.value[group] === tab.uid;
+
+/** The tab is shown: it is the tab shown by its group in the selected workspace */
+const isTabVisible = (tab: WorkspaceTab) => isSelected.value && shownTabs.value.includes(tab.uid);
 
 /** The shown tab in use, the one that gets shortcuts, saving and breadcrumbs */
-const isTabActive = (tab: WorkspaceTab) => isTabVisible(tab);
+const isTabActive = (tab: WorkspaceTab) => isSelected.value && selectedTab.value === tab.uid;
+
+/** A click in the other group makes its tab the active one */
+const activateTab = (tab: WorkspaceTab) => {
+   if (tab.uid !== selectedTab.value)
+      selectTab({ uid: props.connection.uid, tab: tab.uid });
+};
+
+/** The keyboard focus entering the other group (Tab, F6) activates it too; a pointer does it on mousedown */
+const onPaneFocusin = (tab: WorkspaceTab) => {
+   if (isKeyboardModality()) activateTab(tab);
+};
+
+const barLabel = (group: TabGroup) => isSplitView.value
+   ? `${t('application.openTabs')}, ${t(group === 1 ? 'application.rightGroup' : 'application.leftGroup')}`
+   : t('application.openTabs');
+
+const setTabWrap = (group: TabGroup, el: unknown) => {
+   if (el) tabWraps[group] = el as { $el: HTMLElement };
+   else delete tabWraps[group];
+};
+
+const canSplit = computed(() => draggableTabs.value.length > 1);
+
+const contextTabGroup = computed<TabGroup>(() => selectedContextTab.value && isSplitView.value
+   ? tabGroup(draggableTabs.value.find(tab => tab.uid === selectedContextTab.value.uid))
+   : 0);
+
+/** "Split right" without split, "Move to the left/right group" with it */
+const moveContextTab = () => {
+   const group: TabGroup = isSplitView.value && contextTabGroup.value === 1 ? 0 : 1;
+   moveTabToGroup({ uid: props.connection.uid, tab: selectedContextTab.value.uid, group });
+};
+
+/** Tabs the "close others/to the left/to the right" actions act on: the ones of the same group */
+const contextGroupTabs = () => isSplitView.value
+   ? groupTabs(draggableTabs.value, contextTabGroup.value)
+   : draggableTabs.value;
 
 const queryTabs = computed(() => {
    return workspace.value ? workspace.value.tabs.filter(tab => tab.type === 'query') : [];
@@ -885,13 +984,17 @@ const hasTools = computed(() => {
 watch(queryTabs, (newVal, oldVal) => {
    if (newVal.length > oldVal.length) {
       setTimeout(() => {
-         const scroller = tabWrap.value;
+         const scroller = tabWraps[currentGroup.value];
          if (scroller) scroller.$el.scrollLeft = scroller.$el.scrollWidth;
       }, 0);
    }
 });
 
-const addQueryTab = () => {
+/** New query tab in the active group, or in `group` (the bar whose "+" was clicked) */
+const addQueryTab = (group?: TabGroup) => {
+   if (group !== undefined && isSplitView.value && group !== currentGroup.value && shownTabs.value[group])
+      selectTab({ uid: props.connection.uid, tab: shownTabs.value[group] });
+
    newTab({ uid: props.connection.uid, type: 'query', schema: workspace.value.breadcrumbs.schema });
 };
 
@@ -934,7 +1037,7 @@ const closeTab = (tab: WorkspaceTab, force = false) => {
 };
 
 const focusTab = (uid: string) => {
-   const el = tabWrap.value?.$el.querySelector(`[data-tab-uid="${uid}"]`) as HTMLElement;
+   const el = groupsWrap.value?.querySelector(`[data-tab-uid="${uid}"]`) as HTMLElement;
    if (el) {
       el.tabIndex = 0;
       el.focus();
@@ -942,12 +1045,12 @@ const focusTab = (uid: string) => {
 };
 
 /**
- * Keyboard navigation of the tab bar (ARIA tabs pattern, manual activation):
+ * Keyboard navigation of a tab bar (ARIA tabs pattern, manual activation):
  * arrows/Home/End move the focus, Enter/Space select the focused tab, Delete closes it.
  */
-const onTabKeydown = (event: KeyboardEvent, tab: WorkspaceTab) => {
+const onTabKeydown = (event: KeyboardEvent, tab: WorkspaceTab, group: TabGroup) => {
    if (event.target !== event.currentTarget) return;
-   const tabs = draggableTabs.value;
+   const tabs = barTabs(group);
    const index = tabs.findIndex(t => t.uid === tab.uid);
    const isRtl = getComputedStyle(event.currentTarget as HTMLElement).direction === 'rtl';
    let target: WorkspaceTab;
@@ -995,23 +1098,25 @@ const closeAllTabs = () => {
 };
 
 const closeOtherTabs = () => {
-   const otherTabs = draggableTabs.value.filter(t => t.uid !== selectedContextTab.value.uid);
+   const otherTabs = contextGroupTabs().filter(t => t.uid !== selectedContextTab.value.uid);
 
    for (const tab of otherTabs)
       removeTab({ uid: props.connection.uid, tab: tab.uid });
 };
 
 const closeTabsToLeft = () => {
-   const tabIndex = draggableTabs.value.findIndex(t => t.uid === selectedContextTab.value.uid);
-   const leftTabs = draggableTabs.value.filter((t, i) => i < tabIndex);
+   const tabs = contextGroupTabs();
+   const tabIndex = tabs.findIndex(t => t.uid === selectedContextTab.value.uid);
+   const leftTabs = tabs.filter((t, i) => i < tabIndex);
 
    for (const tab of leftTabs)
       removeTab({ uid: props.connection.uid, tab: tab.uid });
 };
 
 const closeTabsToRight = () => {
-   const tabIndex = draggableTabs.value.findIndex(t => t.uid === selectedContextTab.value.uid);
-   const leftTabs = draggableTabs.value.filter((t, i) => i > tabIndex);
+   const tabs = contextGroupTabs();
+   const tabIndex = tabs.findIndex(t => t.uid === selectedContextTab.value.uid);
+   const leftTabs = tabs.filter((t, i) => i > tabIndex);
 
    for (const tab of leftTabs)
       removeTab({ uid: props.connection.uid, tab: tab.uid });
@@ -1033,16 +1138,18 @@ const hideUsersModal = () => {
    isUsersModal.value = false;
 };
 
-const addWheelEvent = () => {
-   if (!hasWheelEvent.value) {
-      tabWrap.value.$el.addEventListener('wheel', (e: WheelEvent) => {
-         if (e.deltaX !== 0) return; // If trackpad horizontal scroll
+/** The mouse wheel scrolls a tab bar horizontally */
+const addWheelEvent = (group: TabGroup) => {
+   const bar = tabWraps[group]?.$el;
+   if (!bar || wheelBars.has(bar)) return;
 
-         if (e.deltaY > 0) tabWrap.value.$el.scrollLeft += 50;
-         else tabWrap.value.$el.scrollLeft -= 50;
-      });
-      hasWheelEvent.value = true;
-   }
+   bar.addEventListener('wheel', (e: WheelEvent) => {
+      if (e.deltaX !== 0) return; // If trackpad horizontal scroll
+
+      if (e.deltaY > 0) bar.scrollLeft += 50;
+      else bar.scrollLeft -= 50;
+   });
+   wheelBars.add(bar);
 };
 
 const contextMenu = (event: MouseEvent, tab: WorkspaceTab) => {
@@ -1075,8 +1182,9 @@ const tabShortcutListeners: [string, () => void][] = [
    ['next-tab', () => selectNextTab({ uid: props.connection.uid })],
    ['prev-tab', () => selectPrevTab({ uid: props.connection.uid })],
    ...Array.from({ length: 9 }, (_, i): [string, () => void] => [`select-tab-${i + 1}`, () => {
-      if (workspace.value.tabs[i])
-         selectTab({ uid: props.connection.uid, tab: workspace.value.tabs[i].uid });
+      const tabs = getActiveGroupTabs(props.connection.uid);
+      if (tabs[i])
+         selectTab({ uid: props.connection.uid, tab: tabs[i].uid });
    }])
 ];
 
@@ -1104,6 +1212,44 @@ onBeforeUnmount(() => toggleTabShortcuts(false));
     overflow-y: hidden;
     height: calc(100vh - #{$excluding-size});
     position: relative;
+
+    // Tab bars on the first row, tab contents on the second: one column per group
+    .workspace-groups {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto auto;
+
+      &.is-split {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+
+        .group-1 {
+          border-left: 1px solid var(--border);
+        }
+      }
+
+      .workspace-tab-bar,
+      .workspace-tab-pane {
+        min-width: 0;
+        grid-column: 1;
+
+        &.group-1 {
+          grid-column: 2;
+        }
+      }
+
+      .workspace-tab-bar {
+        grid-row: 1;
+      }
+
+      .workspace-tab-pane {
+        grid-row: 2;
+      }
+
+      // The tab shown by the other group: its underline is dimmed
+      .workspace-tab-bar.is-inactive-group .tab-item.active::after {
+        opacity: 0.35;
+      }
+    }
 
     .tab-block {
       margin-top: 0;

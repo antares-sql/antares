@@ -25,11 +25,14 @@ const regions: Region[] = [
       focus: c => c.querySelector<HTMLElement>('.workspace-explorebar-body') || c
    },
    {
-      container: () => firstVisible('.workspace-tabs [role="tablist"]'),
+      // With split tab groups: the tab bar and the content of the active group
+      container: () => firstVisible('.workspace-tabs .is-active-group[role="tablist"]') || firstVisible('.workspace-tabs [role="tablist"]'),
       focus: c => c.querySelector<HTMLElement>('[role="tab"][tabindex="0"]') || c.querySelector<HTMLElement>(FOCUSABLE)
    },
    {
-      container: () => firstVisible('.workspace-tabs .workspace-query-tab') || firstVisible('.workspace-tabs .empty, #main-content .workspace-add-connection, #main-content .connection-panel'),
+      container: () => firstVisible('.workspace-tabs .workspace-tab-pane.is-active-group .workspace-query-tab') ||
+         firstVisible('.workspace-tabs .workspace-query-tab') ||
+         firstVisible('.workspace-tabs .empty, #main-content .workspace-add-connection, #main-content .connection-panel'),
       // The query editor first, otherwise the first control
       focus: c => [...c.querySelectorAll<HTMLElement>('.cm-content')].find(visible) || [...c.querySelectorAll<HTMLElement>(FOCUSABLE)].find(visible)
    },
