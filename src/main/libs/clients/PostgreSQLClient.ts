@@ -480,10 +480,16 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
       });
    }
 
-   async getTableApproximateCount ({ table }: { table: string }): Promise<number> {
-      const { rows } = await this.raw(`SELECT reltuples AS count FROM pg_class WHERE relname = '${table}'`);
+   async getTableApproximateCount ({ schema, table }: { schema: string; table: string }): Promise<number> {
+      const { rows } = await this.raw(`
+         SELECT c.reltuples AS count
+         FROM pg_class c
+         JOIN pg_namespace n ON n.oid = c.relnamespace
+         WHERE c.relname = ${this.dialect.quoteString(table)} AND n.nspname = ${this.dialect.quoteString(schema)}
+      `);
 
-      return rows.length ? rows[0].count : 0;
+      // reltuples is -1 for tables never vacuumed or analyzed (PostgreSQL 14+): no estimate
+      return rows.length ? Math.max(Number(rows[0].count), 0) : 0;
    }
 
    async getTableOptions ({ schema, table }: { schema: string; table: string }) {

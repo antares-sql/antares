@@ -128,10 +128,11 @@
             </div>
             <div v-if="hasApproximately || (page > 1 && approximateCount)">
                {{ t('database.total') }}: <b
-                  :title="!customizations.tableRealCount ? t('database.approximately') : ''"
+                  :title="!isExactCount ? t('database.approximately') : ''"
                >
-                  <span v-if="!customizations.tableRealCount">≈</span>
-                  {{ localeString(approximateCount) }}
+                  <span v-if="isCountCapped">&gt;</span>
+                  <span v-else-if="!isExactCount">≈</span>
+                  {{ localeString(isCountCapped ? FILTERED_COUNT_LIMIT : approximateCount) }}
                </b>
             </div>
             <div class="btn-group">
@@ -233,6 +234,9 @@ import { useNotificationsStore } from '@/stores/notifications';
 import { useSettingsStore } from '@/stores/settings';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
+/** Rows matching the filters are counted up to this number (then "> 100,000"), to bound the count on huge tables */
+const FILTERED_COUNT_LIMIT = 100000;
+
 const { localeString } = useFilters();
 
 const { t } = useI18n();
@@ -279,6 +283,9 @@ const filters = ref([]);
 const page = ref(1);
 const pageProxy = ref(1);
 const approximateCount = ref(0);
+/** The total counts the rows matching the filters, not the rows of the table */
+const isFilteredCount = ref(false);
+let countRequest = 0;
 const rowToDuplicate = ref(null);
 
 const workspace = computed(() => {
@@ -333,21 +340,47 @@ const getTableData = async () => {
       addNotification({ status: 'error', message: err.stack });
    }
 
-   if (results.value.length && results.value[0].rows.length === limit.value) {
-      try { // Table approximate count
-         const { status, response } = await Tables.getTableApproximateCount(params);
-
-         if (status === 'success')
-            approximateCount.value = response;
-         else
-            addNotification({ status: 'error', message: response as unknown as string });
-      }
-      catch (err) {
-         addNotification({ status: 'error', message: err.stack });
-      }
-   }
-
    isQuering.value = false;
+
+   if (results.value.length && results.value[0].rows.length === limit.value)
+      getTableCount(params);
+};
+
+/**
+ * Total rows of the table, or of the filters: with filters the rows are counted up to FILTERED_COUNT_LIMIT + 1.
+ * It doesn't hold the table: a count answered after the page or the filters changed is ignored
+ */
+const getTableCount = async (params: { uid: string; schema: string; table: string; where: string[] }) => {
+   const request = ++countRequest;
+
+   try {
+      const { status, response } = await Tables.getTableApproximateCount({
+         uid: params.uid,
+         schema: params.schema,
+         table: params.table,
+         where: params.where,
+         limit: FILTERED_COUNT_LIMIT
+      });
+      if (request !== countRequest) return;
+
+      if (status === 'success') {
+         approximateCount.value = response;
+         isFilteredCount.value = params.where.length > 0;
+      }
+      else
+         addNotification({ status: 'error', message: response as unknown as string });
+   }
+   catch (err) {
+      if (request === countRequest)
+         addNotification({ status: 'error', message: err.stack });
+   }
+};
+
+/** A new count for other filters (or another table): the old total is not theirs */
+const resetCount = () => {
+   countRequest++;
+   approximateCount.value = 0;
+   isFilteredCount.value = false;
 };
 
 const hardSort = (params: { field: string; dir: 'asc' | 'desc'}) => {
@@ -430,6 +463,7 @@ const resizeScroller = () => {
 const updateFilters = (clausoles: TableFilterClausole[]) => {
    filters.value = clausoles;
    results.value = [];
+   resetCount();
 
    const permanentTabs = {
       table: 'data',
@@ -476,6 +510,9 @@ const prevPageListener = () => {
       pageChange('prev');
 };
 
+const isExactCount = computed(() => customizations.value.tableRealCount || isFilteredCount.value);
+const isCountCapped = computed(() => isFilteredCount.value && approximateCount.value > FILTERED_COUNT_LIMIT);
+
 const hasApproximately = computed(() => {
    return results.value.length &&
       results.value[0].rows &&
@@ -502,7 +539,7 @@ const openTableSettingTab = () => {
 watch(() => props.schema, () => {
    if (props.isSelected) {
       page.value = 1;
-      approximateCount.value = 0;
+      resetCount();
       sortParams.value = {} as { field: string; dir: 'asc' | 'desc'};
       getTableData();
       lastTable.value = props.table;
@@ -515,7 +552,7 @@ watch(() => props.table, () => {
       page.value = 1;
       filters.value = [];
       isSearch.value = false;
-      approximateCount.value = 0;
+      resetCount();
       sortParams.value = {} as { field: string; dir: 'asc' | 'desc'};
       getTableData();
       lastTable.value = props.table;
@@ -542,6 +579,7 @@ watch(() => props.isSelected, (val) => {
 watch(isSearch, (val) => {
    if (filters.value.length > 0 && !val) {
       filters.value = [];
+      resetCount();
       getTableData();
    }
    resizeScroller();

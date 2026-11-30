@@ -417,7 +417,8 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
    async getTableApproximateCount ({ schema, table }: { schema: string; table: string }): Promise<number> {
       const { rows } = await this.raw(`SELECT table_rows "count" FROM information_schema.tables WHERE table_name = "${table}" AND table_schema = "${schema}"`);
 
-      return rows.length ? rows[0].count : 0;
+      // BIGINT UNSIGNED: the driver returns it as a string
+      return rows.length ? Number(rows[0].count) || 0 : 0;
    }
 
    async getTableChecks ({ schema, table }: { schema: string; table: string }): Promise<antares.TableCheck[] | false> {

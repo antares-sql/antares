@@ -38,8 +38,18 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
       return result;
    });
 
-   handle('get-table-count', async (params) => {
-      return await connections[params.uid].getTableApproximateCount(params);
+   handle('get-table-count', async ({ uid, schema, table, where, limit }) => {
+      const client = connections[uid];
+      if (!where?.length)
+         return await client.getTableApproximateCount({ schema, table });
+
+      // Rows matching the filters: the estimates of the engines don't know them, so they are counted.
+      // Reading at most limit + 1 rows bounds the query on huge tables (the caller shows "more than limit")
+      const matchingRows = client.select('1 AS matching_row').schema(schema).from(table).where(where);
+      if (limit) matchingRows.limit(limit + 1);
+
+      const { rows } = await client.raw(`SELECT COUNT(*) AS matching_rows FROM (${matchingRows.toSQL()}) matching_rows`, { schema });
+      return Number(Object.values(rows[0] ?? {})[0] ?? 0);
    });
 
    handle('get-table-options', async (params) => {
