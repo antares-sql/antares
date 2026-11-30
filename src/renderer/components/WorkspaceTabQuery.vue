@@ -420,7 +420,7 @@ import { querySplitter } from 'common/libs/sqlUtils';
 import { uidGen } from 'common/libs/uidGen';
 import { ipcRenderer } from 'electron';
 import { storeToRefs } from 'pinia';
-import { Component, computed, onBeforeUnmount, onMounted, Prop, Ref, ref, toRaw, watch } from 'vue';
+import { Component, computed, nextTick, onBeforeUnmount, onMounted, Prop, Ref, ref, toRaw, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
@@ -741,17 +741,24 @@ const resize = (e: MouseEvent) => {
 
 const resizeResults = () => queryTable.value.resizeResults();
 
-const onWindowResize = (e: MouseEvent) => {
+/** The editor shrinks when the window or the space left by the console gets too small for it */
+const onWindowResize = async () => {
    if (!queryEditor.value) return;
    const el = queryEditor.value.$el;
    const queryFooterHeight = queryAreaFooter.value.clientHeight;
-   const bottom = e.pageY || resizer.value.getBoundingClientRect().bottom;
-   const maxHeight = window.innerHeight - 100 - queryFooterHeight;
+   const bottom = resizer.value.getBoundingClientRect().bottom;
+   const maxHeight = Math.max(50, window.innerHeight - 100 - queryFooterHeight - consoleHeight.value);
    const localEditorHeight = bottom - el.getBoundingClientRect().top;
 
-   if (localEditorHeight > maxHeight)
+   if (localEditorHeight > maxHeight) {
       editorHeight.value = maxHeight;
+      // The results start higher now
+      await nextTick();
+      if (queryTable.value && results.value.length) resizeResults();
+   }
 };
+
+watch(consoleHeight, onWindowResize);
 
 const stopResize = () => {
    window.removeEventListener('mousemove', resize);

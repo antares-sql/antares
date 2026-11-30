@@ -211,6 +211,9 @@ const resize = (e: MouseEvent) => {
    let elementHeight = el.getBoundingClientRect().bottom - e.pageY;
    if (elementHeight > 400) elementHeight = 400;
    localHeight.value = elementHeight;
+   // The tabs share the height with the console: they follow it while it is dragged
+   // (below the closing threshold it is applied on release)
+   if (elementHeight >= 30) resizeConsole(elementHeight);
 };
 
 const workspaceQueryLogs = computed(() => {
@@ -387,6 +390,7 @@ onMounted(() => {
 });
 </script>
 <style lang="scss" scoped>
+// Over the new connection panel; in a workspace it is below the tabs (see Workspace.vue)
 .console-wrapper {
   width: -webkit-fill-available;
   z-index: 9;

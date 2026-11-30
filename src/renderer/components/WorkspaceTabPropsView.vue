@@ -117,6 +117,7 @@
 
 <script setup lang="ts">
 import { ipcRenderer } from 'electron';
+import { storeToRefs } from 'pinia';
 import { Component, computed, onBeforeUnmount, onMounted, onUnmounted, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -126,6 +127,7 @@ import BaseSelect from '@/components/BaseSelect.vue';
 import QueryEditor from '@/components/QueryEditor.vue';
 import Views from '@/ipc-api/Views';
 import { EditorApi } from '@/libs/editorApi';
+import { useConsoleStore } from '@/stores/console';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
@@ -255,10 +257,12 @@ const clearChanges = () => {
    queryEditor.value.setValue(localView.value.sql);
 };
 
+const { consoleHeight } = storeToRefs(useConsoleStore());
+
 const resizeQueryEditor = () => {
    if (queryEditor.value) {
       const footer = document.getElementById('footer');
-      const size = window.innerHeight - queryEditor.value.$el.getBoundingClientRect().top - footer.offsetHeight;
+      const size = window.innerHeight - queryEditor.value.$el.getBoundingClientRect().top - footer.offsetHeight - consoleHeight.value;
       editorHeight.value = size;
       queryEditor.value.resize();
    }
@@ -296,6 +300,10 @@ watch(() => props.isVisible, (val) => {
          resizeQueryEditor();
       }, 50);
    }
+});
+
+watch(consoleHeight, () => {
+   resizeQueryEditor();
 });
 
 watch(isChanged, (val) => {

@@ -897,7 +897,7 @@ const {
 const consoleStore = useConsoleStore();
 const settingsStore = useSettingsStore();
 
-const { isConsoleOpen, consoleHeight } = storeToRefs(consoleStore);
+const { isConsoleOpen } = storeToRefs(consoleStore);
 const { toggleConsole } = consoleStore;
 
 const props = defineProps({
@@ -1011,13 +1011,9 @@ const draggedGroupsRatio = ref<number>(null);
 const groupsRatio = computed(() => draggedGroupsRatio.value ?? tabGroupsRatio.value);
 const clampGroupsRatio = (ratio: number) => Math.min(0.8, Math.max(0.2, ratio));
 
-/** Columns of the groups; `--console-offset` keeps divider and drop zones above the open console */
-const groupsStyle = computed(() => ({
-   '--console-offset': `${consoleHeight.value}px`,
-   ...(isSplitView.value
-      ? { gridTemplateColumns: `minmax(0, ${groupsRatio.value}fr) minmax(0, ${1 - groupsRatio.value}fr)` }
-      : {})
-}));
+const groupsStyle = computed(() => isSplitView.value
+   ? { gridTemplateColumns: `minmax(0, ${groupsRatio.value}fr) minmax(0, ${1 - groupsRatio.value}fr)` }
+   : null);
 
 const isRtl = () => document.documentElement.dir === 'rtl';
 
@@ -1366,27 +1362,41 @@ body.is-resizing-tab-groups {
   padding: 0;
   margin: 0;
 
+  // Tabs and console share the height, like the panel of VS Code: the console is below the tabs, not over them
   .workspace-tabs {
     overflow-y: hidden;
     height: calc(100vh - #{$excluding-size});
     position: relative;
+    display: flex;
+    flex-direction: column;
+
+    > .workspace-groups,
+    > .connection-panel-wrapper {
+      flex: 1 1 auto;
+      min-height: 0;
+    }
+
+    > .console-wrapper {
+      position: relative;
+      bottom: auto;
+      flex: none;
+    }
 
     // Tab bars on the first row, tab contents on the second: one column per group
-    // As tall as the tabs area (the console is absolutely positioned): the drop zones reach the bottom
-    // even over contents shorter than the window, like the query tabs
+    // As tall as the space above the console: the drop zones reach it even over contents shorter
+    // than the window, like the query tabs
     .workspace-groups {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
       grid-template-rows: auto minmax(0, 1fr);
-      min-height: 100%;
       position: relative;
 
       // Positioned with inset-inline-start (inline style): it follows the direction like the grid columns.
-      // It also draws the line between the groups, down to the console
+      // It also draws the line between the groups
       .workspace-groups-resizer {
         position: absolute;
         top: 0;
-        bottom: var(--console-offset, 0);
+        bottom: 0;
         width: 4px;
         margin-inline-start: -2px;
         cursor: ew-resize;
@@ -1441,7 +1451,6 @@ body.is-resizing-tab-groups {
         .workspace-drop-target {
           position: absolute;
           inset: 0;
-          bottom: var(--console-offset, 0);
           transition: background 0.15s;
 
           // Without split: the right half, where the new group would appear

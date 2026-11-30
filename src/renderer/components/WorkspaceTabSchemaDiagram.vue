@@ -253,6 +253,7 @@
 <script setup lang="ts">
 import { ConnectionParams, SchemaDiagram, SchemaDiagramField } from 'common/interfaces/antares';
 import { ipcRenderer } from 'electron';
+import { storeToRefs } from 'pinia';
 import { computed, nextTick, onBeforeUnmount, onMounted, Prop, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -276,10 +277,12 @@ import {
    TYPE_CHAR_WIDTH,
    visibleRelations
 } from '@/libs/schemaDiagramLayout';
+import { useConsoleStore } from '@/stores/console';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
+const { consoleHeight } = storeToRefs(useConsoleStore());
 
 const props = defineProps({
    tabUid: String,
@@ -397,7 +400,7 @@ const resizeCanvas = () => {
 
    const footer = document.getElementById('footer');
    const top = canvasRef.value.getBoundingClientRect().top;
-   canvasHeight.value = Math.max(200, window.innerHeight - top - (footer ? footer.offsetHeight : 0));
+   canvasHeight.value = Math.max(200, window.innerHeight - top - (footer ? footer.offsetHeight : 0) - consoleHeight.value);
 };
 
 const getDiagram = async () => {
@@ -670,6 +673,8 @@ watch(() => props.isVisible, async (val) => {
       resizeCanvas();
    }
 });
+
+watch(consoleHeight, resizeCanvas);
 
 onMounted(() => {
    window.addEventListener('resize', resizeCanvas);
