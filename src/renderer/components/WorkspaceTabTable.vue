@@ -50,11 +50,15 @@
                <div class="divider-vert py-3" />
                <BaseToolbarOverflow>
                   <button
-                     class="btn btn-sm"
+                     class="btn btn-sm workspace-table-filter-toggle"
+                     data-filter-toggle
                      :title="t('general.filter')"
-                     :disabled="isQuering"
-                     :class="{'btn-primary': isSearch, 'btn-dark': !isSearch}"
-                     @click="isSearch = !isSearch"
+                     :disabled="isQuering && !isFilterOpen"
+                     :class="{'btn-primary': isFilterOpen, 'btn-dark': !isFilterOpen}"
+                     aria-haspopup="dialog"
+                     :aria-expanded="isFilterOpen"
+                     :aria-controls="filterPopoverId"
+                     @click="toggleFilterPopover()"
                   >
                      <BaseIcon
                         icon-name="search"
@@ -62,6 +66,10 @@
                         :size="24"
                      />
                      <span>{{ t('general.filter') }}</span>
+                     <template v-if="activeFilters">
+                        <span class="workspace-table-filter-badge" aria-hidden="true">{{ activeFilters }}</span>
+                        <span class="text-assistive">{{ t('database.activeFiltersCount', { n: activeFilters }, activeFilters) }}</span>
+                     </template>
                   </button>
                   <button
                      v-if="isTable && !connection.readonly"
@@ -97,14 +105,31 @@
             </div>
          </div>
       </div>
-      <WorkspaceTabTableFilters
-         v-if="isSearch"
-         :fields="fields"
-         :is-quering="isQuering"
-         :conn-client="connection.client"
-         @filter="updateFilters"
-         @filter-change="onFilterChange"
+      <WorkspaceTabTableFilterChips
+         v-if="activeFilters || appliedFilters.rows.length"
+         :filters="appliedFilters"
+         :disabled="isQuering"
+         @edit="editFilter"
+         @toggle="toggleFilter"
+         @remove="removeFilter"
+         @clear="clearFilters"
       />
+      <div class="workspace-table-filters-anchor column col-12">
+         <WorkspaceTabTableFilters
+            v-if="isFilterOpen"
+            :id="filterPopoverId"
+            ref="filterPopover"
+            v-model="draftFilters"
+            :fields="knownFields"
+            :is-quering="isQuering"
+            :conn-client="connection.client"
+            :workspace="workspace"
+            :schema="schema"
+            :focus-row="focusFilterRow"
+            @apply="applyDraftFilters"
+            @close="closeFilterPopover"
+         />
+      </div>
       <div class="workspace-query-results p-relative column col-12">
          <BaseLoader v-if="isQuering" />
          <WorkspaceTabResultsBar
@@ -195,6 +220,7 @@
             @delete-selected="deleteSelected"
             @duplicate-row="showFakerModal"
             @hard-sort="hardSort"
+            @filter-by-value="filterByValue"
          />
       </div>
       <ModalFakerRows
@@ -213,10 +239,10 @@
 
 <script setup lang="ts">
 import { ConnectionParams } from 'common/interfaces/antares';
-import { TableFilterClausole } from 'common/interfaces/tableApis';
+import { TableFilterOperator, TableFilterState } from 'common/interfaces/tableApis';
 import { ipcRenderer } from 'electron';
 import { storeToRefs } from 'pinia';
-import { computed, nextTick, onBeforeUnmount, Prop, Ref, ref, watch } from 'vue';
+import { Component, computed, nextTick, onBeforeUnmount, Prop, Ref, ref, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
@@ -225,11 +251,14 @@ import BaseToolbarOverflow from '@/components/BaseToolbarOverflow.vue';
 import ModalFakerRows from '@/components/ModalFakerRows.vue';
 import WorkspaceTabQueryTable from '@/components/WorkspaceTabQueryTable.vue';
 import WorkspaceTabResultsBar from '@/components/WorkspaceTabResultsBar.vue';
+import WorkspaceTabTableFilterChips from '@/components/WorkspaceTabTableFilterChips.vue';
 import WorkspaceTabTableFilters from '@/components/WorkspaceTabTableFilters.vue';
 import { useFilters } from '@/composables/useFilters';
 import { useResultTables } from '@/composables/useResultTables';
 import Tables from '@/ipc-api/Tables';
+import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { ExportFormat } from '@/libs/exportRows';
+import { activeFiltersCount, cloneFilterState, emptyFilterState, filterStateToWhere, newFilterRow } from '@/libs/tableFilters';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useSettingsStore } from '@/stores/settings';
 import { useWorkspacesStore } from '@/stores/workspaces';
@@ -272,14 +301,22 @@ const { changeBreadcrumbs, getWorkspace, newTab } = workspacesStore;
 const pageSelect: Ref<HTMLInputElement> = ref(null);
 const tabUid = ref('data');
 const isPageMenu = ref(false);
-const isSearch = ref(false);
+/** Filter editor popover */
+const isFilterOpen = ref(false);
+const filterPopover: Ref<Component & { $el: HTMLElement }> = ref(null);
+const filterPopoverId = `table-filters-${useId()}`;
+const focusFilterRow: Ref<number> = ref(null);
+/** Filters the data is filtered by (chips), and the draft edited in the popover */
+const appliedFilters: Ref<TableFilterState> = ref(emptyFilterState());
+const draftFilters: Ref<TableFilterState> = ref(emptyFilterState());
 const results = ref([]);
 const lastTable = ref(null);
 const isFakerModal = ref(false);
 const autorefreshTimer = ref(0);
 const refreshInterval = ref(null);
 const sortParams = ref({} as { field: string; dir: 'asc' | 'desc'});
-const filters = ref([]);
+/** WHERE clauses of the applied filters */
+const filters: Ref<string[]> = ref([]);
 const page = ref(1);
 const pageProxy = ref(1);
 const approximateCount = ref(0);
@@ -302,6 +339,12 @@ const isTable = computed(() => {
 
 const fields = computed(() => {
    return results.value.length ? results.value[0].fields : [];
+});
+
+/** Columns of the table for the filters: the last known ones while loading or after a failed query */
+const knownFields = ref([]);
+watch(fields, (val) => {
+   if (val?.length) knownFields.value = val;
 });
 
 const keyUsage = computed(() => {
@@ -450,20 +493,19 @@ const copyTable = (format: ExportFormat) => {
    queryTable.value.copyTable(format, props.table);
 };
 
-const onFilterChange = (clausoles: TableFilterClausole[]) => {
-   resizeScroller();
-   if (clausoles.length === 0)
-      isSearch.value = false;
-};
-
 const resizeScroller = () => {
    setTimeout(() => queryTable.value.refreshScroller(), 1);
 };
 
-const updateFilters = (clausoles: TableFilterClausole[]) => {
+const activeFilters = computed(() => activeFiltersCount(appliedFilters.value));
+
+const updateFilters = (clausoles: string[]) => {
    filters.value = clausoles;
    results.value = [];
+   page.value = 1;
+   pageProxy.value = 1;
    resetCount();
+   resizeScroller();
 
    const permanentTabs = {
       table: 'data',
@@ -486,6 +528,96 @@ const updateFilters = (clausoles: TableFilterClausole[]) => {
    getTableData();
 };
 
+/** Filters the data by `state`: the popover draft follows the applied filters */
+const applyFilters = (state: TableFilterState) => {
+   const hasConditions = state.mode === 'raw' ? !!state.raw.trim() : state.rows.length > 0;
+   appliedFilters.value = hasConditions ? cloneFilterState(state) : emptyFilterState();
+   draftFilters.value = cloneFilterState(appliedFilters.value);
+   updateFilters(filterStateToWhere(appliedFilters.value, knownFields.value, props.connection.client));
+};
+
+/** The toggle is rendered twice while the toolbar is collapsed (toolbar + overflow menu) */
+const visibleFilterToggle = () => [...document.querySelectorAll<HTMLElement>(`[aria-controls="${filterPopoverId}"]`)]
+   .find(el => el.offsetParent !== null);
+
+const onPointerOutsideFilters = (e: MouseEvent) => {
+   const target = e.target as HTMLElement;
+   if (filterPopover.value?.$el?.contains(target) || target.closest?.(`[aria-controls="${filterPopoverId}"]`)) return;
+   closeFilterPopover();
+};
+
+const openFilterPopover = (focusRow: number = null) => {
+   focusFilterRow.value = focusRow;
+   isFilterOpen.value = true;
+   document.addEventListener('mousedown', onPointerOutsideFilters, true);
+};
+
+/** Closes the editor and keeps its draft */
+const closeFilterPopover = () => {
+   if (!isFilterOpen.value) return;
+   const hadFocus = filterPopover.value?.$el?.contains(document.activeElement);
+   isFilterOpen.value = false;
+   document.removeEventListener('mousedown', onPointerOutsideFilters, true);
+
+   // Back to the toggle, as the focus was in the popover that is gone
+   if (hadFocus && isKeyboardModality())
+      nextTick(() => visibleFilterToggle()?.focus());
+};
+
+const toggleFilterPopover = () => {
+   if (isFilterOpen.value)
+      closeFilterPopover();
+   else
+      openFilterPopover();
+};
+
+const applyDraftFilters = () => {
+   applyFilters(draftFilters.value);
+   closeFilterPopover();
+};
+
+/** Edits a condition of the chips: the draft starts again from the applied filters */
+const editFilter = async (index: number | null) => {
+   if (isFilterOpen.value) {
+      closeFilterPopover();
+      await nextTick();
+   }
+   draftFilters.value = cloneFilterState(appliedFilters.value);
+   openFilterPopover(index ?? 0);
+};
+
+const toggleFilter = (index: number) => {
+   const state = cloneFilterState(appliedFilters.value);
+   state.rows[index].active = !state.rows[index].active;
+   applyFilters(state);
+};
+
+const removeFilter = (index: number) => {
+   const state = cloneFilterState(appliedFilters.value);
+   if (state.mode === 'raw')
+      applyFilters(emptyFilterState());
+   else {
+      state.rows.splice(index, 1);
+      applyFilters(state);
+   }
+};
+
+const clearFilters = () => {
+   applyFilters(emptyFilterState());
+};
+
+/** "Filter by value" of the cell context menu: adds the condition to the applied ones */
+const filterByValue = ({ field, op, value }: { field: string; op: TableFilterOperator; value: string }) => {
+   const state = cloneFilterState(appliedFilters.value);
+   if (state.mode === 'raw') {
+      state.mode = 'builder';
+      state.raw = '';
+      state.rows = [];
+   }
+   state.rows.push(newFilterRow(field, op, value ?? ''));
+   applyFilters(state);
+};
+
 const reloadListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
    if (props.isSelected && !hasModalOpen)
@@ -495,7 +627,7 @@ const reloadListener = () => {
 const openFilterListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
    if (props.isSelected && !hasModalOpen)
-      isSearch.value = !isSearch.value;
+      toggleFilterPopover();
 };
 
 const nextPageListener = () => {
@@ -551,7 +683,10 @@ watch(() => props.table, () => {
    if (props.isSelected) {
       page.value = 1;
       filters.value = [];
-      isSearch.value = false;
+      appliedFilters.value = emptyFilterState();
+      draftFilters.value = emptyFilterState();
+      knownFields.value = [];
+      closeFilterPopover();
       resetCount();
       sortParams.value = {} as { field: string; dir: 'asc' | 'desc'};
       getTableData();
@@ -576,13 +711,10 @@ watch(() => props.isSelected, (val) => {
    }
 });
 
-watch(isSearch, (val) => {
-   if (filters.value.length > 0 && !val) {
-      filters.value = [];
-      resetCount();
-      getTableData();
-   }
-   resizeScroller();
+// The chips bar changes the height left to the results
+watch(activeFilters, () => resizeScroller());
+watch(() => props.isSelected, (val) => {
+   if (!val) closeFilterPopover();
 });
 
 getTableData();
@@ -594,9 +726,40 @@ ipcRenderer.on('prev-page', prevPageListener);
 
 onBeforeUnmount(() => {
    clearInterval(refreshInterval.value);
+   document.removeEventListener('mousedown', onPointerOutsideFilters, true);
    ipcRenderer.removeListener('run-or-reload', reloadListener);
    ipcRenderer.removeListener('open-filter', openFilterListener);
    ipcRenderer.removeListener('next-page', nextPageListener);
    ipcRenderer.removeListener('prev-page', prevPageListener);
 });
 </script>
+
+<style lang="scss" scoped>
+.workspace-table-filter-toggle {
+  position: relative;
+}
+
+.workspace-table-filter-badge {
+  min-width: 1rem;
+  height: 1rem;
+  margin-left: 0.3rem;
+  padding: 0 0.2rem;
+  border-radius: $border-radius;
+  background: var(--primary-color);
+  color: var(--primary-color-text);
+  font-size: 0.6rem;
+  font-weight: bold;
+  line-height: 1rem;
+  text-align: center;
+}
+
+.btn-primary .workspace-table-filter-badge {
+  background: var(--primary-color-text);
+  color: var(--primary-color);
+}
+
+.workspace-table-filters-anchor {
+  position: relative;
+  height: 0;
+}
+</style>

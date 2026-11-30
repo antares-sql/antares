@@ -28,9 +28,16 @@ export type TableFilterOperator = '=' | '!=' | '>' | '<' | '>=' | '<=' | 'IN' | 
 export interface TableFilterClausole {
    active: boolean;
    field: string;
-   op:TableFilterOperator;
-   value: '';
-   value2: '';
+   op: TableFilterOperator;
+   value: string;
+   value2: string;
+}
+
+/** Filters of a table data tab: conditions built in the UI, or a WHERE written by hand */
+export interface TableFilterState {
+   mode: 'builder' | 'raw';
+   rows: TableFilterClausole[];
+   raw: string;
 }
 
 export interface InsertRowsParams {

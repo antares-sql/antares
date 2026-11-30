@@ -23,6 +23,7 @@
          @copy-row="copyRow"
          @duplicate-row="duplicateRow"
          @go-to-foreign-key="goToForeignKey"
+         @filter-by-value="emit('filter-by-value', $event)"
          @close-context="closeContext"
       />
       <ul
@@ -338,7 +339,8 @@ const emit = defineEmits([
    'update-field',
    'delete-selected',
    'hard-sort',
-   'duplicate-row'
+   'duplicate-row',
+   'filter-by-value'
 ]);
 
 const resultTable: Ref<Component & { updateWindow: () => void }> = ref(null);

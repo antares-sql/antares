@@ -9,6 +9,7 @@
 
 export const enUS = {
    general: { // General purpose terms
+      value: 'Value',
       edit: 'Edit',
       save: 'Save',
       close: 'Close',
@@ -143,6 +144,20 @@ export const enUS = {
       savedConnectionsReset: 'Saved connections could not be decrypted and have been reset. The original file was kept in {path}.'
    },
    database: { // Database related terms
+      filters: 'Filters',
+      activeFilters: 'Active filters',
+      activeFiltersCount: '{n} active filter | {n} active filters',
+      conditions: 'Conditions',
+      conditionNumber: 'Condition {n}',
+      operator: 'Operator',
+      addCondition: 'Add condition',
+      editCondition: 'Edit condition',
+      removeCondition: 'Remove condition',
+      enableCondition: 'Enable condition',
+      clearFilters: 'Clear filters',
+      filterByValue: 'Filter by value',
+      whereCondition: 'WHERE condition',
+      rawWhereHint: 'Used as written after WHERE. Ctrl+Enter to filter',
       schema: 'Schema',
       type: 'Type',
       insert: 'Insert',

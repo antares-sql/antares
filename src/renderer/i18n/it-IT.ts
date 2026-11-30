@@ -1,5 +1,6 @@
 export const itIT = {
    general: {
+      value: 'Valore',
       edit: 'Modifica',
       save: 'Salva',
       close: 'Chiudi',
@@ -118,6 +119,20 @@ export const itIT = {
       showTableSizeDescription: 'Abilitare questa opzione può compromettere le performance in schemi con molte tabelle.'
    },
    database: {
+      filters: 'Filtri',
+      activeFilters: 'Filtri attivi',
+      activeFiltersCount: '{n} filtro attivo | {n} filtri attivi',
+      conditions: 'Condizioni',
+      conditionNumber: 'Condizione {n}',
+      operator: 'Operatore',
+      addCondition: 'Aggiungi condizione',
+      editCondition: 'Modifica condizione',
+      removeCondition: 'Rimuovi condizione',
+      enableCondition: 'Attiva condizione',
+      clearFilters: 'Cancella filtri',
+      filterByValue: 'Filtra per valore',
+      whereCondition: 'Condizione WHERE',
+      rawWhereHint: 'Usata così com\'è dopo WHERE. Ctrl+Invio per filtrare',
       schema: 'Schema',
       type: 'Tipo',
       foreignKeys: 'Chiavi esterne',
