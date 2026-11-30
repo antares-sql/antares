@@ -1,19 +1,18 @@
 <template>
    <div
-      v-show="isSelected"
+      v-show="isVisible"
       class="workspace-query-tab column col-12 columns col-gapless no-outline p-0"
       tabindex="0"
    >
       <div class="workspace-query-runner column col-12">
          <QueryEditor
-            v-show="isSelected"
+            v-show="isVisible"
             id="query-editor"
             ref="queryEditor"
             v-model="query"
             :auto-focus="true"
             :workspace="workspace"
             :schema="breadcrumbsSchema"
-            :is-selected="isSelected"
             :height="editorHeight"
             editor-classes="editor-query"
             formattable
@@ -395,7 +394,8 @@
             :results="results"
             :tab-uid="tab.uid"
             :conn-uid="connection.uid"
-            :is-selected="isSelected"
+            :is-visible="isVisible"
+            :is-active="isActive"
             :is-sortable-query="isSortableQuery"
             mode="query"
             @hard-sort="sortResults"
@@ -420,7 +420,7 @@ import { querySplitter } from 'common/libs/sqlUtils';
 import { uidGen } from 'common/libs/uidGen';
 import { ipcRenderer } from 'electron';
 import { storeToRefs } from 'pinia';
-import { Component, computed, onBeforeUnmount, onMounted, Prop, Ref, ref, toRaw, watch } from 'vue';
+import { Component, computed, nextTick, onBeforeUnmount, onMounted, Prop, Ref, ref, toRaw, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
@@ -454,7 +454,10 @@ const props = defineProps({
    tabUid: String,
    connection: Object as Prop<ConnectionParams>,
    tab: Object,
-   isSelected: Boolean
+   /** The tab is shown (its group shows it and the workspace is selected) */
+   isVisible: Boolean,
+   /** The tab is the one in use: it gets shortcuts, saving and breadcrumbs */
+   isActive: Boolean
 });
 
 const reloadTable = () => runQuery(lastQuery.value);
@@ -585,7 +588,7 @@ watch(queryName, (val) => {
    }, 200);
 });
 
-watch(() => props.isSelected, (val) => {
+watch(() => props.isActive, (val) => {
    if (val) {
       changeBreadcrumbs({ schema: selectedSchema.value, query: `Query #${props.tab.index}` });
       setTimeout(() => {
@@ -738,17 +741,24 @@ const resize = (e: MouseEvent) => {
 
 const resizeResults = () => queryTable.value.resizeResults();
 
-const onWindowResize = (e: MouseEvent) => {
+/** The editor shrinks when the window or the space left by the console gets too small for it */
+const onWindowResize = async () => {
    if (!queryEditor.value) return;
    const el = queryEditor.value.$el;
    const queryFooterHeight = queryAreaFooter.value.clientHeight;
-   const bottom = e.pageY || resizer.value.getBoundingClientRect().bottom;
-   const maxHeight = window.innerHeight - 100 - queryFooterHeight;
+   const bottom = resizer.value.getBoundingClientRect().bottom;
+   const maxHeight = Math.max(50, window.innerHeight - 100 - queryFooterHeight - consoleHeight.value);
    const localEditorHeight = bottom - el.getBoundingClientRect().top;
 
-   if (localEditorHeight > maxHeight)
+   if (localEditorHeight > maxHeight) {
       editorHeight.value = maxHeight;
+      // The results start higher now
+      await nextTick();
+      if (queryTable.value && results.value.length) resizeResults();
+   }
 };
+
+watch(consoleHeight, onWindowResize);
 
 const stopResize = () => {
    window.removeEventListener('mousemove', resize);
@@ -853,13 +863,13 @@ window.addEventListener('resize', onWindowResize);
 
 const reloadListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
-   if (props.isSelected && !hasModalOpen)
+   if (props.isActive && !hasModalOpen)
       runQuery(query.value);
 };
 
 const runQueryAtCursorListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
-   if (!props.isSelected || hasModalOpen) return;
+   if (!props.isActive || hasModalOpen) return;
 
    const queryAtCursor = getCurrentQueryAtCursor();
    if (queryAtCursor)
@@ -868,43 +878,43 @@ const runQueryAtCursorListener = () => {
 
 const formatListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
-   if (props.isSelected && !hasModalOpen)
+   if (props.isActive && !hasModalOpen)
       beautify();
 };
 
 const killQueryListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
-   if (props.isSelected && !hasModalOpen)
+   if (props.isActive && !hasModalOpen)
       killTabQuery();
 };
 
 const clearQueryListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
-   if (props.isSelected && !hasModalOpen)
+   if (props.isActive && !hasModalOpen)
       clear();
 };
 
 const historyListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
-   if (props.isSelected && !hasModalOpen)
+   if (props.isActive && !hasModalOpen)
       openHistoryModal();
 };
 
 const openFileListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
-   if (props.isSelected && !hasModalOpen)
+   if (props.isActive && !hasModalOpen)
       openFile();
 };
 
 const saveFileAsListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
-   if (props.isSelected && !hasModalOpen)
+   if (props.isActive && !hasModalOpen)
       saveFileAs();
 };
 
 const saveContentListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
-   if (props.isSelected && !hasModalOpen && filePath)
+   if (props.isActive && !hasModalOpen && filePath)
       saveFile();
 };
 

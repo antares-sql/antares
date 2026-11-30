@@ -22,6 +22,15 @@ import { defineStore } from 'pinia';
 import Connection from '@/ipc-api/Connection';
 import Schema from '@/ipc-api/Schema';
 import Users from '@/ipc-api/Users';
+import {
+   activeGroup,
+   moveToGroup,
+   normalizeGroups,
+   selectInGroups,
+   selectionAfterClose,
+   TabGroup,
+   tabGroup
+} from '@/libs/tabGroups';
 import { useConnectionsStore } from '@/stores/connections';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useSettingsStore } from '@/stores/settings';
@@ -50,6 +59,8 @@ export interface WorkspaceTab {
    filePath?: string;
    /** Table data tabs: filters and hidden columns, restored with the tab */
    tableState?: WorkspaceTabTableState;
+   /** Split editor: 1 for the tabs of the right group */
+   group?: TabGroup;
 }
 
 export interface WorkspaceStructure {
@@ -82,7 +93,10 @@ export interface Workspace {
    client?: ClientCode;
    database?: string;
    connectionStatus: 'connected' | 'connecting' | 'disconnected' | 'failed';
+   /** The active tab: with split groups the one of the active group */
    selectedTab: string;
+   /** Split editor: the tab the other group was showing */
+   inactiveGroupTab?: string;
    searchTerm: string;
    tabs: WorkspaceTab[];
    structure: WorkspaceStructure[];
@@ -259,7 +273,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
                         connectionsStore.editConnection(connProxy);
                      }
 
-                     const cachedTabs: WorkspaceTab[] = settingsStore.restoreTabs ? persistentStore.get(connection.uid, []) as WorkspaceTab[] : [];
+                     const cachedTabs: WorkspaceTab[] = settingsStore.restoreTabs ? normalizeGroups(persistentStore.get(connection.uid, []) as WorkspaceTab[]) : [];
 
                      if (cachedTabs.length) {
                         tabIndex[connection.uid] = cachedTabs.reduce((acc: number, curr) => {
@@ -286,6 +300,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
                            connectionStatus: 'connected',
                            tabs: cachedTabs,
                            selectedTab,
+                           inactiveGroupTab: null as string,
                            version
                         }
                         : workspace);
@@ -557,6 +572,9 @@ export const useWorkspacesStore = defineStore('workspaces', {
 
          this.workspaces = (this.workspaces as Workspace[]).map(workspace => {
             if (workspace.uid === uid) {
+               // New tabs open in the group of the active tab
+               if (activeGroup(workspace.tabs, workspace.selectedTab) === 1) newTab.group = 1;
+
                return {
                   ...workspace,
                   tabs: [...workspace.tabs, newTab]
@@ -649,9 +667,12 @@ export const useWorkspacesStore = defineStore('workspaces', {
                }
                else {
                   // Only the temp tab of the current database: the ones of the other databases are hidden, and
-                  // reusing one would load this element in a tab bound to another database
+                  // reusing one would load this element in a tab bound to another database.
+                  // With split groups each group has its own temp tab: the active group's one is reused
+                  const group = workspaceTabs ? activeGroup(workspaceTabs.tabs, workspaceTabs.selectedTab) : 0;
                   const tempTabs = workspaceTabs
                      ? workspaceTabs.tabs.filter(tab => tab.type.includes('temp-') &&
+                        tabGroup(tab) === group &&
                         (!workspaceTabs.customizations?.database || tab.database === workspaceTabs.database))
                      : false;
 
@@ -780,20 +801,19 @@ export const useWorkspacesStore = defineStore('workspaces', {
 
          this.selectTab({ uid, tab: tabUid });
       },
-      checkSelectedTabExists (uid: string) {
+      /** After closing tabs: selects another one if the active tab is gone (`closedGroup`: the group it was in) */
+      checkSelectedTabExists (uid: string, closedGroup: TabGroup = 0) {
          const workspace = (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid);
          const isSelectedExistent = workspace
             ? workspace.tabs.some(tab => tab.uid === workspace.selectedTab)
             : false;
 
          if (!isSelectedExistent && workspace.tabs.length) {
-            if (workspace.customizations.database) {
-               const databaseTabs = workspace.tabs.filter(tab => tab.type === 'query' || tab.database === workspace.database);
-               if (databaseTabs.length)
-                  this.selectTab({ uid, tab: databaseTabs[databaseTabs.length - 1].uid });
-            }
-            else
-               this.selectTab({ uid, tab: workspace.tabs[workspace.tabs.length - 1].uid });
+            const tabs = workspace.customizations?.database
+               ? workspace.tabs.filter(tab => tab.type === 'query' || tab.database === workspace.database)
+               : workspace.tabs;
+            const next = selectionAfterClose(tabs, workspace, closedGroup);
+            if (next) this.selectTab({ uid, tab: next });
          }
       },
       updateTabTableState ({ uid, tab: tUid, tableState }: { uid: string; tab: string; tableState: WorkspaceTabTableState }) {
@@ -833,11 +853,13 @@ export const useWorkspacesStore = defineStore('workspaces', {
          persistentStore.set(uid, (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid).tabs);
       },
       removeTab ({ uid, tab: tUid }: {uid: string; tab: string}) {
+         let closedGroup: TabGroup = 0;
          this.workspaces = (this.workspaces as Workspace[]).map(workspace => {
             if (workspace.uid === uid) {
+               closedGroup = tabGroup(workspace.tabs.find(tab => tab.uid === tUid));
                return {
                   ...workspace,
-                  tabs: workspace.tabs.filter(tab => tab.uid !== tUid)
+                  tabs: normalizeGroups(workspace.tabs.filter(tab => tab.uid !== tUid))
                };
             }
             else
@@ -845,7 +867,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
          });
 
          persistentStore.set(uid, (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid).tabs);
-         this.checkSelectedTabExists(uid);
+         this.checkSelectedTabExists(uid, closedGroup);
       },
       removeTabs ({ uid, schema, elementName, elementType }: WorkspaceTab) { // Multiple tabs based on schema and element name
          if (elementType === 'procedure') elementType = 'routine'; // TODO: pass directly "routine"
@@ -854,11 +876,11 @@ export const useWorkspacesStore = defineStore('workspaces', {
             if (workspace.uid === uid) {
                return {
                   ...workspace,
-                  tabs: workspace.tabs.filter(tab =>
+                  tabs: normalizeGroups(workspace.tabs.filter(tab =>
                      tab.schema !== schema ||
                      tab.elementName !== elementName ||
                      tab.elementType !== elementType
-                  )
+                  ))
                };
             }
             else
@@ -870,33 +892,89 @@ export const useWorkspacesStore = defineStore('workspaces', {
       },
       selectTab ({ uid, tab }: {uid: string; tab: string}) {
          this.workspaces = (this.workspaces as Workspace[]).map(workspace => workspace.uid === uid
-            ? { ...workspace, selectedTab: tab }
+            ? { ...workspace, ...selectInGroups(workspace.tabs, workspace, tab) }
             : workspace
          );
       },
+      /** Tabs of the active group, the ones next/previous tab and tab N shortcuts cycle through */
+      getActiveGroupTabs (uid: string): WorkspaceTab[] {
+         const workspace = (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid);
+         const group = activeGroup(workspace.tabs, workspace.selectedTab);
+         return workspace.tabs.filter(tab => tabGroup(tab) === group);
+      },
       selectNextTab ({ uid }: {uid: string }) {
          const workspace = (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid);
+         const tabs: WorkspaceTab[] = this.getActiveGroupTabs(uid);
+         if (!tabs.length) return;
 
-         let newIndex = workspace.tabs.findIndex(tab => tab.selected || tab.uid === workspace.selectedTab) + 1;
+         let newIndex = tabs.findIndex(tab => tab.selected || tab.uid === workspace.selectedTab) + 1;
 
-         if (newIndex > workspace.tabs.length -1)
+         if (newIndex > tabs.length -1)
             newIndex = 0;
 
-         this.selectTab({ uid, tab: workspace.tabs[newIndex].uid });
+         this.selectTab({ uid, tab: tabs[newIndex].uid });
       },
       selectPrevTab ({ uid }: {uid: string }) {
          const workspace = (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid);
+         const tabs: WorkspaceTab[] = this.getActiveGroupTabs(uid);
+         if (!tabs.length) return;
 
-         let newIndex = workspace.tabs.findIndex(tab => tab.selected || tab.uid === workspace.selectedTab) - 1;
+         let newIndex = tabs.findIndex(tab => tab.selected || tab.uid === workspace.selectedTab) - 1;
 
          if (newIndex < 0)
-            newIndex = workspace.tabs.length -1;
+            newIndex = tabs.length -1;
 
-         this.selectTab({ uid, tab: workspace.tabs[newIndex].uid });
+         this.selectTab({ uid, tab: tabs[newIndex].uid });
       },
       updateTabs ({ uid, tabs }: {uid: string; tabs: WorkspaceTab[]}) {
          this.workspaces = (this.workspaces as Workspace[]).map(workspace => workspace.uid === uid
             ? { ...workspace, tabs }
+            : workspace
+         );
+         persistentStore.set(uid, (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid).tabs);
+      },
+      /**
+       * New order of a group's tab bar (drag and drop). A tab dropped there from the other group
+       * moves to this group and becomes the active tab
+       */
+      updateGroupTabs ({ uid, group, tabs }: {uid: string; group: TabGroup; tabs: WorkspaceTab[]}) {
+         const workspace = (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid);
+         const listed = new Set(tabs.map(tab => tab.uid));
+         const current = new Map(workspace.tabs.map(tab => [tab.uid, tab]));
+         const arrived = tabs.find(tab => tabGroup(current.get(tab.uid)) !== group);
+
+         // Tabs keep their current data: the list only gives the order
+         const ordered = tabs.filter(tab => current.has(tab.uid)).map(tab => {
+            const { group: _old, ...rest } = current.get(tab.uid); // eslint-disable-line @typescript-eslint/no-unused-vars
+            return group === 1 ? { ...rest, group } : rest;
+         });
+         const others = workspace.tabs.filter(tab => !listed.has(tab.uid));
+         const nextTabs = normalizeGroups([...ordered, ...others]);
+         const selection = arrived // Same selection rules of a move from the context menu
+            ? moveToGroup(workspace.tabs, workspace, arrived.uid, group).selection
+            : { selectedTab: workspace.selectedTab, inactiveGroupTab: workspace.inactiveGroupTab };
+
+         this.workspaces = (this.workspaces as Workspace[]).map(workspace => workspace.uid === uid
+            ? { ...workspace, tabs: nextTabs, ...selection }
+            : workspace
+         );
+         persistentStore.set(uid, nextTabs);
+      },
+      /** Moves a tab to the other group (splitting the workspace if it was not) and activates it */
+      moveTabToGroup ({ uid, tab, group }: {uid: string; tab: string; group: TabGroup}) {
+         const workspace = (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid);
+         const moved = moveToGroup(workspace.tabs, workspace, tab, group);
+
+         this.workspaces = (this.workspaces as Workspace[]).map(workspace => workspace.uid === uid
+            ? { ...workspace, tabs: moved.tabs, ...moved.selection }
+            : workspace
+         );
+         persistentStore.set(uid, moved.tabs);
+      },
+      /** Closes the split: all the tabs in a single group */
+      joinTabGroups ({ uid }: {uid: string}) {
+         this.workspaces = (this.workspaces as Workspace[]).map(workspace => workspace.uid === uid
+            ? { ...workspace, tabs: workspace.tabs.map(({ group, ...tab }) => tab), inactiveGroupTab: null as string } // eslint-disable-line @typescript-eslint/no-unused-vars
             : workspace
          );
          persistentStore.set(uid, (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid).tabs);

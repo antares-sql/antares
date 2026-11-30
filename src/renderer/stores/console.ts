@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia';
 
 const logsSize = 1000;
+/** A console resized below this height closes */
+export const CONSOLE_CLOSE_HEIGHT = 30;
 
 export type LogType = 'query' | 'debug'
 export interface QueryLog {
@@ -58,10 +60,14 @@ export const useConsoleStore = defineStore('console', {
          this.consoleHeight = 0;
       },
       resizeConsole (height: number) {
-         if (height < 30)
+         if (height < CONSOLE_CLOSE_HEIGHT)
             this.closeConsole();
          else
             this.consoleHeight = height;
+      },
+      /** Height while the console is dragged: 0 previews it closed, it closes only on release (resizeConsole) */
+      previewConsoleHeight (height: number) {
+         this.consoleHeight = height < CONSOLE_CLOSE_HEIGHT ? 0 : height;
       },
       toggleConsole () {
          if (this.isConsoleOpen)

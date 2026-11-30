@@ -3,6 +3,32 @@
       :context-event="props.contextEvent"
       @close-context="closeContext"
    >
+      <div
+         v-if="props.isSplit || props.canSplit"
+         class="context-element"
+         @click.stop="moveToGroup"
+      >
+         <span class="d-flex">
+            <BaseIcon
+               class="mt-1 mr-1"
+               :icon-name="props.isSplit && props.tabGroup === 1 ? 'arrow-left' : 'arrow-right'"
+               :size="18"
+            /> {{ moveLabel }}</span>
+      </div>
+
+      <div
+         v-if="props.isSplit"
+         class="context-element"
+         @click.stop="joinGroups"
+      >
+         <span class="d-flex">
+            <BaseIcon
+               class="mt-1 mr-1"
+               icon-name="arrows-horizontal"
+               :size="18"
+            /> {{ t('application.joinTabGroups') }}</span>
+      </div>
+
       <div class="context-element" @click.stop="closeAllTabs">
          <span class="d-flex">
             <BaseIcon
@@ -42,6 +68,7 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseContextMenu from '@/components/BaseContextMenu.vue';
@@ -51,11 +78,18 @@ const { t } = useI18n();
 
 const props = defineProps({
    contextEvent: MouseEvent,
-   selectedTab: Object
+   selectedTab: Object,
+   /** There are other tabs to keep in the left group */
+   canSplit: Boolean,
+   isSplit: Boolean,
+   /** Group of the tab the menu was opened on */
+   tabGroup: { type: Number, default: 0 }
 });
 
 const emit = defineEmits([
    'close-context',
+   'move-to-group',
+   'join-groups',
    'close-all-tabs',
    'close-other-tabs',
    'close-to-left',
@@ -64,6 +98,21 @@ const emit = defineEmits([
 
 const closeContext = () => {
    emit('close-context');
+};
+
+const moveLabel = computed(() => {
+   if (!props.isSplit) return t('application.splitRight');
+   return t(props.tabGroup === 1 ? 'application.moveToLeftGroup' : 'application.moveToRightGroup');
+});
+
+const moveToGroup = () => {
+   emit('move-to-group');
+   closeContext();
+};
+
+const joinGroups = () => {
+   emit('join-groups');
+   closeContext();
 };
 
 const closeAllTabs = () => {

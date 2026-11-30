@@ -1,5 +1,5 @@
 <template>
-   <div v-show="isSelected" class="workspace-query-tab column col-12 columns col-gapless">
+   <div v-show="isVisible" class="workspace-query-tab column col-12 columns col-gapless">
       <div class="workspace-query-runner column col-12">
          <div class="workspace-query-runner-footer">
             <div class="workspace-query-buttons">
@@ -121,7 +121,7 @@
          <BaseLoader v-if="isLoading" />
          <label class="form-label ml-2">{{ t('database.schedulerBody') }}</label>
          <QueryEditor
-            v-show="isSelected"
+            v-show="isVisible"
             ref="queryEditor"
             v-model="localScheduler.sql"
             bordered
@@ -165,7 +165,10 @@ const props = defineProps({
    tabUid: String,
    connection: Object as Prop<ConnectionParams>,
    tab: Object,
-   isSelected: Boolean,
+   /** The tab is shown (its group shows it and the workspace is selected) */
+   isVisible: Boolean,
+   /** The tab is the one in use: it gets shortcuts, saving and breadcrumbs */
+   isActive: Boolean,
    schema: String
 });
 
@@ -281,11 +284,11 @@ const timingUpdate = (options: EventInfos) => {
 
 const saveContentListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
-   if (props.isSelected && !hasModalOpen && isChanged.value)
+   if (props.isActive && !hasModalOpen && isChanged.value)
       saveChanges();
 };
 
-watch(() => props.isSelected, (val) => {
+watch(() => props.isActive, (val) => {
    if (val) changeBreadcrumbs({ schema: props.schema });
 });
 
@@ -315,7 +318,7 @@ setTimeout(() => {
 }, 50);
 
 onMounted(() => {
-   if (props.isSelected)
+   if (props.isActive)
       changeBreadcrumbs({ schema: props.schema });
 
    ipcRenderer.on('save-content', saveContentListener);

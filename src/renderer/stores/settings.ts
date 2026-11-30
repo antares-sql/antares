@@ -22,6 +22,8 @@ export const useSettingsStore = defineStore('settings', {
       locale: settingsStore.get('locale', 'en-US') as AvailableLocale,
       allowPrerelease: settingsStore.get('allow_prerelease', false) as boolean,
       explorebarSize: settingsStore.get('explorebar_size', null) as number,
+      /** Split tab groups: share of the width taken by the left group */
+      tabGroupsRatio: settingsStore.get('tab_groups_ratio', 0.5) as number,
       notificationsTimeout: settingsStore.get('notifications_timeout', 5) as number,
       dataTabLimit: settingsStore.get('data_tab_limit', 1000) as number,
       /** Rows kept of each result of the query tabs (0 = all): a whole huge result exceeds the memory of the app */
@@ -62,6 +64,10 @@ export const useSettingsStore = defineStore('settings', {
       changeExplorebarSize (size: number) {
          this.explorebarSize = size;
          settingsStore.set('explorebar_size', this.explorebarSize);
+      },
+      changeTabGroupsRatio (ratio: number) {
+         this.tabGroupsRatio = ratio;
+         settingsStore.set('tab_groups_ratio', this.tabGroupsRatio);
       },
       changeAutoComplete (val: boolean) {
          this.autoComplete = val;

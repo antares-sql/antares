@@ -8,7 +8,8 @@
          id="console"
          ref="queryConsole"
          class="console column col-12"
-         :style="{height: localHeight ? localHeight+'px' : ''}"
+         :class="{'is-collapsed': isResizing && !localHeight}"
+         :style="{height: localHeight || isResizing ? localHeight+'px' : ''}"
       >
          <div class="console-header">
             <ul v-tablist="t('application.console')" class="tab tab-block">
@@ -161,14 +162,14 @@ import BaseContextMenu from '@/components/BaseContextMenu.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import { copyText } from '@/libs/copyText';
 import { highlightSql } from '@/libs/editor/sql/highlightSql';
-import { DebugLog, LogType, QueryLog, useConsoleStore } from '@/stores/console';
+import { CONSOLE_CLOSE_HEIGHT, DebugLog, LogType, QueryLog, useConsoleStore } from '@/stores/console';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
 
 const consoleStore = useConsoleStore();
 
-const { resizeConsole, getLogsByWorkspace, clearLogs } = consoleStore;
+const { resizeConsole, previewConsoleHeight, getLogsByWorkspace, clearLogs } = consoleStore;
 const { getWorkspace } = useWorkspacesStore();
 const {
    isConsoleOpen,
@@ -194,6 +195,7 @@ const queryConsoleBody: Ref<HTMLDivElement> = ref(null);
 const logConsoleBody: Ref<HTMLDivElement> = ref(null);
 const resizer: Ref<HTMLInputElement> = ref(null);
 const localHeight = ref(consoleHeight.value);
+const isResizing = ref(false);
 const isContext = ref(false);
 const contextContent: Ref<string> = ref(null);
 const contextEvent: Ref<MouseEvent> = ref(null);
@@ -210,7 +212,10 @@ const resize = (e: MouseEvent) => {
    const el = queryConsole.value;
    let elementHeight = el.getBoundingClientRect().bottom - e.pageY;
    if (elementHeight > 400) elementHeight = 400;
-   localHeight.value = elementHeight;
+   // Below the closing height the console looks closed already (it closes on release, or comes back
+   // if dragged up again); the tabs share the height with it and follow it while it is dragged
+   localHeight.value = elementHeight < CONSOLE_CLOSE_HEIGHT ? 0 : elementHeight;
+   previewConsoleHeight(localHeight.value);
 };
 
 const workspaceQueryLogs = computed(() => {
@@ -280,6 +285,7 @@ const toggleFollow = () => {
 };
 
 const stopResize = () => {
+   isResizing.value = false;
    if (localHeight.value < 0) localHeight.value = 0;
    resizeConsole(localHeight.value);
    window.removeEventListener('mousemove', resize);
@@ -381,12 +387,14 @@ onMounted(() => {
    resizer.value.addEventListener('mousedown', (e: MouseEvent) => {
       e.preventDefault();
 
+      isResizing.value = true;
       window.addEventListener('mousemove', resize);
       window.addEventListener('mouseup', stopResize);
    });
 });
 </script>
 <style lang="scss" scoped>
+// Over the new connection panel; in a workspace it is below the tabs (see Workspace.vue)
 .console-wrapper {
   width: -webkit-fill-available;
   z-index: 9;
@@ -412,6 +420,11 @@ onMounted(() => {
     display: flex;
     flex-direction: column;
     padding: 0;
+
+    // Dragged below the closing height: it closes on release
+    &.is-collapsed {
+      overflow: hidden;
+    }
 
     .console-header {
       display: flex;

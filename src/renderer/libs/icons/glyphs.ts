@@ -88,6 +88,8 @@ export const glyphs: Record<string, string> = {
    /* ---------- navigation ---------- */
    'arrow-up': '<path d="M12 20V4M6 10l6-6 6 6"/>',
    'arrow-down': '<path d="M12 4v16M6 14l6 6 6-6"/>',
+   'arrow-left': '<path d="M20 12H4M10 6l-6 6 6 6"/>',
+   'arrow-right': '<path d="M4 12h16M14 6l6 6-6 6"/>',
    'arrows-horizontal': '<path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4"/>',
    'chevron-up': '<path d="M6 15l6-6 6 6"/>',
    'chevron-down': '<path d="M6 9l6 6 6-6"/>',

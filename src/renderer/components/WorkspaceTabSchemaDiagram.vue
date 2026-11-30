@@ -1,5 +1,5 @@
 <template>
-   <div v-show="isSelected" class="workspace-query-tab column col-12 columns col-gapless">
+   <div v-show="isVisible" class="workspace-query-tab column col-12 columns col-gapless">
       <div class="workspace-query-runner column col-12">
          <div class="workspace-query-runner-footer">
             <div class="workspace-query-buttons">
@@ -253,6 +253,7 @@
 <script setup lang="ts">
 import { ConnectionParams, SchemaDiagram, SchemaDiagramField } from 'common/interfaces/antares';
 import { ipcRenderer } from 'electron';
+import { storeToRefs } from 'pinia';
 import { computed, nextTick, onBeforeUnmount, onMounted, Prop, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -276,15 +277,20 @@ import {
    TYPE_CHAR_WIDTH,
    visibleRelations
 } from '@/libs/schemaDiagramLayout';
+import { useConsoleStore } from '@/stores/console';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
+const { consoleHeight } = storeToRefs(useConsoleStore());
 
 const props = defineProps({
    tabUid: String,
    connection: Object as Prop<ConnectionParams>,
-   isSelected: Boolean,
+   /** The tab is shown (its group shows it and the workspace is selected) */
+   isVisible: Boolean,
+   /** The tab is the one in use: it gets shortcuts, saving and breadcrumbs */
+   isActive: Boolean,
    schema: String
 });
 
@@ -390,11 +396,11 @@ const headerPath = (width = 0) => {
 };
 
 const resizeCanvas = () => {
-   if (!canvasRef.value || !props.isSelected) return;
+   if (!canvasRef.value || !props.isVisible) return;
 
    const footer = document.getElementById('footer');
    const top = canvasRef.value.getBoundingClientRect().top;
-   canvasHeight.value = Math.max(200, window.innerHeight - top - (footer ? footer.offsetHeight : 0));
+   canvasHeight.value = Math.max(200, window.innerHeight - top - (footer ? footer.offsetHeight : 0) - consoleHeight.value);
 };
 
 const getDiagram = async () => {
@@ -653,17 +659,22 @@ const exportSvg = async () => {
 
 const reloadListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
-   if (props.isSelected && !hasModalOpen && !isLoading.value)
+   if (props.isActive && !hasModalOpen && !isLoading.value)
       getDiagram();
 };
 
-watch(() => props.isSelected, async (val) => {
+watch(() => props.isActive, (val) => {
+   if (val) changeBreadcrumbs({ schema: props.schema });
+});
+
+watch(() => props.isVisible, async (val) => {
    if (val) {
-      changeBreadcrumbs({ schema: props.schema });
       await nextTick();
       resizeCanvas();
    }
 });
+
+watch(consoleHeight, resizeCanvas);
 
 onMounted(() => {
    window.addEventListener('resize', resizeCanvas);

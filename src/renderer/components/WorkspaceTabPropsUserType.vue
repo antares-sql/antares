@@ -1,5 +1,5 @@
 <template>
-   <div v-show="isSelected" class="workspace-query-tab column col-12 columns col-gapless">
+   <div v-show="isVisible" class="workspace-query-tab column col-12 columns col-gapless">
       <div class="workspace-query-runner column col-12">
          <div class="workspace-query-runner-footer">
             <div class="workspace-query-buttons">
@@ -304,7 +304,10 @@ const props = defineProps({
    tabUid: String,
    tab: Object as Prop<WorkspaceTab>,
    connection: Object as Prop<ConnectionParams>,
-   isSelected: Boolean,
+   /** The tab is shown (its group shows it and the workspace is selected) */
+   isVisible: Boolean,
+   /** The tab is the one in use: it gets shortcuts, saving and breadcrumbs */
+   isActive: Boolean,
    /** Name of the type to edit, null to create a new one */
    userType: String,
    schema: String
@@ -507,7 +510,7 @@ const resizeBody = () => {
 
 const saveContentListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
-   if (props.isSelected && !hasModalOpen && isChanged.value)
+   if (props.isActive && !hasModalOpen && isChanged.value)
       saveChanges();
 };
 
@@ -518,13 +521,16 @@ watch(() => localType.value?.kind, (kind, oldKind) => {
 });
 
 watch(() => props.userType, async () => {
-   if (props.isSelected && props.userType && lastUserType.value !== props.userType)
+   if (props.isVisible && props.userType && lastUserType.value !== props.userType)
       await getTypeData();
 });
 
-watch(() => props.isSelected, async (val) => {
+watch(() => props.isActive, (val) => {
+   if (val) changeBreadcrumbs({ schema: props.schema, userType: props.userType });
+});
+
+watch(() => props.isVisible, async (val) => {
    if (val) {
-      changeBreadcrumbs({ schema: props.schema, userType: props.userType });
       setTimeout(resizeBody, 200);
 
       if (!isNew.value && lastUserType.value !== props.userType)
@@ -542,7 +548,7 @@ onMounted(async () => {
    await getTypeData();
    await nextTick();
 
-   if (props.isSelected)
+   if (props.isActive)
       changeBreadcrumbs({ schema: props.schema, userType: props.userType });
 
    resizeBody();

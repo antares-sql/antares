@@ -115,7 +115,6 @@
             bordered
             :workspace="workspace"
             :schema="schema"
-            :is-selected="true"
             :height="90"
             :aria-label="t('database.whereCondition')"
          />

@@ -95,6 +95,8 @@ const BASELINE: string[] = [
    'Workspace.vue:a:openAsPermanentTab',
    // Workspace tabs: Delete on the focused tab (or Ctrl+W) closes it
    'Workspace.vue:span:closeTab',
+   // Split tab groups: a click activates the group, the keyboard focus entering it does the same (focusin)
+   'Workspace.vue:div:activateTab',
    // Structure fields: Enter or F2 on the focused cell edits it
    'WorkspaceTabPropsTableRow.vue:span:editON',
    // Results grid: Enter on the focused cell edits it
