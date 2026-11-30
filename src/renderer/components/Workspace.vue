@@ -26,7 +26,23 @@
             ref="groupsWrap"
             class="workspace-groups"
             :class="{'is-split': isSplitView}"
+            :style="groupsStyle"
          >
+            <div
+               v-if="isSplitView"
+               class="workspace-groups-resizer"
+               role="separator"
+               aria-orientation="vertical"
+               tabindex="0"
+               :aria-label="t('application.resizeTabGroups')"
+               aria-valuemin="20"
+               aria-valuemax="80"
+               :aria-valuenow="Math.round(groupsRatio * 100)"
+               :style="{ insetInlineStart: `${groupsRatio * 100}%` }"
+               @mousedown.left.prevent="startGroupsResize"
+               @dblclick="setGroupsRatio(0.5)"
+               @keydown="onGroupsResizerKeydown"
+            />
             <Draggable
                v-for="group in barGroups"
                :key="group"
@@ -813,6 +829,7 @@ import Connection from '@/ipc-api/Connection';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { activeGroup, groupTabs, isSplit, shownTab, TabGroup, tabGroup } from '@/libs/tabGroups';
 import { useConsoleStore } from '@/stores/console';
+import { useSettingsStore } from '@/stores/settings';
 import { useWorkspacesStore, WorkspaceTab } from '@/stores/workspaces';
 
 import WorkspaceTabNewMaterializedView from './WorkspaceTabNewMaterializedView.vue';
@@ -857,6 +874,7 @@ const {
 } = workspacesStore;
 
 const consoleStore = useConsoleStore();
+const settingsStore = useSettingsStore();
 
 const { isConsoleOpen } = storeToRefs(consoleStore);
 const { toggleConsole } = consoleStore;
@@ -962,6 +980,66 @@ const contextTabGroup = computed<TabGroup>(() => selectedContextTab.value && isS
 const moveContextTab = () => {
    const group: TabGroup = isSplitView.value && contextTabGroup.value === 1 ? 0 : 1;
    moveTabToGroup({ uid: props.connection.uid, tab: selectedContextTab.value.uid, group });
+};
+
+const { tabGroupsRatio } = storeToRefs(settingsStore);
+const { changeTabGroupsRatio } = settingsStore;
+
+/** Width of the left group while the divider is dragged (saved on release) */
+const draggedGroupsRatio = ref<number>(null);
+const groupsRatio = computed(() => draggedGroupsRatio.value ?? tabGroupsRatio.value);
+const clampGroupsRatio = (ratio: number) => Math.min(0.8, Math.max(0.2, ratio));
+
+const groupsStyle = computed(() => isSplitView.value
+   ? { gridTemplateColumns: `minmax(0, ${groupsRatio.value}fr) minmax(0, ${1 - groupsRatio.value}fr)` }
+   : null);
+
+const isRtl = () => document.documentElement.dir === 'rtl';
+
+const setGroupsRatio = (ratio: number) => changeTabGroupsRatio(clampGroupsRatio(ratio));
+
+const onGroupsResize = (event: MouseEvent) => {
+   const rect = groupsWrap.value.getBoundingClientRect();
+   // The left group is on the right in RTL layouts (grid columns follow the direction)
+   const start = isRtl() ? rect.right - event.clientX : event.clientX - rect.left;
+   draggedGroupsRatio.value = clampGroupsRatio(start / rect.width);
+};
+
+const stopGroupsResize = () => {
+   window.removeEventListener('mousemove', onGroupsResize);
+   window.removeEventListener('mouseup', stopGroupsResize);
+   document.body.classList.remove('is-resizing-tab-groups');
+   if (draggedGroupsRatio.value !== null) changeTabGroupsRatio(draggedGroupsRatio.value);
+   draggedGroupsRatio.value = null;
+};
+
+const startGroupsResize = () => {
+   window.addEventListener('mousemove', onGroupsResize);
+   window.addEventListener('mouseup', stopGroupsResize);
+   document.body.classList.add('is-resizing-tab-groups');
+};
+
+/** Arrows move the divider by 5%, Home/End to the limits, Enter back to the middle */
+const onGroupsResizerKeydown = (event: KeyboardEvent) => {
+   const step = 0.05;
+   switch (event.key) {
+      case 'ArrowLeft':
+      case 'ArrowRight':
+         setGroupsRatio(groupsRatio.value + ((event.key === 'ArrowRight') !== isRtl() ? step : -step));
+         break;
+      case 'Home':
+         setGroupsRatio(0.2);
+         break;
+      case 'End':
+         setGroupsRatio(0.8);
+         break;
+      case 'Enter':
+         setGroupsRatio(0.5);
+         break;
+      default:
+         return;
+   }
+   event.preventDefault();
 };
 
 /** Tabs the "close others/to the left/to the right" actions act on: the ones of the same group */
@@ -1200,10 +1278,19 @@ const toggleTabShortcuts = (enabled: boolean) => {
 watch(isSelected, toggleTabShortcuts, { immediate: true });
 
 // A workspace is unmounted when its connection is deleted: its listeners must go with it
-onBeforeUnmount(() => toggleTabShortcuts(false));
+onBeforeUnmount(() => {
+   toggleTabShortcuts(false);
+   stopGroupsResize();
+});
 </script>
 
 <style lang="scss">
+// The cursor stays the resize one while the tab groups divider is dragged over the contents
+body.is-resizing-tab-groups {
+  cursor: ew-resize;
+  user-select: none;
+}
+
 .workspace {
   padding: 0;
   margin: 0;
@@ -1218,6 +1305,23 @@ onBeforeUnmount(() => toggleTabShortcuts(false));
       display: grid;
       grid-template-columns: minmax(0, 1fr);
       grid-template-rows: auto auto;
+      position: relative;
+
+      // Positioned with inset-inline-start (inline style): it follows the direction like the grid columns
+      .workspace-groups-resizer {
+        position: absolute;
+        top: 0;
+        width: 4px;
+        margin-inline-start: -2px;
+        height: calc(100vh - #{$excluding-size});
+        cursor: ew-resize;
+        z-index: 10;
+        transition: background 0.2s;
+
+        &:hover {
+          background: var(--primary-color-dark);
+        }
+      }
 
       &.is-split {
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);

@@ -547,6 +547,7 @@ export const enUS = {
       moveToLeftGroup: 'Move to the left group',
       moveToRightGroup: 'Move to the right group',
       joinTabGroups: 'Join groups',
+      resizeTabGroups: 'Resize tab groups',
       leftGroup: 'left group',
       rightGroup: 'right group',
       csvFieldDelimiter: 'Field delimiter',
