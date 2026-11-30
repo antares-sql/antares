@@ -9,9 +9,10 @@
       @end="emit('end', $event)"
       @change="emit('update:modelValue', localList)"
    >
+      <!-- A connection dragged out of a folder is added as its uid: not rendered until replaced on change -->
       <template #item="{ element }">
          <li
-            v-if="element.isFolder || !folderedConnections.includes(element.uid)"
+            v-if="typeof element !== 'string' && (element.isFolder || !folderedConnections.includes(element.uid))"
             :draggable="true"
             :class="{'folder': element.isFolder}"
             @dragstart="draggedElement = element.uid"

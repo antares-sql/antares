@@ -56,8 +56,10 @@
                />
             </div>
          </template>
+         <!-- A connection dragged from the sidebar is added as its element: not rendered until replaced on change -->
          <template #item="{ element }">
             <div
+               v-if="typeof element === 'string'"
                :key="element"
                v-tooltip="{
                   strategy: 'fixed',
@@ -161,7 +163,11 @@ watch(() => props.folder.connections, () => {
 }, { deep: true });
 
 const saveOrder = () => {
-   updateFolderConnections({ folder: props.folder.uid, connections: localList.value });
+   // Connections dropped from the sidebar arrive as sidebar elements
+   const uids = (localList.value as (string | SidebarElement)[])
+      .filter(element => typeof element === 'string' || !element.isFolder)
+      .map(element => typeof element === 'string' ? element : element.uid);
+   updateFolderConnections({ folder: props.folder.uid, connections: [...new Set(uids)] });
 };
 
 const hasSelectedInside = computed(() => localList.value.includes(selectedWorkspace.value));
