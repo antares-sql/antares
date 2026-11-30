@@ -369,7 +369,10 @@ const props = defineProps({
       type: Number,
       required: false
    },
-   isSelected: Boolean,
+   /** The tab is shown (its group shows it and the workspace is selected) */
+   isVisible: Boolean,
+   /** The tab is the one in use: it gets shortcuts, saving and breadcrumbs */
+   isActive: Boolean,
    elementType: { type: String, default: 'table' },
    /** Query mode: the query can be run again sorted by a column (a single SELECT) */
    isSortableQuery: { type: Boolean, default: true },
@@ -609,7 +612,7 @@ const setLocalResults = () => {
 };
 
 const resizeResults = () => {
-   if (resultTable.value && props.isSelected) {
+   if (resultTable.value && props.isVisible) {
       const el = tableWrapper.value;
 
       if (el) {
@@ -1169,7 +1172,7 @@ const downloadTable = (format: ExportFormat, table: string, popup = false) => {
 };
 
 const onKey = async (e: KeyboardEvent) => {
-   if (!props.isSelected)
+   if (!props.isActive)
       return;
 
    if (!hasFocus.value)
@@ -1320,7 +1323,7 @@ watch(resultsetIndex, () => {
    setLocalResults();
 });
 
-watch(() => props.isSelected, async (val) => {
+watch(() => props.isVisible, async (val) => {
    if (val) {
       await nextTick();
       refreshScroller();

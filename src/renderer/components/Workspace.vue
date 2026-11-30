@@ -538,7 +538,8 @@
                   v-if="tab.type ==='query'"
                   :tab-uid="tab.uid"
                   :tab="tab"
-                  :is-selected="selectedTab === tab.uid && isSelected"
+                  :is-visible="isTabVisible(tab)"
+                  :is-active="isTabActive(tab)"
                   :connection="connection"
                />
                <WorkspaceTabTable
@@ -546,7 +547,8 @@
                   v-once
                   :tab-uid="tab.uid"
                   :connection="connection"
-                  :is-selected="selectedTab === tab.uid && isSelected"
+                  :is-visible="isTabVisible(tab)"
+                  :is-active="isTabActive(tab)"
                   :table="tab.elementName"
                   :schema="tab.schema"
                   :element-type="tab.elementType"
@@ -556,14 +558,16 @@
                   :tab-uid="tab.uid"
                   :tab="tab"
                   :connection="connection"
-                  :is-selected="selectedTab === tab.uid && isSelected"
+                  :is-visible="isTabVisible(tab)"
+                  :is-active="isTabActive(tab)"
                   :schema="tab.schema"
                />
                <WorkspaceTabPropsTable
                   v-else-if="tab.type === 'table-props'"
                   :tab-uid="tab.uid"
                   :connection="connection"
-                  :is-selected="selectedTab === tab.uid && isSelected"
+                  :is-visible="isTabVisible(tab)"
+                  :is-active="isTabActive(tab)"
                   :table="tab.elementName"
                   :schema="tab.schema"
                />
@@ -572,7 +576,8 @@
                   :tab-uid="tab.uid"
                   :tab="tab"
                   :connection="connection"
-                  :is-selected="selectedTab === tab.uid && isSelected"
+                  :is-visible="isTabVisible(tab)"
+                  :is-active="isTabActive(tab)"
                   :schema="tab.schema"
                />
                <WorkspaceTabNewMaterializedView
@@ -580,13 +585,15 @@
                   :tab-uid="tab.uid"
                   :tab="tab"
                   :connection="connection"
-                  :is-selected="selectedTab === tab.uid && isSelected"
+                  :is-visible="isTabVisible(tab)"
+                  :is-active="isTabActive(tab)"
                   :schema="tab.schema"
                />
                <WorkspaceTabPropsView
                   v-else-if="tab.type === 'view-props'"
                   :tab-uid="tab.uid"
-                  :is-selected="selectedTab === tab.uid && isSelected"
+                  :is-visible="isTabVisible(tab)"
+                  :is-active="isTabActive(tab)"
                   :connection="connection"
                   :view="tab.elementName"
                   :schema="tab.schema"
@@ -594,7 +601,8 @@
                <WorkspaceTabPropsMaterializedView
                   v-else-if="tab.type === 'materialized-view-props'"
                   :tab-uid="tab.uid"
-                  :is-selected="selectedTab === tab.uid && isSelected"
+                  :is-visible="isTabVisible(tab)"
+                  :is-active="isTabActive(tab)"
                   :connection="connection"
                   :view="tab.elementName"
                   :schema="tab.schema"
@@ -604,7 +612,8 @@
                   :tab-uid="tab.uid"
                   :tab="tab"
                   :connection="connection"
-                  :is-selected="selectedTab === tab.uid && isSelected"
+                  :is-visible="isTabVisible(tab)"
+                  :is-active="isTabActive(tab)"
                   :trigger="tab.elementName"
                   :schema="tab.schema"
                />
@@ -612,7 +621,8 @@
                   v-else-if="['temp-trigger-props', 'trigger-props'].includes(tab.type)"
                   :tab-uid="tab.uid"
                   :connection="connection"
-                  :is-selected="selectedTab === tab.uid && isSelected"
+                  :is-visible="isTabVisible(tab)"
+                  :is-active="isTabActive(tab)"
                   :trigger="tab.elementName"
                   :schema="tab.schema"
                />
@@ -621,7 +631,8 @@
                   :tab-uid="tab.uid"
                   :tab="tab"
                   :connection="connection"
-                  :is-selected="selectedTab === tab.uid && isSelected"
+                  :is-visible="isTabVisible(tab)"
+                  :is-active="isTabActive(tab)"
                   :trigger="tab.elementName"
                   :schema="tab.schema"
                />
@@ -629,7 +640,8 @@
                   v-else-if="['temp-trigger-function-props', 'trigger-function-props'].includes(tab.type)"
                   :tab-uid="tab.uid"
                   :connection="connection"
-                  :is-selected="selectedTab === tab.uid && isSelected"
+                  :is-visible="isTabVisible(tab)"
+                  :is-active="isTabActive(tab)"
                   :function="tab.elementName"
                   :schema="tab.schema"
                />
@@ -638,7 +650,8 @@
                   :tab-uid="tab.uid"
                   :tab="tab"
                   :connection="connection"
-                  :is-selected="selectedTab === tab.uid && isSelected"
+                  :is-visible="isTabVisible(tab)"
+                  :is-active="isTabActive(tab)"
                   :trigger="tab.elementName"
                   :schema="tab.schema"
                />
@@ -646,7 +659,8 @@
                   v-else-if="['temp-routine-props', 'routine-props'].includes(tab.type)"
                   :tab-uid="tab.uid"
                   :connection="connection"
-                  :is-selected="selectedTab === tab.uid && isSelected"
+                  :is-visible="isTabVisible(tab)"
+                  :is-active="isTabActive(tab)"
                   :routine="tab.elementName"
                   :schema="tab.schema"
                />
@@ -655,7 +669,8 @@
                   :tab-uid="tab.uid"
                   :tab="tab"
                   :connection="connection"
-                  :is-selected="selectedTab === tab.uid && isSelected"
+                  :is-visible="isTabVisible(tab)"
+                  :is-active="isTabActive(tab)"
                   :trigger="tab.elementName"
                   :schema="tab.schema"
                />
@@ -663,7 +678,8 @@
                   v-else-if="['temp-function-props', 'function-props'].includes(tab.type)"
                   :tab-uid="tab.uid"
                   :connection="connection"
-                  :is-selected="selectedTab === tab.uid && isSelected"
+                  :is-visible="isTabVisible(tab)"
+                  :is-active="isTabActive(tab)"
                   :function="tab.elementName"
                   :schema="tab.schema"
                />
@@ -672,7 +688,8 @@
                   :tab-uid="tab.uid"
                   :tab="tab"
                   :connection="connection"
-                  :is-selected="selectedTab === tab.uid && isSelected"
+                  :is-visible="isTabVisible(tab)"
+                  :is-active="isTabActive(tab)"
                   :trigger="tab.elementName"
                   :schema="tab.schema"
                />
@@ -680,7 +697,8 @@
                   v-else-if="['temp-scheduler-props', 'scheduler-props'].includes(tab.type)"
                   :tab-uid="tab.uid"
                   :connection="connection"
-                  :is-selected="selectedTab === tab.uid && isSelected"
+                  :is-visible="isTabVisible(tab)"
+                  :is-active="isTabActive(tab)"
                   :scheduler="tab.elementName"
                   :schema="tab.schema"
                />
@@ -689,7 +707,8 @@
                   :tab-uid="tab.uid"
                   :tab="tab"
                   :connection="connection"
-                  :is-selected="selectedTab === tab.uid && isSelected"
+                  :is-visible="isTabVisible(tab)"
+                  :is-active="isTabActive(tab)"
                   :user-type="tab.type === 'new-user-type' ? null : tab.elementName"
                   :schema="tab.schema"
                />
@@ -697,7 +716,8 @@
                   v-else-if="tab.type === 'schema-diagram'"
                   :tab-uid="tab.uid"
                   :connection="connection"
-                  :is-selected="selectedTab === tab.uid && isSelected"
+                  :is-visible="isTabVisible(tab)"
+                  :is-active="isTabActive(tab)"
                   :schema="tab.schema"
                />
             </template>
@@ -843,6 +863,12 @@ const isSelected = computed(() => {
 const selectedTab = computed(() => {
    return workspace.value ? workspace.value.selectedTab : null;
 });
+
+/** The tab is shown: it is the selected one of the selected workspace */
+const isTabVisible = (tab: WorkspaceTab) => isSelected.value && selectedTab.value === tab.uid;
+
+/** The shown tab in use, the one that gets shortcuts, saving and breadcrumbs */
+const isTabActive = (tab: WorkspaceTab) => isTabVisible(tab);
 
 const queryTabs = computed(() => {
    return workspace.value ? workspace.value.tabs.filter(tab => tab.type === 'query') : [];

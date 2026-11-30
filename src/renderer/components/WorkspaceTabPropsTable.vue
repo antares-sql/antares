@@ -1,5 +1,5 @@
 <template>
-   <div v-show="isSelected" class="workspace-query-tab column col-12 columns col-gapless">
+   <div v-show="isVisible" class="workspace-query-tab column col-12 columns col-gapless">
       <div class="workspace-query-runner column col-12">
          <div class="workspace-query-runner-footer">
             <div class="workspace-query-buttons">
@@ -270,7 +270,10 @@ const { t } = useI18n();
 const props = defineProps({
    tabUid: String,
    connection: Object,
-   isSelected: Boolean,
+   /** The tab is shown (its group shows it and the workspace is selected) */
+   isVisible: Boolean,
+   /** The tab is the one in use: it gets shortcuts, saving and breadcrumbs */
+   isActive: Boolean,
    table: String,
    schema: String
 });
@@ -797,28 +800,30 @@ const checksUpdate = (checks: TableCheck[]) => {
 
 const saveContentListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
-   if (props.isSelected && !hasModalOpen && isChanged.value)
+   if (props.isActive && !hasModalOpen && isChanged.value)
       saveChanges();
 };
 
 watch(() => props.schema, () => {
-   if (props.isSelected) {
+   if (props.isVisible) {
       getFieldsData();
       lastTable.value = props.table;
    }
 });
 
 watch(() => props.table, () => {
-   if (props.isSelected) {
+   if (props.isVisible) {
       getFieldsData();
       lastTable.value = props.table;
    }
 });
 
-watch(() => props.isSelected, (val) => {
-   if (val) {
-      changeBreadcrumbs({ schema: props.schema, table: props.table });
+watch(() => props.isActive, (val) => {
+   if (val) changeBreadcrumbs({ schema: props.schema, table: props.table });
+});
 
+watch(() => props.isVisible, (val) => {
+   if (val) {
       if (lastTable.value !== props.table)
          getFieldsData();
    }

@@ -57,7 +57,6 @@ const {
 const props = defineProps({
    modelValue: String,
    workspace: Object as Prop<Workspace>,
-   isSelected: Boolean,
    schema: { type: String, default: '' },
    autoFocus: { type: Boolean, default: false },
    readOnly: { type: Boolean, default: false },

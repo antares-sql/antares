@@ -1,5 +1,5 @@
 <template>
-   <div v-show="isSelected" class="workspace-query-tab column col-12 columns col-gapless no-outline p-0">
+   <div v-show="isVisible" class="workspace-query-tab column col-12 columns col-gapless no-outline p-0">
       <div class="workspace-query-runner column col-12">
          <div class="workspace-query-runner-footer">
             <div class="workspace-query-buttons">
@@ -243,7 +243,8 @@
             :page="page"
             :tab-uid="tabUid"
             :conn-uid="connection.uid"
-            :is-selected="isSelected"
+            :is-visible="isVisible"
+            :is-active="isActive"
             mode="table"
             :hidden-columns="hiddenColumns"
             :element-type="elementType"
@@ -306,7 +307,10 @@ const { t } = useI18n();
 const props = defineProps({
    tabUid: String,
    connection: Object as Prop<ConnectionParams>,
-   isSelected: Boolean,
+   /** The tab is shown (its group shows it and the workspace is selected) */
+   isVisible: Boolean,
+   /** The tab is the one in use: it gets shortcuts, saving and breadcrumbs */
+   isActive: Boolean,
    table: String,
    schema: String,
    elementType: String
@@ -391,7 +395,7 @@ const keyUsage = computed(() => {
 });
 
 const getTableData = async () => {
-   if (!props.table || !props.isSelected || isQuering.value) return;
+   if (!props.table || !props.isVisible || isQuering.value) return;
    isQuering.value = true;
 
    // if table changes clear cached values
@@ -659,25 +663,25 @@ const filterByValue = ({ field, op, value }: { field: string; op: TableFilterOpe
 
 const reloadListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
-   if (props.isSelected && !hasModalOpen)
+   if (props.isActive && !hasModalOpen)
       reloadTable();
 };
 
 const openFilterListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
-   if (props.isSelected && !hasModalOpen)
+   if (props.isActive && !hasModalOpen)
       toggleFilterPopover();
 };
 
 const nextPageListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
-   if (props.isSelected && !hasModalOpen)
+   if (props.isActive && !hasModalOpen)
       pageChange('next');
 };
 
 const prevPageListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
-   if (props.isSelected && !hasModalOpen)
+   if (props.isActive && !hasModalOpen)
       pageChange('prev');
 };
 
@@ -708,7 +712,7 @@ const openTableSettingTab = () => {
 };
 
 watch(() => props.schema, () => {
-   if (props.isSelected) {
+   if (props.isVisible) {
       page.value = 1;
       resetCount();
       sortParams.value = {} as { field: string; dir: 'asc' | 'desc'};
@@ -719,7 +723,7 @@ watch(() => props.schema, () => {
 });
 
 watch(() => props.table, () => {
-   if (props.isSelected) {
+   if (props.isVisible) {
       page.value = 1;
       filters.value = [];
       appliedFilters.value = emptyFilterState();
@@ -743,18 +747,18 @@ watch(page, (val, oldVal) => {
    }
 });
 
-watch(() => props.isSelected, (val) => {
-   if (val) {
-      changeBreadcrumbs({ schema: props.schema, [props.elementType]: props.table });
+watch(() => props.isActive, (val) => {
+   if (val) changeBreadcrumbs({ schema: props.schema, [props.elementType]: props.table });
+});
 
-      if (lastTable.value !== props.table)
-         getTableData();
-   }
+watch(() => props.isVisible, (val) => {
+   if (val && lastTable.value !== props.table)
+      getTableData();
 });
 
 // The chips bar changes the height left to the results
 watch(activeFilters, () => resizeScroller());
-watch(() => props.isSelected, (val) => {
+watch(() => props.isVisible, (val) => {
    if (!val) {
       closeFilterPopover();
       closeColumnsPopover();

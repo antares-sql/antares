@@ -1,5 +1,5 @@
 <template>
-   <div v-show="isSelected" class="workspace-query-tab column col-12 columns col-gapless">
+   <div v-show="isVisible" class="workspace-query-tab column col-12 columns col-gapless">
       <div class="workspace-query-runner column col-12">
          <div class="workspace-query-runner-footer">
             <div class="workspace-query-buttons">
@@ -235,7 +235,10 @@ const props = defineProps({
    tabUid: String,
    connection: Object as Prop<ConnectionParams>,
    tab: Object,
-   isSelected: Boolean,
+   /** The tab is shown (its group shows it and the workspace is selected) */
+   isVisible: Boolean,
+   /** The tab is the one in use: it gets shortcuts, saving and breadcrumbs */
+   isActive: Boolean,
    schema: String
 });
 
@@ -495,11 +498,11 @@ const checksUpdate = (checks: TableCheck[]) => {
 
 const saveContentListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
-   if (props.isSelected && !hasModalOpen && isChanged.value)
+   if (props.isActive && !hasModalOpen && isChanged.value)
       saveChanges();
 };
 
-watch(() => props.isSelected, (val) => {
+watch(() => props.isActive, (val) => {
    if (val) changeBreadcrumbs({ schema: props.schema });
 });
 
@@ -518,7 +521,7 @@ tableOptions.value = {
 localOptions.value = JSON.parse(JSON.stringify(tableOptions.value));
 
 onMounted(() => {
-   if (props.isSelected)
+   if (props.isActive)
       changeBreadcrumbs({ schema: props.schema });
 
    ipcRenderer.on('save-content', saveContentListener);

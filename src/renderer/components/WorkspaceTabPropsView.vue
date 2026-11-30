@@ -1,5 +1,5 @@
 <template>
-   <div v-show="isSelected" class="workspace-query-tab column col-12 columns col-gapless">
+   <div v-show="isVisible" class="workspace-query-tab column col-12 columns col-gapless">
       <div class="workspace-query-runner column col-12">
          <div class="workspace-query-runner-footer">
             <div class="workspace-query-buttons">
@@ -102,7 +102,7 @@
          <BaseLoader v-if="isLoading" />
          <label class="form-label ml-2">{{ t('database.selectStatement') }}</label>
          <QueryEditor
-            v-show="isSelected"
+            v-show="isVisible"
             ref="queryEditor"
             v-model="localView.sql"
             bordered
@@ -134,7 +134,10 @@ const { t } = useI18n();
 const props = defineProps({
    tabUid: String,
    connection: Object,
-   isSelected: Boolean,
+   /** The tab is shown (its group shows it and the workspace is selected) */
+   isVisible: Boolean,
+   /** The tab is the one in use: it gets shortcuts, saving and breadcrumbs */
+   isActive: Boolean,
    schema: String,
    view: String
 });
@@ -263,12 +266,12 @@ const resizeQueryEditor = () => {
 
 const saveContentListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
-   if (props.isSelected && !hasModalOpen && isChanged.value)
+   if (props.isActive && !hasModalOpen && isChanged.value)
       saveChanges();
 };
 
 watch(() => props.schema, async () => {
-   if (props.isSelected) {
+   if (props.isVisible) {
       await getViewData();
       queryEditor.value.setValue(localView.value.sql);
       lastView.value = props.view;
@@ -276,17 +279,19 @@ watch(() => props.schema, async () => {
 });
 
 watch(() => props.view, async () => {
-   if (props.isSelected) {
+   if (props.isVisible) {
       await getViewData();
       queryEditor.value.setValue(localView.value.sql);
       lastView.value = props.view;
    }
 });
 
-watch(() => props.isSelected, (val) => {
-   if (val) {
-      changeBreadcrumbs({ schema: props.schema, view: localView.value.name });
+watch(() => props.isActive, (val) => {
+   if (val) changeBreadcrumbs({ schema: props.schema, view: localView.value.name });
+});
 
+watch(() => props.isVisible, (val) => {
+   if (val) {
       setTimeout(() => {
          resizeQueryEditor();
       }, 50);
