@@ -1073,9 +1073,20 @@ const onTabDragStart = (event: { item: HTMLElement }) => {
    draggedTab.value = draggableTabs.value.find(tab => tab.uid === uid) || null;
 };
 
+/** Group a tab was dropped on (content drop zones), applied when the drag ends */
+let pendingDrop: { tab: string; group: TabGroup } = null;
+
+/**
+ * The move of a drop on the contents is applied only now: Sortable may have moved the tab
+ * to the other bar on the way, and changing the bars before it ends would leave its element behind
+ */
 const onTabDragEnd = () => {
    draggedTab.value = null;
    dropOverGroup.value = null;
+
+   const drop = pendingDrop;
+   pendingDrop = null;
+   if (drop) moveTabToGroup({ uid: props.connection.uid, tab: drop.tab, group: drop.group });
 };
 
 /**
@@ -1093,10 +1104,9 @@ const onDropLeave = (event: DragEvent, group: TabGroup) => {
 };
 
 const onTabDrop = (group: TabGroup) => {
-   const tab = draggedTab.value;
-   onTabDragEnd();
-   if (!tab) return;
-   moveTabToGroup({ uid: props.connection.uid, tab: tab.uid, group: isSplitView.value ? group : 1 });
+   dropOverGroup.value = null;
+   if (draggedTab.value)
+      pendingDrop = { tab: draggedTab.value.uid, group: isSplitView.value ? group : 1 };
 };
 
 /** Tabs the "close others/to the left/to the right" actions act on: the ones of the same group */
@@ -1358,10 +1368,13 @@ body.is-resizing-tab-groups {
     position: relative;
 
     // Tab bars on the first row, tab contents on the second: one column per group
+    // As tall as the tabs area (the console is absolutely positioned): the drop zones reach the bottom
+    // even over contents shorter than the window, like the query tabs
     .workspace-groups {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: auto auto;
+      grid-template-rows: auto minmax(0, 1fr);
+      min-height: 100%;
       position: relative;
 
       // Positioned with inset-inline-start (inline style): it follows the direction like the grid columns
@@ -1430,8 +1443,10 @@ body.is-resizing-tab-groups {
         }
       }
 
+      // Only the drop zones stretch to the bottom: a stretched pane would spread its rows apart
       .workspace-tab-pane {
         grid-row: 2;
+        align-self: start;
       }
 
       // The tab shown by the other group: its underline is dimmed
