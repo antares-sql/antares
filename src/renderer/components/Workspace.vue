@@ -57,6 +57,8 @@
                role="tablist"
                :aria-label="barLabel(group)"
                @update:model-value="setBarTabs(group, $event)"
+               @start="onTabDragStart"
+               @end="onTabDragEnd"
                @mouseover="addWheelEvent(group)"
             >
                <template #item="{element}">
@@ -562,6 +564,25 @@
                   </li>
                </template>
             </Draggable>
+            <!-- While a tab is dragged: drop it on a group's content to move it there, on the right half to split -->
+            <template v-if="draggedTab">
+               <div
+                  v-for="group in barGroups"
+                  :key="group"
+                  class="workspace-drop-zone"
+                  :class="`group-${group}`"
+               >
+                  <div
+                     v-if="isDropTarget(group)"
+                     class="workspace-drop-target"
+                     :class="{'is-split-target': !isSplitView, 'is-over': dropOverGroup === group}"
+                     @dragenter.prevent="dropOverGroup = group"
+                     @dragover.prevent
+                     @dragleave="onDropLeave($event, group)"
+                     @drop.prevent="onTabDrop(group)"
+                  />
+               </div>
+            </template>
             <WorkspaceEmptyState
                v-if="!draggableTabs.length"
                class="workspace-tab-pane"
@@ -1042,6 +1063,42 @@ const onGroupsResizerKeydown = (event: KeyboardEvent) => {
    event.preventDefault();
 };
 
+/** Tab dragged from a tab bar */
+const draggedTab = ref<WorkspaceTab>(null);
+/** Group whose drop target the dragged tab is over */
+const dropOverGroup = ref<TabGroup>(null);
+
+const onTabDragStart = (event: { item: HTMLElement }) => {
+   const uid = event.item?.dataset.tabUid;
+   draggedTab.value = draggableTabs.value.find(tab => tab.uid === uid) || null;
+};
+
+const onTabDragEnd = () => {
+   draggedTab.value = null;
+   dropOverGroup.value = null;
+};
+
+/**
+ * Without split the right half of the content splits (when other tabs are left); with split
+ * the content of the other group takes the tab
+ */
+const isDropTarget = (group: TabGroup) => isSplitView.value
+   ? group !== tabGroup(draggedTab.value)
+   : canSplit.value;
+
+const onDropLeave = (event: DragEvent, group: TabGroup) => {
+   const target = event.currentTarget as HTMLElement;
+   if (!target.contains(event.relatedTarget as Node) && dropOverGroup.value === group)
+      dropOverGroup.value = null;
+};
+
+const onTabDrop = (group: TabGroup) => {
+   const tab = draggedTab.value;
+   onTabDragEnd();
+   if (!tab) return;
+   moveTabToGroup({ uid: props.connection.uid, tab: tab.uid, group: isSplitView.value ? group : 1 });
+};
+
 /** Tabs the "close others/to the left/to the right" actions act on: the ones of the same group */
 const contextGroupTabs = () => isSplitView.value
    ? groupTabs(draggableTabs.value, contextTabGroup.value)
@@ -1343,6 +1400,34 @@ body.is-resizing-tab-groups {
 
       .workspace-tab-bar {
         grid-row: 1;
+      }
+
+      // Drop zones: over the contents (same grid cells), only while a tab is dragged
+      .workspace-drop-zone {
+        grid-row: 2;
+        grid-column: 1;
+        position: relative;
+        z-index: 20;
+        min-width: 0;
+
+        &.group-1 {
+          grid-column: 2;
+        }
+
+        .workspace-drop-target {
+          position: absolute;
+          inset: 0;
+          transition: background 0.15s;
+
+          // Without split: the right half, where the new group would appear
+          &.is-split-target {
+            inset-inline-start: 50%;
+          }
+
+          &.is-over {
+            background: color-mix(in srgb, var(--primary-color) 20%, transparent);
+          }
+        }
       }
 
       .workspace-tab-pane {
