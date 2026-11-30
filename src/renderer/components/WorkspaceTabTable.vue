@@ -72,6 +72,27 @@
                      </template>
                   </button>
                   <button
+                     class="btn btn-sm workspace-table-filter-toggle"
+                     :title="t('database.columnsVisibility')"
+                     :disabled="(isQuering && !isColumnsOpen) || !knownFields.length"
+                     :class="{'btn-primary': isColumnsOpen, 'btn-dark': !isColumnsOpen}"
+                     aria-haspopup="dialog"
+                     :aria-expanded="isColumnsOpen"
+                     :aria-controls="columnsPopoverId"
+                     @click="toggleColumnsPopover()"
+                  >
+                     <BaseIcon
+                        icon-name="table+eye"
+                        class="mr-1"
+                        :size="24"
+                     />
+                     <span>{{ t('database.columns') }}</span>
+                     <template v-if="hiddenColumns.length">
+                        <span class="workspace-table-filter-badge" aria-hidden="true">{{ hiddenColumns.length }}</span>
+                        <span class="text-assistive">{{ t('database.hiddenColumnsCount', { n: hiddenColumns.length }, hiddenColumns.length) }}</span>
+                     </template>
+                  </button>
+                  <button
                      v-if="isTable && !connection.readonly"
                      class="btn btn-dark btn-sm"
                      :disabled="isQuering"
@@ -114,7 +135,7 @@
          @remove="removeFilter"
          @clear="clearFilters"
       />
-      <div class="workspace-table-filters-anchor column col-12">
+      <div ref="popoverAnchor" class="workspace-table-filters-anchor column col-12">
          <WorkspaceTabTableFilters
             v-if="isFilterOpen"
             :id="filterPopoverId"
@@ -128,6 +149,15 @@
             :focus-row="focusFilterRow"
             @apply="applyDraftFilters"
             @close="closeFilterPopover"
+         />
+         <WorkspaceTabTableColumns
+            v-if="isColumnsOpen"
+            :id="columnsPopoverId"
+            ref="columnsPopover"
+            v-model="hiddenColumns"
+            :fields="knownFields"
+            :left="columnsPopoverLeft"
+            @close="closeColumnsPopover"
          />
       </div>
       <div class="workspace-query-results p-relative column col-12">
@@ -215,12 +245,14 @@
             :conn-uid="connection.uid"
             :is-selected="isSelected"
             mode="table"
+            :hidden-columns="hiddenColumns"
             :element-type="elementType"
             @update-field="updateField"
             @delete-selected="deleteSelected"
             @duplicate-row="showFakerModal"
             @hard-sort="hardSort"
             @filter-by-value="filterByValue"
+            @update:hidden-columns="hiddenColumns = $event"
          />
       </div>
       <ModalFakerRows
@@ -242,7 +274,7 @@ import { ConnectionParams } from 'common/interfaces/antares';
 import { TableFilterOperator, TableFilterState } from 'common/interfaces/tableApis';
 import { ipcRenderer } from 'electron';
 import { storeToRefs } from 'pinia';
-import { Component, computed, nextTick, onBeforeUnmount, Prop, Ref, ref, useId, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, Prop, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
@@ -251,12 +283,13 @@ import BaseToolbarOverflow from '@/components/BaseToolbarOverflow.vue';
 import ModalFakerRows from '@/components/ModalFakerRows.vue';
 import WorkspaceTabQueryTable from '@/components/WorkspaceTabQueryTable.vue';
 import WorkspaceTabResultsBar from '@/components/WorkspaceTabResultsBar.vue';
+import WorkspaceTabTableColumns from '@/components/WorkspaceTabTableColumns.vue';
 import WorkspaceTabTableFilterChips from '@/components/WorkspaceTabTableFilterChips.vue';
 import WorkspaceTabTableFilters from '@/components/WorkspaceTabTableFilters.vue';
+import { useAnchoredPopover } from '@/composables/useAnchoredPopover';
 import { useFilters } from '@/composables/useFilters';
 import { useResultTables } from '@/composables/useResultTables';
 import Tables from '@/ipc-api/Tables';
-import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { ExportFormat } from '@/libs/exportRows';
 import { activeFiltersCount, cloneFilterState, emptyFilterState, filterStateToWhere, newFilterRow } from '@/libs/tableFilters';
 import { useNotificationsStore } from '@/stores/notifications';
@@ -271,6 +304,7 @@ const { localeString } = useFilters();
 const { t } = useI18n();
 
 const props = defineProps({
+   tabUid: String,
    connection: Object as Prop<ConnectionParams>,
    isSelected: Boolean,
    table: String,
@@ -296,16 +330,21 @@ const workspacesStore = useWorkspacesStore();
 
 const { dataTabLimit: limit } = storeToRefs(settingsStore);
 
-const { changeBreadcrumbs, getWorkspace, newTab } = workspacesStore;
+const { changeBreadcrumbs, getWorkspace, newTab, updateTabTableState } = workspacesStore;
 
 const pageSelect: Ref<HTMLInputElement> = ref(null);
-const tabUid = ref('data');
 const isPageMenu = ref(false);
 /** Filter editor popover */
-const isFilterOpen = ref(false);
-const filterPopover: Ref<Component & { $el: HTMLElement }> = ref(null);
-const filterPopoverId = `table-filters-${useId()}`;
+const filterPopup = useAnchoredPopover('table-filters');
+const { id: filterPopoverId, isOpen: isFilterOpen, popover: filterPopover } = filterPopup;
 const focusFilterRow: Ref<number> = ref(null);
+/** Column visibility popover, opened under its toggle */
+const columnsPopup = useAnchoredPopover('table-columns');
+const { id: columnsPopoverId, isOpen: isColumnsOpen, popover: columnsPopover } = columnsPopup;
+const columnsPopoverLeft = ref(0);
+const popoverAnchor: Ref<HTMLDivElement> = ref(null);
+/** Names of the hidden columns */
+const hiddenColumns: Ref<string[]> = ref([]);
 /** Filters the data is filtered by (chips), and the draft edited in the popover */
 const appliedFilters: Ref<TableFilterState> = ref(emptyFilterState());
 const draftFilters: Ref<TableFilterState> = ref(emptyFilterState());
@@ -536,39 +575,39 @@ const applyFilters = (state: TableFilterState) => {
    updateFilters(filterStateToWhere(appliedFilters.value, knownFields.value, props.connection.client));
 };
 
-/** The toggle is rendered twice while the toolbar is collapsed (toolbar + overflow menu) */
-const visibleFilterToggle = () => [...document.querySelectorAll<HTMLElement>(`[aria-controls="${filterPopoverId}"]`)]
-   .find(el => el.offsetParent !== null);
-
-const onPointerOutsideFilters = (e: MouseEvent) => {
-   const target = e.target as HTMLElement;
-   if (filterPopover.value?.$el?.contains(target) || target.closest?.(`[aria-controls="${filterPopoverId}"]`)) return;
-   closeFilterPopover();
-};
-
 const openFilterPopover = (focusRow: number = null) => {
+   columnsPopup.close();
    focusFilterRow.value = focusRow;
-   isFilterOpen.value = true;
-   document.addEventListener('mousedown', onPointerOutsideFilters, true);
+   filterPopup.open();
 };
 
 /** Closes the editor and keeps its draft */
-const closeFilterPopover = () => {
-   if (!isFilterOpen.value) return;
-   const hadFocus = filterPopover.value?.$el?.contains(document.activeElement);
-   isFilterOpen.value = false;
-   document.removeEventListener('mousedown', onPointerOutsideFilters, true);
-
-   // Back to the toggle, as the focus was in the popover that is gone
-   if (hadFocus && isKeyboardModality())
-      nextTick(() => visibleFilterToggle()?.focus());
-};
+const closeFilterPopover = () => filterPopup.close();
 
 const toggleFilterPopover = () => {
    if (isFilterOpen.value)
       closeFilterPopover();
    else
       openFilterPopover();
+};
+
+const closeColumnsPopover = () => columnsPopup.close();
+
+const toggleColumnsPopover = () => {
+   if (isColumnsOpen.value) {
+      closeColumnsPopover();
+      return;
+   }
+
+   filterPopup.close();
+   const toggle = columnsPopup.toggleEl();
+   if (toggle && popoverAnchor.value) {
+      const anchorRect = popoverAnchor.value.getBoundingClientRect();
+      const popoverWidth = 320;
+      const left = toggle.getBoundingClientRect().left - anchorRect.left;
+      columnsPopoverLeft.value = Math.max(0, Math.min(left, anchorRect.width - popoverWidth));
+   }
+   columnsPopup.open();
 };
 
 const applyDraftFilters = () => {
@@ -686,7 +725,9 @@ watch(() => props.table, () => {
       appliedFilters.value = emptyFilterState();
       draftFilters.value = emptyFilterState();
       knownFields.value = [];
+      hiddenColumns.value = [];
       closeFilterPopover();
+      closeColumnsPopover();
       resetCount();
       sortParams.value = {} as { field: string; dir: 'asc' | 'desc'};
       getTableData();
@@ -714,8 +755,49 @@ watch(() => props.isSelected, (val) => {
 // The chips bar changes the height left to the results
 watch(activeFilters, () => resizeScroller());
 watch(() => props.isSelected, (val) => {
-   if (!val) closeFilterPopover();
+   if (!val) {
+      closeFilterPopover();
+      closeColumnsPopover();
+   }
 });
+
+// Columns that are no longer in the table (dropped or renamed) are forgotten
+watch(knownFields, (val) => {
+   if (!val.length || !hiddenColumns.value.length) return;
+   const names = new Set(val.map(field => field.name));
+   const existing = hiddenColumns.value.filter(name => names.has(name));
+   if (existing.length !== hiddenColumns.value.length)
+      hiddenColumns.value = existing;
+});
+
+// Filters and hidden columns live in the tab: they come back when the tab is restored
+const restoreTableState = () => {
+   const saved = getWorkspace(props.connection.uid)?.tabs.find(tab => tab.uid === props.tabUid)?.tableState;
+   if (!saved) return;
+
+   if (saved.filters) {
+      appliedFilters.value = cloneFilterState(saved.filters);
+      draftFilters.value = cloneFilterState(saved.filters);
+   }
+   filters.value = [...(saved.where ?? [])];
+   hiddenColumns.value = [...(saved.hiddenColumns ?? [])];
+};
+
+const saveTableState = () => {
+   if (!props.tabUid) return;
+   updateTabTableState({
+      uid: props.connection.uid,
+      tab: props.tabUid,
+      tableState: {
+         filters: cloneFilterState(appliedFilters.value),
+         where: [...filters.value],
+         hiddenColumns: [...hiddenColumns.value]
+      }
+   });
+};
+
+restoreTableState();
+watch([appliedFilters, filters, hiddenColumns], saveTableState, { deep: true });
 
 getTableData();
 
@@ -726,7 +808,6 @@ ipcRenderer.on('prev-page', prevPageListener);
 
 onBeforeUnmount(() => {
    clearInterval(refreshInterval.value);
-   document.removeEventListener('mousedown', onPointerOutsideFilters, true);
    ipcRenderer.removeListener('run-or-reload', reloadListener);
    ipcRenderer.removeListener('open-filter', openFilterListener);
    ipcRenderer.removeListener('next-page', nextPageListener);

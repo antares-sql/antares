@@ -13,6 +13,7 @@ import {
    UserTypeInfos
 } from 'common/interfaces/antares';
 import { Customizations } from 'common/interfaces/customizations';
+import { TableFilterState } from 'common/interfaces/tableApis';
 import { pgTypeIdentifier } from 'common/libs/pgIdentifiers';
 import { uidGen } from 'common/libs/uidGen';
 import Store from 'electron-store';
@@ -24,6 +25,13 @@ import Users from '@/ipc-api/Users';
 import { useConnectionsStore } from '@/stores/connections';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useSettingsStore } from '@/stores/settings';
+
+export interface WorkspaceTabTableState {
+   filters?: TableFilterState;
+   /** WHERE clauses of `filters`, built when they were applied */
+   where?: string[];
+   hiddenColumns?: string[];
+}
 
 export interface WorkspaceTab {
    uid: string;
@@ -40,6 +48,8 @@ export interface WorkspaceTab {
    content?: string;
    autorun?: boolean;
    filePath?: string;
+   /** Table data tabs: filters and hidden columns, restored with the tab */
+   tableState?: WorkspaceTabTableState;
 }
 
 export interface WorkspaceStructure {
@@ -565,8 +575,11 @@ export const useWorkspacesStore = defineStore('workspaces', {
                   ...workspace,
                   tabs: workspace.tabs.map(tab => {
                      if (tab.uid === tUid) {
+                        // Filters and hidden columns belong to the element shown: a temp tab reused for another one starts clean
+                        const isSameElement = tab.elementName === elementName && tab.schema === schema;
                         return {
                            ...tab,
+                           ...(isSameElement ? {} : { tableState: undefined }),
                            type,
                            ...(database !== undefined ? { database } : {}),
                            schema,
@@ -782,6 +795,16 @@ export const useWorkspacesStore = defineStore('workspaces', {
             else
                this.selectTab({ uid, tab: workspace.tabs[workspace.tabs.length - 1].uid });
          }
+      },
+      updateTabTableState ({ uid, tab: tUid, tableState }: { uid: string; tab: string; tableState: WorkspaceTabTableState }) {
+         this.workspaces = (this.workspaces as Workspace[]).map(workspace => workspace.uid === uid
+            ? {
+               ...workspace,
+               tabs: workspace.tabs.map(tab => tab.uid === tUid ? { ...tab, tableState } : tab)
+            }
+            : workspace);
+
+         persistentStore.set(uid, (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid).tabs);
       },
       updateTabContent ({ uid, tab, type, schema, content, elementName, filePath }: WorkspaceTab) {
          this._replaceTab({ uid, tab, type, schema, content, elementName, filePath });

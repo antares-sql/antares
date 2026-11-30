@@ -26,6 +26,14 @@
          @filter-by-value="emit('filter-by-value', $event)"
          @close-context="closeContext"
       />
+      <HeaderContext
+         v-if="headerContext"
+         :context-event="headerContext.event"
+         :can-hide="visibleFieldsCount > 1"
+         :has-hidden="hiddenSet.size > 0"
+         @action="onHeaderAction"
+         @close-context="headerContext = null"
+      />
       <ul
          v-if="resultsWithRows.length > 1"
          v-tablist="t('general.results')"
@@ -54,23 +62,42 @@
          role="grid"
          :aria-label="t('general.results')"
          :aria-rowcount="sortedResults.length + 1"
-         :aria-colcount="filteredFields.length"
+         :aria-colcount="visibleFieldsCount"
       >
          <div class="thead">
             <div class="tr" role="row">
                <div
                   v-for="(field, index) in filteredFields"
+                  v-show="!hiddenSet.has(field.name)"
                   :key="index"
                   class="th c-hand"
                   role="columnheader"
                   :aria-sort="ariaSort(field)"
                   :title="`${field.type} ${fieldLength(field) ? `(${fieldLength(field)})` : ''}`"
                >
-                  <div ref="columnResize" class="column-resizable">
+                  <button
+                     v-if="hiddenRuns.before[field.name]"
+                     type="button"
+                     class="hidden-columns-marker hidden-columns-marker-before"
+                     :title="hiddenMarkerLabel(hiddenRuns.before[field.name])"
+                     :aria-label="hiddenMarkerLabel(hiddenRuns.before[field.name])"
+                     @click.stop="showColumns(hiddenRuns.before[field.name])"
+                  >
+                     {{ hiddenRuns.before[field.name].length }}
+                  </button>
+                  <div
+                     ref="columnResize"
+                     class="column-resizable"
+                     :class="{
+                        'has-marker-before': hiddenRuns.before[field.name],
+                        'has-marker-after': hiddenRuns.after.length && field.name === lastVisibleField
+                     }"
+                  >
                      <div
                         v-button
                         class="table-column-title"
                         @click="sort(field)"
+                        @contextmenu.prevent="openHeaderContext($event, field)"
                      >
                         <div v-if="field.key" :title="keyName(field.key)">
                            <BaseIcon
@@ -95,6 +122,16 @@
                         />
                      </div>
                   </div>
+                  <button
+                     v-if="hiddenRuns.after.length && field.name === lastVisibleField"
+                     type="button"
+                     class="hidden-columns-marker hidden-columns-marker-after"
+                     :title="hiddenMarkerLabel(hiddenRuns.after)"
+                     :aria-label="hiddenMarkerLabel(hiddenRuns.after)"
+                     @click.stop="showColumns(hiddenRuns.after)"
+                  >
+                     {{ hiddenRuns.after.length }}
+                  </button>
                </div>
             </div>
          </div>
@@ -115,6 +152,7 @@
                   :item-height="rowHeight"
                   :row="row"
                   :fields="fieldsObj"
+                  :hidden-keys="hiddenKeys"
                   :key-usage="keyUsage"
                   :element-type="elementType"
                   :class="{ 'selected': selectedRowsSet.has(row._antares_id) }"
@@ -298,8 +336,10 @@ import BaseIcon from '@/components/BaseIcon.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import BaseVirtualScroll from '@/components/BaseVirtualScroll.vue';
 import TableContext from '@/components/WorkspaceTabQueryTableContext.vue';
+import HeaderContext from '@/components/WorkspaceTabQueryTableHeaderContext.vue';
 import WorkspaceTabQueryTableRow from '@/components/WorkspaceTabQueryTableRow.vue';
 import { copyText } from '@/libs/copyText';
+import { columnsToShowOnly, hiddenColumnRuns, omitColumns } from '@/libs/tableColumns';
 import { unproxify } from '@/libs/unproxify';
 import { useConsoleStore } from '@/stores/console';
 import { useNotificationsStore } from '@/stores/notifications';
@@ -332,7 +372,9 @@ const props = defineProps({
    isSelected: Boolean,
    elementType: { type: String, default: 'table' },
    /** Query mode: the query can be run again sorted by a column (a single SELECT) */
-   isSortableQuery: { type: Boolean, default: true }
+   isSortableQuery: { type: Boolean, default: true },
+   /** Table mode: names of the hidden columns (v-model). Null where columns can't be hidden (query tabs) */
+   hiddenColumns: { type: Array as Prop<string[]>, default: null }
 });
 
 const emit = defineEmits([
@@ -340,7 +382,8 @@ const emit = defineEmits([
    'delete-selected',
    'hard-sort',
    'duplicate-row',
-   'filter-by-value'
+   'filter-by-value',
+   'update:hiddenColumns'
 ]);
 
 const resultTable: Ref<Component & { updateWindow: () => void }> = ref(null);
@@ -352,6 +395,7 @@ const isContext = ref(false);
 const isDeleteConfirmModal = ref(false);
 const hasFocus = ref(false);
 const contextEvent = ref(null);
+const headerContext: Ref<{ event: MouseEvent; field: TableField }> = ref(null);
 const selectedCell = ref(null);
 const selectedRows = ref([]);
 const currentSort: Ref<{field: string; dir: 'asc' | 'desc'}[]> = ref([]);
@@ -469,6 +513,44 @@ const fieldsObj = computed(() => {
    }
    return {};
 });
+
+/** Column visibility (table mode) */
+const hiddenSet = computed(() => new Set(props.hiddenColumns ?? []));
+/** Keys of the rows of the hidden columns */
+const hiddenKeys = computed(() => new Set(Object.keys(fieldsObj.value).filter(key => hiddenSet.value.has(fieldsObj.value[key]?.name))));
+const visibleFieldsCount = computed(() => filteredFields.value.filter(field => !hiddenSet.value.has(field.name)).length);
+const hiddenRuns = computed(() => hiddenColumnRuns(filteredFields.value, hiddenSet.value));
+const lastVisibleField = computed(() => [...filteredFields.value].reverse().find(field => !hiddenSet.value.has(field.name))?.name);
+
+const setHiddenColumns = (columns: string[]) => {
+   emit('update:hiddenColumns', columns);
+   // A hidden column can't keep the cell selection
+   if (selectedField.value && columns.includes(fieldsObj.value[selectedField.value]?.name))
+      selectedField.value = null;
+};
+
+const showColumns = (columns: string[]) => {
+   setHiddenColumns((props.hiddenColumns ?? []).filter(col => !columns.includes(col)));
+};
+
+const hiddenMarkerLabel = (columns: string[]) => t('database.showHiddenColumns', { n: columns.length, columns: columns.join(', ') }, columns.length);
+
+const openHeaderContext = (event: MouseEvent, field: TableField) => {
+   if (props.hiddenColumns === null) return;
+   headerContext.value = { event, field };
+};
+
+const onHeaderAction = (action: 'hide' | 'show-only' | 'show-all') => {
+   const field = headerContext.value?.field;
+   if (!field) return;
+
+   if (action === 'hide')
+      setHiddenColumns([...(props.hiddenColumns ?? []), field.name]);
+   else if (action === 'show-only')
+      setHiddenColumns(columnsToShowOnly(filteredFields.value, field.name));
+   else
+      setHiddenColumns([]);
+};
 
 const fieldLength = (field: TableField) => {
    if ([...BLOB, ...LONG_TEXT, ...STRUCTURED_TEXT].includes(field.type)) return null;
@@ -733,13 +815,13 @@ const copyRow = (format: string) => {
       // eslint-disable-next-line @typescript-eslint/ban-ts-comment
       // @ts-ignore
       delete rowToCopy._antares_id;
-      contentToCopy = rowToCopy;
+      contentToCopy = omitColumns([rowToCopy], hiddenKeys.value)[0];
    }
    else {
-      contentToCopy = unproxify(localResults.value).filter((row: any) => selectedRowsSet.value.has(row._antares_id)).map((row: any) => {
+      contentToCopy = omitColumns(unproxify(localResults.value).filter((row: any) => selectedRowsSet.value.has(row._antares_id)).map((row: any) => {
          delete row._antares_id;
          return row;
-      });
+      }), hiddenKeys.value);
    }
 
    if (format === 'json')
@@ -1011,14 +1093,20 @@ const selectResultset = (index: number) => {
    resultsetIndex.value = index;
 };
 
+/** Exports and copies hold what the grid shows: the hidden columns are left out */
 const getExportableRows = () => sortedResults.value.map((row: any) => {
    const clonedRow = { ...row };
    delete clonedRow._antares_id;
+   for (const key of hiddenKeys.value) delete clonedRow[key];
    return clonedRow;
 });
 
-const getExportableFields = () => JSON.parse(JSON.stringify(fieldsObj.value)) as {
-   [key: string]: { type: string; datePrecision: number };
+const getExportableFields = () => {
+   const exportable = JSON.parse(JSON.stringify(fieldsObj.value)) as {
+      [key: string]: { type: string; datePrecision: number };
+   };
+   for (const key of hiddenKeys.value) delete exportable[key];
+   return exportable;
 };
 
 const copyTable = async (format: ExportFormat, table: string) => {
@@ -1107,7 +1195,8 @@ const onKey = async (e: KeyboardEvent) => {
 
    // row navigation stuff
    if (!(e.ctrlKey || e.metaKey) && (e.code.includes('Arrow') || e.code === 'Tab') && sortedResults.value.length > 0 && !e.altKey) {
-      const aviableFields = Object.keys(sortedResults.value[0]).slice(0, -1); // removes _antares_id
+      const aviableFields = Object.keys(sortedResults.value[0]).slice(0, -1) // removes _antares_id
+         .filter(key => !hiddenKeys.value.has(key));
 
       // Tab leaves the grid (no keyboard trap) when no row is selected or from the last/first cell of the row
       if (e.code === 'Tab') {
@@ -1286,6 +1375,46 @@ onUnmounted(() => {
 .table-column-title {
    display: flex;
    align-items: center;
+}
+
+// Hidden columns: a marker where they were, with how many; a click shows them again
+// More specific than the padding of `.th > div` in main.scss
+.table .th > .column-resizable.has-marker-before {
+   padding-left: 1.1rem;
+}
+
+.table .th > .column-resizable.has-marker-after {
+   padding-right: 1.1rem;
+}
+
+.hidden-columns-marker {
+   position: absolute;
+   top: 50%;
+   z-index: 1;
+   min-width: 0.8rem;
+   height: 0.8rem;
+   padding: 0 0.1rem;
+   border: 0;
+   border-radius: calc(var(--radius) / 2);
+   background: var(--primary-color);
+   color: var(--primary-color-text);
+   font-size: 0.55rem;
+   font-weight: 700;
+   line-height: 0.8rem;
+   transform: translateY(-50%);
+   cursor: pointer;
+
+   &:hover {
+      background: var(--primary-color-dark);
+   }
+}
+
+.hidden-columns-marker-before {
+   left: 0.1rem;
+}
+
+.hidden-columns-marker-after {
+   right: 0.1rem;
 }
 
 .sort-icon {

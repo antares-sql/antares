@@ -7,7 +7,7 @@
    >
       <div
          v-for="(col, cKey) in row"
-         v-show="cKey !== '_antares_id'"
+         v-show="cKey !== '_antares_id' && !hiddenKeys.has(cKey as string)"
          :key="cKey"
          class="td p-0"
          role="gridcell"
@@ -275,7 +275,9 @@ const props = defineProps({
    itemHeight: Number,
    elementType: { type: String, default: 'table' },
    selected: { type: Boolean, default: false },
-   selectedCell: { type: String, default: null }
+   selectedCell: { type: String, default: null },
+   /** Keys of the hidden columns */
+   hiddenKeys: { type: Set as Prop<Set<string>>, default: () => new Set() }
 });
 
 const emit = defineEmits(['update-field', 'select-row', 'contextmenu', 'start-editing', 'stop-editing', 'ctrl-click-cell']);
