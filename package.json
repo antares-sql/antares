@@ -76,9 +76,12 @@
       "target": {
         "target": "default",
         "arch": [
-          "x64"
+          "x64",
+          "arm64"
         ]
-      }
+      },
+      "identity": "-",
+      "hardenedRuntime": false
     },
     "linux": {
       "target": [

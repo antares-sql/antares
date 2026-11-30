@@ -79,7 +79,7 @@ Install Antares from the Microsoft Store, or download the `.exe` from our [websi
 
 ### macOS
 
-Download the `.dmg` and follow [this guide](https://support.apple.com/guide/mac-help/mh40616/mac) to open apps from unidentified developers.
+Download the `.dmg` for your Mac (`arm64` for Apple Silicon, `x64` for Intel) and follow [this guide](https://support.apple.com/guide/mac-help/mh40616/mac) to open apps from unidentified developers.
 
 ## Download
 
@@ -110,7 +110,7 @@ Download the `.dmg` and follow [this guide](https://support.apple.com/guide/mac-
 
 - [ ] Windows
 - [x] Linux
-- [ ] MacOS
+- [x] MacOS
 
 ## How to contribute
 
