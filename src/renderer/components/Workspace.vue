@@ -897,7 +897,7 @@ const {
 const consoleStore = useConsoleStore();
 const settingsStore = useSettingsStore();
 
-const { isConsoleOpen } = storeToRefs(consoleStore);
+const { isConsoleOpen, consoleHeight } = storeToRefs(consoleStore);
 const { toggleConsole } = consoleStore;
 
 const props = defineProps({
@@ -1011,9 +1011,13 @@ const draggedGroupsRatio = ref<number>(null);
 const groupsRatio = computed(() => draggedGroupsRatio.value ?? tabGroupsRatio.value);
 const clampGroupsRatio = (ratio: number) => Math.min(0.8, Math.max(0.2, ratio));
 
-const groupsStyle = computed(() => isSplitView.value
-   ? { gridTemplateColumns: `minmax(0, ${groupsRatio.value}fr) minmax(0, ${1 - groupsRatio.value}fr)` }
-   : null);
+/** Columns of the groups; `--console-offset` keeps divider and drop zones above the open console */
+const groupsStyle = computed(() => ({
+   '--console-offset': `${consoleHeight.value}px`,
+   ...(isSplitView.value
+      ? { gridTemplateColumns: `minmax(0, ${groupsRatio.value}fr) minmax(0, ${1 - groupsRatio.value}fr)` }
+      : {})
+}));
 
 const isRtl = () => document.documentElement.dir === 'rtl';
 
@@ -1377,16 +1381,27 @@ body.is-resizing-tab-groups {
       min-height: 100%;
       position: relative;
 
-      // Positioned with inset-inline-start (inline style): it follows the direction like the grid columns
+      // Positioned with inset-inline-start (inline style): it follows the direction like the grid columns.
+      // It also draws the line between the groups, down to the console
       .workspace-groups-resizer {
         position: absolute;
         top: 0;
+        bottom: var(--console-offset, 0);
         width: 4px;
         margin-inline-start: -2px;
-        height: calc(100vh - #{$excluding-size});
         cursor: ew-resize;
         z-index: 10;
         transition: background 0.2s;
+
+        &::before {
+          content: "";
+          position: absolute;
+          top: 0;
+          bottom: 0;
+          left: 1.5px;
+          width: 1px;
+          background: var(--border);
+        }
 
         &:hover {
           background: var(--primary-color-dark);
@@ -1395,10 +1410,6 @@ body.is-resizing-tab-groups {
 
       &.is-split {
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-
-        .group-1 {
-          border-left: 1px solid var(--border);
-        }
       }
 
       .workspace-tab-bar,
@@ -1430,6 +1441,7 @@ body.is-resizing-tab-groups {
         .workspace-drop-target {
           position: absolute;
           inset: 0;
+          bottom: var(--console-offset, 0);
           transition: background 0.15s;
 
           // Without split: the right half, where the new group would appear
