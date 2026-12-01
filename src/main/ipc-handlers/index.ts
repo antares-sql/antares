@@ -33,6 +33,7 @@ function registerAi () {
    const manager = new AgentSessionManager({
       connections,
       isEnabled: () => settingsStore.get('ai_enabled', false) === true,
+      tabs,
       emit: (event: AiSessionEvent) => {
          for (const window of BrowserWindow.getAllWindows())
             window.webContents.send('ai-session-event', event);

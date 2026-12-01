@@ -3,6 +3,7 @@ import { AiConnectionPolicy } from 'common/interfaces/ai';
 import { isAiEnabled } from 'common/libs/aiPolicy';
 import { z } from 'zod';
 
+import type { TabBridge } from '../tabBridge';
 import { AiTableSummary, StructureReader } from './structureReader';
 
 export interface McpSessionContext {
@@ -11,6 +12,9 @@ export interface McpSessionContext {
    reader: StructureReader;
    policy: AiConnectionPolicy;
    defaultSchema: string | null;
+   /** Workspace of the session and the bridge to its tabs (tab tools are registered only with both) */
+   workspaceUid?: string;
+   tabs?: TabBridge;
 }
 
 export const STRUCTURE_TOOL_NAMES = ['list_connections', 'list_schemas', 'search_tables', 'describe_table'] as const;

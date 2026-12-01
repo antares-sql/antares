@@ -10,6 +10,7 @@ import { AcpSession, AcpSessionOptions } from './acp/acpSession';
 import { AiError } from './AiError';
 import { McpSessionContext } from './mcp/antaresMcpServer';
 import { clientStructureReader } from './mcp/structureReader';
+import { TabBridge } from './tabBridge';
 
 type SessionLike = Pick<AcpSession, 'prompt' | 'cancel' | 'stop' | 'onEnded'>;
 
@@ -18,6 +19,8 @@ export interface AgentSessionManagerDeps {
    emit (event: AiSessionEvent): void;
    /** Global AI setting (`ai_enabled`), read at every prompt */
    isEnabled (): boolean;
+   /** Bridge to the query tabs in the renderer (tab tools) */
+   tabs?: TabBridge;
    startSession? (opts: AcpSessionOptions): Promise<SessionLike>;
    /** Working directory given to the agent: an empty temp folder, never the user's home or the app folder */
    cwdFor? (workspaceUid: string): string;
@@ -102,7 +105,9 @@ export class AgentSessionManager {
          connectionName: p.connection.name || p.connection.uid,
          reader: clientStructureReader(client),
          policy,
-         defaultSchema: p.schema
+         defaultSchema: p.schema,
+         workspaceUid,
+         tabs: this.deps.tabs
       };
       const start = this.deps.startSession ?? AcpSession.start;
       const entry: Entry = { agentId: p.agent.id, ctx, running: false, session: null };
@@ -144,6 +149,7 @@ export class AgentSessionManager {
       const entry = this.sessions.get(workspaceUid);
       if (!entry) return;
       this.sessions.delete(workspaceUid);
+      this.deps.tabs?.cancelAll(workspaceUid);
       const session = await entry.session.catch((): null => null);
       await session?.stop();
    }
