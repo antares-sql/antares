@@ -55,6 +55,29 @@ export type AiPromptBlock =
 /** Context element shown as a removable chip above the chat input */
 export type AiContextChipId = 'connection' | 'schema' | 'tab';
 
+/** What an MCP tool asks the renderer to do with the query tabs of its workspace */
+export type AiTabAction =
+   | { action: 'open'; sql: string; title: string }
+   | { action: 'write'; tabUid: string; sql: string }
+   | { action: 'propose'; sql: string; reason: string; previewSql: string }
+   | { action: 'suggest'; sql: string; reason: string }
+   | { action: 'result'; tabUid: string };
+
+export interface AiTabRequest { requestId: string; workspaceUid: string; request: AiTabAction }
+
+export type AiTabResponse =
+   | { requestId: string; ok: true; result: unknown }
+   | { requestId: string; ok: false; error: string };
+
+/** State of a query tab written by the agent (§9) */
+export interface AiTabState {
+   /** agent: the agent writes it, the user can't edit; pending: a proposed change waiting for the user; user: taken over */
+   state: 'agent' | 'pending' | 'user';
+   reason?: string;
+   previewSql?: string;
+   lastRun?: { status: 'success' | 'error'; affectedRows: number | null; rows: number; error?: string; sql: string; at: number };
+}
+
 /** Sent from main to the renderer for each workspace session */
 export interface AiSessionEvent {
    workspaceUid: string;

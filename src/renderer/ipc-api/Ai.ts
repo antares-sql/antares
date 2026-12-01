@@ -1,4 +1,4 @@
-import { AiAgentConfig, AiPromptBlock, AiSessionEvent } from 'common/interfaces/ai';
+import { AiAgentConfig, AiPromptBlock, AiSessionEvent, AiTabRequest, AiTabResponse } from 'common/interfaces/ai';
 import { ConnectionParams, IpcResponse } from 'common/interfaces/antares';
 import { ipcRenderer } from 'electron';
 
@@ -20,6 +20,19 @@ export default class {
 
    static stopAll (): Promise<IpcResponse> {
       return ipcRenderer.invoke('ai-stop-all');
+   }
+
+   /** Requests of the agent's MCP tools on the query tabs; returns the unsubscribe function */
+   static onTabRequest (cb: (request: AiTabRequest) => void): () => void {
+      const listener = (_: unknown, request: AiTabRequest) => cb(request);
+      ipcRenderer.on('ai-tab-request', listener);
+      return () => {
+         ipcRenderer.removeListener('ai-tab-request', listener);
+      };
+   }
+
+   static respondTab (response: AiTabResponse): Promise<IpcResponse> {
+      return ipcRenderer.invoke('ai-tab-response', unproxify(response));
    }
 
    /** Subscribes to session events; returns the unsubscribe function */

@@ -3,6 +3,7 @@ import { app, BrowserWindow, ipcMain } from 'electron';
 import Store from 'electron-store';
 
 import { AgentSessionManager } from '../libs/ai/AgentSessionManager';
+import { createTabBridge } from '../libs/ai/tabBridge';
 import { DatabaseClient } from '../libs/db/core/contracts';
 import ai from './ai';
 import application from './application';
@@ -24,6 +25,11 @@ const settingsStore = new Store({ name: 'settings' });
 
 /** AI agents: no process or listener exists until the first prompt, which requires the `ai_enabled` setting */
 function registerAi () {
+   const send = (channel: string, payload: unknown) => {
+      for (const window of BrowserWindow.getAllWindows())
+         window.webContents.send(channel, payload);
+   };
+   const tabs = createTabBridge(request => send('ai-tab-request', request));
    const manager = new AgentSessionManager({
       connections,
       isEnabled: () => settingsStore.get('ai_enabled', false) === true,
@@ -32,7 +38,7 @@ function registerAi () {
             window.webContents.send('ai-session-event', event);
       }
    });
-   ai(manager);
+   ai(manager, ipcMain, tabs);
 
    // Agent processes must not outlive the app
    let stopped = false;

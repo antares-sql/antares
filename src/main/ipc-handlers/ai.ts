@@ -1,10 +1,12 @@
+import { AiTabResponse } from 'common/interfaces/ai';
 import { ipcMain } from 'electron';
 
 import { AgentSessionManager, AiPromptParams } from '../libs/ai/AgentSessionManager';
+import { TabBridge } from '../libs/ai/tabBridge';
 import { createHandle, IpcMainLike } from './handle';
 
 /** AI agent sessions. Events go to the renderer as `ai-session-event` */
-export default (manager: AgentSessionManager, ipc: IpcMainLike = ipcMain) => {
+export default (manager: AgentSessionManager, ipc: IpcMainLike = ipcMain, tabs?: TabBridge) => {
    const handle = createHandle(ipc);
 
    handle('ai-prompt', (params: AiPromptParams) => manager.prompt(params));
@@ -15,6 +17,11 @@ export default (manager: AgentSessionManager, ipc: IpcMainLike = ipcMain) => {
 
    handle('ai-stop', async (workspaceUid: string) => {
       await manager.stop(workspaceUid);
+   });
+
+   // Answer of the renderer to an `ai-tab-request` of an MCP tool
+   handle('ai-tab-response', (response: AiTabResponse) => {
+      tabs?.respond(response);
    });
 
    // AI turned off in the settings
