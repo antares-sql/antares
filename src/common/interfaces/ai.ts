@@ -1,0 +1,50 @@
+/** AI agent integration (ACP + MCP): types shared by main and renderer */
+
+export type AiPreset = 'off' | 'development' | 'sensitive' | 'custom';
+
+/** What the agent may read: data of every table, data of approved tables only, or the structure alone */
+export type AiDataAccess = 'allowed' | 'perTable' | 'structureOnly';
+
+/** Per-connection rules applied by the Antares MCP server (never by the prompt) */
+export interface AiConnectionPolicy {
+   preset: AiPreset;
+   dataAccess: AiDataAccess;
+   /** Tables invisible to the agent, structure included: `schema.table`, or `table` alone for every schema */
+   excludedTables: string[];
+   /** Server-side query timeout */
+   timeoutMs: number;
+   /** Rows returned to the agent */
+   maxRows: number;
+   /** Plan cost above which the user confirms the query, `null` = no check */
+   planCostThreshold: number | null;
+   /** When a Run of an AI tab asks for confirmation */
+   confirmRun: 'destructive' | 'always';
+}
+
+/** An ACP agent launched as a child process (stdio JSON-RPC) */
+export interface AiAgentConfig {
+   id: string;
+   name: string;
+   command: string;
+   args: string[];
+   env: Record<string, string>;
+}
+
+export type AiErrorCode =
+   | 'agent-not-found'
+   | 'agent-start-timeout'
+   | 'agent-init-timeout'
+   | 'agent-exited'
+   | 'agent-protocol'
+   | 'agent-auth-required'
+   | 'mcp-http-unsupported'
+   | 'ai-disabled';
+
+/** Sent from main to the renderer for each workspace session */
+export interface AiSessionEvent {
+   workspaceUid: string;
+   kind: 'update' | 'error' | 'ended';
+   /** ACP `session/update` payload */
+   update?: unknown;
+   error?: { code: AiErrorCode; message: string };
+}
