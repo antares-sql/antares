@@ -24,7 +24,7 @@
                <div class="col-5 col-sm-12">
                   <label class="form-label">{{ t('ai.agent') }}</label>
                </div>
-               <div class="col-5 col-sm-12">
+               <div class="col-4 col-sm-12">
                   <BaseSelect
                      v-model="selectedId"
                      class="form-select"
@@ -35,7 +35,7 @@
                      @change="selectAgent(selectedId)"
                   />
                </div>
-               <div class="col-2 col-sm-12 pl-2">
+               <div class="col-3 col-sm-12 pl-2">
                   <button
                      type="button"
                      class="btn btn-link btn-sm"

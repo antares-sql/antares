@@ -296,7 +296,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   flex: 0 0 auto;
   min-width: 280px;
-  height: 100%;
+  height: calc(100vh - #{$excluding-size});
   border-left: 1px solid var(--border-color);
   background: var(--bg-color);
 

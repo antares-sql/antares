@@ -39,4 +39,8 @@ describe('AI agent settings', () => {
       expect(isAiSettingsVisible('0.7.36', false)).toBe(false);
       expect(isAiSettingsVisible('0.7.36', true)).toBe(true);
    });
+
+   it('settings visibility survives a missing version', () => {
+      expect(isAiSettingsVisible(undefined, false)).toBe(false);
+   });
 });

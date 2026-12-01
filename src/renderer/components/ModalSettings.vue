@@ -458,7 +458,7 @@ const localPageSize: Ref<number> = ref(null);
 const localQueryResultsLimit: Ref<number> = ref(null);
 const localTimeout: Ref<number> = ref(null);
 const selectedTab: Ref<string> = ref('general');
-const showAiSettings = isAiSettingsVisible(appVersion.value, process.env.NODE_ENV === 'development');
+const showAiSettings = isAiSettingsVisible(appVersion, process.env.NODE_ENV === 'development');
 
 const locales = computed(() => {
    const locales = [];
