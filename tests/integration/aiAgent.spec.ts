@@ -1,0 +1,112 @@
+/**
+ * End-to-end AI agent prototype: real session manager, scripted fake agent process,
+ * Antares MCP server over HTTP, real database (SQLite and PostgreSQL).
+ *
+ * Run: npm run test:db:up && npm run test:integration -- tests/integration/aiAgent.spec.ts
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { AiSessionEvent } from '../../src/common/interfaces/ai';
+import { AgentSessionManager } from '../../src/main/libs/ai/AgentSessionManager';
+import { fakeAgentConfig, FakeStep } from '../helpers/fakeAgentScripts';
+import { getTestEngines } from './helpers/engines';
+
+const PARENT = 'ai_e2e_parent';
+const CHILD = 'ai_e2e_child';
+
+const isAlive = (pid: number) => {
+   try {
+      process.kill(pid, 0);
+      return true;
+   }
+   catch (_) {
+      return false;
+   }
+};
+
+const waitUntil = async (cond: () => boolean, ms = 5000) => {
+   const end = Date.now() + ms;
+   while (!cond() && Date.now() < end) await new Promise(resolve => setTimeout(resolve, 50));
+   return cond();
+};
+
+for (const engine of getTestEngines().filter(e => e.name === 'sqlite' || e.name === 'pg')) {
+   describe.sequential(`${engine.name} AI agent end-to-end`, { timeout: 30000 }, () => {
+      const { schema, types } = engine;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      let client: any;
+      const q = (id: string) => `"${id}"`;
+      const qualified = (id: string) => engine.name === 'sqlite' ? q(id) : `${q(schema)}.${q(id)}`;
+      const drop = async (id: string) => {
+         try {
+            await client.raw(`DROP TABLE ${qualified(id)}`);
+         }
+         catch (_) {}
+      };
+
+      const agentFor = (steps: FakeStep[]) => fakeAgentConfig('describe', { FAKE_AGENT_SCRIPT: JSON.stringify(steps) });
+      const describeChild: FakeStep[] = [{ mcp: 'describe_table', args: { schema, table: CHILD } }];
+
+      const run = async (ai: object, steps: FakeStep[]) => {
+         const events: AiSessionEvent[] = [];
+         const manager = new AgentSessionManager({ connections: { w1: client }, emit: e => events.push(e) });
+         const result = await manager.prompt({
+            workspaceUid: 'w1',
+            agent: agentFor(steps),
+            connection: { uid: 'w1', name: `Docker ${engine.name}`, client: engine.name, ai } as never,
+            schema,
+            text: 'describe the child table'
+         });
+         const toolText = events
+            .map(e => e.update as { sessionUpdate?: string; content?: { content: { text: string } }[] })
+            .filter(u => u?.sessionUpdate === 'tool_call_update')
+            .map(u => u.content[0].content.text)
+            .join('\n');
+         return { manager, events, result, toolText };
+      };
+
+      beforeAll(async () => {
+         client = await engine.connect();
+         await drop(CHILD);
+         await drop(PARENT);
+         await client.raw(`CREATE TABLE ${qualified(PARENT)} (${q('id')} ${types.int} NOT NULL PRIMARY KEY)`);
+         await client.raw(`CREATE TABLE ${qualified(CHILD)} (
+            ${q('id')} ${types.int} NOT NULL PRIMARY KEY,
+            ${q('parent_id')} ${types.int},
+            CONSTRAINT ${q('fk_ai_e2e')} FOREIGN KEY (${q('parent_id')}) REFERENCES ${qualified(PARENT)} (${q('id')})
+         )`);
+      });
+
+      afterAll(async () => {
+         if (!client) return;
+         await drop(CHILD);
+         await drop(PARENT);
+         await client.destroy();
+      });
+
+      it('the agent reads the structure through Antares', async () => {
+         const { manager, result, toolText } = await run({ preset: 'development' }, describeChild);
+         expect(result.stopReason).toBe('end_turn');
+         const description = JSON.parse(toolText);
+         expect(description.foreignKeys[0].refTable).toBe(PARENT);
+         expect(description.columns.map((c: { name: string }) => c.name)).toEqual(['id', 'parent_id']);
+         await manager.stopAll();
+      });
+
+      it('excluded tables stay invisible', async () => {
+         const { manager, toolText } = await run({ preset: 'development', excludedTables: [CHILD] }, describeChild);
+         expect(toolText).toBe(`Table \`${schema}.${CHILD}\` not found. Use search_tables to list available tables.`);
+         await manager.stopAll();
+      });
+
+      it('no agent process survives stopAll', async () => {
+         const { manager } = await run({ preset: 'development' }, [{ say: 'hello' }]);
+         // the agent pid is read from the manager's session
+         const pids = [...(manager as unknown as { sessions: Map<string, { session: Promise<{ pid: number }> }> }).sessions.values()];
+         const pid = (await pids[0].session).pid;
+         expect(isAlive(pid)).toBe(true);
+         await manager.stopAll();
+         expect(await waitUntil(() => !isAlive(pid))).toBe(true);
+      });
+   });
+}

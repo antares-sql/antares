@@ -82,6 +82,10 @@ The clients are being moved piece by piece from the monolithic `clients/*Client.
 
 `export` / `import-sql` start a `Worker` on `dist/exporter.js` / `dist/importer.js`. The worker gets connection params and options through `workerData`, creates its own client with the engine's exporter or importer, and posts progress messages that the handler forwards to the renderer. Workers can't load `electron`: they log with [workerLog.ts](src/main/workers/workerLog.ts).
 
+### AI agents (prototype)
+
+Behind `ANTARES_AI=1`, [AgentSessionManager](src/main/libs/ai/AgentSessionManager.ts) keeps one session per workspace, started on its first `ai-prompt`. A session ([acpSession.ts](src/main/libs/ai/acp/acpSession.ts), the only code that speaks the Agent Client Protocol) spawns the user's agent CLI and talks JSON-RPC with it on stdio. Antares is the ACP client: it declares no filesystem or terminal capability and rejects permission requests for any tool that isn't one of its own ([permissionPolicy.ts](src/main/libs/ai/acp/permissionPolicy.ts)). In `session/new` it hands the agent an MCP server ([antaresMcpServer.ts](src/main/libs/ai/mcp/antaresMcpServer.ts)), served on `127.0.0.1` with a per-session bearer token. Its tools read the structure through a `StructureReader`, filtered by the connection's AI policy (`ConnectionParams.ai`, [aiPolicy.ts](src/common/libs/aiPolicy.ts), off by default). Session updates reach the renderer as `ai-session-event`. Spec and phases: [docs/superpowers/specs/2026-12-01-ai-agent-design.md](docs/superpowers/specs/2026-12-01-ai-agent-design.md).
+
 ## Renderer
 
 ### Renderer startup
