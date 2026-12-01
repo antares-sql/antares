@@ -1413,8 +1413,14 @@ body.is-resizing-tab-groups {
           background: var(--border);
         }
 
-        &:hover {
+        // Highlighted as a whole: the line would split it in two
+        &:hover,
+        body.is-resizing-tab-groups & {
           background: var(--primary-color-dark);
+
+          &::before {
+            display: none;
+          }
         }
       }
 
