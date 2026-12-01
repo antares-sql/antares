@@ -1,0 +1,25 @@
+# Copy this file to antares-sql/antares in .github/workflows/notify-ppa.yml
+#
+# It triggers the APT repository update when a stable release is published
+# (drafts and pre-releases are ignored by the "released" event).
+#
+# Requires the secret PPA_DISPATCH_TOKEN in antares-sql/antares:
+# a fine-grained token with access to antares-sql/antares-ppa
+# and the permission "Contents: Read and write".
+name: Notify PPA
+
+on:
+  release:
+    types: [released]
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger antares-ppa publish
+        env:
+          GH_TOKEN: ${{ secrets.PPA_DISPATCH_TOKEN }}
+        run: |
+          gh api repos/antares-sql/antares-ppa/dispatches \
+            -f event_type=antares-release \
+            -f "client_payload[tag]=${{ github.event.release.tag_name }}"
