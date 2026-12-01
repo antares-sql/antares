@@ -68,7 +68,7 @@
          </p>
          <pre v-if="item.message && item.code !== 'ai-disabled'" class="ai-item-output">{{ item.message }}</pre>
          <button
-            v-if="item.code === 'agent-not-found' || item.code === 'ai-disabled'"
+            v-if="item.code === 'agent-not-found' || item.code === 'ai-disabled' || item.code === 'agent-unsafe'"
             type="button"
             class="btn btn-sm"
             @click="emit('open-settings')"
@@ -182,6 +182,7 @@ const errorText = computed(() => {
       case 'agent-init-timeout': case 'agent-start-timeout': return t('ai.errInitTimeout');
       case 'mcp-http-unsupported': return t('ai.errMcpHttp');
       case 'ai-disabled': return t('ai.errDisabled');
+      case 'agent-unsafe': return t('ai.errUnsafe');
       default: return props.item.message;
    }
 });

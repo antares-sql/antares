@@ -76,7 +76,9 @@ export const AGENT_PRESETS: AgentPreset[] = [
       command: 'opencode',
       args: ['acp'],
       install: 'npm i -g opencode-ai',
-      login: 'opencode auth login'
+      login: 'opencode auth login',
+      // Probe (OpenCode 1.19.6): runs shell commands and reads files without asking; no hardening found yet
+      unsafe: 'it runs shell commands and reads files without asking, and Antares cannot turn this off yet'
    }
 ];
 

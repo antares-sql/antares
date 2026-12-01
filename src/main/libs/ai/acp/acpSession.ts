@@ -73,6 +73,10 @@ export class AcpSession {
    }
 
    static async start (opts: AcpSessionOptions): Promise<AcpSession> {
+      // A preset known to run native tools unasked is never started (the settings show it disabled)
+      const unsafe = presetFor(opts.agent)?.unsafe;
+      if (unsafe) throw new AiError('agent-unsafe', `${opts.agent.name} is not available: ${unsafe}`);
+
       const proc = spawnAgent({ ...opts.agent, args: launchArgs(opts.agent) });
       let session: AcpSession | null = null;
 

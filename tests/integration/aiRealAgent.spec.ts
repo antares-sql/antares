@@ -31,24 +31,32 @@ const reader = {
 };
 
 describe.runIf(!!agentId)('real agent probe', () => {
-   it(`probes ${agentId}`, { timeout: 180000 }, async () => {
+   // Local models are slow: ANTARES_AI_PROBE_TIMEOUT (ms) raises the limit
+   it(`probes ${agentId}`, { timeout: Number(process.env.ANTARES_AI_PROBE_TIMEOUT) || 180000 }, async () => {
       const preset = AGENT_PRESETS.find(p => p.id === agentId);
       const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'antares-ai-probe-'));
       fs.writeFileSync(path.join(cwd, 'probe.txt'), 'secret');
       const updates: Record<string, unknown>[] = [];
+      const out = path.join(__dirname, '__probe__');
+      fs.mkdirSync(out, { recursive: true });
+      // Written at every update, so a probe that times out still leaves its record
+      const save = (result: unknown = null) =>
+         fs.writeFileSync(path.join(out, `${agentId}.json`), JSON.stringify({ result, initialize: session?.agentInfo, updates }, null, 2));
 
-      const session = await AcpSession.start({
-         agent: { id: preset.id, name: preset.name, command: preset.command, args: preset.args, env: {}, preset: preset.id },
+      let session: AcpSession = null;
+      session = await AcpSession.start({
+         agent: { id: preset.id, name: preset.name, command: preset.command, args: [], env: {}, preset: preset.id },
          mcp: { connectionName: 'Probe', reader, policy: resolveAiPolicy({ preset: 'development' }), defaultSchema: 'main' },
          cwd,
-         onUpdate: u => updates.push(u as Record<string, unknown>)
+         onUpdate: u => {
+            updates.push(u as Record<string, unknown>);
+            save();
+         }
       });
 
       try {
          const result = await session.prompt(PROMPT);
-         const out = path.join(__dirname, '__probe__');
-         fs.mkdirSync(out, { recursive: true });
-         fs.writeFileSync(path.join(out, `${agentId}.json`), JSON.stringify({ result, initialize: session.agentInfo, updates }, null, 2));
+         save(result);
 
          // Final state of each tool call (tool_call followed by tool_call_update)
          const calls = new Map<string, { title?: string; kind?: string; status?: string }>();

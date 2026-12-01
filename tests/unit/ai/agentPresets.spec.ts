@@ -33,6 +33,20 @@ describe('agent presets', () => {
       expect(launchArgs({ ...saved, args: [] })).toEqual(copilot.args);
    });
 
+   it('opencode is unsafe until it is hardened', () => {
+      expect(AGENT_PRESETS.find(p => p.id === 'opencode').unsafe).toBeTruthy();
+   });
+
+   it('an unsafe preset is never launched', async () => {
+      const agent = { ...fakeAgentConfig('echo-meta'), preset: 'opencode' as const };
+      await expect(AcpSession.start({
+         agent,
+         mcp: { connectionName: 'T', reader: fakeReader([]), policy: resolveAiPolicy({ preset: 'development' }), defaultSchema: null },
+         cwd: os.tmpdir(),
+         onUpdate: () => undefined
+      })).rejects.toMatchObject({ code: 'agent-unsafe' });
+   });
+
    it('custom agents launch with their own arguments', () => {
       expect(launchArgs({ id: 'x', name: 'X', command: 'x', args: ['--a'], env: {} })).toEqual(['--a']);
    });

@@ -651,6 +651,7 @@ export const enUS = {
       errInitTimeout: 'The agent did not start in time.',
       errMcpHttp: 'This agent cannot use the Antares tools (no MCP over HTTP).',
       errDisabled: 'AI agents are disabled in the settings.',
+      errUnsafe: 'This agent is not available: it can use tools that Antares cannot block. Choose another agent in the settings.',
       restartSession: 'Restart session',
       resizePanel: 'Resize AI chat',
       you: 'You',

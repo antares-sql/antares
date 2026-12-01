@@ -43,7 +43,9 @@ export type AiErrorCode =
    | 'agent-protocol'
    | 'agent-auth-required'
    | 'mcp-http-unsupported'
-   | 'ai-disabled';
+   | 'ai-disabled'
+   /** A preset known to run native tools without asking */
+   | 'agent-unsafe';
 
 /** Part of a prompt: the user's text, the context line, or a document (the active query tab) */
 export type AiPromptBlock =
