@@ -655,6 +655,12 @@ export const enUS = {
       restartSession: 'Restart session',
       resizePanel: 'Resize AI chat',
       you: 'You',
+      aiTab: 'AI tab',
+      writtenByAgent: 'Written by the AI agent: take control to edit it',
+      proposedChange: 'Change proposed by the AI agent',
+      aiTabTaken: 'AI tab: the agent can no longer change it',
+      takeControl: 'Take control',
+      openPreview: 'Open preview',
       agentLabel: 'Agent'
    },
    faker: { // Faker.js methods, used in random generated content

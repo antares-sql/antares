@@ -243,6 +243,6 @@ const errorText = computed(() => {
   }
 
   .ai-plan-completed { opacity: 0.7; }
-  .ai-tool-failed { color: var(--error-color); }
+  .ai-tool-failed { color: var(--error); }
 }
 </style>

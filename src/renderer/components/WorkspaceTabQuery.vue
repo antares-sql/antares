@@ -5,6 +5,41 @@
       tabindex="0"
    >
       <div class="workspace-query-runner column col-12">
+         <div
+            v-if="aiState"
+            class="ai-tab-banner"
+            :class="`ai-tab-${aiState.state}`"
+            role="status"
+         >
+            <BaseIcon
+               icon-name="chat"
+               :size="16"
+               class="mr-1"
+            />
+            <span v-if="aiState.state === 'agent'">{{ t('ai.writtenByAgent') }}</span>
+            <span v-else-if="aiState.state === 'pending'">
+               <strong>{{ t('ai.proposedChange') }}</strong><template v-if="aiState.reason">: {{ aiState.reason }}</template>
+            </span>
+            <span v-else>{{ t('ai.aiTabTaken') }}</span>
+            <div class="ai-tab-banner-actions">
+               <button
+                  v-if="aiState.previewSql"
+                  type="button"
+                  class="btn btn-sm"
+                  @click="openPreview"
+               >
+                  {{ t('ai.openPreview') }}
+               </button>
+               <button
+                  v-if="aiState.state === 'agent'"
+                  type="button"
+                  class="btn btn-primary btn-sm"
+                  @click="takeControl"
+               >
+                  {{ t('ai.takeControl') }}
+               </button>
+            </div>
+         </div>
          <QueryEditor
             v-show="isVisible"
             id="query-editor"
@@ -14,6 +49,7 @@
             :workspace="workspace"
             :schema="breadcrumbsSchema"
             :height="editorHeight"
+            :read-only="aiState?.state === 'agent'"
             editor-classes="editor-query"
             formattable
          >
@@ -414,6 +450,7 @@
 
 <script setup lang="ts">
 import { getCurrentWindow, Menu } from '@electron/remote';
+import { AiTabState } from 'common/interfaces/ai';
 import { ClientCode, ConnectionParams } from 'common/interfaces/antares';
 import { sortedQuery } from 'common/libs/sortedQuery';
 import { querySplitter } from 'common/libs/sqlUtils';
@@ -437,6 +474,7 @@ import { useResultTables } from '@/composables/useResultTables';
 import Application from '@/ipc-api/Application';
 import Schema from '@/ipc-api/Schema';
 import { announce } from '@/libs/a11y/announce';
+import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { EditorApi } from '@/libs/editorApi';
 import { ExportFormat } from '@/libs/exportRows';
 import { useApplicationStore } from '@/stores/application';
@@ -461,6 +499,29 @@ const props = defineProps({
 });
 
 const reloadTable = () => runQuery(lastQuery.value);
+
+/** Query tab written by the AI agent */
+const aiState = computed(() => props.tab.ai as AiTabState | undefined);
+
+const takeControl = () => {
+   workspacesStore.takeTabControl({ uid: props.connection.uid, tab: props.tab.uid });
+   if (isKeyboardModality()) nextTick(() => queryEditor.value?.focus());
+};
+
+/** The preview of a proposed change opens in a new tab: the user runs it */
+const openPreview = () => {
+   workspacesStore.newTab({ uid: props.connection.uid, type: 'query', content: aiState.value.previewSql, schema: breadcrumbsSchema.value });
+};
+
+/** Outcome of a run of an AI tab, read by the agent with get_tab_result; running a proposed change hands it to the user */
+const recordAiRun = (lastRun: AiTabState['lastRun']) => {
+   if (!aiState.value) return;
+   workspacesStore.setTabAi({
+      uid: props.connection.uid,
+      tab: props.tab.uid,
+      ai: { lastRun, ...(aiState.value.state === 'pending' ? { state: 'user' as const } : {}) }
+   });
+};
 
 const {
    queryTable,
@@ -658,6 +719,8 @@ const runQuery = async (query: string, { rerun = false, sort }: { rerun?: boolea
                return acc + (curr.report ? curr.report.affectedRows : 0);
             }, null);
 
+         recordAiRun({ status: 'success', affectedRows: affectedCount.value, rows: resultsCount.value, sql: params.query, at: Date.now() });
+
          announce(affectedCount.value !== null && !resultsCount.value
             ? t('application.queryDoneAffected', { affected: affectedCount.value, duration: durationsCount.value / 1000 })
             : t('application.queryDone', { rows: resultsCount.value, duration: durationsCount.value / 1000 }));
@@ -670,8 +733,10 @@ const runQuery = async (query: string, { rerun = false, sort }: { rerun?: boolea
             queryEditor.value.focus();
          }
       }
-      else
+      else {
+         recordAiRun({ status: 'error', affectedRows: null, rows: 0, error: String(response), sql: params.query, at: Date.now() });
          addNotification({ status: 'error', message: response });
+      }
    }
    catch (err) {
       addNotification({ status: 'error', message: err.stack });
@@ -1188,6 +1253,26 @@ onBeforeUnmount(() => {
 
   .workspace-query-results {
     min-height: 200px;
+  }
+
+  .ai-tab-banner {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.2rem 0.5rem;
+    font-size: 0.65rem;
+    border-left: 3px solid var(--primary-color);
+    background: var(--bg-color-light-gray);
+
+    &.ai-tab-pending {
+      border-left-color: var(--warning);
+    }
+
+    .ai-tab-banner-actions {
+      margin-left: auto;
+      display: flex;
+      gap: 0.3rem;
+    }
   }
 }
 </style>

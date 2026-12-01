@@ -78,15 +78,16 @@
                      <a
                         v-if="element.type === 'query'"
                         class="tab-link"
-                        :class="{'badge': element.isChanged}"
+                        :class="{'badge': element.isChanged, 'ai-tab': element.ai}"
                      >
                         <BaseIcon
                            class="mt-1 mr-1"
-                           :icon-name="element.filePath ? 'file+code' : 'code'"
+                           :icon-name="element.ai ? 'chat' : element.filePath ? 'file+code' : 'code'"
                            :size="18"
                         />
                         <span>
-                           <span>{{ cutText(element.elementName || element.content || 'Query', 20, true) }} #{{ element.index }}</span>
+                           <span>{{ cutText(element.ai?.title || element.elementName || element.content || 'Query', 20, true) }} #{{ element.index }}</span>
+                           <span v-if="element.ai" class="text-assistive">{{ t('ai.aiTab') }}</span>
                            <span
                               class="btn btn-clear"
                               :title="t('general.close')"
@@ -1600,5 +1601,10 @@ body.is-resizing-tab-groups {
       }
     }
   }
+}
+
+// Query tabs written by the AI agent
+.workspace-tab-bar .tab-link.ai-tab svg {
+  color: var(--primary-color);
 }
 </style>
