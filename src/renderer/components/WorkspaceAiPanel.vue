@@ -82,6 +82,9 @@
                :login-command="loginCommand"
                @open-settings="openSettings"
                @restart="restart"
+               @select-tab="selectTab"
+               @accept="aiChat.acceptSuggestion(connection.uid, $event)"
+               @reject="aiChat.rejectSuggestion(connection.uid, $event)"
             />
             <div v-if="chat.busy" class="ai-typing text-gray text-small">
                <span class="loading loading-sm mr-2" />{{ t('ai.toolInProgress') }}
@@ -227,6 +230,7 @@ const send = () => {
 };
 
 const newChat = () => aiChat.clear(props.connection.uid);
+const selectTab = (tab: string) => workspacesStore.selectTab({ uid: props.connection.uid, tab });
 const restart = () => aiChat.restart(props.connection.uid);
 const close = () => settingsStore.changeAiPanelOpen(false);
 const openSettings = () => useApplicationStore().showSettingModal('ai');

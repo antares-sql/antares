@@ -2,7 +2,7 @@ import { AiContextChipId } from 'common/interfaces/ai';
 import { defineStore } from 'pinia';
 
 import { chatDeps } from '@/libs/ai/chatDeps';
-import { addNotice, addSuggestion, AiChatItem, AiChatState, applyEvent, emptyChat, endTurn, startTurn } from '@/libs/ai/chatModel';
+import { addNotice, addSuggestion, AiChatItem, AiChatState, applyEvent, emptyChat, endTurn, setSuggestionStatus, startTurn } from '@/libs/ai/chatModel';
 import { buildPromptBlocks } from '@/libs/ai/promptContext';
 
 const ALL_CHIPS: AiContextChipId[] = ['connection', 'schema', 'tab'];
@@ -87,6 +87,17 @@ export const useAiChatStore = defineStore('aiChat', {
 
       addSuggestion (uid: string, suggestion: { tabUid: string; sql: string; reason: string }) {
          this.chats[uid] = addSuggestion(this.chat(uid), suggestion);
+      },
+
+      acceptSuggestion (uid: string, itemId: string) {
+         const item = this.chat(uid).items.find((i: AiChatItem) => i.id === itemId);
+         if (!item || item.kind !== 'suggestion' || item.status !== 'open') return;
+         chatDeps.applySuggestion(uid, item.tabUid, item.sql);
+         this.chats[uid] = setSuggestionStatus(this.chat(uid), itemId, 'accepted');
+      },
+
+      rejectSuggestion (uid: string, itemId: string) {
+         this.chats[uid] = setSuggestionStatus(this.chat(uid), itemId, 'rejected');
       },
 
       clear (uid: string) {

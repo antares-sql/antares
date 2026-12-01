@@ -26,7 +26,8 @@ const deps = vi.hoisted(() => {
             tab: { uid: 't1', name: 'Query #1', content: 'SELECT 1' }
          })),
          agent: vi.fn(() => ({ id: 'a', name: 'Agent', command: 'x', args: [], env: {} })),
-         announce: vi.fn()
+         announce: vi.fn(),
+         applySuggestion: vi.fn()
       }
    };
 });
@@ -136,6 +137,25 @@ describe('AI chat store', () => {
       expect(deps.chatDeps.stop).toHaveBeenCalledWith('w1');
       expect(store.chat('w1').busy).toBe(false);
       expect(store.chat('w1').items).toHaveLength(1);
+   });
+
+   it('accepting a suggestion writes the tab content', () => {
+      const store = useAiChatStore();
+      store.addSuggestion('w1', { tabUid: 't1', sql: 'SELECT 2', reason: 'r' });
+      const id = store.chat('w1').items[0].id;
+      store.acceptSuggestion('w1', id);
+      expect(deps.chatDeps.applySuggestion).toHaveBeenCalledWith('w1', 't1', 'SELECT 2');
+      expect(store.chat('w1').items[0]).toMatchObject({ status: 'accepted' });
+   });
+
+   it('rejected suggestion cannot be applied', () => {
+      const store = useAiChatStore();
+      store.addSuggestion('w1', { tabUid: 't1', sql: 'SELECT 2', reason: 'r' });
+      const id = store.chat('w1').items[0].id;
+      store.rejectSuggestion('w1', id);
+      store.acceptSuggestion('w1', id);
+      expect(deps.chatDeps.applySuggestion).not.toHaveBeenCalled();
+      expect(store.chat('w1').items[0]).toMatchObject({ status: 'rejected' });
    });
 
    it('clear empties the chat', () => {

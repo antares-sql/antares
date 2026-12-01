@@ -27,6 +27,8 @@ export interface AiChatDeps {
    /** The agent selected in the settings */
    agent (): AiAgentConfig | null;
    announce (message: string): void;
+   /** Writes an accepted suggestion in the user's tab */
+   applySuggestion (workspaceUid: string, tabUid: string, sql: string): void;
 }
 
 export const chatDeps: AiChatDeps = {
@@ -35,6 +37,14 @@ export const chatDeps: AiChatDeps = {
    stop: uid => Ai.stop(uid),
    onEvent: cb => Ai.onEvent(cb),
    announce,
+
+   applySuggestion (uid, tabUid, sql) {
+      const store = useWorkspacesStore();
+      const tab = store.getWorkspace(uid)?.tabs.find(t => t.uid === tabUid);
+      if (!tab) return;
+      store.updateTabContent({ uid, tab: tabUid, type: tab.type, schema: tab.schema, content: sql, elementName: tab.elementName, filePath: tab.filePath });
+      store.selectTab({ uid, tab: tabUid });
+   },
 
    agent () {
       const settings = useSettingsStore();

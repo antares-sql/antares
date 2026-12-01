@@ -110,3 +110,15 @@ describe('AI chat model', () => {
       expect(parseAntaresToolName('Bash')).toBeNull();
    });
 });
+
+describe('AI chat suggestions', () => {
+   it('suggestion item is added and accepted once', async () => {
+      const { addSuggestion, setSuggestionStatus } = await import('../../../src/renderer/libs/ai/chatModel');
+      let state = addSuggestion(emptyChat(), { tabUid: 't1', sql: 'SELECT 2', reason: 'faster' });
+      const item = state.items[0];
+      expect(item).toMatchObject({ kind: 'suggestion', tabUid: 't1', sql: 'SELECT 2', status: 'open' });
+      state = setSuggestionStatus(state, item.id, 'accepted');
+      state = setSuggestionStatus(state, item.id, 'rejected');
+      expect(state.items[0]).toMatchObject({ status: 'accepted' });
+   });
+});

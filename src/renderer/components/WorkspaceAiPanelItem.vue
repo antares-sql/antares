@@ -37,6 +37,44 @@
          </summary>
          <pre v-if="item.output" class="ai-item-output">{{ item.output }}</pre>
       </details>
+      <button
+         v-if="item.kind === 'tool' && toolTabId"
+         type="button"
+         class="btn btn-sm btn-link ai-item-goto"
+         @click="emit('select-tab', toolTabId)"
+      >
+         {{ item.antaresTool === 'propose_change' ? t('ai.review') : t('ai.goToTab') }}
+      </button>
+
+      <div v-else-if="item.kind === 'suggestion'" class="ai-item-suggestion">
+         <div class="ai-item-author">
+            {{ t('ai.suggestedEdit') }}
+         </div>
+         <p v-if="item.reason" class="mb-1">
+            {{ item.reason }}
+         </p>
+         <!-- eslint-disable-next-line vue/no-v-html -->
+         <pre class="ai-code"><code v-html="suggestionHtml" /></pre>
+         <div v-if="item.status === 'open'">
+            <button
+               type="button"
+               class="btn btn-primary btn-sm mr-1"
+               @click="emit('accept', item.id)"
+            >
+               {{ t('ai.apply') }}
+            </button>
+            <button
+               type="button"
+               class="btn btn-sm"
+               @click="emit('reject', item.id)"
+            >
+               {{ t('ai.dismiss') }}
+            </button>
+         </div>
+         <p v-else class="text-gray text-small">
+            {{ item.status === 'accepted' ? t('ai.applied') : t('ai.dismissed') }}
+         </p>
+      </div>
 
       <div v-else-if="item.kind === 'plan'" class="ai-item-plan">
          <div class="ai-item-author">
@@ -94,6 +132,7 @@ import { useI18n } from 'vue-i18n';
 import BaseIcon from '@/components/BaseIcon.vue';
 import { renderAgentMarkdown } from '@/libs/ai/agentMarkdown';
 import { AiChatItem } from '@/libs/ai/chatModel';
+import { highlightSql } from '@/libs/editor/sql/highlightSql';
 
 const props = defineProps({
    item: { type: Object as PropType<AiChatItem>, required: true },
@@ -101,7 +140,7 @@ const props = defineProps({
    loginCommand: { type: String, default: '' }
 });
 
-const emit = defineEmits<{ 'open-settings': []; restart: [] }>();
+const emit = defineEmits<{ 'open-settings': []; restart: []; 'select-tab': [tabUid: string]; accept: [itemId: string]; reject: [itemId: string] }>();
 
 const { t } = useI18n();
 
@@ -144,10 +183,33 @@ const toolLabel = computed(() => {
          return t('ai.schemasListed');
       case 'list_connections':
          return t('ai.connectionsListed');
+      case 'open_query_tab':
+      case 'write_to_tab':
+         return t('ai.sqlWrittenInTab');
+      case 'propose_change':
+         return t('ai.changeProposed');
+      case 'suggest_edit':
+         return t('ai.editSuggested');
+      case 'get_tab_result':
+         return t('ai.runResultRead');
       default:
          return item.title;
    }
 });
+
+/** Tab written by a tab tool (its JSON output has a tabId) */
+const toolTabId = computed(() => {
+   if (props.item.kind !== 'tool' || props.item.status !== 'completed') return null;
+   if (!['open_query_tab', 'write_to_tab', 'propose_change'].includes(props.item.antaresTool)) return null;
+   try {
+      return (JSON.parse(props.item.output) as { tabId?: string }).tabId ?? null;
+   }
+   catch (_) {
+      return null;
+   }
+});
+
+const suggestionHtml = computed(() => props.item.kind === 'suggestion' ? highlightSql(props.item.sql, props.dialect) : '');
 
 const toolIcon = computed(() => {
    if (props.item.kind !== 'tool') return 'tools';
