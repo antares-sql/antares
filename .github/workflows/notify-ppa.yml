@@ -1,5 +1,3 @@
-# Copy this file to antares-sql/antares in .github/workflows/notify-ppa.yml
-#
 # It triggers the APT repository update when a stable release is published
 # (drafts and pre-releases are ignored by the "released" event).
 #
