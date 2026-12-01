@@ -27,7 +27,10 @@
       "common/*": ["./src/common/*"],
       "@/*": ["./src/renderer/*"],
       // conf (ESM-only, used by electron-store) exposes its types only through "exports"
-      "conf": ["./node_modules/conf/dist/source/index.d.ts"]
+      "conf": ["./node_modules/conf/dist/source/index.d.ts"],
+      // AI agents: ACP SDK (ESM-only, v1 stable entry) and MCP SDK expose their types only through "exports"
+      "@agentclientprotocol/sdk": ["./node_modules/@agentclientprotocol/sdk/dist/v1/stable/acp.d.ts"],
+      "@modelcontextprotocol/sdk/*": ["./node_modules/@modelcontextprotocol/sdk/dist/esm/*"]
     }
   }
 }
