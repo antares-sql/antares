@@ -17,7 +17,9 @@ export type AiChatItem =
    | { kind: 'plan'; id: string; entries: AiPlanEntry[] }
    /** `text` carries the detail of a context change (e.g. the new schema) */
    | { kind: 'notice'; id: string; code: 'context-changed' | 'ended' | 'cancelled'; text: string }
-   | { kind: 'error'; id: string; code: AiErrorCode; message: string };
+   | { kind: 'error'; id: string; code: AiErrorCode; message: string }
+   /** New version of a user tab suggested by the agent (suggest_edit) */
+   | { kind: 'suggestion'; id: string; tabUid: string; sql: string; reason: string; status: 'open' | 'accepted' | 'rejected' };
 
 export interface AiChatState { items: AiChatItem[]; busy: boolean }
 
@@ -125,6 +127,14 @@ export function endTurn (state: AiChatState, stopReason: string): AiChatState {
    if (stopReason === 'cancelled')
       items.push({ kind: 'notice', id: nextId(), code: 'cancelled', text: '' });
    return { items, busy: false };
+}
+
+export function addSuggestion (state: AiChatState, s: { tabUid: string; sql: string; reason: string }): AiChatState {
+   return { ...state, items: [...closeStreaming(state.items), { kind: 'suggestion', id: nextId(), ...s, status: 'open' }] };
+}
+
+export function setSuggestionStatus (state: AiChatState, id: string, status: 'accepted' | 'rejected'): AiChatState {
+   return { ...state, items: state.items.map(i => i.id === id && i.kind === 'suggestion' && i.status === 'open' ? { ...i, status } : i) };
 }
 
 export function addNotice (state: AiChatState, code: 'context-changed', text: string): AiChatState {

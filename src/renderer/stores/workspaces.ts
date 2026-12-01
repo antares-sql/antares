@@ -1,4 +1,5 @@
 import customizations from 'common/customizations';
+import { AiTabState } from 'common/interfaces/ai';
 import {
    ClientCode,
    CollationInfos,
@@ -61,6 +62,8 @@ export interface WorkspaceTab {
    tableState?: WorkspaceTabTableState;
    /** Split editor: 1 for the tabs of the right group */
    group?: TabGroup;
+   /** Query tab written by the AI agent (§9 of the AI spec) */
+   ai?: AiTabState;
 }
 
 export interface WorkspaceStructure {
@@ -825,6 +828,30 @@ export const useWorkspacesStore = defineStore('workspaces', {
             : workspace);
 
          persistentStore.set(uid, (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid).tabs);
+      },
+      /** Opens a query tab written by the AI agent and selects it */
+      newAiQueryTab ({ uid, content, ai }: { uid: string; content: string; ai: AiTabState }): string {
+         const tabUid = uidGen('T');
+         const workspace = (this.workspaces as Workspace[]).find(w => w.uid === uid);
+         this._addTab({ uid, tab: tabUid, content, type: 'query', database: workspace?.database, schema: workspace?.breadcrumbs?.schema });
+         this.setTabAi({ uid, tab: tabUid, ai });
+         this.selectTab({ uid, tab: tabUid });
+         return tabUid;
+      },
+      /** Merges `ai` into the AI state of a tab */
+      setTabAi ({ uid, tab: tUid, ai }: { uid: string; tab: string; ai: Partial<AiTabState> }) {
+         this.workspaces = (this.workspaces as Workspace[]).map(workspace => workspace.uid === uid
+            ? {
+               ...workspace,
+               tabs: workspace.tabs.map(tab => tab.uid === tUid ? { ...tab, ai: { ...tab.ai, ...ai } as AiTabState } : tab)
+            }
+            : workspace);
+
+         persistentStore.set(uid, (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid).tabs);
+      },
+      /** The user takes an AI tab over: the agent can no longer write it */
+      takeTabControl ({ uid, tab }: { uid: string; tab: string }) {
+         this.setTabAi({ uid, tab, ai: { state: 'user' } });
       },
       updateTabContent ({ uid, tab, type, schema, content, elementName, filePath }: WorkspaceTab) {
          this._replaceTab({ uid, tab, type, schema, content, elementName, filePath });

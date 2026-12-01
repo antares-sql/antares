@@ -73,6 +73,8 @@ export type AiTabResponse =
 export interface AiTabState {
    /** agent: the agent writes it, the user can't edit; pending: a proposed change waiting for the user; user: taken over */
    state: 'agent' | 'pending' | 'user';
+   /** Label of the tab given by the agent */
+   title?: string;
    reason?: string;
    previewSql?: string;
    lastRun?: { status: 'success' | 'error'; affectedRows: number | null; rows: number; error?: string; sql: string; at: number };

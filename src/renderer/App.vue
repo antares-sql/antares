@@ -45,6 +45,7 @@ import { useI18n } from 'vue-i18n';
 import ModalExportSchema from '@/components/ModalExportSchema.vue';
 import TheSettingBar from '@/components/TheSettingBar.vue';
 import { localeDirection } from '@/i18n/supported-locales';
+import { installTabRequests } from '@/libs/ai/tabActionsDeps';
 import { titleBarOverlayColors } from '@/libs/themes/titleBarColors';
 import { useApplicationStore } from '@/stores/application';
 import { useConnectionsStore } from '@/stores/connections';
@@ -142,6 +143,8 @@ onMounted(() => {
    ipcRenderer.on('open-scratchpad', () => {
       isScratchpad.value = true;
    });
+
+   installTabRequests();
 
    ipcRenderer.on('toggle-ai-panel', () => {
       const settings = useSettingsStore();
