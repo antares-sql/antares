@@ -77,13 +77,13 @@ const infos = computed(() => summarizeStatements(props.sql, props.client));
 const required = computed(() => requiredConfirmation(infos.value));
 const typed = reactive<Record<string, string>>({});
 const confirmed = computed(() => isConfirmed(required.value, typed));
-const firstInput: HTMLInputElement = null;
+const firstInput = ref<HTMLInputElement>(null);
 
 const summaryText = computed(() => Object.entries(summaryCounts(infos.value)).map(([kind, n]) => `${n} ${kind}`).join(', '));
 const label = (info: StatementInfo) => info.noWhere ? `${info.kind.toUpperCase()} without WHERE` : info.kind.toUpperCase();
 
 onMounted(() => {
-   if (required.value.kind === 'type') nextTick(() => firstInput?.focus());
+   if (required.value.kind === 'type') nextTick(() => firstInput.value?.focus());
 });
 </script>
 
