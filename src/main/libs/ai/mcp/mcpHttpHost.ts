@@ -45,8 +45,8 @@ export async function startMcpHttpHost (ctx: McpSessionContext): Promise<McpEndp
       const mcp = createAntaresMcpServer(ctx);
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
       res.on('close', () => {
-         transport.close().catch(() => null);
-         mcp.close().catch(() => null);
+         transport.close().catch((): void => undefined);
+         mcp.close().catch((): void => undefined);
       });
 
       try {
