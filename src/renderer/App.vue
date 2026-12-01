@@ -143,6 +143,11 @@ onMounted(() => {
       isScratchpad.value = true;
    });
 
+   ipcRenderer.on('toggle-ai-panel', () => {
+      const settings = useSettingsStore();
+      if (settings.aiEnabled) settings.changeAiPanelOpen(!settings.aiPanelOpen);
+   });
+
    ipcRenderer.on('open-settings', () => {
       isSettingModal.value = true;
    });

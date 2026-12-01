@@ -791,6 +791,7 @@
          </div>
          <DebugConsole v-if="isConsoleOpen" :uid="workspace.uid" />
       </div>
+      <WorkspaceAiPanel v-if="isAiPanel" :connection="connection" />
       <ModalProcessesList
          v-if="isProcessesModal"
          :connection="connection"
@@ -823,6 +824,7 @@ import DebugConsole from '@/components/DebugConsole.vue';
 import ModalDiscardChanges from '@/components/ModalDiscardChanges.vue';
 import ModalProcessesList from '@/components/ModalProcessesList.vue';
 import ModalUsersManagement from '@/components/ModalUsersManagement.vue';
+import WorkspaceAiPanel from '@/components/WorkspaceAiPanel.vue';
 import WorkspaceEditConnectionPanel from '@/components/WorkspaceEditConnectionPanel.vue';
 import WorkspaceEmptyState from '@/components/WorkspaceEmptyState.vue';
 import WorkspaceExploreBar from '@/components/WorkspaceExploreBar.vue';
@@ -898,6 +900,7 @@ const consoleStore = useConsoleStore();
 const settingsStore = useSettingsStore();
 
 const { isConsoleOpen } = storeToRefs(consoleStore);
+const { aiEnabled, aiPanelOpen } = storeToRefs(settingsStore);
 const { toggleConsole } = consoleStore;
 
 const props = defineProps({
@@ -924,6 +927,9 @@ const draggableTabs = computed<WorkspaceTab[]>(() => {
    else
       return workspace.value.tabs;
 });
+
+/** AI chat sidebar: AI enabled in the settings, panel open, workspace connected */
+const isAiPanel = computed(() => aiEnabled.value && aiPanelOpen.value && workspace.value?.connectionStatus === 'connected');
 
 const isSelected = computed(() => {
    return selectedWorkspace.value === props.connection.uid;

@@ -16,6 +16,16 @@
       </div>
       <div class="titlebar-elements">
          <div
+            v-if="aiEnabled"
+            v-button="t('ai.togglePanel')"
+            class="titlebar-element"
+            :class="{ 'titlebar-element-active': aiPanelOpen }"
+            :aria-pressed="aiPanelOpen"
+            @click="settingsStore.changeAiPanelOpen(!aiPanelOpen)"
+         >
+            <BaseIcon icon-name="chat" :size="18" />
+         </div>
+         <div
             v-if="isDevelopment"
             v-button="t('application.openDevTools')"
             class="titlebar-element"
@@ -68,6 +78,7 @@ import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
 import { useConnectionsStore } from '@/stores/connections';
+import { useSettingsStore } from '@/stores/settings';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
@@ -78,6 +89,9 @@ const workspacesStore = useWorkspacesStore();
 const { getSelected: selectedWorkspace } = storeToRefs(workspacesStore);
 
 const { getWorkspace } = workspacesStore;
+
+const settingsStore = useSettingsStore();
+const { aiEnabled, aiPanelOpen } = storeToRefs(settingsStore);
 
 const appIcon = require('@/images/logo.svg');
 const w = ref(getCurrentWindow());
