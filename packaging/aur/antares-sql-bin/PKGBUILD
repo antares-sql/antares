@@ -20,5 +20,6 @@ package() {
   bsdtar -xf "${srcdir}"/data.tar.* -C "${pkgdir}"
   install -d "${pkgdir}/usr/bin"
   ln -s "/opt/${_appname}/antares" "${pkgdir}/usr/bin/antares"
+  chmod 4755 "${pkgdir}/opt/${_appname}/chrome-sandbox"
   install -Dm644 "${srcdir}/LICENSE-${pkgver}" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
 }
