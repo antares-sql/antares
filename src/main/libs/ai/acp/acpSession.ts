@@ -1,5 +1,5 @@
 import { client, ClientConnection, ndJsonStream, NewSessionRequest, PROTOCOL_VERSION, SessionNotification } from '@agentclientprotocol/sdk';
-import { AiAgentConfig } from 'common/interfaces/ai';
+import { AiAgentConfig, AiPromptBlock } from 'common/interfaces/ai';
 import { Readable, Writable } from 'stream';
 
 import { AiError } from '../AiError';
@@ -8,6 +8,7 @@ import { McpEndpoint, startMcpHttpHost, toAcpMcpServer } from '../mcp/mcpHttpHos
 import { presetFor } from './agentPresets';
 import { AgentProcess, spawnAgent } from './agentProcess';
 import { decidePermission } from './permissionPolicy';
+import { toAcpPrompt } from './promptBlocks';
 
 /*
  * The only code that speaks the Agent Client Protocol: Antares is the client,
@@ -158,12 +159,13 @@ export class AcpSession {
       this.endedCallbacks.push(cb);
    }
 
-   async prompt (text: string): Promise<{ stopReason: string }> {
+   /** A string is sent as one text block */
+   async prompt (prompt: string | AiPromptBlock[]): Promise<{ stopReason: string }> {
       if (this.endedError) throw this.endedError;
       try {
          const { stopReason } = await this.connection.agent.request('session/prompt', {
             sessionId: this.sessionId,
-            prompt: [{ type: 'text', text }]
+            prompt: toAcpPrompt(typeof prompt === 'string' ? [{ type: 'text', text: prompt }] : prompt, { embeddedContext: this.agentInfo?.embeddedContext })
          });
          return { stopReason };
       }

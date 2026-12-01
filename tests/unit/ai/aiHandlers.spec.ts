@@ -31,7 +31,8 @@ function fakeSessionFactory () {
       };
       sessions.push(session);
       return {
-         prompt: vi.fn(async (text: string) => {
+         prompt: vi.fn(async (blocks: { text: string }[]) => {
+            const text = blocks.at(-1).text;
             opts.onUpdate({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } as never);
             if (text === 'slow') {
                await new Promise<void>(resolve => {
@@ -76,7 +77,7 @@ describe('AI session manager and IPC', () => {
 
    it('reuses the session', async () => {
       const { factory, invoke } = setup();
-      const params = { workspaceUid: 'w1', agent, connection: connection(dev), schema: 'public', text: 'hi' };
+      const params = { workspaceUid: 'w1', agent, connection: connection(dev), schema: 'public', prompt: [{ type: 'text', text: 'hi' }] };
       expect(await invoke('ai-prompt', params)).toEqual({ status: 'success', response: { stopReason: 'end_turn' } });
       await invoke('ai-prompt', params);
       expect(factory.startSession).toHaveBeenCalledTimes(1);
@@ -84,8 +85,8 @@ describe('AI session manager and IPC', () => {
 
    it('updates schema and policy of a running session', async () => {
       const { factory, invoke } = setup();
-      await invoke('ai-prompt', { workspaceUid: 'w1', agent, connection: connection(dev), schema: 'public', text: 'a' });
-      await invoke('ai-prompt', { workspaceUid: 'w1', agent, connection: connection({ ...dev, excludedTables: ['t'] }), schema: 'other', text: 'b' });
+      await invoke('ai-prompt', { workspaceUid: 'w1', agent, connection: connection(dev), schema: 'public', prompt: [{ type: 'text', text: 'a' }] });
+      await invoke('ai-prompt', { workspaceUid: 'w1', agent, connection: connection({ ...dev, excludedTables: ['t'] }), schema: 'other', prompt: [{ type: 'text', text: 'b' }] });
       const ctx = factory.started[0].mcp;
       expect(ctx.defaultSchema).toBe('other');
       expect(ctx.policy.excludedTables).toEqual(['t']);
@@ -93,17 +94,17 @@ describe('AI session manager and IPC', () => {
 
    it('restarts the session when the agent changes', async () => {
       const { factory, invoke } = setup();
-      await invoke('ai-prompt', { workspaceUid: 'w1', agent, connection: connection(dev), schema: null, text: 'a' });
-      await invoke('ai-prompt', { workspaceUid: 'w1', agent: { ...agent, id: 'other' }, connection: connection(dev), schema: null, text: 'b' });
+      await invoke('ai-prompt', { workspaceUid: 'w1', agent, connection: connection(dev), schema: null, prompt: [{ type: 'text', text: 'a' }] });
+      await invoke('ai-prompt', { workspaceUid: 'w1', agent: { ...agent, id: 'other' }, connection: connection(dev), schema: null, prompt: [{ type: 'text', text: 'b' }] });
       expect(factory.startSession).toHaveBeenCalledTimes(2);
       expect(factory.sessions[0].stop).toHaveBeenCalled();
    });
 
    it('rejects concurrent prompt', async () => {
       const { factory, invoke } = setup();
-      const first = invoke('ai-prompt', { workspaceUid: 'w1', agent, connection: connection(dev), schema: null, text: 'slow' });
+      const first = invoke('ai-prompt', { workspaceUid: 'w1', agent, connection: connection(dev), schema: null, prompt: [{ type: 'text', text: 'slow' }] });
       await vi.waitFor(() => expect(factory.sessions).toHaveLength(1));
-      const second = await invoke('ai-prompt', { workspaceUid: 'w1', agent, connection: connection(dev), schema: null, text: 'b' });
+      const second = await invoke('ai-prompt', { workspaceUid: 'w1', agent, connection: connection(dev), schema: null, prompt: [{ type: 'text', text: 'b' }] });
       expect(second).toMatchObject({ status: 'error' });
       expect(String((second as { response: string }).response)).toContain('A prompt is already running');
       factory.sessions[0].release();
@@ -112,7 +113,7 @@ describe('AI session manager and IPC', () => {
 
    it('globally disabled does not spawn', async () => {
       const { factory, invoke, events } = setup({ enabled: false });
-      const result = await invoke('ai-prompt', { workspaceUid: 'w1', agent, connection: connection(dev), schema: null, text: 'hi' });
+      const result = await invoke('ai-prompt', { workspaceUid: 'w1', agent, connection: connection(dev), schema: null, prompt: [{ type: 'text', text: 'hi' }] });
       expect(result).toMatchObject({ status: 'error' });
       expect(factory.startSession).not.toHaveBeenCalled();
       expect(events.at(-1)).toMatchObject({ kind: 'error', error: { code: 'ai-disabled', message: 'AI agents are disabled in the settings' } });
@@ -120,14 +121,14 @@ describe('AI session manager and IPC', () => {
 
    it('ai-stop-all stops every session', async () => {
       const { factory, invoke } = setup();
-      await invoke('ai-prompt', { workspaceUid: 'w1', agent, connection: connection(dev), schema: null, text: 'hi' });
+      await invoke('ai-prompt', { workspaceUid: 'w1', agent, connection: connection(dev), schema: null, prompt: [{ type: 'text', text: 'hi' }] });
       await invoke('ai-stop-all');
       expect(factory.sessions[0].stop).toHaveBeenCalled();
    });
 
    it('ai-disabled does not spawn', async () => {
       const { factory, invoke, events } = setup();
-      const result = await invoke('ai-prompt', { workspaceUid: 'w1', agent, connection: connection(), schema: null, text: 'hi' });
+      const result = await invoke('ai-prompt', { workspaceUid: 'w1', agent, connection: connection(), schema: null, prompt: [{ type: 'text', text: 'hi' }] });
       expect(result).toMatchObject({ status: 'error' });
       expect(factory.startSession).not.toHaveBeenCalled();
       expect(events.at(-1)).toMatchObject({ workspaceUid: 'w1', kind: 'error', error: { code: 'ai-disabled' } });
@@ -135,13 +136,13 @@ describe('AI session manager and IPC', () => {
 
    it('forwards updates as events', async () => {
       const { invoke, events } = setup();
-      await invoke('ai-prompt', { workspaceUid: 'w1', agent, connection: connection(dev), schema: null, text: 'hi' });
+      await invoke('ai-prompt', { workspaceUid: 'w1', agent, connection: connection(dev), schema: null, prompt: [{ type: 'text', text: 'hi' }] });
       expect(events[0]).toMatchObject({ workspaceUid: 'w1', kind: 'update', update: { sessionUpdate: 'agent_message_chunk' } });
    });
 
    it('a crashed session is reported and replaced', async () => {
       const { factory, invoke, events } = setup();
-      const params = { workspaceUid: 'w1', agent, connection: connection(dev), schema: null as string, text: 'hi' };
+      const params = { workspaceUid: 'w1', agent, connection: connection(dev), schema: null as string, prompt: [{ type: 'text', text: 'hi' }] };
       await invoke('ai-prompt', params);
       factory.sessions[0].end(new AiError('agent-exited', 'boom'));
       expect(events.at(-1)).toMatchObject({ kind: 'ended', error: { code: 'agent-exited', message: 'boom' } });
@@ -151,10 +152,10 @@ describe('AI session manager and IPC', () => {
 
    it('stop and stopAll stop sessions', async () => {
       const { factory, invoke, manager } = setup();
-      await invoke('ai-prompt', { workspaceUid: 'w1', agent, connection: connection(dev), schema: null, text: 'hi' });
+      await invoke('ai-prompt', { workspaceUid: 'w1', agent, connection: connection(dev), schema: null, prompt: [{ type: 'text', text: 'hi' }] });
       await invoke('ai-stop', 'w1');
       expect(factory.sessions[0].stop).toHaveBeenCalled();
-      await invoke('ai-prompt', { workspaceUid: 'w1', agent, connection: connection(dev), schema: null, text: 'hi' });
+      await invoke('ai-prompt', { workspaceUid: 'w1', agent, connection: connection(dev), schema: null, prompt: [{ type: 'text', text: 'hi' }] });
       await manager.stopAll();
       expect(factory.sessions[1].stop).toHaveBeenCalled();
    });
@@ -178,7 +179,7 @@ describe('AI session manager and IPC', () => {
    // validateSender accepts every sender on Windows (TEMP HOTFIX)
    it.skipIf(process.platform === 'win32')('foreign sender rejected', async () => {
       const { ipc, factory } = setup();
-      const result = await ipc.invokeFrom(foreignEvent, 'ai-prompt', { workspaceUid: 'w1', agent, connection: connection(dev), schema: null, text: 'hi' });
+      const result = await ipc.invokeFrom(foreignEvent, 'ai-prompt', { workspaceUid: 'w1', agent, connection: connection(dev), schema: null, prompt: [{ type: 'text', text: 'hi' }] });
       expect(result).toEqual({ status: 'error', response: 'Unauthorized process' });
       expect(factory.startSession).not.toHaveBeenCalled();
    });

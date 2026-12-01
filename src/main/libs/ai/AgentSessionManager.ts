@@ -1,4 +1,4 @@
-import { AiAgentConfig, AiSessionEvent } from 'common/interfaces/ai';
+import { AiAgentConfig, AiPromptBlock, AiSessionEvent } from 'common/interfaces/ai';
 import * as antares from 'common/interfaces/antares';
 import { isAiEnabled, resolveAiPolicy } from 'common/libs/aiPolicy';
 import * as fs from 'fs';
@@ -28,7 +28,7 @@ export interface AiPromptParams {
    agent: AiAgentConfig;
    connection: antares.ConnectionParams;
    schema: string | null;
-   text: string;
+   prompt: AiPromptBlock[];
 }
 
 interface Entry {
@@ -84,7 +84,7 @@ export class AgentSessionManager {
          entry.running = true;
          try {
             const session = await entry.session;
-            return await session.prompt(p.text);
+            return await session.prompt(p.prompt);
          }
          finally {
             entry.running = false;

@@ -45,6 +45,14 @@ export type AiErrorCode =
    | 'mcp-http-unsupported'
    | 'ai-disabled';
 
+/** Part of a prompt: the user's text, the context line, or a document (the active query tab) */
+export type AiPromptBlock =
+   | { type: 'text'; text: string }
+   | { type: 'resource'; uri: string; mimeType: 'text/x-sql' | 'text/plain'; text: string; title: string };
+
+/** Context element shown as a removable chip above the chat input */
+export type AiContextChipId = 'connection' | 'schema' | 'tab';
+
 /** Sent from main to the renderer for each workspace session */
 export interface AiSessionEvent {
    workspaceUid: string;

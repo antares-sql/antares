@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest';
+
+import { buildPromptBlocks, TAB_CONTEXT_MAX } from '../../../src/renderer/libs/ai/promptContext';
+
+const base = {
+   text: 'Which tables reference users?',
+   connectionUid: 'c1',
+   connectionName: 'Shop DB',
+   engine: 'pg',
+   version: 'PostgreSQL 16.2',
+   schema: 'public',
+   tab: { uid: 't1', name: 'Query #1', content: 'SELECT * FROM users;' },
+   chips: ['connection', 'schema', 'tab'] as ('connection' | 'schema' | 'tab')[]
+};
+
+describe('AI prompt context', () => {
+   it('includes engine, connection and schema', () => {
+      const [context] = buildPromptBlocks(base);
+      expect(context).toEqual({ type: 'text', text: 'Context: pg PostgreSQL 16.2 · connection "Shop DB" · schema "public"' });
+   });
+
+   it('ends with the user text', () => {
+      expect(buildPromptBlocks(base).at(-1)).toEqual({ type: 'text', text: base.text });
+   });
+
+   it('removed chip is not sent', () => {
+      const blocks = buildPromptBlocks({ ...base, chips: ['connection', 'tab'] });
+      expect(JSON.stringify(blocks)).not.toContain('public');
+   });
+
+   it('no context block without chips', () => {
+      expect(buildPromptBlocks({ ...base, chips: [] })).toEqual([{ type: 'text', text: base.text }]);
+   });
+
+   it('active tab becomes a resource', () => {
+      const blocks = buildPromptBlocks(base);
+      expect(blocks[1]).toEqual({
+         type: 'resource',
+         uri: 'antares://conn/c1/tab/t1',
+         mimeType: 'text/x-sql',
+         title: 'Query #1',
+         text: 'SELECT * FROM users;'
+      });
+   });
+
+   it('truncates huge tab', () => {
+      const blocks = buildPromptBlocks({ ...base, tab: { ...base.tab, content: 'x'.repeat(10 * 1024 * 1024) } });
+      const tab = blocks[1] as { text: string };
+      expect(tab.text.length).toBe(TAB_CONTEXT_MAX + '\n-- [truncated by Antares]'.length);
+      expect(tab.text.endsWith('\n-- [truncated by Antares]')).toBe(true);
+   });
+
+   it('no tab block without a query tab or with an empty one', () => {
+      expect(buildPromptBlocks({ ...base, tab: null })).toHaveLength(2);
+      expect(buildPromptBlocks({ ...base, tab: { ...base.tab, content: '  ' } })).toHaveLength(2);
+   });
+});

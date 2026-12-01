@@ -1,4 +1,4 @@
-import { AiAgentConfig, AiSessionEvent } from 'common/interfaces/ai';
+import { AiAgentConfig, AiPromptBlock, AiSessionEvent } from 'common/interfaces/ai';
 import { ConnectionParams, IpcResponse } from 'common/interfaces/antares';
 import { ipcRenderer } from 'electron';
 
@@ -6,7 +6,7 @@ import { unproxify } from '../libs/unproxify';
 
 /** AI agent sessions (main refuses prompts while the `ai_enabled` setting is off) */
 export default class {
-   static prompt (params: { workspaceUid: string; agent: AiAgentConfig; connection: ConnectionParams; schema: string | null; text: string }): Promise<IpcResponse<{ stopReason: string }>> {
+   static prompt (params: { workspaceUid: string; agent: AiAgentConfig; connection: ConnectionParams; schema: string | null; prompt: AiPromptBlock[] }): Promise<IpcResponse<{ stopReason: string }>> {
       return ipcRenderer.invoke('ai-prompt', unproxify(params));
    }
 

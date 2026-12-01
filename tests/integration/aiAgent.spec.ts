@@ -55,7 +55,7 @@ for (const engine of getTestEngines().filter(e => e.name === 'sqlite' || e.name 
             agent: agentFor(steps),
             connection: { uid: 'w1', name: `Docker ${engine.name}`, client: engine.name, ai } as never,
             schema,
-            text: 'describe the child table'
+            prompt: [{ type: 'text', text: 'describe the child table' }]
          });
          const toolText = events
             .map(e => e.update as { sessionUpdate?: string; content?: { content: { text: string } }[] })
