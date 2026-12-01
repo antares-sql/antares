@@ -13,6 +13,7 @@ import { Readable, Writable } from 'node:stream';
 
 const script = JSON.parse(process.env.FAKE_AGENT_SCRIPT || '[]');
 let mcpServer = null;
+let newSessionMeta = null;
 let cancelled = null;
 
 const say = (cx, sessionId, text) => cx.notify('session/update', {
@@ -45,6 +46,7 @@ const app = agent({ name: 'fake-agent' })
    .onRequest('session/new', async ({ params }) => {
       if (process.env.FAKE_AGENT_AUTH === '1') throw RequestError.authRequired();
       mcpServer = params.mcpServers.find(s => s.name === 'antares');
+      newSessionMeta = params._meta ?? null;
       return { sessionId: 'fake-session' };
    })
    .onNotification('session/cancel', () => {
@@ -89,6 +91,8 @@ const app = agent({ name: 'fake-agent' })
             process.stderr.write('fake agent crashing\n');
             process.exit(step.crash);
          }
+         else if (step.echoNewSessionMeta)
+            await say(cx, sessionId, JSON.stringify(newSessionMeta));
          else if (step.stdoutGarbage)
             process.stdout.write(`${step.stdoutGarbage}\n`);
       }

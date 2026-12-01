@@ -9,7 +9,8 @@ export type FakeStep =
    | { askPermission: { title: string; kind: 'execute' | 'read' | 'edit' } }
    | { waitCancel: true }
    | { crash: number }
-   | { stdoutGarbage: string };
+   | { stdoutGarbage: string }
+   | { echoNewSessionMeta: true };
 
 export const fakeAgentScripts = {
    describe: [
@@ -22,6 +23,7 @@ export const fakeAgentScripts = {
    'antares-tool-permission': [{ askPermission: { title: 'mcp__antares__describe_table', kind: 'read' } }],
    cancel: [{ say: 'working' }, { waitCancel: true }],
    crash: [{ say: 'about to crash' }, { crash: 3 }],
+   'echo-meta': [{ echoNewSessionMeta: true }],
    'garbage-stdout': [{ stdoutGarbage: 'npm notice New major version available!' }, { say: 'still alive' }]
 } satisfies Record<string, FakeStep[]>;
 

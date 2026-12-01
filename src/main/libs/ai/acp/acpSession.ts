@@ -5,6 +5,7 @@ import { Readable, Writable } from 'stream';
 import { AiError } from '../AiError';
 import { McpSessionContext } from '../mcp/antaresMcpServer';
 import { McpEndpoint, startMcpHttpHost, toAcpMcpServer } from '../mcp/mcpHttpHost';
+import { presetFor } from './agentPresets';
 import { AgentProcess, spawnAgent } from './agentProcess';
 import { decidePermission } from './permissionPolicy';
 
@@ -38,11 +39,21 @@ function withTimeout<T> (promise: Promise<T>, ms: number, onTimeout: () => Error
 
 const errorCode = (err: unknown) => (err as { code?: number })?.code;
 
+export interface AgentInfo {
+   name: string | null;
+   version: string | null;
+   mcpHttp: boolean;
+   /** Accepts `resource` content blocks in prompts */
+   embeddedContext: boolean;
+}
+
 export class AcpSession {
    private endedError: AiError | null = null;
    private endedCallbacks: ((err?: AiError) => void)[] = [];
    private stopping: Promise<void> | null = null;
    private sessionId: string | null = null;
+   /** What the agent declared in `initialize` */
+   agentInfo: AgentInfo | null = null;
    private readonly proc: AgentProcess;
    private readonly connection: ClientConnection;
    private endpoint: McpEndpoint | null = null;
@@ -95,13 +106,21 @@ export class AcpSession {
             () => new AiError('agent-init-timeout', `${opts.agent.name} did not answer initialize in time`, proc.pid)
          );
 
-         if (!init.agentCapabilities?.mcpCapabilities?.http)
+         session.agentInfo = {
+            name: init.agentInfo?.name ?? null,
+            version: init.agentInfo?.version ?? null,
+            mcpHttp: !!init.agentCapabilities?.mcpCapabilities?.http,
+            embeddedContext: !!init.agentCapabilities?.promptCapabilities?.embeddedContext
+         };
+
+         if (!session.agentInfo.mcpHttp)
             throw new AiError('mcp-http-unsupported', `${opts.agent.name} does not support MCP servers over HTTP`, proc.pid);
 
          session.endpoint = await startMcpHttpHost(opts.mcp);
 
          try {
-            const newSession: NewSessionRequest = { cwd: opts.cwd, mcpServers: [toAcpMcpServer(session.endpoint)] };
+            const meta = presetFor(opts.agent)?.newSessionMeta;
+            const newSession: NewSessionRequest = { cwd: opts.cwd, mcpServers: [toAcpMcpServer(session.endpoint)], ...(meta ? { _meta: meta } : {}) };
             const created = await Promise.race([connection.agent.request('session/new', newSession), exited]);
             session.sessionId = created.sessionId;
          }

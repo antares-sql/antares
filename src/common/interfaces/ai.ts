@@ -21,6 +21,9 @@ export interface AiConnectionPolicy {
    confirmRun: 'destructive' | 'always';
 }
 
+/** Agents with a known launch configuration (main: src/main/libs/ai/acp/agentPresets.ts) */
+export type AiPresetId = 'claude' | 'copilot' | 'gemini' | 'opencode';
+
 /** An ACP agent launched as a child process (stdio JSON-RPC) */
 export interface AiAgentConfig {
    id: string;
@@ -28,6 +31,8 @@ export interface AiAgentConfig {
    command: string;
    args: string[];
    env: Record<string, string>;
+   /** Set for agents created from a preset: main applies the preset's hardening */
+   preset?: AiPresetId;
 }
 
 export type AiErrorCode =

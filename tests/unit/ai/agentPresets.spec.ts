@@ -1,0 +1,53 @@
+import * as os from 'os';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { resolveAiPolicy } from '../../../src/common/libs/aiPolicy';
+import { AcpSession } from '../../../src/main/libs/ai/acp/acpSession';
+import { AGENT_PRESETS, presetFor } from '../../../src/main/libs/ai/acp/agentPresets';
+import { fakeAgentConfig } from '../../helpers/fakeAgentScripts';
+import { fakeReader } from './fakeReader';
+
+let session: AcpSession | null = null;
+
+afterEach(async () => {
+   await session?.stop();
+   session = null;
+});
+
+describe('agent presets', () => {
+   it('presets are sorted by name', () => {
+      const names = AGENT_PRESETS.map(p => p.name);
+      expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
+      expect(AGENT_PRESETS.map(p => p.id).sort()).toEqual(['claude', 'copilot', 'gemini', 'opencode']);
+   });
+
+   it('presetFor finds by preset id', () => {
+      expect(presetFor({ id: 'x', name: 'My Claude', command: 'c', args: [], env: {}, preset: 'claude' })?.id).toBe('claude');
+   });
+
+   it('custom agent has no preset', () => {
+      expect(presetFor({ id: 'x', name: 'Custom', command: 'c', args: [], env: {} })).toBeUndefined();
+   });
+
+   it('claude preset disables built-in tools and user settings', () => {
+      const meta = presetFor({ id: 'c', name: 'Claude', command: 'claude-agent-acp', args: [], env: {}, preset: 'claude' }).newSessionMeta;
+      expect(meta).toMatchObject({ claudeCode: { options: { tools: [], settingSources: [] } } });
+   });
+
+   it('acpSession sends newSessionMeta', { timeout: 20000 }, async () => {
+      const texts: string[] = [];
+      // The fake agent with the claude preset: its hardening must reach session/new
+      const agent = { ...fakeAgentConfig('echo-meta'), preset: 'claude' as const };
+      session = await AcpSession.start({
+         agent,
+         mcp: { connectionName: 'T', reader: fakeReader([]), policy: resolveAiPolicy({ preset: 'development' }), defaultSchema: null },
+         cwd: os.tmpdir(),
+         onUpdate: u => {
+            const update = u as { sessionUpdate: string; content?: { text: string } };
+            if (update.sessionUpdate === 'agent_message_chunk') texts.push(update.content.text);
+         }
+      });
+      await session.prompt('meta?');
+      expect(JSON.parse(texts[0])).toMatchObject({ claudeCode: { options: { tools: [], settingSources: [] } } });
+   });
+});
