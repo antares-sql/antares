@@ -50,6 +50,14 @@
                            <a class="tab-link">{{ t('application.shortcuts') }}</a>
                         </li>
                         <li
+                           v-if="showAiSettings"
+                           class="tab-item c-hand"
+                           :class="{'active': selectedTab === 'ai'}"
+                           @click="selectTab('ai')"
+                        >
+                           <a class="tab-link">{{ t('ai.agents') }}</a>
+                        </li>
+                        <li
                            class="tab-item c-hand"
                            :class="{'active': selectedTab === 'data'}"
                            @click="selectTab('data')"
@@ -288,6 +296,13 @@
                   <div v-show="selectedTab === 'shortcuts'" class="panel-body py-4">
                      <ModalSettingsShortcuts />
                   </div>
+                  <div
+                     v-if="showAiSettings"
+                     v-show="selectedTab === 'ai'"
+                     class="panel-body py-4"
+                  >
+                     <ModalSettingsAi />
+                  </div>
                   <div v-show="selectedTab === 'data'" class="panel-body py-4">
                      <ModalSettingsData />
                   </div>
@@ -372,6 +387,7 @@ import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
+import ModalSettingsAi from '@/components/ModalSettingsAi.vue';
 import ModalSettingsChangelog from '@/components/ModalSettingsChangelog.vue';
 import ModalSettingsData from '@/components/ModalSettingsData.vue';
 import ModalSettingsShortcuts from '@/components/ModalSettingsShortcuts.vue';
@@ -381,6 +397,7 @@ import { useFocusTrap } from '@/composables/useFocusTrap';
 import { AvailableLocale } from '@/i18n';
 import { localeFlag } from '@/i18n/locale-flags';
 import { localesNames } from '@/i18n/supported-locales';
+import { isAiSettingsVisible } from '@/libs/ai/agentSettings';
 import { useApplicationStore } from '@/stores/application';
 import { useSettingsStore } from '@/stores/settings';
 
@@ -441,6 +458,7 @@ const localPageSize: Ref<number> = ref(null);
 const localQueryResultsLimit: Ref<number> = ref(null);
 const localTimeout: Ref<number> = ref(null);
 const selectedTab: Ref<string> = ref('general');
+const showAiSettings = isAiSettingsVisible(appVersion.value, process.env.NODE_ENV === 'development');
 
 const locales = computed(() => {
    const locales = [];

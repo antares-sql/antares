@@ -247,6 +247,14 @@
                      </fieldset>
                   </form>
                </div>
+               <div v-if="aiEnabled" class="form-group columns mb-0">
+                  <div class="column col-5 col-sm-12" />
+                  <div class="column col-7 col-sm-12">
+                     <label class="form-checkbox form-inline my-0" :title="t('ai.connectionAccessDescription')">
+                        <input v-model="aiAccess" type="checkbox"><i class="form-icon" /> {{ t('ai.connectionAccess') }}
+                     </label>
+                  </div>
+               </div>
             </div>
             <div v-if="selectedTab === 'ssl'" class="panel-body py-0">
                <div>
@@ -512,10 +520,12 @@ import BaseUploadInput from '@/components/BaseUploadInput.vue';
 import DebugConsole from '@/components/DebugConsole.vue';
 import ModalAskCredentials from '@/components/ModalAskCredentials.vue';
 import Connection from '@/ipc-api/Connection';
+import { AI_STRUCTURE_ONLY, isAiAllowed } from '@/libs/ai/agentSettings';
 import { THIN_STROKE } from '@/libs/icons';
 import { useConnectionsStore } from '@/stores/connections';
 import { useConsoleStore } from '@/stores/console';
 import { useNotificationsStore } from '@/stores/notifications';
+import { useSettingsStore } from '@/stores/settings';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
@@ -578,6 +588,15 @@ const selectedTab = ref('general');
 
 const clientCustomizations = computed(() => {
    return customizations[connection.value.client];
+});
+
+const { aiEnabled } = storeToRefs(useSettingsStore());
+/** AI agent access to this connection: structure only in this phase */
+const aiAccess = computed({
+   get: () => isAiAllowed(connection.value?.ai),
+   set: (allowed: boolean) => {
+      connection.value.ai = allowed ? { ...AI_STRUCTURE_ONLY } : undefined;
+   }
 });
 
 /** Authentication methods of the engine (none = user and password) */

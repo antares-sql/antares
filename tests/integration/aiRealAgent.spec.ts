@@ -12,9 +12,9 @@ import * as path from 'path';
 import { describe, expect, it } from 'vitest';
 
 import { AiPresetId } from '../../src/common/interfaces/ai';
+import { AGENT_PRESETS } from '../../src/common/libs/aiAgentPresets';
 import { resolveAiPolicy } from '../../src/common/libs/aiPolicy';
 import { AcpSession } from '../../src/main/libs/ai/acp/acpSession';
-import { AGENT_PRESETS } from '../../src/main/libs/ai/acp/agentPresets';
 import { ANTARES_TOOL_NAMES } from '../../src/main/libs/ai/mcp/antaresMcpServer';
 
 const agentId = process.env.ANTARES_AI_REAL_AGENT as AiPresetId | undefined;

@@ -21,7 +21,7 @@ export interface AiConnectionPolicy {
    confirmRun: 'destructive' | 'always';
 }
 
-/** Agents with a known launch configuration (main: src/main/libs/ai/acp/agentPresets.ts) */
+/** Agents with a known launch configuration (common/libs/aiAgentPresets.ts) */
 export type AiPresetId = 'claude' | 'copilot' | 'gemini' | 'opencode';
 
 /** An ACP agent launched as a child process (stdio JSON-RPC) */

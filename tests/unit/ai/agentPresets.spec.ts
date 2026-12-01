@@ -1,9 +1,9 @@
 import * as os from 'os';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { AGENT_PRESETS, presetFor } from '../../../src/common/libs/aiAgentPresets';
 import { resolveAiPolicy } from '../../../src/common/libs/aiPolicy';
 import { AcpSession } from '../../../src/main/libs/ai/acp/acpSession';
-import { AGENT_PRESETS, presetFor } from '../../../src/main/libs/ai/acp/agentPresets';
 import { fakeAgentConfig } from '../../helpers/fakeAgentScripts';
 import { fakeReader } from './fakeReader';
 

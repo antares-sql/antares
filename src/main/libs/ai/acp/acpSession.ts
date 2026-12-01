@@ -1,11 +1,11 @@
 import { client, ClientConnection, ndJsonStream, NewSessionRequest, PROTOCOL_VERSION, SessionNotification } from '@agentclientprotocol/sdk';
 import { AiAgentConfig, AiPromptBlock } from 'common/interfaces/ai';
+import { presetFor } from 'common/libs/aiAgentPresets';
 import { Readable, Writable } from 'stream';
 
 import { AiError } from '../AiError';
 import { McpSessionContext } from '../mcp/antaresMcpServer';
 import { McpEndpoint, startMcpHttpHost, toAcpMcpServer } from '../mcp/mcpHttpHost';
-import { presetFor } from './agentPresets';
 import { AgentProcess, spawnAgent } from './agentProcess';
 import { decidePermission } from './permissionPolicy';
 import { toAcpPrompt } from './promptBlocks';

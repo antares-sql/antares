@@ -1,0 +1,49 @@
+import { AiAgentConfig } from 'common/interfaces/ai';
+import { AgentPreset } from 'common/libs/aiAgentPresets';
+
+/** Agent configuration of a preset (one per preset: its id is the preset id) */
+export const agentFromPreset = (preset: AgentPreset): AiAgentConfig => ({
+   id: preset.id,
+   name: preset.name,
+   command: preset.command,
+   args: [...preset.args],
+   env: {},
+   preset: preset.id
+});
+
+/** i18n keys of the problems of an agent configuration */
+export function validateAgent (agent: AiAgentConfig): string[] {
+   const errors: string[] = [];
+   if (!agent.name.trim()) errors.push('ai.nameRequired');
+   if (!agent.command.trim()) errors.push('ai.commandRequired');
+   return errors;
+}
+
+/** Arguments typed one per line */
+export const parseArgs = (text: string): string[] =>
+   text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+
+/** Environment variables typed as `KEY=value` lines */
+export function parseEnv (text: string): { env: Record<string, string>; invalid: string[] } {
+   const env: Record<string, string> = {};
+   const invalid: string[] = [];
+   for (const line of text.split(/\r?\n/).map(l => l.trim()).filter(Boolean)) {
+      const eq = line.indexOf('=');
+      if (eq <= 0) invalid.push(line);
+      else env[line.slice(0, eq).trim()] = line.slice(eq + 1).trim();
+   }
+   return { env, invalid };
+}
+
+export const formatEnv = (env: Record<string, string>): string =>
+   Object.entries(env).map(([key, value]) => `${key}=${value}`).join('\n');
+
+/** AI agents are experimental: their settings show only in prerelease (beta/nightly) and development builds */
+export const isAiSettingsVisible = (appVersion: string, isDevelopment: boolean): boolean =>
+   isDevelopment || appVersion.includes('-');
+
+/** Phase 1 per-connection choice: the agent sees the structure only */
+export const AI_STRUCTURE_ONLY = { preset: 'custom', dataAccess: 'structureOnly' } as const;
+
+/** Whether the AI agent may use a connection (`ConnectionParams.ai`) */
+export const isAiAllowed = (ai?: { preset?: string }): boolean => !!ai && !!ai.preset && ai.preset !== 'off';
