@@ -49,7 +49,20 @@ export function clientStructureReader (client: DatabaseClient): StructureReader 
    let schemaNames: Promise<string[]> | null = null;
    const tablesCache = new Map<string, Promise<AiTableSummary[]>>();
 
-   const listTables = (schema: string) => {
+   const listSchemas = () => {
+      if (!schemaNames) {
+         schemaNames = (async () => {
+            const structure = await client.getStructure(new Set()) as StructureRow[];
+            return (structure || []).map(s => s.name);
+         })();
+      }
+      return schemaNames;
+   };
+
+   const listTables = async (schema: string): Promise<AiTableSummary[]> => {
+      // Names come from the agent: only schemas reported by the server ever reach the client (some build SQL with them)
+      if (!(await listSchemas()).includes(schema)) return [];
+
       if (!tablesCache.has(schema)) {
          tablesCache.set(schema, (async () => {
             const structure = await client.getStructure(new Set([schema])) as StructureRow[];
@@ -74,15 +87,7 @@ export function clientStructureReader (client: DatabaseClient): StructureReader 
          };
       },
 
-      listSchemas () {
-         if (!schemaNames) {
-            schemaNames = (async () => {
-               const structure = await client.getStructure(new Set()) as StructureRow[];
-               return (structure || []).map(s => s.name);
-            })();
-         }
-         return schemaNames;
-      },
+      listSchemas,
 
       listTables,
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { resolveAiPolicy } from '../../../src/common/libs/aiPolicy';
-import { AiTableDescription, filteredReader, StructureReader } from '../../../src/main/libs/ai/mcp/structureReader';
+import { AiTableDescription, clientStructureReader, filteredReader, StructureReader } from '../../../src/main/libs/ai/mcp/structureReader';
 import { fakeReader } from './fakeReader';
 
 const table = (schema: string, name: string, fks: AiTableDescription['foreignKeys'] = []): AiTableDescription => ({
@@ -25,6 +25,24 @@ const reader = (): StructureReader => fakeReader([
 ]);
 
 const policy = resolveAiPolicy({ preset: 'development', excludedTables: ['shop.users'] });
+
+describe('clientStructureReader', () => {
+   it('never passes an unknown schema to the client', async () => {
+      const requested: string[][] = [];
+      const client = {
+         _client: 'mysql',
+         getStructure: async (schemas: Set<string>) => {
+            requested.push([...schemas]);
+            return [{ name: 'shop', tables: [{ name: 'orders', type: 'table' }] }];
+         }
+      } as never;
+      const r = clientStructureReader(client);
+      expect(await r.listTables('shop\' OR \'1\'=\'1')).toEqual([]);
+      expect(await r.describeTable('x`; DROP TABLE t; --', 'orders')).toBeNull();
+      expect(requested.every(set => set.length === 0 || set.every(s => s === 'shop'))).toBe(true);
+      expect((await r.listTables('shop')).map(t => t.name)).toEqual(['orders']);
+   });
+});
 
 describe('filteredReader', () => {
    it('hides excluded tables from list', async () => {
