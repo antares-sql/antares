@@ -1,3 +1,4 @@
+import { AiAgentConfig } from 'common/interfaces/ai';
 import { ShortcutRecord } from 'common/shortcuts';
 import Store from 'electron-store';
 import { defineStore } from 'pinia';
@@ -37,7 +38,13 @@ export const useSettingsStore = defineStore('settings', {
       restoreTabs: settingsStore.get('restore_tabs', true) as boolean,
       disableBlur: settingsStore.get('disable_blur', false) as boolean,
       shortcuts: shortcutsStore.get('shortcuts', []) as ShortcutRecord[],
-      defaultCopyType: settingsStore.get('default_copy_type', 'cell') as string
+      defaultCopyType: settingsStore.get('default_copy_type', 'cell') as string,
+      /** AI agents (opt-in): main reads `ai_enabled` too, at every prompt */
+      aiEnabled: settingsStore.get('ai_enabled', false) as boolean,
+      aiAgents: settingsStore.get('ai_agents', []) as AiAgentConfig[],
+      aiAgentId: settingsStore.get('ai_agent', null) as string | null,
+      aiPanelOpen: settingsStore.get('ai_panel_open', false) as boolean,
+      aiPanelSize: settingsStore.get('ai_panel_size', 380) as number
    }),
    actions: {
       changeLocale (locale: AvailableLocale) {
@@ -104,6 +111,27 @@ export const useSettingsStore = defineStore('settings', {
       changeRestoreTabs (val: boolean) {
          this.restoreTabs = val;
          settingsStore.set('restore_tabs', this.restoreTabs);
+      },
+      changeAiEnabled (val: boolean) {
+         this.aiEnabled = val;
+         settingsStore.set('ai_enabled', this.aiEnabled);
+      },
+      saveAiAgents (agents: AiAgentConfig[]) {
+         this.aiAgents = agents;
+         settingsStore.set('ai_agents', JSON.parse(JSON.stringify(agents)));
+         if (this.aiAgentId && !agents.some(a => a.id === this.aiAgentId)) this.changeAiAgent(null);
+      },
+      changeAiAgent (id: string | null) {
+         this.aiAgentId = id;
+         settingsStore.set('ai_agent', id);
+      },
+      changeAiPanelOpen (val: boolean) {
+         this.aiPanelOpen = val;
+         settingsStore.set('ai_panel_open', val);
+      },
+      changeAiPanelSize (px: number) {
+         this.aiPanelSize = px;
+         settingsStore.set('ai_panel_size', px);
       },
       changeDisableBlur (val: boolean) {
          this.disableBlur = val;

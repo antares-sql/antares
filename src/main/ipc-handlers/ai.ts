@@ -3,7 +3,7 @@ import { ipcMain } from 'electron';
 import { AgentSessionManager, AiPromptParams } from '../libs/ai/AgentSessionManager';
 import { createHandle, IpcMainLike } from './handle';
 
-/** AI agent sessions (prototype, registered only with ANTARES_AI=1). Events go to the renderer as `ai-session-event` */
+/** AI agent sessions. Events go to the renderer as `ai-session-event` */
 export default (manager: AgentSessionManager, ipc: IpcMainLike = ipcMain) => {
    const handle = createHandle(ipc);
 
@@ -15,5 +15,10 @@ export default (manager: AgentSessionManager, ipc: IpcMainLike = ipcMain) => {
 
    handle('ai-stop', async (workspaceUid: string) => {
       await manager.stop(workspaceUid);
+   });
+
+   // AI turned off in the settings
+   handle('ai-stop-all', async () => {
+      await manager.stopAll();
    });
 };

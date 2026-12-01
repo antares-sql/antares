@@ -49,7 +49,7 @@ for (const engine of getTestEngines().filter(e => e.name === 'sqlite' || e.name 
 
       const run = async (ai: object, steps: FakeStep[]) => {
          const events: AiSessionEvent[] = [];
-         const manager = new AgentSessionManager({ connections: { w1: client }, emit: e => events.push(e) });
+         const manager = new AgentSessionManager({ connections: { w1: client }, emit: e => events.push(e), isEnabled: () => true });
          const result = await manager.prompt({
             workspaceUid: 'w1',
             agent: agentFor(steps),

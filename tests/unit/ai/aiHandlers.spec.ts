@@ -51,11 +51,11 @@ function fakeSessionFactory () {
    return { startSession, started, sessions };
 }
 
-function setup () {
+function setup ({ enabled = true } = {}) {
    const connections: Record<string, DatabaseClient> = { w1: offlineClient('pg') };
    const factory = fakeSessionFactory();
    const events: AiSessionEvent[] = [];
-   const manager = new AgentSessionManager({ connections, emit: e => events.push(e), startSession: factory.startSession, cwdFor: () => '/tmp/x' });
+   const manager = new AgentSessionManager({ connections, emit: e => events.push(e), startSession: factory.startSession, cwdFor: () => '/tmp/x', isEnabled: () => enabled });
    const ipc = fakeIpc();
    ai(manager, ipc.ipc);
    const invoke = (channel: string, ...args: unknown[]) => ipc.invokeFrom(appEvent, channel, ...args);
@@ -66,7 +66,7 @@ const dev = { preset: 'development' };
 
 describe('AI session manager and IPC', () => {
    it('registers the AI channels', () => {
-      expect(setup().ipc.channels()).toEqual(['ai-cancel', 'ai-prompt', 'ai-stop']);
+      expect(setup().ipc.channels()).toEqual(['ai-cancel', 'ai-prompt', 'ai-stop', 'ai-stop-all']);
    });
 
    it('no session before first prompt', () => {
@@ -108,6 +108,21 @@ describe('AI session manager and IPC', () => {
       expect(String((second as { response: string }).response)).toContain('A prompt is already running');
       factory.sessions[0].release();
       expect(await first).toMatchObject({ status: 'success' });
+   });
+
+   it('globally disabled does not spawn', async () => {
+      const { factory, invoke, events } = setup({ enabled: false });
+      const result = await invoke('ai-prompt', { workspaceUid: 'w1', agent, connection: connection(dev), schema: null, text: 'hi' });
+      expect(result).toMatchObject({ status: 'error' });
+      expect(factory.startSession).not.toHaveBeenCalled();
+      expect(events.at(-1)).toMatchObject({ kind: 'error', error: { code: 'ai-disabled', message: 'AI agents are disabled in the settings' } });
+   });
+
+   it('ai-stop-all stops every session', async () => {
+      const { factory, invoke } = setup();
+      await invoke('ai-prompt', { workspaceUid: 'w1', agent, connection: connection(dev), schema: null, text: 'hi' });
+      await invoke('ai-stop-all');
+      expect(factory.sessions[0].stop).toHaveBeenCalled();
    });
 
    it('ai-disabled does not spawn', async () => {

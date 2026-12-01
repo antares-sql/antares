@@ -16,6 +16,8 @@ type SessionLike = Pick<AcpSession, 'prompt' | 'cancel' | 'stop' | 'onEnded'>;
 export interface AgentSessionManagerDeps {
    connections: Record<string, DatabaseClient>;
    emit (event: AiSessionEvent): void;
+   /** Global AI setting (`ai_enabled`), read at every prompt */
+   isEnabled (): boolean;
    startSession? (opts: AcpSessionOptions): Promise<SessionLike>;
    /** Working directory given to the agent: an empty temp folder, never the user's home or the app folder */
    cwdFor? (workspaceUid: string): string;
@@ -53,6 +55,9 @@ export class AgentSessionManager {
 
    async prompt (p: AiPromptParams): Promise<{ stopReason: string }> {
       try {
+         if (!this.deps.isEnabled())
+            throw new AiError('ai-disabled', 'AI agents are disabled in the settings');
+
          const policy = resolveAiPolicy(p.connection.ai);
          if (!isAiEnabled(policy))
             throw new AiError('ai-disabled', 'AI is disabled for this connection');
@@ -141,6 +146,10 @@ export class AgentSessionManager {
       this.sessions.delete(workspaceUid);
       const session = await entry.session.catch((): null => null);
       await session?.stop();
+   }
+
+   get hasSessions () {
+      return this.sessions.size > 0;
    }
 
    async stopAll () {

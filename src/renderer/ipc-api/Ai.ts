@@ -4,7 +4,7 @@ import { ipcRenderer } from 'electron';
 
 import { unproxify } from '../libs/unproxify';
 
-/** AI agent sessions (prototype: main registers these channels only with ANTARES_AI=1) */
+/** AI agent sessions (main refuses prompts while the `ai_enabled` setting is off) */
 export default class {
    static prompt (params: { workspaceUid: string; agent: AiAgentConfig; connection: ConnectionParams; schema: string | null; text: string }): Promise<IpcResponse<{ stopReason: string }>> {
       return ipcRenderer.invoke('ai-prompt', unproxify(params));
@@ -16,6 +16,10 @@ export default class {
 
    static stop (workspaceUid: string): Promise<IpcResponse> {
       return ipcRenderer.invoke('ai-stop', workspaceUid);
+   }
+
+   static stopAll (): Promise<IpcResponse> {
+      return ipcRenderer.invoke('ai-stop-all');
    }
 
    /** Subscribes to session events; returns the unsubscribe function */
