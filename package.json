@@ -181,7 +181,7 @@
     "pg-query-stream": "~4.17.1",
     "pgsql-ast-parser": "~7.2.1",
     "pinia": "~4.1.0",
-    "sql-formatter": "~13.0.0",
+    "sql-formatter": "~15.10.0",
     "vue": "~3.5.45",
     "vue-i18n": "~11.4.22",
     "vue-loader": "~17.4.2",
