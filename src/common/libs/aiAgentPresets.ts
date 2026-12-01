@@ -29,8 +29,18 @@ export const AGENT_PRESETS: AgentPreset[] = [
       install: 'npm i -g @agentclientprotocol/claude-agent-acp',
       login: 'claude',
       // claude-agent-acp merges `_meta.claudeCode.options` into the Agent SDK options:
-      // no built-in tools (shell, files, web) and no user/project settings (their allow rules would run tools unasked)
-      newSessionMeta: { claudeCode: { options: { tools: [], settingSources: [] } } }
+      // no built-in tools (shell, files, web), no user/project settings (their allow rules would run tools unasked),
+      // no MCP server but Antares (strictMcpConfig) and no claude.ai account connectors (Drive, Docs...: exfiltration paths)
+      newSessionMeta: {
+         claudeCode: {
+            options: {
+               tools: [],
+               settingSources: [],
+               strictMcpConfig: true,
+               env: { ENABLE_CLAUDEAI_MCP_SERVERS: 'false' }
+            }
+         }
+      }
    },
    {
       id: 'gemini',
@@ -44,7 +54,19 @@ export const AGENT_PRESETS: AgentPreset[] = [
       id: 'copilot',
       name: 'GitHub Copilot',
       command: 'copilot',
-      args: ['--acp', '--stdio'],
+      // Without these flags Copilot runs shell commands and reads files in ACP mode without asking:
+      // only the Antares MCP tools are visible, native tools are denied anyway, no built-in GitHub MCP,
+      // no AGENTS.md instructions, no automatic access to the temp directory
+      args: [
+         '--acp',
+         '--stdio',
+         '--available-tools=antares',
+         '--deny-tool=shell',
+         '--deny-tool=write',
+         '--disable-builtin-mcps',
+         '--no-custom-instructions',
+         '--disallow-temp-dir'
+      ],
       install: 'npm i -g @github/copilot',
       login: 'copilot'
    },

@@ -22,7 +22,8 @@ describe('permission policy', () => {
    });
 
    it('allows other title formats of antares tools', () => {
-      for (const title of ['antares/search_tables', 'antares.list_schemas', 'antares: list_connections', 'describe_table'])
+      // Claude: `antares: list_schemas`; Copilot: `antares-list_schemas` (observed with the real agents)
+      for (const title of ['antares/search_tables', 'antares.list_schemas', 'antares: list_connections', 'antares-list_schemas', 'describe_table'])
          expect(decidePermission(request({ title })).outcome).toEqual({ outcome: 'selected', optionId: 'yes' });
    });
 

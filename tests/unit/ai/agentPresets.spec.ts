@@ -29,9 +29,9 @@ describe('agent presets', () => {
       expect(presetFor({ id: 'x', name: 'Custom', command: 'c', args: [], env: {} })).toBeUndefined();
    });
 
-   it('claude preset disables built-in tools and user settings', () => {
+   it('claude preset disables built-in tools, user settings and other MCP servers', () => {
       const meta = presetFor({ id: 'c', name: 'Claude', command: 'claude-agent-acp', args: [], env: {}, preset: 'claude' }).newSessionMeta;
-      expect(meta).toMatchObject({ claudeCode: { options: { tools: [], settingSources: [] } } });
+      expect(meta).toMatchObject({ claudeCode: { options: { tools: [], settingSources: [], strictMcpConfig: true, env: { ENABLE_CLAUDEAI_MCP_SERVERS: 'false' } } } });
    });
 
    it('acpSession sends newSessionMeta', { timeout: 20000 }, async () => {

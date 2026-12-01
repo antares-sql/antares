@@ -5,10 +5,10 @@ export const ANTARES_MCP_NAME = 'antares';
 export const ANTARES_TOOL_NAMES: readonly string[] = ['list_connections', 'list_schemas', 'search_tables', 'describe_table'];
 
 /**
- * Title formats agents use for MCP tools: `mcp__antares__describe_table` (Claude), `antares/describe_table`,
- * `antares.describe_table`, `antares: describe_table`, or the bare tool name.
+ * Title formats agents use for MCP tools: `antares: describe_table` (Claude ACP), `antares-describe_table` (Copilot),
+ * `mcp__antares__describe_table`, `antares/describe_table`, `antares.describe_table`, or the bare tool name.
  */
-const TITLE = new RegExp(`^(?:mcp__)?(?:${ANTARES_MCP_NAME}(?:__|[./:])\\s*)?([a-z_]+)$`, 'i');
+const TITLE = new RegExp(`^(?:mcp__)?(?:${ANTARES_MCP_NAME}(?:__|[-./:])\\s*)?([a-z_]+)$`, 'i');
 
 /** The Antares tool a tool call title refers to, or `null` */
 export function parseAntaresToolName (title: string | null | undefined): string | null {
