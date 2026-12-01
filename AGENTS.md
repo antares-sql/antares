@@ -65,6 +65,9 @@ tests/
   helpers/              rawRecorder (record/replay raw()), offlineClient
 docker/                 docker-compose.yml with test DBs (MySQL, MariaDB, PostgreSQL, Firebird, SQL Server) and an SSH server
                         (tunnel tests) on non-standard ports
+packaging/
+  aur/antares-sql-bin/  PKGBUILD of the AUR package (repackages the release .deb). Published by
+                        .github/workflows/aur-publish.yml on stable releases (pkgver/pkgrel and checksums set by CI)
 ```
 
 ### Path aliases

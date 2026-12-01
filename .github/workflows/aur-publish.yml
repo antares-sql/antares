@@ -1,28 +1,56 @@
-name: aur-publish
+name: Publish AUR
+
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to publish (e.g. 0.7.36)'
+        required: true
+      pkgrel:
+        description: 'Package release (bump it to republish the same version)'
+        required: false
+        default: '1'
 
 jobs:
   aur:
+    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Imposta versione nel PKGBUILD
+      - name: Set version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_PKGREL: ${{ inputs.pkgrel }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          sed -i "s/^pkgver=.*/pkgver=${VERSION}/" packaging/aur/PKGBUILD
-          sed -i "s/^pkgrel=.*/pkgrel=1/" packaging/aur/PKGBUILD
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            VERSION="${INPUT_VERSION#v}"
+            PKGREL="${INPUT_PKGREL:-1}"
+          else
+            VERSION="${GITHUB_REF_NAME#v}"
+            PKGREL=1
+          fi
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid version: $VERSION" >&2
+            exit 1
+          fi
+          if ! [[ "$PKGREL" =~ ^[1-9][0-9]*$ ]]; then
+            echo "Invalid pkgrel: $PKGREL" >&2
+            exit 1
+          fi
+          sed -i "s/^pkgver=.*/pkgver=${VERSION}/;s/^pkgrel=.*/pkgrel=${PKGREL}/" packaging/aur/antares-sql-bin/PKGBUILD
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "PKGREL=$PKGREL" >> "$GITHUB_ENV"
 
-      - name: Pubblica su AUR
-        uses: KSXGitHub/github-actions-deploy-aur@v4.1.1
+      - uses: KSXGitHub/github-actions-deploy-aur@v4.2.0
         with:
           pkgname: antares-sql-bin
-          pkgbuild: packaging/aur/PKGBUILD
-          updpkgsums: true          # calcola gli sha256 dagli asset della release
-          test: true                # fa un makepkg di prova prima del push
+          pkgbuild: packaging/aur/antares-sql-bin/PKGBUILD
+          updpkgsums: true
+          test: true
           commit_username: Fabio286
           commit_email: ${{ secrets.AUR_EMAIL }}
           ssh_private_key: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
-          commit_message: "Update to ${{ github.ref_name }}"
+          commit_message: 'Update to ${{ env.VERSION }}-${{ env.PKGREL }}'

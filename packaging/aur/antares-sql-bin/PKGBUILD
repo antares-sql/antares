@@ -1,0 +1,24 @@
+# Maintainer: Fabio Di Stasio <info@fabiodistasio.it>
+pkgname=antares-sql-bin
+_appname=Antares
+pkgver=0.7.35
+pkgrel=1
+pkgdesc="A modern, fast and productivity driven SQL client with a focus in UX"
+arch=('x86_64')
+url="https://antares-sql.app"
+license=('MIT')
+depends=('gtk3' 'nss' 'alsa-lib' 'libxss' 'libxtst' 'libnotify' 'libsecret'
+         'at-spi2-core' 'util-linux-libs' 'xdg-utils')
+provides=("antares-sql=${pkgver}")
+conflicts=('antares-sql')
+options=('!strip' '!debug')
+source=("${_appname}-${pkgver}.deb::https://github.com/antares-sql/antares/releases/download/v${pkgver}/${_appname}-${pkgver}-linux_amd64.deb"
+        "LICENSE-${pkgver}::https://raw.githubusercontent.com/antares-sql/antares/v${pkgver}/LICENSE")
+sha256sums=('SKIP' 'SKIP')
+
+package() {
+  bsdtar -xf "${srcdir}"/data.tar.* -C "${pkgdir}"
+  install -d "${pkgdir}/usr/bin"
+  ln -s "/opt/${_appname}/antares" "${pkgdir}/usr/bin/antares"
+  install -Dm644 "${srcdir}/LICENSE-${pkgver}" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}
