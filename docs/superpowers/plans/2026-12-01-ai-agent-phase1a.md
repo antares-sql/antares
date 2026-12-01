@@ -15,6 +15,7 @@
 Phase 1 of §16 is split in two plans:
 - **1a (this plan):** settings, agent presets + hardening, per-connection opt-in (structure only), chat sidebar, context, a11y, i18n.
 - **1b (next plan):** AI tabs (§9: states, `open_query_tab`, `write_to_tab`, `suggest_edit`, `propose_change`, `get_tab_result`), statement summary before Run (§10.3), stdio MCP bridge only if Task 1 finds an agent without HTTP MCP.
+- **1c (after 1b, before beta):** chat UI polish (messages, tool and proposal cards with one style, typing indicator, empty states, light/dark, DESIGN.md) and the §12 pieces still missing: agent selector in the chat header, `@table` to add context (§8), commands/modes declared by the agent as input suggestions.
 
 ## Global Constraints
 
