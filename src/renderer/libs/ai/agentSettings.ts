@@ -1,12 +1,12 @@
 import { AiAgentConfig } from 'common/interfaces/ai';
 import { AgentPreset } from 'common/libs/aiAgentPresets';
 
-/** Agent configuration of a preset (one per preset: its id is the preset id) */
+/** Agent configuration of a preset (one per preset: its id is the preset id); `args` holds only extra arguments */
 export const agentFromPreset = (preset: AgentPreset): AiAgentConfig => ({
    id: preset.id,
    name: preset.name,
    command: preset.command,
-   args: [...preset.args],
+   args: [],
    env: {},
    preset: preset.id
 });

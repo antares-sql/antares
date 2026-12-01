@@ -78,7 +78,7 @@
                </div>
                <div class="form-group column col-12">
                   <div class="col-5 col-sm-12">
-                     <label class="form-label">{{ t('ai.arguments') }}</label>
+                     <label class="form-label">{{ draft.preset ? t('ai.extraArguments') : t('ai.arguments') }}</label>
                   </div>
                   <div class="col-5 col-sm-12">
                      <textarea

@@ -1,6 +1,6 @@
 import { client, ClientConnection, ndJsonStream, NewSessionRequest, PROTOCOL_VERSION, SessionNotification } from '@agentclientprotocol/sdk';
 import { AiAgentConfig, AiPromptBlock } from 'common/interfaces/ai';
-import { presetFor } from 'common/libs/aiAgentPresets';
+import { launchArgs, presetFor } from 'common/libs/aiAgentPresets';
 import { Readable, Writable } from 'stream';
 
 import { AiError } from '../AiError';
@@ -73,7 +73,7 @@ export class AcpSession {
    }
 
    static async start (opts: AcpSessionOptions): Promise<AcpSession> {
-      const proc = spawnAgent(opts.agent);
+      const proc = spawnAgent({ ...opts.agent, args: launchArgs(opts.agent) });
       let session: AcpSession | null = null;
 
       const app = client({ name: 'antares' })

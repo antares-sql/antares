@@ -82,3 +82,14 @@ export const AGENT_PRESETS: AgentPreset[] = [
 
 export const presetFor = (agent: AiAgentConfig): AgentPreset | undefined =>
    agent.preset ? AGENT_PRESETS.find(p => p.id === agent.preset) : undefined;
+
+/**
+ * Arguments an agent is launched with. Preset agents always get the preset's arguments (they carry the hardening
+ * against native tools, which must not go stale in a saved config or be removed by the user), followed by the
+ * user's extra arguments; arguments of the preset found in a saved config (older versions copied them) are dropped.
+ */
+export function launchArgs (agent: AiAgentConfig): string[] {
+   const preset = presetFor(agent);
+   if (!preset) return agent.args;
+   return [...preset.args, ...agent.args.filter(arg => !preset.args.includes(arg))];
+}

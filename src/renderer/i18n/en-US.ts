@@ -605,6 +605,7 @@ export const enUS = {
       executablePath: 'Executable path',
       executablePathHint: 'Only needed if the agent is not found: the full path of its command.',
       arguments: 'Arguments',
+      extraArguments: 'Extra arguments',
       onePerLine: 'One per line',
       environment: 'Environment variables',
       unsafeAgent: 'Not available',

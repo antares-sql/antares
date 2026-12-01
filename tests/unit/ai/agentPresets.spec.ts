@@ -1,7 +1,7 @@
 import * as os from 'os';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { AGENT_PRESETS, presetFor } from '../../../src/common/libs/aiAgentPresets';
+import { AGENT_PRESETS, launchArgs, presetFor } from '../../../src/common/libs/aiAgentPresets';
 import { resolveAiPolicy } from '../../../src/common/libs/aiPolicy';
 import { AcpSession } from '../../../src/main/libs/ai/acp/acpSession';
 import { fakeAgentConfig } from '../../helpers/fakeAgentScripts';
@@ -23,6 +23,18 @@ describe('agent presets', () => {
 
    it('presetFor finds by preset id', () => {
       expect(presetFor({ id: 'x', name: 'My Claude', command: 'c', args: [], env: {}, preset: 'claude' })?.id).toBe('claude');
+   });
+
+   it('preset agents always launch with the preset arguments, plus the extra ones', () => {
+      const copilot = AGENT_PRESETS.find(p => p.id === 'copilot');
+      // A config saved by an older version: a stale copy of the preset arguments
+      const saved = { id: 'copilot', name: 'Copilot', command: 'copilot', args: ['--acp', '--stdio', '--model', 'x'], env: {}, preset: 'copilot' as const };
+      expect(launchArgs(saved)).toEqual([...copilot.args, '--model', 'x']);
+      expect(launchArgs({ ...saved, args: [] })).toEqual(copilot.args);
+   });
+
+   it('custom agents launch with their own arguments', () => {
+      expect(launchArgs({ id: 'x', name: 'X', command: 'x', args: ['--a'], env: {} })).toEqual(['--a']);
    });
 
    it('custom agent has no preset', () => {
