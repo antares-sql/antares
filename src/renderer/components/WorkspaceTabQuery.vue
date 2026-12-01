@@ -705,19 +705,17 @@ watch(isChanged, (val) => {
  * can be limited to the first rows, so it's sorted by the database (not saved in the history)
  */
 const runQuery = async (query: string, { rerun = false, sort }: { rerun?: boolean; sort?: QuerySort } = {}) => {
-   if (!query || isQuering.value) return;
-   isQuering.value = true;
+   if (!query || isQuering.value || aiConfirm.value) return;
 
    if (executeSelected.value && !rerun) {
       const selectedQuery = queryEditor.value.getSelectedText();
       if (selectedQuery) query = selectedQuery;
    }
 
-   // SQL written by the AI agent runs only after the user saw what it does
-   if (aiState.value && !rerun && !(await askAiConfirm(query))) {
-      isQuering.value = false;
-      return;
-   }
+   // SQL written by the AI agent runs only after the user saw what it does (the tab is not busy meanwhile)
+   if (aiState.value && !rerun && !(await askAiConfirm(query))) return;
+
+   isQuering.value = true;
 
    clearTabData();
    if (!rerun) queryTable.value.resetSort();
