@@ -6,8 +6,10 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { AiSessionEvent } from '../../src/common/interfaces/ai';
+import { AiSessionEvent, AiTabState } from '../../src/common/interfaces/ai';
 import { AgentSessionManager } from '../../src/main/libs/ai/AgentSessionManager';
+import { createTabBridge } from '../../src/main/libs/ai/tabBridge';
+import { handleTabAction, TabActionDeps } from '../../src/renderer/libs/ai/tabActions';
 import { fakeAgentConfig, FakeStep } from '../helpers/fakeAgentScripts';
 import { getTestEngines } from './helpers/engines';
 
@@ -30,6 +32,27 @@ const waitUntil = async (cond: () => boolean, ms = 5000) => {
    return cond();
 };
 
+/** In-memory query tabs of one workspace */
+function memoryTabs () {
+   const tabs: { uid: string; content: string; type: string; ai?: AiTabState }[] = [];
+   const deps: TabActionDeps = {
+      agentTabs: () => tabs.filter(t => t.ai) as { uid: string; ai: AiTabState }[],
+      newQueryTab: (_w, content, title, ai) => {
+         tabs.push({ uid: `t${tabs.length + 1}`, content, type: 'query', ai: { ...ai, title } });
+         return tabs.at(-1).uid;
+      },
+      tab: (_w, uid) => tabs.find(t => t.uid === uid) ?? null,
+      setContent: (_w, uid, content) => {
+         tabs.find(t => t.uid === uid).content = content;
+      },
+      activeQueryTab: () => tabs.at(-1) ?? null,
+      addSuggestion: () => undefined
+   };
+   return { tabs, deps };
+}
+
+let fakeTabs = memoryTabs();
+
 for (const engine of getTestEngines().filter(e => e.name === 'sqlite' || e.name === 'pg')) {
    describe.sequential(`${engine.name} AI agent end-to-end`, { timeout: 30000 }, () => {
       const { schema, types } = engine;
@@ -49,7 +72,18 @@ for (const engine of getTestEngines().filter(e => e.name === 'sqlite' || e.name 
 
       const run = async (ai: object, steps: FakeStep[]) => {
          const events: AiSessionEvent[] = [];
-         const manager = new AgentSessionManager({ connections: { w1: client }, emit: e => events.push(e), isEnabled: () => true });
+         // A fake renderer answers the tab requests with the real tab actions over in-memory tabs
+         const tabs = createTabBridge(req => {
+            setTimeout(() => {
+               try {
+                  tabs.respond({ requestId: req.requestId, ok: true, result: handleTabAction(fakeTabs.deps, req.workspaceUid, req.request) });
+               }
+               catch (err) {
+                  tabs.respond({ requestId: req.requestId, ok: false, error: (err as Error).message });
+               }
+            });
+         });
+         const manager = new AgentSessionManager({ connections: { w1: client }, emit: e => events.push(e), isEnabled: () => true, tabs });
          const result = await manager.prompt({
             workspaceUid: 'w1',
             agent: agentFor(steps),
@@ -96,6 +130,18 @@ for (const engine of getTestEngines().filter(e => e.name === 'sqlite' || e.name 
       it('excluded tables stay invisible', async () => {
          const { manager, toolText } = await run({ preset: 'development', excludedTables: [CHILD] }, describeChild);
          expect(toolText).toBe(`Table \`${schema}.${CHILD}\` not found. Use search_tables to list available tables.`);
+         await manager.stopAll();
+      });
+
+      it('the agent proposes a change and reads that it was not run', async () => {
+         fakeTabs = memoryTabs();
+         const { manager, toolText } = await run({ preset: 'custom', dataAccess: 'structureOnly' }, [
+            { mcp: 'propose_change', args: { sql: `UPDATE ${CHILD} SET parent_id = NULL`, reason: 'detach', preview_sql: `SELECT * FROM ${CHILD}` } },
+            { mcp: 'get_tab_result', args: { tab_id: 't1' } }
+         ]);
+         expect(toolText).toContain('"state": "pending"');
+         expect(toolText).toContain('"lastRun": null');
+         expect(fakeTabs.tabs[0]).toMatchObject({ content: `UPDATE ${CHILD} SET parent_id = NULL`, ai: { state: 'pending', reason: 'detach' } });
          await manager.stopAll();
       });
 
