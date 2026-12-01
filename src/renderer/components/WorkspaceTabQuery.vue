@@ -439,6 +439,13 @@
             @delete-selected="deleteSelected"
          />
       </div>
+      <ModalAiRunConfirm
+         v-if="aiConfirm"
+         :sql="aiConfirm.sql"
+         :client="workspace.client"
+         @confirm="settleAiConfirm(true)"
+         @close="settleAiConfirm(false)"
+      />
       <ModalHistory
          v-if="isHistoryOpen"
          :connection="connection"
@@ -464,6 +471,7 @@ import BaseIcon from '@/components/BaseIcon.vue';
 import BaseLoader from '@/components/BaseLoader.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import BaseToolbarOverflow from '@/components/BaseToolbarOverflow.vue';
+import ModalAiRunConfirm from '@/components/ModalAiRunConfirm.vue';
 import ModalHistory from '@/components/ModalHistory.vue';
 import QueryEditor from '@/components/QueryEditor.vue';
 import WorkspaceTabQueryEmptyState from '@/components/WorkspaceTabQueryEmptyState.vue';
@@ -511,6 +519,18 @@ const takeControl = () => {
 /** The preview of a proposed change opens in a new tab: the user runs it */
 const openPreview = () => {
    workspacesStore.newTab({ uid: props.connection.uid, type: 'query', content: aiState.value.previewSql, schema: breadcrumbsSchema.value });
+};
+
+/** Pending confirmation of a run of agent SQL */
+const aiConfirm = ref<{ sql: string; resolve:(ok: boolean) => void } | null>(null);
+
+const askAiConfirm = (sql: string) => new Promise<boolean>(resolve => {
+   aiConfirm.value = { sql, resolve };
+});
+
+const settleAiConfirm = (ok: boolean) => {
+   aiConfirm.value?.resolve(ok);
+   aiConfirm.value = null;
 };
 
 /** Outcome of a run of an AI tab, read by the agent with get_tab_result; running a proposed change hands it to the user */
@@ -691,6 +711,12 @@ const runQuery = async (query: string, { rerun = false, sort }: { rerun?: boolea
    if (executeSelected.value && !rerun) {
       const selectedQuery = queryEditor.value.getSelectedText();
       if (selectedQuery) query = selectedQuery;
+   }
+
+   // SQL written by the AI agent runs only after the user saw what it does
+   if (aiState.value && !rerun && !(await askAiConfirm(query))) {
+      isQuering.value = false;
+      return;
    }
 
    clearTabData();

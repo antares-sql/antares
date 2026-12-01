@@ -661,6 +661,10 @@ export const enUS = {
       aiTabTaken: 'AI tab: the agent can no longer change it',
       takeControl: 'Take control',
       openPreview: 'Open preview',
+      runAgentSql: 'Run SQL written by the AI agent',
+      runSummary: 'This SQL contains: {summary}.',
+      destructiveWarning: 'Some statements destroy data or structure and cannot be undone.',
+      typeToConfirm: 'Type {name} to confirm',
       agentLabel: 'Agent'
    },
    faker: { // Faker.js methods, used in random generated content
