@@ -8,7 +8,12 @@ import { validateSender } from '../libs/misc/validateSender';
 import { IpcMainLike } from './handle';
 const isAborting: Record<string, boolean> = {};
 
-export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = ipcMain) => {
+export default (
+   connections: Record<string, DatabaseClient>,
+   ipc: IpcMainLike = ipcMain,
+   /** Called after a workspace disconnects (e.g. to stop its AI agent session) */
+   onDisconnect?: (uid: string) => void
+) => {
    ipc.handle('test-connection', async (event, conn: antares.ConnectionParams) => {
       if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
 
@@ -116,5 +121,6 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
 
       connections[uid].destroy();
       delete connections[uid];
+      onDisconnect?.(uid);
    });
 };
