@@ -153,6 +153,7 @@ import QueryEditor from '@/components/QueryEditor.vue';
 import WorkspaceTabPropsSchedulerTimingModal from '@/components/WorkspaceTabPropsSchedulerTimingModal.vue';
 import Schedulers from '@/ipc-api/Schedulers';
 import { EditorApi } from '@/libs/editorApi';
+import { isCurrentTabLoad, isTabChanged } from '@/libs/tabGroups';
 import { useConsoleStore } from '@/stores/console';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore } from '@/stores/workspaces';
@@ -186,18 +187,20 @@ const queryEditor: Ref<Component & EditorApi & { $el: HTMLElement }> = ref(null)
 const isLoading = ref(false);
 const isSaving = ref(false);
 const isTimingModal = ref(false);
+const hasLoaded = ref(false);
 const originalScheduler: Ref<EventInfos> = ref(null);
 const localScheduler: Ref<EventInfos> = ref({} as EventInfos);
 const lastScheduler = ref(null);
 const sqlProxy = ref('');
 const editorHeight = ref(300);
+let loadRequestId = 0;
 
 const workspace = computed(() => {
    return getWorkspace(props.connection.uid);
 });
 
 const isChanged = computed(() => {
-   return JSON.stringify(originalScheduler.value) !== JSON.stringify(localScheduler.value);
+   return isTabChanged(hasLoaded.value, originalScheduler.value, localScheduler.value);
 });
 
 const isDefinerInUsers = computed(() => {
@@ -215,8 +218,14 @@ const users = computed(() => {
 });
 
 const getSchedulerData = async () => {
-   if (!props.scheduler) return;
+   const requestId = ++loadRequestId;
+   if (!props.scheduler) {
+      hasLoaded.value = false;
+      isLoading.value = false;
+      return;
+   }
 
+   hasLoaded.value = false;
    isLoading.value = true;
    lastScheduler.value = props.scheduler;
 
@@ -225,18 +234,30 @@ const getSchedulerData = async () => {
       schema: props.schema,
       scheduler: props.scheduler
    };
+   const isCurrentRequest = () => isCurrentTabLoad(
+      requestId,
+      loadRequestId,
+      params.schema,
+      props.schema,
+      params.scheduler,
+      props.scheduler
+   );
 
    try {
       const { status, response } = await Schedulers.getSchedulerInformations(params);
+      if (!isCurrentRequest()) return;
+
       if (status === 'success') {
          originalScheduler.value = response;
          localScheduler.value = JSON.parse(JSON.stringify(originalScheduler.value));
          sqlProxy.value = localScheduler.value.sql;
+         hasLoaded.value = true;
       }
       else
          addNotification({ status: 'error', message: response });
    }
    catch (err) {
+      if (!isCurrentRequest()) return;
       addNotification({ status: 'error', message: err.stack });
    }
 

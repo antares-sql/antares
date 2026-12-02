@@ -86,6 +86,7 @@ export interface Breadcrumb {
    triggerFunction?: string;
    userType?: string;
    view?: string;
+   materializedView?: string;
 }
 
 export interface Workspace {
@@ -498,6 +499,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
             function: null,
             scheduler: null,
             view: null,
+            materializedView: null,
             query: null
          };
 

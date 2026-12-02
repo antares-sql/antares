@@ -139,6 +139,7 @@ import BaseSelect from '@/components/BaseSelect.vue';
 import QueryEditor from '@/components/QueryEditor.vue';
 import Triggers from '@/ipc-api/Triggers';
 import { EditorApi } from '@/libs/editorApi';
+import { isCurrentTabLoad, isTabChanged } from '@/libs/tabGroups';
 import { useConsoleStore } from '@/stores/console';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore } from '@/stores/workspaces';
@@ -173,11 +174,13 @@ const {
 const queryEditor: Ref<Component & EditorApi & { $el: HTMLElement }> = ref(null);
 const lastTrigger = ref(null);
 const isLoading = ref(false);
+const hasLoaded = ref(false);
 const isSaving = ref(false);
 const originalTrigger = ref(null);
 const localTrigger = ref(null);
 const editorHeight = ref(300);
 const localEvents = ref({ INSERT: false, UPDATE: false, DELETE: false });
+let loadRequestId = 0;
 
 const workspace = computed(() => {
    return getWorkspace(props.connection.uid);
@@ -188,7 +191,7 @@ const customizations = computed(() => {
 });
 
 const isChanged = computed(() => {
-   return JSON.stringify(originalTrigger.value) !== JSON.stringify(localTrigger.value);
+   return isTabChanged(hasLoaded.value, originalTrigger.value, localTrigger.value);
 });
 
 const isDefinerInUsers = computed(() => {
@@ -214,8 +217,14 @@ const users = computed(() => {
 });
 
 const getTriggerData = async () => {
-   if (!props.trigger) return;
+   const requestId = ++loadRequestId;
+   if (!props.trigger) {
+      hasLoaded.value = false;
+      isLoading.value = false;
+      return;
+   }
 
+   hasLoaded.value = false;
    Object.keys(localEvents.value).forEach((event: TriggerEventName) => {
       localEvents.value[event] = false;
    });
@@ -229,12 +238,23 @@ const getTriggerData = async () => {
       schema: props.schema,
       trigger: props.trigger
    };
+   const isCurrentRequest = () => isCurrentTabLoad(
+      requestId,
+      loadRequestId,
+      params.schema,
+      props.schema,
+      params.trigger,
+      props.trigger
+   );
 
    try {
       const { status, response } = await Triggers.getTriggerInformations(params);
+      if (!isCurrentRequest()) return;
+
       if (status === 'success') {
          originalTrigger.value = response;
          localTrigger.value = JSON.parse(JSON.stringify(originalTrigger.value));
+         hasLoaded.value = true;
 
          if (customizations.value.triggerMultipleEvents) {
             originalTrigger.value.event.forEach((event: TriggerEventName) => {
@@ -246,6 +266,7 @@ const getTriggerData = async () => {
          addNotification({ status: 'error', message: response });
    }
    catch (err) {
+      if (!isCurrentRequest()) return;
       addNotification({ status: 'error', message: err.stack });
    }
 
@@ -360,7 +381,7 @@ watch(() => props.trigger, async () => {
 });
 
 watch(() => props.isActive, (val) => {
-   if (val) changeBreadcrumbs({ schema: props.schema });
+   if (val) changeBreadcrumbs({ schema: props.schema, trigger: props.trigger });
 });
 
 watch(isChanged, (val) => {

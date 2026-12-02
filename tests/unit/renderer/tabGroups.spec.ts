@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import {
    activeGroup,
    GroupedTab,
+   isCurrentTabLoad,
    isSplit,
+   isTabChanged,
    moveToGroup,
    normalizeGroups,
    selectInGroups,
@@ -21,6 +23,21 @@ const layout = (list: GroupedTab[]) => {
 };
 
 describe('tab groups', () => {
+   it('does not treat an object as changed before its data has loaded', () => {
+      expect(isTabChanged(false, { sql: 'stored definition' }, { sql: '' })).toBe(false);
+   });
+
+   it('reports object changes only after the stored baseline has loaded', () => {
+      expect(isTabChanged(true, { sql: 'stored definition' }, { sql: 'edited definition' })).toBe(true);
+      expect(isTabChanged(true, { sql: 'stored definition' }, { sql: 'stored definition' })).toBe(false);
+   });
+
+   it('rejects responses from an outdated tab data request', () => {
+      expect(isCurrentTabLoad(1, 2, 'schema', 'schema', 'routine', 'routine')).toBe(false);
+      expect(isCurrentTabLoad(2, 2, 'schema', 'schema', 'old', 'new')).toBe(false);
+      expect(isCurrentTabLoad(2, 2, 'schema', 'schema', 'routine', 'routine')).toBe(true);
+   });
+
    it('is split only while both groups have tabs', () => {
       expect(isSplit(tabs('a b'))).toBe(false);
       expect(isSplit(tabs('a | b'))).toBe(true);

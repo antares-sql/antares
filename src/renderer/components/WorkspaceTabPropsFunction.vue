@@ -34,7 +34,7 @@
                <BaseToolbarOverflow>
                   <button
                      class="btn btn-dark btn-sm"
-                     :disabled="isChanged"
+                     :disabled="!hasLoaded || isChanged"
                      @click="runFunctionCheck"
                   >
                      <BaseIcon
@@ -230,6 +230,7 @@ import QueryEditor from '@/components/QueryEditor.vue';
 import WorkspaceTabPropsFunctionParamsModal from '@/components/WorkspaceTabPropsFunctionParamsModal.vue';
 import Functions from '@/ipc-api/Functions';
 import { EditorApi } from '@/libs/editorApi';
+import { isCurrentTabLoad, isTabChanged } from '@/libs/tabGroups';
 import { useConsoleStore } from '@/stores/console';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore } from '@/stores/workspaces';
@@ -263,6 +264,7 @@ const {
 const queryEditor: Ref<Component & EditorApi & { $el: HTMLElement }> = ref(null);
 const firstInput: Ref<HTMLInputElement> = ref(null);
 const isLoading = ref(false);
+const hasLoaded = ref(false);
 const isSaving = ref(false);
 const isParamsModal = ref(false);
 const isAskingParameters = ref(false);
@@ -271,6 +273,7 @@ const localFunction: Ref<FunctionInfos> = ref({ name: '', sql: '', definer: null
 const lastFunction = ref(null);
 const sqlProxy = ref('');
 const editorHeight = ref(300);
+let loadRequestId = 0;
 
 const workspace = computed(() => {
    return getWorkspace(props.connection.uid);
@@ -281,7 +284,7 @@ const customizations = computed(() => {
 });
 
 const isChanged = computed(() => {
-   return JSON.stringify(originalFunction.value) !== JSON.stringify(localFunction.value);
+   return isTabChanged(hasLoaded.value, originalFunction.value, localFunction.value);
 });
 
 const isTableNameValid = computed(() => {
@@ -289,8 +292,14 @@ const isTableNameValid = computed(() => {
 });
 
 const getFunctionData = async () => {
-   if (!props.function) return;
+   const requestId = ++loadRequestId;
+   if (!props.function) {
+      hasLoaded.value = false;
+      isLoading.value = false;
+      return;
+   }
 
+   hasLoaded.value = false;
    isLoading.value = true;
    localFunction.value = { name: '', sql: '', definer: null };
    lastFunction.value = props.function;
@@ -300,9 +309,19 @@ const getFunctionData = async () => {
       schema: props.schema,
       func: props.function
    };
+   const isCurrentRequest = () => isCurrentTabLoad(
+      requestId,
+      loadRequestId,
+      params.schema,
+      props.schema,
+      params.func,
+      props.function
+   );
 
    try {
       const { status, response } = await Functions.getFunctionInformations(params);
+      if (!isCurrentRequest()) return;
+
       if (status === 'success') {
          originalFunction.value = response;
 
@@ -313,11 +332,13 @@ const getFunctionData = async () => {
 
          localFunction.value = JSON.parse(JSON.stringify(originalFunction.value));
          sqlProxy.value = localFunction.value.sql;
+         hasLoaded.value = true;
       }
       else
          addNotification({ status: 'error', message: response });
    }
    catch (err) {
+      if (!isCurrentRequest()) return;
       addNotification({ status: 'error', message: err.stack });
    }
 

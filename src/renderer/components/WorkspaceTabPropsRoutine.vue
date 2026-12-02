@@ -34,7 +34,7 @@
                <BaseToolbarOverflow>
                   <button
                      class="btn btn-dark btn-sm"
-                     :disabled="isChanged"
+                     :disabled="!hasLoaded || isChanged"
                      @click="runRoutineCheck"
                   >
                      <BaseIcon
@@ -203,6 +203,7 @@ import QueryEditor from '@/components/QueryEditor.vue';
 import WorkspaceTabPropsRoutineParamsModal from '@/components/WorkspaceTabPropsRoutineParamsModal.vue';
 import Routines from '@/ipc-api/Routines';
 import { EditorApi } from '@/libs/editorApi';
+import { isCurrentTabLoad, isTabChanged } from '@/libs/tabGroups';
 import { useConsoleStore } from '@/stores/console';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore } from '@/stores/workspaces';
@@ -236,6 +237,7 @@ const {
 const queryEditor: Ref<Component & EditorApi & { $el: HTMLElement }> = ref(null);
 const firstInput: Ref<HTMLInputElement> = ref(null);
 const isLoading = ref(false);
+const hasLoaded = ref(false);
 const isSaving = ref(false);
 const isParamsModal = ref(false);
 const isAskingParameters = ref(false);
@@ -244,6 +246,7 @@ const localRoutine: Ref<RoutineInfos> = ref(null);
 const lastRoutine = ref(null);
 const sqlProxy = ref('');
 const editorHeight = ref(300);
+let loadRequestId = 0;
 
 const workspace = computed(() => {
    return getWorkspace(props.connection.uid);
@@ -254,7 +257,7 @@ const customizations = computed(() => {
 });
 
 const isChanged = computed(() => {
-   return JSON.stringify(originalRoutine.value) !== JSON.stringify(localRoutine.value);
+   return isTabChanged(hasLoaded.value, originalRoutine.value, localRoutine.value);
 });
 
 const isTableNameValid = computed(() => {
@@ -262,8 +265,14 @@ const isTableNameValid = computed(() => {
 });
 
 const getRoutineData = async () => {
-   if (!props.routine) return;
+   const requestId = ++loadRequestId;
+   if (!props.routine) {
+      hasLoaded.value = false;
+      isLoading.value = false;
+      return;
+   }
 
+   hasLoaded.value = false;
    localRoutine.value = { name: '', sql: '', definer: null };
    isLoading.value = true;
    lastRoutine.value = props.routine;
@@ -273,9 +282,19 @@ const getRoutineData = async () => {
       schema: props.schema,
       routine: props.routine
    };
+   const isCurrentRequest = () => isCurrentTabLoad(
+      requestId,
+      loadRequestId,
+      params.schema,
+      props.schema,
+      params.routine,
+      props.routine
+   );
 
    try {
       const { status, response } = await Routines.getRoutineInformations(params);
+      if (!isCurrentRequest()) return;
+
       if (status === 'success') {
          originalRoutine.value = response;
 
@@ -286,11 +305,13 @@ const getRoutineData = async () => {
 
          localRoutine.value = JSON.parse(JSON.stringify(originalRoutine.value));
          sqlProxy.value = localRoutine.value.sql;
+         hasLoaded.value = true;
       }
       else
          addNotification({ status: 'error', message: response });
    }
    catch (err) {
+      if (!isCurrentRequest()) return;
       addNotification({ status: 'error', message: err.stack });
    }
 

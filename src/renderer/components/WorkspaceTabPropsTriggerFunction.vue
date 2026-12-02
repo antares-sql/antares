@@ -111,6 +111,7 @@ import BaseSelect from '@/components/BaseSelect.vue';
 import QueryEditor from '@/components/QueryEditor.vue';
 import Functions from '@/ipc-api/Functions';
 import { EditorApi } from '@/libs/editorApi';
+import { isCurrentTabLoad, isTabChanged } from '@/libs/tabGroups';
 import { useConsoleStore } from '@/stores/console';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore } from '@/stores/workspaces';
@@ -148,14 +149,22 @@ const localFunction: Ref<TriggerFunctionInfos> = ref(null);
 const lastFunction = ref(null);
 const sqlProxy = ref('');
 const editorHeight = ref(300);
+const hasLoaded = ref(false);
+let loadRequestId = 0;
 
 const workspace = computed(() => getWorkspace(props.connection.uid));
 const customizations = computed(() => workspace.value.customizations);
-const isChanged = computed(() => JSON.stringify(originalFunction.value) !== JSON.stringify(localFunction.value));
+const isChanged = computed(() => isTabChanged(hasLoaded.value, originalFunction.value, localFunction.value));
 
 const getFunctionData = async () => {
-   if (!props.function) return;
+   const requestId = ++loadRequestId;
+   if (!props.function) {
+      hasLoaded.value = false;
+      isLoading.value = false;
+      return;
+   }
 
+   hasLoaded.value = false;
    isLoading.value = true;
    localFunction.value = { name: '', sql: '', type: '', definer: null };
    lastFunction.value = props.function;
@@ -165,19 +174,31 @@ const getFunctionData = async () => {
       schema: props.schema,
       func: props.function
    };
+   const isCurrentRequest = () => isCurrentTabLoad(
+      requestId,
+      loadRequestId,
+      params.schema,
+      props.schema,
+      params.func,
+      props.function
+   );
 
    try {
       const { status, response } = await Functions.getFunctionInformations(params);
+      if (!isCurrentRequest()) return;
+
       if (status === 'success') {
          originalFunction.value = response;
 
          localFunction.value = JSON.parse(JSON.stringify(originalFunction.value));
          sqlProxy.value = localFunction.value.sql;
+         hasLoaded.value = true;
       }
       else
          addNotification({ status: 'error', message: response });
    }
    catch (err) {
+      if (!isCurrentRequest()) return;
       addNotification({ status: 'error', message: err.stack });
    }
 
@@ -274,7 +295,7 @@ watch(consoleHeight, () => {
 });
 
 watch(() => props.isActive, (val) => {
-   if (val) changeBreadcrumbs({ schema: props.schema });
+   if (val) changeBreadcrumbs({ schema: props.schema, triggerFunction: props.function });
 });
 
 watch(isChanged, (val) => {
