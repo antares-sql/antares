@@ -397,7 +397,7 @@
                >
                   <BaseIcon
                      class="misc-icon mr-1"
-                     icon-name="folder+shapes"
+                     icon-name="folder+code"
                      :size="18"
                   />
                   <BaseIcon
