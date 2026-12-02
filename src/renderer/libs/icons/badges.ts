@@ -1,3 +1,5 @@
+import { glyphs } from './glyphs';
+
 /**
  * Badges: small marks drawn in the bottom-right corner of a glyph (centered on 18,18 of the 24×24 grid).
  * Each badge has one fixed meaning across the app. The glyph under a badge is cut out along the badge
@@ -44,6 +46,8 @@ export const badges: Record<string, string> = {
    lock: '<rect class="f" x="14.5" y="17.6" width="7" height="5" rx="1.2"/><path d="M16 17.6v-1.4a2 2 0 0 1 4 0v1.4"/>',
    // code, SQL
    code: '<path d="M16 15.5L13.6 18l2.4 2.5M20 15.5l2.4 2.5-2.4 2.5"/>',
+   // user-defined types
+   shapes: `<g transform="translate(13.2 13.2) scale(0.4)" stroke-width="5.625">${glyphs.shapes}</g>`,
    // trigger
    bolt: '<path class="f" d="M18.8 13.8l-3.3 4.6h3.1l-.6 3.8 3.3-4.6h-3.1z"/>'
 };

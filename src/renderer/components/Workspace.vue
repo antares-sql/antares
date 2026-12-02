@@ -862,11 +862,11 @@ const elementIcons: Record<string, string> = {
    table: 'table',
    view: 'view',
    materializedView: 'view',
-   trigger: 'bolt',
+   trigger: 'trigger-function',
    routine: 'routine',
    procedure: 'routine',
    function: 'function',
-   triggerFunction: 'trigger-function',
+   triggerFunction: 'function',
    scheduler: 'scheduler',
    userType: 'shapes'
 };

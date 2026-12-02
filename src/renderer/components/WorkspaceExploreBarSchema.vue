@@ -213,7 +213,7 @@
                               <BaseIcon
                                  v-else
                                  class="table-icon mr-1"
-                                 icon-name="bolt"
+                                 icon-name="trigger-function"
                                  :size="18"
                                  :style="`min-width: 18px`"
                               />
@@ -297,7 +297,7 @@
                >
                   <BaseIcon
                      class="misc-icon mr-1"
-                     icon-name="folder+sync"
+                     icon-name="folder+arrow"
                      :size="18"
                      :style="`min-width: 18px`"
                   />
@@ -325,7 +325,7 @@
                            <a class="table-name">
                               <BaseIcon
                                  class="misc-icon mr-1"
-                                 icon-name="trigger-function"
+                                 icon-name="function+bolt"
                                  :size="18"
                               />
                               <span v-html="highlightWord(func.name)" />
@@ -397,7 +397,7 @@
                >
                   <BaseIcon
                      class="misc-icon mr-1"
-                     icon-name="folder+code"
+                     icon-name="folder+shapes"
                      :size="18"
                   />
                   <BaseIcon

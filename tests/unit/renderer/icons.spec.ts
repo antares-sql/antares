@@ -61,6 +61,13 @@ describe('icons', () => {
       expect(iconContent('table', 'i2-')).not.toContain('<mask');
    });
 
+   it('renders the shapes glyph as a folder badge', () => {
+      const content = iconContent('folder+shapes', 'types-');
+      expect(content).toContain('<mask id="types-shapes"');
+      expect(content).toContain('mask="url(#types-shapes)"');
+      expect(content).toContain(glyphs.shapes);
+   });
+
    it('maps every legacy connection icon code', () => {
       for (const [code, name] of Object.entries(legacyConnectionIcons))
          expect(hasIcon(name), `${code} -> ${name}`).toBe(true);
