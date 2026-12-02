@@ -91,4 +91,10 @@ describe('formatValue', () => {
    it('quotes any other type as a string', () => {
       expect(format('DATE', '2026-01-01').sql).toBe('\'2026-01-01\'');
    });
+
+   it('truncates Firebird timestamp fractions to its four-digit precision', () => {
+      const firebird = new FirebirdDialect();
+      expect(formatValue(firebird, 'TIMESTAMP WITH TIME ZONE', '2026-12-02 16:47:52.188000000199', { readFile }).sql)
+         .toBe('\'2026-12-02 16:47:52.1880\'');
+   });
 });

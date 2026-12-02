@@ -19,6 +19,11 @@ export abstract class QueryDialect {
       return `'${value.replaceAll('\'', '\'\'')}'`;
    }
 
+   /** Date/time string literal */
+   dateTimeLiteral (value: string): string {
+      return this.quoteString(value);
+   }
+
    /** Binary literal */
    blobLiteral (data: Buffer): string {
       return `X'${data.toString('hex')}'`;
