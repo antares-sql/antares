@@ -78,7 +78,6 @@
                   <div class="form-group">
                      <label class="form-label">{{ localType.kind === 'domain' ? t('database.baseType') : t('database.subtype') }}</label>
                      <BaseSelect
-                        v-if="localType.kind === 'range'"
                         v-model="localType.baseType"
                         :options="subtypeOptions"
                         group-label="group"
@@ -90,15 +89,6 @@
                         class="form-select subtype-select"
                         :class="{'text-uppercase': !isIdentifierSubtype}"
                      />
-                     <input
-                        v-else
-                        v-model="localType.baseType"
-                        class="form-input"
-                        type="text"
-                        :list="`${tabUid}-types`"
-                        :disabled="!isNew"
-                        :title="!isNew ? t('database.typeNotChangeable') : ''"
-                     >
                   </div>
                </div>
                <div class="column">
