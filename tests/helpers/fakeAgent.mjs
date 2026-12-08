@@ -97,6 +97,12 @@ const app = agent({ name: 'fake-agent' })
             });
             return { stopReason: 'cancelled' };
          }
+         else if (step.commands) {
+            await cx.notify('session/update', {
+               sessionId,
+               update: { sessionUpdate: 'available_commands_update', availableCommands: step.commands }
+            });
+         }
          else if (step.crash !== undefined) {
             process.stderr.write('fake agent crashing\n');
             process.exit(step.crash);

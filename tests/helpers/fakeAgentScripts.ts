@@ -10,7 +10,8 @@ export type FakeStep =
    | { waitCancel: true }
    | { crash: number }
    | { stdoutGarbage: string }
-   | { echoNewSessionMeta: true };
+   | { echoNewSessionMeta: true }
+   | { commands: { name: string; description?: string }[] };
 
 export const fakeAgentScripts = {
    describe: [
