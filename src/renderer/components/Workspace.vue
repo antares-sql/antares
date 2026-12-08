@@ -1440,6 +1440,13 @@ body.is-resizing-tab-groups {
 
       &.is-split {
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+
+        // A narrow group cuts its contents instead of drawing them over the other group.
+        // Only horizontally: dropdowns of the toolbars still open downward
+        .workspace-tab-bar,
+        .workspace-tab-pane {
+          overflow-x: clip;
+        }
       }
 
       .workspace-tab-bar,
