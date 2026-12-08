@@ -856,6 +856,7 @@ import { useFilters } from '@/composables/useFilters';
 import Connection from '@/ipc-api/Connection';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { aiTabState } from '@/libs/ai/tabActionsDeps';
+import { getTabGroupsRatio } from '@/libs/resizePanels';
 import { activeGroup, groupTabs, isSplit, isSplitLayout, shownTab, TabGroup, tabGroup } from '@/libs/tabGroups';
 import { useAiChatStore } from '@/stores/aiChat';
 import { useConsoleStore } from '@/stores/console';
@@ -1042,9 +1043,7 @@ const setGroupsRatio = (ratio: number) => changeTabGroupsRatio(clampGroupsRatio(
 
 const onGroupsResize = (event: MouseEvent) => {
    const rect = groupsWrap.value.getBoundingClientRect();
-   // The left group is on the right in RTL layouts (grid columns follow the direction)
-   const start = isRtl() ? rect.right - event.clientX : event.clientX - rect.left;
-   draggedGroupsRatio.value = clampGroupsRatio(start / rect.width);
+   draggedGroupsRatio.value = clampGroupsRatio(getTabGroupsRatio(event.clientX, rect, isRtl()));
 };
 
 const stopGroupsResize = () => {

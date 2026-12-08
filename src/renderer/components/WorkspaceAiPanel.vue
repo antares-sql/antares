@@ -277,6 +277,7 @@ import WorkspaceAiPanelItem from '@/components/WorkspaceAiPanelItem.vue';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { isAiAllowed } from '@/libs/ai/agentSettings';
 import { mentionAt, tableSuggestions } from '@/libs/ai/mentions';
+import { getAiPanelWidth } from '@/libs/resizePanels';
 import { useAiChatStore } from '@/stores/aiChat';
 import { useApplicationStore } from '@/stores/application';
 import { useConnectionsStore } from '@/stores/connections';
@@ -472,7 +473,10 @@ const setWidth = (px: number) => {
    width.value = clampWidth(px);
 };
 
-const resize = (e: MouseEvent) => setWidth(window.innerWidth - e.clientX);
+const resize = (e: MouseEvent) => {
+   const rtl = document.documentElement.dir === 'rtl';
+   setWidth(getAiPanelWidth(e.clientX, root.value.getBoundingClientRect(), rtl));
+};
 
 const stopResize = () => {
    window.removeEventListener('mousemove', resize);

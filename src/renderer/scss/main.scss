@@ -238,6 +238,21 @@ option:checked {
       .modal-title {
         overflow: hidden;
       }
+
+      > .btn-clear {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 auto;
+        margin-inline: 0;
+        padding: $unit-h;
+        line-height: 1;
+
+        &::before {
+          display: block;
+          line-height: 1;
+        }
+      }
     }
   }
 
@@ -246,6 +261,12 @@ option:checked {
     box-shadow: 0 8px 32px 0 rgb(31 38 135 / 37%);
   }
 }
+
+/*! rtl:begin:ignore */
+[dir="rtl"] .modal .modal-header > .btn-clear {
+  margin-inline-end: $unit-1;
+}
+/*! rtl:end:ignore */
 
 #wrapper:not(.no-blur) {
   .modal-overlay {

@@ -14,7 +14,7 @@
                   </div>
                   <a
                      v-button="t('general.close')"
-                     class="btn btn-clear float-right"
+                     class="btn btn-clear"
                      @click="hideModal"
                   />
                </div>
@@ -24,7 +24,7 @@
                   </div>
                   <a
                      v-button="t('general.close')"
-                     class="btn btn-clear float-right"
+                     class="btn btn-clear"
                      @click="hideModal"
                   />
                </div>
@@ -32,7 +32,7 @@
                   <a
                      v-if="!hasHeader && !hasDefault"
                      v-button="t('general.close')"
-                     class="btn btn-clear float-right"
+                     class="btn btn-clear"
                      @click="hideModal"
                   />
                   <div class="content">
