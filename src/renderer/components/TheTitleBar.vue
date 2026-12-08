@@ -39,7 +39,7 @@
             :aria-pressed="aiPanelOpen"
             @click="settingsStore.changeAiPanelOpen(!aiPanelOpen)"
          >
-            <BaseIcon icon-name="chat" :size="18" />
+            <BaseIcon icon-name="chat+spark" :size="18" />
          </div>
          <div v-if="isWindows" :style="'width: 140px;'" />
          <div v-if="isLinux" class="d-flex">

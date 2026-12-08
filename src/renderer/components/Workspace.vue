@@ -82,7 +82,7 @@
                      >
                         <BaseIcon
                            class="mt-1 mr-1"
-                           :icon-name="element.ai ? 'chat' : element.filePath ? 'file+code' : 'code'"
+                           :icon-name="element.ai ? 'chat+spark' : element.filePath ? 'file+code' : 'code'"
                            :size="18"
                         />
                         <span>

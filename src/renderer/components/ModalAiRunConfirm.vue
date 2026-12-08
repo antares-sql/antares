@@ -10,7 +10,7 @@
       <template #header>
          <div class="d-flex">
             <BaseIcon
-               icon-name="chat"
+               icon-name="chat+spark"
                class="mr-1"
                :size="24"
             /> {{ t('ai.runAgentSql') }}

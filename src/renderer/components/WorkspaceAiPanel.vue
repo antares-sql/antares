@@ -18,7 +18,7 @@
       />
       <div class="workspace-ai-panel-header">
          <BaseIcon
-            icon-name="chat"
+            icon-name="chat+spark"
             :size="18"
             class="mr-1"
          />
@@ -68,7 +68,7 @@
 
       <div v-if="!agent" class="empty workspace-ai-panel-empty">
          <div class="empty-icon">
-            <BaseIcon icon-name="chat" :size="48" />
+            <BaseIcon icon-name="chat+spark" :size="48" />
          </div>
          <p class="empty-title h5">
             {{ t('ai.noAgent') }}
@@ -108,7 +108,7 @@
          >
             <div v-if="!chat.items.length" class="empty workspace-ai-panel-empty">
                <div class="empty-icon">
-                  <BaseIcon icon-name="chat" :size="48" />
+                  <BaseIcon icon-name="chat+spark" :size="48" />
                </div>
                <p class="empty-title h5">
                   {{ t('ai.emptyChat') }}

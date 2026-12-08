@@ -12,7 +12,7 @@
             role="status"
          >
             <BaseIcon
-               icon-name="chat"
+               icon-name="chat+spark"
                :size="16"
                class="mr-1"
             />
