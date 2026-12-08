@@ -73,7 +73,7 @@ describe('AI prompt context: earlier conversation', () => {
       const { conversationTranscript } = await import('../../../src/renderer/libs/ai/promptContext');
       const text = conversationTranscript([
          { kind: 'user', id: '1', text: 'Which tables?', chips: [] },
-         { kind: 'tool', id: '2', title: 'x', toolKind: 'read', status: 'completed', output: '{}', antaresTool: 'search_tables' },
+         { kind: 'tool', id: '2', callId: 'c2', title: 'x', toolKind: 'read', status: 'completed', output: '{}', antaresTool: 'search_tables' },
          { kind: 'agent', id: '3', text: 'orders and users', done: true },
          { kind: 'notice', id: '4', code: 'cancelled', text: '' }
       ]);

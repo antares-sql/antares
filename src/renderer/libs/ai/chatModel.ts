@@ -13,13 +13,13 @@ export type AiChatItem =
    | { kind: 'user'; id: string; text: string; chips: AiContextChipId[] }
    | { kind: 'agent'; id: string; text: string; done: boolean }
    | { kind: 'thought'; id: string; text: string; done: boolean }
-   | { kind: 'tool'; id: string; title: string; toolKind: string | null; status: AiToolStatus; output: string; antaresTool: string | null }
+   | { kind: 'tool'; id: string; callId: string; title: string; toolKind: string | null; status: AiToolStatus; output: string; antaresTool: string | null }
    | { kind: 'plan'; id: string; entries: AiPlanEntry[] }
    /** `text` carries the detail of a context change (e.g. the new schema) */
    | { kind: 'notice'; id: string; code: 'context-changed' | 'ended' | 'cancelled'; text: string }
    | { kind: 'error'; id: string; code: AiErrorCode; message: string }
-   /** New version of a user tab suggested by the agent (suggest_edit) */
-   | { kind: 'suggestion'; id: string; tabUid: string; sql: string; reason: string; status: 'open' | 'accepted' | 'rejected' };
+   /** The agent asks for access to a query tab of the user (request_tab_access) */
+   | { kind: 'access'; id: string; tabUid: string; tabName: string; reason: string; status: 'open' | 'granted' | 'denied' };
 
 /** Command declared by the agent (`available_commands_update`), typed as /name */
 export interface AiAgentCommand { name: string; description: string }
@@ -59,12 +59,14 @@ function appendChunk (state: AiChatState, kind: 'agent' | 'thought', text: strin
 }
 
 function upsertTool (state: AiChatState, u: Update): AiChatState {
-   const id = String(u.toolCallId);
+   const callId = String(u.toolCallId);
    const items = closeStreaming(state.items);
-   const index = items.findIndex(i => i.kind === 'tool' && i.id === id);
+   // Agents may reuse call ids in later turns: a call is looked up in the current turn only
+   const turnStart = items.map(i => i.kind).lastIndexOf('user');
+   const index = items.findIndex((i, n) => n > turnStart && i.kind === 'tool' && i.callId === callId);
    const prev: ToolItem = index >= 0
       ? items[index] as ToolItem
-      : { kind: 'tool', id, title: '', toolKind: null, status: 'pending', output: '', antaresTool: null };
+      : { kind: 'tool', id: nextId(), callId, title: '', toolKind: null, status: 'pending', output: '', antaresTool: null };
 
    const title = typeof u.title === 'string' ? u.title : prev.title;
    const next: ToolItem = {
@@ -140,12 +142,12 @@ export function endTurn (state: AiChatState, stopReason: string): AiChatState {
    return { ...state, items, busy: false };
 }
 
-export function addSuggestion (state: AiChatState, s: { tabUid: string; sql: string; reason: string }): AiChatState {
-   return { ...state, items: [...closeStreaming(state.items), { kind: 'suggestion', id: nextId(), ...s, status: 'open' }] };
+export function addAccessRequest (state: AiChatState, r: { id: string; tabUid: string; tabName: string; reason: string }): AiChatState {
+   return { ...state, items: [...closeStreaming(state.items), { kind: 'access', ...r, status: 'open' }] };
 }
 
-export function setSuggestionStatus (state: AiChatState, id: string, status: 'accepted' | 'rejected'): AiChatState {
-   return { ...state, items: state.items.map(i => i.id === id && i.kind === 'suggestion' && i.status === 'open' ? { ...i, status } : i) };
+export function setAccessStatus (state: AiChatState, id: string, status: 'granted' | 'denied'): AiChatState {
+   return { ...state, items: state.items.map(i => i.id === id && i.kind === 'access' && i.status === 'open' ? { ...i, status } : i) };
 }
 
 export function addNotice (state: AiChatState, code: 'context-changed', text: string): AiChatState {

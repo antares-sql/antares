@@ -50,7 +50,8 @@ describe('AI chat model', () => {
          upd({ sessionUpdate: 'tool_call_update', toolCallId: 't1', status: 'completed', content: [{ type: 'content', content: { type: 'text', text: '{"name":"orders"}' } }] }));
       expect(state.items[1]).toEqual({
          kind: 'tool',
-         id: 't1',
+         id: expect.any(String),
+         callId: 't1',
          title: 'mcp__antares__describe_table',
          toolKind: 'read',
          status: 'completed',
@@ -59,9 +60,17 @@ describe('AI chat model', () => {
       });
    });
 
+   it('a tool call id reused in a later turn is a new call', () => {
+      const call = upd({ sessionUpdate: 'tool_call', toolCallId: 'call-1', title: 'mcp__antares__list_tabs', kind: 'read', status: 'completed' });
+      let state = run(started(), call);
+      state = endTurn(state, 'end_turn');
+      state = run(startTurn(state, { text: 'again', chips: [] }), call);
+      expect(state.items.filter(i => i.kind === 'tool')).toHaveLength(2);
+   });
+
    it('update for an unknown tool call creates it', () => {
       const state = run(started(), upd({ sessionUpdate: 'tool_call_update', toolCallId: 'x', status: 'failed', title: 'Bash' }));
-      expect(state.items[1]).toMatchObject({ kind: 'tool', id: 'x', status: 'failed', title: 'Bash', antaresTool: null });
+      expect(state.items[1]).toMatchObject({ kind: 'tool', callId: 'x', status: 'failed', title: 'Bash', antaresTool: null });
    });
 
    it('plan replaces previous plan', () => {
@@ -111,15 +120,14 @@ describe('AI chat model', () => {
    });
 });
 
-describe('AI chat suggestions', () => {
-   it('suggestion item is added and accepted once', async () => {
-      const { addSuggestion, setSuggestionStatus } = await import('../../../src/renderer/libs/ai/chatModel');
-      let state = addSuggestion(emptyChat(), { tabUid: 't1', sql: 'SELECT 2', reason: 'faster' });
-      const item = state.items[0];
-      expect(item).toMatchObject({ kind: 'suggestion', tabUid: 't1', sql: 'SELECT 2', status: 'open' });
-      state = setSuggestionStatus(state, item.id, 'accepted');
-      state = setSuggestionStatus(state, item.id, 'rejected');
-      expect(state.items[0]).toMatchObject({ status: 'accepted' });
+describe('AI chat access requests', () => {
+   it('access request item is added and answered once', async () => {
+      const { addAccessRequest, setAccessStatus } = await import('../../../src/renderer/libs/ai/chatModel');
+      let state = addAccessRequest(emptyChat(), { id: 'r1', tabUid: 't1', tabName: 'Query #1', reason: 'fix the join' });
+      expect(state.items[0]).toMatchObject({ kind: 'access', tabUid: 't1', reason: 'fix the join', status: 'open' });
+      state = setAccessStatus(state, 'r1', 'granted');
+      state = setAccessStatus(state, 'r1', 'denied');
+      expect(state.items[0]).toMatchObject({ status: 'granted' });
    });
 });
 
