@@ -6,10 +6,11 @@
  * FAKE_AGENT_NO_HTTP=1: no HTTP MCP capability. FAKE_AGENT_AUTH=1: session/new requires authentication.
  * FAKE_AGENT_HANG_INIT=1: never answers initialize.
  */
+import { Readable, Writable } from 'node:stream';
+
 import { agent, ndJsonStream, RequestError } from '@agentclientprotocol/sdk';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { Readable, Writable } from 'node:stream';
 
 const script = JSON.parse(process.env.FAKE_AGENT_SCRIPT || '[]');
 let mcpServer = null;
@@ -65,7 +66,14 @@ const app = agent({ name: 'fake-agent' })
                sessionId,
                update: { sessionUpdate: 'tool_call', toolCallId, title: `mcp__antares__${step.mcp}`, kind: 'read', status: 'in_progress' }
             });
-            const text = await callMcp(step.mcp, step.args ?? {});
+            let text;
+            try {
+               text = await callMcp(step.mcp, step.args ?? {});
+            }
+            catch (err) {
+               // Surfaced to the test instead of a bare "Internal error" (diagnoses flaky runs)
+               throw RequestError.internalError({ tool: step.mcp }, `MCP call failed: ${err?.stack ?? err}`);
+            }
             await cx.notify('session/update', {
                sessionId,
                update: { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed', content: [{ type: 'content', content: { type: 'text', text } }] }
@@ -84,7 +92,9 @@ const app = agent({ name: 'fake-agent' })
             await say(cx, sessionId, `permission:${outcome}`);
          }
          else if (step.waitCancel) {
-            await new Promise(resolve => { cancelled = resolve; });
+            await new Promise(resolve => {
+               cancelled = resolve;
+            });
             return { stopReason: 'cancelled' };
          }
          else if (step.crash !== undefined) {

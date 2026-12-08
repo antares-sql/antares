@@ -177,7 +177,11 @@ export class AcpSession {
          // Give the exit handler a chance to run when the stream closed because the agent died
          await new Promise(resolve => setTimeout(resolve, 50));
          if (this.endedError) throw this.endedError;
-         throw err instanceof AiError ? err : new AiError('agent-protocol', String(err?.message ?? err), this.proc.pid);
+         if (err instanceof AiError) throw err;
+         // JSON-RPC errors carry the detail in `data` (the message alone is often just "Internal error")
+         const data = (err as { data?: unknown })?.data;
+         const detail = data ? `: ${JSON.stringify(data).slice(0, 1000)}` : '';
+         throw new AiError('agent-protocol', `${String(err?.message ?? err)}${detail}`, this.proc.pid);
       }
    }
 
