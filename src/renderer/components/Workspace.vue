@@ -25,7 +25,7 @@
             v-if="workspace?.connectionStatus === 'connected'"
             ref="groupsWrap"
             class="workspace-groups"
-            :class="{'is-split': isSplitView}"
+            :class="{'is-split': splitLayout}"
             :style="groupsStyle"
          >
             <div
@@ -568,7 +568,7 @@
             <!-- While a tab is dragged: drop it on a group's content to move it there, on the right half to split -->
             <template v-if="draggedTab">
                <div
-                  v-for="group in barGroups"
+                  v-for="group in dropGroups"
                   :key="group"
                   class="workspace-drop-zone"
                   :class="`group-${group}`"
@@ -851,7 +851,7 @@ import WorkspaceTabTable from '@/components/WorkspaceTabTable.vue';
 import { useFilters } from '@/composables/useFilters';
 import Connection from '@/ipc-api/Connection';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
-import { activeGroup, groupTabs, isSplit, shownTab, TabGroup, tabGroup } from '@/libs/tabGroups';
+import { activeGroup, groupTabs, isSplit, isSplitLayout, shownTab, TabGroup, tabGroup } from '@/libs/tabGroups';
 import { useConsoleStore } from '@/stores/console';
 import { useSettingsStore } from '@/stores/settings';
 import { useWorkspacesStore, WorkspaceTab } from '@/stores/workspaces';
@@ -913,6 +913,7 @@ const isProcessesModal = ref(false);
 const isUsersModal = ref(false);
 const unsavedTab = ref(null);
 const groupsWrap = ref<HTMLElement>(null);
+const draggedTabGroup = ref<TabGroup>(null);
 /** Tab bar of each group (not reactive: set while rendering) */
 const tabWraps: Partial<Record<TabGroup, { $el: HTMLElement }>> = {};
 const contextEvent = ref(null);
@@ -942,7 +943,11 @@ const selectedTab = computed(() => {
 
 const isSplitView = computed(() => isSplit(draggableTabs.value));
 
-const barGroups = computed<TabGroup[]>(() => isSplitView.value ? [0, 1] : [0]);
+const splitLayout = computed(() => isSplitLayout(draggableTabs.value, draggedTabGroup.value));
+
+const barGroups = computed<TabGroup[]>(() => splitLayout.value ? [0, 1] : [0]);
+
+const dropGroups = computed<TabGroup[]>(() => isSplitView.value ? [0, 1] : [0]);
 
 /** Group shown on the left or right: without split everything is in the left one */
 const paneGroup = (tab: WorkspaceTab): TabGroup => isSplitView.value ? tabGroup(tab) : 0;
@@ -1018,7 +1023,7 @@ const draggedGroupsRatio = ref<number>(null);
 const groupsRatio = computed(() => draggedGroupsRatio.value ?? tabGroupsRatio.value);
 const clampGroupsRatio = (ratio: number) => Math.min(0.8, Math.max(0.2, ratio));
 
-const groupsStyle = computed(() => isSplitView.value
+const groupsStyle = computed(() => splitLayout.value
    ? { gridTemplateColumns: `minmax(0, ${groupsRatio.value}fr) minmax(0, ${1 - groupsRatio.value}fr)` }
    : null);
 
@@ -1078,6 +1083,7 @@ const dropOverGroup = ref<TabGroup>(null);
 const onTabDragStart = (event: { item: HTMLElement }) => {
    const uid = event.item?.dataset.tabUid;
    draggedTab.value = draggableTabs.value.find(tab => tab.uid === uid) || null;
+   draggedTabGroup.value = draggedTab.value ? tabGroup(draggedTab.value) : null;
 };
 
 /** Group a tab was dropped on (content drop zones), applied when the drag ends */
@@ -1089,6 +1095,7 @@ let pendingDrop: { tab: string; group: TabGroup } = null;
  */
 const onTabDragEnd = () => {
    draggedTab.value = null;
+   draggedTabGroup.value = null;
    dropOverGroup.value = null;
 
    const drop = pendingDrop;

@@ -5,6 +5,7 @@ import {
    GroupedTab,
    isCurrentTabLoad,
    isSplit,
+   isSplitLayout,
    isTabChanged,
    moveToGroup,
    normalizeGroups,
@@ -42,6 +43,12 @@ describe('tab groups', () => {
       expect(isSplit(tabs('a b'))).toBe(false);
       expect(isSplit(tabs('a | b'))).toBe(true);
       expect(isSplit(tabs('| b'))).toBe(false);
+   });
+
+   it('keeps the right group mounted until a drag from it ends', () => {
+      expect(isSplitLayout(tabs('a b'), 1)).toBe(true);
+      expect(isSplitLayout(tabs('a b'), 0)).toBe(false);
+      expect(isSplitLayout(tabs('a b'))).toBe(false);
    });
 
    it('moves the tabs of a lone right group to the left one', () => {
