@@ -13,6 +13,34 @@ import { FirebirdDialect } from '../db/engines/firebird/FirebirdDialect';
 import { FirebirdUsers } from '../db/engines/firebird/FirebirdUsers';
 import { BaseClient } from './BaseClient';
 
+/** Type name of RDB$FIELDS.RDB$FIELD_TYPE (aliased "f"); codes 23-29 exist since Firebird 3 (BOOLEAN) and 4 */
+const FIELD_TYPE = `CASE f.RDB$FIELD_TYPE
+   WHEN 261 THEN 'BLOB'
+   WHEN 14 THEN 'CHAR'
+   WHEN 40 THEN 'CSTRING'
+   WHEN 11 THEN 'D_FLOAT'
+   WHEN 27 THEN 'DOUBLE PRECISION'
+   WHEN 10 THEN 'FLOAT'
+   WHEN 16 THEN 'BIGINT'
+   WHEN 8 THEN 'INTEGER'
+   WHEN 9 THEN 'QUAD'
+   WHEN 7 THEN 'SMALLINT'
+   WHEN 12 THEN 'DATE'
+   WHEN 13 THEN 'TIME'
+   WHEN 35 THEN 'TIMESTAMP'
+   WHEN 37 THEN 'VARCHAR'
+   WHEN 23 THEN 'BOOLEAN'
+   WHEN 24 THEN 'DECFLOAT(16)'
+   WHEN 25 THEN 'DECFLOAT(34)'
+   WHEN 26 THEN 'INT128'
+   WHEN 28 THEN 'TIME WITH TIME ZONE'
+   WHEN 29 THEN 'TIMESTAMP WITH TIME ZONE'
+   ELSE 'UNKNOWN'
+END`;
+
+/** Integer types stored as NUMERIC/DECIMAL when their sub type is 1/2 (INT128 for precisions over 18, Firebird 4+) */
+const SCALED_TYPES = [...NUMBER, ...FLOAT, 'INT128'];
+
 export class FirebirdSQLClient extends BaseClient implements DatabaseClient, DatabasesCapability, DbConfigCapability, RoutinesCapability, UsersCapability {
    protected readonly _ddl = new FirebirdDdl();
    protected readonly _dialect = new FirebirdDialect();
@@ -57,7 +85,7 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
    private _getType (type: string, subType?: number) {
       let fieldType = type?.trim() ?? 'UNKNOWN';
 
-      if ([...NUMBER, ...FLOAT].includes(fieldType)) {
+      if (SCALED_TYPES.includes(fieldType)) {
          if (subType === 1)
             fieldType = 'NUMERIC';
          else if (subType === 2)
@@ -292,23 +320,7 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
             f.RDB$FIELD_SCALE AS FIELD_SCALE,
             f.RDB$EXTERNAL_TYPE AS EXTERNAL_TYPE,
             r.RDB$DEFAULT_SOURCE AS DEFAULT_SOURCE,
-            CASE f.RDB$FIELD_TYPE
-               WHEN 261 THEN 'BLOB'
-               WHEN 14 THEN 'CHAR'
-               WHEN 40 THEN 'CSTRING'
-               WHEN 11 THEN 'D_FLOAT'
-               WHEN 27 THEN 'DOUBLE PRECISION'
-               WHEN 10 THEN 'FLOAT'
-               WHEN 16 THEN 'BIGINT'
-               WHEN 8 THEN 'INTEGER'
-               WHEN 9 THEN 'QUAD'
-               WHEN 7 THEN 'SMALLINT'
-               WHEN 12 THEN 'DATE'
-               WHEN 13 THEN 'TIME'
-               WHEN 35 THEN 'TIMESTAMP'
-               WHEN 37 THEN 'VARCHAR'
-               ELSE 'UNKNOWN'
-            END AS FIELD_TYPE,
+            ${FIELD_TYPE} AS FIELD_TYPE,
             f.RDB$FIELD_SUB_TYPE AS SUBTYPE,
             -- coll.RDB$COLLATION_NAME AS COLLATION,
             cset.RDB$CHARACTER_SET_NAME AS CHARSET
@@ -333,7 +345,7 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
             numPrecision: field.FIELD_PRECISION ? field.FIELD_PRECISION : null,
             numScale: Math.abs(field.FIELD_SCALE),
             datePrecision: field.FIELD_NAME.trim() === 'TIMESTAMP' ? 4 : null,
-            charLength: ![...NUMBER, ...FLOAT].includes(fieldType) ? field.FIELD_LENGTH : null,
+            charLength: !SCALED_TYPES.includes(fieldType) ? field.FIELD_LENGTH : null,
             nullable: !field.NOT_NULL,
             unsigned: null as null,
             zerofill: null as null,
@@ -743,23 +755,7 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
             SELECT 
                p.RDB$PARAMETER_NAME AS PARAMETER_NAME,
                p.RDB$PARAMETER_TYPE AS CONTEXT,
-               CASE f.RDB$FIELD_TYPE
-                  WHEN 261 THEN 'BLOB'
-                  WHEN 14 THEN 'CHAR'
-                  WHEN 40 THEN 'CSTRING'
-                  WHEN 11 THEN 'D_FLOAT'
-                  WHEN 27 THEN 'DOUBLE PRECISION'
-                  WHEN 10 THEN 'FLOAT'
-                  WHEN 16 THEN 'BIGINT'
-                  WHEN 8 THEN 'INTEGER'
-                  WHEN 9 THEN 'QUAD'
-                  WHEN 7 THEN 'SMALLINT'
-                  WHEN 12 THEN 'DATE'
-                  WHEN 13 THEN 'TIME'
-                  WHEN 35 THEN 'TIMESTAMP'
-                  WHEN 37 THEN 'VARCHAR'
-                  ELSE 'UNKNOWN'
-               END AS FIELD_TYPE,
+               ${FIELD_TYPE} AS FIELD_TYPE,
                f.RDB$FIELD_LENGTH AS FIELD_LENGTH,
                f.RDB$FIELD_PRECISION AS FIELD_PRECISION,
                f.RDB$FIELD_SCALE AS FIELD_SCALE
