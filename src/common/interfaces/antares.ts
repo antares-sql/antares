@@ -78,6 +78,10 @@ export interface TypeInformations {
    collation: boolean;
    unsigned: boolean;
    zerofill: boolean;
+   /** First server version with the type (inclusive), see common/customizations/resolve.ts */
+   minVersion?: string;
+   /** First server version without the type (exclusive) */
+   maxVersion?: string;
 }
 
 export interface TypesGroup {

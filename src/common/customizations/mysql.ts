@@ -95,12 +95,18 @@ export const customizations: Customizations = {
    sqlDialect: 'mysql',
    formatterLanguage: 'mysql',
    procedureCall: 'CALL {name}({params})',
-   functionCall: 'SELECT `{name}` ({params})'
+   functionCall: 'SELECT `{name}` ({params})',
+   versionOverrides: [
+      // CHECK constraints are parsed and ignored before 8.0.16
+      { maxVersion: '8.0.16', customizations: { tableCheck: false } }
+   ]
 };
 
 export const mariaCustomizations: Customizations = {
    ...customizations,
    connectionIcon: 'brand:mariadb',
    sqlDialect: 'mariadb',
-   formatterLanguage: 'mariadb'
+   formatterLanguage: 'mariadb',
+   // CHECK constraints exist since 10.2.1: the MySQL overrides do not apply
+   versionOverrides: []
 };

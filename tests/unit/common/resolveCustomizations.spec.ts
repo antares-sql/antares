@@ -1,0 +1,90 @@
+import customizations from 'common/customizations';
+import { applyVersion, filterDataTypes, resolveCustomizations } from 'common/customizations/resolve';
+import { TypesGroup } from 'common/interfaces/antares';
+import { Customizations } from 'common/interfaces/customizations';
+import { describe, expect, it } from 'vitest';
+
+const type = (name: string, range: { minVersion?: string; maxVersion?: string } = {}) =>
+   ({ name, length: false, scale: false, collation: false, unsigned: false, zerofill: false, ...range });
+
+const catalog: TypesGroup[] = [
+   { group: 'string', types: [type('VARCHAR'), type('OLD', { maxVersion: '2' })] },
+   { group: 'new', types: [type('NEW', { minVersion: '2' })] }
+];
+
+const typeNames = (groups: TypesGroup[]) => groups.flatMap(group => group.types.map(t => t.name));
+
+describe('filterDataTypes', () => {
+   it('keeps the types in range and drops empty groups', () => {
+      expect(filterDataTypes(catalog, '1.5')).toEqual([{ group: 'string', types: [type('VARCHAR'), type('OLD', { maxVersion: '2' })] }]);
+      expect(typeNames(filterDataTypes(catalog, '2.0'))).toEqual(['VARCHAR', 'NEW']);
+   });
+
+   it('keeps only unversioned types with an unknown version', () => {
+      expect(typeNames(filterDataTypes(catalog, undefined))).toEqual(['VARCHAR']);
+   });
+});
+
+describe('applyVersion', () => {
+   const base: Customizations = {
+      elementsWrapper: '"',
+      stringsWrapper: '\'',
+      tableCheck: true,
+      routines: false,
+      dataTypes: catalog,
+      versionOverrides: [
+         { maxVersion: '2', customizations: { tableCheck: false } },
+         { minVersion: '3', customizations: { routines: true } },
+         { minVersion: '3.5', customizations: { routines: false } }
+      ]
+   };
+
+   it('applies the overrides in range, in order', () => {
+      expect(applyVersion(base, '1.9')).toMatchObject({ tableCheck: false, routines: false });
+      expect(applyVersion(base, '2')).toMatchObject({ tableCheck: true, routines: false });
+      expect(applyVersion(base, '3.1')).toMatchObject({ tableCheck: true, routines: true });
+      expect(applyVersion(base, '4')).toMatchObject({ tableCheck: true, routines: false });
+   });
+
+   it('applies no override with an unknown version', () => {
+      expect(applyVersion(base, undefined)).toMatchObject({ tableCheck: true, routines: false });
+   });
+
+   it('does not return the overrides', () => {
+      expect(applyVersion(base, '3')).not.toHaveProperty('versionOverrides');
+   });
+
+   it('does not mutate the base', () => {
+      const snapshot = structuredClone(base);
+      applyVersion(base, '1');
+      applyVersion(base, '4');
+      expect(base).toEqual(snapshot);
+   });
+});
+
+describe('resolveCustomizations', () => {
+   it.each([
+      ['8.0.15', false],
+      ['5.7.44', false],
+      ['8.0.16', true],
+      ['8.4.3', true],
+      [undefined, true]
+   ])('mysql %s → tableCheck %s', (version, expected) => {
+      expect(resolveCustomizations('mysql', version).tableCheck).toBe(expected);
+   });
+
+   it.each(['10.3.39', '10.6.20', '11.4.3'])('maria %s does not inherit the MySQL overrides', version => {
+      expect(resolveCustomizations('maria', version).tableCheck).toBe(true);
+   });
+
+   it('does not mutate the imported customizations', () => {
+      const snapshot = structuredClone(customizations);
+      for (const client of Object.keys(customizations) as (keyof typeof customizations)[]) {
+         for (const version of [undefined, '1', '8.0.15', '10.4', '11.4', '99']) {
+            const resolved = resolveCustomizations(client, version);
+            resolved.dataTypes.forEach(group => group.types.pop());
+         }
+      }
+      expect(customizations).toEqual(snapshot);
+   });
+});

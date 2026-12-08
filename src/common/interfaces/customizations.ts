@@ -136,4 +136,16 @@ export interface Customizations {
    procedureCall?: string;
    /** SQL to call a function: {schema}, {name} and {params} placeholders */
    functionCall?: string;
+   // Versions
+   /**
+    * Customizations that apply only to a range of server versions, applied in order over
+    * the base ones (see common/customizations/resolve.ts)
+    */
+   versionOverrides?: {
+      /** Inclusive */
+      minVersion?: string;
+      /** Exclusive */
+      maxVersion?: string;
+      customizations: Partial<Omit<Customizations, 'versionOverrides'>>;
+   }[];
 }
