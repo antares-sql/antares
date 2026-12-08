@@ -140,4 +140,25 @@ describe('partial indexes', () => {
             .toContain('CREATE UNIQUE INDEX "users_email_uq" ON "t" ("email") WHERE deleted_at IS NULL');
       });
    });
+
+   describe('Firebird (5+)', () => {
+      const ddl = new FirebirdDdl();
+
+      it('creates a partial unique index instead of a UNIQUE constraint', () => {
+         const sql = normalizeSql(ddl.createTable(table([partial])));
+         expect(sql).toContain('CREATE UNIQUE INDEX "users_email_uq" ON "t" ("email") WHERE deleted_at IS NULL');
+         expect(sql).not.toContain('CONSTRAINT');
+      });
+
+      it('adds partial indexes', () => {
+         expect(normalizeSql(ddl.alterTable(alter({ additions: [partial, { ...partial, name: 'ix', type: 'INDEX' }] }), new Set())))
+            .toBe('CREATE UNIQUE INDEX "users_email_uq" ON "t" ("email") WHERE deleted_at IS NULL; CREATE INDEX "ix" ON "t" ("email") WHERE deleted_at IS NULL');
+      });
+
+      it('replaces a UNIQUE constraint with a partial index', () => {
+         const change = { ...partial, oldName: 'users_email_uq', oldType: 'UNIQUE' };
+         expect(normalizeSql(ddl.alterTable(alter({ changes: [change] }), new Set(['users_email_uq']))))
+            .toBe('ALTER TABLE "t" DROP CONSTRAINT "users_email_uq"; CREATE UNIQUE INDEX "users_email_uq" ON "t" ("email") WHERE deleted_at IS NULL');
+      });
+   });
 });

@@ -38,7 +38,7 @@ export class FirebirdDdl extends DdlGenerator {
       // ADD INDEX
       const plainIndexes: string[] = [];
       indexes.forEach(index => {
-         if (index.type === 'INDEX')
+         if (this.isPlainIndex(index))
             plainIndexes.push(this.createIndex(options.name, index));
          else
             newIndexes.push(this.indexConstraint(index));
@@ -108,7 +108,7 @@ export class FirebirdDdl extends DdlGenerator {
 
       // ADD INDEX
       indexChanges.additions.forEach(addition => {
-         if (addition.type === 'INDEX')
+         if (this.isPlainIndex(addition))
             createPlainIndexes.push(this.createIndex(table, addition));
          else
             alterColumns.push(`ADD ${this.indexConstraint(addition)}`);
@@ -148,7 +148,7 @@ export class FirebirdDdl extends DdlGenerator {
          else
             dropPlainIndexes.push(`DROP INDEX "${change.oldName}"`);
 
-         if (change.type === 'INDEX')
+         if (this.isPlainIndex(change))
             createPlainIndexes.push(this.createIndex(table, change));
          else
             alterColumns.push(`ADD ${this.indexConstraint(change)}`);
@@ -207,10 +207,16 @@ export class FirebirdDdl extends DdlGenerator {
       return `CONSTRAINT "${index.name}" ${index.type === 'PRIMARY' ? 'PRIMARY KEY' : index.type} (${fields})`;
    }
 
+   /** Created with CREATE [UNIQUE] INDEX: plain indexes and partial ones (Firebird 5+), constraints have no WHERE */
+   private isPlainIndex (index: { type: string; where?: string }): boolean {
+      return index.type === 'INDEX' || (index.type === 'UNIQUE' && !!index.where);
+   }
+
    /** Index not backed by a constraint */
-   private createIndex (table: string, index: { name: string; fields: string[] }): string {
+   private createIndex (table: string, index: { name: string; type?: string; fields: string[]; where?: string }): string {
       const fields = index.fields.map(field => `"${field}"`).join(',');
-      return `CREATE INDEX "${index.name}" ON "${table}" (${fields})`;
+      const unique = index.type === 'UNIQUE' ? 'UNIQUE ' : '';
+      return `CREATE ${unique}INDEX "${index.name}" ON "${table}" (${fields})${index.where ? ` WHERE ${index.where}` : ''}`;
    }
 
    truncateTable (params: { schema: string; table: string }): string {

@@ -65,5 +65,9 @@ export const customizations: Customizations = {
    nullable: true,
    procedureCall: 'EXECUTE PROCEDURE "{name}"({params})',
    connectionIcon: 'brand:firebird',
-   sqlDialect: 'firebird'
+   sqlDialect: 'firebird',
+   versionOverrides: [
+      // CREATE INDEX ... WHERE
+      { minVersion: '5.0', customizations: { partialIndexes: true } }
+   ]
 };

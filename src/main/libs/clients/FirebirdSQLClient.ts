@@ -377,9 +377,12 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
          TABLE_NAME: string;
          INDEX_TYPE: string;
          INDEX_UNIQUE: number;
+         CONDITION: string | null;
       }
 
       const remappedIndexes = [];
+      // Partial indexes (WHERE condition): Firebird 5+
+      const condition = await this._hasSystemColumn('RDB$INDICES', 'RDB$CONDITION_SOURCE') ? 'ix.RDB$CONDITION_SOURCE' : 'NULL';
 
       // Every index of the table: constraint ones (PRIMARY KEY, UNIQUE, FOREIGN KEY) and the ones created with
       // CREATE [UNIQUE] INDEX, which have no constraint. Expression indexes have no segments and are left out.
@@ -389,7 +392,8 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
             sg.rdb$field_name AS FIELD_NAME,
             ix.rdb$relation_name AS TABLE_NAME,
             rc.rdb$constraint_type AS INDEX_TYPE,
-            ix.RDB$UNIQUE_FLAG AS INDEX_UNIQUE
+            ix.RDB$UNIQUE_FLAG AS INDEX_UNIQUE,
+            ${condition} AS CONDITION
          FROM
             rdb$indices ix
             JOIN rdb$index_segments sg ON ix.rdb$index_name = sg.rdb$index_name
@@ -402,6 +406,8 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
 
       for (const index of indexes) {
          const constraintType = index.INDEX_TYPE?.trim();
+         // Stored with its keyword: "WHERE deleted = 0"
+         const where = index.CONDITION ? String(index.CONDITION).trim().replace(/^WHERE\s+/i, '') : '';
 
          remappedIndexes.push({
             name: index.INDEX_NAME.trim(),
@@ -412,7 +418,8 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
                : constraintType || (index.INDEX_UNIQUE === 1 ? 'UNIQUE' : 'INDEX'),
             cardinality: null as never,
             comment: '',
-            indexComment: ''
+            indexComment: '',
+            ...(where ? { where } : {})
          });
       }
 
@@ -709,15 +716,19 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
       return await this.raw(this._ddl.createTrigger(params), { split: false });
    }
 
-   /** Whether RDB$PROCEDURES has RDB$SQL_SECURITY (Firebird 4+), checked once per client */
-   private _hasSqlSecurity?: Promise<boolean>;
+   /** System table columns added by newer Firebird versions, checked once per client */
+   private readonly _systemColumns = new Map<string, Promise<boolean>>();
 
-   private _procedureSqlSecurity () {
-      this._hasSqlSecurity ??= this.raw<antares.QueryResult<{ FOUND: number }>>(`
-         SELECT COUNT(*) AS FOUND FROM RDB$RELATION_FIELDS
-         WHERE RDB$RELATION_NAME = 'RDB$PROCEDURES' AND RDB$FIELD_NAME = 'RDB$SQL_SECURITY'
-      `).then(({ rows }) => Number(rows[0]?.FOUND) > 0).catch(() => false);
-      return this._hasSqlSecurity;
+   /** Whether a system table has a column, e.g. RDB$PROCEDURES.RDB$SQL_SECURITY (Firebird 4+) */
+   private _hasSystemColumn (relation: string, field: string) {
+      const key = `${relation}.${field}`;
+      if (!this._systemColumns.has(key)) {
+         this._systemColumns.set(key, this.raw<antares.QueryResult<{ FOUND: number }>>(`
+            SELECT COUNT(*) AS FOUND FROM RDB$RELATION_FIELDS
+            WHERE RDB$RELATION_NAME = '${relation}' AND RDB$FIELD_NAME = '${field}'
+         `).then(({ rows }) => Number(rows[0]?.FOUND) > 0).catch(() => false));
+      }
+      return this._systemColumns.get(key);
    }
 
    async getRoutineInformations ({ routine }: { schema: string; routine: string }) {
@@ -744,7 +755,7 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
             RDB$DESCRIPTION AS COMMENT, 
             RDB$PROCEDURE_SOURCE AS SOURCE, 
             RDB$OWNER_NAME AS DEFINER,
-            ${await this._procedureSqlSecurity() ? 'RDB$SQL_SECURITY' : 'NULL'} AS SECURITY
+            ${await this._hasSystemColumn('RDB$PROCEDURES', 'RDB$SQL_SECURITY') ? 'RDB$SQL_SECURITY' : 'NULL'} AS SECURITY
          FROM RDB$PROCEDURES 
          WHERE RDB$SYSTEM_FLAG = 0
          AND RDB$PROCEDURE_NAME = '${routine}';
