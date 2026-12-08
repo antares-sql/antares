@@ -152,7 +152,7 @@
                      :size="14"
                      class="mr-1"
                   />
-                  <span class="cut-text" :title="chip.label">{{ chip.label }}</span>
+                  <span class="ai-chip-label cut-text" :title="chip.label">{{ chip.label }}</span>
                   <button
                      type="button"
                      class="ai-chip-remove"
@@ -173,7 +173,7 @@
                      :size="14"
                      class="mr-1"
                   />
-                  <span class="cut-text" :title="table">{{ table }}</span>
+                  <span class="ai-chip-label cut-text" :title="table">{{ table }}</span>
                   <button
                      type="button"
                      class="ai-chip-remove"
@@ -630,12 +630,19 @@ onBeforeUnmount(() => {
     max-width: 100%;
     padding: 0.15rem 0.1rem 0.15rem 0.3rem;
     font-size: 0.65rem;
-    // Tight line box: the label is centered on its letters, not on the line spacing above them
     line-height: 1;
     color: var(--text);
     background: var(--bg-raised);
     border: var(--border-width) solid var(--border-subtle);
     border-radius: var(--radius);
+
+    // The font leaves more room above the capitals than below the baseline, so a centered line box shows the
+    // letters low next to the icon: trim the box to capitals + baseline, then give back the same room on both
+    // sides (descenders stay visible inside cut-text's overflow)
+    .ai-chip-label {
+      text-box: trim-both cap alphabetic;
+      padding: 0.3em 0;
+    }
 
     .ai-chip-remove {
       display: inline-flex;
