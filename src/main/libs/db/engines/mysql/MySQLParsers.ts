@@ -30,6 +30,27 @@ const CHARACTERISTIC = /^\s*(COMMENT\s+'(?:[^'\\]|\\.|'')*'|LANGUAGE\s+SQL|NOT\s
 /** RETURNS clause of a function: type, optional length and charset/collation */
 const RETURNS = /^\s*RETURNS\s+([a-z]+(?:\s+unsigned)?(?:\([^)]*\))?(?:\s+(?:unsigned|zerofill|CHARSET\s+\w+|COLLATE\s+\w+))*)/i;
 
+/** Shortest decimal that reads back as the same float32, in exponential notation when large (4e+20) */
+const float32Text = (value: number) => {
+   let shortest = Number(value.toPrecision(9));
+   for (let precision = 1; precision < 9; precision++) {
+      const candidate = Number(value.toPrecision(precision));
+      if (Math.fround(candidate) === value) {
+         shortest = candidate;
+         break;
+      }
+   }
+   return Math.abs(shortest) >= 1e15 ? shortest.toExponential() : String(shortest);
+};
+
+/** VECTOR value (float32 little endian) as text, like VECTOR_TO_STRING / VEC_ToText: [1,2.5,3] */
+export function vectorToText (data: Buffer): string {
+   const values: string[] = [];
+   for (let offset = 0; offset + 4 <= data.length; offset += 4)
+      values.push(float32Text(data.readFloatLE(offset)));
+   return `[${values.join(',')}]`;
+}
+
 export interface RoutineDefinition {
    definer: string;
    /** Body of the routine (BEGIN ... END block or single statement) */

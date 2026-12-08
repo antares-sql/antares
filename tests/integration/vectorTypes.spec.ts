@@ -1,11 +1,12 @@
 /**
  * VECTOR columns (MySQL 9.0, MariaDB 11.7): created by the designer DDL with their dimensions,
- * read back keeping them. Skipped on older servers (the docker ones): run against newer ones with
- * ANTARES_TEST_MYSQL_PORT / ANTARES_TEST_MARIADB_PORT.
+ * read back keeping them; values shown and edited as text. Skipped on older servers (the docker ones):
+ * run against newer ones with ANTARES_TEST_MYSQL_PORT / ANTARES_TEST_MARIADB_PORT.
  */
 import { resolveCustomizations } from 'common/customizations/resolve';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { formatValue } from '../../src/main/libs/db/core/formatValue';
 import { getTestEngines } from './helpers/engines';
 
 const TABLE = 'it_vectors';
@@ -87,6 +88,20 @@ for (const engine of getTestEngines().filter(e => e.name === 'mysql' || e.name =
          });
 
          expect((await columns()).find(c => c.name === 'vec')).toMatchObject({ type: 'VECTOR', numLength: 3 });
+      });
+
+      it('shows the values as text and saves them back from it', async ({ skip }) => {
+         if (!supported) skip();
+         const table = `\`${schema}\`.\`${TABLE}\``;
+         const value = (text: string) => formatValue(client.dialect, 'VECTOR', text, { readFile: null }).sql;
+         const read = async () => (await client.raw(`SELECT * FROM ${table} ORDER BY id`, { details: true, schema })).rows.map((row: { vec: string }) => row.vec);
+
+         await client.raw(`INSERT INTO ${table} (id, vec) VALUES (1, ${value('[1,2.5,0.1]')})`);
+         expect(await read()).toEqual(['[1,2.5,0.1]']);
+
+         // Like the cell editing (ipc-handlers/tables.ts). MariaDB refuses values from about 1e20
+         await client.update({ vec: `= ${value('[-3,1e+19,0.5]')}` }).schema(schema).from(TABLE).where({ id: '= 1' }).run();
+         expect(await read()).toEqual(['[-3,1e+19,0.5]']);
       });
    });
 }

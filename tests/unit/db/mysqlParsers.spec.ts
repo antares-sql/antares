@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { CreateTableColumn, mapColumn, parameterLength, ParameterTypeRow, parseCreateTableColumns, parseEvent, parseReturnType, parseRoutine, parseTrigger } from '../../../src/main/libs/db/engines/mysql/MySQLParsers';
+import { CreateTableColumn, mapColumn, parameterLength, ParameterTypeRow, parseCreateTableColumns, parseEvent, parseReturnType, parseRoutine, parseTrigger, vectorToText } from '../../../src/main/libs/db/engines/mysql/MySQLParsers';
 
 describe('MySQL parseCreateTableColumns', () => {
    const columns = (definitions: string) =>
@@ -174,5 +174,14 @@ describe('MySQL mapColumn', () => {
    it('reads the integer display width', () => {
       expect(mapColumn(row({ DATA_TYPE: 'int', COLUMN_TYPE: 'int(11) unsigned', NUMERIC_PRECISION: 10 }), false))
          .toMatchObject({ type: 'INT', numLength: 11, unsigned: true });
+   });
+});
+
+describe('MySQL vectorToText', () => {
+   it('reads float32 values with the shortest text that reads back the same', () => {
+      const data = Buffer.alloc(24);
+      [1, 2.5, 0.1, -3.4e38, 4e20, 1e-7].forEach((value, i) => data.writeFloatLE(value, i * 4));
+      expect(vectorToText(data)).toBe('[1,2.5,0.1,-3.4e+38,4e+20,1e-7]');
+      expect(vectorToText(Buffer.alloc(0))).toBe('[]');
    });
 });

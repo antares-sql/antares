@@ -10,7 +10,7 @@ import { maskSecrets } from '../db/core/users';
 import { MySQLConnection, MySQLConnections, MySQLParams } from '../db/engines/mysql/MySQLConnections';
 import { MySQLDdl } from '../db/engines/mysql/MySQLDdl';
 import { MariaDBDialect, MySQLDialect } from '../db/engines/mysql/MySQLDialect';
-import { ColumnRow, mapColumn, parameterLength, parseCreateTableColumns, parseEvent, parseReturnType, parseRoutine, parseTrigger, parseViewAlgorithm } from '../db/engines/mysql/MySQLParsers';
+import { ColumnRow, mapColumn, parameterLength, parseCreateTableColumns, parseEvent, parseReturnType, parseRoutine, parseTrigger, parseViewAlgorithm, vectorToText } from '../db/engines/mysql/MySQLParsers';
 import { MySQLUsers } from '../db/engines/mysql/MySQLUsers';
 import { BaseClient } from './BaseClient';
 EncodingToCharset.utf8mb3 = 192; // To fix https://github.com/sidorares/node-mysql2/issues/1398 until not included in mysql2
@@ -45,6 +45,7 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
       17: 'TIMESTAMP2',
       18: 'DATETIME2',
       19: 'TIME2',
+      242: 'VECTOR', // MySQL 9 (MariaDB sends vectors as VARBINARY: recognized by the column details)
       245: 'JSON',
       246: 'NEWDECIMAL',
       247: 'ENUM',
@@ -1393,6 +1394,17 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
                         const keyUsage = await this.getKeyUsage(paramObj);
                         keysArr = keysArr ? [...keysArr, ...keyUsage] : keyUsage;
                      }
+                  }
+               }
+
+               // VECTOR values arrive as float32 bytes: shown and edited as their text
+               const vectorKeys = remappedFields
+                  .filter(field => field.type === 'VECTOR')
+                  .map(field => args.nest ? `${field.table}.${field.alias}` : field.alias);
+               if (vectorKeys.length && Array.isArray(queryResult)) {
+                  for (const row of queryResult) {
+                     for (const key of vectorKeys)
+                        if (Buffer.isBuffer(row?.[key])) row[key] = vectorToText(row[key]);
                   }
                }
 

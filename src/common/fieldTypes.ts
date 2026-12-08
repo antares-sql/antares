@@ -123,6 +123,9 @@ export const BINARY = [
    'BINARY'
 ];
 
+/** Arrays of floats (MySQL 9, MariaDB 11.7, SQL Server 2025), edited as their text: [1,2.5,3] */
+export const VECTOR = ['VECTOR'];
+
 export const UUID = [
    'UUID',
    'UNIQUEIDENTIFIER'
