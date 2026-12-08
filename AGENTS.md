@@ -116,6 +116,7 @@ npm run test:db:down        # stop and remove test DBs
 npm run test:db:legacy:up   # oldest supported servers (docker-compose.legacy.yml: MySQL 5.7, MariaDB 10.3, PG 11,
                             # Firebird 3, SQL Server 2017), other ports, no SSH. Local only: not run in CI
 npm run test:integration:legacy  # integration tests against them (ANTARES_TEST_PROFILE=legacy); test:db:legacy:down
+                            # also runnable by hand on GitHub: Actions → "Tests (oldest supported servers)"
 npm run test:fixtures:record # re-record introspection fixtures (needs test DBs) after changing an introspection query
 npm run test:e2e            # compile + playwright
 npm run test:packaged       # compile + electron-builder --dir + playwright against the packaged app (tests/packaged):
