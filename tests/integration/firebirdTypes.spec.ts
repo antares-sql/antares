@@ -114,5 +114,17 @@ for (const engine of getTestEngines().filter(e => e.name === 'firebird')) {
 
          expect((await columnTypes()).D16B).toBe('DECFLOAT(16)');
       });
+
+      it('reads TIME values as text', async () => {
+         const { rows } = await client.raw('SELECT CAST(\'10:20:30.1234\' AS TIME) AS T FROM RDB$DATABASE');
+         expect(rows[0].T).toBe('10:20:30.123');
+      });
+
+      it('reads time zone values as text, with their time zone', async ({ skip }) => {
+         if (!firebird4) skip();
+         const { rows } = await client.raw(`SELECT CAST('2024-01-01 10:00:00.1234 Europe/Rome' AS TIMESTAMP WITH TIME ZONE) AS TS,
+            CAST('10:20:30.5 +02:00' AS TIME WITH TIME ZONE) AS T FROM RDB$DATABASE`);
+         expect(rows[0]).toEqual({ TS: '2024-01-01 10:00:00.1234 Europe/Rome', T: '10:20:30.5000 +02:00' });
+      });
    });
 }

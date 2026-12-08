@@ -19,6 +19,12 @@ interface TabTransaction {
 const promisify = (fn: (cb: (err?: Error) => void) => void) =>
    new Promise<void>((resolve, reject) => fn(err => err ? reject(err) : resolve()));
 
+const SESSION_BINDS = [
+   'SET BIND OF DECFLOAT TO VARCHAR(64)',
+   'SET BIND OF TIME WITH TIME ZONE TO VARCHAR(64)',
+   'SET BIND OF TIMESTAMP WITH TIME ZONE TO VARCHAR(64)'
+];
+
 /** Server connections already set up (pooled attachments are reused) */
 const sessionsReady = new WeakSet<object>();
 
@@ -34,7 +40,10 @@ export const READ_COMMITTED = firebird.ISOLATION_READ_UNCOMMITTED;
  * Sets up an attachment once:
  * - queries run without an explicit transaction (Database.query) start one with READ_COMMITTED;
  * - node-firebird describes DECFLOAT result columns with a wrong BLR (error -804, SQLDA incorrect type):
- *   Firebird 4+ sends them as exact strings instead. Older servers have neither DECFLOAT nor SET BIND.
+ *   Firebird 4+ sends them as exact strings instead;
+ * - node-firebird reads TIME/TIMESTAMP WITH TIME ZONE as instants, without their time zone: sent as text
+ *   (e.g. '2024-01-01 10:00:00.1234 Europe/Rome'), which also writes them back unchanged.
+ * Older servers have neither these types nor SET BIND.
  */
 async function setupSession (db: firebird.Database) {
    // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -50,9 +59,11 @@ async function setupSession (db: firebird.Database) {
          : startTransaction(options, callback);
    }
 
-   await new Promise<void>(resolve => {
-      db.query('SET BIND OF DECFLOAT TO VARCHAR(64)', [], () => resolve()); // Errors (Firebird < 4) ignored
-   });
+   for (const sql of SESSION_BINDS) {
+      await new Promise<void>(resolve => {
+         db.query(sql, [], () => resolve()); // Errors (Firebird < 4) ignored
+      });
+   }
 }
 
 /**

@@ -41,6 +41,12 @@ END`;
 /** Integer types stored as NUMERIC/DECIMAL when their sub type is 1/2 (INT128 for precisions over 18, Firebird 4+) */
 const SCALED_TYPES = [...NUMBER, ...FLOAT, 'INT128'];
 
+/** TIME values arrive as dates of 1970-01-01 (local time): the grid shows them as text, like the other engines */
+const timeOfDay = (date: Date) => {
+   const pad = (n: number, length = 2) => String(n).padStart(length, '0');
+   return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.${pad(date.getMilliseconds(), 3)}`;
+};
+
 export class FirebirdSQLClient extends BaseClient implements DatabaseClient, DatabasesCapability, DbConfigCapability, RoutinesCapability, UsersCapability {
    protected readonly _ddl = new FirebirdDdl();
    protected readonly _dialect = new FirebirdDialect();
@@ -981,6 +987,8 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
                                  for (const key in row) {
                                     if (Buffer.isBuffer(row[key]))
                                        row[key] = row[key].toString('binary');
+                                    else if (row[key] instanceof Date && this._types[fields?.[Number(key)]?.type] === 'TIME')
+                                       row[key] = timeOfDay(row[key]);
                                     else if (typeof row[key] === 'function') {
                                        const result = await new Promise((resolve, reject) => {
                                           // eslint-disable-next-line @typescript-eslint/no-explicit-any
