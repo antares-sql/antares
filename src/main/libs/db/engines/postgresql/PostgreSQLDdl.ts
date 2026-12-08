@@ -1,5 +1,6 @@
 import dataTypes from 'common/data-types/postgresql';
 import * as antares from 'common/interfaces/antares';
+import { isVersionInRange } from 'common/libs/versionUtils';
 
 import { DdlGenerator } from '../../core/DdlGenerator';
 
@@ -27,6 +28,37 @@ export class PostgreSQLDdl extends DdlGenerator {
     */
    private _isConstraint (type: string, where?: string): boolean {
       return type === 'PRIMARY' || (type === 'UNIQUE' && !where);
+   }
+
+   /** Definition of a generated column: `"name" type GENERATED ALWAYS AS (expression) STORED` */
+   private _generatedColumn (field: antares.TableField): string {
+      const typeInfo = this.getTypeInfo(field.type);
+      const length = typeInfo.length ? field.numLength || field.charLength || field.datePrecision : false;
+      const storage = field.generatedStorage === 'VIRTUAL' ? 'VIRTUAL' : 'STORED';
+
+      return [
+         `"${field.name}" ${this._typeSql(field.type)}${length ? `(${length}${field.numScale ? `,${field.numScale}` : ''})` : ''}${field.isArray ? '[]' : ''}`,
+         `GENERATED ALWAYS AS (${field.generated}) ${storage}`,
+         field.nullable ? '' : 'NOT NULL'
+      ].filter(Boolean).join(' ');
+   }
+
+   /**
+    * How a change of the generation of a column is applied:
+    * `expression` SET EXPRESSION (PostgreSQL 17), `drop` DROP EXPRESSION (13), `rebuild` drop and add the column.
+    */
+   private _generationChange (change: antares.TableField): 'none' | 'expression' | 'drop' | 'rebuild' {
+      const { generated: orgGenerated, storage: orgStorage } = this.originalGeneration(change);
+
+      if (!orgGenerated && !change.generated) return 'none';
+      if (!orgGenerated) return 'rebuild';
+      if (!change.generated) {
+         if (isVersionInRange(this.serverVersion, { minVersion: '13' })) return 'drop';
+         throw new Error('PostgreSQL 12 can not turn a generated column into a regular one: drop it and add a new column');
+      }
+      if ((orgStorage || 'STORED') !== (change.generatedStorage || 'STORED')) return 'rebuild';
+      if (orgGenerated === change.generated) return 'none';
+      return isVersionInRange(this.serverVersion, { minVersion: '17' }) ? 'expression' : 'rebuild';
    }
 
    private _createIndex (schema: string, table: string, index: antares.TableIndex, fields: string): string {
@@ -63,13 +95,17 @@ export class PostgreSQLDdl extends DdlGenerator {
          const typeInfo = this.getTypeInfo(field.type);
          const length = typeInfo.length ? field.enumValues || field.numLength || field.charLength || field.datePrecision : false;
 
-         newColumns.push(`"${field.name}" 
+         if (field.generated)
+            newColumns.push(this._generatedColumn(field));
+         else {
+            newColumns.push(`"${field.name}"
             ${this._typeSql(field.type)}${length ? `(${length}${field.numScale !== null ? `,${field.numScale}` : ''})` : ''} 
             ${field.unsigned ? 'UNSIGNED' : ''} 
             ${field.zerofill ? 'ZEROFILL' : ''}
             ${field.nullable ? 'NULL' : 'NOT NULL'}
             ${field.default !== null ? `DEFAULT ${field.default || '\'\''}` : ''}
             ${field.onUpdate ? `ON UPDATE ${field.onUpdate}` : ''}`);
+         }
          if (field.comment != null)
             modifyComment.push(`COMMENT ON COLUMN "${schema}"."${options.name}"."${field.name}" IS '${field.comment}'`);
       });
@@ -126,13 +162,17 @@ export class PostgreSQLDdl extends DdlGenerator {
          const typeInfo = this.getTypeInfo(addition.type);
          const length = typeInfo.length ? addition.numLength || addition.charLength || addition.datePrecision : false;
 
-         alterColumns.push(`ADD COLUMN "${addition.name}" 
+         if (addition.generated)
+            alterColumns.push(`ADD COLUMN ${this._generatedColumn(addition)}`);
+         else {
+            alterColumns.push(`ADD COLUMN "${addition.name}"
             ${this._typeSql(addition.type)}${length ? `(${length}${addition.numScale !== null ? `,${addition.numScale}` : ''})` : ''}${addition.isArray ? '[]' : ''} 
             ${addition.unsigned ? 'UNSIGNED' : ''} 
             ${addition.zerofill ? 'ZEROFILL' : ''}
             ${addition.nullable ? 'NULL' : 'NOT NULL'}
             ${addition.default !== null ? `DEFAULT ${addition.default || '\'\''}` : ''}
             ${addition.onUpdate ? `ON UPDATE ${addition.onUpdate}` : ''}`);
+         }
          if (addition.comment != null)
             modifyComment.push(`COMMENT ON COLUMN "${schema}"."${table}"."${addition.name}" IS '${addition.comment}'`);
       });
@@ -159,6 +199,21 @@ export class PostgreSQLDdl extends DdlGenerator {
       changes.forEach(change => {
          const typeInfo = this.getTypeInfo(change.type);
          const length = typeInfo.length ? change.numLength || change.charLength || change.datePrecision : false;
+         const generation = this._generationChange(change);
+
+         // A column whose generation can not be altered is replaced (its values are computed)
+         if (generation === 'rebuild') {
+            alterColumns.push(`DROP COLUMN "${change.orgName}"`);
+            alterColumns.push(`ADD COLUMN ${this._generatedColumn(change)}`);
+            if (change.comment != null)
+               modifyComment.push(`COMMENT ON COLUMN "${schema}"."${table}"."${change.name}" IS '${change.comment}'`);
+            return;
+         }
+         if (generation === 'expression')
+            alterColumns.push(`ALTER COLUMN "${change.name}" SET EXPRESSION AS (${change.generated})`);
+         else if (generation === 'drop')
+            alterColumns.push(`ALTER COLUMN "${change.name}" DROP EXPRESSION`);
+
          let localType;
 
          switch (change.type) {
@@ -175,9 +230,12 @@ export class PostgreSQLDdl extends DdlGenerator {
                localType = this._typeSql(change.type, true);
          }
 
-         alterColumns.push(`ALTER COLUMN "${change.name}" TYPE ${localType}${length ? `(${length}${change.numScale ? `,${change.numScale}` : ''})` : ''}${change.isArray ? '[]' : ''} USING "${change.name}"::${localType}`);
+         // Generated columns: no USING (their values are computed again) and no default
+         const using = change.generated ? '' : ` USING "${change.name}"::${localType}`;
+         alterColumns.push(`ALTER COLUMN "${change.name}" TYPE ${localType}${length ? `(${length}${change.numScale ? `,${change.numScale}` : ''})` : ''}${change.isArray ? '[]' : ''}${using}`);
          alterColumns.push(`ALTER COLUMN "${change.name}" ${change.nullable ? 'DROP NOT NULL' : 'SET NOT NULL'}`);
-         alterColumns.push(`ALTER COLUMN "${change.name}" ${change.default !== null ? `SET DEFAULT ${change.default || '\'\''}` : 'DROP DEFAULT'}`);
+         if (!change.generated)
+            alterColumns.push(`ALTER COLUMN "${change.name}" ${change.default !== null ? `SET DEFAULT ${change.default || '\'\''}` : 'DROP DEFAULT'}`);
 
          if (['SERIAL', 'SMALLSERIAL', 'BIGSERIAL'].includes(change.type)) {
             const sequenceName = `${table}_${change.name}_seq`.replace(' ', '_');

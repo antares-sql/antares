@@ -150,6 +150,9 @@ export interface TableField {
    /** Column to place this column after, `false` for FIRST, `undefined` to keep the current position */
    after?: string | false;
    orgName?: string;
+   /** Changed columns: generation of the original column */
+   orgGenerated?: string;
+   orgGeneratedStorage?: 'VIRTUAL' | 'STORED';
    length?: number | false;
    alias: string;
    tableAlias: string;

@@ -42,6 +42,10 @@ export class MySQLDdl extends DdlGenerator {
 
       // ADD FIELDS
       fields.forEach(field => {
+         if (field.generated) {
+            newColumns.push(this.columnDefinition(field, 'add'));
+            return;
+         }
          const typeInfo = this.getTypeInfo(field.type);
          const length = typeInfo.length ? field.enumValues || field.numLength || field.charLength || field.datePrecision : false;
 
@@ -125,7 +129,23 @@ export class MySQLDdl extends DdlGenerator {
       });
 
       // CHANGE FIELDS (only modified or moved columns, see common/libs/tableDiff)
+      const rebuiltDrops: string[] = [];
       changes.forEach(change => {
+         // A regular column can't become generated, nor change its storage: it is dropped and added again
+         const original = this.originalGeneration(change);
+         const rebuild = change.generated && (!original.generated || (original.storage || 'VIRTUAL') !== (change.generatedStorage || 'VIRTUAL'));
+         if (rebuild) {
+            const fields = (tableStructure?.fields || []).map(field => field.name);
+            const i = fields.indexOf(change.name);
+            const after = change.after !== undefined ? change.after : i > 0 ? fields[i - 1] : i === 0 ? false : undefined;
+            rebuiltDrops.push(`DROP COLUMN \`${change.orgName}\``);
+            alterColumns.push({
+               name: change.name,
+               clause: `ADD COLUMN ${this.columnDefinition(change, 'add')}${this.columnPosition(after)}`
+            });
+            return;
+         }
+
          alterColumns.push({
             name: change.name,
             clause: `CHANGE COLUMN \`${change.orgName}\` ${this.columnDefinition(change, 'change')}${this.columnPosition(change.after)}`
@@ -225,7 +245,7 @@ export class MySQLDdl extends DdlGenerator {
 
       // A single statement for checks, options, columns and keys: at most one table rebuild.
       // Checks are dropped there too, so that columns they use can be renamed in the same statement
-      const alterMain = [...alterCheckDrops, ...alterOptions, ...alterColumns.map(column => column.clause), ...alterKeys];
+      const alterMain = [...alterCheckDrops, ...rebuiltDrops, ...alterOptions, ...alterColumns.map(column => column.clause), ...alterKeys];
       if (alterMain.length) alterQueryes.push(sql+alterMain.join(', '));
       if (alterDrops.length) alterQueryes.push(sql+alterDrops.join(', '));
 
@@ -248,7 +268,20 @@ export class MySQLDdl extends DdlGenerator {
             : field.check})`
          : '';
 
-      return `\`${field.name}\` 
+      // Generated columns: no DEFAULT, AUTO_INCREMENT or ON UPDATE; the collation belongs to the type
+      if (field.generated) {
+         return [
+            `\`${field.name}\` ${field.type.toUpperCase()}${length ? `(${length}${field.numScale ? `,${field.numScale}` : ''})` : ''}`,
+            field.unsigned ? 'UNSIGNED' : '',
+            field.zerofill ? 'ZEROFILL' : '',
+            collation,
+            `AS (${field.generated}) ${field.generatedStorage === 'STORED' ? 'STORED' : 'VIRTUAL'}`,
+            field.nullable ? '' : 'NOT NULL',
+            comment
+         ].filter(Boolean).join(' ') + check;
+      }
+
+      return `\`${field.name}\`
             ${field.type.toUpperCase()}${length ? `(${length}${field.numScale ? `,${field.numScale}` : ''})` : ''} 
             ${field.unsigned ? 'UNSIGNED' : ''} 
             ${field.zerofill ? 'ZEROFILL' : ''}

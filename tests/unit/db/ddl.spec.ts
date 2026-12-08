@@ -162,3 +162,74 @@ describe('partial indexes', () => {
       });
    });
 });
+
+describe('generated columns', () => {
+   const field = { name: 'total', orgName: 'total', type: 'INTEGER', nullable: true, default: null as string, generated: 'a * 3', generatedStorage: 'STORED', orgGenerated: 'a * 2', orgGeneratedStorage: 'STORED' };
+   const alter = (change: Any): Any => ({
+      schema: 's',
+      table: 't',
+      additions: [],
+      changes: [change],
+      deletions: [],
+      tableStructure: { name: 't', fields: [{ name: 'a' }, change], foreigns: [], indexes: [] },
+      indexChanges: { additions: [], changes: [], deletions: [] },
+      foreignChanges: { additions: [], changes: [], deletions: [] },
+      checkChanges: { additions: [], changes: [], deletions: [] },
+      options: {}
+   });
+   const pg = (version: string) => {
+      const ddl = new PostgreSQLDdl();
+      ddl.serverVersion = version;
+      return ddl;
+   };
+
+   describe('PostgreSQL', () => {
+      it('creates a generated column without default', () => {
+         expect(normalizeSql(pg('18').createTable({ schema: 's', fields: [{ ...field, default: '1' }], foreigns: [], indexes: [], options: { name: 't' } } as Any)))
+            .toContain('"total" INTEGER GENERATED ALWAYS AS (a * 3) STORED');
+      });
+
+      it('changes the expression with SET EXPRESSION from 17, otherwise replaces the column', () => {
+         expect(normalizeSql(pg('17.2').alterTable(alter(field)))).toContain('ALTER COLUMN "total" SET EXPRESSION AS (a * 3)');
+         const sql = normalizeSql(pg('16.4').alterTable(alter(field)));
+         expect(sql).toContain('DROP COLUMN "total", ADD COLUMN "total" INTEGER GENERATED ALWAYS AS (a * 3) STORED');
+         expect(sql).not.toContain('USING');
+      });
+
+      it('replaces the column when the storage changes', () => {
+         expect(normalizeSql(pg('18').alterTable(alter({ ...field, generated: 'a * 2', generatedStorage: 'VIRTUAL' }))))
+            .toContain('DROP COLUMN "total", ADD COLUMN "total" INTEGER GENERATED ALWAYS AS (a * 2) VIRTUAL');
+      });
+
+      it('turns a generated column into a regular one with DROP EXPRESSION from 13', () => {
+         const change = { ...field, generated: undefined as string, generatedStorage: undefined as string };
+         expect(normalizeSql(pg('13').alterTable(alter(change)))).toContain('ALTER COLUMN "total" DROP EXPRESSION');
+         expect(() => pg('12.5').alterTable(alter(change))).toThrow(/PostgreSQL 12/);
+      });
+
+      it('leaves the generation of changes built without it', () => {
+         const change: Any = { ...field };
+         delete change.orgGenerated;
+         delete change.orgGeneratedStorage;
+         expect(normalizeSql(pg('16').alterTable(alter(change)))).not.toMatch(/EXPRESSION|DROP COLUMN|DEFAULT/);
+      });
+   });
+
+   describe('MySQL', () => {
+      it('keeps CHANGE COLUMN for a new expression, replaces the column in its place when the storage changes', () => {
+         const ddl = new MySQLDdl();
+         expect(normalizeSql(ddl.alterTable(alter({ ...field, type: 'INT' }))))
+            .toContain('CHANGE COLUMN `total` `total` INT AS (a * 3) STORED');
+         expect(normalizeSql(ddl.alterTable(alter({ ...field, type: 'INT', generatedStorage: 'VIRTUAL' }))))
+            .toContain('DROP COLUMN `total`, ADD COLUMN `total` INT AS (a * 3) VIRTUAL AFTER `a`');
+      });
+   });
+
+   describe('Firebird', () => {
+      it('alters a computed column with COMPUTED BY', () => {
+         const sql = normalizeSql(new FirebirdDdl().alterTable(alter(field), new Set()));
+         expect(sql).toContain('ALTER COLUMN "total" TYPE INTEGER COMPUTED BY (a * 3)');
+         expect(sql).not.toContain('NOT NULL');
+      });
+   });
+});

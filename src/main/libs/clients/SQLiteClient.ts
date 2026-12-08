@@ -348,6 +348,7 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
          const insertFields = createTableParams.fields
             .filter(field => {
                return (
+                  !field.generated && // Computed by the new table
                   additions.every(add => add.name !== field.name) &&
                   deletions.every(del => del.name !== field.name)
                );

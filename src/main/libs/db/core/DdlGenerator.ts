@@ -36,4 +36,15 @@ export abstract class DdlGenerator {
 
       return info || { name, length: false, scale: false, collation: false, unsigned: false, zerofill: false };
    }
+
+   /**
+    * Generation (expression and storage) of a changed column before the change.
+    * Changes built without it (`orgGenerated` missing) keep the generation they have.
+    */
+   protected originalGeneration (change: antares.TableField): { generated?: string; storage?: 'VIRTUAL' | 'STORED' } {
+      return {
+         generated: 'orgGenerated' in change ? change.orgGenerated : change.generated,
+         storage: 'orgGeneratedStorage' in change ? change.orgGeneratedStorage : change.generatedStorage
+      };
+   }
 }
