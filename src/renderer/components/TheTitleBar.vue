@@ -16,16 +16,6 @@
       </div>
       <div class="titlebar-elements">
          <div
-            v-if="aiEnabled"
-            v-button="t('ai.togglePanel')"
-            class="titlebar-element"
-            :class="{ 'titlebar-element-active': aiPanelOpen }"
-            :aria-pressed="aiPanelOpen"
-            @click="settingsStore.changeAiPanelOpen(!aiPanelOpen)"
-         >
-            <BaseIcon icon-name="chat" :size="18" />
-         </div>
-         <div
             v-if="isDevelopment"
             v-button="t('application.openDevTools')"
             class="titlebar-element"
@@ -40,6 +30,16 @@
             @click="reload"
          >
             <BaseIcon icon-name="refresh" :size="18" />
+         </div>
+         <div
+            v-if="aiEnabled"
+            v-button="t('ai.togglePanel')"
+            class="titlebar-element"
+            :class="{ 'titlebar-element-active': aiPanelOpen }"
+            :aria-pressed="aiPanelOpen"
+            @click="settingsStore.changeAiPanelOpen(!aiPanelOpen)"
+         >
+            <BaseIcon icon-name="chat" :size="18" />
          </div>
          <div v-if="isWindows" :style="'width: 140px;'" />
          <div v-if="isLinux" class="d-flex">
