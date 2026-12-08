@@ -18,9 +18,9 @@ export interface WaveParams {
 }
 
 export const AI_WAVES: WaveParams[] = [
-   { cycles: 1.5, speed: 0.55, height: 0.85, breath: 0.31, offset: 0 },
-   { cycles: 2.2, speed: -0.4, height: 0.65, breath: 0.23, offset: 2.1 },
-   { cycles: 1.1, speed: 0.28, height: 0.5, breath: 0.17, offset: 4.4 }
+   { cycles: 1.5, speed: 1.2, height: 1.5, breath: 1, offset: 0 },
+   { cycles: 2.2, speed: 0, height: 1.25, breath: 0.6, offset: 2.1 },
+   { cycles: 1.1, speed: 0.6, height: 0.8, breath: 0.3, offset: 4.4 }
 ];
 
 const SAMPLES = 48;
