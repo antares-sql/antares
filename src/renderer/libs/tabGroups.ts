@@ -33,6 +33,9 @@ export const tabGroup = (tab: GroupedTab): TabGroup => tab?.group === 1 ? 1 : 0;
 
 export const isSplit = (tabs: GroupedTab[]) => tabs.some(tab => tabGroup(tab) === 1) && tabs.some(tab => tabGroup(tab) === 0);
 
+/** Keep the right group mounted while its last tab is being dragged to the left */
+export const isSplitLayout = (tabs: GroupedTab[], draggedGroup?: TabGroup) => isSplit(tabs) || draggedGroup === 1;
+
 export const groupTabs = <T extends GroupedTab>(tabs: T[], group: TabGroup) => tabs.filter(tab => tabGroup(tab) === group);
 
 /** With a single group left all the tabs go back to the left one (the same array when nothing changes) */
