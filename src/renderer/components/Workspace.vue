@@ -77,6 +77,7 @@
                      @mouseup.middle="closeTab(element)"
                      @contextmenu.prevent="contextMenu($event, element)"
                   >
+                     <WorkspaceAiWaves v-if="aiChat.isWorking(connection.uid, element.uid)" />
                      <a
                         v-if="element.type === 'query'"
                         class="tab-link"
@@ -828,6 +829,7 @@ import ModalDiscardChanges from '@/components/ModalDiscardChanges.vue';
 import ModalProcessesList from '@/components/ModalProcessesList.vue';
 import ModalUsersManagement from '@/components/ModalUsersManagement.vue';
 import WorkspaceAiPanel from '@/components/WorkspaceAiPanel.vue';
+import WorkspaceAiWaves from '@/components/WorkspaceAiWaves.vue';
 import WorkspaceEditConnectionPanel from '@/components/WorkspaceEditConnectionPanel.vue';
 import WorkspaceEmptyState from '@/components/WorkspaceEmptyState.vue';
 import WorkspaceExploreBar from '@/components/WorkspaceExploreBar.vue';
