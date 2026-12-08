@@ -52,7 +52,14 @@ export abstract class BaseClient {
    async loadServerVersion (): Promise<antares.ServerVersion> {
       this._serverVersion = await this.getVersion();
       this._ddl.serverVersion = featuresVersion(this._serverVersion);
+      this._onServerVersion(this._serverVersion);
       return this._serverVersion;
+   }
+
+   /** Engines adapt to the server here (e.g. MySQL/MariaDB dialect); nothing by default */
+   // eslint-disable-next-line @typescript-eslint/no-unused-vars
+   protected _onServerVersion (_version: antares.ServerVersion): void {
+      // Engines without server differences
    }
 
    /** Whether the connected server is in a version range; false if the version is unknown and the range is not empty */

@@ -1,3 +1,4 @@
+import { detectClient } from 'common/customizations/resolve';
 import * as antares from 'common/interfaces/antares';
 import { removeComments } from 'common/libs/sqlUtils';
 import * as mysql from 'mysql2/promise';
@@ -16,8 +17,9 @@ EncodingToCharset.utf8mb3 = 192; // To fix https://github.com/sidorares/node-mys
 
 export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCapability, DatabaseCollationCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, RoutinesCapability, FunctionsCapability, SchedulersCapability, UsersCapability {
    protected readonly _ddl = new MySQLDdl();
-   protected readonly _dialect = this._client === 'maria' ? new MariaDBDialect() : new MySQLDialect();
-   private readonly _users = new MySQLUsers(this._dialect, this._client === 'maria');
+   // Not readonly: they follow the server when it turns out to be the other engine (_onServerVersion)
+   protected _dialect = this._client === 'maria' ? new MariaDBDialect() : new MySQLDialect();
+   private _users = new MySQLUsers(this._dialect, this._client === 'maria');
    private _schema?: string;
    private readonly _connections: MySQLConnections;
    _params: MySQLParams;
@@ -113,6 +115,16 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
 
    getTypeInfo (type: string): antares.TypeInformations {
       return this._ddl.getTypeInfo(type);
+   }
+
+   /** A MySQL connection can point to MariaDB and vice versa: the server decides the dialect */
+   protected _onServerVersion (version: antares.ServerVersion) {
+      const client = detectClient(this._client, version);
+      if (client === this._client) return;
+
+      this._client = client;
+      this._dialect = client === 'maria' ? new MariaDBDialect() : new MySQLDialect();
+      this._users = new MySQLUsers(this._dialect, client === 'maria');
    }
 
    getDbConfig () {

@@ -83,3 +83,20 @@ describe('server version of the connection', () => {
       expect(client.getTypeInfo('it_type').length).toBe(false);
    });
 });
+
+describe('MySQL connection to the other engine', () => {
+   it.each([
+      ['mysql', { number: '11.4.3', name: 'mariadb.org binary distribution', arch: '', os: '', flavor: 'maria' }, 'maria', false],
+      ['maria', { number: '8.4.3', name: 'MySQL Community Server - GPL', arch: '', os: '' }, 'mysql', true],
+      ['mysql', { number: '8.4.3', name: 'Source distribution', arch: '', os: '' }, 'mysql', true]
+   ] as const)('%s connected to %j becomes %s', async (code, server, expected, castsJson) => {
+      const client = offlineClient(code);
+      vi.spyOn(client, 'getVersion').mockResolvedValue(server);
+
+      await client.loadServerVersion();
+
+      expect(client._client).toBe(expected);
+      // MariaDB compares JSON as a string
+      expect(client.dialect.jsonEquals({ a: 1 }).includes('CAST')).toBe(castsJson);
+   });
+});
