@@ -628,8 +628,10 @@ onBeforeUnmount(() => {
     display: inline-flex;
     align-items: center;
     max-width: 100%;
-    padding: 0.05rem 0.1rem 0.05rem 0.3rem;
+    padding: 0.15rem 0.1rem 0.15rem 0.3rem;
     font-size: 0.65rem;
+    // Tight line box: the label is centered on its letters, not on the line spacing above them
+    line-height: 1;
     color: var(--text);
     background: var(--bg-raised);
     border: var(--border-width) solid var(--border-subtle);
