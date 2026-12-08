@@ -82,7 +82,8 @@ describe.runIf(engine)('pg_dump import', () => {
          const errors = await importFile(file, SCHEMA);
          expect(errors.map(error => error.split('\n')[0])).toEqual([
             'relation "missing" does not exist',
-            'invalid input syntax for type integer: "x"',
+            // "for integer" before PostgreSQL 12
+            expect.stringMatching(/^invalid input syntax for (type )?integer: "x"$/),
             'psql meta-commands are not supported: skipped'
          ]);
          const { rows: imported } = await client.raw(`SELECT a, b FROM ${SCHEMA}.t ORDER BY a`);
@@ -135,7 +136,10 @@ describe.runIf(engine)('pg_dump import', () => {
          await client.raw(`DROP SCHEMA IF EXISTS ${SCHEMA} CASCADE`);
 
          const errors = await importFile(path.join(FIXTURES, fixture));
-         expect(errors).toEqual([]);
+         // pg_dump 16 sets the table access method, a PostgreSQL 12 setting: psql reports the same error
+         const version = await client.loadServerVersion();
+         const expected = client.isServerVersionInRange({ minVersion: '12' }) ? [] : [expect.stringMatching(/default_table_access_method/)];
+         expect(errors, version.number).toEqual(expected);
 
          const { rows } = await client.raw(`SELECT id, name, path, note, tags::text, j::text, encode(bin, 'hex') AS bin FROM ${SCHEMA}."o'brien" ORDER BY id`);
          expect(rows).toEqual(expectedRows);
