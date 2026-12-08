@@ -856,9 +856,21 @@ export const useWorkspacesStore = defineStore('workspaces', {
 
          persistentStore.set(uid, (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid).tabs);
       },
-      /** Gives or revokes the AI agent's access to a query tab */
-      setTabAccess ({ uid, tab, access }: { uid: string; tab: string; access: boolean }) {
-         this.setTabAi({ uid, tab, ai: { access } });
+      /** Gives the AI agent access to a query tab, or revokes it: the tab then is an ordinary query tab again */
+      setTabAccess ({ uid, tab: tUid, access }: { uid: string; tab: string; access: boolean }) {
+         if (access) {
+            this.setTabAi({ uid, tab: tUid, ai: { access } });
+            return;
+         }
+         this.workspaces = (this.workspaces as Workspace[]).map(workspace => workspace.uid === uid
+            ? {
+               ...workspace,
+               // `undefined` is not saved: the stored tab has no AI state left
+               tabs: workspace.tabs.map(tab => tab.uid === tUid ? { ...tab, ai: undefined } : tab)
+            }
+            : workspace);
+
+         persistentStore.set(uid, (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid).tabs);
       },
       updateTabContent ({ uid, tab, type, schema, content, elementName, filePath }: WorkspaceTab) {
          this._replaceTab({ uid, tab, type, schema, content, elementName, filePath });
