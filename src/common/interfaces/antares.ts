@@ -71,6 +71,19 @@ export interface ConnectionParams {
    sshKeepAliveInterval?: number;
 }
 
+/** Server of a connection, read once on connect (client.serverVersion) */
+export interface ServerVersion {
+   /** Comparable version (common/libs/versionUtils) */
+   number: string;
+   name: string;
+   arch: string;
+   os: string;
+   /** MySQL clients: 'maria' when the server is MariaDB */
+   flavor?: string;
+   /** Version to compare features with, when it differs from number (Azure SQL) */
+   featuresVersion?: string;
+}
+
 export interface TypeInformations {
    name: string;
    length: boolean;

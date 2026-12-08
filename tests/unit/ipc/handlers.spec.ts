@@ -134,3 +134,24 @@ describe('IPC handlers', () => {
       expect(appEvent.senderFrame.url).toContain('localhost:9080');
    });
 });
+
+describe('get-version', () => {
+   const server = { number: '8.4.3', name: 'MySQL Community Server', arch: 'x86_64', os: 'Linux' };
+
+   it('returns the version read on connect without querying again', async () => {
+      const { connections, ipc } = setup();
+      const getVersion = vi.spyOn(connections.my, 'getVersion').mockResolvedValue(server);
+      await connections.my.loadServerVersion();
+
+      await expect(ipc.invoke('get-version', 'my')).resolves.toEqual({ status: 'success', response: server });
+      expect(getVersion).toHaveBeenCalledTimes(1);
+   });
+
+   it('reads it if it could not be read on connect', async () => {
+      const { connections, ipc } = setup();
+      vi.spyOn(connections.my, 'getVersion').mockResolvedValue(server);
+
+      await expect(ipc.invoke('get-version', 'my')).resolves.toEqual({ status: 'success', response: server });
+      expect(connections.my.serverVersion).toEqual(server);
+   });
+});

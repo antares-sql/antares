@@ -1,8 +1,10 @@
 import * as antares from 'common/interfaces/antares';
 import { querySplitter } from 'common/libs/sqlUtils';
+import { featuresVersion, isVersionInRange, VersionRange } from 'common/libs/versionUtils';
 import mysql from 'mysql2/promise';
 import * as pg from 'pg';
 
+import { DdlGenerator } from '../db/core/DdlGenerator';
 import { QueryBuilder } from '../db/core/QueryBuilder';
 import { Clause, QueryDialect } from '../db/core/QueryDialect';
 import { ipcLogger, LoggerLevel } from '../misc/ipcLogger';
@@ -16,6 +18,10 @@ export abstract class BaseClient {
    protected _querySplitter: (sql: string, client: antares.ClientCode) => string[];
    /** Renders query builder objects to this engine's SQL */
    protected abstract readonly _dialect: QueryDialect;
+   /** Builds this engine's DDL */
+   protected abstract readonly _ddl: DdlGenerator;
+   /** Server of the connection, read on connect (loadServerVersion) */
+   protected _serverVersion?: antares.ServerVersion;
 
    constructor (args: antares.ClientParams) {
       this._client = args.client;
@@ -33,6 +39,25 @@ export abstract class BaseClient {
 
    get dialect () {
       return this._dialect;
+   }
+
+   /** Server of the connection: undefined until loadServerVersion() succeeds */
+   get serverVersion (): antares.ServerVersion | undefined {
+      return this._serverVersion;
+   }
+
+   abstract getVersion (): Promise<antares.ServerVersion>;
+
+   /** Reads the server version and keeps it as a property of the connection (throws if it can't be read) */
+   async loadServerVersion (): Promise<antares.ServerVersion> {
+      this._serverVersion = await this.getVersion();
+      this._ddl.serverVersion = featuresVersion(this._serverVersion);
+      return this._serverVersion;
+   }
+
+   /** Whether the connected server is in a version range; false if the version is unknown and the range is not empty */
+   isServerVersionInRange (range: VersionRange): boolean {
+      return isVersionInRange(featuresVersion(this._serverVersion), range);
    }
 
    /** A new, independent query builder bound to this connection */

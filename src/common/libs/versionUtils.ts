@@ -61,3 +61,7 @@ export const pgVersionFromNum = (num: string | number | undefined | null): strin
    if (major >= 10) return `${major}.${value % 10000}`;
    return `${major}.${Math.floor(value / 100) % 100}.${value % 100}`;
 };
+
+/** Version that decides the available features of a server (Azure SQL reports an old number) */
+export const featuresVersion = (version?: { number?: string; featuresVersion?: string } | null): string | undefined =>
+   version?.featuresVersion ?? version?.number;

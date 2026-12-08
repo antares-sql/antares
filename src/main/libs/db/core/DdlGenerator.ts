@@ -1,4 +1,5 @@
 import * as antares from 'common/interfaces/antares';
+import { isVersionInRange } from 'common/libs/versionUtils';
 
 /**
  * Base of the per-engine DDL generators: pure classes that build CREATE/ALTER/DROP statements
@@ -6,20 +7,32 @@ import * as antares from 'common/interfaces/antares';
  */
 export abstract class DdlGenerator {
    protected readonly _dataTypes: antares.TypesGroup[];
+   /** Features version of the connected server (set by the client on connect), undefined if unknown */
+   protected _serverVersion?: string;
 
    constructor (dataTypes: antares.TypesGroup[]) {
       this._dataTypes = dataTypes;
    }
 
+   set serverVersion (version: string | undefined) {
+      this._serverVersion = version;
+   }
+
+   get serverVersion (): string | undefined {
+      return this._serverVersion;
+   }
+
    /**
-    * Type definition from the engine catalog (common/data-types). Types missing from it
-    * (enums, domains, extension types...) get no length/scale/collation/unsigned/zerofill options.
+    * Type definition from the engine catalog (common/data-types). A type can have more definitions
+    * for different server versions: the one in range of the server version wins, otherwise the first.
+    * Types missing from it (enums, domains, extension types...) get no length/scale/collation/unsigned/zerofill options.
     */
    getTypeInfo (type: string): antares.TypeInformations {
       const name = type.toUpperCase();
-      const info = this._dataTypes
+      const matches = this._dataTypes
          .reduce((acc, group) => [...acc, ...group.types], [] as antares.TypeInformations[])
-         .find(_type => _type.name === name);
+         .filter(_type => _type.name === name);
+      const info = matches.find(_type => isVersionInRange(this._serverVersion, _type)) || matches[0];
 
       return info || { name, length: false, scale: false, collation: false, unsigned: false, zerofill: false };
    }

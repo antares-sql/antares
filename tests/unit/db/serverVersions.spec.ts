@@ -3,7 +3,10 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 
+import { DdlGenerator } from '../../../src/main/libs/db/core/DdlGenerator';
 import { offlineClient } from '../../helpers/offlineClient';
+
+class TestDdl extends DdlGenerator {}
 
 /** Serves raw() with the first handler whose pattern matches the SQL, records the queries */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -37,5 +40,46 @@ describe('Firebird procedures', () => {
       expect(info.security).toBe(security);
       // Checked once per client
       expect(queries.filter(sql => sql.includes('RDB$RELATION_FIELDS'))).toHaveLength(1);
+   });
+});
+
+describe('server version of the connection', () => {
+   it('is a property of the client, shared with its DDL builder', async () => {
+      const client = offlineClient('mssql');
+      vi.spyOn(client, 'getVersion').mockResolvedValue({ number: '12.0.2000.8', name: 'Microsoft SQL Azure', arch: '', os: '', featuresVersion: '999' });
+
+      expect(client.serverVersion).toBeUndefined();
+      expect(client.isServerVersionInRange({ minVersion: '17' })).toBe(false);
+
+      await client.loadServerVersion();
+
+      expect(client.serverVersion.number).toBe('12.0.2000.8');
+      expect(client._ddl.serverVersion).toBe('999');
+      expect(client.isServerVersionInRange({ minVersion: '17' })).toBe(true);
+      expect(client.isServerVersionInRange({})).toBe(true);
+   });
+
+   it('picks the type definition of the server version', async () => {
+      const client = offlineClient('mysql');
+      // A type defined differently by version (own catalog: the engine ones are shared)
+      client._ddl = new TestDdl([{
+         group: 'test',
+         types: [
+            { name: 'IT_TYPE', length: true, scale: false, collation: false, unsigned: false, zerofill: false, maxVersion: '9' },
+            { name: 'IT_TYPE', length: false, scale: false, collation: false, unsigned: false, zerofill: false, minVersion: '9' }
+         ]
+      }]);
+      const getVersion = vi.spyOn(client, 'getVersion');
+
+      // Unknown version: the first definition
+      expect(client.getTypeInfo('it_type').length).toBe(true);
+
+      getVersion.mockResolvedValue({ number: '8.4.3', name: 'MySQL', arch: '', os: '' });
+      await client.loadServerVersion();
+      expect(client.getTypeInfo('it_type').length).toBe(true);
+
+      getVersion.mockResolvedValue({ number: '9.1.0', name: 'MySQL', arch: '', os: '' });
+      await client.loadServerVersion();
+      expect(client.getTypeInfo('it_type').length).toBe(false);
    });
 });

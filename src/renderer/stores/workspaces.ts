@@ -6,6 +6,7 @@ import {
    EventInfos,
    FunctionInfos,
    RoutineInfos,
+   ServerVersion,
    TableInfos,
    TriggerFunctionInfos,
    TriggerInfos,
@@ -16,6 +17,7 @@ import { Customizations } from 'common/interfaces/customizations';
 import { TableFilterState } from 'common/interfaces/tableApis';
 import { pgTypeIdentifier } from 'common/libs/pgIdentifiers';
 import { uidGen } from 'common/libs/uidGen';
+import { featuresVersion } from 'common/libs/versionUtils';
 import Store from 'electron-store';
 import { defineStore } from 'pinia';
 
@@ -111,15 +113,7 @@ export interface Workspace {
    dataTypes?: { [key: string]: TypesGroup[] };
    indexTypes?: string[];
    customizations?: Customizations;
-   version?: {
-      number: string;
-      name: string;
-      arch: string;
-      os: string;
-      flavor?: string;
-      /** Version to compare features with, when it differs from number (Azure SQL) */
-      featuresVersion?: string;
-   };
+   version?: ServerVersion;
    engines?: Record<string, string | boolean | number>[];
 }
 
@@ -269,12 +263,12 @@ export const useWorkspacesStore = defineStore('workspaces', {
                         connectionsStore.editConnection({ ...connection, client });
 
                      // Unknown version: base customizations, without versioned overrides and types
-                     const featuresVersion = version?.featuresVersion ?? version?.number;
-                     const clientCustomizations = resolveCustomizations(client, featuresVersion);
+                     const serverFeaturesVersion = featuresVersion(version);
+                     const clientCustomizations = resolveCustomizations(client, serverFeaturesVersion);
                      const dataTypes = clientCustomizations.dataTypes;
                      const indexTypes = clientCustomizations.indexTypes;
 
-                     if (isUnsupportedVersion(clientCustomizations, featuresVersion)) {
+                     if (isUnsupportedVersion(clientCustomizations, serverFeaturesVersion)) {
                         notificationsStore.addNotification({
                            status: 'warning',
                            message: i18n.global.t('connection.unsupportedServerVersion', {
