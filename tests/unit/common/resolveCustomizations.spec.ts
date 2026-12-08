@@ -160,6 +160,15 @@ describe('SQL Server 2025 types', () => {
    });
 });
 
+describe('PostgreSQL types', () => {
+   it.each([
+      ['11.16', false],
+      ['12.0', true]
+   ])('JSONPATH on %s → %s', (version, expected) => {
+      expect(typeNames(resolveCustomizations('pg', version).dataTypes).includes('JSONPATH')).toBe(expected);
+   });
+});
+
 describe('isUnsupportedVersion', () => {
    it.each([
       ['mysql', '5.6.51', true],
