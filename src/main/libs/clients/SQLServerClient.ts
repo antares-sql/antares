@@ -298,16 +298,20 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
 
       return rows.map(column => {
          const base = column.system_type;
+         // VECTOR (SQL Server 2025) is stored as VARBINARY: 8 bytes of header and 4 per dimension (float32)
+         const isVector = column.type_name === 'vector';
          // MAX lengths are types of their own (NVARCHAR(MAX)); user-defined alias types keep their name
-         const isAlias = column.type_name !== base;
-         const charLength = LENGTH_TYPES.includes(base) && column.max_length !== -1
-            ? UNICODE_TYPES.includes(base) ? column.max_length / 2 : column.max_length
-            : null;
+         const isAlias = column.type_name !== base && !isVector;
+         const charLength = isVector
+            ? (column.max_length - 8) / 4
+            : LENGTH_TYPES.includes(base) && column.max_length !== -1
+               ? UNICODE_TYPES.includes(base) ? column.max_length / 2 : column.max_length
+               : null;
 
          return {
             name: column.name,
             key: null as null,
-            type: isAlias ? column.type_name.toUpperCase() : typeName(base, column.max_length),
+            type: isAlias || isVector ? column.type_name.toUpperCase() : typeName(base, column.max_length),
             schema,
             table,
             numPrecision: DECIMAL_TYPES.includes(base) || ['float'].includes(base) ? column.precision : null,

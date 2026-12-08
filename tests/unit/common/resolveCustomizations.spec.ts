@@ -146,3 +146,16 @@ describe('VECTOR', () => {
       expect(hasVector(client, version)).toBe(expected);
    });
 });
+
+describe('SQL Server 2025 types', () => {
+   const names = (version: string) => typeNames(resolveCustomizations('mssql', version).dataTypes);
+
+   it.each([
+      ['16.0.4135.4', false], // 2022
+      ['17.0.1000.7', true], // 2025
+      ['999', true] // Azure SQL (featuresVersion)
+   ])('%s → %s', (version, expected) => {
+      expect(names(version).includes('JSON')).toBe(expected);
+      expect(names(version).includes('VECTOR')).toBe(expected);
+   });
+});
