@@ -117,11 +117,15 @@
                   />
                   <button
                      type="button"
-                     class="btn btn-sm ml-2"
+                     class="btn btn-primary ml-2"
                      :disabled="!addChoice"
                      @click="add"
                   >
-                     {{ t('general.add') }}
+                     <BaseIcon
+                        icon-name="plus"
+                        :size="16"
+                        class="mr-1"
+                     />{{ t('general.add') }}
                   </button>
                </div>
             </div>
