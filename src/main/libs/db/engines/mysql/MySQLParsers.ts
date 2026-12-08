@@ -324,7 +324,8 @@ export interface ColumnRow {
 
 /** information_schema.COLUMNS row (+ SHOW CREATE TABLE details) → Antares field */
 export function mapColumn (field: ColumnRow, createColumns: Record<string, CreateTableColumn> | false) {
-   const numLengthMatch = field.COLUMN_TYPE.match(/int\(([^)]+)\)/);
+   // Integer display width, VECTOR dimensions (CHARACTER_MAXIMUM_LENGTH is in bytes there)
+   const numLengthMatch = field.COLUMN_TYPE.match(/(?:int|vector)\(([^)]+)\)/);
    const numLength = numLengthMatch ? +numLengthMatch.pop() : field.NUMERIC_PRECISION || null;
    const enumValues = /(enum|set)/.test(field.COLUMN_TYPE)
       ? field.COLUMN_TYPE.match(/\(([^)]+)\)/)[0].slice(1, -1)

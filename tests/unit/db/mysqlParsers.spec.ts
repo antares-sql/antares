@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { CreateTableColumn, parameterLength, ParameterTypeRow, parseCreateTableColumns, parseEvent, parseReturnType, parseRoutine, parseTrigger } from '../../../src/main/libs/db/engines/mysql/MySQLParsers';
+import { CreateTableColumn, mapColumn, parameterLength, ParameterTypeRow, parseCreateTableColumns, parseEvent, parseReturnType, parseRoutine, parseTrigger } from '../../../src/main/libs/db/engines/mysql/MySQLParsers';
 
 describe('MySQL parseCreateTableColumns', () => {
    const columns = (definitions: string) =>
@@ -143,5 +143,36 @@ describe('MySQL parseEvent', () => {
 
    it('reads the state from the header, not from the body', () => {
       expect(parseEvent('CREATE EVENT `e` ON SCHEDULE EVERY 1 HOUR ON COMPLETION NOT PRESERVE DISABLE DO UPDATE flags SET mode = \'ENABLE\'', 'e').state).toBe('DISABLE');
+   });
+});
+
+describe('MySQL mapColumn', () => {
+   const row = (props: Record<string, unknown>) => ({
+      COLUMN_NAME: 'c',
+      COLUMN_KEY: '',
+      COLUMN_DEFAULT: null as string,
+      TABLE_SCHEMA: 's',
+      TABLE_NAME: 't',
+      NUMERIC_PRECISION: null as number,
+      NUMERIC_SCALE: null as number,
+      DATETIME_PRECISION: null as number,
+      CHARACTER_MAXIMUM_LENGTH: null as number,
+      IS_NULLABLE: 'YES',
+      ORDINAL_POSITION: 1,
+      CHARACTER_SET_NAME: null as string,
+      COLLATION_NAME: null as string,
+      EXTRA: '',
+      COLUMN_COMMENT: '',
+      ...props
+   }) as never;
+
+   it('reads the VECTOR dimensions, not its length in bytes', () => {
+      expect(mapColumn(row({ DATA_TYPE: 'vector', COLUMN_TYPE: 'vector(3)', CHARACTER_MAXIMUM_LENGTH: 12 }), false))
+         .toMatchObject({ type: 'VECTOR', numLength: 3 });
+   });
+
+   it('reads the integer display width', () => {
+      expect(mapColumn(row({ DATA_TYPE: 'int', COLUMN_TYPE: 'int(11) unsigned', NUMERIC_PRECISION: 10 }), false))
+         .toMatchObject({ type: 'INT', numLength: 11, unsigned: true });
    });
 });

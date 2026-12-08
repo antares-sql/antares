@@ -132,3 +132,17 @@ describe('MariaDB versioned types', () => {
       expect(typeNames(resolveCustomizations('maria', '10.3').dataTypes)).toEqual(typeNames(resolveCustomizations('mysql', '8.4').dataTypes));
    });
 });
+
+describe('VECTOR', () => {
+   const hasVector = (client: 'mysql' | 'maria', version: string) =>
+      typeNames(resolveCustomizations(client, version).dataTypes).includes('VECTOR');
+
+   it.each([
+      ['mysql', '8.4.3', false],
+      ['mysql', '9.0.0', true],
+      ['maria', '11.4.3', false],
+      ['maria', '11.7.2', true]
+   ] as const)('%s %s → %s', (client, version, expected) => {
+      expect(hasVector(client, version)).toBe(expected);
+   });
+});

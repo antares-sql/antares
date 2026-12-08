@@ -24,6 +24,11 @@ const mariaOnlyTypes: TypesGroup[] = [
    }
 ];
 
+/** MySQL types that MariaDB added in another version */
+const mariaVersions: Record<string, string> = {
+   VECTOR: '11.7'
+};
+
 // Before "other" and "unknown", as in the PostgreSQL catalog
 const tailGroups = ['other', 'unknown'];
 
@@ -31,4 +36,7 @@ export default [
    ...mysqlTypes.filter(group => !tailGroups.includes(group.group)),
    ...mariaOnlyTypes,
    ...mysqlTypes.filter(group => tailGroups.includes(group.group))
-].map(group => ({ ...group, types: group.types.map(type => ({ ...type })) })) as TypesGroup[];
+].map(group => ({
+   ...group,
+   types: group.types.map(type => mariaVersions[type.name] ? { ...type, minVersion: mariaVersions[type.name] } : { ...type })
+})) as TypesGroup[];
