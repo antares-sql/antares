@@ -8,6 +8,7 @@ export const customizations: Customizations = {
    defaultPort: 5432,
    defaultUser: 'postgres',
    defaultDatabase: 'postgres',
+   minSupportedVersion: '11',
    dataTypes: postgresqlTypes,
    indexTypes: [
       'PRIMARY',

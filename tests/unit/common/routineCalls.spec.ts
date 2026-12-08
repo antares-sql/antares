@@ -49,8 +49,8 @@ describe('editor customizations', () => {
       expect(customizations[client]).toMatchObject({ sqlDialect, formatterLanguage, connectionString });
    });
 
-   it('MariaDB inherits everything else from MySQL, but its types and version overrides', () => {
-      expect({ ...customizations.maria, sqlDialect: null, formatterLanguage: null, connectionIcon: null, versionOverrides: null, dataTypes: null })
-         .toEqual({ ...customizations.mysql, sqlDialect: null, formatterLanguage: null, connectionIcon: null, versionOverrides: null, dataTypes: null });
+   it('MariaDB inherits everything else from MySQL, but its types and versions', () => {
+      expect({ ...customizations.maria, sqlDialect: null, formatterLanguage: null, connectionIcon: null, versionOverrides: null, dataTypes: null, minSupportedVersion: null })
+         .toEqual({ ...customizations.mysql, sqlDialect: null, formatterLanguage: null, connectionIcon: null, versionOverrides: null, dataTypes: null, minSupportedVersion: null });
    });
 });

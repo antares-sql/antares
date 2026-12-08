@@ -132,7 +132,8 @@ export const itIT = {
       showTableSize: 'Mostra dimensioni tabella nella sidebar',
       showTableSizeDescription: 'Abilitare questa opzione può compromettere le performance in schemi con molte tabelle.',
       savedConnectionsReadOnly: 'Le connessioni salvate non possono essere sbloccate in questa finestra perché la chiave di cifratura non è disponibile (è aperta un\'altra finestra di Antares?). Le modifiche alle connessioni fatte qui non verranno salvate: riavvia Antares per usarle.',
-      savedConnectionsReset: 'Le connessioni salvate non sono state decifrate e sono state reimpostate. Il file originale è stato conservato in {path}.'
+      savedConnectionsReset: 'Le connessioni salvate non sono state decifrate e sono state reimpostate. Il file originale è stato conservato in {path}.',
+      unsupportedServerVersion: '{name} {version} è precedente alla versione minima supportata ({minVersion}): alcune funzionalità potrebbero non funzionare.'
    },
    database: {
       filters: 'Filtri',

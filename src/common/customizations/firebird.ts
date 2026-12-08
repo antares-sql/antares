@@ -8,6 +8,7 @@ export const customizations: Customizations = {
    defaultPort: 3050,
    defaultUser: 'SYSDBA',
    defaultDatabase: null,
+   minSupportedVersion: '3.0',
    dataTypes: firebirdTypes,
    indexTypes: [
       'PRIMARY',

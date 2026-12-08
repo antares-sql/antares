@@ -12,6 +12,8 @@ export interface Customizations {
    operators?: TableFilterOperator[];
    /** Default connection icon (Antares icon name, see renderer/libs/icons), used when the user picks none */
    connectionIcon?: string;
+   /** Oldest supported server version: connecting to an older one shows a warning */
+   minSupportedVersion?: string;
    // Core
    database?: boolean;
    collations?: boolean;

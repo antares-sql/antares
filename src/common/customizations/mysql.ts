@@ -9,6 +9,7 @@ export const customizations: Customizations = {
    defaultPort: 3306,
    defaultUser: 'root',
    defaultDatabase: null,
+   minSupportedVersion: '5.7',
    dataTypes: mysqlTypes,
    operators: ['=', '!=', '>', '<', '>=', '<=', 'IN', 'NOT IN', 'LIKE', 'NOT LIKE', 'RLIKE', 'NOT RLIKE', 'BETWEEN', 'IS NULL', 'IS NOT NULL'],
    indexTypes: [
@@ -108,6 +109,7 @@ export const mariaCustomizations: Customizations = {
    connectionIcon: 'brand:mariadb',
    sqlDialect: 'mariadb',
    formatterLanguage: 'mariadb',
+   minSupportedVersion: '10.3',
    dataTypes: mariaTypes,
    // CHECK constraints exist since 10.2.1: the MySQL overrides do not apply
    versionOverrides: []

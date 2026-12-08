@@ -90,13 +90,15 @@ Download the `.dmg` for your Mac (`arm64` for Apple Silicon, `x64` for Intel) an
 
 ### Databases
 
-- [x] MySQL/MariaDB
-- [x] PostgreSQL
-- [x] SQLite
-- [x] Firebird SQL
-- [x] SQL Server
+- [x] MySQL 5.7+ / MariaDB 10.3+
+- [x] PostgreSQL 11+
+- [x] SQLite (bundled)
+- [x] Firebird SQL 3.0+
+- [x] SQL Server 2017+, Azure SQL
 - [ ] DuckDB
 - [ ] More...
+
+Older server versions may connect, but some features may not work (Antares shows a warning). Features of newer versions (data types, partial indexes...) are offered only on the servers that have them.
 
 ### Operating Systems
 

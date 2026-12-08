@@ -1,4 +1,4 @@
-import { detectClient, resolveCustomizations } from 'common/customizations/resolve';
+import { detectClient, isUnsupportedVersion, resolveCustomizations } from 'common/customizations/resolve';
 import {
    ClientCode,
    CollationInfos,
@@ -19,6 +19,7 @@ import { uidGen } from 'common/libs/uidGen';
 import Store from 'electron-store';
 import { defineStore } from 'pinia';
 
+import { i18n } from '@/i18n';
 import Connection from '@/ipc-api/Connection';
 import Schema from '@/ipc-api/Schema';
 import Users from '@/ipc-api/Users';
@@ -268,9 +269,21 @@ export const useWorkspacesStore = defineStore('workspaces', {
                         connectionsStore.editConnection({ ...connection, client });
 
                      // Unknown version: base customizations, without versioned overrides and types
-                     const clientCustomizations = resolveCustomizations(client, version?.featuresVersion ?? version?.number);
+                     const featuresVersion = version?.featuresVersion ?? version?.number;
+                     const clientCustomizations = resolveCustomizations(client, featuresVersion);
                      const dataTypes = clientCustomizations.dataTypes;
                      const indexTypes = clientCustomizations.indexTypes;
+
+                     if (isUnsupportedVersion(clientCustomizations, featuresVersion)) {
+                        notificationsStore.addNotification({
+                           status: 'warning',
+                           message: i18n.global.t('connection.unsupportedServerVersion', {
+                              name: version.name,
+                              version: version.number,
+                              minVersion: clientCustomizations.minSupportedVersion
+                           })
+                        });
+                     }
 
                      const cachedTabs: WorkspaceTab[] = settingsStore.restoreTabs ? normalizeGroups(persistentStore.get(connection.uid, []) as WorkspaceTab[]) : [];
 

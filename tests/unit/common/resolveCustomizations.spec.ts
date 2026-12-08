@@ -1,5 +1,5 @@
 import customizations from 'common/customizations';
-import { applyVersion, detectClient, filterDataTypes, resolveCustomizations } from 'common/customizations/resolve';
+import { applyVersion, detectClient, filterDataTypes, isUnsupportedVersion, resolveCustomizations } from 'common/customizations/resolve';
 import { TypesGroup } from 'common/interfaces/antares';
 import { Customizations } from 'common/interfaces/customizations';
 import { describe, expect, it } from 'vitest';
@@ -157,5 +157,26 @@ describe('SQL Server 2025 types', () => {
    ])('%s → %s', (version, expected) => {
       expect(names(version).includes('JSON')).toBe(expected);
       expect(names(version).includes('VECTOR')).toBe(expected);
+   });
+});
+
+describe('isUnsupportedVersion', () => {
+   it.each([
+      ['mysql', '5.6.51', true],
+      ['mysql', '5.7.44', false],
+      ['maria', '10.2.44', true],
+      ['maria', '10.3.39', false],
+      ['pg', '10.23', true],
+      ['pg', '11.22', false],
+      ['mssql', '13.0.4001.0', true], // 2016 SP1
+      ['mssql', '14.0.3456.2', false], // 2017
+      ['mssql', '999', false], // Azure SQL
+      ['firebird', '2.5.9', true],
+      ['firebird', '3.0.12', false],
+      ['sqlite', '3.0.0', false],
+      ['mysql', undefined, false],
+      ['mysql', 'unknown', false]
+   ] as const)('%s %s → %s', (client, version, expected) => {
+      expect(isUnsupportedVersion(resolveCustomizations(client, version), version)).toBe(expected);
    });
 });

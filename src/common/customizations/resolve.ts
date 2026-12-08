@@ -1,7 +1,7 @@
 import customizations from 'common/customizations';
 import { ClientCode, TypesGroup } from 'common/interfaces/antares';
 import { Customizations } from 'common/interfaces/customizations';
-import { isVersionInRange } from 'common/libs/versionUtils';
+import { compareVersions, isVersionInRange, parseVersion } from 'common/libs/versionUtils';
 
 /** Types available on a server version; groups left empty are removed */
 export const filterDataTypes = (dataTypes: TypesGroup[], version?: string): TypesGroup[] =>
@@ -45,3 +45,7 @@ export const detectClient = (client: ClientCode, version?: { name?: string; flav
 /** Customizations of a client for a server version (see applyVersion) */
 export const resolveCustomizations = (client: ClientCode, version?: string): Customizations =>
    applyVersion(customizations[client], version);
+
+/** Whether the server is older than the oldest supported version (unknown versions are not) */
+export const isUnsupportedVersion = (customizations: Customizations, version?: string): boolean =>
+   !!customizations.minSupportedVersion && !!parseVersion(version) && compareVersions(version, customizations.minSupportedVersion) < 0;
