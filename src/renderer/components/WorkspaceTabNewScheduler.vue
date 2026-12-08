@@ -144,8 +144,7 @@
 <script setup lang="ts">
 import { ConnectionParams, EventInfos } from 'common/interfaces/antares';
 import { ipcRenderer } from 'electron';
-import { storeToRefs } from 'pinia';
-import { Component, computed, onBeforeUnmount, onMounted, onUnmounted, Prop, Ref, ref, watch } from 'vue';
+import { Component, computed, onBeforeUnmount, onMounted, Prop, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
@@ -153,9 +152,9 @@ import BaseLoader from '@/components/BaseLoader.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import QueryEditor from '@/components/QueryEditor.vue';
 import WorkspaceTabPropsSchedulerTimingModal from '@/components/WorkspaceTabPropsSchedulerTimingModal.vue';
+import { useFillHeight } from '@/composables/useFillHeight';
 import Schedulers from '@/ipc-api/Schedulers';
 import { EditorApi } from '@/libs/editorApi';
-import { useConsoleStore } from '@/stores/console';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
@@ -174,7 +173,6 @@ const props = defineProps({
 
 const { addNotification } = useNotificationsStore();
 const workspacesStore = useWorkspacesStore();
-const { consoleHeight } = storeToRefs(useConsoleStore());
 
 const {
    getWorkspace,
@@ -257,18 +255,10 @@ const clearChanges = () => {
    queryEditor.value.setValue(localScheduler.value.sql);
 };
 
-const resizeQueryEditor = () => {
-   if (queryEditor.value) {
-      let sizeToSubtract = 0;
-      const footer = document.getElementById('footer');
-      if (footer) sizeToSubtract += footer.offsetHeight;
-      sizeToSubtract += consoleHeight.value;
-
-      const size = window.innerHeight - queryEditor.value.$el.getBoundingClientRect().top - sizeToSubtract;
-      editorHeight.value = size;
-      queryEditor.value.resize();
-   }
-};
+const { refresh: resizeQueryEditor } = useFillHeight(queryEditor, height => {
+   editorHeight.value = height;
+   queryEditor.value?.resize();
+});
 
 const showTimingModal = () => {
    isTimingModal.value = true;
@@ -294,10 +284,6 @@ watch(() => props.isActive, (val) => {
 
 watch(isChanged, (val) => {
    setUnsavedChanges({ uid: props.connection.uid, tUid: props.tabUid, isChanged: val });
-});
-
-watch(consoleHeight, () => {
-   resizeQueryEditor();
 });
 
 originalScheduler.value = {
@@ -330,10 +316,6 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
    ipcRenderer.removeListener('save-content', saveContentListener);
-});
-
-onUnmounted(() => {
-   window.removeEventListener('resize', resizeQueryEditor);
 });
 
 </script>

@@ -156,14 +156,13 @@
 
 <script setup lang="ts">
 import { TableField, TableForeign, TableIndex } from 'common/interfaces/antares';
-import { storeToRefs } from 'pinia';
-import { Component, computed, onMounted, onUnmounted, onUpdated, Prop, Ref, ref, watch } from 'vue';
+import { Component, computed, onUpdated, Prop, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import * as Draggable from 'vuedraggable';
 
 import TableContext from '@/components/WorkspaceTabPropsTableContext.vue';
 import TableRow from '@/components/WorkspaceTabPropsTableRow.vue';
-import { useConsoleStore } from '@/stores/console';
+import { useFillHeight } from '@/composables/useFillHeight';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
@@ -189,11 +188,8 @@ const emit = defineEmits([
 ]);
 
 const workspacesStore = useWorkspacesStore();
-const consoleStore = useConsoleStore();
 
 const { getWorkspace, getDataTypes } = workspacesStore;
-
-const { consoleHeight } = storeToRefs(consoleStore);
 
 const tableWrapper: Ref<HTMLDivElement> = ref(null);
 const propTable: Ref<HTMLDivElement> = ref(null);
@@ -209,26 +205,9 @@ const customizations = computed(() => getWorkspace(props.connUid).customizations
 const dataTypes = computed(() => getDataTypes(props.connUid, props.schema)) as any;
 const fieldsLength = computed(() => props.fields.length);
 
-const resizeResults = () => {
-   if (resultTable.value) {
-      const el = tableWrapper.value;
-
-      if (el) {
-         let sizeToSubtract = 0;
-         const footer = document.getElementById('footer');
-         if (footer) sizeToSubtract += footer.offsetHeight;
-
-         sizeToSubtract += consoleHeight.value;
-
-         const size = window.innerHeight - el.getBoundingClientRect().top - sizeToSubtract;
-         resultsSize.value = size;
-      }
-   }
-};
-
-const refreshScroller = () => {
-   resizeResults();
-};
+const { refresh: refreshScroller } = useFillHeight(tableWrapper, height => {
+   resultsSize.value = height;
+});
 
 const contextMenu = (event: MouseEvent, uid: string) => {
    selectedField.value = props.fields.find(field => field._antares_id === uid);
@@ -263,24 +242,12 @@ watch(fieldsLength, () => {
    refreshScroller();
 });
 
-watch(consoleHeight, () => {
-   resizeResults();
-});
-
 onUpdated(() => {
    if (propTable.value)
       refreshScroller();
 
    if (tableWrapper.value)
       scrollElement.value = tableWrapper.value;
-});
-
-onMounted(() => {
-   window.addEventListener('resize', resizeResults);
-});
-
-onUnmounted(() => {
-   window.removeEventListener('resize', resizeResults);
 });
 
 defineExpose({ tableWrapper });

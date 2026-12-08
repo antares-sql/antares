@@ -117,18 +117,17 @@
 
 <script setup lang="ts">
 import { ipcRenderer } from 'electron';
-import { storeToRefs } from 'pinia';
-import { Component, computed, onBeforeUnmount, onMounted, onUnmounted, Ref, ref, watch } from 'vue';
+import { Component, computed, onBeforeUnmount, onMounted, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseLoader from '@/components/BaseLoader.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import QueryEditor from '@/components/QueryEditor.vue';
+import { useFillHeight } from '@/composables/useFillHeight';
 import Views from '@/ipc-api/Views';
 import { EditorApi } from '@/libs/editorApi';
 import { isCurrentTabLoad, isTabChanged } from '@/libs/tabGroups';
-import { useConsoleStore } from '@/stores/console';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
@@ -279,16 +278,10 @@ const clearChanges = () => {
    queryEditor.value.setValue(localView.value.sql);
 };
 
-const { consoleHeight } = storeToRefs(useConsoleStore());
-
-const resizeQueryEditor = () => {
-   if (queryEditor.value) {
-      const footer = document.getElementById('footer');
-      const size = window.innerHeight - queryEditor.value.$el.getBoundingClientRect().top - footer.offsetHeight - consoleHeight.value;
-      editorHeight.value = size;
-      queryEditor.value.resize();
-   }
-};
+const { refresh: resizeQueryEditor } = useFillHeight(queryEditor, height => {
+   editorHeight.value = height;
+   queryEditor.value?.resize();
+});
 
 const saveContentListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
@@ -324,10 +317,6 @@ watch(() => props.isVisible, (val) => {
    }
 });
 
-watch(consoleHeight, () => {
-   resizeQueryEditor();
-});
-
 watch(isChanged, (val) => {
    setUnsavedChanges({ uid: props.connection.uid, tUid: props.tabUid, isChanged: val });
 });
@@ -338,13 +327,7 @@ watch(isChanged, (val) => {
 })();
 
 onMounted(() => {
-   window.addEventListener('resize', resizeQueryEditor);
-
    ipcRenderer.on('save-content', saveContentListener);
-});
-
-onUnmounted(() => {
-   window.removeEventListener('resize', resizeQueryEditor);
 });
 
 onBeforeUnmount(() => {
