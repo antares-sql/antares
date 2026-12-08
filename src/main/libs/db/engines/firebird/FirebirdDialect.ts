@@ -11,6 +11,11 @@ export class FirebirdDialect extends QueryDialect {
       return `"${name}"`;
    }
 
+   dateTimeLiteral (value: string) {
+      const precisionLimitedValue = value.replace(/(\d{2}:\d{2}:\d{2}\.)(\d{4})\d+/, '$1$2');
+      return this.quoteString(precisionLimitedValue);
+   }
+
    protected tableRef (query: antares.QueryBuilderObject) {
       return this.quoteIdentifier(query.from);
    }

@@ -71,6 +71,8 @@ export const defaults: Customizations = {
    schedulerSettings: false,
    indexes: false,
    partialIndexes: false,
+   generatedColumns: false,
+   generatedStorages: [],
    foreigns: false,
    sortableFields: false,
    unsigned: false,

@@ -1,5 +1,6 @@
 import { formatDateTime } from 'common/libs/dates';
 
+import { BaseClient } from '../../clients/BaseClient';
 import { BaseExporter } from '../BaseExporter';
 
 /** Converts a value read from the database into an SQL literal */
@@ -44,7 +45,23 @@ export abstract class SqlExporter extends BaseExporter {
 
    abstract get host (): string;
 
-   abstract getServerVersion (): Promise<string>;
+   /** Connection of the dump: its server version decides the catalog queries */
+   protected abstract _client: BaseClient;
+
+   /** Server version, read once per connection (client.serverVersion) */
+   protected async _loadServerVersion () {
+      return this._client.serverVersion ?? await this._client.loadServerVersion();
+   }
+
+   async getServerVersion () {
+      const version = await this._loadServerVersion();
+      return `${version.name} ${version.number}`;
+   }
+
+   /** Whether the server is at least this version (common/libs/versionUtils) */
+   protected _serverSince (minVersion: string) {
+      return this._client.isServerVersionInRange({ minVersion });
+   }
 
    /** Identifier quoting */
    abstract quoteName (name: string): string;
@@ -55,6 +72,8 @@ export abstract class SqlExporter extends BaseExporter {
    }
 
    async dump () {
+      // Before anything else: prepare() and the catalog queries depend on it
+      await this._loadServerVersion();
       await this.prepare();
 
       const { includes } = this._options;

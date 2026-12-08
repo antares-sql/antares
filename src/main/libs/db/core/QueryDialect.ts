@@ -19,6 +19,11 @@ export abstract class QueryDialect {
       return `'${value.replaceAll('\'', '\'\'')}'`;
    }
 
+   /** Date/time string literal */
+   dateTimeLiteral (value: string): string {
+      return this.quoteString(value);
+   }
+
    /** Binary literal */
    blobLiteral (data: Buffer): string {
       return `X'${data.toString('hex')}'`;
@@ -29,6 +34,11 @@ export abstract class QueryDialect {
       if (!/^[01]*$/.test(bits))
          throw new Error(`Invalid bit value: ${bits}`);
       return `b'${bits}'`;
+   }
+
+   /** Vector from its text, e.g. [1,2.5,3] (converted implicitly where the engine allows it) */
+   vectorLiteral (text: string): string {
+      return this.quoteString(text);
    }
 
    /** Boolean value as received from the UI ('true' / 'false' / boolean) */

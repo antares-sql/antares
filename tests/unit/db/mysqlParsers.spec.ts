@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { CreateTableColumn, parameterLength, ParameterTypeRow, parseCreateTableColumns, parseEvent, parseReturnType, parseRoutine, parseTrigger } from '../../../src/main/libs/db/engines/mysql/MySQLParsers';
+import { CreateTableColumn, mapColumn, parameterLength, ParameterTypeRow, parseCreateTableColumns, parseEvent, parseReturnType, parseRoutine, parseTrigger, vectorToText } from '../../../src/main/libs/db/engines/mysql/MySQLParsers';
 
 describe('MySQL parseCreateTableColumns', () => {
    const columns = (definitions: string) =>
@@ -23,6 +23,26 @@ describe('MySQL parseCreateTableColumns', () => {
       expect(result.b.default).toBe('current_timestamp(3)');
       expect(result.c.default).toBe('(1 + 2)');
       expect(result.c.check).toBe('`c` > 0');
+   });
+
+   it('reads generation expressions with nested calls, commas and quotes', () => {
+      const result = columns([
+         '  `id` int NOT NULL,',
+         '  `label` varchar(40) GENERATED ALWAYS AS (concat(_latin1\'#,\',upper(`id`),_latin1\'it\\\'s\')) VIRTUAL,',
+         '  `total` decimal(12,2) GENERATED ALWAYS AS ((`price` * `qty`)) STORED NOT NULL,',
+         '  `qty` int DEFAULT NULL,',
+         '  PRIMARY KEY (`id`)'
+      ].join('\n'));
+      expect(Object.keys(result)).toEqual(['id', 'label', 'total', 'qty']);
+      expect(result.label.generated).toBe('concat(_latin1\'#,\',upper(`id`),_latin1\'it\\\'s\')');
+      expect(result.total.generated).toBe('(`price` * `qty`)');
+      expect(result.qty.default).toBe('NULL');
+      expect(result.id.generated).toBeUndefined();
+   });
+
+   it('finds the columns after a table name with parentheses', () => {
+      const result = parseCreateTableColumns('CREATE TABLE `t(1)` (\n  `a` int DEFAULT 1\n)') as Record<string, CreateTableColumn>;
+      expect(result.a.default).toBe('1');
    });
 });
 
@@ -143,5 +163,65 @@ describe('MySQL parseEvent', () => {
 
    it('reads the state from the header, not from the body', () => {
       expect(parseEvent('CREATE EVENT `e` ON SCHEDULE EVERY 1 HOUR ON COMPLETION NOT PRESERVE DISABLE DO UPDATE flags SET mode = \'ENABLE\'', 'e').state).toBe('DISABLE');
+   });
+});
+
+describe('MySQL mapColumn', () => {
+   const row = (props: Record<string, unknown>) => ({
+      COLUMN_NAME: 'c',
+      COLUMN_KEY: '',
+      COLUMN_DEFAULT: null as string,
+      TABLE_SCHEMA: 's',
+      TABLE_NAME: 't',
+      NUMERIC_PRECISION: null as number,
+      NUMERIC_SCALE: null as number,
+      DATETIME_PRECISION: null as number,
+      CHARACTER_MAXIMUM_LENGTH: null as number,
+      IS_NULLABLE: 'YES',
+      ORDINAL_POSITION: 1,
+      CHARACTER_SET_NAME: null as string,
+      COLLATION_NAME: null as string,
+      EXTRA: '',
+      COLUMN_COMMENT: '',
+      ...props
+   }) as never;
+
+   it('reads the VECTOR dimensions, not its length in bytes', () => {
+      expect(mapColumn(row({ DATA_TYPE: 'vector', COLUMN_TYPE: 'vector(3)', CHARACTER_MAXIMUM_LENGTH: 12 }), false))
+         .toMatchObject({ type: 'VECTOR', numLength: 3 });
+   });
+
+   it('reads the integer display width', () => {
+      expect(mapColumn(row({ DATA_TYPE: 'int', COLUMN_TYPE: 'int(11) unsigned', NUMERIC_PRECISION: 10 }), false))
+         .toMatchObject({ type: 'INT', numLength: 11, unsigned: true });
+   });
+
+   it.each([
+      ['VIRTUAL GENERATED', 'VIRTUAL'],
+      ['STORED GENERATED', 'STORED'],
+      ['PERSISTENT GENERATED', 'STORED'] // MariaDB < 10.2
+   ])('reads the expression and the storage of %s columns', (extra, storage) => {
+      expect(mapColumn(row({ DATA_TYPE: 'int', COLUMN_TYPE: 'int(11)', EXTRA: extra, GENERATION_EXPRESSION: '`a` * 2' }), false))
+         .toMatchObject({ generated: '`a` * 2', generatedStorage: storage });
+   });
+
+   it('takes the expression from SHOW CREATE TABLE (MySQL 8 escapes it in information_schema)', () => {
+      const createColumns = { l: { name: 'l', type: 'VARCHAR', length: '40', default: null as string, generated: 'concat(_latin1\'#\',`id`)' } };
+      expect(mapColumn(row({ COLUMN_NAME: 'l', DATA_TYPE: 'varchar', COLUMN_TYPE: 'varchar(40)', EXTRA: 'VIRTUAL GENERATED', GENERATION_EXPRESSION: 'concat(_latin1\\\'#\\\',`id`)' }), createColumns).generated)
+         .toBe('concat(_latin1\'#\',`id`)');
+   });
+
+   it('does not take expression defaults for generated columns', () => {
+      const column = mapColumn(row({ DATA_TYPE: 'datetime', COLUMN_TYPE: 'datetime', EXTRA: 'DEFAULT_GENERATED', COLUMN_DEFAULT: 'CURRENT_TIMESTAMP' }), false);
+      expect(column.generated).toBeUndefined();
+   });
+});
+
+describe('MySQL vectorToText', () => {
+   it('reads float32 values with the shortest text that reads back the same', () => {
+      const data = Buffer.alloc(24);
+      [1, 2.5, 0.1, -3.4e38, 4e20, 1e-7].forEach((value, i) => data.writeFloatLE(value, i * 4));
+      expect(vectorToText(data)).toBe('[1,2.5,0.1,-3.4e+38,4e+20,1e-7]');
+      expect(vectorToText(Buffer.alloc(0))).toBe('[]');
    });
 });

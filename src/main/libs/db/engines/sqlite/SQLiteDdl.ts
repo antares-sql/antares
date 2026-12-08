@@ -49,8 +49,17 @@ export class SQLiteDdl extends DdlGenerator {
               field.datePrecision
             : false;
 
-         newColumns.push(`"${field.name}" 
-            ${field.type.toUpperCase()}${length ? `(${length})` : ''} 
+         if (field.generated) {
+            newColumns.push([
+               `"${field.name}" ${field.type.toUpperCase()}${length ? `(${length})` : ''}`,
+               `GENERATED ALWAYS AS (${field.generated}) ${field.generatedStorage === 'STORED' ? 'STORED' : 'VIRTUAL'}`,
+               field.nullable ? '' : 'NOT NULL'
+            ].filter(Boolean).join(' '));
+            return;
+         }
+
+         newColumns.push(`"${field.name}"
+            ${field.type.toUpperCase()}${length ? `(${length})` : ''}
             ${field.unsigned ? 'UNSIGNED' : ''} 
             ${field.nullable ? 'NULL' : 'NOT NULL'}
             ${field.autoIncrement ? 'PRIMARY KEY AUTOINCREMENT' : ''}

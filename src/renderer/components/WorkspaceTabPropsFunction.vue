@@ -34,7 +34,7 @@
                <BaseToolbarOverflow>
                   <button
                      class="btn btn-dark btn-sm"
-                     :disabled="isChanged"
+                     :disabled="!hasLoaded || isChanged"
                      @click="runFunctionCheck"
                   >
                      <BaseIcon
@@ -217,8 +217,7 @@ import { AlterFunctionParams, FunctionInfos, FunctionParam } from 'common/interf
 import { buildFunctionCall } from 'common/libs/routineCalls';
 import { uidGen } from 'common/libs/uidGen';
 import { ipcRenderer } from 'electron';
-import { storeToRefs } from 'pinia';
-import { Component, computed, onBeforeUnmount, onMounted, onUnmounted, Ref, ref, watch } from 'vue';
+import { Component, computed, onBeforeUnmount, onMounted, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
@@ -228,9 +227,10 @@ import BaseToolbarOverflow from '@/components/BaseToolbarOverflow.vue';
 import ModalAskParameters from '@/components/ModalAskParameters.vue';
 import QueryEditor from '@/components/QueryEditor.vue';
 import WorkspaceTabPropsFunctionParamsModal from '@/components/WorkspaceTabPropsFunctionParamsModal.vue';
+import { useFillHeight } from '@/composables/useFillHeight';
 import Functions from '@/ipc-api/Functions';
 import { EditorApi } from '@/libs/editorApi';
-import { useConsoleStore } from '@/stores/console';
+import { isCurrentTabLoad, isTabChanged } from '@/libs/tabGroups';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
@@ -249,7 +249,6 @@ const props = defineProps({
 
 const { addNotification } = useNotificationsStore();
 const workspacesStore = useWorkspacesStore();
-const { consoleHeight } = storeToRefs(useConsoleStore());
 
 const {
    getWorkspace,
@@ -263,6 +262,7 @@ const {
 const queryEditor: Ref<Component & EditorApi & { $el: HTMLElement }> = ref(null);
 const firstInput: Ref<HTMLInputElement> = ref(null);
 const isLoading = ref(false);
+const hasLoaded = ref(false);
 const isSaving = ref(false);
 const isParamsModal = ref(false);
 const isAskingParameters = ref(false);
@@ -271,6 +271,7 @@ const localFunction: Ref<FunctionInfos> = ref({ name: '', sql: '', definer: null
 const lastFunction = ref(null);
 const sqlProxy = ref('');
 const editorHeight = ref(300);
+let loadRequestId = 0;
 
 const workspace = computed(() => {
    return getWorkspace(props.connection.uid);
@@ -281,7 +282,7 @@ const customizations = computed(() => {
 });
 
 const isChanged = computed(() => {
-   return JSON.stringify(originalFunction.value) !== JSON.stringify(localFunction.value);
+   return isTabChanged(hasLoaded.value, originalFunction.value, localFunction.value);
 });
 
 const isTableNameValid = computed(() => {
@@ -289,8 +290,14 @@ const isTableNameValid = computed(() => {
 });
 
 const getFunctionData = async () => {
-   if (!props.function) return;
+   const requestId = ++loadRequestId;
+   if (!props.function) {
+      hasLoaded.value = false;
+      isLoading.value = false;
+      return;
+   }
 
+   hasLoaded.value = false;
    isLoading.value = true;
    localFunction.value = { name: '', sql: '', definer: null };
    lastFunction.value = props.function;
@@ -300,9 +307,19 @@ const getFunctionData = async () => {
       schema: props.schema,
       func: props.function
    };
+   const isCurrentRequest = () => isCurrentTabLoad(
+      requestId,
+      loadRequestId,
+      params.schema,
+      props.schema,
+      params.func,
+      props.function
+   );
 
    try {
       const { status, response } = await Functions.getFunctionInformations(params);
+      if (!isCurrentRequest()) return;
+
       if (status === 'success') {
          originalFunction.value = response;
 
@@ -313,11 +330,13 @@ const getFunctionData = async () => {
 
          localFunction.value = JSON.parse(JSON.stringify(originalFunction.value));
          sqlProxy.value = localFunction.value.sql;
+         hasLoaded.value = true;
       }
       else
          addNotification({ status: 'error', message: response });
    }
    catch (err) {
+      if (!isCurrentRequest()) return;
       addNotification({ status: 'error', message: err.stack });
    }
 
@@ -374,18 +393,10 @@ const clearChanges = () => {
    queryEditor.value.setValue(localFunction.value.sql);
 };
 
-const resizeQueryEditor = () => {
-   if (queryEditor.value) {
-      let sizeToSubtract = 0;
-      const footer = document.getElementById('footer');
-      if (footer) sizeToSubtract += footer.offsetHeight;
-      sizeToSubtract += consoleHeight.value;
-
-      const size = window.innerHeight - queryEditor.value.$el.getBoundingClientRect().top - sizeToSubtract;
-      editorHeight.value = size;
-      queryEditor.value.resize();
-   }
-};
+const { refresh: resizeQueryEditor } = useFillHeight(queryEditor, height => {
+   editorHeight.value = height;
+   queryEditor.value?.resize();
+});
 
 const parametersUpdate = (parameters: FunctionParam[]) => {
    localFunction.value = { ...localFunction.value, parameters };
@@ -463,23 +474,13 @@ watch(isChanged, (val) => {
    setUnsavedChanges({ uid: props.connection.uid, tUid: props.tabUid, isChanged: val });
 });
 
-watch(consoleHeight, () => {
-   resizeQueryEditor();
-});
-
 (async () => {
    await getFunctionData();
    queryEditor.value.setValue(localFunction.value.sql);
 })();
 
 onMounted(() => {
-   window.addEventListener('resize', resizeQueryEditor);
-
    ipcRenderer.on('save-content', saveContentListener);
-});
-
-onUnmounted(() => {
-   window.removeEventListener('resize', resizeQueryEditor);
 });
 
 onBeforeUnmount(() => {

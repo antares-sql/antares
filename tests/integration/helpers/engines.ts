@@ -121,11 +121,11 @@ async function connectClient (client: EngineName, params: Record<string, any>, o
 }
 
 /**
- * Engines to test, from `ANTARES_TEST_ENGINES` (comma separated). Defaults to all.
+ * Engines to test, from `ANTARES_TEST_ENGINES` (comma separated). Defaults to all (also when empty).
  * e.g. ANTARES_TEST_ENGINES=sqlite,pg
  */
 export function getTestEngines (): TestEngine[] {
-   const selected = (process.env.ANTARES_TEST_ENGINES ?? 'mysql,maria,pg,sqlite,firebird,mssql')
+   const selected = (process.env.ANTARES_TEST_ENGINES || 'mysql,maria,pg,sqlite,firebird,mssql')
       .split(',')
       .map(s => s.trim())
       .filter(Boolean) as EngineName[];

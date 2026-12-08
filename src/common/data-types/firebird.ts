@@ -24,6 +24,14 @@ export default [
             collation: false,
             unsigned: true,
             zerofill: true
+         },
+         {
+            name: 'INT128',
+            length: false,
+            collation: false,
+            unsigned: false,
+            zerofill: false,
+            minVersion: '4.0'
          }
       ]
    },
@@ -59,6 +67,22 @@ export default [
             collation: false,
             unsigned: false,
             zerofill: false
+         },
+         {
+            name: 'DECFLOAT(16)',
+            length: false,
+            collation: false,
+            unsigned: false,
+            zerofill: false,
+            minVersion: '4.0'
+         },
+         {
+            name: 'DECFLOAT(34)',
+            length: false,
+            collation: false,
+            unsigned: false,
+            zerofill: false,
+            minVersion: '4.0'
          }
       ]
    },
@@ -126,6 +150,34 @@ export default [
          },
          {
             name: 'TIMESTAMP',
+            length: false,
+            collation: false,
+            unsigned: false,
+            zerofill: false
+         },
+         {
+            name: 'TIME WITH TIME ZONE',
+            length: false,
+            collation: false,
+            unsigned: false,
+            zerofill: false,
+            minVersion: '4.0'
+         },
+         {
+            name: 'TIMESTAMP WITH TIME ZONE',
+            length: false,
+            collation: false,
+            unsigned: false,
+            zerofill: false,
+            minVersion: '4.0'
+         }
+      ]
+   },
+   {
+      group: 'boolean',
+      types: [
+         {
+            name: 'BOOLEAN',
             length: false,
             collation: false,
             unsigned: false,

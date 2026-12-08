@@ -78,7 +78,6 @@
                   <div class="form-group">
                      <label class="form-label">{{ localType.kind === 'domain' ? t('database.baseType') : t('database.subtype') }}</label>
                      <BaseSelect
-                        v-if="localType.kind === 'range'"
                         v-model="localType.baseType"
                         :options="subtypeOptions"
                         group-label="group"
@@ -90,15 +89,6 @@
                         class="form-select subtype-select"
                         :class="{'text-uppercase': !isIdentifierSubtype}"
                      />
-                     <input
-                        v-else
-                        v-model="localType.baseType"
-                        class="form-input"
-                        type="text"
-                        :list="`${tabUid}-types`"
-                        :disabled="!isNew"
-                        :title="!isNew ? t('database.typeNotChangeable') : ''"
-                     >
                   </div>
                </div>
                <div class="column">
@@ -285,16 +275,15 @@
 <script setup lang="ts">
 import { ConnectionParams, TypesGroup, UserTypeDetails, UserTypeKind } from 'common/interfaces/antares';
 import { ipcRenderer } from 'electron';
-import { storeToRefs } from 'pinia';
 import { computed, nextTick, onBeforeUnmount, onMounted, Prop, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseLoader from '@/components/BaseLoader.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
+import { useFillHeight } from '@/composables/useFillHeight';
 import UserTypes from '@/ipc-api/UserTypes';
 import { useConnectionsStore } from '@/stores/connections';
-import { useConsoleStore } from '@/stores/console';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore, WorkspaceTab } from '@/stores/workspaces';
 
@@ -315,7 +304,6 @@ const props = defineProps({
 
 const { addNotification } = useNotificationsStore();
 const workspacesStore = useWorkspacesStore();
-const { consoleHeight } = storeToRefs(useConsoleStore());
 const { getConnectionByUid } = useConnectionsStore();
 
 const {
@@ -498,15 +486,9 @@ const clearChanges = () => {
    localType.value = JSON.parse(JSON.stringify(originalType.value));
 };
 
-const resizeBody = () => {
-   if (editorBody.value) {
-      let sizeToSubtract = consoleHeight.value;
-      const footer = document.getElementById('footer');
-      if (footer) sizeToSubtract += footer.offsetHeight;
-
-      bodyHeight.value = window.innerHeight - editorBody.value.getBoundingClientRect().top - sizeToSubtract;
-   }
-};
+useFillHeight(editorBody, height => {
+   bodyHeight.value = height;
+});
 
 const saveContentListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
@@ -531,8 +513,6 @@ watch(() => props.isActive, (val) => {
 
 watch(() => props.isVisible, async (val) => {
    if (val) {
-      setTimeout(resizeBody, 200);
-
       if (!isNew.value && lastUserType.value !== props.userType)
          await getTypeData();
    }
@@ -542,8 +522,6 @@ watch(isChanged, (val) => {
    setUnsavedChanges({ uid: props.connection.uid, tUid: props.tabUid, isChanged: val });
 });
 
-watch(consoleHeight, resizeBody);
-
 onMounted(async () => {
    await getTypeData();
    await nextTick();
@@ -551,8 +529,6 @@ onMounted(async () => {
    if (props.isActive)
       changeBreadcrumbs({ schema: props.schema, userType: props.userType });
 
-   resizeBody();
-   window.addEventListener('resize', resizeBody);
    ipcRenderer.on('save-content', saveContentListener);
 
    if (isNew.value)
@@ -560,7 +536,6 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
-   window.removeEventListener('resize', resizeBody);
    ipcRenderer.removeListener('save-content', saveContentListener);
 });
 </script>

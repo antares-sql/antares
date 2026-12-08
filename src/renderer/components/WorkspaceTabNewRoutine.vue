@@ -167,8 +167,7 @@
 <script setup lang="ts">
 import { FunctionParam } from 'common/interfaces/antares';
 import { ipcRenderer } from 'electron';
-import { storeToRefs } from 'pinia';
-import { Component, computed, onBeforeUnmount, onMounted, onUnmounted, Ref, ref, watch } from 'vue';
+import { Component, computed, onBeforeUnmount, onMounted, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
@@ -176,9 +175,9 @@ import BaseLoader from '@/components/BaseLoader.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import QueryEditor from '@/components/QueryEditor.vue';
 import WorkspaceTabPropsRoutineParamsModal from '@/components/WorkspaceTabPropsRoutineParamsModal.vue';
+import { useFillHeight } from '@/composables/useFillHeight';
 import Routines from '@/ipc-api/Routines';
 import { EditorApi } from '@/libs/editorApi';
-import { useConsoleStore } from '@/stores/console';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
@@ -197,7 +196,6 @@ const props = defineProps({
 
 const { addNotification } = useNotificationsStore();
 const workspacesStore = useWorkspacesStore();
-const { consoleHeight } = storeToRefs(useConsoleStore());
 
 const {
    getWorkspace,
@@ -270,18 +268,10 @@ const clearChanges = () => {
    queryEditor.value.setValue(localRoutine.value.sql);
 };
 
-const resizeQueryEditor = () => {
-   if (queryEditor.value) {
-      let sizeToSubtract = 0;
-      const footer = document.getElementById('footer');
-      if (footer) sizeToSubtract += footer.offsetHeight;
-      sizeToSubtract += consoleHeight.value;
-
-      const size = window.innerHeight - queryEditor.value.$el.getBoundingClientRect().top - sizeToSubtract;
-      editorHeight.value = size;
-      queryEditor.value.resize();
-   }
-};
+const { refresh: resizeQueryEditor } = useFillHeight(queryEditor, height => {
+   editorHeight.value = height;
+   queryEditor.value?.resize();
+});
 
 const parametersUpdate = (parameters: FunctionParam[]) => {
    localRoutine.value = { ...localRoutine.value, parameters };
@@ -307,10 +297,6 @@ watch(() => props.isActive, (val) => {
 
 watch(isChanged, (val) => {
    setUnsavedChanges({ uid: props.connection.uid, tUid: props.tabUid, isChanged: val });
-});
-
-watch(consoleHeight, () => {
-   resizeQueryEditor();
 });
 
 originalRoutine.value = {
@@ -347,7 +333,4 @@ onBeforeUnmount(() => {
    ipcRenderer.removeListener('save-content', saveContentListener);
 });
 
-onUnmounted(() => {
-   window.removeEventListener('resize', resizeQueryEditor);
-});
 </script>

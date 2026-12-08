@@ -141,7 +141,8 @@ export const enUS = {
       showTableSize: 'Show table size in sidebar',
       showTableSizeDescription: 'Enabling this option may affect performance on schemas with many tables.',
       savedConnectionsReadOnly: 'Saved connections can\'t be unlocked in this window because the encryption key is not available (is another Antares window open?). Changes to connections made here won\'t be saved: restart Antares to use them.',
-      savedConnectionsReset: 'Saved connections could not be decrypted and have been reset. The original file was kept in {path}.'
+      savedConnectionsReset: 'Saved connections could not be decrypted and have been reset. The original file was kept in {path}.',
+      unsupportedServerVersion: '{name} {version} is older than the oldest supported version ({minVersion}): some features may not work.'
    },
    database: { // Database related terms
       filters: 'Filters',
@@ -244,6 +245,8 @@ export const enUS = {
       allowNull: 'Allow NULL',
       zeroFill: 'Zero fill',
       customValue: 'Custom value',
+      generatedColumn: 'Generated (computed)',
+      generationStorage: 'Storage',
       onUpdate: 'On update',
       deleteField: 'Delete field',
       createNewIndex: 'Create new index',

@@ -40,6 +40,8 @@ export const customizations: Customizations = {
    triggerSettings: true,
    indexes: true,
    partialIndexes: true,
+   generatedColumns: true,
+   generatedStorages: ['VIRTUAL', 'STORED'],
    foreigns: true,
    sortableFields: true,
    autoIncrement: true,

@@ -8,6 +8,7 @@ export const customizations: Customizations = {
    defaultPort: 3050,
    defaultUser: 'SYSDBA',
    defaultDatabase: null,
+   minSupportedVersion: '3.0',
    dataTypes: firebirdTypes,
    indexTypes: [
       'PRIMARY',
@@ -65,5 +66,12 @@ export const customizations: Customizations = {
    nullable: true,
    procedureCall: 'EXECUTE PROCEDURE "{name}"({params})',
    connectionIcon: 'brand:firebird',
-   sqlDialect: 'firebird'
+   sqlDialect: 'firebird',
+   // COMPUTED BY columns
+   generatedColumns: true,
+   generatedStorages: ['VIRTUAL'],
+   versionOverrides: [
+      // CREATE INDEX ... WHERE
+      { minVersion: '5.0', customizations: { partialIndexes: true } }
+   ]
 };

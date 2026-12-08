@@ -26,11 +26,6 @@ export default class SQLiteExporter extends SqlExporter {
       return path.basename(this._client._params.databasePath);
    }
 
-   async getServerVersion () {
-      const version = await this._client.getVersion();
-      return `${version.name} ${version.number}`;
-   }
-
    quoteName (name: string) {
       return `"${name.replaceAll('"', '""')}"`;
    }

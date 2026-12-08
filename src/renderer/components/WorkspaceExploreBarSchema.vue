@@ -75,7 +75,7 @@
                <summary
                   tabindex="-1"
                   class="accordion-header misc-name"
-                  :class="{'text-bold': breadcrumbs.schema === database.name && breadcrumbs.trigger}"
+                  :class="{'text-bold': breadcrumbs.schema === database.name && breadcrumbs.view}"
                   @contextmenu.prevent="showMiscFolderContext($event, 'view')"
                >
                   <BaseIcon
@@ -127,7 +127,7 @@
                <summary
                   tabindex="-1"
                   class="accordion-header misc-name"
-                  :class="{'text-bold': breadcrumbs.schema === database.name && breadcrumbs.trigger}"
+                  :class="{'text-bold': breadcrumbs.schema === database.name && breadcrumbs.materializedView}"
                   @contextmenu.prevent="showMiscFolderContext($event, 'materializedView')"
                >
                   <BaseIcon
@@ -151,7 +151,7 @@
                            class="menu-item"
                            tabindex="-1"
                            data-tree-item
-                           :class="{'selected': breadcrumbs.schema === database.name && breadcrumbs.view === view.name}"
+                           :class="{'selected': breadcrumbs.schema === database.name && breadcrumbs.materializedView === view.name}"
                            @mousedown.left="selectTable({schema: database.name, table: view})"
                            @dblclick="openDataTab({schema: database.name, table: view})"
                            @contextmenu.prevent="showTableContext($event, view)"
@@ -184,7 +184,7 @@
                >
                   <BaseIcon
                      class="misc-icon mr-1"
-                     icon-name="folder+cog"
+                     icon-name="folder+bolt"
                      :size="18"
                   />
                   <BaseIcon
@@ -213,7 +213,7 @@
                               <BaseIcon
                                  v-else
                                  class="table-icon mr-1"
-                                 icon-name="table+cog"
+                                 icon-name="trigger-function"
                                  :size="18"
                                  :style="`min-width: 18px`"
                               />
@@ -297,7 +297,7 @@
                >
                   <BaseIcon
                      class="misc-icon mr-1"
-                     icon-name="folder+sync"
+                     icon-name="folder+arrow"
                      :size="18"
                      :style="`min-width: 18px`"
                   />
@@ -325,7 +325,7 @@
                            <a class="table-name">
                               <BaseIcon
                                  class="misc-icon mr-1"
-                                 icon-name="trigger-function"
+                                 icon-name="function+bolt"
                                  :size="18"
                               />
                               <span v-html="highlightWord(func.name)" />
@@ -770,7 +770,23 @@ const piePercentage = (val: number) => {
 };
 
 const setBreadcrumbs = (payload: Breadcrumb) => {
-   if (breadcrumbs.value.schema === payload.schema && breadcrumbs.value.table === payload.table) return;
+   const nextBreadcrumbs: Breadcrumb = {
+      function: null,
+      routine: null,
+      query: null,
+      scheduler: null,
+      schema: null,
+      table: null,
+      trigger: null,
+      triggerFunction: null,
+      materializedView: null,
+      userType: null,
+      view: null,
+      ...payload
+   };
+   if ((Object.keys(nextBreadcrumbs) as (keyof Breadcrumb)[]).every(key => breadcrumbs.value[key] === nextBreadcrumbs[key]))
+      return;
+
    changeBreadcrumbs(payload);
 };
 

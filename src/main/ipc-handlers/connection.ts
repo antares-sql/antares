@@ -91,6 +91,10 @@ export default (
             return { status: 'abort', response: 'Connection aborted' };
          }
 
+         // The server version is a property of the connection (customizations, DDL); not fatal if unreadable:
+         // the renderer asks it again with get-version and reports the error
+         await connection.loadServerVersion().catch((): null => null);
+
          const structure = await connection.getStructure(new Set());
          if (isLocalAborted) {
             connection.destroy();

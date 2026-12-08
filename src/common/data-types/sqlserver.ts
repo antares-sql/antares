@@ -123,6 +123,13 @@ export default [
             name: 'XML',
             length: false,
             unsigned: false
+         },
+         {
+            // Native JSON type: SQL Server 2025, Azure SQL
+            name: 'JSON',
+            length: false,
+            unsigned: false,
+            minVersion: '17'
          }
       ]
    },
@@ -218,6 +225,18 @@ export default [
             name: 'GEOGRAPHY',
             length: false,
             unsigned: false
+         }
+      ]
+   },
+   {
+      group: 'vector',
+      types: [
+         {
+            // Length = dimensions: SQL Server 2025, Azure SQL
+            name: 'VECTOR',
+            length: true,
+            unsigned: false,
+            minVersion: '17'
          }
       ]
    }

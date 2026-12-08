@@ -253,12 +253,12 @@
 <script setup lang="ts">
 import { ConnectionParams, SchemaDiagram, SchemaDiagramField } from 'common/interfaces/antares';
 import { ipcRenderer } from 'electron';
-import { storeToRefs } from 'pinia';
-import { computed, nextTick, onBeforeUnmount, onMounted, Prop, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, Prop, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseLoader from '@/components/BaseLoader.vue';
+import { useFillHeight } from '@/composables/useFillHeight';
 import Application from '@/ipc-api/Application';
 import Schema from '@/ipc-api/Schema';
 import { iconMarkup, iconMasksMarkup } from '@/libs/icons';
@@ -277,12 +277,10 @@ import {
    TYPE_CHAR_WIDTH,
    visibleRelations
 } from '@/libs/schemaDiagramLayout';
-import { useConsoleStore } from '@/stores/console';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
-const { consoleHeight } = storeToRefs(useConsoleStore());
 
 const props = defineProps({
    tabUid: String,
@@ -395,13 +393,9 @@ const headerPath = (width = 0) => {
    return `M 0 ${HEADER_HEIGHT} V ${r} Q 0 0 ${r} 0 H ${width - r} Q ${width} 0 ${width} ${r} V ${HEADER_HEIGHT} Z`;
 };
 
-const resizeCanvas = () => {
-   if (!canvasRef.value || !props.isVisible) return;
-
-   const footer = document.getElementById('footer');
-   const top = canvasRef.value.getBoundingClientRect().top;
-   canvasHeight.value = Math.max(200, window.innerHeight - top - (footer ? footer.offsetHeight : 0) - consoleHeight.value);
-};
+const { refresh: resizeCanvas } = useFillHeight(canvasRef, height => {
+   canvasHeight.value = height;
+}, { min: 200 });
 
 const getDiagram = async () => {
    isLoading.value = true;
@@ -667,22 +661,7 @@ watch(() => props.isActive, (val) => {
    if (val) changeBreadcrumbs({ schema: props.schema });
 });
 
-watch(() => props.isVisible, async (val) => {
-   if (val) {
-      await nextTick();
-      resizeCanvas();
-   }
-});
-
-watch(consoleHeight, resizeCanvas);
-
-onMounted(() => {
-   window.addEventListener('resize', resizeCanvas);
-   resizeCanvas();
-});
-
 onBeforeUnmount(() => {
-   window.removeEventListener('resize', resizeCanvas);
    removeDragListeners();
    ipcRenderer.removeListener('run-or-reload', reloadListener);
 });

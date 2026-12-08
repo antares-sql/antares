@@ -160,7 +160,10 @@ for (const engine of getTestEngines().filter(e => e.name === 'mssql')) {
          const collations = await client.getCollations();
          expect(collations.length).toBeGreaterThan(500);
          expect(collations.filter((c: { default: boolean }) => c.default)).toHaveLength(1);
-         expect(collations.map((c: { collation: string }) => c.collation)).toContain('Latin1_General_100_CI_AS_SC_UTF8');
+         // UTF-8 collations: SQL Server 2019+
+         await client.loadServerVersion();
+         if (client.isServerVersionInRange({ minVersion: '15' }))
+            expect(collations.map((c: { collation: string }) => c.collation)).toContain('Latin1_General_100_CI_AS_SC_UTF8');
 
          const variables = await client.getVariables();
          expect(variables).toContainEqual(expect.objectContaining({ name: 'max server memory (MB)' }));
@@ -170,6 +173,8 @@ for (const engine of getTestEngines().filter(e => e.name === 'mssql')) {
          const version = await client.getVersion();
          expect(version.name).toMatch(/SQL Server/);
          expect(version.number).toMatch(/^\d+\./);
+         // On-premise: the features follow number
+         expect(version.featuresVersion).toBeUndefined();
       });
 
       describe('table DDL', () => {
@@ -521,6 +526,14 @@ for (const engine of getTestEngines().filter(e => e.name === 'mssql')) {
                `CREATE PROCEDURE ${SRC}.touch AS BEGIN SET NOCOUNT ON; UPDATE ${SRC}.items SET flag = flag; END`,
                `CREATE TRIGGER ${SRC}.items_trg ON ${SRC}.items AFTER INSERT AS BEGIN SET NOCOUNT ON; END`
             ]) await client.raw(statement, { split: false });
+
+            // SQL Server 2025 types (JSON, VECTOR)
+            await client.loadServerVersion();
+            if (client.isServerVersionInRange({ minVersion: '17' })) {
+               await client.raw(`CREATE TABLE ${SRC}.docs (id INT PRIMARY KEY, doc JSON NULL, v VECTOR(3) NULL)`);
+               await client.raw(`INSERT INTO ${SRC}.docs VALUES (1, N'{"a": [1, "x"]}', '[1, 2.5, 3]'), (2, NULL, NULL)`);
+               checks.push(`SELECT id, CAST(doc AS nvarchar(max)) AS doc, CAST(v AS nvarchar(max)) AS v FROM ${SRC}.docs ORDER BY id`);
+            }
 
             const expected = await runChecks();
 

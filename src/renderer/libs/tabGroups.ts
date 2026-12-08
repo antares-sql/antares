@@ -15,6 +15,20 @@ export interface TabSelection {
    inactiveGroupTab?: string;
 }
 
+export const isTabChanged = (hasLoaded: boolean, original: unknown, local: unknown): boolean =>
+   hasLoaded && JSON.stringify(original) !== JSON.stringify(local);
+
+export const isCurrentTabLoad = (
+   requestId: number,
+   currentRequestId: number,
+   requestSchema: string,
+   currentSchema: string,
+   requestElement: string,
+   currentElement: string
+): boolean => requestId === currentRequestId &&
+   requestSchema === currentSchema &&
+   requestElement === currentElement;
+
 export const tabGroup = (tab: GroupedTab): TabGroup => tab?.group === 1 ? 1 : 0;
 
 export const isSplit = (tabs: GroupedTab[]) => tabs.some(tab => tabGroup(tab) === 1) && tabs.some(tab => tabGroup(tab) === 0);

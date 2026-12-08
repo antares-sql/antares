@@ -17,7 +17,9 @@ const DEFINITION_KEYS: (keyof TableField)[] = [
    'default',
    'collation',
    'onUpdate',
-   'comment'
+   'comment',
+   'generated',
+   'generatedStorage'
 ];
 
 const BOOLEAN_KEYS: (keyof TableField)[] = ['isArray', 'nullable', 'unsigned', 'zerofill', 'autoIncrement'];
@@ -70,6 +72,7 @@ export type FieldWithPosition = TableField & {
    after?: string | false;
 };
 
+/** `orgGenerated`/`orgGeneratedStorage`: engines that can not alter a generation rebuild the column */
 export type FieldChange = FieldWithPosition & { orgName: string };
 
 /**
@@ -107,7 +110,12 @@ export const diffTableFields = (originalFields: TableField[], localFields: Table
       const moved = !stableIds.has(field._antares_id);
       if (!moved && !isFieldDefinitionChanged(original.field, field)) return;
 
-      const change: FieldChange = { ...field, orgName: original.field.name };
+      const change: FieldChange = {
+         ...field,
+         orgName: original.field.name,
+         orgGenerated: original.field.generated,
+         orgGeneratedStorage: original.field.generatedStorage
+      };
       if (moved) change.after = after;
       else delete change.after;
       changes.push(change);

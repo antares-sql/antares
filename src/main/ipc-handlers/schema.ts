@@ -78,7 +78,8 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
    });
 
    handle('get-version', async (uid) => {
-      const result = await connections[uid].getVersion();
+      // Read on connect: queried again only if it failed then
+      const result = connections[uid].serverVersion ?? await connections[uid].loadServerVersion();
 
       return result;
    });

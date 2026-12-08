@@ -1,0 +1,46 @@
+name: Tests (oldest supported servers)
+
+# Integration tests against the oldest supported server versions (docker/docker-compose.legacy.yml).
+# Manual only: not a gate of pull requests or releases. Run it from the Actions tab before a release
+# or after changing introspection/DDL code. Same as `npm run test:integration:legacy` locally.
+on:
+  workflow_dispatch:
+    inputs:
+      engines:
+        description: Engines to test (comma separated, empty = all)
+        type: string
+        required: false
+        default: ''
+
+jobs:
+  integration-legacy:
+    name: Integration tests (MySQL 5.7, MariaDB 10.3, PostgreSQL 11, Firebird 3, SQL Server 2017)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@v4
+
+      - name: Start test databases
+        run: npm run test:db:legacy:up
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run integration tests
+        run: npm run test:integration:legacy
+        env:
+          ANTARES_TEST_ENGINES: ${{ inputs.engines }}
+
+      - name: Database logs
+        if: failure()
+        run: docker compose -f docker/docker-compose.legacy.yml logs --tail 200
+
+      - name: Stop test databases
+        if: always()
+        run: npm run test:db:legacy:down

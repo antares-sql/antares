@@ -129,17 +129,17 @@
 
 <script setup lang="ts">
 import { ipcRenderer } from 'electron';
-import { storeToRefs } from 'pinia';
-import { Component, computed, onBeforeUnmount, onMounted, onUnmounted, Ref, ref, watch } from 'vue';
+import { Component, computed, onBeforeUnmount, onMounted, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseLoader from '@/components/BaseLoader.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import QueryEditor from '@/components/QueryEditor.vue';
+import { useFillHeight } from '@/composables/useFillHeight';
 import Triggers from '@/ipc-api/Triggers';
 import { EditorApi } from '@/libs/editorApi';
-import { useConsoleStore } from '@/stores/console';
+import { isCurrentTabLoad, isTabChanged } from '@/libs/tabGroups';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
@@ -160,7 +160,6 @@ const props = defineProps({
 
 const { addNotification } = useNotificationsStore();
 const workspacesStore = useWorkspacesStore();
-const { consoleHeight } = storeToRefs(useConsoleStore());
 
 const {
    getWorkspace,
@@ -173,11 +172,13 @@ const {
 const queryEditor: Ref<Component & EditorApi & { $el: HTMLElement }> = ref(null);
 const lastTrigger = ref(null);
 const isLoading = ref(false);
+const hasLoaded = ref(false);
 const isSaving = ref(false);
 const originalTrigger = ref(null);
 const localTrigger = ref(null);
 const editorHeight = ref(300);
 const localEvents = ref({ INSERT: false, UPDATE: false, DELETE: false });
+let loadRequestId = 0;
 
 const workspace = computed(() => {
    return getWorkspace(props.connection.uid);
@@ -188,7 +189,7 @@ const customizations = computed(() => {
 });
 
 const isChanged = computed(() => {
-   return JSON.stringify(originalTrigger.value) !== JSON.stringify(localTrigger.value);
+   return isTabChanged(hasLoaded.value, originalTrigger.value, localTrigger.value);
 });
 
 const isDefinerInUsers = computed(() => {
@@ -214,8 +215,14 @@ const users = computed(() => {
 });
 
 const getTriggerData = async () => {
-   if (!props.trigger) return;
+   const requestId = ++loadRequestId;
+   if (!props.trigger) {
+      hasLoaded.value = false;
+      isLoading.value = false;
+      return;
+   }
 
+   hasLoaded.value = false;
    Object.keys(localEvents.value).forEach((event: TriggerEventName) => {
       localEvents.value[event] = false;
    });
@@ -229,12 +236,23 @@ const getTriggerData = async () => {
       schema: props.schema,
       trigger: props.trigger
    };
+   const isCurrentRequest = () => isCurrentTabLoad(
+      requestId,
+      loadRequestId,
+      params.schema,
+      props.schema,
+      params.trigger,
+      props.trigger
+   );
 
    try {
       const { status, response } = await Triggers.getTriggerInformations(params);
+      if (!isCurrentRequest()) return;
+
       if (status === 'success') {
          originalTrigger.value = response;
          localTrigger.value = JSON.parse(JSON.stringify(originalTrigger.value));
+         hasLoaded.value = true;
 
          if (customizations.value.triggerMultipleEvents) {
             originalTrigger.value.event.forEach((event: TriggerEventName) => {
@@ -246,6 +264,7 @@ const getTriggerData = async () => {
          addNotification({ status: 'error', message: response });
    }
    catch (err) {
+      if (!isCurrentRequest()) return;
       addNotification({ status: 'error', message: err.stack });
    }
 
@@ -324,18 +343,10 @@ const clearChanges = () => {
    }
 };
 
-const resizeQueryEditor = () => {
-   if (queryEditor.value) {
-      let sizeToSubtract = 0;
-      const footer = document.getElementById('footer');
-      if (footer) sizeToSubtract += footer.offsetHeight;
-      sizeToSubtract += consoleHeight.value;
-
-      const size = window.innerHeight - queryEditor.value.$el.getBoundingClientRect().top - sizeToSubtract;
-      editorHeight.value = size;
-      queryEditor.value.resize();
-   }
-};
+const { refresh: resizeQueryEditor } = useFillHeight(queryEditor, height => {
+   editorHeight.value = height;
+   queryEditor.value?.resize();
+});
 
 const saveContentListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
@@ -360,15 +371,11 @@ watch(() => props.trigger, async () => {
 });
 
 watch(() => props.isActive, (val) => {
-   if (val) changeBreadcrumbs({ schema: props.schema });
+   if (val) changeBreadcrumbs({ schema: props.schema, trigger: props.trigger });
 });
 
 watch(isChanged, (val) => {
    setUnsavedChanges({ uid: props.connection.uid, tUid: props.tabUid, isChanged: val });
-});
-
-watch(consoleHeight, () => {
-   resizeQueryEditor();
 });
 
 (async () => {
@@ -377,13 +384,7 @@ watch(consoleHeight, () => {
 })();
 
 onMounted(() => {
-   window.addEventListener('resize', resizeQueryEditor);
-
    ipcRenderer.on('save-content', saveContentListener);
-});
-
-onUnmounted(() => {
-   window.removeEventListener('resize', resizeQueryEditor);
 });
 
 onBeforeUnmount(() => {

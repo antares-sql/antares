@@ -117,17 +117,17 @@
 
 <script setup lang="ts">
 import { ipcRenderer } from 'electron';
-import { storeToRefs } from 'pinia';
-import { Component, computed, onBeforeUnmount, onMounted, onUnmounted, Ref, ref, watch } from 'vue';
+import { Component, computed, onBeforeUnmount, onMounted, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseLoader from '@/components/BaseLoader.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import QueryEditor from '@/components/QueryEditor.vue';
+import { useFillHeight } from '@/composables/useFillHeight';
 import Views from '@/ipc-api/Views';
 import { EditorApi } from '@/libs/editorApi';
-import { useConsoleStore } from '@/stores/console';
+import { isCurrentTabLoad, isTabChanged } from '@/libs/tabGroups';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
@@ -157,15 +157,17 @@ const {
 
 const queryEditor: Ref<Component & EditorApi & { $el: HTMLElement }> = ref(null);
 const isLoading = ref(false);
+const hasLoaded = ref(false);
 const isSaving = ref(false);
 const originalView = ref(null);
 const localView = ref(null);
 const editorHeight = ref(300);
 const lastView = ref(null);
 const sqlProxy = ref('');
+let loadRequestId = 0;
 
 const workspace = computed(() => getWorkspace(props.connection.uid));
-const isChanged = computed(() => JSON.stringify(originalView.value) !== JSON.stringify(localView.value));
+const isChanged = computed(() => isTabChanged(hasLoaded.value, originalView.value, localView.value));
 const isDefinerInUsers = computed(() => originalView.value ? workspace.value.users.some(user => originalView.value.definer === `\`${user.name}\`@\`${user.host}\``) : true);
 
 const users = computed(() => {
@@ -179,7 +181,14 @@ const users = computed(() => {
 });
 
 const getViewData = async () => {
-   if (!props.view) return;
+   const requestId = ++loadRequestId;
+   if (!props.view) {
+      hasLoaded.value = false;
+      isLoading.value = false;
+      return;
+   }
+
+   hasLoaded.value = false;
    isLoading.value = true;
    localView.value = { sql: '' };
    lastView.value = props.view;
@@ -189,18 +198,30 @@ const getViewData = async () => {
       schema: props.schema,
       view: props.view
    };
+   const isCurrentRequest = () => isCurrentTabLoad(
+      requestId,
+      loadRequestId,
+      params.schema,
+      props.schema,
+      params.view,
+      props.view
+   );
 
    try {
       const { status, response } = await Views.getMaterializedViewInformations(params);
+      if (!isCurrentRequest()) return;
+
       if (status === 'success') {
          originalView.value = response;
          localView.value = JSON.parse(JSON.stringify(originalView.value));
          sqlProxy.value = localView.value.sql;
+         hasLoaded.value = true;
       }
       else
          addNotification({ status: 'error', message: response });
    }
    catch (err) {
+      if (!isCurrentRequest()) return;
       addNotification({ status: 'error', message: err.stack });
    }
 
@@ -237,7 +258,7 @@ const saveChanges = async () => {
                elementType: 'materializedView'
             });
 
-            changeBreadcrumbs({ schema: props.schema, view: localView.value.name });
+            changeBreadcrumbs({ schema: props.schema, materializedView: localView.value.name });
          }
          else
             getViewData();
@@ -257,16 +278,10 @@ const clearChanges = () => {
    queryEditor.value.setValue(localView.value.sql);
 };
 
-const { consoleHeight } = storeToRefs(useConsoleStore());
-
-const resizeQueryEditor = () => {
-   if (queryEditor.value) {
-      const footer = document.getElementById('footer');
-      const size = window.innerHeight - queryEditor.value.$el.getBoundingClientRect().top - footer.offsetHeight - consoleHeight.value;
-      editorHeight.value = size;
-      queryEditor.value.resize();
-   }
-};
+const { refresh: resizeQueryEditor } = useFillHeight(queryEditor, height => {
+   editorHeight.value = height;
+   queryEditor.value?.resize();
+});
 
 const saveContentListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
@@ -291,7 +306,7 @@ watch(() => props.view, async () => {
 });
 
 watch(() => props.isActive, (val) => {
-   if (val) changeBreadcrumbs({ schema: props.schema, view: localView.value.name });
+   if (val) changeBreadcrumbs({ schema: props.schema, materializedView: localView.value.name });
 });
 
 watch(() => props.isVisible, (val) => {
@@ -300,10 +315,6 @@ watch(() => props.isVisible, (val) => {
          resizeQueryEditor();
       }, 50);
    }
-});
-
-watch(consoleHeight, () => {
-   resizeQueryEditor();
 });
 
 watch(isChanged, (val) => {
@@ -316,13 +327,7 @@ watch(isChanged, (val) => {
 })();
 
 onMounted(() => {
-   window.addEventListener('resize', resizeQueryEditor);
-
    ipcRenderer.on('save-content', saveContentListener);
-});
-
-onUnmounted(() => {
-   window.removeEventListener('resize', resizeQueryEditor);
 });
 
 onBeforeUnmount(() => {

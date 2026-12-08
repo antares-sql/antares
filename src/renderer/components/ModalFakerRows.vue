@@ -295,7 +295,7 @@ onMounted(() => {
 
          rowObj[field.name] = { value: fieldDefault };
 
-         if (field.autoIncrement || !!field.onUpdate)// Disable by default auto increment or "on update" fields
+         if (field.autoIncrement || !!field.onUpdate || !!field.generated) // Disable by default auto increment, "on update" and generated fields
             fieldsToExclude.value = [...fieldsToExclude.value, field.name];
       }
    }
@@ -307,7 +307,7 @@ onMounted(() => {
          else if (STRUCTURED_TEXT.includes(field.type))
             rowObj[field.name] = { value: JSON.stringify(props.rowToDuplicate[field.name]) };
 
-         if (field.autoIncrement || !!field.onUpdate)// Disable by default auto increment or "on update" fields
+         if (field.autoIncrement || !!field.onUpdate || !!field.generated) // Disable by default auto increment, "on update" and generated fields
             fieldsToExclude.value = [...fieldsToExclude.value, field.name];
       }
    }

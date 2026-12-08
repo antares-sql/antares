@@ -46,7 +46,11 @@ export interface DatabaseClient extends QueryExecutor {
    destroyConnectionToCommit (tabUid: string): void | Promise<void>;
 
    // Server
-   getVersion (): Promise<unknown>;
+   getVersion (): Promise<antares.ServerVersion>;
+   /** Server of the connection, read on connect: undefined if it could not be read */
+   readonly serverVersion: antares.ServerVersion | undefined;
+   loadServerVersion (): Promise<antares.ServerVersion>;
+   isServerVersionInRange (range: { minVersion?: string; maxVersion?: string }): boolean;
    getProcesses (): Promise<unknown>;
    killProcess (id?: number): Promise<unknown>;
    getEngines (): Promise<unknown>;

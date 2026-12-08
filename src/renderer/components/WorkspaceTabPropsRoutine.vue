@@ -34,7 +34,7 @@
                <BaseToolbarOverflow>
                   <button
                      class="btn btn-dark btn-sm"
-                     :disabled="isChanged"
+                     :disabled="!hasLoaded || isChanged"
                      @click="runRoutineCheck"
                   >
                      <BaseIcon
@@ -190,8 +190,7 @@ import { AlterRoutineParams, FunctionParam, RoutineInfos } from 'common/interfac
 import { buildProcedureCall } from 'common/libs/routineCalls';
 import { uidGen } from 'common/libs/uidGen';
 import { ipcRenderer } from 'electron';
-import { storeToRefs } from 'pinia';
-import { Component, computed, onBeforeUnmount, onMounted, onUnmounted, Ref, ref, watch } from 'vue';
+import { Component, computed, onBeforeUnmount, onMounted, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
@@ -201,9 +200,10 @@ import BaseToolbarOverflow from '@/components/BaseToolbarOverflow.vue';
 import ModalAskParameters from '@/components/ModalAskParameters.vue';
 import QueryEditor from '@/components/QueryEditor.vue';
 import WorkspaceTabPropsRoutineParamsModal from '@/components/WorkspaceTabPropsRoutineParamsModal.vue';
+import { useFillHeight } from '@/composables/useFillHeight';
 import Routines from '@/ipc-api/Routines';
 import { EditorApi } from '@/libs/editorApi';
-import { useConsoleStore } from '@/stores/console';
+import { isCurrentTabLoad, isTabChanged } from '@/libs/tabGroups';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
@@ -222,7 +222,6 @@ const props = defineProps({
 
 const { addNotification } = useNotificationsStore();
 const workspacesStore = useWorkspacesStore();
-const { consoleHeight } = storeToRefs(useConsoleStore());
 
 const {
    getWorkspace,
@@ -236,6 +235,7 @@ const {
 const queryEditor: Ref<Component & EditorApi & { $el: HTMLElement }> = ref(null);
 const firstInput: Ref<HTMLInputElement> = ref(null);
 const isLoading = ref(false);
+const hasLoaded = ref(false);
 const isSaving = ref(false);
 const isParamsModal = ref(false);
 const isAskingParameters = ref(false);
@@ -244,6 +244,7 @@ const localRoutine: Ref<RoutineInfos> = ref(null);
 const lastRoutine = ref(null);
 const sqlProxy = ref('');
 const editorHeight = ref(300);
+let loadRequestId = 0;
 
 const workspace = computed(() => {
    return getWorkspace(props.connection.uid);
@@ -254,7 +255,7 @@ const customizations = computed(() => {
 });
 
 const isChanged = computed(() => {
-   return JSON.stringify(originalRoutine.value) !== JSON.stringify(localRoutine.value);
+   return isTabChanged(hasLoaded.value, originalRoutine.value, localRoutine.value);
 });
 
 const isTableNameValid = computed(() => {
@@ -262,8 +263,14 @@ const isTableNameValid = computed(() => {
 });
 
 const getRoutineData = async () => {
-   if (!props.routine) return;
+   const requestId = ++loadRequestId;
+   if (!props.routine) {
+      hasLoaded.value = false;
+      isLoading.value = false;
+      return;
+   }
 
+   hasLoaded.value = false;
    localRoutine.value = { name: '', sql: '', definer: null };
    isLoading.value = true;
    lastRoutine.value = props.routine;
@@ -273,9 +280,19 @@ const getRoutineData = async () => {
       schema: props.schema,
       routine: props.routine
    };
+   const isCurrentRequest = () => isCurrentTabLoad(
+      requestId,
+      loadRequestId,
+      params.schema,
+      props.schema,
+      params.routine,
+      props.routine
+   );
 
    try {
       const { status, response } = await Routines.getRoutineInformations(params);
+      if (!isCurrentRequest()) return;
+
       if (status === 'success') {
          originalRoutine.value = response;
 
@@ -286,11 +303,13 @@ const getRoutineData = async () => {
 
          localRoutine.value = JSON.parse(JSON.stringify(originalRoutine.value));
          sqlProxy.value = localRoutine.value.sql;
+         hasLoaded.value = true;
       }
       else
          addNotification({ status: 'error', message: response });
    }
    catch (err) {
+      if (!isCurrentRequest()) return;
       addNotification({ status: 'error', message: err.stack });
    }
 
@@ -347,18 +366,10 @@ const clearChanges = () => {
    queryEditor.value.setValue(localRoutine.value.sql);
 };
 
-const resizeQueryEditor = () => {
-   if (queryEditor.value) {
-      let sizeToSubtract = 0;
-      const footer = document.getElementById('footer');
-      if (footer) sizeToSubtract += footer.offsetHeight;
-      sizeToSubtract += consoleHeight.value;
-
-      const size = window.innerHeight - queryEditor.value.$el.getBoundingClientRect().top - sizeToSubtract;
-      editorHeight.value = size;
-      queryEditor.value.resize();
-   }
-};
+const { refresh: resizeQueryEditor } = useFillHeight(queryEditor, height => {
+   editorHeight.value = height;
+   queryEditor.value?.resize();
+});
 
 const parametersUpdate = (parameters: FunctionParam[]) => {
    localRoutine.value = { ...localRoutine.value, parameters };
@@ -436,23 +447,13 @@ watch(isChanged, (val) => {
    setUnsavedChanges({ uid: props.connection.uid, tUid: props.tabUid, isChanged: val });
 });
 
-watch(consoleHeight, () => {
-   resizeQueryEditor();
-});
-
 (async () => {
    await getRoutineData();
    queryEditor.value.setValue(localRoutine.value.sql);
 })();
 
 onMounted(() => {
-   window.addEventListener('resize', resizeQueryEditor);
-
    ipcRenderer.on('save-content', saveContentListener);
-});
-
-onUnmounted(() => {
-   window.removeEventListener('resize', resizeQueryEditor);
 });
 
 onBeforeUnmount(() => {

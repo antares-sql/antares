@@ -12,6 +12,8 @@ export interface Customizations {
    operators?: TableFilterOperator[];
    /** Default connection icon (Antares icon name, see renderer/libs/icons), used when the user picks none */
    connectionIcon?: string;
+   /** Oldest supported server version: connecting to an older one shows a warning */
+   minSupportedVersion?: string;
    // Core
    database?: boolean;
    collations?: boolean;
@@ -80,6 +82,10 @@ export interface Customizations {
    indexes?: boolean;
    /** Indexes with a WHERE clause (partial indexes) */
    partialIndexes?: boolean;
+   /** Generated (computed) columns in the table designer */
+   generatedColumns?: boolean;
+   /** Storages of generated columns, the default first */
+   generatedStorages?: ('VIRTUAL' | 'STORED')[];
    foreigns?: boolean;
    sortableFields?: boolean;
    unsigned?: boolean;
@@ -136,4 +142,16 @@ export interface Customizations {
    procedureCall?: string;
    /** SQL to call a function: {schema}, {name} and {params} placeholders */
    functionCall?: string;
+   // Versions
+   /**
+    * Customizations that apply only to a range of server versions, applied in order over
+    * the base ones (see common/customizations/resolve.ts)
+    */
+   versionOverrides?: {
+      /** Inclusive */
+      minVersion?: string;
+      /** Exclusive */
+      maxVersion?: string;
+      customizations: Partial<Omit<Customizations, 'versionOverrides'>>;
+   }[];
 }

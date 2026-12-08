@@ -1,6 +1,6 @@
 {
   "engine": "sqlite",
-  "server": "{\"number\":\"3.54.1\",\"name\":\"SQLite\",\"arch\":\"x64\",\"os\":\"Linux 7.2.15-76070215-generic\"}",
+  "server": "{\"number\":\"3.54.1\",\"name\":\"SQLite\",\"arch\":\"x64\",\"os\":\"Windows_NT 10.0.26320\"}",
   "calls": [
     {
       "method": "getStructure",
@@ -19,7 +19,7 @@
               {
                 "seq": 0,
                 "name": "main",
-                "file": "/tmp/antares-it-216502.db"
+                "file": "C:\\Users\\fabio\\AppData\\Local\\Temp\\antares-it-18428.db"
               }
             ],
             "report": null,
@@ -59,7 +59,7 @@
               }
             ],
             "keys": [],
-            "duration": 1
+            "duration": 0
           }
         },
         {
@@ -147,7 +147,7 @@
               }
             ],
             "keys": [],
-            "duration": 0
+            "duration": 1
           }
         },
         {
@@ -271,7 +271,7 @@
       ],
       "queries": [
         {
-          "sql": "SELECT * FROM \"main\".pragma_table_info('products')",
+          "sql": "SELECT * FROM \"main\".pragma_table_xinfo('products')",
           "result": {
             "rows": [
               {
@@ -280,7 +280,8 @@
                 "type": "INTEGER",
                 "notnull": 0,
                 "dflt_value": null,
-                "pk": 1
+                "pk": 1,
+                "hidden": 0
               },
               {
                 "cid": 1,
@@ -288,7 +289,8 @@
                 "type": "VARCHAR(100)",
                 "notnull": 1,
                 "dflt_value": "'unnamed'",
-                "pk": 0
+                "pk": 0,
+                "hidden": 0
               },
               {
                 "cid": 2,
@@ -296,7 +298,8 @@
                 "type": "NUMERIC(10,2)",
                 "notnull": 1,
                 "dflt_value": "0",
-                "pk": 0
+                "pk": 0,
+                "hidden": 0
               },
               {
                 "cid": 3,
@@ -304,7 +307,8 @@
                 "type": "DATETIME",
                 "notnull": 0,
                 "dflt_value": "CURRENT_TIMESTAMP",
-                "pk": 0
+                "pk": 0,
+                "hidden": 0
               },
               {
                 "cid": 4,
@@ -312,7 +316,8 @@
                 "type": "INTEGER",
                 "notnull": 0,
                 "dflt_value": null,
-                "pk": 0
+                "pk": 0,
+                "hidden": 0
               },
               {
                 "cid": 5,
@@ -320,7 +325,8 @@
                 "type": "TEXT",
                 "notnull": 0,
                 "dflt_value": null,
-                "pk": 0
+                "pk": 0,
+                "hidden": 0
               }
             ],
             "report": null,
@@ -330,9 +336,9 @@
                 "alias": "cid",
                 "orgName": "cid",
                 "schema": "main",
-                "table": "pragma_table_info",
-                "tableAlias": "pragma_table_info",
-                "orgTable": "pragma_table_info",
+                "table": "pragma_table_xinfo",
+                "tableAlias": "pragma_table_xinfo",
+                "orgTable": "pragma_table_xinfo",
                 "type": "number",
                 "length": null
               },
@@ -341,9 +347,9 @@
                 "alias": "name",
                 "orgName": "name",
                 "schema": "main",
-                "table": "pragma_table_info",
-                "tableAlias": "pragma_table_info",
-                "orgTable": "pragma_table_info",
+                "table": "pragma_table_xinfo",
+                "tableAlias": "pragma_table_xinfo",
+                "orgTable": "pragma_table_xinfo",
                 "type": "string",
                 "length": null
               },
@@ -352,9 +358,9 @@
                 "alias": "type",
                 "orgName": "type",
                 "schema": "main",
-                "table": "pragma_table_info",
-                "tableAlias": "pragma_table_info",
-                "orgTable": "pragma_table_info",
+                "table": "pragma_table_xinfo",
+                "tableAlias": "pragma_table_xinfo",
+                "orgTable": "pragma_table_xinfo",
                 "type": "string",
                 "length": null
               },
@@ -363,9 +369,9 @@
                 "alias": "notnull",
                 "orgName": "notnull",
                 "schema": "main",
-                "table": "pragma_table_info",
-                "tableAlias": "pragma_table_info",
-                "orgTable": "pragma_table_info",
+                "table": "pragma_table_xinfo",
+                "tableAlias": "pragma_table_xinfo",
+                "orgTable": "pragma_table_xinfo",
                 "type": "number",
                 "length": null
               },
@@ -374,9 +380,9 @@
                 "alias": "dflt_value",
                 "orgName": "dflt_value",
                 "schema": "main",
-                "table": "pragma_table_info",
-                "tableAlias": "pragma_table_info",
-                "orgTable": "pragma_table_info",
+                "table": "pragma_table_xinfo",
+                "tableAlias": "pragma_table_xinfo",
+                "orgTable": "pragma_table_xinfo",
                 "type": "object",
                 "length": null
               },
@@ -385,15 +391,26 @@
                 "alias": "pk",
                 "orgName": "pk",
                 "schema": "main",
-                "table": "pragma_table_info",
-                "tableAlias": "pragma_table_info",
-                "orgTable": "pragma_table_info",
+                "table": "pragma_table_xinfo",
+                "tableAlias": "pragma_table_xinfo",
+                "orgTable": "pragma_table_xinfo",
+                "type": "number",
+                "length": null
+              },
+              {
+                "name": "hidden",
+                "alias": "hidden",
+                "orgName": "hidden",
+                "schema": "main",
+                "table": "pragma_table_xinfo",
+                "tableAlias": "pragma_table_xinfo",
+                "orgTable": "pragma_table_xinfo",
                 "type": "number",
                 "length": null
               }
             ],
             "keys": [],
-            "duration": 1
+            "duration": 0
           }
         },
         {
@@ -419,7 +436,7 @@
               }
             ],
             "keys": [],
-            "duration": 0
+            "duration": 1
           }
         }
       ],
@@ -556,7 +573,7 @@
       ],
       "queries": [
         {
-          "sql": "SELECT * FROM \"main\".pragma_table_info('categories')",
+          "sql": "SELECT * FROM \"main\".pragma_table_xinfo('categories')",
           "result": {
             "rows": [
               {
@@ -565,7 +582,8 @@
                 "type": "INTEGER",
                 "notnull": 0,
                 "dflt_value": null,
-                "pk": 1
+                "pk": 1,
+                "hidden": 0
               },
               {
                 "cid": 1,
@@ -573,7 +591,8 @@
                 "type": "VARCHAR(50)",
                 "notnull": 1,
                 "dflt_value": null,
-                "pk": 0
+                "pk": 0,
+                "hidden": 0
               }
             ],
             "report": null,
@@ -583,9 +602,9 @@
                 "alias": "cid",
                 "orgName": "cid",
                 "schema": "main",
-                "table": "pragma_table_info",
-                "tableAlias": "pragma_table_info",
-                "orgTable": "pragma_table_info",
+                "table": "pragma_table_xinfo",
+                "tableAlias": "pragma_table_xinfo",
+                "orgTable": "pragma_table_xinfo",
                 "type": "number",
                 "length": null
               },
@@ -594,9 +613,9 @@
                 "alias": "name",
                 "orgName": "name",
                 "schema": "main",
-                "table": "pragma_table_info",
-                "tableAlias": "pragma_table_info",
-                "orgTable": "pragma_table_info",
+                "table": "pragma_table_xinfo",
+                "tableAlias": "pragma_table_xinfo",
+                "orgTable": "pragma_table_xinfo",
                 "type": "string",
                 "length": null
               },
@@ -605,9 +624,9 @@
                 "alias": "type",
                 "orgName": "type",
                 "schema": "main",
-                "table": "pragma_table_info",
-                "tableAlias": "pragma_table_info",
-                "orgTable": "pragma_table_info",
+                "table": "pragma_table_xinfo",
+                "tableAlias": "pragma_table_xinfo",
+                "orgTable": "pragma_table_xinfo",
                 "type": "string",
                 "length": null
               },
@@ -616,9 +635,9 @@
                 "alias": "notnull",
                 "orgName": "notnull",
                 "schema": "main",
-                "table": "pragma_table_info",
-                "tableAlias": "pragma_table_info",
-                "orgTable": "pragma_table_info",
+                "table": "pragma_table_xinfo",
+                "tableAlias": "pragma_table_xinfo",
+                "orgTable": "pragma_table_xinfo",
                 "type": "number",
                 "length": null
               },
@@ -627,9 +646,9 @@
                 "alias": "dflt_value",
                 "orgName": "dflt_value",
                 "schema": "main",
-                "table": "pragma_table_info",
-                "tableAlias": "pragma_table_info",
-                "orgTable": "pragma_table_info",
+                "table": "pragma_table_xinfo",
+                "tableAlias": "pragma_table_xinfo",
+                "orgTable": "pragma_table_xinfo",
                 "type": "object",
                 "length": null
               },
@@ -638,9 +657,20 @@
                 "alias": "pk",
                 "orgName": "pk",
                 "schema": "main",
-                "table": "pragma_table_info",
-                "tableAlias": "pragma_table_info",
-                "orgTable": "pragma_table_info",
+                "table": "pragma_table_xinfo",
+                "tableAlias": "pragma_table_xinfo",
+                "orgTable": "pragma_table_xinfo",
+                "type": "number",
+                "length": null
+              },
+              {
+                "name": "hidden",
+                "alias": "hidden",
+                "orgName": "hidden",
+                "schema": "main",
+                "table": "pragma_table_xinfo",
+                "tableAlias": "pragma_table_xinfo",
+                "orgTable": "pragma_table_xinfo",
                 "type": "number",
                 "length": null
               }
@@ -1246,7 +1276,7 @@
               }
             ],
             "keys": [],
-            "duration": 1
+            "duration": 0
           }
         }
       ],
@@ -1311,7 +1341,7 @@
               }
             ],
             "keys": [],
-            "duration": 0
+            "duration": 1
           }
         }
       ],

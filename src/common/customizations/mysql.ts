@@ -1,3 +1,4 @@
+import mariaTypes from '../data-types/mariadb';
 import mysqlTypes from '../data-types/mysql';
 import { Customizations } from '../interfaces/customizations';
 import { defaults } from './defaults';
@@ -8,6 +9,7 @@ export const customizations: Customizations = {
    defaultPort: 3306,
    defaultUser: 'root',
    defaultDatabase: null,
+   minSupportedVersion: '5.7',
    dataTypes: mysqlTypes,
    operators: ['=', '!=', '>', '<', '>=', '<=', 'IN', 'NOT IN', 'LIKE', 'NOT LIKE', 'RLIKE', 'NOT RLIKE', 'BETWEEN', 'IS NULL', 'IS NOT NULL'],
    indexTypes: [
@@ -50,6 +52,8 @@ export const customizations: Customizations = {
    tableDuplicate: true,
    tableDdl: true,
    tableCheck: true,
+   generatedColumns: true,
+   generatedStorages: ['VIRTUAL', 'STORED'],
    viewAdd: true,
    triggerAdd: true,
    routineAdd: true,
@@ -95,12 +99,20 @@ export const customizations: Customizations = {
    sqlDialect: 'mysql',
    formatterLanguage: 'mysql',
    procedureCall: 'CALL {name}({params})',
-   functionCall: 'SELECT `{name}` ({params})'
+   functionCall: 'SELECT `{name}` ({params})',
+   versionOverrides: [
+      // CHECK constraints are parsed and ignored before 8.0.16
+      { maxVersion: '8.0.16', customizations: { tableCheck: false } }
+   ]
 };
 
 export const mariaCustomizations: Customizations = {
    ...customizations,
    connectionIcon: 'brand:mariadb',
    sqlDialect: 'mariadb',
-   formatterLanguage: 'mariadb'
+   formatterLanguage: 'mariadb',
+   minSupportedVersion: '10.3',
+   dataTypes: mariaTypes,
+   // CHECK constraints exist since 10.2.1: the MySQL overrides do not apply
+   versionOverrides: []
 };

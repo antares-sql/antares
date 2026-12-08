@@ -29,8 +29,13 @@ export class FirebirdDdl extends DdlGenerator {
          const typeInfo = this.getTypeInfo(field.type);
          const length = typeInfo?.length ? field.enumValues || field.numLength || field.charLength || field.datePrecision : false;
 
-         newColumns.push(`"${field.name}" 
-            ${field.type.toUpperCase()}${length ? `(${length})` : ''} 
+         if (field.generated) {
+            newColumns.push(this._computedColumn(field));
+            return;
+         }
+
+         newColumns.push(`"${field.name}"
+            ${field.type.toUpperCase()}${length ? `(${length})` : ''}
             ${field.default !== null ? `DEFAULT ${field.default || '\'\''}` : ''}
             ${field.nullable ? '' : 'NOT NULL'}`);
       });
@@ -38,7 +43,7 @@ export class FirebirdDdl extends DdlGenerator {
       // ADD INDEX
       const plainIndexes: string[] = [];
       indexes.forEach(index => {
-         if (index.type === 'INDEX')
+         if (this.isPlainIndex(index))
             plainIndexes.push(this.createIndex(options.name, index));
          else
             newIndexes.push(this.indexConstraint(index));
@@ -100,7 +105,12 @@ export class FirebirdDdl extends DdlGenerator {
          const typeInfo = this.getTypeInfo(addition.type);
          const length = typeInfo.length ? addition.enumValues || addition.numLength || addition.charLength || addition.datePrecision : false;
 
-         alterColumns.push(`ADD "${addition.name}" 
+         if (addition.generated) {
+            alterColumns.push(`ADD ${this._computedColumn(addition)}`);
+            return;
+         }
+
+         alterColumns.push(`ADD "${addition.name}"
             ${addition.type.toUpperCase()}${length ? `(${length})` : ''} 
             ${addition.default !== null ? `DEFAULT ${addition.default || '\'\''}` : ''}
             ${addition.nullable ? '' : 'NOT NULL'}`);
@@ -108,7 +118,7 @@ export class FirebirdDdl extends DdlGenerator {
 
       // ADD INDEX
       indexChanges.additions.forEach(addition => {
-         if (addition.type === 'INDEX')
+         if (this.isPlainIndex(addition))
             createPlainIndexes.push(this.createIndex(table, addition));
          else
             alterColumns.push(`ADD ${this.indexConstraint(addition)}`);
@@ -128,9 +138,24 @@ export class FirebirdDdl extends DdlGenerator {
       changes.forEach(change => {
          const typeInfo = this.getTypeInfo(change.type);
          const length = typeInfo.length ? change.enumValues || change.numLength || change.charLength || change.datePrecision : false;
+         const orgGenerated = this.originalGeneration(change).generated;
+
+         if (!!orgGenerated !== !!change.generated) {
+            // A regular column can not become computed (nor the opposite): a computed one is added in its place
+            if (!change.generated)
+               throw new Error(`Firebird can't turn the computed column "${change.name}" into a regular one: create a new column instead`);
+            alterColumns.push(`DROP "${change.orgName}"`);
+            alterColumns.push(`ADD ${this._computedColumn(change)}`);
+            return;
+         }
 
          if (change.orgName !== change.name)
             alterColumns.push(`ALTER COLUMN "${change.orgName}" TO "${change.name}"`);
+
+         if (change.generated) {
+            alterColumns.push(`ALTER COLUMN "${change.name}" TYPE ${change.type.toUpperCase()}${length ? `(${length}${change.numScale ? `,${change.numScale}` : ''})` : ''} COMPUTED BY (${change.generated})`);
+            return;
+         }
 
          alterColumns.push(`ALTER COLUMN "${change.name}" TYPE ${change.type.toUpperCase()}${length ? `(${length}${change.numScale ? `,${change.numScale}` : ''})` : ''}`);
 
@@ -148,7 +173,7 @@ export class FirebirdDdl extends DdlGenerator {
          else
             dropPlainIndexes.push(`DROP INDEX "${change.oldName}"`);
 
-         if (change.type === 'INDEX')
+         if (this.isPlainIndex(change))
             createPlainIndexes.push(this.createIndex(table, change));
          else
             alterColumns.push(`ADD ${this.indexConstraint(change)}`);
@@ -201,16 +226,30 @@ export class FirebirdDdl extends DdlGenerator {
       return sql;
    }
 
+   /** `"name" TYPE COMPUTED BY (expression)`: computed columns have no default and can't be NOT NULL */
+   private _computedColumn (field: antares.TableField): string {
+      const typeInfo = this.getTypeInfo(field.type);
+      const length = typeInfo.length ? field.numLength || field.charLength || field.datePrecision : false;
+      const type = field.type ? ` ${field.type.toUpperCase()}${length ? `(${length}${field.numScale ? `,${field.numScale}` : ''})` : ''}` : '';
+      return `"${field.name}"${type} COMPUTED BY (${field.generated})`;
+   }
+
    /** PRIMARY KEY or UNIQUE constraint clause of CREATE/ALTER TABLE */
    private indexConstraint (index: { name: string; type: string; fields: string[] }): string {
       const fields = index.fields.map(field => `"${field}"`).join(',');
       return `CONSTRAINT "${index.name}" ${index.type === 'PRIMARY' ? 'PRIMARY KEY' : index.type} (${fields})`;
    }
 
+   /** Created with CREATE [UNIQUE] INDEX: plain indexes and partial ones (Firebird 5+), constraints have no WHERE */
+   private isPlainIndex (index: { type: string; where?: string }): boolean {
+      return index.type === 'INDEX' || (index.type === 'UNIQUE' && !!index.where);
+   }
+
    /** Index not backed by a constraint */
-   private createIndex (table: string, index: { name: string; fields: string[] }): string {
+   private createIndex (table: string, index: { name: string; type?: string; fields: string[]; where?: string }): string {
       const fields = index.fields.map(field => `"${field}"`).join(',');
-      return `CREATE INDEX "${index.name}" ON "${table}" (${fields})`;
+      const unique = index.type === 'UNIQUE' ? 'UNIQUE ' : '';
+      return `CREATE ${unique}INDEX "${index.name}" ON "${table}" (${fields})${index.where ? ` WHERE ${index.where}` : ''}`;
    }
 
    truncateTable (params: { schema: string; table: string }): string {

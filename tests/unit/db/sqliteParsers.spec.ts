@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { findAutoIncrementColumn, normalizeIntegers, parseIndexWhere, parseTrigger, parseViewSelect } from '../../../src/main/libs/db/engines/sqlite/SQLiteParsers';
+import { findAutoIncrementColumn, normalizeIntegers, parseGeneratedColumns, parseIndexWhere, parseTrigger, parseViewSelect } from '../../../src/main/libs/db/engines/sqlite/SQLiteParsers';
 
 describe('SQLite parseTrigger', () => {
    it.each([
@@ -89,5 +89,28 @@ describe('SQLite parseIndexWhere', () => {
       ['comments', 'CREATE INDEX i /* ( */ ON t (a) -- )\nWHERE a = 1', 'a = 1']
    ])('%s', (_label, statement, where) => {
       expect(parseIndexWhere(statement)).toBe(where);
+   });
+});
+
+describe('SQLite parseGeneratedColumns', () => {
+   it('reads the expressions of generated columns, with nested and quoted parentheses', () => {
+      const sql = `CREATE TABLE "t" (
+         id INTEGER PRIMARY KEY,
+         "full name" TEXT GENERATED ALWAYS AS (first || ' (' || last || ')') VIRTUAL,
+         [len] INT AS (length(CAST(id AS TEXT))) STORED,
+         note TEXT DEFAULT 'AS (x)', -- AS (comment)
+         total REAL AS(price*(1+vat)),
+         CHECK (CAST(id AS INT) > 0)
+      )`;
+
+      expect(parseGeneratedColumns(sql)).toEqual({
+         'full name': 'first || \' (\' || last || \')\'',
+         len: 'length(CAST(id AS TEXT))',
+         total: 'price*(1+vat)'
+      });
+   });
+
+   it('returns nothing for a missing statement', () => {
+      expect(parseGeneratedColumns(null)).toEqual({});
    });
 });

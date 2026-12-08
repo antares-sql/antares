@@ -30,6 +30,27 @@ const CHARACTERISTIC = /^\s*(COMMENT\s+'(?:[^'\\]|\\.|'')*'|LANGUAGE\s+SQL|NOT\s
 /** RETURNS clause of a function: type, optional length and charset/collation */
 const RETURNS = /^\s*RETURNS\s+([a-z]+(?:\s+unsigned)?(?:\([^)]*\))?(?:\s+(?:unsigned|zerofill|CHARSET\s+\w+|COLLATE\s+\w+))*)/i;
 
+/** Shortest decimal that reads back as the same float32, in exponential notation when large (4e+20) */
+const float32Text = (value: number) => {
+   let shortest = Number(value.toPrecision(9));
+   for (let precision = 1; precision < 9; precision++) {
+      const candidate = Number(value.toPrecision(precision));
+      if (Math.fround(candidate) === value) {
+         shortest = candidate;
+         break;
+      }
+   }
+   return Math.abs(shortest) >= 1e15 ? shortest.toExponential() : String(shortest);
+};
+
+/** VECTOR value (float32 little endian) as text, like VECTOR_TO_STRING / VEC_ToText: [1,2.5,3] */
+export function vectorToText (data: Buffer): string {
+   const values: string[] = [];
+   for (let offset = 0; offset + 4 <= data.length; offset += 4)
+      values.push(float32Text(data.readFloatLE(offset)));
+   return `[${values.join(',')}]`;
+}
+
 export interface RoutineDefinition {
    definer: string;
    /** Body of the routine (BEGIN ... END block or single statement) */
@@ -180,6 +201,30 @@ export interface CreateTableColumn {
    default: string;
    /** Column-level CHECK clause (MariaDB, e.g. `json_valid(`col`)` of JSON columns) */
    check?: string;
+   /** Expression of a generated column, as written (MySQL 8 escapes quotes in information_schema) */
+   generated?: string;
+}
+
+/** Splits on the commas outside parentheses and quoted text */
+function splitTopLevel (sql: string): string[] {
+   const parts: string[] = [];
+   let depth = 0;
+   let start = 0;
+   for (let i = 0; i < sql.length; i++) {
+      const ch = sql[i];
+      if (ch === '\'' || ch === '"' || ch === '`') {
+         i = quotedEnd(sql, i) - 1;
+         continue;
+      }
+      if (ch === '(') depth++;
+      else if (ch === ')') depth--;
+      else if (ch === ',' && depth === 0) {
+         parts.push(sql.slice(start, i));
+         start = i + 1;
+      }
+   }
+   parts.push(sql.slice(start));
+   return parts;
 }
 
 /** End index (exclusive) of the parenthesized group opening at `start`, skipping quoted text */
@@ -222,10 +267,11 @@ function termEnd (sql: string, start: number): number {
    return i;
 }
 
-/** Value of DEFAULT and clause of CHECK in the attributes of a SHOW CREATE TABLE column */
+/** Value of DEFAULT, clause of CHECK and generation expression in the attributes of a SHOW CREATE TABLE column */
 function parseColumnAttributes (details: string) {
    let defaultValue: string = null;
    let check: string;
+   let generated: string;
 
    for (let i = 0; i < details.length;) {
       const ch = details[i];
@@ -238,21 +284,24 @@ function parseColumnAttributes (details: string) {
          continue;
       }
 
-      const keyword = /^(DEFAULT|CHECK)\s*/i.exec(details.slice(i));
+      const keyword = /^(DEFAULT|CHECK|GENERATED ALWAYS AS)\s*/i.exec(details.slice(i));
       if (keyword && (i === 0 || /\s/.test(details[i - 1]))) {
          const start = i + keyword[0].length;
          const end = termEnd(details, start);
-         if (keyword[1].toUpperCase() === 'DEFAULT')
+         const clause = keyword[1].toUpperCase();
+         if (clause === 'DEFAULT')
             defaultValue = details.slice(start, end);
-         else
+         else if (clause === 'CHECK')
             check = details.slice(start + 1, end - 1).trim();
+         else
+            generated = details.slice(start + 1, end - 1).trim();
          i = end;
          continue;
       }
       i++;
    }
 
-   return { defaultValue, check };
+   return { defaultValue, check, generated };
 }
 
 /**
@@ -262,17 +311,12 @@ function parseColumnAttributes (details: string) {
 export function parseCreateTableColumns (createTable?: string): Record<string, CreateTableColumn> | false {
    if (!createTable) return false;
 
-   let n = 0;
-   return createTable
-      .split('')
-      .reduce((acc: string, curr: string) => {
-         if (curr === ')') n--;
-         if (n !== 0) acc += curr;
-         if (curr === '(') n++;
-         return acc;
-      }, '')
-      .replaceAll('\n', '')
-      .split(/,\s?(?![^(]*\))/)
+   // Column list: the group after the table name (which can contain parentheses)
+   const head = /^CREATE\s+(?:TEMPORARY\s+)?TABLE\s+(?:`(?:[^`]|``)*`\.)?`(?:[^`]|``)*`\s*\(/i.exec(createTable);
+   const open = head ? head[0].length - 1 : createTable.indexOf('(');
+   if (open === -1) return false;
+
+   return splitTopLevel(createTable.slice(open + 1, groupEnd(createTable, open) - 1).replaceAll('\n', ''))
       .map((f: string) => {
          try {
             const fieldArr = f.trim().split(' ');
@@ -280,7 +324,7 @@ export function parseCreateTableColumns (createTable?: string): Record<string, C
             if (nameAndType[0].charAt(0) !== '`') return null;
 
             const details = fieldArr.slice(2).join(' ');
-            const { defaultValue, check } = parseColumnAttributes(details);
+            const { defaultValue, check, generated } = parseColumnAttributes(details);
             const typeAndLength = nameAndType[1].replace(')', '').split('(');
 
             return {
@@ -288,7 +332,8 @@ export function parseCreateTableColumns (createTable?: string): Record<string, C
                type: typeAndLength[0].toUpperCase(),
                length: typeAndLength[1] ? typeAndLength[1] : null,
                default: defaultValue,
-               ...(check ? { check } : {})
+               ...(check ? { check } : {}),
+               ...(generated ? { generated } : {})
             };
          }
          catch (err) {
@@ -320,16 +365,21 @@ export interface ColumnRow {
    COLLATION_NAME: string;
    EXTRA: string;
    COLUMN_COMMENT: string;
+   /** MySQL 5.7, MariaDB 10.2 */
+   GENERATION_EXPRESSION?: string;
 }
 
 /** information_schema.COLUMNS row (+ SHOW CREATE TABLE details) → Antares field */
 export function mapColumn (field: ColumnRow, createColumns: Record<string, CreateTableColumn> | false) {
-   const numLengthMatch = field.COLUMN_TYPE.match(/int\(([^)]+)\)/);
+   // Integer display width, VECTOR dimensions (CHARACTER_MAXIMUM_LENGTH is in bytes there)
+   const numLengthMatch = field.COLUMN_TYPE.match(/(?:int|vector)\(([^)]+)\)/);
    const numLength = numLengthMatch ? +numLengthMatch.pop() : field.NUMERIC_PRECISION || null;
    const enumValues = /(enum|set)/.test(field.COLUMN_TYPE)
       ? field.COLUMN_TYPE.match(/\(([^)]+)\)/)[0].slice(1, -1)
       : null;
    const createColumn = createColumns && createColumns[field.COLUMN_NAME];
+   // VIRTUAL GENERATED, STORED GENERATED (MariaDB < 10.2: PERSISTENT GENERATED), not DEFAULT_GENERATED (expression defaults)
+   const generated = field.EXTRA.match(/\b(VIRTUAL|STORED|PERSISTENT) GENERATED\b/i);
 
    return {
       name: field.COLUMN_NAME,
@@ -351,8 +401,9 @@ export function mapColumn (field: ColumnRow, createColumns: Record<string, Creat
       charset: field.CHARACTER_SET_NAME,
       collation: field.COLLATION_NAME,
       autoIncrement: field.EXTRA.includes('auto_increment'),
-      // VIRTUAL GENERATED, STORED GENERATED (MariaDB < 10.2: PERSISTENT GENERATED), not DEFAULT_GENERATED (expression defaults)
-      generated: /\b(VIRTUAL|STORED|PERSISTENT) GENERATED\b/i.test(field.EXTRA),
+      // SHOW CREATE TABLE first: MySQL 8 escapes quotes and backslashes in GENERATION_EXPRESSION
+      generated: generated ? createColumn?.generated ?? field.GENERATION_EXPRESSION ?? '' : undefined,
+      generatedStorage: generated ? generated[1].toUpperCase() === 'VIRTUAL' ? 'VIRTUAL' as const : 'STORED' as const : undefined,
       onUpdate: field.EXTRA.toLowerCase().includes('on update')
          ? field.EXTRA.substr(field.EXTRA.indexOf('on update') + 9, field.EXTRA.length).trim()
          : '',

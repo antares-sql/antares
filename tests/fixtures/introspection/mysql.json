@@ -1553,7 +1553,6 @@
           "charset": null,
           "collation": null,
           "autoIncrement": true,
-          "generated": false,
           "onUpdate": "",
           "comment": ""
         },
@@ -1577,7 +1576,6 @@
           "charset": "utf8mb4",
           "collation": "utf8mb4_0900_ai_ci",
           "autoIncrement": false,
-          "generated": false,
           "onUpdate": "",
           "comment": "Product name"
         },
@@ -1601,7 +1599,6 @@
           "charset": null,
           "collation": null,
           "autoIncrement": false,
-          "generated": false,
           "onUpdate": "",
           "comment": ""
         },
@@ -1625,7 +1622,6 @@
           "charset": "utf8mb4",
           "collation": "utf8mb4_0900_ai_ci",
           "autoIncrement": false,
-          "generated": false,
           "onUpdate": "",
           "comment": ""
         },
@@ -1649,7 +1645,6 @@
           "charset": "utf8mb4",
           "collation": "utf8mb4_0900_ai_ci",
           "autoIncrement": false,
-          "generated": false,
           "onUpdate": "",
           "comment": ""
         },
@@ -1673,7 +1668,6 @@
           "charset": null,
           "collation": null,
           "autoIncrement": false,
-          "generated": false,
           "onUpdate": "CURRENT_TIMESTAMP(3)",
           "comment": ""
         },
@@ -1697,7 +1691,6 @@
           "charset": null,
           "collation": null,
           "autoIncrement": false,
-          "generated": false,
           "onUpdate": "",
           "comment": ""
         },
@@ -1721,7 +1714,6 @@
           "charset": null,
           "collation": null,
           "autoIncrement": false,
-          "generated": false,
           "onUpdate": "",
           "comment": ""
         },
@@ -1745,7 +1737,6 @@
           "charset": null,
           "collation": null,
           "autoIncrement": false,
-          "generated": false,
           "onUpdate": "",
           "comment": ""
         }
@@ -2122,7 +2113,6 @@
           "charset": null,
           "collation": null,
           "autoIncrement": true,
-          "generated": false,
           "onUpdate": "",
           "comment": ""
         },
@@ -2146,7 +2136,6 @@
           "charset": "utf8mb4",
           "collation": "utf8mb4_0900_ai_ci",
           "autoIncrement": false,
-          "generated": false,
           "onUpdate": "",
           "comment": ""
         }

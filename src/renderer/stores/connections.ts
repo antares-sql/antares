@@ -1,6 +1,6 @@
 import customizations from 'common/customizations';
 import { ConnectionParams } from 'common/interfaces/antares';
-import { DEBUG_CONNECTION_PREFIX, DEBUG_FOLDER_UID, getDebugConnections } from 'common/libs/testConnections';
+import { DEBUG_CONNECTION_PREFIX, DebugFolder, getDebugFolders } from 'common/libs/testConnections';
 import { uidGen } from 'common/libs/uidGen';
 import * as crypto from 'crypto';
 import { ipcRenderer } from 'electron';
@@ -392,8 +392,10 @@ export const useConnectionsStore = defineStore('connections', {
          persistentStore.set('custom_icons', this.customIcons);
       },
       /** Debug only: adds (or replaces) the connections to the docker test databases in their own folder */
-      applyDebugConnections (connections: ConnectionParams[] = getDebugConnections()) {
+      applyDebugConnections (folders: DebugFolder[] = getDebugFolders()) {
          const isDebug = (uid: string) => uid.startsWith(DEBUG_CONNECTION_PREFIX);
+         const folderUids = folders.map(folder => folder.uid);
+         const connections = folders.flatMap(folder => folder.connections);
 
          this.connections = [
             ...(this.connections as ConnectionParams[]).filter(c => !isDebug(c.uid)),
@@ -402,15 +404,15 @@ export const useConnectionsStore = defineStore('connections', {
 
          this.connectionsOrder = [
             ...(this.connectionsOrder as SidebarElement[])
-               .filter(el => el.uid !== DEBUG_FOLDER_UID && !isDebug(el.uid))
+               .filter(el => !folderUids.includes(el.uid) && !isDebug(el.uid))
                .map(el => el.isFolder ? { ...el, connections: el.connections.filter(uid => !isDebug(uid)) } : el),
-            {
+            ...folders.map<SidebarElement>(folder => ({
                isFolder: true,
-               uid: DEBUG_FOLDER_UID,
-               name: 'Docker test DBs',
-               color: '#2496ED',
-               connections: connections.map(c => c.uid)
-            },
+               uid: folder.uid,
+               name: folder.name,
+               color: folder.color,
+               connections: folder.connections.map(c => c.uid)
+            })),
             ...connections.map<SidebarElement>(c => ({
                isFolder: false,
                uid: c.uid,

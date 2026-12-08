@@ -338,10 +338,10 @@ import BaseVirtualScroll from '@/components/BaseVirtualScroll.vue';
 import TableContext from '@/components/WorkspaceTabQueryTableContext.vue';
 import HeaderContext from '@/components/WorkspaceTabQueryTableHeaderContext.vue';
 import WorkspaceTabQueryTableRow from '@/components/WorkspaceTabQueryTableRow.vue';
+import { useFillHeight } from '@/composables/useFillHeight';
 import { copyText } from '@/libs/copyText';
 import { columnsToShowOnly, hiddenColumnRuns, omitColumns } from '@/libs/tableColumns';
 import { unproxify } from '@/libs/unproxify';
-import { useConsoleStore } from '@/stores/console';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useSettingsStore } from '@/stores/settings';
 import { useWorkspacesStore } from '@/stores/workspaces';
@@ -351,14 +351,11 @@ import { ExportFormat, exportRows, formatRows } from '../libs/exportRows';
 const { t } = useI18n();
 
 const settingsStore = useSettingsStore();
-const consoleStore = useConsoleStore();
 const workspacesStore = useWorkspacesStore();
 const { getWorkspace, newTab } = workspacesStore;
 const { addNotification } = useNotificationsStore();
 
 const { /* dataTabLimit: pageSize, */ defaultCopyType } = storeToRefs(settingsStore);
-
-const { consoleHeight } = storeToRefs(consoleStore);
 
 const props = defineProps({
    results: Array as Prop<QueryResult[]>,
@@ -611,23 +608,10 @@ const setLocalResults = () => {
       : [];
 };
 
-const resizeResults = () => {
-   if (resultTable.value && props.isVisible) {
-      const el = tableWrapper.value;
-
-      if (el) {
-         let sizeToSubtract = 0;
-         const footer = document.getElementById('footer');
-         if (footer) sizeToSubtract += footer.offsetHeight;
-
-         sizeToSubtract += consoleHeight.value;
-
-         const size = window.innerHeight - el.getBoundingClientRect().top - sizeToSubtract;
-         resultsSize.value = size;
-      }
-      resultTable.value.updateWindow();
-   }
-};
+const { refresh: resizeResults } = useFillHeight(tableWrapper, height => {
+   resultsSize.value = height;
+   resultTable.value?.updateWindow();
+});
 
 const refreshScroller = () => resizeResults();
 
@@ -1323,17 +1307,6 @@ watch(resultsetIndex, () => {
    setLocalResults();
 });
 
-watch(() => props.isVisible, async (val) => {
-   if (val) {
-      await nextTick();
-      refreshScroller();
-   }
-});
-
-watch(consoleHeight, () => {
-   resizeResults();
-});
-
 onUpdated(() => {
    if (table.value)
       refreshScroller();
@@ -1348,12 +1321,10 @@ onUpdated(() => {
 });
 
 onMounted(() => {
-   window.addEventListener('resize', resizeResults);
    window.addEventListener('keydown', onKey);
 });
 
 onUnmounted(() => {
-   window.removeEventListener('resize', resizeResults);
    window.removeEventListener('keydown', onKey);
 });
 

@@ -2,6 +2,7 @@
  * Import of dumps made by mysqldump 8.4 and mariadb-dump 11.4 (with routines and triggers), with the
  * import worker importer: quotes, backslashes, comment and delimiter look-alikes, DELIMITER blocks.
  * The fixtures were dumped from the database created in tests/fixtures/import/README.md.
+ * Older servers (legacy test profile) skip them: the dumps use collations of newer versions.
  */
 import * as path from 'path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -12,6 +13,8 @@ import { EngineName, getTestEngines } from './helpers/engines';
 const DATABASE = 'it_dump';
 const FIXTURES = path.join(__dirname, '../fixtures/import');
 const fixtures: Partial<Record<EngineName, string>> = { mysql: 'mysqldump.sql', maria: 'mariadb-dump.sql' };
+/** Oldest server with the collations of the dump (utf8mb4_0900_ai_ci, utf8mb4_uca1400_ai_ci) */
+const minVersions: Partial<Record<EngineName, string>> = { mysql: '8.0', maria: '10.10' };
 
 const expectedRows = [
    { id: 1, name: 'O\'Brien; Jr.', path: 'C:\\dir\\', note: '-- not a comment', delimiter: ';;', ab: 1, k: 'a"b\\c', bin: '00FF5C27' },
@@ -30,8 +33,10 @@ for (const engine of getTestEngines().filter(e => fixtures[e.name])) {
          client?.destroy();
       });
 
-      it(`imports ${fixtures[engine.name]}`, async () => {
+      it(`imports ${fixtures[engine.name]}`, async ({ skip }) => {
          client = await engine.connect({ poolSize: 1 });
+         await client.loadServerVersion();
+         if (!client.isServerVersionInRange({ minVersion: minVersions[engine.name] })) skip();
          await client.raw(`DROP DATABASE IF EXISTS ${DATABASE}`);
 
          const importClient = createClient({

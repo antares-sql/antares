@@ -422,6 +422,7 @@ const typeClass = (type: string) => {
 
 const editON = async (field: string) => {
    if (!isEditable.value || editingType.value === 'none') return;
+   if (props.fields[field]?.generated) return; // Computed by the database
 
    const content = props.row[field];
    const type = props.fields[field].type.toUpperCase();
@@ -598,12 +599,14 @@ const openContext = (event: MouseEvent, payload: {
    field?: string;
    orgField: string;
    isEditable?: boolean;
+   isGenerated?: boolean;
    type: string;
    length: number | false;
    value?: unknown;
 }) => {
    payload.field = props.fields[payload.orgField].name;// Ensures field name only
    payload.isEditable = isEditable.value;
+   payload.isGenerated = !!props.fields[payload.orgField].generated;
    emit('contextmenu', event, payload);
 };
 

@@ -2,6 +2,32 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.7.36-beta.5](https://github.com/antares-sql/antares/compare/v0.7.36-beta.4...v0.7.36-beta.5) (2026-12-01)
+
+
+### Features
+
+* add GitHub Actions workflow for AUR publishing ([1bcb11a](https://github.com/antares-sql/antares/commit/1bcb11abc8e03edf618fefc7fc242134f4cd468e))
+* **translation:** missing Italian strings ([70b7bac](https://github.com/antares-sql/antares/commit/70b7bace009fa041aa0122fd1f0c67f9915dbb8f))
+* **UI:** drag a tab onto the content to split or move it to the other group ([2794dc3](https://github.com/antares-sql/antares/commit/2794dc3c0fdae818b509199bd64d2a12fee6e432))
+* **UI:** hide table columns, filters and hidden columns kept in the tab, fixes [#584](https://github.com/antares-sql/antares/issues/584) ([ade673a](https://github.com/antares-sql/antares/commit/ade673ad81e48d2811fb28b98de2beb2cb5b561f))
+* **UI:** resizable divider between the split tab groups ([8e3c28a](https://github.com/antares-sql/antares/commit/8e3c28ad71a2c72468ba461b5bb574172b3434c9))
+* **UI:** split the workspace tabs in two groups from the tab context menu ([fa28148](https://github.com/antares-sql/antares/commit/fa28148d283565da3305548b2c0ed40bc78bf40f))
+* **UI:** table filters in a popover with chips, filter by cell value and raw WHERE ([6e58ad2](https://github.com/antares-sql/antares/commit/6e58ad22984b259358e8cd5c18434ede4dcad346))
+* **UI:** the console shares the height with the tabs instead of covering them ([8a1393f](https://github.com/antares-sql/antares/commit/8a1393fbae5aeccf9c77742c58d6e842a05cefe7))
+
+
+### Bug Fixes
+
+* **core:** huge query results crashed the app, query tabs sort by running the query, fixes [#771](https://github.com/antares-sql/antares/issues/771) ([240fbc2](https://github.com/antares-sql/antares/commit/240fbc23aed14c4c3a664bb51f15b50efb93eaa3))
+* **core:** table total ignored the filters and blocked the grid, fixes [#802](https://github.com/antares-sql/antares/issues/802) ([1f94275](https://github.com/antares-sql/antares/commit/1f94275f38dcbcd148a53ad1e072f4d1973a426f))
+* **UI:** complete SQL keywords in upper case, fixes [#953](https://github.com/antares-sql/antares/issues/953) ([449dbd2](https://github.com/antares-sql/antares/commit/449dbd2b372103474ad713e73442e0b7369879bf))
+* **UI:** connections dragged out of a folder vanished from the sidebar, fixes [#969](https://github.com/antares-sql/antares/issues/969) ([5fdb16d](https://github.com/antares-sql/antares/commit/5fdb16de7c0051ab2755361050604e76d2f43d77))
+* **UI:** console dragged below the closing height looks closed until released ([1e64b6d](https://github.com/antares-sql/antares/commit/1e64b6d60884bd1dda1600d1350b12f767ef6464))
+* **UI:** tab drop zones as tall as the tabs area, no stray tab after a drop ([dda41da](https://github.com/antares-sql/antares/commit/dda41da6020390518ea5a820bef8ba43518cbcf2))
+* **UI:** tab groups divider and drop zones stop at the console, divider line full height ([5b93451](https://github.com/antares-sql/antares/commit/5b9345148c8eb45ae51944dd1f3e9144d65b4863))
+* update author link to personal website ([f30d4af](https://github.com/antares-sql/antares/commit/f30d4afe44cb027b0624630f12545ff76f66b68f))
+
 ### [0.7.36-beta.4](https://github.com/antares-sql/antares/compare/v0.7.36-beta.3...v0.7.36-beta.4) (2026-11-29)
 
 

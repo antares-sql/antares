@@ -865,11 +865,11 @@ const elementIcons: Record<string, string> = {
    table: 'table',
    view: 'view',
    materializedView: 'view',
-   trigger: 'bolt',
+   trigger: 'trigger-function',
    routine: 'routine',
    procedure: 'routine',
    function: 'function',
-   triggerFunction: 'trigger-function',
+   triggerFunction: 'function',
    scheduler: 'scheduler',
    userType: 'shapes'
 };
@@ -1477,10 +1477,11 @@ body.is-resizing-tab-groups {
         }
       }
 
-      // Only the drop zones stretch to the bottom: a stretched pane would spread its rows apart
+      // The pane fills its cell, so its size follows the space left to the tab (useFillHeight);
+      // its rows stay at the top instead of spreading apart
       .workspace-tab-pane {
         grid-row: 2;
-        align-self: start;
+        align-content: flex-start;
       }
 
       // The tab shown by the other group: its underline is dimmed

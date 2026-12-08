@@ -1,6 +1,7 @@
 /**
  * Table CHECK constraints: read by getTableChecks, edited by alterTable as the table props tab sends them.
  */
+import { resolveCustomizations } from 'common/customizations/resolve';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { getTestEngines } from './helpers/engines';
@@ -40,11 +41,17 @@ for (const engine of getTestEngines().filter(e => e.name === 'mysql' || e.name =
          });
       };
 
+      /** MySQL before 8.0.16 parses CHECK clauses but ignores them (legacy test profile) */
+      let hasChecks: boolean;
+
       beforeAll(async () => {
          client = await engine.connect();
+         const version = await client.loadServerVersion();
+         hasChecks = resolveCustomizations(engine.name, version.number).tableCheck;
       });
 
-      beforeEach(async () => {
+      beforeEach(async ({ skip }) => {
+         if (!hasChecks) skip();
          await dropTables();
          await client.raw(`CREATE TABLE \`${schema}\`.\`${TABLE_A}\` (a INT, j JSON, CONSTRAINT it_chk CHECK (a > 0))`);
          await client.raw(`CREATE TABLE \`${schema}\`.\`${TABLE_B}\` (b INT, CONSTRAINT ${nameB} CHECK (b < 10))`);
