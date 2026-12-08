@@ -170,6 +170,8 @@ for (const engine of getTestEngines().filter(e => e.name === 'mssql')) {
          const version = await client.getVersion();
          expect(version.name).toMatch(/SQL Server/);
          expect(version.number).toMatch(/^\d+\./);
+         // On-premise: the features follow number
+         expect(version.featuresVersion).toBeUndefined();
       });
 
       describe('table DDL', () => {

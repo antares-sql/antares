@@ -42,6 +42,11 @@ interface ResultColumn {
 
 type ResultField = Omit<antares.TableField, 'key'> & { key?: string };
 
+/** SERVERPROPERTY('EngineEdition') of the always up to date Azure services */
+const AZURE_EDITIONS = [5, 8];
+/** Newer than any SQL Server version: every versioned feature applies */
+const LATEST_VERSION = '999';
+
 export class SQLServerClient extends BaseClient implements DatabaseClient, SchemasCapability, DatabasesCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, TriggerToggleCapability, RoutinesCapability, FunctionsCapability, UsersCapability {
    protected readonly _ddl = new SQLServerDdl();
    protected readonly _dialect = new SQLServerDialect();
@@ -136,9 +141,17 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
    }
 
    async getVersion () {
-      const { rows } = await this.raw<antares.QueryResult<{ version: string; number: string }>>('SELECT @@VERSION AS version, CAST(SERVERPROPERTY(\'ProductVersion\') AS nvarchar(128)) AS number');
+      const { rows } = await this.raw<antares.QueryResult<{ version: string; number: string; edition: number }>>(`
+         SELECT @@VERSION AS version, CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(128)) AS number,
+            CAST(SERVERPROPERTY('EngineEdition') AS int) AS edition
+      `);
       const info = parseVersion(rows[0].version);
-      return { ...info, number: rows[0].number || info.number };
+      return {
+         ...info,
+         number: rows[0].number || info.number,
+         // Azure SQL Database (5) and Managed Instance (8) report 12.0.x but have the latest features
+         ...(AZURE_EDITIONS.includes(Number(rows[0].edition)) ? { featuresVersion: LATEST_VERSION } : {})
+      };
    }
 
    async getDatabases () {

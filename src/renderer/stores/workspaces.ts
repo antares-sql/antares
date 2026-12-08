@@ -116,6 +116,8 @@ export interface Workspace {
       arch: string;
       os: string;
       flavor?: string;
+      /** Version to compare features with, when it differs from number (Azure SQL) */
+      featuresVersion?: string;
    };
    engines?: Record<string, string | boolean | number>[];
 }
@@ -266,7 +268,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
                         connectionsStore.editConnection({ ...connection, client });
 
                      // Unknown version: base customizations, without versioned overrides and types
-                     const clientCustomizations = resolveCustomizations(client, version?.number);
+                     const clientCustomizations = resolveCustomizations(client, version?.featuresVersion ?? version?.number);
                      const dataTypes = clientCustomizations.dataTypes;
                      const indexTypes = clientCustomizations.indexTypes;
 
