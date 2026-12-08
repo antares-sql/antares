@@ -1,5 +1,6 @@
 import { AiAgentConfig } from 'common/interfaces/ai';
 import { AgentPreset } from 'common/libs/aiAgentPresets';
+import { uidGen } from 'common/libs/uidGen';
 
 /** Agent configuration of a preset (one per preset: its id is the preset id); `args` holds only extra arguments */
 export const agentFromPreset = (preset: AgentPreset): AiAgentConfig => ({
@@ -47,3 +48,10 @@ export const AI_STRUCTURE_ONLY = { preset: 'custom', dataAccess: 'structureOnly'
 
 /** Whether the AI agent may use a connection (`ConnectionParams.ai`) */
 export const isAiAllowed = (ai?: { preset?: string }): boolean => !!ai && !!ai.preset && ai.preset !== 'off';
+
+/** Copy of an agent configuration with a new id and a free "(copy)" name; preset agents stay bound to their preset */
+export function duplicateAgent (agent: AiAgentConfig, takenNames: string[]): AiAgentConfig {
+   let name = `${agent.name} (copy)`;
+   for (let n = 2; takenNames.includes(name); n++) name = `${agent.name} (copy ${n})`;
+   return { ...JSON.parse(JSON.stringify(agent)), id: uidGen('A'), name };
+}

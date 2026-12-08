@@ -67,7 +67,7 @@ const dev = { preset: 'development' };
 
 describe('AI session manager and IPC', () => {
    it('registers the AI channels', () => {
-      expect(setup().ipc.channels()).toEqual(['ai-cancel', 'ai-prompt', 'ai-stop', 'ai-stop-all', 'ai-tab-response']);
+      expect(setup().ipc.channels()).toEqual(['ai-cancel', 'ai-prompt', 'ai-stop', 'ai-stop-all', 'ai-tab-response', 'ai-test-agent']);
    });
 
    it('no session before first prompt', () => {

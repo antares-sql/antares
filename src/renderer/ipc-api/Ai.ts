@@ -18,6 +18,11 @@ export default class {
       return ipcRenderer.invoke('ai-stop', workspaceUid);
    }
 
+   /** Starts an agent without a prompt: `{ ok, info }` or `{ ok: false, code, message }` */
+   static testAgent (agent: AiAgentConfig): Promise<IpcResponse> {
+      return ipcRenderer.invoke('ai-test-agent', unproxify(agent));
+   }
+
    static stopAll (): Promise<IpcResponse> {
       return ipcRenderer.invoke('ai-stop-all');
    }

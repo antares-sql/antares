@@ -1,6 +1,7 @@
-import { AiTabResponse } from 'common/interfaces/ai';
+import { AiAgentConfig, AiTabResponse } from 'common/interfaces/ai';
 import { ipcMain } from 'electron';
 
+import { testAgent } from '../libs/ai/acp/testAgent';
 import { AgentSessionManager, AiPromptParams } from '../libs/ai/AgentSessionManager';
 import { TabBridge } from '../libs/ai/tabBridge';
 import { createHandle, IpcMainLike } from './handle';
@@ -23,6 +24,9 @@ export default (manager: AgentSessionManager, ipc: IpcMainLike = ipcMain, tabs?:
    handle('ai-tab-response', (response: AiTabResponse) => {
       tabs?.respond(response);
    });
+
+   // Settings: launch an agent without a prompt and report what it declares
+   handle('ai-test-agent', (agent: AiAgentConfig) => testAgent(agent));
 
    // AI turned off in the settings
    handle('ai-stop-all', async () => {

@@ -77,3 +77,20 @@ describe('agent presets', () => {
       expect(JSON.parse(texts[0])).toMatchObject({ claudeCode: { options: { tools: [], settingSources: [] } } });
    });
 });
+
+describe('agent test launch', () => {
+   it('testAgent reports the fake agent info', { timeout: 20000 }, async () => {
+      const { testAgent } = await import('../../../src/main/libs/ai/acp/testAgent');
+      expect(await testAgent(fakeAgentConfig('echo-meta'))).toMatchObject({ ok: true, info: { mcpHttp: true } });
+   });
+
+   it('testAgent refuses unsafe presets', async () => {
+      const { testAgent } = await import('../../../src/main/libs/ai/acp/testAgent');
+      expect(await testAgent({ ...fakeAgentConfig('echo-meta'), preset: 'opencode' })).toMatchObject({ ok: false, code: 'agent-unsafe' });
+   });
+
+   it('testAgent reports a missing command', async () => {
+      const { testAgent } = await import('../../../src/main/libs/ai/acp/testAgent');
+      expect(await testAgent({ id: 'x', name: 'X', command: 'surely-not-an-agent-xyz', args: [], env: {} })).toMatchObject({ ok: false, code: 'agent-not-found' });
+   });
+});

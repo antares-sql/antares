@@ -44,3 +44,22 @@ describe('AI agent settings', () => {
       expect(isAiSettingsVisible(undefined, false)).toBe(false);
    });
 });
+
+describe('AI agent duplicate', () => {
+   it('duplicate gets a new id and a copy name', async () => {
+      const { duplicateAgent } = await import('../../../src/renderer/libs/ai/agentSettings');
+      const original = { id: 'a1', name: 'Mine', command: 'x', args: ['--a'], env: { K: 'v' } };
+      const copy = duplicateAgent(original, ['Mine', 'Mine (copy)']);
+      expect(copy).toMatchObject({ name: 'Mine (copy 2)', command: 'x', args: ['--a'], env: { K: 'v' } });
+      expect(copy.id).not.toBe('a1');
+      copy.args.push('--b');
+      expect(original.args).toEqual(['--a']);
+   });
+
+   it('duplicate of a preset agent keeps the preset (and its hardening)', async () => {
+      const { duplicateAgent } = await import('../../../src/renderer/libs/ai/agentSettings');
+      const copy = duplicateAgent({ id: 'copilot', name: 'GitHub Copilot', command: 'copilot', args: [], env: {}, preset: 'copilot' }, ['GitHub Copilot']);
+      expect(copy).toMatchObject({ preset: 'copilot', name: 'GitHub Copilot (copy)', args: [] });
+      expect(copy.id).not.toBe('copilot');
+   });
+});
