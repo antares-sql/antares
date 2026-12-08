@@ -48,3 +48,16 @@ export const isVersionInRange = (version: string | undefined | null, range: Vers
 
    return true;
 };
+
+/**
+ * PostgreSQL `server_version_num` as a version: `160004` → `16.4`, `90624` → `9.6.24`
+ * (before 10 the minor version had two digits). Null if it is not a number.
+ */
+export const pgVersionFromNum = (num: string | number | undefined | null): string | null => {
+   const value = Number(num);
+   if (!Number.isInteger(value) || value <= 0) return null;
+
+   const major = Math.floor(value / 10000);
+   if (major >= 10) return `${major}.${value % 10000}`;
+   return `${major}.${Math.floor(value / 100) % 100}.${value % 100}`;
+};

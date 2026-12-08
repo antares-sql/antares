@@ -1,6 +1,7 @@
 import * as antares from 'common/interfaces/antares';
 import { pgTypeIdentifier } from 'common/libs/pgIdentifiers';
 import { removeComments } from 'common/libs/sqlUtils';
+import { pgVersionFromNum } from 'common/libs/versionUtils';
 import * as pg from 'pg';
 import QueryStream = require('pg-query-stream');
 import * as pgAst from 'pgsql-ast-parser';
@@ -1398,12 +1399,13 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
    }
 
    async getVersion () {
-      const sql = 'SELECT version()';
+      // server_version_num is reliable, version() can be customized (forks, beta builds)
+      const sql = 'SELECT version(), current_setting(\'server_version_num\') AS num';
       const { rows } = await this.raw(sql);
       const infos = rows[0].version.split(',');
 
       return {
-         number: infos[0].split(' ')[1],
+         number: pgVersionFromNum(rows[0].num) || infos[0].split(' ')[1],
          name: infos[0].split(' ')[0],
          arch: infos[1],
          os: infos[2]

@@ -1,4 +1,4 @@
-import { compareVersions, isVersionInRange, parseVersion } from 'common/libs/versionUtils';
+import { compareVersions, isVersionInRange, parseVersion, pgVersionFromNum } from 'common/libs/versionUtils';
 import { describe, expect, it } from 'vitest';
 
 describe('parseVersion', () => {
@@ -57,5 +57,20 @@ describe('isVersionInRange', () => {
       expect(isVersionInRange('10.5', range)).toBe(true);
       expect(isVersionInRange('10.11.6', range)).toBe(true);
       expect(isVersionInRange('11.0', range)).toBe(false);
+   });
+});
+
+describe('pgVersionFromNum', () => {
+   it.each([
+      ['160004', '16.4'],
+      [180000, '18.0'],
+      ['110022', '11.22'],
+      ['100023', '10.23'],
+      ['90624', '9.6.24'],
+      ['', null],
+      [null, null],
+      ['abc', null]
+   ])('%s → %s', (num, expected) => {
+      expect(pgVersionFromNum(num)).toBe(expected);
    });
 });

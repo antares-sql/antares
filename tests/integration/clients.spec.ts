@@ -74,6 +74,12 @@ for (const engine of getTestEngines()) {
          await expect(client.ping()).resolves.toBeDefined();
       });
 
+      it('reads a comparable server version', async () => {
+         const { number } = await client.getVersion();
+         // Server versions are compared by their numeric segments (common/libs/versionUtils)
+         expect(number).toMatch(/^\d+(\.\d+)+$/);
+      });
+
       it('reads the server collations', async ({ skip }) => {
          if (!features.collations) skip();
          // MariaDB 10.10+ returns rows with NULL Charset/Id/Default (uca1400_*)
