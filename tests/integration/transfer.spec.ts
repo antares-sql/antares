@@ -22,6 +22,12 @@ const waitFor = (emitter: any) => new Promise<void>((resolve, reject) => {
    emitter.once('error', reject);
 });
 
+interface Versioned {
+   minVersion: string;
+   setup: string[];
+   checks: string[];
+}
+
 interface Scenario {
    /** Creates the source objects (the client is in the source schema) */
    setup: string[];
@@ -30,7 +36,20 @@ interface Scenario {
    /** Statements that must work after the import (e.g. sequences continue from the imported values) */
    after?: string[];
    includes: Record<string, boolean>;
+   /** Objects of newer servers: created and checked only if the server version is in range */
+   versioned?: Versioned[];
 }
+
+/** Setup and checks of a scenario for the connected server (client.serverVersion) */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const forServer = async (client: any, scenario: Scenario) => {
+   await client.loadServerVersion();
+   const active = (scenario.versioned ?? []).filter(v => client.isServerVersionInRange({ minVersion: v.minVersion }));
+   return {
+      setup: [...scenario.setup, ...active.flatMap(v => v.setup)],
+      checks: [...scenario.checks, ...active.flatMap(v => v.checks)]
+   };
+};
 
 const scenarios: Partial<Record<EngineName, Scenario>> = {
    pg: {
@@ -106,12 +125,39 @@ const scenarios: Partial<Record<EngineName, Scenario>> = {
       after: [
          'INSERT INTO {schema}.t (s) VALUES (NULL)'
       ],
-      includes: { functions: true, views: true, triggers: true, routines: true }
+      includes: { functions: true, views: true, triggers: true, routines: true },
+      versioned: [{
+         minVersion: '9.0',
+         setup: ['CREATE TABLE vt (id int PRIMARY KEY, v vector(3))', 'INSERT INTO vt VALUES (1, STRING_TO_VECTOR(\'[1,2.5,3]\')), (2, NULL)'],
+         checks: ['SELECT id, VECTOR_TO_STRING(v) AS v FROM {schema}.vt ORDER BY id']
+      }]
    }
 };
 scenarios.maria = {
    ...scenarios.mysql,
-   setup: scenarios.mysql.setup.map(sql => sql.replace('j json', 'j longtext'))
+   setup: scenarios.mysql.setup.map(sql => sql.replace('j json', 'j longtext')),
+   versioned: [
+      {
+         minVersion: '10.5',
+         setup: ['CREATE TABLE ip6 (id int PRIMARY KEY, a inet6)', 'INSERT INTO ip6 VALUES (1, \'2001:db8::1\'), (2, \'::ffff:192.168.0.1\'), (3, NULL)'],
+         checks: ['SELECT id, CAST(a AS CHAR) AS a FROM {schema}.ip6 ORDER BY id']
+      },
+      {
+         minVersion: '10.7',
+         setup: ['CREATE TABLE uu (id uuid PRIMARY KEY, n int)', 'INSERT INTO uu VALUES (\'123e4567-e89b-12d3-a456-426614174000\', 1)'],
+         checks: ['SELECT CAST(id AS CHAR) AS id, n FROM {schema}.uu']
+      },
+      {
+         minVersion: '10.10',
+         setup: ['CREATE TABLE ip4 (id int PRIMARY KEY, a inet4)', 'INSERT INTO ip4 VALUES (1, \'10.0.0.255\')'],
+         checks: ['SELECT id, CAST(a AS CHAR) AS a FROM {schema}.ip4']
+      },
+      {
+         minVersion: '11.7',
+         setup: ['CREATE TABLE vt (id int PRIMARY KEY, v vector(3) NOT NULL)', 'INSERT INTO vt VALUES (1, VEC_FromText(\'[1,2.5,3]\'))'],
+         checks: ['SELECT id, VEC_ToText(v) AS v FROM {schema}.vt']
+      }
+   ]
 };
 
 for (const engine of getTestEngines().filter(e => getEngine(e.name).createExporter && scenarios[e.name])) {
@@ -128,11 +174,12 @@ for (const engine of getTestEngines().filter(e => getEngine(e.name).createExport
       };
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      let serverScenario: { setup: string[]; checks: string[] };
       const runChecks = async (schema: string) => {
          const results = [];
          // Catalog definitions are printed with schema qualified names only if the schema is not in the search_path
          if (isPg) await client.raw('SET search_path = \'\'');
-         for (const sql of scenario.checks) {
+         for (const sql of serverScenario.checks) {
             const { rows } = await client.raw(sql.replaceAll('{schema}', schema));
             results.push(JSON.parse(JSON.stringify(rows)));
          }
@@ -149,12 +196,13 @@ for (const engine of getTestEngines().filter(e => getEngine(e.name).createExport
 
       it('exports a schema and imports it back', async () => {
          client = await engine.connect({ poolSize: 1 });
+         serverScenario = await forServer(client, scenario);
          await dropSchemas();
 
          await client.raw(isPg ? `CREATE SCHEMA ${SRC}` : `CREATE DATABASE ${SRC}`);
          await client.raw(isPg ? `CREATE SCHEMA ${DST}` : `CREATE DATABASE ${DST}`);
          await client.raw(isPg ? `SET search_path = ${SRC}` : `USE ${SRC}`);
-         for (const sql of scenario.setup)
+         for (const sql of serverScenario.setup)
             await client.raw(sql, { split: false });
 
          const expected = await runChecks(SRC);
@@ -399,7 +447,12 @@ const fileScenarios: Partial<Record<EngineName, Scenario & { schema: string; aft
          ['SELECT MAX(ID) AS ID FROM GEN_ALWAYS', [{ ID: 3 }]],
          ['SELECT NEXT VALUE FOR SEQ_A AS SEQ FROM RDB$DATABASE', [{ SEQ: 3 }]]
       ],
-      includes: { views: true, triggers: true, routines: true }
+      includes: { views: true, triggers: true, routines: true },
+      versioned: [{
+         minVersion: '5.0',
+         setup: ['CREATE UNIQUE INDEX IX_CHILD_PARTIAL ON CHILD (BIG) WHERE BIG > 0'],
+         checks: ['SELECT TRIM(RDB$INDEX_NAME) AS NAME, RDB$UNIQUE_FLAG AS U, RDB$CONDITION_SOURCE AS COND FROM RDB$INDICES WHERE RDB$INDEX_NAME = \'IX_CHILD_PARTIAL\'']
+      }]
    }
 };
 
@@ -414,10 +467,11 @@ for (const engine of getTestEngines().filter(e => fileScenarios[e.name])) {
          if (!process.env.ANTARES_KEEP_DUMPS) fs.rmSync(file, { force: true });
       });
 
+      let serverScenario: { setup: string[]; checks: string[] };
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const runChecks = async (client: any) => {
          const results = [];
-         for (const sql of scenario.checks)
+         for (const sql of serverScenario.checks)
             results.push(JSON.parse(JSON.stringify((await client.raw(sql)).rows)));
          return results;
       };
@@ -425,7 +479,8 @@ for (const engine of getTestEngines().filter(e => fileScenarios[e.name])) {
       it('exports a database and runs the dump on a new one', async () => {
          const source = await fileDatabases[engine.name](SRC);
          databases.push(source);
-         for (const sql of scenario.setup)
+         serverScenario = await forServer(source.client, scenario);
+         for (const sql of serverScenario.setup)
             await source.client.raw(sql, { split: false });
 
          const expected = await runChecks(source.client);

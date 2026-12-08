@@ -524,6 +524,14 @@ for (const engine of getTestEngines().filter(e => e.name === 'mssql')) {
                `CREATE TRIGGER ${SRC}.items_trg ON ${SRC}.items AFTER INSERT AS BEGIN SET NOCOUNT ON; END`
             ]) await client.raw(statement, { split: false });
 
+            // SQL Server 2025 types (JSON, VECTOR)
+            await client.loadServerVersion();
+            if (client.isServerVersionInRange({ minVersion: '17' })) {
+               await client.raw(`CREATE TABLE ${SRC}.docs (id INT PRIMARY KEY, doc JSON NULL, v VECTOR(3) NULL)`);
+               await client.raw(`INSERT INTO ${SRC}.docs VALUES (1, N'{"a": [1, "x"]}', '[1, 2.5, 3]'), (2, NULL, NULL)`);
+               checks.push(`SELECT id, CAST(doc AS nvarchar(max)) AS doc, CAST(v AS nvarchar(max)) AS v FROM ${SRC}.docs ORDER BY id`);
+            }
+
             const expected = await runChecks();
 
             const structure = await client.getStructure(new Set([SRC]));

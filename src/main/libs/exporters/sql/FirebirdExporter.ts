@@ -83,7 +83,6 @@ export default class FirebirdExporter extends SqlExporter {
    protected _extraItemsOrder: ('routines' | 'views' | 'triggers')[] = ['routines', 'views', 'triggers'];
    private _db?: firebird.Database;
    private _transaction?: firebird.Transaction;
-   private _major = 0;
    private readonly _tableInfos = new Map<string, Promise<TableInfo>>();
    /** Tables with GENERATED ALWAYS identity columns: their INSERT statements need OVERRIDING SYSTEM VALUE */
    private readonly _overridingTables = new Set<string>();
@@ -96,11 +95,6 @@ export default class FirebirdExporter extends SqlExporter {
 
    get host () {
       return this._client.host;
-   }
-
-   async getServerVersion () {
-      const version = await this._client.getVersion();
-      return `${version.name} ${version.number}`;
    }
 
    quoteName (name: string) {
@@ -119,9 +113,6 @@ export default class FirebirdExporter extends SqlExporter {
             else resolve(transaction);
          });
       });
-
-      const [{ version }] = await this._query<{ version: string }>('SELECT rdb$get_context(\'SYSTEM\', \'ENGINE_VERSION\') AS "version" FROM RDB$DATABASE');
-      this._major = parseInt(version);
    }
 
    async cleanup () {
@@ -220,8 +211,8 @@ export default class FirebirdExporter extends SqlExporter {
    private async _sequences () {
       const sequences = await this._query<{ name: string; start: number; increment: number }>(`
          SELECT TRIM(RDB$GENERATOR_NAME) AS "name",
-            ${this._major >= 3 ? 'RDB$INITIAL_VALUE' : '0'} AS "start",
-            ${this._major >= 3 ? 'RDB$GENERATOR_INCREMENT' : '1'} AS "increment"
+            ${this._serverSince('3.0') ? 'RDB$INITIAL_VALUE' : '0'} AS "start",
+            ${this._serverSince('3.0') ? 'RDB$GENERATOR_INCREMENT' : '1'} AS "increment"
          FROM RDB$GENERATORS
          WHERE COALESCE(RDB$SYSTEM_FLAG, 0) = 0
          ORDER BY RDB$GENERATOR_NAME
@@ -231,7 +222,7 @@ export default class FirebirdExporter extends SqlExporter {
       let sql = this.buildComment('Dump of sequences\n------------------------------------------------------------') + '\n\n';
       for (const sequence of sequences) {
          const name = this.quoteName(sequence.name);
-         sql += this._major >= 3
+         sql += this._serverSince('3.0')
             ? `CREATE OR ALTER SEQUENCE ${name} START WITH ${sequence.start} INCREMENT BY ${sequence.increment};\n`
             : `CREATE SEQUENCE ${name};\n`;
 
@@ -249,7 +240,7 @@ export default class FirebirdExporter extends SqlExporter {
 
    /** Firebird 4 changed RESTART WITH: the next value is the restart value, before it was the restart value + increment */
    private _restartValue (current: bigint, increment: number) {
-      return this._major >= 4 ? current + BigInt(increment ?? 1) : current;
+      return this._serverSince('4.0') ? current + BigInt(increment ?? 1) : current;
    }
 
    private async _exceptions () {
@@ -317,8 +308,8 @@ export default class FirebirdExporter extends SqlExporter {
             rf.RDB$DEFAULT_SOURCE AS "default",
             rf.RDB$DESCRIPTION AS "comment",
             f.RDB$COMPUTED_SOURCE AS "computed",
-            ${this._major >= 3 ? 'rf.RDB$IDENTITY_TYPE' : 'NULL'} AS "identity",
-            ${this._major >= 3 ? 'TRIM(rf.RDB$GENERATOR_NAME)' : 'NULL'} AS "generator",
+            ${this._serverSince('3.0') ? 'rf.RDB$IDENTITY_TYPE' : 'NULL'} AS "identity",
+            ${this._serverSince('3.0') ? 'TRIM(rf.RDB$GENERATOR_NAME)' : 'NULL'} AS "generator",
             TRIM(co.RDB$COLLATION_NAME) AS "collation",
             ${FIELD_TYPE_COLUMNS}
          FROM RDB$RELATION_FIELDS rf
@@ -363,7 +354,7 @@ export default class FirebirdExporter extends SqlExporter {
                );
                definition += ` GENERATED ${column.identity === 0 ? 'ALWAYS' : 'BY DEFAULT'} AS IDENTITY`;
                if (generator) {
-                  definition += this._major >= 4
+                  definition += this._serverSince('4.0')
                      ? ` (START WITH ${generator.start} INCREMENT BY ${generator.increment})`
                      : ` (START WITH ${generator.start})`;
                }
@@ -449,7 +440,7 @@ export default class FirebirdExporter extends SqlExporter {
             i.RDB$INDEX_TYPE AS "descending",
             i.RDB$INDEX_INACTIVE AS "inactive",
             i.RDB$EXPRESSION_SOURCE AS "expression",
-            ${this._major >= 5 ? 'i.RDB$CONDITION_SOURCE' : 'NULL'} AS "condition"
+            ${this._serverSince('5.0') ? 'i.RDB$CONDITION_SOURCE' : 'NULL'} AS "condition"
          FROM RDB$INDICES i
          WHERE i.RDB$RELATION_NAME = ? AND COALESCE(i.RDB$SYSTEM_FLAG, 0) = 0
          AND NOT EXISTS (SELECT 1 FROM RDB$RELATION_CONSTRAINTS rc WHERE rc.RDB$INDEX_NAME = i.RDB$INDEX_NAME)
@@ -690,7 +681,7 @@ END`]) + 'COMMIT;\n';
       const procedures = await this._query<{ name: string; source: string | null; kind: number | null }>(`
          SELECT TRIM(RDB$PROCEDURE_NAME) AS "name", RDB$PROCEDURE_SOURCE AS "source", RDB$PROCEDURE_TYPE AS "kind"
          FROM RDB$PROCEDURES
-         WHERE COALESCE(RDB$SYSTEM_FLAG, 0) = 0 ${this._major >= 3 ? 'AND RDB$PACKAGE_NAME IS NULL' : ''}
+         WHERE COALESCE(RDB$SYSTEM_FLAG, 0) = 0 ${this._serverSince('3.0') ? 'AND RDB$PACKAGE_NAME IS NULL' : ''}
          ORDER BY RDB$PROCEDURE_NAME
       `);
 
@@ -733,7 +724,7 @@ END`]) + 'COMMIT;\n';
          LEFT JOIN RDB$CHARACTER_SETS cs ON cs.RDB$CHARACTER_SET_ID = f.RDB$CHARACTER_SET_ID
          LEFT JOIN RDB$COLLATIONS co ON co.RDB$CHARACTER_SET_ID = f.RDB$CHARACTER_SET_ID
             AND co.RDB$COLLATION_ID = COALESCE(pp.RDB$COLLATION_ID, f.RDB$COLLATION_ID)
-         WHERE pp.RDB$PROCEDURE_NAME = ? ${this._major >= 3 ? 'AND pp.RDB$PACKAGE_NAME IS NULL' : ''}
+         WHERE pp.RDB$PROCEDURE_NAME = ? ${this._serverSince('3.0') ? 'AND pp.RDB$PACKAGE_NAME IS NULL' : ''}
          ORDER BY pp.RDB$PARAMETER_TYPE, pp.RDB$PARAMETER_NUMBER
       `, [name]);
 
