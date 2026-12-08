@@ -502,7 +502,8 @@ const checkNotificationsTimeout = () => {
 
 const onKey = (e: KeyboardEvent) => {
    e.stopPropagation();
-   if (e.key === 'Escape')
+   // A dialog opened from the settings (agent editor, theme gallery...) closes first
+   if (e.key === 'Escape' && document.querySelectorAll('.modal.active').length <= 1)
       closeModal();
 };
 

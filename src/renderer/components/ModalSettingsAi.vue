@@ -126,97 +126,13 @@
                </div>
             </div>
 
-            <form
-               v-if="draft"
-               class="form-horizontal column col-12 ai-agent-form"
-               @submit.prevent="save"
-            >
-               <div class="h6 mb-2">
-                  {{ isSaved ? t('ai.editAgent', { name: draft.name }) : t('ai.newAgent') }}
-               </div>
-               <div class="form-group">
-                  <div class="col-4 col-sm-12">
-                     <label class="form-label">{{ t('general.name') }}</label>
-                  </div>
-                  <div class="col-8 col-sm-12">
-                     <input
-                        v-model="draft.name"
-                        class="form-input"
-                        type="text"
-                     >
-                  </div>
-               </div>
-               <div class="form-group">
-                  <div class="col-4 col-sm-12">
-                     <label class="form-label">{{ draft.preset ? t('ai.executablePath') : t('ai.command') }}</label>
-                  </div>
-                  <div class="col-8 col-sm-12">
-                     <input
-                        v-model="draft.command"
-                        class="form-input"
-                        type="text"
-                        :placeholder="preset?.command"
-                        spellcheck="false"
-                     >
-                     <p v-if="draft.preset" class="form-input-hint">
-                        {{ t('ai.executablePathHint') }}
-                     </p>
-                  </div>
-               </div>
-               <div class="form-group">
-                  <div class="col-4 col-sm-12">
-                     <label class="form-label">{{ draft.preset ? t('ai.extraArguments') : t('ai.arguments') }}</label>
-                  </div>
-                  <div class="col-8 col-sm-12">
-                     <textarea
-                        v-model="argsText"
-                        class="form-input"
-                        rows="2"
-                        spellcheck="false"
-                        :placeholder="t('ai.onePerLine')"
-                     />
-                  </div>
-               </div>
-               <div class="form-group">
-                  <div class="col-4 col-sm-12">
-                     <label class="form-label">{{ t('ai.environment') }}</label>
-                  </div>
-                  <div class="col-8 col-sm-12">
-                     <textarea
-                        v-model="envText"
-                        class="form-input"
-                        rows="2"
-                        spellcheck="false"
-                        placeholder="KEY=value"
-                     />
-                  </div>
-               </div>
-               <div v-if="preset" class="text-small mb-2">
-                  <p class="mb-1">
-                     {{ t('ai.installWith') }} <code>{{ preset.install }}</code>
-                  </p>
-                  <p class="mb-1">
-                     {{ t('ai.loginWith') }} <code>{{ preset.login }}</code>
-                  </p>
-               </div>
-               <ul v-if="errors.length" class="text-error text-small">
-                  <li v-for="error in errors" :key="error">
-                     {{ error }}
-                  </li>
-               </ul>
-               <div>
-                  <button type="submit" class="btn btn-primary btn-sm mr-2">
-                     {{ t('general.save') }}
-                  </button>
-                  <button
-                     type="button"
-                     class="btn btn-link btn-sm"
-                     @click="draft = null"
-                  >
-                     {{ t('general.cancel') }}
-                  </button>
-               </div>
-            </form>
+            <ModalAiAgentEdit
+               v-if="editing"
+               :agent="editing.agent"
+               :is-new="editing.isNew"
+               @save="save"
+               @close="editing = null"
+            />
 
             <p class="column col-12 text-small text-muted mt-2">
                {{ t('ai.quotaInfo') }}
@@ -236,8 +152,9 @@ import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
+import ModalAiAgentEdit from '@/components/ModalAiAgentEdit.vue';
 import Ai from '@/ipc-api/Ai';
-import { agentFromPreset, duplicateAgent, formatEnv, parseArgs, parseEnv, validateAgent } from '@/libs/ai/agentSettings';
+import { agentFromPreset, duplicateAgent } from '@/libs/ai/agentSettings';
 import { useSettingsStore } from '@/stores/settings';
 
 type TestResult = { ok: true; info: { name: string | null; version: string | null; mcpHttp: boolean } } | { ok: false; code: AiErrorCode; message: string };
@@ -246,17 +163,13 @@ const { t } = useI18n();
 const settingsStore = useSettingsStore();
 const { aiEnabled, aiAgents, aiAgentId } = storeToRefs(settingsStore);
 
-const draft = ref<AiAgentConfig | null>(null);
-const argsText = ref('');
-const envText = ref('');
-const errors = ref<string[]>([]);
 const addChoice = ref<string | null>(null);
 const testing = ref<string | null>(null);
 const results = reactive<Record<string, TestResult>>({});
 
 const presetOf = (agent: AiAgentConfig) => AGENT_PRESETS.find(p => p.id === agent.preset);
-const preset = computed(() => draft.value ? presetOf(draft.value) : undefined);
-const isSaved = computed(() => aiAgents.value.some(a => a.id === draft.value?.id));
+/** Agent being edited in the modal; `isNew` until it is saved the first time */
+const editing = ref<{ agent: AiAgentConfig; isNew: boolean } | null>(null);
 
 /** What gets launched: command and arguments (preset hardening included) */
 const commandLine = (agent: AiAgentConfig) => [agent.command, ...launchArgs(agent)].join(' ');
@@ -270,10 +183,7 @@ const addOptions = computed(() => [
 ]);
 
 const edit = (agent: AiAgentConfig) => {
-   draft.value = JSON.parse(JSON.stringify(agent));
-   argsText.value = agent.args.join('\n');
-   envText.value = formatEnv(agent.env);
-   errors.value = [];
+   editing.value = { agent, isNew: !aiAgents.value.some(a => a.id === agent.id) };
 };
 
 const store = (agents: AiAgentConfig[]) => {
@@ -295,37 +205,20 @@ const add = () => {
 };
 
 const duplicate = (agent: AiAgentConfig) => {
-   const copy = duplicateAgent(agent, aiAgents.value.map(a => a.name));
-   store([...aiAgents.value, copy]);
-   edit(copy);
+   // Saved only from the modal: cancelling leaves no copy behind
+   edit(duplicateAgent(agent, aiAgents.value.map(a => a.name)));
 };
 
 const remove = (agent: AiAgentConfig) => {
    settingsStore.saveAiAgents(aiAgents.value.filter(a => a.id !== agent.id));
    delete results[agent.id];
-   if (draft.value?.id === agent.id) draft.value = null;
 };
 
-const save = () => {
-   if (!draft.value) return;
-   const { env, invalid } = parseEnv(envText.value);
-   const agent: AiAgentConfig = {
-      ...draft.value,
-      // An empty executable path of a preset falls back to its command
-      command: draft.value.command.trim() || preset.value?.command || '',
-      args: parseArgs(argsText.value),
-      env
-   };
-   errors.value = [
-      ...validateAgent(agent).map(key => t(key)),
-      ...invalid.map(line => t('ai.invalidEnvLine', { line }))
-   ];
-   if (errors.value.length) return;
-
+const save = (agent: AiAgentConfig) => {
    const exists = aiAgents.value.some(a => a.id === agent.id);
    store(exists ? aiAgents.value.map(a => a.id === agent.id ? agent : a) : [...aiAgents.value, agent]);
    delete results[agent.id];
-   draft.value = null;
+   editing.value = null;
 };
 
 /** Starts the agent without sending a prompt and reports what it declares */
@@ -409,12 +302,5 @@ const toggleEnabled = () => {
   > span {
     white-space: nowrap;
   }
-}
-
-.ai-agent-form {
-  margin-top: 0.8rem;
-  padding: 0.6rem;
-  border: var(--border-width) solid var(--border-subtle);
-  border-radius: var(--radius);
 }
 </style>
