@@ -3,7 +3,7 @@
  * query cancellation and SSH tunnels.
  */
 import { execSync } from 'child_process';
-import { getTestDatabases, getTestSsh, TestEngineName } from 'common/libs/testConnections';
+import { getTestDatabases, getTestProfile, getTestSsh, TestEngineName } from 'common/libs/testConnections';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -181,12 +181,12 @@ for (const engine of getTestEngines()) {
    });
 }
 
-// SSH tunnels: databases are reached through the `ssh` service of docker/docker-compose.yml
+// SSH tunnels: databases are reached through the `ssh` service of docker/docker-compose.yml (none in the legacy one)
 const compose = `docker compose -f "${path.join(__dirname, '../../docker/docker-compose.yml')}"`;
 const sshSessions = () => Number(execSync(`${compose} exec -T ssh sh -c "netstat -tn | grep ':2222 ' | grep -c ESTABLISHED || true"`).toString().trim());
 
 const sshTargets = getTestEngines()
-   .filter(e => e.customizations.sshConnection)
+   .filter(e => e.customizations.sshConnection && getTestProfile() === 'current')
    .map(e => ({ engine: e, remote: getTestDatabases()[e.name as TestEngineName].remote }));
 
 describe.skipIf(sshTargets.length === 0)('SSH tunnels', () => {

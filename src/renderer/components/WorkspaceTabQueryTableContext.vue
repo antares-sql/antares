@@ -124,7 +124,7 @@
          </span>
       </div>
       <div
-         v-if="selectedRows.length === 1 && selectedCell.isEditable && mode === 'table' && fakerGroup"
+         v-if="selectedRows.length === 1 && selectedCell.isEditable && !selectedCell.isGenerated && mode === 'table' && fakerGroup"
          class="context-element"
       >
          <span class="d-flex">
@@ -153,7 +153,7 @@
          </div>
       </div>
       <div
-         v-if="selectedRows.length === 1 && selectedCell.isEditable"
+         v-if="selectedRows.length === 1 && selectedCell.isEditable && !selectedCell.isGenerated"
          class="context-element"
          @click="setNull"
       >

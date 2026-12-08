@@ -13,6 +13,46 @@ import { FirebirdDialect } from '../db/engines/firebird/FirebirdDialect';
 import { FirebirdUsers } from '../db/engines/firebird/FirebirdUsers';
 import { BaseClient } from './BaseClient';
 
+/** Type name of RDB$FIELDS.RDB$FIELD_TYPE (aliased "f"); codes 23-29 exist since Firebird 3 (BOOLEAN) and 4 */
+const FIELD_TYPE = `CASE f.RDB$FIELD_TYPE
+   WHEN 261 THEN 'BLOB'
+   WHEN 14 THEN 'CHAR'
+   WHEN 40 THEN 'CSTRING'
+   WHEN 11 THEN 'D_FLOAT'
+   WHEN 27 THEN 'DOUBLE PRECISION'
+   WHEN 10 THEN 'FLOAT'
+   WHEN 16 THEN 'BIGINT'
+   WHEN 8 THEN 'INTEGER'
+   WHEN 9 THEN 'QUAD'
+   WHEN 7 THEN 'SMALLINT'
+   WHEN 12 THEN 'DATE'
+   WHEN 13 THEN 'TIME'
+   WHEN 35 THEN 'TIMESTAMP'
+   WHEN 37 THEN 'VARCHAR'
+   WHEN 23 THEN 'BOOLEAN'
+   WHEN 24 THEN 'DECFLOAT(16)'
+   WHEN 25 THEN 'DECFLOAT(34)'
+   WHEN 26 THEN 'INT128'
+   WHEN 28 THEN 'TIME WITH TIME ZONE'
+   WHEN 29 THEN 'TIMESTAMP WITH TIME ZONE'
+   ELSE 'UNKNOWN'
+END`;
+
+/** Integer types stored as NUMERIC/DECIMAL when their sub type is 1/2 (INT128 for precisions over 18, Firebird 4+) */
+const SCALED_TYPES = [...NUMBER, ...FLOAT, 'INT128'];
+
+/** TIME values arrive as dates of 1970-01-01 (local time): the grid shows them as text, like the other engines */
+const timeOfDay = (date: Date) => {
+   const pad = (n: number, length = 2) => String(n).padStart(length, '0');
+   return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.${pad(date.getMilliseconds(), 3)}`;
+};
+
+/** COMPUTED BY sources are stored with their parentheses: (A * 2) */
+const unwrapParentheses = (source: string) => {
+   const trimmed = source.trim();
+   return trimmed.startsWith('(') && trimmed.endsWith(')') ? trimmed.slice(1, -1).trim() : trimmed;
+};
+
 export class FirebirdSQLClient extends BaseClient implements DatabaseClient, DatabasesCapability, DbConfigCapability, RoutinesCapability, UsersCapability {
    protected readonly _ddl = new FirebirdDdl();
    protected readonly _dialect = new FirebirdDialect();
@@ -57,7 +97,7 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
    private _getType (type: string, subType?: number) {
       let fieldType = type?.trim() ?? 'UNKNOWN';
 
-      if ([...NUMBER, ...FLOAT].includes(fieldType)) {
+      if (SCALED_TYPES.includes(fieldType)) {
          if (subType === 1)
             fieldType = 'NUMERIC';
          else if (subType === 2)
@@ -258,6 +298,8 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
          SUBTYPE: number;
          COLLATION?: string;
          CHARSET: string;
+         /** COMPUTED BY (expression) */
+         COMPUTED_SOURCE?: string;
       }
 
       /*
@@ -292,24 +334,9 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
             f.RDB$FIELD_SCALE AS FIELD_SCALE,
             f.RDB$EXTERNAL_TYPE AS EXTERNAL_TYPE,
             r.RDB$DEFAULT_SOURCE AS DEFAULT_SOURCE,
-            CASE f.RDB$FIELD_TYPE
-               WHEN 261 THEN 'BLOB'
-               WHEN 14 THEN 'CHAR'
-               WHEN 40 THEN 'CSTRING'
-               WHEN 11 THEN 'D_FLOAT'
-               WHEN 27 THEN 'DOUBLE PRECISION'
-               WHEN 10 THEN 'FLOAT'
-               WHEN 16 THEN 'BIGINT'
-               WHEN 8 THEN 'INTEGER'
-               WHEN 9 THEN 'QUAD'
-               WHEN 7 THEN 'SMALLINT'
-               WHEN 12 THEN 'DATE'
-               WHEN 13 THEN 'TIME'
-               WHEN 35 THEN 'TIMESTAMP'
-               WHEN 37 THEN 'VARCHAR'
-               ELSE 'UNKNOWN'
-            END AS FIELD_TYPE,
+            ${FIELD_TYPE} AS FIELD_TYPE,
             f.RDB$FIELD_SUB_TYPE AS SUBTYPE,
+            f.RDB$COMPUTED_SOURCE AS COMPUTED_SOURCE,
             -- coll.RDB$COLLATION_NAME AS COLLATION,
             cset.RDB$CHARACTER_SET_NAME AS CHARSET
          FROM RDB$RELATION_FIELDS r
@@ -333,7 +360,7 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
             numPrecision: field.FIELD_PRECISION ? field.FIELD_PRECISION : null,
             numScale: Math.abs(field.FIELD_SCALE),
             datePrecision: field.FIELD_NAME.trim() === 'TIMESTAMP' ? 4 : null,
-            charLength: ![...NUMBER, ...FLOAT].includes(fieldType) ? field.FIELD_LENGTH : null,
+            charLength: !SCALED_TYPES.includes(fieldType) ? field.FIELD_LENGTH : null,
             nullable: !field.NOT_NULL,
             unsigned: null as null,
             zerofill: null as null,
@@ -343,7 +370,10 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
             collation: null as null,
             autoIncrement: false,
             onUpdate: null as null,
-            comment: field.DESCRIPTION?.trim()
+            comment: field.DESCRIPTION?.trim(),
+            ...field.COMPUTED_SOURCE
+               ? { generated: unwrapParentheses(field.COMPUTED_SOURCE), generatedStorage: 'VIRTUAL' as const }
+               : {}
          };
       });
    }
@@ -365,9 +395,12 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
          TABLE_NAME: string;
          INDEX_TYPE: string;
          INDEX_UNIQUE: number;
+         CONDITION: string | null;
       }
 
       const remappedIndexes = [];
+      // Partial indexes (WHERE condition): Firebird 5+
+      const condition = await this._hasSystemColumn('RDB$INDICES', 'RDB$CONDITION_SOURCE') ? 'ix.RDB$CONDITION_SOURCE' : 'NULL';
 
       // Every index of the table: constraint ones (PRIMARY KEY, UNIQUE, FOREIGN KEY) and the ones created with
       // CREATE [UNIQUE] INDEX, which have no constraint. Expression indexes have no segments and are left out.
@@ -377,7 +410,8 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
             sg.rdb$field_name AS FIELD_NAME,
             ix.rdb$relation_name AS TABLE_NAME,
             rc.rdb$constraint_type AS INDEX_TYPE,
-            ix.RDB$UNIQUE_FLAG AS INDEX_UNIQUE
+            ix.RDB$UNIQUE_FLAG AS INDEX_UNIQUE,
+            ${condition} AS CONDITION
          FROM
             rdb$indices ix
             JOIN rdb$index_segments sg ON ix.rdb$index_name = sg.rdb$index_name
@@ -390,6 +424,8 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
 
       for (const index of indexes) {
          const constraintType = index.INDEX_TYPE?.trim();
+         // Stored with its keyword: "WHERE deleted = 0"
+         const where = index.CONDITION ? String(index.CONDITION).trim().replace(/^WHERE\s+/i, '') : '';
 
          remappedIndexes.push({
             name: index.INDEX_NAME.trim(),
@@ -400,7 +436,8 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
                : constraintType || (index.INDEX_UNIQUE === 1 ? 'UNIQUE' : 'INDEX'),
             cardinality: null as never,
             comment: '',
-            indexComment: ''
+            indexComment: '',
+            ...(where ? { where } : {})
          });
       }
 
@@ -697,6 +734,21 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
       return await this.raw(this._ddl.createTrigger(params), { split: false });
    }
 
+   /** System table columns added by newer Firebird versions, checked once per client */
+   private readonly _systemColumns = new Map<string, Promise<boolean>>();
+
+   /** Whether a system table has a column, e.g. RDB$PROCEDURES.RDB$SQL_SECURITY (Firebird 4+) */
+   private _hasSystemColumn (relation: string, field: string) {
+      const key = `${relation}.${field}`;
+      if (!this._systemColumns.has(key)) {
+         this._systemColumns.set(key, this.raw<antares.QueryResult<{ FOUND: number }>>(`
+            SELECT COUNT(*) AS FOUND FROM RDB$RELATION_FIELDS
+            WHERE RDB$RELATION_NAME = '${relation}' AND RDB$FIELD_NAME = '${field}'
+         `).then(({ rows }) => Number(rows[0]?.FOUND) > 0).catch(() => false));
+      }
+      return this._systemColumns.get(key);
+   }
+
    async getRoutineInformations ({ routine }: { schema: string; routine: string }) {
       interface ProcedureResult {
          NAME: string;
@@ -721,7 +773,7 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
             RDB$DESCRIPTION AS COMMENT, 
             RDB$PROCEDURE_SOURCE AS SOURCE, 
             RDB$OWNER_NAME AS DEFINER,
-            RDB$SQL_SECURITY AS SECURITY
+            ${await this._hasSystemColumn('RDB$PROCEDURES', 'RDB$SQL_SECURITY') ? 'RDB$SQL_SECURITY' : 'NULL'} AS SECURITY
          FROM RDB$PROCEDURES 
          WHERE RDB$SYSTEM_FLAG = 0
          AND RDB$PROCEDURE_NAME = '${routine}';
@@ -732,23 +784,7 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
             SELECT 
                p.RDB$PARAMETER_NAME AS PARAMETER_NAME,
                p.RDB$PARAMETER_TYPE AS CONTEXT,
-               CASE f.RDB$FIELD_TYPE
-                  WHEN 261 THEN 'BLOB'
-                  WHEN 14 THEN 'CHAR'
-                  WHEN 40 THEN 'CSTRING'
-                  WHEN 11 THEN 'D_FLOAT'
-                  WHEN 27 THEN 'DOUBLE PRECISION'
-                  WHEN 10 THEN 'FLOAT'
-                  WHEN 16 THEN 'BIGINT'
-                  WHEN 8 THEN 'INTEGER'
-                  WHEN 9 THEN 'QUAD'
-                  WHEN 7 THEN 'SMALLINT'
-                  WHEN 12 THEN 'DATE'
-                  WHEN 13 THEN 'TIME'
-                  WHEN 35 THEN 'TIMESTAMP'
-                  WHEN 37 THEN 'VARCHAR'
-                  ELSE 'UNKNOWN'
-               END AS FIELD_TYPE,
+               ${FIELD_TYPE} AS FIELD_TYPE,
                f.RDB$FIELD_LENGTH AS FIELD_LENGTH,
                f.RDB$FIELD_PRECISION AS FIELD_PRECISION,
                f.RDB$FIELD_SCALE AS FIELD_SCALE
@@ -927,6 +963,8 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
                   type: string;
                   length: number;
                   key?: string;
+                  generated?: string;
+                  generatedStorage?: 'VIRTUAL' | 'STORED';
               }[];
 
                try {
@@ -963,6 +1001,8 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
                                  for (const key in row) {
                                     if (Buffer.isBuffer(row[key]))
                                        row[key] = row[key].toString('binary');
+                                    else if (row[key] instanceof Date && this._types[fields?.[Number(key)]?.type] === 'TIME')
+                                       row[key] = timeOfDay(row[key]);
                                     else if (typeof row[key] === 'function') {
                                        const result = await new Promise((resolve, reject) => {
                                           // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1030,7 +1070,11 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
 
                            try { // Column details
                               const indexes = await this.getTableIndexes(paramObj);
+                              // Computed columns are read only in the results
+                              const computed = (await this.getTableColumns(paramObj)).filter(column => column.generated);
                               remappedFields = remappedFields.map(field => {
+                                 const column = field.orgTable === paramObj.table && computed.find(c => c.name === field.orgName);
+                                 if (column) field = { ...field, generated: column.generated, generatedStorage: column.generatedStorage };
                                  // A column can be in several indexes: the strongest key wins
                                  const types = indexes.filter(i => i.column === field.name).map(i => i.type);
                                  if (types.length) {

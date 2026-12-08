@@ -1,3 +1,4 @@
+import { detectClient } from 'common/customizations/resolve';
 import * as antares from 'common/interfaces/antares';
 import { removeComments } from 'common/libs/sqlUtils';
 import * as mysql from 'mysql2/promise';
@@ -9,15 +10,16 @@ import { maskSecrets } from '../db/core/users';
 import { MySQLConnection, MySQLConnections, MySQLParams } from '../db/engines/mysql/MySQLConnections';
 import { MySQLDdl } from '../db/engines/mysql/MySQLDdl';
 import { MariaDBDialect, MySQLDialect } from '../db/engines/mysql/MySQLDialect';
-import { ColumnRow, mapColumn, parameterLength, parseCreateTableColumns, parseEvent, parseReturnType, parseRoutine, parseTrigger, parseViewAlgorithm } from '../db/engines/mysql/MySQLParsers';
+import { ColumnRow, mapColumn, parameterLength, parseCreateTableColumns, parseEvent, parseReturnType, parseRoutine, parseTrigger, parseViewAlgorithm, vectorToText } from '../db/engines/mysql/MySQLParsers';
 import { MySQLUsers } from '../db/engines/mysql/MySQLUsers';
 import { BaseClient } from './BaseClient';
 EncodingToCharset.utf8mb3 = 192; // To fix https://github.com/sidorares/node-mysql2/issues/1398 until not included in mysql2
 
 export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCapability, DatabaseCollationCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, RoutinesCapability, FunctionsCapability, SchedulersCapability, UsersCapability {
    protected readonly _ddl = new MySQLDdl();
-   protected readonly _dialect = this._client === 'maria' ? new MariaDBDialect() : new MySQLDialect();
-   private readonly _users = new MySQLUsers(this._dialect, this._client === 'maria');
+   // Not readonly: they follow the server when it turns out to be the other engine (_onServerVersion)
+   protected _dialect = this._client === 'maria' ? new MariaDBDialect() : new MySQLDialect();
+   private _users = new MySQLUsers(this._dialect, this._client === 'maria');
    private _schema?: string;
    private readonly _connections: MySQLConnections;
    _params: MySQLParams;
@@ -43,6 +45,7 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
       17: 'TIMESTAMP2',
       18: 'DATETIME2',
       19: 'TIME2',
+      242: 'VECTOR', // MySQL 9 (MariaDB sends vectors as VARBINARY: recognized by the column details)
       245: 'JSON',
       246: 'NEWDECIMAL',
       247: 'ENUM',
@@ -113,6 +116,16 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
 
    getTypeInfo (type: string): antares.TypeInformations {
       return this._ddl.getTypeInfo(type);
+   }
+
+   /** A MySQL connection can point to MariaDB and vice versa: the server decides the dialect */
+   protected _onServerVersion (version: antares.ServerVersion) {
+      const client = detectClient(this._client, version);
+      if (client === this._client) return;
+
+      this._client = client;
+      this._dialect = client === 'maria' ? new MariaDBDialect() : new MySQLDialect();
+      this._users = new MySQLUsers(this._dialect, client === 'maria');
    }
 
    getDbConfig () {
@@ -1145,6 +1158,8 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
          switch (curr.Variable_name) {
             case 'version':
                acc.number = curr.Value.split('-')[0];
+               // Always "x.y.z-MariaDB..." on MariaDB, while version_comment depends on the distribution
+               if (/mariadb/i.test(curr.Value)) acc.flavor = 'maria';
                break;
             case 'version_comment':
                acc.name = curr.Value.replace('(GPL)', '');
@@ -1162,6 +1177,8 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
          name: string;
          arch: string;
          os: string;
+         /** 'maria' when the server is MariaDB, undefined otherwise (MySQL or a fork) */
+         flavor?: 'maria';
       };
    }
 
@@ -1377,6 +1394,17 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
                         const keyUsage = await this.getKeyUsage(paramObj);
                         keysArr = keysArr ? [...keysArr, ...keyUsage] : keyUsage;
                      }
+                  }
+               }
+
+               // VECTOR values arrive as float32 bytes: shown and edited as their text
+               const vectorKeys = remappedFields
+                  .filter(field => field.type === 'VECTOR')
+                  .map(field => args.nest ? `${field.table}.${field.alias}` : field.alias);
+               if (vectorKeys.length && Array.isArray(queryResult)) {
+                  for (const row of queryResult) {
+                     for (const key of vectorKeys)
+                        if (Buffer.isBuffer(row?.[key])) row[key] = vectorToText(row[key]);
                   }
                }
 

@@ -6,6 +6,7 @@ import { FirebirdDialect } from '../../../src/main/libs/db/engines/firebird/Fire
 import { MariaDBDialect, MySQLDialect } from '../../../src/main/libs/db/engines/mysql/MySQLDialect';
 import { PostgreSQLDialect } from '../../../src/main/libs/db/engines/postgresql/PostgreSQLDialect';
 import { SQLiteDialect } from '../../../src/main/libs/db/engines/sqlite/SQLiteDialect';
+import { SQLServerDialect } from '../../../src/main/libs/db/engines/sqlserver/SQLServerDialect';
 
 const dialects: [string, QueryDialect][] = [
    ['mysql', new MySQLDialect()],
@@ -86,6 +87,14 @@ describe('formatValue', () => {
    it('renders booleans with the dialect', () => {
       expect(format('BOOLEAN', 'true').sql).toBe('true');
       expect(formatValue(new SQLiteDialect(), 'BOOLEAN', 'true', { readFile }).sql).toBe('1');
+   });
+
+   it('renders vectors from their text with the dialect', () => {
+      const vector = (d: QueryDialect) => formatValue(d, 'VECTOR', '[1,2.5,3]', { readFile }).sql;
+      expect(vector(new MySQLDialect())).toBe('STRING_TO_VECTOR(\'[1,2.5,3]\')');
+      expect(vector(new MariaDBDialect())).toBe('VEC_FromText(\'[1,2.5,3]\')');
+      // SQL Server converts it implicitly
+      expect(vector(new SQLServerDialect())).toBe('N\'[1,2.5,3]\'');
    });
 
    it('quotes any other type as a string', () => {

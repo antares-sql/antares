@@ -42,6 +42,11 @@ interface ResultColumn {
 
 type ResultField = Omit<antares.TableField, 'key'> & { key?: string };
 
+/** SERVERPROPERTY('EngineEdition') of the always up to date Azure services */
+const AZURE_EDITIONS = [5, 8];
+/** Newer than any SQL Server version: every versioned feature applies */
+const LATEST_VERSION = '999';
+
 export class SQLServerClient extends BaseClient implements DatabaseClient, SchemasCapability, DatabasesCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, TriggerToggleCapability, RoutinesCapability, FunctionsCapability, UsersCapability {
    protected readonly _ddl = new SQLServerDdl();
    protected readonly _dialect = new SQLServerDialect();
@@ -136,9 +141,17 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
    }
 
    async getVersion () {
-      const { rows } = await this.raw<antares.QueryResult<{ version: string; number: string }>>('SELECT @@VERSION AS version, CAST(SERVERPROPERTY(\'ProductVersion\') AS nvarchar(128)) AS number');
+      const { rows } = await this.raw<antares.QueryResult<{ version: string; number: string; edition: number }>>(`
+         SELECT @@VERSION AS version, CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(128)) AS number,
+            CAST(SERVERPROPERTY('EngineEdition') AS int) AS edition
+      `);
       const info = parseVersion(rows[0].version);
-      return { ...info, number: rows[0].number || info.number };
+      return {
+         ...info,
+         number: rows[0].number || info.number,
+         // Azure SQL Database (5) and Managed Instance (8) report 12.0.x but have the latest features
+         ...(AZURE_EDITIONS.includes(Number(rows[0].edition)) ? { featuresVersion: LATEST_VERSION } : {})
+      };
    }
 
    async getDatabases () {
@@ -264,6 +277,7 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
          identity_seed: string | null;
          identity_increment: string | null;
          computed_definition: string | null;
+         is_persisted: boolean | null;
          comment: string | null;
       }
       /* eslint-enable camelcase */
@@ -271,7 +285,7 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
       const { rows } = await this.raw<antares.QueryResult<ColumnRow>>(`
          SELECT c.name, c.column_id, TYPE_NAME(c.user_type_id) AS type_name, COALESCE(TYPE_NAME(c.system_type_id), TYPE_NAME(c.user_type_id)) AS system_type,
             c.max_length, c.precision, c.scale, c.is_nullable, c.is_identity, c.is_computed, c.collation_name,
-            dc.definition AS default_definition, CASE WHEN dc.is_system_named = 0 THEN dc.name END AS default_name, cc.definition AS computed_definition,
+            dc.definition AS default_definition, CASE WHEN dc.is_system_named = 0 THEN dc.name END AS default_name, cc.definition AS computed_definition, cc.is_persisted,
             CAST(ic.seed_value AS varchar(40)) AS identity_seed, CAST(ic.increment_value AS varchar(40)) AS identity_increment,
             CAST(ep.value AS nvarchar(max)) AS comment
          FROM sys.all_columns c
@@ -285,16 +299,20 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
 
       return rows.map(column => {
          const base = column.system_type;
+         // VECTOR (SQL Server 2025) is stored as VARBINARY: 8 bytes of header and 4 per dimension (float32)
+         const isVector = column.type_name === 'vector';
          // MAX lengths are types of their own (NVARCHAR(MAX)); user-defined alias types keep their name
-         const isAlias = column.type_name !== base;
-         const charLength = LENGTH_TYPES.includes(base) && column.max_length !== -1
-            ? UNICODE_TYPES.includes(base) ? column.max_length / 2 : column.max_length
-            : null;
+         const isAlias = column.type_name !== base && !isVector;
+         const charLength = isVector
+            ? (column.max_length - 8) / 4
+            : LENGTH_TYPES.includes(base) && column.max_length !== -1
+               ? UNICODE_TYPES.includes(base) ? column.max_length / 2 : column.max_length
+               : null;
 
          return {
             name: column.name,
             key: null as null,
-            type: isAlias ? column.type_name.toUpperCase() : typeName(base, column.max_length),
+            type: isAlias || isVector ? column.type_name.toUpperCase() : typeName(base, column.max_length),
             schema,
             table,
             numPrecision: DECIMAL_TYPES.includes(base) || ['float'].includes(base) ? column.precision : null,
@@ -318,8 +336,8 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
             autoIncrement: !!column.is_identity,
             onUpdate: null as null,
             comment: column.comment ?? '',
-            /** Expression of a computed column (read only) */
-            generated: column.is_computed ? unwrapDefault(column.computed_definition) : undefined
+            generated: column.is_computed ? unwrapDefault(column.computed_definition) : undefined,
+            generatedStorage: column.is_computed ? column.is_persisted ? 'STORED' as const : 'VIRTUAL' as const : undefined
          };
       });
    }

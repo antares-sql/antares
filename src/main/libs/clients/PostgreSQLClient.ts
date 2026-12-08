@@ -1,6 +1,7 @@
 import * as antares from 'common/interfaces/antares';
 import { pgTypeIdentifier } from 'common/libs/pgIdentifiers';
 import { removeComments } from 'common/libs/sqlUtils';
+import { pgVersionFromNum } from 'common/libs/versionUtils';
 import * as pg from 'pg';
 import QueryStream = require('pg-query-stream');
 import * as pgAst from 'pgsql-ast-parser';
@@ -419,6 +420,9 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
          character_set_name: string;
          collation_name: string;
          column_comment: string;
+         /** PostgreSQL 12+ */
+         generation_expression?: string;
+         attgenerated: string | null;
       }
       /* eslint-enable camelcase */
 
@@ -438,7 +442,12 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
                JOIN pg_type et ON et.oid = e.enumtypid
                JOIN pg_namespace en ON en.oid = et.typnamespace
                WHERE cols.data_type = 'USER-DEFINED' AND et.typname = cols.udt_name AND en.nspname = cols.udt_schema
-            ) AS enum_values
+            ) AS enum_values,
+            -- 's' stored, 'v' virtual (PostgreSQL 18): pg_attribute.attgenerated exists from PostgreSQL 12
+            (SELECT to_jsonb(a) ->> 'attgenerated' FROM pg_attribute a
+               WHERE a.attrelid = (quote_ident(cols.table_schema) || '.' || quote_ident(cols.table_name))::regclass
+               AND a.attname = cols.column_name
+            ) AS attgenerated
          FROM "information_schema"."columns" AS cols
          LEFT JOIN comments ON comments.column = cols.column_name AND comments.relname = cols.table_name
          WHERE cols.table_schema = '${schema}'
@@ -479,7 +488,10 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
             collation: field.collation_name,
             autoIncrement: false,
             onUpdate: null as null,
-            comment: field.column_comment
+            comment: field.column_comment,
+            ...field.attgenerated
+               ? { generated: field.generation_expression, generatedStorage: field.attgenerated === 'v' ? 'VIRTUAL' as const : 'STORED' as const }
+               : {}
          };
       });
    }
@@ -899,8 +911,11 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
       };
    }
 
-   /** Runs statements as one multi-statement query: PostgreSQL applies all of them or none */
-   private async _runStatements (statements: string[], { password, schema }: { password?: string; schema?: string } = {}) {
+   /**
+    * Runs statements as one multi-statement query: PostgreSQL applies all of them or none.
+    * `separately`: one query per statement, for statements refused inside a transaction block
+    */
+   private async _runStatements (statements: string[], { password, schema, separately }: { password?: string; schema?: string; separately?: boolean } = {}) {
       if (!statements.length) return;
 
       const sql = statements.join(';\n');
@@ -910,7 +925,8 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
       const lease = await this._connections.acquire();
       try {
          if (schema) await this.use(schema, lease.connection);
-         await lease.connection.query(sql);
+         for (const query of separately ? statements : [sql])
+            await lease.connection.query(query);
       }
       finally {
          lease.release();
@@ -992,7 +1008,10 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
    }
 
    async alterUserType (params: antares.AlterUserTypeParams) {
-      await this._runStatements(this._types.alterType(params), { schema: params.original.schema });
+      const statements = this._types.alterType(params);
+      // Before PostgreSQL 12 ALTER TYPE ... ADD VALUE can not run inside a transaction block
+      const separately = !this.isServerVersionInRange({ minVersion: '12' }) && statements.some(sql => / ADD VALUE /.test(sql));
+      await this._runStatements(statements, { schema: params.original.schema, separately });
    }
 
    async dropUserType ({ schema, userType }: { schema: string; userType: string }) {
@@ -1398,12 +1417,13 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
    }
 
    async getVersion () {
-      const sql = 'SELECT version()';
+      // server_version_num is reliable, version() can be customized (forks, beta builds)
+      const sql = 'SELECT version(), current_setting(\'server_version_num\') AS num';
       const { rows } = await this.raw(sql);
       const infos = rows[0].version.split(',');
 
       return {
-         number: infos[0].split(' ')[1],
+         number: pgVersionFromNum(rows[0].num) || infos[0].split(' ')[1],
          name: infos[0].split(' ')[0],
          arch: infos[1],
          os: infos[2]

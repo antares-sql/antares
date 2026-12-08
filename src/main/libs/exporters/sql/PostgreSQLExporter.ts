@@ -55,7 +55,6 @@ export default class PostgreSQLExporter extends SqlExporter {
     * the same snapshot) and an empty search_path, so that the definitions read from the catalog are schema qualified
     */
    private _connection?: pg.Client;
-   private _serverVersion = 0;
    private readonly _tableInfos = new Map<string, Promise<TableInfo>>();
    /** Tables with GENERATED ALWAYS identity columns: their INSERT statements need OVERRIDING SYSTEM VALUE */
    private readonly _overridingTables = new Set<string>();
@@ -68,11 +67,6 @@ export default class PostgreSQLExporter extends SqlExporter {
 
    get host () {
       return this._client.host;
-   }
-
-   async getServerVersion () {
-      const version = await this._client.getVersion();
-      return `${version.name} ${version.number}`;
    }
 
    quoteName (name: string) {
@@ -105,9 +99,6 @@ export default class PostgreSQLExporter extends SqlExporter {
          'BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY'
       ])
          await this._connection.query(sql);
-
-      const [{ version }] = await this._query<{ version: string }>('SELECT pg_catalog.current_setting(\'server_version_num\') AS version');
-      this._serverVersion = Number(version);
    }
 
    async cleanup () {
@@ -167,8 +158,8 @@ SET row_security = off;\n\n\n`;
             pg_catalog.format_type(a.atttypid, a.atttypmod) AS type,
             a.attnotnull AS notnull,
             pg_catalog.pg_get_expr(d.adbin, d.adrelid) AS default,
-            ${this._serverVersion >= 100000 ? 'a.attidentity' : '\'\''} AS identity,
-            ${this._serverVersion >= 120000 ? 'a.attgenerated' : '\'\''} AS generated,
+            ${this._serverSince('10') ? 'a.attidentity' : '\'\''} AS identity,
+            ${this._serverSince('12') ? 'a.attgenerated' : '\'\''} AS generated,
             CASE WHEN a.attcollation <> t.typcollation AND a.attcollation <> 0
                THEN pg_catalog.quote_ident(cn.nspname) || '.' || pg_catalog.quote_ident(co.collname)
             END AS collation,
@@ -184,7 +175,7 @@ SET row_security = off;\n\n\n`;
       `, [table.oid]);
 
       // Sequences owned by the columns (serial, identity) and sequences used by the defaults
-      const sequences = this._serverVersion < 100000
+      const sequences = !this._serverSince('10')
          ? []
          : await this._query<SequenceInfo>(`
          SELECT pg_catalog.quote_ident(sn.nspname) || '.' || pg_catalog.quote_ident(s.relname) AS name,

@@ -1,4 +1,4 @@
-import { ARRAY, BIT, BLOB, BOOLEAN, DATE, DATETIME, FLOAT, LONG_TEXT, NUMBER, STRUCTURED_TEXT, TEXT, TEXT_SEARCH, TIME } from 'common/fieldTypes';
+import { ARRAY, BIT, BLOB, BOOLEAN, DATE, DATETIME, FLOAT, LONG_TEXT, NUMBER, STRUCTURED_TEXT, TEXT, TEXT_SEARCH, TIME, VECTOR } from 'common/fieldTypes';
 
 import { QueryDialect } from './QueryDialect';
 
@@ -53,6 +53,9 @@ export function formatValue (
 
    if (BOOLEAN.includes(type))
       return { sql: dialect.booleanLiteral(value), reload: false };
+
+   if (VECTOR.includes(type))
+      return { sql: dialect.vectorLiteral(String(value)), reload: false };
 
    return { sql: dialect.quoteString(String(value)), reload: false };
 }

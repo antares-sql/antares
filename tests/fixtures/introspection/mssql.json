@@ -162,7 +162,7 @@
               }
             ],
             "keys": [],
-            "duration": 37
+            "duration": 49
           }
         },
         {
@@ -223,7 +223,7 @@
               }
             ],
             "keys": [],
-            "duration": 9
+            "duration": 12
           }
         }
       ],
@@ -333,7 +333,7 @@
       ],
       "queries": [
         {
-          "sql": "SELECT c.name, c.column_id, TYPE_NAME(c.user_type_id) AS type_name, COALESCE(TYPE_NAME(c.system_type_id), TYPE_NAME(c.user_type_id)) AS system_type, c.max_length, c.precision, c.scale, c.is_nullable, c.is_identity, c.is_computed, c.collation_name, dc.definition AS default_definition, CASE WHEN dc.is_system_named = 0 THEN dc.name END AS default_name, cc.definition AS computed_definition, CAST(ic.seed_value AS varchar(40)) AS identity_seed, CAST(ic.increment_value AS varchar(40)) AS identity_increment, CAST(ep.value AS nvarchar(max)) AS comment FROM sys.all_columns c LEFT JOIN sys.default_constraints dc ON dc.object_id = c.default_object_id LEFT JOIN sys.computed_columns cc ON cc.object_id = c.object_id AND cc.column_id = c.column_id LEFT JOIN sys.identity_columns ic ON ic.object_id = c.object_id AND ic.column_id = c.column_id LEFT JOIN sys.extended_properties ep ON ep.class = 1 AND ep.major_id = c.object_id AND ep.minor_id = c.column_id AND ep.name = 'MS_Description' WHERE c.object_id = OBJECT_ID(N'[antares_fixtures].[products]') ORDER BY c.column_id",
+          "sql": "SELECT c.name, c.column_id, TYPE_NAME(c.user_type_id) AS type_name, COALESCE(TYPE_NAME(c.system_type_id), TYPE_NAME(c.user_type_id)) AS system_type, c.max_length, c.precision, c.scale, c.is_nullable, c.is_identity, c.is_computed, c.collation_name, dc.definition AS default_definition, CASE WHEN dc.is_system_named = 0 THEN dc.name END AS default_name, cc.definition AS computed_definition, cc.is_persisted, CAST(ic.seed_value AS varchar(40)) AS identity_seed, CAST(ic.increment_value AS varchar(40)) AS identity_increment, CAST(ep.value AS nvarchar(max)) AS comment FROM sys.all_columns c LEFT JOIN sys.default_constraints dc ON dc.object_id = c.default_object_id LEFT JOIN sys.computed_columns cc ON cc.object_id = c.object_id AND cc.column_id = c.column_id LEFT JOIN sys.identity_columns ic ON ic.object_id = c.object_id AND ic.column_id = c.column_id LEFT JOIN sys.extended_properties ep ON ep.class = 1 AND ep.major_id = c.object_id AND ep.minor_id = c.column_id AND ep.name = 'MS_Description' WHERE c.object_id = OBJECT_ID(N'[antares_fixtures].[products]') ORDER BY c.column_id",
           "result": {
             "rows": [
               {
@@ -351,6 +351,7 @@
                 "default_definition": null,
                 "default_name": null,
                 "computed_definition": null,
+                "is_persisted": null,
                 "identity_seed": "1",
                 "identity_increment": "1",
                 "comment": null
@@ -370,6 +371,7 @@
                 "default_definition": "(N'unnamed')",
                 "default_name": "products_name_df",
                 "computed_definition": null,
+                "is_persisted": null,
                 "identity_seed": null,
                 "identity_increment": null,
                 "comment": "Product name"
@@ -389,6 +391,7 @@
                 "default_definition": "((0))",
                 "default_name": null,
                 "computed_definition": null,
+                "is_persisted": null,
                 "identity_seed": null,
                 "identity_increment": null,
                 "comment": null
@@ -408,6 +411,7 @@
                 "default_definition": "(sysdatetime())",
                 "default_name": null,
                 "computed_definition": null,
+                "is_persisted": null,
                 "identity_seed": null,
                 "identity_increment": null,
                 "comment": null
@@ -427,6 +431,7 @@
                 "default_definition": null,
                 "default_name": null,
                 "computed_definition": null,
+                "is_persisted": null,
                 "identity_seed": null,
                 "identity_increment": null,
                 "comment": null
@@ -446,6 +451,7 @@
                 "default_definition": null,
                 "default_name": null,
                 "computed_definition": null,
+                "is_persisted": null,
                 "identity_seed": null,
                 "identity_increment": null,
                 "comment": null
@@ -465,6 +471,7 @@
                 "default_definition": "((0))",
                 "default_name": null,
                 "computed_definition": null,
+                "is_persisted": null,
                 "identity_seed": null,
                 "identity_increment": null,
                 "comment": null
@@ -484,6 +491,7 @@
                 "default_definition": null,
                 "default_name": null,
                 "computed_definition": null,
+                "is_persisted": null,
                 "identity_seed": null,
                 "identity_increment": null,
                 "comment": null
@@ -503,6 +511,7 @@
                 "default_definition": "(newid())",
                 "default_name": null,
                 "computed_definition": null,
+                "is_persisted": null,
                 "identity_seed": null,
                 "identity_increment": null,
                 "comment": null
@@ -522,6 +531,7 @@
                 "default_definition": null,
                 "default_name": null,
                 "computed_definition": "([price]*(2))",
+                "is_persisted": 0,
                 "identity_seed": null,
                 "identity_increment": null,
                 "comment": null
@@ -679,6 +689,17 @@
                 "length": 65535
               },
               {
+                "name": "is_persisted",
+                "alias": "is_persisted",
+                "orgName": "is_persisted",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "BIT",
+                "length": 1
+              },
+              {
                 "name": "identity_seed",
                 "alias": "identity_seed",
                 "orgName": "identity_seed",
@@ -713,7 +734,7 @@
               }
             ],
             "keys": [],
-            "duration": 59
+            "duration": 38
           }
         }
       ],
@@ -938,7 +959,8 @@
           "autoIncrement": false,
           "onUpdate": null,
           "comment": "",
-          "generated": "[price]*(2)"
+          "generated": "[price]*(2)",
+          "generatedStorage": "VIRTUAL"
         }
       ]
     },
@@ -952,7 +974,7 @@
       ],
       "queries": [
         {
-          "sql": "SELECT c.name, c.column_id, TYPE_NAME(c.user_type_id) AS type_name, COALESCE(TYPE_NAME(c.system_type_id), TYPE_NAME(c.user_type_id)) AS system_type, c.max_length, c.precision, c.scale, c.is_nullable, c.is_identity, c.is_computed, c.collation_name, dc.definition AS default_definition, CASE WHEN dc.is_system_named = 0 THEN dc.name END AS default_name, cc.definition AS computed_definition, CAST(ic.seed_value AS varchar(40)) AS identity_seed, CAST(ic.increment_value AS varchar(40)) AS identity_increment, CAST(ep.value AS nvarchar(max)) AS comment FROM sys.all_columns c LEFT JOIN sys.default_constraints dc ON dc.object_id = c.default_object_id LEFT JOIN sys.computed_columns cc ON cc.object_id = c.object_id AND cc.column_id = c.column_id LEFT JOIN sys.identity_columns ic ON ic.object_id = c.object_id AND ic.column_id = c.column_id LEFT JOIN sys.extended_properties ep ON ep.class = 1 AND ep.major_id = c.object_id AND ep.minor_id = c.column_id AND ep.name = 'MS_Description' WHERE c.object_id = OBJECT_ID(N'[antares_fixtures].[categories]') ORDER BY c.column_id",
+          "sql": "SELECT c.name, c.column_id, TYPE_NAME(c.user_type_id) AS type_name, COALESCE(TYPE_NAME(c.system_type_id), TYPE_NAME(c.user_type_id)) AS system_type, c.max_length, c.precision, c.scale, c.is_nullable, c.is_identity, c.is_computed, c.collation_name, dc.definition AS default_definition, CASE WHEN dc.is_system_named = 0 THEN dc.name END AS default_name, cc.definition AS computed_definition, cc.is_persisted, CAST(ic.seed_value AS varchar(40)) AS identity_seed, CAST(ic.increment_value AS varchar(40)) AS identity_increment, CAST(ep.value AS nvarchar(max)) AS comment FROM sys.all_columns c LEFT JOIN sys.default_constraints dc ON dc.object_id = c.default_object_id LEFT JOIN sys.computed_columns cc ON cc.object_id = c.object_id AND cc.column_id = c.column_id LEFT JOIN sys.identity_columns ic ON ic.object_id = c.object_id AND ic.column_id = c.column_id LEFT JOIN sys.extended_properties ep ON ep.class = 1 AND ep.major_id = c.object_id AND ep.minor_id = c.column_id AND ep.name = 'MS_Description' WHERE c.object_id = OBJECT_ID(N'[antares_fixtures].[categories]') ORDER BY c.column_id",
           "result": {
             "rows": [
               {
@@ -970,6 +992,7 @@
                 "default_definition": null,
                 "default_name": null,
                 "computed_definition": null,
+                "is_persisted": null,
                 "identity_seed": "1",
                 "identity_increment": "1",
                 "comment": null
@@ -989,6 +1012,7 @@
                 "default_definition": null,
                 "default_name": null,
                 "computed_definition": null,
+                "is_persisted": null,
                 "identity_seed": null,
                 "identity_increment": null,
                 "comment": null
@@ -1144,6 +1168,17 @@
                 "orgTable": null,
                 "type": "NVARCHAR(MAX)",
                 "length": 65535
+              },
+              {
+                "name": "is_persisted",
+                "alias": "is_persisted",
+                "orgName": "is_persisted",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "BIT",
+                "length": 1
               },
               {
                 "name": "identity_seed",
@@ -1355,7 +1390,7 @@
               }
             ],
             "keys": [],
-            "duration": 49
+            "duration": 48
           }
         }
       ],
@@ -1532,7 +1567,7 @@
               }
             ],
             "keys": [],
-            "duration": 48
+            "duration": 40
           }
         }
       ],
@@ -1593,7 +1628,7 @@
               }
             ],
             "keys": [],
-            "duration": 2
+            "duration": 3
           }
         },
         {
@@ -1921,7 +1956,7 @@
               }
             ],
             "keys": [],
-            "duration": 6
+            "duration": 5
           }
         }
       ],
@@ -1981,7 +2016,7 @@
               }
             ],
             "keys": [],
-            "duration": 6
+            "duration": 8
           }
         }
       ],
@@ -2002,7 +2037,7 @@
       ],
       "queries": [
         {
-          "sql": "SELECT c.name, c.column_id, TYPE_NAME(c.user_type_id) AS type_name, COALESCE(TYPE_NAME(c.system_type_id), TYPE_NAME(c.user_type_id)) AS system_type, c.max_length, c.precision, c.scale, c.is_nullable, c.is_identity, c.is_computed, c.collation_name, dc.definition AS default_definition, CASE WHEN dc.is_system_named = 0 THEN dc.name END AS default_name, cc.definition AS computed_definition, CAST(ic.seed_value AS varchar(40)) AS identity_seed, CAST(ic.increment_value AS varchar(40)) AS identity_increment, CAST(ep.value AS nvarchar(max)) AS comment FROM sys.all_columns c LEFT JOIN sys.default_constraints dc ON dc.object_id = c.default_object_id LEFT JOIN sys.computed_columns cc ON cc.object_id = c.object_id AND cc.column_id = c.column_id LEFT JOIN sys.identity_columns ic ON ic.object_id = c.object_id AND ic.column_id = c.column_id LEFT JOIN sys.extended_properties ep ON ep.class = 1 AND ep.major_id = c.object_id AND ep.minor_id = c.column_id AND ep.name = 'MS_Description' WHERE c.object_id = OBJECT_ID(N'[antares_fixtures].[products]') ORDER BY c.column_id",
+          "sql": "SELECT c.name, c.column_id, TYPE_NAME(c.user_type_id) AS type_name, COALESCE(TYPE_NAME(c.system_type_id), TYPE_NAME(c.user_type_id)) AS system_type, c.max_length, c.precision, c.scale, c.is_nullable, c.is_identity, c.is_computed, c.collation_name, dc.definition AS default_definition, CASE WHEN dc.is_system_named = 0 THEN dc.name END AS default_name, cc.definition AS computed_definition, cc.is_persisted, CAST(ic.seed_value AS varchar(40)) AS identity_seed, CAST(ic.increment_value AS varchar(40)) AS identity_increment, CAST(ep.value AS nvarchar(max)) AS comment FROM sys.all_columns c LEFT JOIN sys.default_constraints dc ON dc.object_id = c.default_object_id LEFT JOIN sys.computed_columns cc ON cc.object_id = c.object_id AND cc.column_id = c.column_id LEFT JOIN sys.identity_columns ic ON ic.object_id = c.object_id AND ic.column_id = c.column_id LEFT JOIN sys.extended_properties ep ON ep.class = 1 AND ep.major_id = c.object_id AND ep.minor_id = c.column_id AND ep.name = 'MS_Description' WHERE c.object_id = OBJECT_ID(N'[antares_fixtures].[products]') ORDER BY c.column_id",
           "result": {
             "rows": [
               {
@@ -2020,6 +2055,7 @@
                 "default_definition": null,
                 "default_name": null,
                 "computed_definition": null,
+                "is_persisted": null,
                 "identity_seed": "1",
                 "identity_increment": "1",
                 "comment": null
@@ -2039,6 +2075,7 @@
                 "default_definition": "(N'unnamed')",
                 "default_name": "products_name_df",
                 "computed_definition": null,
+                "is_persisted": null,
                 "identity_seed": null,
                 "identity_increment": null,
                 "comment": "Product name"
@@ -2058,6 +2095,7 @@
                 "default_definition": "((0))",
                 "default_name": null,
                 "computed_definition": null,
+                "is_persisted": null,
                 "identity_seed": null,
                 "identity_increment": null,
                 "comment": null
@@ -2077,6 +2115,7 @@
                 "default_definition": "(sysdatetime())",
                 "default_name": null,
                 "computed_definition": null,
+                "is_persisted": null,
                 "identity_seed": null,
                 "identity_increment": null,
                 "comment": null
@@ -2096,6 +2135,7 @@
                 "default_definition": null,
                 "default_name": null,
                 "computed_definition": null,
+                "is_persisted": null,
                 "identity_seed": null,
                 "identity_increment": null,
                 "comment": null
@@ -2115,6 +2155,7 @@
                 "default_definition": null,
                 "default_name": null,
                 "computed_definition": null,
+                "is_persisted": null,
                 "identity_seed": null,
                 "identity_increment": null,
                 "comment": null
@@ -2134,6 +2175,7 @@
                 "default_definition": "((0))",
                 "default_name": null,
                 "computed_definition": null,
+                "is_persisted": null,
                 "identity_seed": null,
                 "identity_increment": null,
                 "comment": null
@@ -2153,6 +2195,7 @@
                 "default_definition": null,
                 "default_name": null,
                 "computed_definition": null,
+                "is_persisted": null,
                 "identity_seed": null,
                 "identity_increment": null,
                 "comment": null
@@ -2172,6 +2215,7 @@
                 "default_definition": "(newid())",
                 "default_name": null,
                 "computed_definition": null,
+                "is_persisted": null,
                 "identity_seed": null,
                 "identity_increment": null,
                 "comment": null
@@ -2191,6 +2235,7 @@
                 "default_definition": null,
                 "default_name": null,
                 "computed_definition": "([price]*(2))",
+                "is_persisted": 0,
                 "identity_seed": null,
                 "identity_increment": null,
                 "comment": null
@@ -2346,6 +2391,17 @@
                 "orgTable": null,
                 "type": "NVARCHAR(MAX)",
                 "length": 65535
+              },
+              {
+                "name": "is_persisted",
+                "alias": "is_persisted",
+                "orgName": "is_persisted",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "BIT",
+                "length": 1
               },
               {
                 "name": "identity_seed",
@@ -2633,7 +2689,7 @@
               }
             ],
             "keys": [],
-            "duration": 2
+            "duration": 3
           }
         },
         {
@@ -2923,7 +2979,7 @@
               }
             ],
             "keys": [],
-            "duration": 3
+            "duration": 2
           }
         },
         {
@@ -3047,7 +3103,7 @@
               }
             ],
             "keys": [],
-            "duration": 2
+            "duration": 3
           }
         }
       ],
@@ -3237,7 +3293,7 @@
               }
             ],
             "keys": [],
-            "duration": 1
+            "duration": 2
           }
         },
         {
@@ -3259,7 +3315,7 @@
               }
             ],
             "keys": [],
-            "duration": 1
+            "duration": 2
           }
         }
       ],

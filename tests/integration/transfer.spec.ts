@@ -22,6 +22,14 @@ const waitFor = (emitter: any) => new Promise<void>((resolve, reject) => {
    emitter.once('error', reject);
 });
 
+interface Versioned {
+   minVersion: string;
+   setup: string[];
+   checks: string[];
+   /** Dump files only: statements run after the import and their expected result */
+   afterChecks?: [string, unknown][];
+}
+
 interface Scenario {
    /** Creates the source objects (the client is in the source schema) */
    setup: string[];
@@ -30,7 +38,21 @@ interface Scenario {
    /** Statements that must work after the import (e.g. sequences continue from the imported values) */
    after?: string[];
    includes: Record<string, boolean>;
+   /** Objects of newer servers: created and checked only if the server version is in range */
+   versioned?: Versioned[];
 }
+
+/** Setup and checks of a scenario for the connected server (client.serverVersion) */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const forServer = async (client: any, scenario: Scenario) => {
+   await client.loadServerVersion();
+   const active = (scenario.versioned ?? []).filter(v => client.isServerVersionInRange({ minVersion: v.minVersion }));
+   return {
+      setup: [...scenario.setup, ...active.flatMap(v => v.setup)],
+      checks: [...scenario.checks, ...active.flatMap(v => v.checks)],
+      afterChecks: active.flatMap(v => v.afterChecks ?? [])
+   };
+};
 
 const scenarios: Partial<Record<EngineName, Scenario>> = {
    pg: {
@@ -41,7 +63,7 @@ const scenarios: Partial<Record<EngineName, Scenario>> = {
          `CREATE TABLE child (
             id serial PRIMARY KEY, pa int, pb int, ts timestamptz, t timestamp(6), tags text[], m mood, p positive,
             big numeric(40, 10), f float8, j jsonb, bin bytea, iv interval, flag boolean,
-            gen int GENERATED ALWAYS AS (pa * 2) STORED, ident int GENERATED ALWAYS AS IDENTITY,
+            ident int GENERATED ALWAYS AS IDENTITY,
             CONSTRAINT fk_comp FOREIGN KEY (pa, pb) REFERENCES parent (a, b), CONSTRAINT ck CHECK (pa > 0)
          )`,
          'COMMENT ON TABLE child IS \'it\'\'s a child\'',
@@ -66,7 +88,7 @@ const scenarios: Partial<Record<EngineName, Scenario>> = {
          'CREATE TRIGGER tr BEFORE INSERT OR UPDATE ON child FOR EACH ROW WHEN (NEW.pa > 0) EXECUTE FUNCTION trg()'
       ],
       checks: [
-         'SELECT id, pa, pb, ts::text, t::text, tags::text, m::text, p, big::text, f::text, j::text, bin::text, iv::text, flag, gen, ident FROM {schema}.child ORDER BY id',
+         'SELECT id, pa, pb, ts::text, t::text, tags::text, m::text, p, big::text, f::text, j::text, bin::text, iv::text, flag, ident FROM {schema}.child ORDER BY id',
          'SELECT * FROM {schema}.v1_top ORDER BY a',
          'SELECT * FROM {schema}.mv',
          'SELECT {schema}.f(1) AS i, {schema}.f(\'x\'::text) AS t, (SELECT {schema}.my_sum(a) FROM {schema}.parent) AS s',
@@ -80,7 +102,12 @@ const scenarios: Partial<Record<EngineName, Scenario>> = {
          'INSERT INTO {schema}.empty_seq DEFAULT VALUES',
          'CALL {schema}.pr()'
       ],
-      includes: { functions: true, views: true, triggers: true, routines: true }
+      includes: { functions: true, views: true, triggers: true, routines: true },
+      versioned: [{
+         minVersion: '12',
+         setup: ['ALTER TABLE child ADD COLUMN gen int GENERATED ALWAYS AS (pa * 2) STORED'],
+         checks: ['SELECT id, gen FROM {schema}.child ORDER BY id']
+      }]
    },
    mysql: {
       setup: [
@@ -106,12 +133,39 @@ const scenarios: Partial<Record<EngineName, Scenario>> = {
       after: [
          'INSERT INTO {schema}.t (s) VALUES (NULL)'
       ],
-      includes: { functions: true, views: true, triggers: true, routines: true }
+      includes: { functions: true, views: true, triggers: true, routines: true },
+      versioned: [{
+         minVersion: '9.0',
+         setup: ['CREATE TABLE vt (id int PRIMARY KEY, v vector(3))', 'INSERT INTO vt VALUES (1, STRING_TO_VECTOR(\'[1,2.5,3]\')), (2, NULL)'],
+         checks: ['SELECT id, VECTOR_TO_STRING(v) AS v FROM {schema}.vt ORDER BY id']
+      }]
    }
 };
 scenarios.maria = {
    ...scenarios.mysql,
-   setup: scenarios.mysql.setup.map(sql => sql.replace('j json', 'j longtext'))
+   setup: scenarios.mysql.setup.map(sql => sql.replace('j json', 'j longtext')),
+   versioned: [
+      {
+         minVersion: '10.5',
+         setup: ['CREATE TABLE ip6 (id int PRIMARY KEY, a inet6)', 'INSERT INTO ip6 VALUES (1, \'2001:db8::1\'), (2, \'::ffff:192.168.0.1\'), (3, NULL)'],
+         checks: ['SELECT id, CAST(a AS CHAR) AS a FROM {schema}.ip6 ORDER BY id']
+      },
+      {
+         minVersion: '10.7',
+         setup: ['CREATE TABLE uu (id uuid PRIMARY KEY, n int)', 'INSERT INTO uu VALUES (\'123e4567-e89b-12d3-a456-426614174000\', 1)'],
+         checks: ['SELECT CAST(id AS CHAR) AS id, n FROM {schema}.uu']
+      },
+      {
+         minVersion: '10.10',
+         setup: ['CREATE TABLE ip4 (id int PRIMARY KEY, a inet4)', 'INSERT INTO ip4 VALUES (1, \'10.0.0.255\')'],
+         checks: ['SELECT id, CAST(a AS CHAR) AS a FROM {schema}.ip4']
+      },
+      {
+         minVersion: '11.7',
+         setup: ['CREATE TABLE vt (id int PRIMARY KEY, v vector(3) NOT NULL)', 'INSERT INTO vt VALUES (1, VEC_FromText(\'[1,2.5,3]\'))'],
+         checks: ['SELECT id, VEC_ToText(v) AS v FROM {schema}.vt']
+      }
+   ]
 };
 
 for (const engine of getTestEngines().filter(e => getEngine(e.name).createExporter && scenarios[e.name])) {
@@ -128,11 +182,12 @@ for (const engine of getTestEngines().filter(e => getEngine(e.name).createExport
       };
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      let serverScenario: Awaited<ReturnType<typeof forServer>>;
       const runChecks = async (schema: string) => {
          const results = [];
          // Catalog definitions are printed with schema qualified names only if the schema is not in the search_path
          if (isPg) await client.raw('SET search_path = \'\'');
-         for (const sql of scenario.checks) {
+         for (const sql of serverScenario.checks) {
             const { rows } = await client.raw(sql.replaceAll('{schema}', schema));
             results.push(JSON.parse(JSON.stringify(rows)));
          }
@@ -149,12 +204,13 @@ for (const engine of getTestEngines().filter(e => getEngine(e.name).createExport
 
       it('exports a schema and imports it back', async () => {
          client = await engine.connect({ poolSize: 1 });
+         serverScenario = await forServer(client, scenario);
          await dropSchemas();
 
          await client.raw(isPg ? `CREATE SCHEMA ${SRC}` : `CREATE DATABASE ${SRC}`);
          await client.raw(isPg ? `CREATE SCHEMA ${DST}` : `CREATE DATABASE ${DST}`);
          await client.raw(isPg ? `SET search_path = ${SRC}` : `USE ${SRC}`);
-         for (const sql of scenario.setup)
+         for (const sql of serverScenario.setup)
             await client.raw(sql, { split: false });
 
          const expected = await runChecks(SRC);
@@ -344,8 +400,8 @@ const fileScenarios: Partial<Record<EngineName, Scenario & { schema: string; aft
             ID INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
             PA INTEGER, PB INTEGER, P D_POSITIVE,
             NAME VARCHAR(50) CHARACTER SET UTF8 COLLATE UNICODE_CI,
-            N NUMERIC(18, 4), BIG BIGINT, I128 INT128, DF DECFLOAT(34), F DOUBLE PRECISION,
-            TS TIMESTAMP, TSZ TIMESTAMP WITH TIME ZONE, D DATE, T TIME, FLAG BOOLEAN,
+            N NUMERIC(18, 4), BIG BIGINT, F DOUBLE PRECISION,
+            TS TIMESTAMP, D DATE, T TIME, FLAG BOOLEAN,
             TXT BLOB SUB_TYPE TEXT, BIN BLOB SUB_TYPE BINARY, OCT CHAR(4) CHARACTER SET OCTETS,
             CALC COMPUTED BY (PA * 2),
             CONSTRAINT FK_CHILD FOREIGN KEY (PA, PB) REFERENCES PARENT (A, B) ON DELETE CASCADE,
@@ -355,12 +411,9 @@ const fileScenarios: Partial<Record<EngineName, Scenario & { schema: string; aft
          'CREATE DESCENDING INDEX IX_CHILD_NAME ON CHILD (NAME)',
          'CREATE INDEX IX_CHILD_EXPR ON CHILD COMPUTED BY (UPPER(NAME))',
          'INSERT INTO PARENT VALUES (1, 2)',
-         'CREATE TABLE GEN_ALWAYS (ID INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY, V VARCHAR(10))',
-         'INSERT INTO GEN_ALWAYS (V) VALUES (\'a\')',
-         'INSERT INTO GEN_ALWAYS (V) VALUES (\'b\')',
-         `INSERT INTO CHILD (PA, PB, P, NAME, N, BIG, I128, DF, F, TS, TSZ, D, T, FLAG, TXT, BIN, OCT) VALUES (
-            1, 2, 5, 'Àccent ''q''', 12345678901234.5678, 9223372036854775807, 170141183460469231731687303715884105727,
-            1.5E+300, 0.1, '2024-01-01 10:00:00.1234', '2024-01-01 10:00:00.1234 Europe/Rome', '2024-02-29', '23:59:59.9999', TRUE,
+         `INSERT INTO CHILD (PA, PB, P, NAME, N, BIG, F, TS, D, T, FLAG, TXT, BIN, OCT) VALUES (
+            1, 2, 5, 'Àccent ''q''', 12345678901234.5678, 9223372036854775807,
+            0.1, '2024-01-01 10:00:00.1234', '2024-02-29', '23:59:59.9999', TRUE,
             CAST(${quoted(longText.slice(0, 7000))} AS BLOB SUB_TYPE TEXT) || ${quoted(longText.slice(7000, 14000))} || ${quoted(longText.slice(14000))},
             CAST(x'${longBinary.subarray(0, 10000).toString('hex')}' AS BLOB SUB_TYPE BINARY) || x'${longBinary.subarray(10000).toString('hex')}',
             x'01020304'
@@ -372,17 +425,12 @@ const fileScenarios: Partial<Record<EngineName, Scenario & { schema: string; aft
          'CREATE TRIGGER TR_CHILD FOR CHILD ACTIVE BEFORE INSERT OR UPDATE POSITION 5 AS BEGIN IF (NEW.NAME = \'bad\') THEN EXCEPTION E_BAD; END'
       ],
       checks: [
-         `SELECT ID, PA, PB, P, NAME, CAST(N AS VARCHAR(40)) AS N, CAST(BIG AS VARCHAR(40)) AS BIG, CAST(I128 AS VARCHAR(50)) AS I128,
-            CAST(DF AS VARCHAR(50)) AS DF, F, CAST(TS AS VARCHAR(40)) AS TS, CAST(TSZ AS VARCHAR(60)) AS TSZ, CAST(D AS VARCHAR(20)) AS D,
+         `SELECT ID, PA, PB, P, NAME, CAST(N AS VARCHAR(40)) AS N, CAST(BIG AS VARCHAR(40)) AS BIG,
+            F, CAST(TS AS VARCHAR(40)) AS TS, CAST(D AS VARCHAR(20)) AS D,
             CAST(T AS VARCHAR(20)) AS T, FLAG, CHAR_LENGTH(TXT) AS TXT_LENGTH, CAST(HASH(TXT) AS VARCHAR(30)) AS TXT_HASH,
             OCTET_LENGTH(BIN) AS BIN_LENGTH, CAST(HASH(BIN) AS VARCHAR(30)) AS BIN_HASH, OCT, CALC
          FROM CHILD ORDER BY ID`,
          'SELECT * FROM V_TOP',
-         'SELECT * FROM GEN_ALWAYS ORDER BY ID',
-         // Results of Firebird 4 types (INT128, time zones) used to leave the query pending
-         'SELECT SUM(N) AS S, MAX(TSZ) AS TSZ FROM CHILD',
-         // DECFLOAT results failed with error -804 (node-firebird): read as strings
-         'SELECT DF FROM CHILD ORDER BY ID',
          'SELECT Y FROM P_SUM(1)',
          `SELECT TRIM(RDB$INDEX_NAME) AS NAME, RDB$INDEX_TYPE AS DESCENDING, RDB$EXPRESSION_SOURCE AS EXPRESSION FROM RDB$INDICES
          WHERE RDB$RELATION_NAME = 'CHILD' AND RDB$INDEX_NAME NOT STARTING WITH 'RDB$' ORDER BY 1`,
@@ -395,11 +443,36 @@ const fileScenarios: Partial<Record<EngineName, Scenario & { schema: string; aft
       afterChecks: [
          ['INSERT INTO CHILD (PA, PB) VALUES (1, 2)', undefined],
          ['SELECT MAX(ID) AS ID FROM CHILD', [{ ID: 3 }]],
-         ['INSERT INTO GEN_ALWAYS (V) VALUES (\'c\')', undefined],
-         ['SELECT MAX(ID) AS ID FROM GEN_ALWAYS', [{ ID: 3 }]],
          ['SELECT NEXT VALUE FOR SEQ_A AS SEQ FROM RDB$DATABASE', [{ SEQ: 3 }]]
       ],
-      includes: { views: true, triggers: true, routines: true }
+      includes: { views: true, triggers: true, routines: true },
+      versioned: [{
+         minVersion: '4.0',
+         setup: [
+            'ALTER TABLE CHILD ADD I128 INT128, ADD DF DECFLOAT(34), ADD TSZ TIMESTAMP WITH TIME ZONE',
+            'CREATE TABLE GEN_ALWAYS (ID INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY, V VARCHAR(10))',
+            'INSERT INTO GEN_ALWAYS (V) VALUES (\'a\')',
+            'INSERT INTO GEN_ALWAYS (V) VALUES (\'b\')',
+            `UPDATE CHILD SET I128 = 170141183460469231731687303715884105727, DF = 1.5E+300,
+               TSZ = '2024-01-01 10:00:00.1234 Europe/Rome' WHERE ID = 1`
+         ],
+         checks: [
+            'SELECT ID, CAST(I128 AS VARCHAR(50)) AS I128, CAST(DF AS VARCHAR(50)) AS DF, CAST(TSZ AS VARCHAR(60)) AS TSZ FROM CHILD ORDER BY ID',
+            // Results of Firebird 4 types (INT128, time zones) used to leave the query pending
+            'SELECT SUM(N) AS S, MAX(TSZ) AS TSZ, MAX(I128) AS I128 FROM CHILD',
+            // DECFLOAT results failed with error -804 (node-firebird): read as strings
+            'SELECT DF FROM CHILD ORDER BY ID',
+            'SELECT * FROM GEN_ALWAYS ORDER BY ID'
+         ],
+         afterChecks: [
+            ['INSERT INTO GEN_ALWAYS (V) VALUES (\'c\')', undefined],
+            ['SELECT MAX(ID) AS ID FROM GEN_ALWAYS', [{ ID: 3 }]]
+         ]
+      }, {
+         minVersion: '5.0',
+         setup: ['CREATE UNIQUE INDEX IX_CHILD_PARTIAL ON CHILD (BIG) WHERE BIG > 0'],
+         checks: ['SELECT TRIM(RDB$INDEX_NAME) AS NAME, RDB$UNIQUE_FLAG AS U, RDB$CONDITION_SOURCE AS COND FROM RDB$INDICES WHERE RDB$INDEX_NAME = \'IX_CHILD_PARTIAL\'']
+      }]
    }
 };
 
@@ -414,10 +487,11 @@ for (const engine of getTestEngines().filter(e => fileScenarios[e.name])) {
          if (!process.env.ANTARES_KEEP_DUMPS) fs.rmSync(file, { force: true });
       });
 
+      let serverScenario: Awaited<ReturnType<typeof forServer>>;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const runChecks = async (client: any) => {
          const results = [];
-         for (const sql of scenario.checks)
+         for (const sql of serverScenario.checks)
             results.push(JSON.parse(JSON.stringify((await client.raw(sql)).rows)));
          return results;
       };
@@ -425,7 +499,8 @@ for (const engine of getTestEngines().filter(e => fileScenarios[e.name])) {
       it('exports a database and runs the dump on a new one', async () => {
          const source = await fileDatabases[engine.name](SRC);
          databases.push(source);
-         for (const sql of scenario.setup)
+         serverScenario = await forServer(source.client, scenario);
+         for (const sql of serverScenario.setup)
             await source.client.raw(sql, { split: false });
 
          const expected = await runChecks(source.client);
@@ -465,7 +540,7 @@ for (const engine of getTestEngines().filter(e => fileScenarios[e.name])) {
          for (const target of [imported, edited]) {
             expect(await runChecks(target.client)).toEqual(expected);
 
-            for (const [sql, result] of scenario.afterChecks) {
+            for (const [sql, result] of [...scenario.afterChecks, ...serverScenario.afterChecks]) {
                const { rows } = await target.client.raw(sql);
                if (result !== undefined) expect(JSON.parse(JSON.stringify(rows))).toEqual(result);
             }

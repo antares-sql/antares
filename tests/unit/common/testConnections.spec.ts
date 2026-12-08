@@ -1,4 +1,4 @@
-import { DEBUG_CONNECTION_PREFIX, getDebugConnections } from 'common/libs/testConnections';
+import { DEBUG_CONNECTION_PREFIX, getDebugConnections, getDebugFolders, getTestDatabases } from 'common/libs/testConnections';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -16,7 +16,8 @@ describe('getDebugConnections', () => {
          'CDEBUGPG', 'CDEBUGPGSSH',
          'CDEBUGFIREBIRD', 'CDEBUGFIREBIRDSAMPLES',
          'CDEBUGMSSQL', 'CDEBUGMSSQLSSH',
-         'CDEBUGMSSQLNORTHWIND', 'CDEBUGMSSQLPUBS', 'CDEBUGMSSQLADVENTUREWORKSLT'
+         'CDEBUGMSSQLNORTHWIND', 'CDEBUGMSSQLPUBS', 'CDEBUGMSSQLADVENTUREWORKSLT',
+         'CDEBUGLEGACYMYSQL', 'CDEBUGLEGACYMARIA', 'CDEBUGLEGACYPG', 'CDEBUGLEGACYFIREBIRD', 'CDEBUGLEGACYMSSQL'
       ]);
       expect(uids.every(uid => uid.startsWith(DEBUG_CONNECTION_PREFIX))).toBe(true);
    });
@@ -39,6 +40,20 @@ describe('getDebugConnections', () => {
       expect(pgSsh).toMatchObject({ host: 'postgres', port: 5432, ssh: true, sshPort: 32222, sshUser: 'antares' });
    });
 
+   it('puts the legacy servers in a folder of their own, direct connections only', () => {
+      const [current, legacy] = getDebugFolders(noSamples);
+
+      expect(current.connections.some(c => c.uid.includes('LEGACY'))).toBe(false);
+      expect(legacy).toMatchObject({ uid: 'FDEBUGLEGACY', name: 'Docker legacy DBs' });
+      expect(legacy.connections.map(c => [c.name, c.port, c.ssh])).toEqual([
+         ['Docker MySQL 5.7', 33316, false],
+         ['Docker MariaDB 10.3', 33317, false],
+         ['Docker PostgreSQL 11', 55442, false],
+         ['Docker Firebird 3', 33051, false],
+         ['Docker SQL Server 2017', 31434, false]
+      ]);
+   });
+
    describe('SQLite samples', () => {
       let dir: string;
 
@@ -58,5 +73,16 @@ describe('getDebugConnections', () => {
             ['CDEBUGSQLITENORTHWIND', 'SQLite northwind', path.join(dir, 'northwind.db')]
          ]);
       });
+   });
+});
+
+describe('getTestDatabases', () => {
+   it('uses the legacy ports with ANTARES_TEST_PROFILE=legacy, port overrides only for the selected profile', () => {
+      const env = { ANTARES_TEST_PROFILE: 'legacy', ANTARES_TEST_PG_PORT: '6000' };
+
+      expect(getTestDatabases(env).mysql.port).toBe(33316);
+      expect(getTestDatabases(env).pg.port).toBe(6000);
+      expect(getTestDatabases(env, 'current').pg.port).toBe(55432);
+      expect(getTestDatabases({}).pg.port).toBe(55432);
    });
 });

@@ -5,10 +5,10 @@ import { DdlGenerator } from '../../core/DdlGenerator';
 import { SQLServerDialect } from './SQLServerDialect';
 
 /** A column as it is in the database before an ALTER TABLE (from getTableColumns) */
-export type CurrentColumn = Pick<antares.TableField, 'name' | 'type' | 'charLength' | 'numLength' | 'numPrecision' | 'numScale' | 'datePrecision' | 'nullable' | 'default' | 'comment' | 'collation' | 'autoIncrement'> & { generated?: string };
+export type CurrentColumn = Pick<antares.TableField, 'name' | 'type' | 'charLength' | 'numLength' | 'numPrecision' | 'numScale' | 'datePrecision' | 'nullable' | 'default' | 'comment' | 'collation' | 'autoIncrement' | 'generated' | 'generatedStorage'>;
 
 /** A column as sent by the UI: computed columns carry their expression */
-type Field = antares.TableField & { generated?: string; defaultConstraint?: string; identity?: string };
+type Field = antares.TableField & { defaultConstraint?: string; identity?: string };
 
 /** Types with a collation */
 const COLLATABLE = ['CHAR', 'VARCHAR', 'NCHAR', 'NVARCHAR', 'VARCHAR(MAX)', 'NVARCHAR(MAX)', 'TEXT', 'NTEXT'];
@@ -73,8 +73,11 @@ export class SQLServerDdl extends DdlGenerator {
 
    /** Column definition of CREATE TABLE / ADD */
    private _columnSql (table: string, field: Field): string {
-      if (field.generated)
-         return `${this._q(field.name)} AS (${field.generated})`;
+      // Computed columns: no type, NOT NULL only when PERSISTED
+      if (field.generated) {
+         const persisted = field.generatedStorage === 'STORED';
+         return `${this._q(field.name)} AS (${field.generated})${persisted ? ' PERSISTED' : ''}${persisted && !field.nullable ? ' NOT NULL' : ''}`;
+      }
 
       const parts = [this._q(field.name), this.typeSql(field)];
       if (field.collation && COLLATABLE.includes(field.type.toUpperCase())) parts.push(`COLLATE ${field.collation}`);
@@ -83,6 +86,11 @@ export class SQLServerDdl extends DdlGenerator {
       if (field.default != null && !field.autoIncrement)
          parts.push(`CONSTRAINT ${this._q(field.defaultConstraint ?? this._defaultName(table, field.name))} DEFAULT (${this._defaultValue(field.default)})`);
       return parts.join(' ');
+   }
+
+   private _generationChanged (before: CurrentColumn, change: Field): boolean {
+      if ((before.generated || null) !== (change.generated || null)) return true;
+      return !!change.generated && (before.generatedStorage || 'VIRTUAL') !== (change.generatedStorage || 'VIRTUAL');
    }
 
    /** Sets (or removes, with an empty comment) the MS_Description of a table or column; `replace` drops the existing one */
@@ -201,8 +209,14 @@ export class SQLServerDdl extends DdlGenerator {
          statements.push(`ALTER TABLE ${ref} DROP COLUMN ${this._q(deletion.name)}`);
       });
 
+      // Computed columns can not be altered: they are dropped (with their old name) and added again
+      const rebuilt = new Set((changes as Field[]).filter(change => {
+         const before = current.find(column => column.name === (change.orgName ?? change.name));
+         return before && this._generationChanged(before, change);
+      }));
+
       // Renamed columns
-      changes.filter(change => change.orgName && change.orgName !== change.name).forEach(change => {
+      changes.filter(change => change.orgName && change.orgName !== change.name && !rebuilt.has(change)).forEach(change => {
          statements.push(`EXEC sp_rename ${this._str(`${ref}.${this._q(change.orgName)}`)}, ${this._str(change.name)}, N'COLUMN'`);
       });
 
@@ -217,6 +231,16 @@ export class SQLServerDdl extends DdlGenerator {
 
          if (before && !!before.autoIncrement !== !!change.autoIncrement)
             throw new Error(`SQL Server can't add or remove IDENTITY on the existing column "${change.name}": create a new column instead`);
+
+         if (rebuilt.has(change)) {
+            if (!change.generated)
+               throw new Error(`SQL Server can't turn the computed column "${change.name}" into a regular one: create a new column instead`);
+            statements.push(this._dropDefault(schema, table, before.name, ++defaults));
+            statements.push(`ALTER TABLE ${ref} DROP COLUMN ${this._q(before.name)}`);
+            statements.push(`ALTER TABLE ${ref} ADD ${this._columnSql(table, change)}`);
+            if (change.comment) statements.push(this.comment(schema, table, change.name, change.comment, false));
+            return;
+         }
 
          if (!change.generated) {
             const definitionChanged = !before ||

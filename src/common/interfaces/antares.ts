@@ -71,6 +71,19 @@ export interface ConnectionParams {
    sshKeepAliveInterval?: number;
 }
 
+/** Server of a connection, read once on connect (client.serverVersion) */
+export interface ServerVersion {
+   /** Comparable version (common/libs/versionUtils) */
+   number: string;
+   name: string;
+   arch: string;
+   os: string;
+   /** MySQL clients: 'maria' when the server is MariaDB */
+   flavor?: string;
+   /** Version to compare features with, when it differs from number (Azure SQL) */
+   featuresVersion?: string;
+}
+
 export interface TypeInformations {
    name: string;
    length: boolean;
@@ -78,6 +91,10 @@ export interface TypeInformations {
    collation: boolean;
    unsigned: boolean;
    zerofill: boolean;
+   /** First server version with the type (inclusive), see common/customizations/resolve.ts */
+   minVersion?: string;
+   /** First server version without the type (exclusive) */
+   maxVersion?: string;
 }
 
 export interface TypesGroup {
@@ -126,9 +143,16 @@ export interface TableField {
    comment?: string;
    /** Column-level CHECK clause kept when the column is changed (MariaDB JSON columns: `json_valid(`col`)`) */
    check?: string;
+   /** Expression of a generated (computed) column, `undefined` for a plain column */
+   generated?: string;
+   /** Storage of a generated column */
+   generatedStorage?: 'VIRTUAL' | 'STORED';
    /** Column to place this column after, `false` for FIRST, `undefined` to keep the current position */
    after?: string | false;
    orgName?: string;
+   /** Changed columns: generation of the original column */
+   orgGenerated?: string;
+   orgGeneratedStorage?: 'VIRTUAL' | 'STORED';
    length?: number | false;
    alias: string;
    tableAlias: string;

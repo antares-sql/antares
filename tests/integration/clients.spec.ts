@@ -74,6 +74,19 @@ for (const engine of getTestEngines()) {
          await expect(client.ping()).resolves.toBeDefined();
       });
 
+      it('reads a comparable server version', async () => {
+         const { number } = await client.getVersion();
+         // Server versions are compared by their numeric segments (common/libs/versionUtils)
+         expect(number).toMatch(/^\d+(\.\d+)+$/);
+      });
+
+      it('keeps the server version as a property of the connection', async () => {
+         const version = await client.loadServerVersion();
+         expect(client.serverVersion).toEqual(version);
+         expect(client.isServerVersionInRange({ minVersion: version.number })).toBe(true);
+         expect(client.isServerVersionInRange({ maxVersion: version.number })).toBe(false);
+      });
+
       it('reads the server collations', async ({ skip }) => {
          if (!features.collations) skip();
          // MariaDB 10.10+ returns rows with NULL Charset/Id/Default (uca1400_*)

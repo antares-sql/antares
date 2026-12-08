@@ -13,6 +13,8 @@ export const customizations: Customizations = {
    defaultPort: 1433,
    defaultUser: 'sa',
    defaultDatabase: 'master',
+   // 2017: STRING_AGG, CREATE OR ALTER; also the oldest SQL Server with a Linux (docker) image
+   minSupportedVersion: '14.0',
    dataTypes: sqlserverTypes,
    indexTypes: [
       'PRIMARY',
@@ -52,6 +54,9 @@ export const customizations: Customizations = {
    tableDuplicate: true,
    tableDdl: true,
    tableCheck: true,
+   generatedColumns: true,
+   // PERSISTED computed columns
+   generatedStorages: ['VIRTUAL', 'STORED'],
    tableRealCount: true,
    indexes: true,
    partialIndexes: true,

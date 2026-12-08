@@ -19,22 +19,51 @@ interface TabTransaction {
 const promisify = (fn: (cb: (err?: Error) => void) => void) =>
    new Promise<void>((resolve, reject) => fn(err => err ? reject(err) : resolve()));
 
+const SESSION_BINDS = [
+   'SET BIND OF DECFLOAT TO VARCHAR(64)',
+   'SET BIND OF TIME WITH TIME ZONE TO VARCHAR(64)',
+   'SET BIND OF TIMESTAMP WITH TIME ZONE TO VARCHAR(64)'
+];
+
 /** Server connections already set up (pooled attachments are reused) */
 const sessionsReady = new WeakSet<object>();
 
 /**
- * node-firebird describes DECFLOAT result columns with a wrong BLR (error -804, SQLDA incorrect type):
- * Firebird 4+ sends them as exact strings instead. Older servers have neither DECFLOAT nor SET BIND.
+ * READ COMMITTED that reads the last committed version of a record. The node-firebird default (NO RECORD_VERSION)
+ * waits for the transactions that changed it: on Firebird 3 a query tab with autocommit off and pending changes
+ * blocked every other read of the table. Firebird 4+ ignores the flag (read consistency). Named "read uncommitted"
+ * by node-firebird: Firebird has no dirty reads.
+ */
+export const READ_COMMITTED = firebird.ISOLATION_READ_UNCOMMITTED;
+
+/**
+ * Sets up an attachment once:
+ * - queries run without an explicit transaction (Database.query) start one with READ_COMMITTED;
+ * - node-firebird describes DECFLOAT result columns with a wrong BLR (error -804, SQLDA incorrect type):
+ *   Firebird 4+ sends them as exact strings instead;
+ * - node-firebird reads TIME/TIMESTAMP WITH TIME ZONE as instants, without their time zone: sent as text
+ *   (e.g. '2024-01-01 10:00:00.1234 Europe/Rome'), which also writes them back unchanged.
+ * Older servers have neither these types nor SET BIND.
  */
 async function setupSession (db: firebird.Database) {
    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-   const key = (db as any).connection ?? db;
+   const connection = (db as any).connection;
+   const key = connection ?? db;
    if (sessionsReady.has(key)) return;
    sessionsReady.add(key);
 
-   await new Promise<void>(resolve => {
-      db.query('SET BIND OF DECFLOAT TO VARCHAR(64)', [], () => resolve()); // Errors (Firebird < 4) ignored
-   });
+   if (typeof connection?.startTransaction === 'function') {
+      const startTransaction = connection.startTransaction.bind(connection);
+      connection.startTransaction = (options: unknown, callback?: unknown) => typeof options === 'function'
+         ? startTransaction({ isolation: READ_COMMITTED }, options)
+         : startTransaction(options, callback);
+   }
+
+   for (const sql of SESSION_BINDS) {
+      await new Promise<void>(resolve => {
+         db.query(sql, [], () => resolve()); // Errors (Firebird < 4) ignored
+      });
+   }
 }
 
 /**
@@ -90,7 +119,7 @@ export class FirebirdConnections {
          if (!tab) {
             const database = await this.attach();
             const transaction = await new Promise<firebird.Transaction>((resolve, reject) => {
-               database.transaction(firebird.ISOLATION_READ_COMMITTED, (err, transaction) => {
+               database.transaction(READ_COMMITTED, (err, transaction) => {
                   if (err) reject(err);
                   else resolve(transaction);
                });

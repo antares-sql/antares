@@ -47,11 +47,6 @@ export default class SQLServerExporter extends SqlExporter {
       return this._client.host;
    }
 
-   async getServerVersion () {
-      const version = await this._client.getVersion();
-      return `${version.name} ${version.number}`;
-   }
-
    quoteName (name: string) {
       return this._client.dialect.quoteIdentifier(name);
    }

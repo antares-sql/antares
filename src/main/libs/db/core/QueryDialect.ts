@@ -36,6 +36,11 @@ export abstract class QueryDialect {
       return `b'${bits}'`;
    }
 
+   /** Vector from its text, e.g. [1,2.5,3] (converted implicitly where the engine allows it) */
+   vectorLiteral (text: string): string {
+      return this.quoteString(text);
+   }
+
    /** Boolean value as received from the UI ('true' / 'false' / boolean) */
    booleanLiteral (value: string | boolean): string {
       return String(value);
