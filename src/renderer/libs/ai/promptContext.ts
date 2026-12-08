@@ -14,6 +14,8 @@ export interface PromptContextInput {
    tab: { uid: string; name: string; content: string } | null;
    /** Chips still attached (the user can remove them) */
    chips: AiContextChipId[];
+   /** Tables mentioned with @ (schema.table) */
+   tables?: string[];
 }
 
 /**
@@ -39,6 +41,9 @@ export function buildPromptBlocks (input: PromptContextInput): AiPromptBlock[] {
          text: content.length > TAB_CONTEXT_MAX ? content.slice(0, TAB_CONTEXT_MAX) + TRUNCATED_MARK : content
       });
    }
+
+   if (input.tables?.length)
+      blocks.push({ type: 'text', text: `Tables mentioned by the user: ${input.tables.join(', ')} (read them with describe_table).` });
 
    blocks.push({ type: 'text', text: input.text });
    return blocks;

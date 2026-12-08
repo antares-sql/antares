@@ -17,12 +17,15 @@ export const useAiChatStore = defineStore('aiChat', {
    state: () => ({
       chats: {} as Record<string, AiChatState>,
       chips: {} as Record<string, AiContextChipId[]>,
+      /** Tables mentioned with @ for the next message (schema.table) */
+      mentions: {} as Record<string, string[]>,
       /** Last schema seen by each chat, to notice context changes */
       schemas: {} as Record<string, string | null>
    }),
    getters: {
       chat: state => (uid: string): AiChatState => state.chats[uid] ?? emptyChat(),
-      chipsOf: state => (uid: string): AiContextChipId[] => state.chips[uid] ?? ALL_CHIPS
+      chipsOf: state => (uid: string): AiContextChipId[] => state.chips[uid] ?? ALL_CHIPS,
+      mentionsOf: state => (uid: string): string[] => state.mentions[uid] ?? []
    },
    actions: {
       /** Events of every session reach the chat of their workspace */
@@ -55,8 +58,10 @@ export const useAiChatStore = defineStore('aiChat', {
             version: context.version,
             schema: context.schema,
             tab: context.tab,
-            chips
+            chips,
+            tables: this.mentionsOf(uid)
          });
+         this.mentions[uid] = [];
 
          const { status, response } = await chatDeps.prompt({ workspaceUid: uid, agent, connection: context.connection, schema: context.schema, prompt });
 
@@ -98,6 +103,15 @@ export const useAiChatStore = defineStore('aiChat', {
 
       rejectSuggestion (uid: string, itemId: string) {
          this.chats[uid] = setSuggestionStatus(this.chat(uid), itemId, 'rejected');
+      },
+
+      addMention (uid: string, table: string) {
+         const current = this.mentionsOf(uid);
+         if (!current.includes(table)) this.mentions[uid] = [...current, table];
+      },
+
+      removeMention (uid: string, table: string) {
+         this.mentions[uid] = this.mentionsOf(uid).filter((t: string) => t !== table);
       },
 
       clear (uid: string) {

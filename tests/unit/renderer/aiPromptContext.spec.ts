@@ -55,3 +55,15 @@ describe('AI prompt context', () => {
       expect(buildPromptBlocks({ ...base, tab: { ...base.tab, content: '  ' } })).toHaveLength(2);
    });
 });
+
+describe('AI prompt context: mentioned tables', () => {
+   it('prompt lists mentioned tables', () => {
+      const blocks = buildPromptBlocks({ ...base, tables: ['shop.orders', 'crm.users'] });
+      expect(blocks).toContainEqual({ type: 'text', text: 'Tables mentioned by the user: shop.orders, crm.users (read them with describe_table).' });
+      expect(blocks.at(-1)).toEqual({ type: 'text', text: base.text });
+   });
+
+   it('no block without mentioned tables', () => {
+      expect(JSON.stringify(buildPromptBlocks({ ...base, tables: [] }))).not.toContain('Tables mentioned');
+   });
+});

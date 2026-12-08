@@ -1,9 +1,7 @@
 <template>
    <div class="ai-item" :class="`ai-item-${item.kind}`">
       <template v-if="item.kind === 'user'">
-         <div class="ai-item-author">
-            {{ t('ai.you') }}
-         </div>
+         <span class="text-assistive">{{ t('ai.you') }}: </span>
          <div class="ai-item-text">
             {{ item.text }}
          </div>
@@ -32,11 +30,14 @@
                class="mr-1"
                :class="`ai-tool-${item.status}`"
             />
-            <span>{{ toolLabel }}</span>
-            <span class="text-gray ml-1">· {{ statusLabel }}</span>
+            <span class="cut-text" :title="item.title">{{ toolLabel }}</span>
+            <span class="ai-item-status">{{ statusLabel }}</span>
          </summary>
          <pre v-if="item.output" class="ai-item-output">{{ item.output }}</pre>
       </details>
+      <p v-if="item.kind === 'tool' && isRefusal" class="ai-item-refusal">
+         {{ item.output }}
+      </p>
       <button
          v-if="item.kind === 'tool' && toolTabId"
          type="button"
@@ -53,8 +54,18 @@
          <p v-if="item.reason" class="mb-1">
             {{ item.reason }}
          </p>
+         <pre
+            v-if="diff"
+            class="ai-code ai-diff"
+            :aria-label="t('ai.diff')"
+         ><span
+            v-for="(line, i) in diff"
+            :key="i"
+            :class="`ai-diff-${line.type}`"
+         >{{ line.type === 'add' ? '+ ' : line.type === 'del' ? '- ' : '  ' }}{{ line.text }}
+</span></pre>
          <!-- eslint-disable-next-line vue/no-v-html -->
-         <pre class="ai-code"><code v-html="suggestionHtml" /></pre>
+         <pre v-else class="ai-code"><code v-html="suggestionHtml" /></pre>
          <div v-if="item.status === 'open'">
             <button
                type="button"
@@ -132,12 +143,15 @@ import { useI18n } from 'vue-i18n';
 import BaseIcon from '@/components/BaseIcon.vue';
 import { renderAgentMarkdown } from '@/libs/ai/agentMarkdown';
 import { AiChatItem } from '@/libs/ai/chatModel';
+import { lineDiff } from '@/libs/ai/lineDiff';
 import { highlightSql } from '@/libs/editor/sql/highlightSql';
 
 const props = defineProps({
    item: { type: Object as PropType<AiChatItem>, required: true },
    dialect: { type: String, default: undefined },
-   loginCommand: { type: String, default: '' }
+   loginCommand: { type: String, default: '' },
+   /** Current SQL of a tab (diff of suggested edits) */
+   tabContent: { type: Function as PropType<(tabUid: string) => string | null>, default: (): null => null }
 });
 
 const emit = defineEmits<{ 'open-settings': []; restart: []; 'select-tab': [tabUid: string]; accept: [itemId: string]; reject: [itemId: string] }>();
@@ -176,9 +190,9 @@ const toolLabel = computed(() => {
 
    switch (item.antaresTool) {
       case 'describe_table':
-         return parsed.schema && parsed.name ? t('ai.structureRead', { table: `${parsed.schema}.${parsed.name}` }) : item.title;
+         return parsed.schema && parsed.name ? t('ai.structureRead', { table: `${parsed.schema}.${parsed.name}` }) : item.antaresTool;
       case 'search_tables':
-         return typeof parsed.total === 'number' ? t('ai.tablesSearched', { count: parsed.total }) : item.title;
+         return typeof parsed.total === 'number' ? t('ai.tablesSearched', { count: parsed.total }) : item.antaresTool;
       case 'list_schemas':
          return t('ai.schemasListed');
       case 'list_connections':
@@ -193,7 +207,7 @@ const toolLabel = computed(() => {
       case 'get_tab_result':
          return t('ai.runResultRead');
       default:
-         return item.title;
+         return item.antaresTool ?? item.title;
    }
 });
 
@@ -209,17 +223,37 @@ const toolTabId = computed(() => {
    }
 });
 
+/** Antares tools answer JSON; a plain text answer is a refusal (policy, limits, missing table...) */
+const isRefusal = computed(() => {
+   if (props.item.kind !== 'tool' || !props.item.antaresTool || props.item.status !== 'completed' || !props.item.output) return false;
+   try {
+      JSON.parse(props.item.output);
+      return false;
+   }
+   catch (_) {
+      return true;
+   }
+});
+
+/** Suggested edit against the tab's current SQL (only while it can still be applied) */
+const diff = computed(() => {
+   if (props.item.kind !== 'suggestion' || props.item.status !== 'open') return null;
+   const current = props.tabContent(props.item.tabUid);
+   return current === null ? null : lineDiff(current, props.item.sql);
+});
+
 const suggestionHtml = computed(() => props.item.kind === 'suggestion' ? highlightSql(props.item.sql, props.dialect) : '');
 
 const toolIcon = computed(() => {
    if (props.item.kind !== 'tool') return 'tools';
-   if (props.item.status === 'failed') return 'circle-x';
+   if (props.item.status === 'failed' || isRefusal.value) return 'circle-x';
    if (props.item.status === 'completed') return props.item.antaresTool ? 'database' : 'circle-check';
    return 'hourglass';
 });
 
 const statusLabel = computed(() => {
    if (props.item.kind !== 'tool') return '';
+   if (isRefusal.value) return t('ai.toolRefused');
    return {
       pending: t('ai.toolPending'),
       in_progress: t('ai.toolInProgress'),
@@ -254,12 +288,13 @@ const errorText = computed(() => {
 .ai-item {
   margin-bottom: 0.6rem;
   overflow-wrap: anywhere;
+  font-size: 0.7rem;
 
   .ai-item-author {
     font-size: 0.6rem;
     font-weight: 700;
     text-transform: uppercase;
-    opacity: 0.7;
+    color: var(--text-muted);
     margin-bottom: 0.1rem;
   }
 
@@ -268,15 +303,41 @@ const errorText = computed(() => {
   }
 
   &.ai-item-user {
+    margin-left: 15%;
     padding: 0.3rem 0.5rem;
-    border-radius: var(--radius-md, 0.3rem);
-    background: var(--bg-color-light-gray);
+    border-radius: var(--radius);
+    background: var(--bg-raised);
+  }
+
+  &.ai-item-tool,
+  &.ai-item-thought {
+    margin-bottom: 0.2rem;
+  }
+
+  &.ai-item-tool summary,
+  &.ai-item-thought summary {
+    color: var(--text-muted);
+  }
+
+  .ai-item-status {
+    margin-left: auto;
+    padding-left: 0.4rem;
+    white-space: nowrap;
+    color: var(--text-muted);
+  }
+
+  .ai-item-refusal {
+    margin: 0.1rem 0 0.4rem 1.2rem;
+    color: var(--text-muted);
+    font-style: italic;
   }
 
   .ai-item-markdown {
     p { margin-bottom: 0.4rem; }
 
     a { text-decoration: underline; }
+
+    code { font-size: 0.65rem; }
   }
 
   .ai-code,
@@ -285,16 +346,30 @@ const errorText = computed(() => {
     overflow: auto;
     padding: 0.3rem 0.4rem;
     margin: 0.2rem 0 0.4rem;
-    font-size: 0.6rem;
+    font-size: 0.65rem;
     white-space: pre-wrap;
-    background: var(--bg-color-light-gray);
-    border-radius: var(--radius-md, 0.3rem);
+    background: var(--bg-raised);
+    border: var(--border-width) solid var(--border-subtle);
+    border-radius: var(--radius);
+  }
+
+  .ai-diff span {
+    display: block;
+  }
+
+  .ai-diff-add {
+    background: color-mix(in srgb, var(--success) 18%, transparent);
+  }
+
+  .ai-diff-del {
+    background: color-mix(in srgb, var(--error) 18%, transparent);
   }
 
   summary {
     cursor: pointer;
     display: flex;
     align-items: center;
+    min-width: 0;
   }
 
   .ai-item-plan ul {
@@ -304,7 +379,21 @@ const errorText = computed(() => {
     li { margin: 0; }
   }
 
-  .ai-plan-completed { opacity: 0.7; }
-  .ai-tool-failed { color: var(--error); }
+  .ai-plan-completed { color: var(--text-muted); }
+  .ai-tool-failed,
+  .ai-tool-refused { color: var(--error); }
+
+  .ai-item-goto {
+    margin: 0 0 0.3rem 1rem;
+    padding: 0;
+    height: auto;
+  }
+
+  &.ai-item-suggestion,
+  &.ai-item-plan {
+    padding: 0.4rem 0.5rem;
+    border: var(--border-width) solid var(--border-subtle);
+    border-radius: var(--radius);
+  }
 }
 </style>

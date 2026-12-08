@@ -1286,7 +1286,7 @@ onBeforeUnmount(() => {
     padding: 0.2rem 0.5rem;
     font-size: 0.65rem;
     border-left: 3px solid var(--primary-color);
-    background: var(--bg-color-light-gray);
+    background: var(--bg-raised);
 
     &.ai-tab-pending {
       border-left-color: var(--warning);

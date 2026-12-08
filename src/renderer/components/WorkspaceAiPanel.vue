@@ -17,18 +17,42 @@
          @keydown="onResizerKeydown"
       />
       <div class="workspace-ai-panel-header">
-         <span class="text-bold">{{ t('ai.chat') }}</span>
-         <span v-if="agent" class="text-gray text-small ml-1 text-ellipsis">· {{ agent.name }}</span>
+         <BaseIcon
+            icon-name="chat"
+            :size="18"
+            class="mr-1"
+         />
+         <span class="workspace-ai-panel-title text-bold mr-2">{{ t('ai.chat') }}</span>
+         <BaseSelect
+            v-if="agentOptions.length"
+            v-model="selectedAgentId"
+            class="form-select small-select workspace-ai-panel-agent"
+            :options="agentOptions"
+            option-track-by="id"
+            option-label="name"
+            :disabled="chat.busy"
+            :aria-label="t('ai.agent')"
+            @change="settingsStore.changeAiAgent(selectedAgentId)"
+         />
          <div class="workspace-ai-panel-actions">
             <button
                type="button"
                class="btn btn-link btn-sm"
                :title="t('ai.newChat')"
                :aria-label="t('ai.newChat')"
-               :disabled="chat.busy"
+               :disabled="chat.busy || !chat.items.length"
                @click="newChat"
             >
                <BaseIcon icon-name="plus" :size="16" />
+            </button>
+            <button
+               type="button"
+               class="btn btn-link btn-sm"
+               :title="t('application.settings')"
+               :aria-label="t('ai.openSettings')"
+               @click="openSettings"
+            >
+               <BaseIcon icon-name="cog" :size="16" />
             </button>
             <button
                type="button"
@@ -42,27 +66,35 @@
          </div>
       </div>
 
-      <div v-if="!agent" class="workspace-ai-panel-empty">
-         <p class="text-bold">
+      <div v-if="!agent" class="empty workspace-ai-panel-empty">
+         <div class="empty-icon">
+            <BaseIcon icon-name="chat" :size="48" />
+         </div>
+         <p class="empty-title h5">
             {{ t('ai.noAgent') }}
          </p>
-         <p class="text-small">
+         <p class="empty-subtitle">
             {{ t('ai.noAgentInfo') }}
          </p>
-         <button
-            type="button"
-            class="btn btn-sm"
-            @click="openSettings"
-         >
-            {{ t('ai.openSettings') }}
-         </button>
+         <div class="empty-action">
+            <button
+               type="button"
+               class="btn btn-primary btn-sm"
+               @click="openSettings"
+            >
+               {{ t('ai.openSettings') }}
+            </button>
+         </div>
       </div>
 
-      <div v-else-if="!connectionAllowed" class="workspace-ai-panel-empty">
-         <p class="text-bold">
+      <div v-else-if="!connectionAllowed" class="empty workspace-ai-panel-empty">
+         <div class="empty-icon">
+            <BaseIcon icon-name="lock" :size="48" />
+         </div>
+         <p class="empty-title h5">
             {{ t('ai.connectionOff') }}
          </p>
-         <p class="text-small">
+         <p class="empty-subtitle">
             {{ t('ai.connectionOffInfo') }}
          </p>
       </div>
@@ -74,25 +106,38 @@
             role="log"
             :aria-busy="chat.busy"
          >
+            <div v-if="!chat.items.length" class="empty workspace-ai-panel-empty">
+               <div class="empty-icon">
+                  <BaseIcon icon-name="chat" :size="48" />
+               </div>
+               <p class="empty-title h5">
+                  {{ t('ai.emptyChat') }}
+               </p>
+               <p class="empty-subtitle">
+                  {{ t('ai.emptyChatHint') }}
+               </p>
+            </div>
             <WorkspaceAiPanelItem
                v-for="item in chat.items"
                :key="item.id"
                :item="item"
                :dialect="dialect"
                :login-command="loginCommand"
+               :tab-content="tabContent"
                @open-settings="openSettings"
                @restart="restart"
                @select-tab="selectTab"
                @accept="aiChat.acceptSuggestion(connection.uid, $event)"
                @reject="aiChat.rejectSuggestion(connection.uid, $event)"
             />
-            <div v-if="chat.busy" class="ai-typing text-gray text-small">
-               <span class="loading loading-sm mr-2" />{{ t('ai.toolInProgress') }}
+            <div v-if="chat.busy" class="ai-typing">
+               <span class="loading mr-2" />{{ t('ai.working') }}
             </div>
          </div>
 
          <form class="workspace-ai-panel-input" @submit.prevent="send">
             <div
+               v-if="activeChips.length || mentions.length"
                class="ai-chips"
                :aria-label="t('ai.context')"
                role="group"
@@ -101,12 +146,38 @@
                   v-for="chip in activeChips"
                   :key="chip.id"
                   type="button"
-                  class="chip"
-                  :aria-label="t('ai.removeContext', { name: chip.label })"
+                  class="ai-chip"
                   :title="t('ai.removeContext', { name: chip.label })"
+                  :aria-label="t('ai.removeContext', { name: chip.label })"
                   @click="aiChat.toggleChip(connection.uid, chip.id)"
                >
-                  {{ chip.label }}
+                  <BaseIcon
+                     :icon-name="chip.icon"
+                     :size="14"
+                     class="mr-1"
+                  />
+                  <span class="cut-text">{{ chip.label }}</span>
+                  <BaseIcon
+                     icon-name="x"
+                     :size="12"
+                     class="ml-1"
+                  />
+               </button>
+               <button
+                  v-for="table in mentions"
+                  :key="table"
+                  type="button"
+                  class="ai-chip"
+                  :title="t('ai.removeContext', { name: table })"
+                  :aria-label="t('ai.removeContext', { name: table })"
+                  @click="aiChat.removeMention(connection.uid, table)"
+               >
+                  <BaseIcon
+                     icon-name="table"
+                     :size="14"
+                     class="mr-1"
+                  />
+                  <span class="cut-text">{{ table }}</span>
                   <BaseIcon
                      icon-name="x"
                      :size="12"
@@ -114,21 +185,55 @@
                   />
                </button>
             </div>
-            <textarea
-               ref="input"
-               v-model="text"
-               class="form-input"
-               rows="3"
-               :aria-label="t('ai.promptPlaceholder')"
-               :placeholder="t('ai.promptPlaceholder')"
-               @keydown.enter.exact.prevent="send"
-               @keydown.esc="leaveInput"
-            />
+            <div class="ai-input-wrap">
+               <ul
+                  v-if="suggest"
+                  :id="`ai-suggest-${connection.uid}`"
+                  class="ai-suggestions"
+                  role="listbox"
+                  :aria-label="suggest.kind === 'table' ? t('ai.tables') : t('ai.commands')"
+               >
+                  <li
+                     v-for="(option, i) in suggest.items"
+                     :id="`ai-suggest-${connection.uid}-${i}`"
+                     :key="option.id"
+                     role="option"
+                     :aria-selected="i === suggest.index"
+                     :class="{ active: i === suggest.index }"
+                     @mousedown.prevent="pick(i)"
+                  >
+                     <BaseIcon
+                        :icon-name="suggest.kind === 'table' ? 'table' : 'terminal'"
+                        :size="14"
+                        class="mr-1"
+                     />
+                     <span class="cut-text">{{ option.label }}</span>
+                     <span v-if="option.detail" class="ai-suggestion-detail cut-text">{{ option.detail }}</span>
+                  </li>
+               </ul>
+               <textarea
+                  ref="input"
+                  v-model="text"
+                  class="form-input"
+                  rows="3"
+                  role="combobox"
+                  aria-autocomplete="list"
+                  :aria-expanded="!!suggest"
+                  :aria-controls="suggest ? `ai-suggest-${connection.uid}` : undefined"
+                  :aria-activedescendant="suggest ? `ai-suggest-${connection.uid}-${suggest.index}` : undefined"
+                  :aria-label="t('ai.promptPlaceholder')"
+                  :placeholder="t('ai.promptPlaceholder')"
+                  @input="updateSuggestions"
+                  @click="updateSuggestions"
+                  @keydown="onInputKeydown"
+                  @blur="suggest = null"
+               />
+            </div>
             <div class="workspace-ai-panel-send">
                <button
                   v-if="chat.busy"
                   type="button"
-                  class="btn btn-sm"
+                  class="btn btn-dark btn-sm"
                   @click="aiChat.stop(connection.uid)"
                >
                   <BaseIcon
@@ -165,9 +270,11 @@ import { computed, nextTick, onBeforeUnmount, onMounted, PropType, ref, watch } 
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
+import BaseSelect from '@/components/BaseSelect.vue';
 import WorkspaceAiPanelItem from '@/components/WorkspaceAiPanelItem.vue';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { isAiAllowed } from '@/libs/ai/agentSettings';
+import { mentionAt, tableSuggestions } from '@/libs/ai/mentions';
 import { useAiChatStore } from '@/stores/aiChat';
 import { useApplicationStore } from '@/stores/application';
 import { useConnectionsStore } from '@/stores/connections';
@@ -192,28 +299,134 @@ const list = ref<HTMLElement>(null);
 const input = ref<HTMLTextAreaElement>(null);
 const text = ref('');
 const width = ref(aiPanelSize.value);
+const selectedAgentId = ref<string | null>(aiAgentId.value);
 
 const workspace = computed(() => workspacesStore.getWorkspace(props.connection.uid));
 const chat = computed(() => aiChat.chat(props.connection.uid));
+const mentions = computed(() => aiChat.mentionsOf(props.connection.uid));
 const agent = computed(() => aiAgents.value.find(a => a.id === aiAgentId.value) ?? null);
+/** Configured agents, without the presets Antares refuses to start */
+const agentOptions = computed(() => aiAgents.value
+   .filter(a => !AGENT_PRESETS.find(p => p.id === a.preset)?.unsafe)
+   .map(a => ({ id: a.id, name: a.name })));
 const loginCommand = computed(() => AGENT_PRESETS.find(p => p.id === agent.value?.preset)?.login ?? '');
 const connectionAllowed = computed(() => isAiAllowed(connectionsStore.getConnectionByUid(props.connection.uid)?.ai));
 const dialect = computed(() => workspace.value?.customizations?.sqlDialect as string | undefined);
 const schema = computed(() => workspace.value?.breadcrumbs?.schema ?? null);
+const activeTab = computed(() => workspace.value?.tabs.find(tab => tab.uid === workspace.value.selectedTab));
+/** Current SQL of a tab, for the diff of suggested edits */
+const tabContent = (tabUid: string) => workspace.value?.tabs.find(tab => tab.uid === tabUid)?.content ?? null;
+
+watch(aiAgentId, id => {
+   selectedAgentId.value = id;
+});
 
 const activeChips = computed(() => {
-   const labels: Record<AiContextChipId, string | null> = {
-      connection: connectionsStore.getConnectionName(props.connection.uid),
-      schema: schema.value,
-      tab: (() => {
-         const tab = workspace.value?.tabs.find(t => t.uid === workspace.value.selectedTab);
-         return tab?.type === 'query' ? tab.elementName || 'Query' : null;
-      })()
+   const tab = activeTab.value;
+   const chips: Record<AiContextChipId, { label: string | null; icon: string }> = {
+      connection: { label: connectionsStore.getConnectionName(props.connection.uid), icon: 'database' },
+      schema: { label: schema.value, icon: 'tables' },
+      tab: { label: tab?.type === 'query' ? tab.ai?.title || tab.elementName || `Query #${tab.index}` : null, icon: 'code' }
    };
    return aiChat.chipsOf(props.connection.uid)
-      .filter(id => labels[id])
-      .map(id => ({ id, label: labels[id] }));
+      .filter(id => chips[id].label)
+      .map(id => ({ id, ...chips[id] }));
 });
+
+/* @table and /command suggestions */
+
+interface SuggestOption { id: string; label: string; detail: string }
+const suggest = ref<{ kind: 'table' | 'command'; start: number; items: SuggestOption[]; index: number } | null>(null);
+
+let loadingSchema = false;
+
+const loadedTables = computed(() => (workspace.value?.structure ?? []).flatMap(s =>
+   s.tables.map(table => ({ schema: s.name, name: table.name }))));
+
+const updateSuggestions = () => {
+   const el = input.value;
+   if (!el) return;
+   const caret = el.selectionStart;
+
+   const command = mentionAt(text.value, caret, '/');
+   if (command && chat.value.commands?.length) {
+      const items = chat.value.commands
+         .filter(c => c.name.toLowerCase().startsWith(command.query.toLowerCase()))
+         .slice(0, 8)
+         .map(c => ({ id: c.name, label: `/${c.name}`, detail: c.description }));
+      suggest.value = items.length ? { kind: 'command', start: command.start, items, index: 0 } : null;
+      return;
+   }
+
+   const mention = mentionAt(text.value, caret, '@');
+   if (mention) {
+      // Tables of a schema are known once it is loaded: load the current one on the first @
+      const current = schema.value;
+      if (current && !workspace.value?.loadedSchemas?.has(current) && !loadingSchema) {
+         loadingSchema = true;
+         workspacesStore.refreshSchema({ uid: props.connection.uid, schema: current }).finally(() => {
+            loadingSchema = false;
+            updateSuggestions();
+         });
+      }
+      const items = tableSuggestions(loadedTables.value, mention.query, schema.value)
+         .map(table => ({ id: `${table.schema}.${table.name}`, label: table.name, detail: table.schema }));
+      suggest.value = items.length ? { kind: 'table', start: mention.start, items, index: 0 } : null;
+      return;
+   }
+
+   suggest.value = null;
+};
+
+const pick = (index: number) => {
+   const current = suggest.value;
+   if (!current) return;
+   const option = current.items[index];
+   const caret = input.value.selectionStart;
+   if (current.kind === 'table') {
+      // The mention becomes a chip: its text leaves the message
+      text.value = text.value.slice(0, current.start) + text.value.slice(caret);
+      aiChat.addMention(props.connection.uid, option.id);
+      nextTick(() => input.value.setSelectionRange(current.start, current.start));
+   }
+   else {
+      const inserted = `${option.label} `;
+      text.value = inserted + text.value.slice(caret);
+      nextTick(() => input.value.setSelectionRange(inserted.length, inserted.length));
+   }
+   suggest.value = null;
+};
+
+const onInputKeydown = (e: KeyboardEvent) => {
+   const current = suggest.value;
+   if (current) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+         const step = e.key === 'ArrowDown' ? 1 : -1;
+         current.index = (current.index + step + current.items.length) % current.items.length;
+         e.preventDefault();
+         return;
+      }
+      if (e.key === 'Enter' || e.key === 'Tab') {
+         pick(current.index);
+         e.preventDefault();
+         return;
+      }
+      if (e.key === 'Escape') {
+         suggest.value = null;
+         e.preventDefault();
+         e.stopPropagation();
+         return;
+      }
+   }
+   if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      e.preventDefault();
+      send();
+   }
+   else if (e.key === 'Escape')
+      leaveInput();
+};
+
+/* chat */
 
 const scrollToEnd = () => nextTick(() => {
    if (list.value) list.value.scrollTop = list.value.scrollHeight;
@@ -227,6 +440,7 @@ const send = () => {
    if (!text.value.trim() || chat.value.busy) return;
    aiChat.send(props.connection.uid, text.value);
    text.value = '';
+   suggest.value = null;
 };
 
 const newChat = () => aiChat.clear(props.connection.uid);
@@ -301,8 +515,9 @@ onBeforeUnmount(() => {
   flex: 0 0 auto;
   min-width: 280px;
   height: calc(100vh - #{$excluding-size});
-  border-left: 1px solid var(--border-color);
-  background: var(--bg-color);
+  border-left: var(--border-width) solid var(--border-subtle);
+  background: var(--bg-panel);
+  color: var(--text);
 
   .workspace-ai-panel-resizer {
     position: absolute;
@@ -324,8 +539,17 @@ onBeforeUnmount(() => {
     display: flex;
     align-items: center;
     padding: 0.2rem 0.4rem;
-    border-bottom: 1px solid var(--border-color);
-    min-height: 1.8rem;
+    min-height: 2rem;
+    border-bottom: var(--border-width) solid var(--border-subtle);
+
+    .workspace-ai-panel-title {
+      white-space: nowrap;
+    }
+
+    .workspace-ai-panel-agent {
+      min-width: 0;
+      max-width: 10rem;
+    }
 
     .workspace-ai-panel-actions {
       margin-left: auto;
@@ -334,22 +558,37 @@ onBeforeUnmount(() => {
   }
 
   .workspace-ai-panel-empty {
-    padding: 0.8rem;
+    background: transparent;
+    padding: 1.6rem 0.8rem;
+
+    .empty-subtitle {
+      color: var(--text-muted);
+      font-size: 0.7rem;
+    }
   }
 
   .workspace-ai-panel-items {
     flex: 1 1 auto;
     overflow: auto;
-    padding: 0.5rem;
+    padding: 0.6rem;
+  }
+
+  .ai-typing {
+    display: flex;
+    align-items: center;
+    color: var(--text-muted);
+    font-size: 0.7rem;
+    padding: 0.2rem 0;
   }
 
   .workspace-ai-panel-input {
     padding: 0.4rem;
-    border-top: 1px solid var(--border-color);
+    border-top: var(--border-width) solid var(--border-subtle);
 
     textarea {
       resize: vertical;
       min-height: 3rem;
+      font-size: 0.7rem;
     }
   }
 
@@ -358,11 +597,62 @@ onBeforeUnmount(() => {
     flex-wrap: wrap;
     gap: 0.2rem;
     margin-bottom: 0.3rem;
+  }
 
-    .chip {
+  .ai-chip {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    padding: 0.05rem 0.3rem;
+    font-size: 0.65rem;
+    color: var(--text);
+    background: var(--bg-raised);
+    border: var(--border-width) solid var(--border-subtle);
+    border-radius: var(--radius);
+    cursor: pointer;
+
+    &:hover {
+      border-color: var(--primary-color);
+    }
+  }
+
+  .ai-input-wrap {
+    position: relative;
+  }
+
+  .ai-suggestions {
+    position: absolute;
+    bottom: 100%;
+    left: 0;
+    right: 0;
+    z-index: 10;
+    margin: 0 0 0.2rem;
+    padding: 0.2rem 0;
+    list-style: none;
+    max-height: 12rem;
+    overflow: auto;
+    font-size: 0.7rem;
+    background: var(--bg-raised);
+    border: var(--border-width) solid var(--border);
+    border-radius: var(--radius);
+
+    li {
+      display: flex;
+      align-items: center;
       margin: 0;
-      border: none;
+      padding: 0.15rem 0.4rem;
       cursor: pointer;
+
+      &.active {
+        background: var(--primary-color);
+        color: var(--primary-color-text);
+      }
+    }
+
+    .ai-suggestion-detail {
+      margin-left: auto;
+      padding-left: 0.4rem;
+      opacity: 0.7;
     }
   }
 
@@ -370,11 +660,6 @@ onBeforeUnmount(() => {
     display: flex;
     justify-content: flex-end;
     margin-top: 0.3rem;
-  }
-
-  .ai-typing {
-    display: flex;
-    align-items: center;
   }
 
   @media (prefers-reduced-motion: reduce) {

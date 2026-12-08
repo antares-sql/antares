@@ -21,7 +21,10 @@ export type AiChatItem =
    /** New version of a user tab suggested by the agent (suggest_edit) */
    | { kind: 'suggestion'; id: string; tabUid: string; sql: string; reason: string; status: 'open' | 'accepted' | 'rejected' };
 
-export interface AiChatState { items: AiChatItem[]; busy: boolean }
+/** Command declared by the agent (`available_commands_update`), typed as /name */
+export interface AiAgentCommand { name: string; description: string }
+
+export interface AiChatState { items: AiChatItem[]; busy: boolean; commands?: AiAgentCommand[] }
 
 type ToolItem = Extract<AiChatItem, { kind: 'tool' }>;
 
@@ -101,6 +104,13 @@ export function applyEvent (state: AiChatState, event: AiSessionEvent): AiChatSt
             return upsertTool(state, u);
          case 'plan':
             return setPlan(state, u);
+         case 'available_commands_update':
+            return {
+               ...state,
+               commands: (Array.isArray(u.availableCommands) ? u.availableCommands : [])
+                  .map((c: Update) => ({ name: String(c.name ?? ''), description: String(c.description ?? '') }))
+                  .filter((c: AiAgentCommand) => c.name)
+            };
          default:
             return state;
       }
@@ -112,11 +122,12 @@ export function applyEvent (state: AiChatState, event: AiSessionEvent): AiChatSt
    else if (event.kind === 'ended')
       items.push({ kind: 'notice', id: nextId(), code: 'ended', text: '' });
 
-   return { items, busy: false };
+   return { ...state, items, busy: false };
 }
 
 export function startTurn (state: AiChatState, user: { text: string; chips: AiContextChipId[] }): AiChatState {
    return {
+      ...state,
       items: [...closeStreaming(state.items), { kind: 'user', id: nextId(), text: user.text, chips: user.chips }],
       busy: true
    };
@@ -126,7 +137,7 @@ export function endTurn (state: AiChatState, stopReason: string): AiChatState {
    const items = closeStreaming(state.items);
    if (stopReason === 'cancelled')
       items.push({ kind: 'notice', id: nextId(), code: 'cancelled', text: '' });
-   return { items, busy: false };
+   return { ...state, items, busy: false };
 }
 
 export function addSuggestion (state: AiChatState, s: { tabUid: string; sql: string; reason: string }): AiChatState {

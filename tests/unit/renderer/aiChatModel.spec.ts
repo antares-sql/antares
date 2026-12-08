@@ -122,3 +122,13 @@ describe('AI chat suggestions', () => {
       expect(state.items[0]).toMatchObject({ status: 'accepted' });
    });
 });
+
+describe('AI chat agent commands', () => {
+   it('stores available commands and replaces them on a new update', () => {
+      let state = run(emptyChat(), upd({ sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'plan', description: 'Make a plan' }] }));
+      expect(state.commands).toEqual([{ name: 'plan', description: 'Make a plan' }]);
+      expect(state.items).toEqual([]);
+      state = run(state, upd({ sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'review' }] }));
+      expect(state.commands).toEqual([{ name: 'review', description: '' }]);
+   });
+});

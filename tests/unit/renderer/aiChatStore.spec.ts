@@ -158,6 +158,19 @@ describe('AI chat store', () => {
       expect(store.chat('w1').items[0]).toMatchObject({ status: 'rejected' });
    });
 
+   it('mentioned tables are sent once and then cleared', () => {
+      const store = useAiChatStore();
+      store.addMention('w1', 'shop.orders');
+      store.addMention('w1', 'shop.orders');
+      store.addMention('w1', 'crm.users');
+      store.removeMention('w1', 'crm.users');
+      expect(store.mentionsOf('w1')).toEqual(['shop.orders']);
+      store.send('w1', 'hello');
+      const prompt = deps.chatDeps.prompt.mock.calls[0][0].prompt;
+      expect(JSON.stringify(prompt)).toContain('shop.orders');
+      expect(store.mentionsOf('w1')).toEqual([]);
+   });
+
    it('clear empties the chat', () => {
       const store = useAiChatStore();
       store.send('w1', 'hello');
