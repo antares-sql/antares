@@ -24,6 +24,26 @@ describe('MySQL parseCreateTableColumns', () => {
       expect(result.c.default).toBe('(1 + 2)');
       expect(result.c.check).toBe('`c` > 0');
    });
+
+   it('reads generation expressions with nested calls, commas and quotes', () => {
+      const result = columns([
+         '  `id` int NOT NULL,',
+         '  `label` varchar(40) GENERATED ALWAYS AS (concat(_latin1\'#,\',upper(`id`),_latin1\'it\\\'s\')) VIRTUAL,',
+         '  `total` decimal(12,2) GENERATED ALWAYS AS ((`price` * `qty`)) STORED NOT NULL,',
+         '  `qty` int DEFAULT NULL,',
+         '  PRIMARY KEY (`id`)'
+      ].join('\n'));
+      expect(Object.keys(result)).toEqual(['id', 'label', 'total', 'qty']);
+      expect(result.label.generated).toBe('concat(_latin1\'#,\',upper(`id`),_latin1\'it\\\'s\')');
+      expect(result.total.generated).toBe('(`price` * `qty`)');
+      expect(result.qty.default).toBe('NULL');
+      expect(result.id.generated).toBeUndefined();
+   });
+
+   it('finds the columns after a table name with parentheses', () => {
+      const result = parseCreateTableColumns('CREATE TABLE `t(1)` (\n  `a` int DEFAULT 1\n)') as Record<string, CreateTableColumn>;
+      expect(result.a.default).toBe('1');
+   });
 });
 
 describe('MySQL parseTrigger', () => {
@@ -183,6 +203,12 @@ describe('MySQL mapColumn', () => {
    ])('reads the expression and the storage of %s columns', (extra, storage) => {
       expect(mapColumn(row({ DATA_TYPE: 'int', COLUMN_TYPE: 'int(11)', EXTRA: extra, GENERATION_EXPRESSION: '`a` * 2' }), false))
          .toMatchObject({ generated: '`a` * 2', generatedStorage: storage });
+   });
+
+   it('takes the expression from SHOW CREATE TABLE (MySQL 8 escapes it in information_schema)', () => {
+      const createColumns = { l: { name: 'l', type: 'VARCHAR', length: '40', default: null as string, generated: 'concat(_latin1\'#\',`id`)' } };
+      expect(mapColumn(row({ COLUMN_NAME: 'l', DATA_TYPE: 'varchar', COLUMN_TYPE: 'varchar(40)', EXTRA: 'VIRTUAL GENERATED', GENERATION_EXPRESSION: 'concat(_latin1\\\'#\\\',`id`)' }), createColumns).generated)
+         .toBe('concat(_latin1\'#\',`id`)');
    });
 
    it('does not take expression defaults for generated columns', () => {
