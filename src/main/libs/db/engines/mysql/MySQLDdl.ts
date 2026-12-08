@@ -1,4 +1,4 @@
-import dataTypes from 'common/data-types/mysql';
+import dataTypes from 'common/data-types/mariadb';
 import * as antares from 'common/interfaces/antares';
 
 import { DdlGenerator } from '../../core/DdlGenerator';
@@ -8,6 +8,7 @@ import { DdlGenerator } from '../../core/DdlGenerator';
  */
 export class MySQLDdl extends DdlGenerator {
    constructor () {
+      // MariaDB catalog: a superset of the MySQL one, so that both engines recognize every type
       super(dataTypes);
    }
 

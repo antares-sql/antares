@@ -105,3 +105,30 @@ describe('detectClient', () => {
       expect(detectClient(client, version)).toBe(expected);
    });
 });
+
+describe('MariaDB versioned types', () => {
+   const versioned = ['UUID', 'INET4', 'INET6'];
+   const available = (client: 'mysql' | 'maria', version?: string) =>
+      typeNames(resolveCustomizations(client, version).dataTypes).filter(name => versioned.includes(name));
+
+   it.each([
+      ['10.4.34', []],
+      ['10.5.27', ['INET6']],
+      ['10.7.8', ['INET6', 'UUID']],
+      ['10.10.7', ['INET4', 'INET6', 'UUID']],
+      ['11.4.3', ['INET4', 'INET6', 'UUID']],
+      [undefined, []]
+   ])('maria %s → %j', (version, expected) => {
+      expect(available('maria', version)).toEqual(expected);
+   });
+
+   it.each(['5.7.44', '8.4.3', '11.4.3', undefined])('mysql %s → none', version => {
+      expect(available('mysql', version)).toEqual([]);
+   });
+
+   it('keeps the MySQL types and the "other" and "unknown" groups last', () => {
+      const groups = resolveCustomizations('maria', '11.4').dataTypes.map(group => group.group);
+      expect(groups.slice(-4)).toEqual(['network', 'uuid', 'other', 'unknown']);
+      expect(typeNames(resolveCustomizations('maria', '10.3').dataTypes)).toEqual(typeNames(resolveCustomizations('mysql', '8.4').dataTypes));
+   });
+});

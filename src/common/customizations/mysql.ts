@@ -1,3 +1,4 @@
+import mariaTypes from '../data-types/mariadb';
 import mysqlTypes from '../data-types/mysql';
 import { Customizations } from '../interfaces/customizations';
 import { defaults } from './defaults';
@@ -107,6 +108,7 @@ export const mariaCustomizations: Customizations = {
    connectionIcon: 'brand:mariadb',
    sqlDialect: 'mariadb',
    formatterLanguage: 'mariadb',
+   dataTypes: mariaTypes,
    // CHECK constraints exist since 10.2.1: the MySQL overrides do not apply
    versionOverrides: []
 };
