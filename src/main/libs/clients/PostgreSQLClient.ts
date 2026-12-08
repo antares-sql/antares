@@ -900,8 +900,11 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
       };
    }
 
-   /** Runs statements as one multi-statement query: PostgreSQL applies all of them or none */
-   private async _runStatements (statements: string[], { password, schema }: { password?: string; schema?: string } = {}) {
+   /**
+    * Runs statements as one multi-statement query: PostgreSQL applies all of them or none.
+    * `separately`: one query per statement, for statements refused inside a transaction block
+    */
+   private async _runStatements (statements: string[], { password, schema, separately }: { password?: string; schema?: string; separately?: boolean } = {}) {
       if (!statements.length) return;
 
       const sql = statements.join(';\n');
@@ -911,7 +914,8 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
       const lease = await this._connections.acquire();
       try {
          if (schema) await this.use(schema, lease.connection);
-         await lease.connection.query(sql);
+         for (const query of separately ? statements : [sql])
+            await lease.connection.query(query);
       }
       finally {
          lease.release();
@@ -993,7 +997,10 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
    }
 
    async alterUserType (params: antares.AlterUserTypeParams) {
-      await this._runStatements(this._types.alterType(params), { schema: params.original.schema });
+      const statements = this._types.alterType(params);
+      // Before PostgreSQL 12 ALTER TYPE ... ADD VALUE can not run inside a transaction block
+      const separately = !this.isServerVersionInRange({ minVersion: '12' }) && statements.some(sql => / ADD VALUE /.test(sql));
+      await this._runStatements(statements, { schema: params.original.schema, separately });
    }
 
    async dropUserType ({ schema, userType }: { schema: string; userType: string }) {

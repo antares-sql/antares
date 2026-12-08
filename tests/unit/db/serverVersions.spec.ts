@@ -100,3 +100,26 @@ describe('MySQL connection to the other engine', () => {
       expect(client.dialect.jsonEquals({ a: 1 }).includes('CAST')).toBe(castsJson);
    });
 });
+
+describe('PostgreSQL enum values', () => {
+   const original = { schema: 'public', name: 'status', kind: 'enum', comment: '', values: [{ name: 'draft', oldName: 'draft' }] };
+   const type = { ...original, values: [...original.values, { name: 'review' }, { name: 'live' }] };
+
+   it.each([
+      ['11.22', 2],
+      ['16.4', 1]
+   ])('are added in a transaction block only from PostgreSQL 12 (server %s: %i queries)', async (number, queries) => {
+      const client = offlineClient('pg');
+      const sent: string[] = [];
+      const connection = { query: vi.fn(async (sql: string) => sent.push(sql)) };
+      vi.spyOn(client, 'getVersion').mockResolvedValue({ number, name: 'PostgreSQL', arch: '', os: '' });
+      vi.spyOn(client._connections, 'acquire').mockResolvedValue({ connection, release: vi.fn() });
+      vi.spyOn(client, 'use').mockResolvedValue(undefined);
+
+      await client.loadServerVersion();
+      await client.alterUserType({ original, type });
+
+      expect(sent).toHaveLength(queries);
+      expect(sent.join(';\n')).toContain('ADD VALUE \'live\' AFTER \'review\'');
+   });
+});
