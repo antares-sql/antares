@@ -183,6 +183,28 @@ for (const engine of getTestEngines()) {
                expect(Object.keys(await columns())).toEqual(['a', 'p', 'g2', 'h']);
          });
 
+         it('writes back expressions with string literals as they are read', async ({ skip }) => {
+            if (!['mysql', 'maria'].includes(engine.name)) skip();
+
+            await client.raw(`ALTER TABLE ${table()} ADD COLUMN q VARCHAR(40) AS (CONCAT('#', a, 'it''s')) VIRTUAL`);
+            const fields = await designerFields();
+            await alter(fields.map(f => f._antares_id === 'q' ? { ...f, comment: 'changed' } : f));
+
+            expect(await row()).toMatchObject({ a: 3 });
+            const { rows } = await client.raw(`SELECT q FROM ${table()}`);
+            expect(rows[0].q).toBe('#3it\'s');
+            await client.raw(`ALTER TABLE ${table()} DROP COLUMN q`);
+         });
+
+         it('marks generated columns in the fields of query results (read only in the grid)', async ({ skip }) => {
+            if (!storages.length) skip();
+
+            const result = await client.raw(`SELECT * FROM ${table()}`, { details: true, schema });
+            const fields: { name: string; generated?: string }[] = (Array.isArray(result) ? result[0] : result).fields;
+            const generated = Object.fromEntries(fields.map(f => [f.name.toLowerCase(), !!f.generated]));
+            expect(generated).toEqual({ a: false, p: true, g2: true, h: true });
+         });
+
          it('drops a generated column', async ({ skip }) => {
             if (!storages.length) skip();
 

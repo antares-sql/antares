@@ -387,6 +387,40 @@
                      </div>
                   </div>
                </div>
+               <div v-if="customizations.generatedColumns" class="mb-2">
+                  <div class="form-group">
+                     <label class="form-radio form-inline col-4">
+                        <input
+                           v-model="defaultValue.type"
+                           type="radio"
+                           name="default"
+                           value="generated"
+                        ><i class="form-icon" /> {{ t('database.generatedColumn') }}
+                     </label>
+                     <div class="column">
+                        <input
+                           v-model="defaultValue.generated"
+                           :disabled="defaultValue.type !== 'generated'"
+                           class="form-input"
+                           type="text"
+                           :aria-label="t('database.expression')"
+                        >
+                     </div>
+                  </div>
+                  <div v-if="generatedStorages.length > 1" class="form-group">
+                     <label class="form-label col-4 pl-4">
+                        {{ t('database.generationStorage') }}
+                     </label>
+                     <div class="column">
+                        <BaseSelect
+                           v-model="defaultValue.storage"
+                           :options="generatedStorages"
+                           :disabled="defaultValue.type !== 'generated'"
+                           class="form-select"
+                        />
+                     </div>
+                  </div>
+               </div>
                <div v-if="customizations.onUpdate">
                   <div class="form-group">
                      <label class="form-label col-4">
@@ -447,7 +481,9 @@ const defaultValue = ref({
    type: 'noval',
    custom: '',
    expression: '',
-   onUpdate: ''
+   onUpdate: '',
+   generated: '',
+   storage: ''
 });
 const editingContent: Ref<string | number> = ref(null);
 const originalContent = ref(null);
@@ -472,7 +508,14 @@ const fieldType = computed(() => {
    return fieldType.length ? { ...fieldType[0], group: group[0].group } : {};
 });
 
+/** Storages of generated columns the server supports: the first is the default */
+const generatedStorages = computed<string[]>(() => props.customizations.generatedStorages ?? []);
+
 const fieldDefault = computed(() => {
+   if (localRow.value.generated) {
+      const storage = generatedStorages.value.length > 1 ? ` ${localRow.value.generatedStorage || generatedStorages.value[0]}` : '';
+      return `AS (${localRow.value.generated})${storage}`;
+   }
    if (localRow.value.autoIncrement) return 'AUTO_INCREMENT';
    if (localRow.value.default === 'NULL') return 'NULL';
    return localRow.value.default;
@@ -525,7 +568,9 @@ const initLocalRow = () => {
    });
 
    defaultValue.value.onUpdate = localRow.value.onUpdate;
-   defaultValue.value.type = localRow.value.defaultType || 'noval';
+   defaultValue.value.type = localRow.value.generated ? 'generated' : localRow.value.defaultType || 'noval';
+   defaultValue.value.generated = localRow.value.generated || '';
+   defaultValue.value.storage = localRow.value.generatedStorage || generatedStorages.value[0] || '';
    if (defaultValue.value.type === 'custom') {
       defaultValue.value.custom = localRow.value.default
          ? localRow.value.default.includes('\'')
@@ -639,7 +684,16 @@ const editOFF = () => {
          localRow.value.zerofill = false;
    }
    else if (editingField.value === 'default') {
+      // A generated column has no default: its values come from the expression
+      const isGenerated = defaultValue.value.type === 'generated' && !!defaultValue.value.generated.trim();
+      localRow.value.generated = isGenerated ? defaultValue.value.generated.trim() : undefined;
+      localRow.value.generatedStorage = isGenerated ? (defaultValue.value.storage || undefined) as TableField['generatedStorage'] : undefined;
+
       switch (defaultValue.value.type) {
+         case 'generated':
+            localRow.value.autoIncrement = false;
+            localRow.value.default = null;
+            break;
          case 'autoincrement':
             localRow.value.autoIncrement = true;
             break;

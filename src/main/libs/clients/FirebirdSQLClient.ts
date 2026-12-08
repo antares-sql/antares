@@ -963,6 +963,8 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
                   type: string;
                   length: number;
                   key?: string;
+                  generated?: string;
+                  generatedStorage?: 'VIRTUAL' | 'STORED';
               }[];
 
                try {
@@ -1068,7 +1070,11 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
 
                            try { // Column details
                               const indexes = await this.getTableIndexes(paramObj);
+                              // Computed columns are read only in the results
+                              const computed = (await this.getTableColumns(paramObj)).filter(column => column.generated);
                               remappedFields = remappedFields.map(field => {
+                                 const column = field.orgTable === paramObj.table && computed.find(c => c.name === field.orgName);
+                                 if (column) field = { ...field, generated: column.generated, generatedStorage: column.generatedStorage };
                                  // A column can be in several indexes: the strongest key wins
                                  const types = indexes.filter(i => i.column === field.name).map(i => i.type);
                                  if (types.length) {

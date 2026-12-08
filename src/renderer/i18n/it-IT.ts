@@ -236,6 +236,8 @@ export const itIT = {
       allowNull: 'Permetti NULL',
       zeroFill: 'Riempimento con zero',
       customValue: 'Varore personalizzato',
+      generatedColumn: 'Generata (calcolata)',
+      generationStorage: 'Memorizzazione',
       onUpdate: 'All\'aggiornamento',
       deleteField: 'Cancella campo',
       createNewIndex: 'Crea nuovo indice',

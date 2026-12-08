@@ -245,6 +245,8 @@ export const enUS = {
       allowNull: 'Allow NULL',
       zeroFill: 'Zero fill',
       customValue: 'Custom value',
+      generatedColumn: 'Generated (computed)',
+      generationStorage: 'Storage',
       onUpdate: 'On update',
       deleteField: 'Delete field',
       createNewIndex: 'Create new index',

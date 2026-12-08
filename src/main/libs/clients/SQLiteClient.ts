@@ -608,7 +608,9 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
                         orgTable: field.table,
                         type: field.type !== null ? parsedType : detectedTypes[alias],
                         length,
-                        key: undefined as string
+                        key: undefined as string,
+                        generated: undefined as string,
+                        generatedStorage: undefined as 'VIRTUAL' | 'STORED'
                      };
                   }).filter(Boolean)
                   : [];
@@ -626,10 +628,14 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
 
                      try {
                         const indexes = await this.getTableIndexes(paramObj);
+                        // Generated columns are read only in the results
+                        const generated = (await this.getTableColumns(paramObj)).filter(column => column.generated);
 
                         remappedFields = remappedFields.map(field => {
                            const fieldIndex = indexes.find(i => i.column === field.name);
                            if (field.table === paramObj.table && field.schema === paramObj.schema) {
+                              const column = generated.find(c => c.name === field.orgName);
+                              if (column) field = { ...field, generated: column.generated, generatedStorage: column.generatedStorage };
                               if (fieldIndex) {
                                  const key = fieldIndex.type === 'PRIMARY' ? 'pri' : fieldIndex.type === 'UNIQUE' ? 'uni' : 'mul';
                                  field = { ...field, key };
