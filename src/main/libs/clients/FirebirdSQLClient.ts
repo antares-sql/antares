@@ -697,6 +697,17 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
       return await this.raw(this._ddl.createTrigger(params), { split: false });
    }
 
+   /** Whether RDB$PROCEDURES has RDB$SQL_SECURITY (Firebird 4+), checked once per client */
+   private _hasSqlSecurity?: Promise<boolean>;
+
+   private _procedureSqlSecurity () {
+      this._hasSqlSecurity ??= this.raw<antares.QueryResult<{ FOUND: number }>>(`
+         SELECT COUNT(*) AS FOUND FROM RDB$RELATION_FIELDS
+         WHERE RDB$RELATION_NAME = 'RDB$PROCEDURES' AND RDB$FIELD_NAME = 'RDB$SQL_SECURITY'
+      `).then(({ rows }) => Number(rows[0]?.FOUND) > 0).catch(() => false);
+      return this._hasSqlSecurity;
+   }
+
    async getRoutineInformations ({ routine }: { schema: string; routine: string }) {
       interface ProcedureResult {
          NAME: string;
@@ -721,7 +732,7 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
             RDB$DESCRIPTION AS COMMENT, 
             RDB$PROCEDURE_SOURCE AS SOURCE, 
             RDB$OWNER_NAME AS DEFINER,
-            RDB$SQL_SECURITY AS SECURITY
+            ${await this._procedureSqlSecurity() ? 'RDB$SQL_SECURITY' : 'NULL'} AS SECURITY
          FROM RDB$PROCEDURES 
          WHERE RDB$SYSTEM_FLAG = 0
          AND RDB$PROCEDURE_NAME = '${routine}';

@@ -1,6 +1,6 @@
 {
   "engine": "firebird",
-  "server": "{\"number\":\"5.0.4\",\"name\":\"Firebird SQL\",\"arch\":\"TCPv4\",\"os\":\"172.22.0.1/34236\"}",
+  "server": "{\"number\":\"5.0.4\",\"name\":\"Firebird SQL\",\"arch\":\"TCPv4\",\"os\":\"172.22.0.1/53402\"}",
   "calls": [
     {
       "method": "getStructure",
@@ -34,7 +34,7 @@
               }
             ],
             "keys": [],
-            "duration": 7
+            "duration": 5
           }
         },
         {
@@ -239,7 +239,7 @@
               }
             ],
             "keys": [],
-            "duration": 5
+            "duration": 6
           }
         }
       ],
@@ -577,7 +577,7 @@
               }
             ],
             "keys": [],
-            "duration": 20
+            "duration": 21
           }
         }
       ],
@@ -963,7 +963,7 @@
           "result": {
             "rows": [
               {
-                "INDEX_NAME": "RDB$PRIMARY12                                                  ",
+                "INDEX_NAME": "RDB$PRIMARY101                                                 ",
                 "FIELD_NAME": "id                                                             ",
                 "TABLE_NAME": "products                                                       ",
                 "INDEX_TYPE": "PRIMARY KEY",
@@ -1051,7 +1051,7 @@
       ],
       "output": [
         {
-          "name": "RDB$PRIMARY12",
+          "name": "RDB$PRIMARY101",
           "column": "id",
           "indexType": null,
           "type": "PRIMARY",
@@ -1109,7 +1109,7 @@
                 "KEY_SEQ": 1,
                 "UPDATE_RULE": "CASCADE    ",
                 "DELETE_RULE": "SET NULL   ",
-                "PK_NAME": "INTEG_36                                                       ",
+                "PK_NAME": "INTEG_312                                                      ",
                 "FK_NAME": "products_category_fk                                           "
               }
             ],
@@ -1271,7 +1271,7 @@
               }
             ],
             "keys": [],
-            "duration": 4
+            "duration": 6
           }
         }
       ],
@@ -1367,6 +1367,31 @@
         }
       ],
       "queries": [
+        {
+          "sql": "SELECT COUNT(*) AS FOUND FROM RDB$RELATION_FIELDS WHERE RDB$RELATION_NAME = 'RDB$PROCEDURES' AND RDB$FIELD_NAME = 'RDB$SQL_SECURITY'",
+          "result": {
+            "rows": [
+              {
+                "FOUND": 1
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "FOUND",
+                "alias": "FOUND",
+                "orgName": "COUNT",
+                "table": "",
+                "tableAlias": "",
+                "orgTable": "",
+                "type": "BIGINT",
+                "length": 8
+              }
+            ],
+            "keys": [],
+            "duration": 5
+          }
+        },
         {
           "sql": "SELECT RDB$PROCEDURE_NAME AS NAME, RDB$DESCRIPTION AS COMMENT, RDB$PROCEDURE_SOURCE AS SOURCE, RDB$OWNER_NAME AS DEFINER, RDB$SQL_SECURITY AS SECURITY FROM RDB$PROCEDURES WHERE RDB$SYSTEM_FLAG = 0 AND RDB$PROCEDURE_NAME = 'get_product';",
           "result": {
@@ -1521,7 +1546,7 @@
               }
             ],
             "keys": [],
-            "duration": 7
+            "duration": 5
           }
         }
       ],
