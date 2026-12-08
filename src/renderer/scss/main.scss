@@ -432,10 +432,6 @@ option:checked {
   color: var(--primary-color);
   border-color: var(--primary-color);
 
-  &:not(.btn-link) {
-    text-shadow: 0 0 15px #000;
-  }
-
   &:hover {
     border-color: var(--primary-color-dark);
   }
