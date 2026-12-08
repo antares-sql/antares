@@ -16,7 +16,7 @@
          @mousedown.left.prevent="startResize"
          @keydown="onResizerKeydown"
       />
-      <div class="workspace-ai-panel-header">
+      <div class="workspace-ai-panel-header" :style="headerHeight ? { height: `${headerHeight}px` } : null">
          <BaseIcon
             icon-name="chat+spark"
             :size="18"
@@ -304,6 +304,9 @@ const input = ref<HTMLTextAreaElement>(null);
 const text = ref('');
 const width = ref(aiPanelSize.value);
 const selectedAgentId = ref<string | null>(aiAgentId.value);
+/** Height of the workspace tab bar next to the panel: the header matches it at every UI font size */
+const headerHeight = ref<number | null>(null);
+let tabBarObserver: ResizeObserver | null = null;
 
 const workspace = computed(() => workspacesStore.getWorkspace(props.connection.uid));
 const chat = computed(() => aiChat.chat(props.connection.uid));
@@ -500,12 +503,20 @@ const onResizerKeydown = (e: KeyboardEvent) => {
 onMounted(() => {
    aiChat.subscribe();
    root.value.addEventListener('click', onItemClick);
+   const tabBar = root.value.closest('.workspace')?.querySelector<HTMLElement>('.workspace-tab-bar');
+   if (tabBar) {
+      tabBarObserver = new ResizeObserver(() => {
+         headerHeight.value = tabBar.getBoundingClientRect().height || null;
+      });
+      tabBarObserver.observe(tabBar);
+   }
    if (isKeyboardModality()) input.value?.focus();
    scrollToEnd();
 });
 
 onBeforeUnmount(() => {
    root.value?.removeEventListener('click', onItemClick);
+   tabBarObserver?.disconnect();
    window.removeEventListener('mousemove', resize);
    window.removeEventListener('mouseup', stopResize);
 });
@@ -542,8 +553,11 @@ onBeforeUnmount(() => {
   .workspace-ai-panel-header {
     display: flex;
     align-items: center;
-    padding: 0.2rem 0.4rem;
-    min-height: 2rem;
+    // Same height as the workspace tab bar next to it: set from the bar itself (inline style), this is the fallback
+    box-sizing: border-box;
+    height: 1.75rem;
+    flex: none;
+    padding: 0 0.4rem;
     border-bottom: var(--border-width) solid var(--border-subtle);
 
     .workspace-ai-panel-title {
