@@ -428,6 +428,14 @@ option:checked {
   max-height: 5000rem !important;
 }
 
+// Buttons with an icon: icon and label centered on one line by construction (an inline SVG sits on the text
+// baseline, so per-button margins or d-flex kept drifting). Write <BaseIcon class="mr-1" /> + text and nothing else
+.btn:has(> .antares-icon) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .btn {
   color: var(--primary-color);
   border-color: var(--primary-color);
