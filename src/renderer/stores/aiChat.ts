@@ -2,12 +2,17 @@ import { AiContextChipId } from 'common/interfaces/ai';
 import { defineStore } from 'pinia';
 
 import { chatDeps } from '@/libs/ai/chatDeps';
-import { addNotice, addSuggestion, AiChatItem, AiChatState, applyEvent, emptyChat, endTurn, setSuggestionStatus, startTurn } from '@/libs/ai/chatModel';
+import { addAccessRequest, addNotice, AiChatItem, AiChatState, applyEvent, emptyChat, endTurn, setAccessStatus, startTurn } from '@/libs/ai/chatModel';
 import { buildPromptBlocks, conversationTranscript } from '@/libs/ai/promptContext';
 
 const ALL_CHIPS: AiContextChipId[] = ['connection', 'schema', 'tab'];
 /** Longest announcement of an answer for screen readers */
 const ANNOUNCE_MAX = 500;
+
+type AccessAnswer = (granted: boolean) => void;
+/** Answers awaited by request_tab_access, by chat item id */
+const accessAnswers: Map<string, AccessAnswer> = new Map();
+let accessSeq = 0;
 
 /** The store instance listening to session events (one per Pinia instance: tests create several) */
 let subscribed: { store: unknown; unsubscribe: () => void } | null = null;
@@ -21,13 +26,16 @@ export const useAiChatStore = defineStore('aiChat', {
       mentions: {} as Record<string, string[]>,
       /** Agent of the live session of each workspace that has seen the whole chat (null = no such session) */
       sessionAgents: {} as Record<string, string | null>,
+      /** Tabs the agent read or wrote in the running turn of each workspace (working animation) */
+      working: {} as Record<string, string[]>,
       /** Last schema seen by each chat, to notice context changes */
       schemas: {} as Record<string, string | null>
    }),
    getters: {
       chat: state => (uid: string): AiChatState => state.chats[uid] ?? emptyChat(),
       chipsOf: state => (uid: string): AiContextChipId[] => state.chips[uid] ?? ALL_CHIPS,
-      mentionsOf: state => (uid: string): string[] => state.mentions[uid] ?? []
+      mentionsOf: state => (uid: string): string[] => state.mentions[uid] ?? [],
+      isWorking: state => (uid: string, tabUid: string): boolean => (state.working[uid] ?? []).includes(tabUid)
    },
    actions: {
       /** Events of every session reach the chat of their workspace */
@@ -39,6 +47,7 @@ export const useAiChatStore = defineStore('aiChat', {
             unsubscribe: chatDeps.onEvent(event => {
                this.chats[event.workspaceUid] = applyEvent(this.chat(event.workspaceUid), event);
                if (event.kind === 'ended') this.sessionAgents[event.workspaceUid] = null;
+               if (event.kind !== 'update') this.endWorking(event.workspaceUid);
             })
          };
       },
@@ -72,6 +81,7 @@ export const useAiChatStore = defineStore('aiChat', {
 
          const { status, response } = await chatDeps.prompt({ workspaceUid: uid, agent, connection: context.connection, schema: context.schema, prompt });
 
+         this.endWorking(uid);
          if (status === 'success') {
             this.sessionAgents[uid] = agent.id;
             this.chats[uid] = endTurn(this.chat(uid), response.stopReason);
@@ -99,19 +109,32 @@ export const useAiChatStore = defineStore('aiChat', {
          this.chats[uid] = { ...this.chat(uid), busy: false };
       },
 
-      addSuggestion (uid: string, suggestion: { tabUid: string; sql: string; reason: string }) {
-         this.chats[uid] = addSuggestion(this.chat(uid), suggestion);
+      /** request_tab_access: asks in the chat, resolves with the user's answer (denied if the chat is cleared) */
+      requestAccess (uid: string, request: { tabUid: string; tabName: string; reason: string }): Promise<boolean> {
+         const id = `access-${++accessSeq}`;
+         this.chats[uid] = addAccessRequest(this.chat(uid), { id, ...request });
+         return new Promise(resolve => accessAnswers.set(id, resolve));
       },
 
-      acceptSuggestion (uid: string, itemId: string) {
-         const item = this.chat(uid).items.find((i: AiChatItem) => i.id === itemId);
-         if (!item || item.kind !== 'suggestion' || item.status !== 'open') return;
-         chatDeps.applySuggestion(uid, item.tabUid, item.sql);
-         this.chats[uid] = setSuggestionStatus(this.chat(uid), itemId, 'accepted');
+      answerAccess (uid: string, itemId: string, granted: boolean) {
+         const resolve = accessAnswers.get(itemId);
+         if (!resolve) return;
+         accessAnswers.delete(itemId);
+         this.chats[uid] = setAccessStatus(this.chat(uid), itemId, granted ? 'granted' : 'denied');
+         resolve(granted);
       },
 
-      rejectSuggestion (uid: string, itemId: string) {
-         this.chats[uid] = setSuggestionStatus(this.chat(uid), itemId, 'rejected');
+      /** The agent read or wrote a tab during the running turn */
+      markWorking (uid: string, tabUid: string) {
+         if (!this.chat(uid).busy) return;
+         const current = this.working[uid] ?? [];
+         if (current.includes(tabUid)) return;
+         this.working[uid] = [...current, tabUid];
+         chatDeps.announceWorking?.(uid, tabUid);
+      },
+
+      endWorking (uid: string) {
+         this.working[uid] = [];
       },
 
       addMention (uid: string, table: string) {

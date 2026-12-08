@@ -7,7 +7,7 @@ import * as crypto from 'crypto';
  */
 
 export interface TabBridge {
-   request (workspaceUid: string, action: AiTabAction): Promise<unknown>;
+   request (workspaceUid: string, action: AiTabAction, timeoutMs?: number): Promise<unknown>;
    respond (response: AiTabResponse): void;
    /** Rejects the pending requests of a workspace (session stopped, workspace disconnected) */
    cancelAll (workspaceUid: string): void;
@@ -34,12 +34,12 @@ export function createTabBridge (send: (req: AiTabRequest) => void, timeoutMs = 
    };
 
    return {
-      request (workspaceUid, action) {
+      request (workspaceUid, action, requestTimeout = timeoutMs) {
          const requestId = crypto.randomUUID();
          return new Promise((resolve, reject) => {
             const timer = setTimeout(() => {
                settle(requestId)?.reject(new Error(BRIDGE_TIMEOUT_MESSAGE));
-            }, timeoutMs);
+            }, requestTimeout);
             pending.set(requestId, { workspaceUid, resolve, reject, timer });
             try {
                send({ requestId, workspaceUid, request: action });

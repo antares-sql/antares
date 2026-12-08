@@ -6,9 +6,9 @@
    >
       <div class="workspace-query-runner column col-12">
          <div
-            v-if="aiState"
+            v-if="aiState?.access"
             class="ai-tab-banner"
-            :class="`ai-tab-${aiState.state}`"
+            :class="{ 'ai-tab-proposal': aiState.reason }"
             role="status"
          >
             <BaseIcon
@@ -16,11 +16,10 @@
                :size="16"
                class="mr-1"
             />
-            <span v-if="aiState.state === 'agent'">{{ t('ai.writtenByAgent') }}</span>
-            <span v-else-if="aiState.state === 'pending'">
-               <strong>{{ t('ai.proposedChange') }}</strong><template v-if="aiState.reason">: {{ aiState.reason }}</template>
+            <span v-if="aiState.reason">
+               <strong>{{ t('ai.proposedChange') }}</strong>: {{ aiState.reason }}
             </span>
-            <span v-else>{{ t('ai.aiTabTaken') }}</span>
+            <span v-else>{{ t('ai.agentHasAccess') }}</span>
             <div class="ai-tab-banner-actions">
                <button
                   v-if="aiState.previewSql"
@@ -31,12 +30,11 @@
                   {{ t('ai.openPreview') }}
                </button>
                <button
-                  v-if="aiState.state === 'agent'"
                   type="button"
-                  class="btn btn-primary btn-sm"
-                  @click="takeControl"
+                  class="btn btn-link btn-sm"
+                  @click="revokeAccess"
                >
-                  {{ t('ai.takeControl') }}
+                  {{ t('ai.revokeAccess') }}
                </button>
             </div>
          </div>
@@ -49,7 +47,6 @@
             :workspace="workspace"
             :schema="breadcrumbsSchema"
             :height="editorHeight"
-            :read-only="aiState?.state === 'agent'"
             editor-classes="editor-query"
             formattable
          >
@@ -482,7 +479,8 @@ import { useResultTables } from '@/composables/useResultTables';
 import Application from '@/ipc-api/Application';
 import Schema from '@/ipc-api/Schema';
 import { announce } from '@/libs/a11y/announce';
-import { isKeyboardModality } from '@/libs/a11y/inputModality';
+import { lineDiff } from '@/libs/ai/lineDiff';
+import { aiTabState } from '@/libs/ai/tabActionsDeps';
 import { EditorApi } from '@/libs/editorApi';
 import { ExportFormat } from '@/libs/exportRows';
 import { useApplicationStore } from '@/stores/application';
@@ -508,13 +506,27 @@ const props = defineProps({
 
 const reloadTable = () => runQuery(lastQuery.value);
 
-/** Query tab written by the AI agent */
-const aiState = computed(() => props.tab.ai as AiTabState | undefined);
+/** AI side of the tab: the agent may read and write it while it has access */
+const aiState = computed(() => aiTabState(props.tab as never));
 
-const takeControl = () => {
-   workspacesStore.takeTabControl({ uid: props.connection.uid, tab: props.tab.uid });
-   if (isKeyboardModality()) nextTick(() => queryEditor.value?.focus());
+const revokeAccess = () => {
+   workspacesStore.setTabAccess({ uid: props.connection.uid, tab: props.tab.uid, access: false });
 };
+
+// Lines changed by the agent flash for a moment (a write of the agent sets lastWriteAt just before the content)
+watch(() => props.tab.content, (content: string, previous: string) => {
+   const at = aiState.value?.lastWriteAt;
+   if (!at || Date.now() - at > 2000) return;
+   const diff = lineDiff(previous ?? '', content ?? '', 5000) ?? [];
+   const changed: number[] = [];
+   let line = 0;
+   for (const row of diff) {
+      if (row.type === 'del') continue;
+      line++;
+      if (row.type === 'add') changed.push(line);
+   }
+   nextTick(() => queryEditor.value?.flashLines?.(changed));
+});
 
 /** The preview of a proposed change opens in a new tab: the user runs it */
 const openPreview = () => {
@@ -533,14 +545,10 @@ const settleAiConfirm = (ok: boolean) => {
    aiConfirm.value = null;
 };
 
-/** Outcome of a run of an AI tab, read by the agent with get_tab_result; running a proposed change hands it to the user */
+/** Outcome of a run of a tab the agent has access to, read with get_tab_result (never the rows) */
 const recordAiRun = (lastRun: AiTabState['lastRun']) => {
-   if (!aiState.value) return;
-   workspacesStore.setTabAi({
-      uid: props.connection.uid,
-      tab: props.tab.uid,
-      ai: { lastRun, ...(aiState.value.state === 'pending' ? { state: 'user' as const } : {}) }
-   });
+   if (!aiState.value?.access) return;
+   workspacesStore.setTabAi({ uid: props.connection.uid, tab: props.tab.uid, ai: { lastRun } });
 };
 
 const {
@@ -713,7 +721,7 @@ const runQuery = async (query: string, { rerun = false, sort }: { rerun?: boolea
    }
 
    // SQL written by the AI agent runs only after the user saw what it does (the tab is not busy meanwhile)
-   if (aiState.value && !rerun && !(await askAiConfirm(query))) return;
+   if (aiState.value?.access && !rerun && !(await askAiConfirm(query))) return;
 
    isQuering.value = true;
 
@@ -1288,7 +1296,7 @@ onBeforeUnmount(() => {
     border-left: 3px solid var(--primary-color);
     background: var(--bg-raised);
 
-    &.ai-tab-pending {
+    &.ai-tab-proposal {
       border-left-color: var(--warning);
     }
 

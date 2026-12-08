@@ -1,35 +1,50 @@
-import { AiTabRequest } from 'common/interfaces/ai';
+import { AiTabRequest, AiTabState } from 'common/interfaces/ai';
 
 import Ai from '@/ipc-api/Ai';
-import { handleTabAction, TabActionDeps } from '@/libs/ai/tabActions';
+import { AiQueryTab, handleTabAction, TabActionDeps } from '@/libs/ai/tabActions';
 import { useAiChatStore } from '@/stores/aiChat';
-import { useWorkspacesStore } from '@/stores/workspaces';
+import { useWorkspacesStore, WorkspaceTab } from '@/stores/workspaces';
+
+/** AI state of a tab, also from tabs saved by older versions (`state: agent | pending | user`) */
+export function aiTabState (tab: { ai?: AiTabState & { state?: string } }): AiTabState | undefined {
+   const ai = tab.ai;
+   if (!ai) return undefined;
+   if (typeof ai.access === 'boolean') return ai;
+   return { ...ai, access: ai.state === 'agent' || ai.state === 'pending', byAgent: true };
+}
+
+export const queryTabName = (tab: WorkspaceTab) => aiTabState(tab)?.title || tab.elementName || `Query #${tab.index}`;
 
 /** The real tabs: the workspaces store */
 export const tabActionDeps: TabActionDeps = {
-   agentTabs (uid) {
+   tabs (uid): AiQueryTab[] {
       const workspace = useWorkspacesStore().getWorkspace(uid);
-      return (workspace?.tabs ?? []).filter(t => t.ai).map(t => ({ uid: t.uid, ai: t.ai }));
+      return (workspace?.tabs ?? [])
+         .filter(t => t.type === 'query')
+         .map(t => ({ uid: t.uid, name: queryTabName(t), content: t.content ?? '', ai: aiTabState(t) }));
    },
-   newQueryTab (uid, content, title, ai) {
-      return useWorkspacesStore().newAiQueryTab({ uid, content, ai: { ...ai, title } });
+   activeTabUid (uid) {
+      return useWorkspacesStore().getWorkspace(uid)?.selectedTab ?? null;
    },
-   tab (uid, tabUid) {
-      const tab = useWorkspacesStore().getWorkspace(uid)?.tabs.find(t => t.uid === tabUid);
-      return tab ? { uid: tab.uid, content: tab.content ?? '', type: tab.type, ai: tab.ai } : null;
+   newQueryTab (uid, content, ai) {
+      return useWorkspacesStore().newAiQueryTab({ uid, content, ai });
    },
-   setContent (uid, tabUid, content) {
+   writeContent (uid, tabUid, content) {
       const store = useWorkspacesStore();
       const tab = store.getWorkspace(uid)?.tabs.find(t => t.uid === tabUid);
-      if (tab) store.updateTabContent({ uid, tab: tabUid, type: tab.type, schema: tab.schema, content, elementName: tab.elementName, filePath: tab.filePath });
+      if (!tab) return;
+      // The open editor applies it as one transaction (Ctrl+Z undoes it); the timestamp makes it flash the changed lines
+      store.setTabAi({ uid, tab: tabUid, ai: { ...aiTabState(tab), lastWriteAt: Date.now() } });
+      store.updateTabContent({ uid, tab: tabUid, type: tab.type, schema: tab.schema, content, elementName: tab.elementName, filePath: tab.filePath });
    },
-   activeQueryTab (uid) {
-      const workspace = useWorkspacesStore().getWorkspace(uid);
-      const tab = workspace?.tabs.find(t => t.uid === workspace.selectedTab);
-      return tab?.type === 'query' ? { uid: tab.uid } : null;
+   setAccess (uid, tabUid, access) {
+      useWorkspacesStore().setTabAccess({ uid, tab: tabUid, access });
    },
-   addSuggestion (uid, suggestion) {
-      useAiChatStore().addSuggestion(uid, suggestion);
+   askAccess (uid, request) {
+      return useAiChatStore().requestAccess(uid, request);
+   },
+   markWorking (uid, tabUid) {
+      useAiChatStore().markWorking(uid, tabUid);
    }
 };
 
@@ -39,9 +54,9 @@ let installed = false;
 export function installTabRequests () {
    if (installed) return;
    installed = true;
-   Ai.onTabRequest(({ requestId, workspaceUid, request }: AiTabRequest) => {
+   Ai.onTabRequest(async ({ requestId, workspaceUid, request }: AiTabRequest) => {
       try {
-         const result = handleTabAction(tabActionDeps, workspaceUid, request);
+         const result = await handleTabAction(tabActionDeps, workspaceUid, request);
          Ai.respondTab({ requestId, ok: true, result });
       }
       catch (err) {

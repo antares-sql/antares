@@ -583,3 +583,60 @@ code.sql {
 :root[data-input-modality="pointer"] .tooltip[role="button"]:not(button):focus:not(:hover)::after {
   opacity: 0;
 }
+
+// Lines just changed by the AI agent (libs/editor/flashLines.ts)
+.cm-ai-flash {
+  animation: ai-flash 1.2s ease-out;
+}
+
+@keyframes ai-flash {
+  from { background: color-mix(in srgb, var(--primary-color) 30%, transparent); }
+  to { background: transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cm-ai-flash {
+    animation: none;
+    background: color-mix(in srgb, var(--primary-color) 20%, transparent);
+  }
+}
+
+// Workspace tab the AI agent is working on in the running turn: two filled sine waves float in its lower half,
+// with different lengths, speeds and directions (::after is the active underline)
+.workspace-tab-bar .tab-item.ai-working {
+  overflow: hidden;
+
+  &::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 60%;
+    pointer-events: none;
+    background: var(--primary-color);
+    opacity: 0.22;
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 20' preserveAspectRatio='none'%3E%3Cpath d='M0 10 Q10 3 20 10 T40 10 V20 H0 Z'/%3E%3C/svg%3E"), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 20' preserveAspectRatio='none'%3E%3Cpath d='M0 10 Q10 6 20 10 T40 10 V20 H0 Z'/%3E%3C/svg%3E");
+    mask-repeat: repeat-x;
+    mask-size: 48px 100%, 72px 70%;
+    mask-position: 0 100%, 0 100%;
+    mask-composite: add;
+    animation: ai-waves 2.4s linear infinite;
+  }
+
+  > .tab-link {
+    position: relative;
+  }
+}
+
+// Each layer moves by its own period, so the loop is seamless
+@keyframes ai-waves {
+  from { mask-position: 0 100%, 72px 100%; }
+  to { mask-position: 48px 100%, 0 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-tab-bar .tab-item.ai-working::before {
+    animation: none;
+  }
+}

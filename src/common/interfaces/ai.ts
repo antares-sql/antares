@@ -57,10 +57,12 @@ export type AiContextChipId = 'connection' | 'schema' | 'tab';
 
 /** What an MCP tool asks the renderer to do with the query tabs of its workspace */
 export type AiTabAction =
+   | { action: 'list' }
+   | { action: 'read'; tabUid: string }
    | { action: 'open'; sql: string; title: string }
-   | { action: 'write'; tabUid: string; sql: string }
+   | { action: 'write'; tabUid: string; sql: string; version: string }
    | { action: 'propose'; sql: string; reason: string; previewSql: string }
-   | { action: 'suggest'; sql: string; reason: string }
+   | { action: 'request'; tabUid: string; reason: string }
    | { action: 'result'; tabUid: string };
 
 export interface AiTabRequest { requestId: string; workspaceUid: string; request: AiTabAction }
@@ -69,14 +71,17 @@ export type AiTabResponse =
    | { requestId: string; ok: true; result: unknown }
    | { requestId: string; ok: false; error: string };
 
-/** State of a query tab written by the agent (§9) */
+/** AI side of a query tab: whether the agent may read and write it (it never runs it) */
 export interface AiTabState {
-   /** agent: the agent writes it, the user can't edit; pending: a proposed change waiting for the user; user: taken over */
-   state: 'agent' | 'pending' | 'user';
+   access: boolean;
+   /** Opened by the agent (open_query_tab, propose_change): counts toward its tab limit */
+   byAgent?: boolean;
    /** Label of the tab given by the agent */
    title?: string;
    reason?: string;
    previewSql?: string;
+   /** Last write of the agent (the editor flashes the changed lines) */
+   lastWriteAt?: number;
    lastRun?: { status: 'success' | 'error'; affectedRows: number | null; rows: number; error?: string; sql: string; at: number };
 }
 

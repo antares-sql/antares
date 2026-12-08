@@ -35,6 +35,7 @@ import BaseIcon from '@/components/BaseIcon.vue';
 import Tables from '@/ipc-api/Tables';
 import { actionsPanel } from '@/libs/editor/actionsPanel';
 import { breakpoints } from '@/libs/editor/breakpoints';
+import { flashLines as flashEditorLines, flashLinesExtension } from '@/libs/editor/flashLines';
 import { baseSetup } from '@/libs/editor/setup';
 import { sqlCompletion, SqlCompletionProvider, SqlEntity } from '@/libs/editor/sql/completion';
 import { getSqlDialect } from '@/libs/editor/sql/dialects';
@@ -188,6 +189,7 @@ onMounted(() => {
          doc: props.modelValue ?? '',
          extensions: [
             breakpoints(),
+            flashLinesExtension,
             baseSetup({ label: t('application.queryEditor') }),
             hasActions.value ? actionsPanel(actionsEl) : [],
             dialectDefinition.value.dialect,
@@ -249,7 +251,12 @@ const format = () => {
    }
 };
 
+const flashLines = (lines: number[]) => {
+   if (view) flashEditorLines(view, lines);
+};
+
 defineExpose<EditorApi>({
+   flashLines,
    getValue,
    setValue,
    getSelectedText,

@@ -56,9 +56,17 @@ const app = agent({ name: 'fake-agent' })
    .onRequest('session/prompt', async ({ params, client: cx }) => {
       const { sessionId } = params;
       let n = 0;
+      // Results of earlier steps (`save`), referenced in later arguments as {{name.path}}
+      const vars = {};
+      const resolve = value => typeof value === 'string'
+         ? value.replace(/\{\{([\w.]+)\}\}/g, (_, path) => path.split('.').reduce((o, k) => o?.[k], vars) ?? '')
+         : Array.isArray(value) ? value.map(resolve)
+            : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, resolve(v)])) : value;
 
       for (const step of script) {
-         if (step.say !== undefined)
+         if (step.wait)
+            await new Promise(r => setTimeout(r, step.wait));
+         else if (step.say !== undefined)
             await say(cx, sessionId, step.say);
          else if (step.mcp) {
             const toolCallId = `call-${++n}`;
@@ -68,7 +76,15 @@ const app = agent({ name: 'fake-agent' })
             });
             let text;
             try {
-               text = await callMcp(step.mcp, step.args ?? {});
+               text = await callMcp(step.mcp, resolve(step.args ?? {}));
+               if (step.save) {
+                  try {
+                     vars[step.save] = JSON.parse(text);
+                  }
+                  catch (_) {
+                     vars[step.save] = text;
+                  }
+               }
             }
             catch (err) {
                // Surfaced to the test instead of a bare "Internal error" (diagnoses flaky runs)

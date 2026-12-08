@@ -123,12 +123,10 @@
                :item="item"
                :dialect="dialect"
                :login-command="loginCommand"
-               :tab-content="tabContent"
                @open-settings="openSettings"
                @restart="restart"
                @select-tab="selectTab"
-               @accept="aiChat.acceptSuggestion(connection.uid, $event)"
-               @reject="aiChat.rejectSuggestion(connection.uid, $event)"
+               @answer="(id: string, granted: boolean) => aiChat.answerAccess(connection.uid, id, granted)"
             />
             <div v-if="chat.busy" class="ai-typing">
                <span class="loading mr-2" />{{ t('ai.working') }}
@@ -321,8 +319,6 @@ const connectionAllowed = computed(() => isAiAllowed(connectionsStore.getConnect
 const dialect = computed(() => workspace.value?.customizations?.sqlDialect as string | undefined);
 const schema = computed(() => workspace.value?.breadcrumbs?.schema ?? null);
 const activeTab = computed(() => workspace.value?.tabs.find(tab => tab.uid === workspace.value.selectedTab));
-/** Current SQL of a tab, for the diff of suggested edits */
-const tabContent = (tabUid: string) => workspace.value?.tabs.find(tab => tab.uid === tabUid)?.content ?? null;
 
 watch(aiAgentId, id => {
    selectedAgentId.value = id;

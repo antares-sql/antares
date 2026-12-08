@@ -8,6 +8,8 @@ import { McpSessionContext } from './structureTools';
 
 /** Longest SQL accepted from the agent in one call */
 export const MAX_TOOL_SQL = 200000;
+/** The user answers an access request in the chat: give them time */
+export const ACCESS_REQUEST_TIMEOUT = 120000;
 
 const REFUSAL_OFF = 'AI access is disabled for this connection. Ask the user to enable it in the connection\'s AI settings.';
 const REFUSAL_SIZE = `SQL too long (max ${MAX_TOOL_SQL} characters).`;
@@ -16,42 +18,53 @@ type ToolResult = { content: { type: 'text'; text: string }[]; isError?: boolean
 const ok = (value: unknown): ToolResult => ({ content: [{ type: 'text', text: JSON.stringify(value ?? null, null, 2) }] });
 const refuse = (text: string): ToolResult => ({ content: [{ type: 'text', text }], isError: true });
 
-/** Registers the tools that work on the query tabs: they only ask the renderer, the SQL is never run here */
+/** Registers the tools that work on the query tabs: they ask the renderer, the SQL is never run here */
 export function registerTabTools (server: McpServer, ctx: McpSessionContext) {
-   const forward = (sqls: string[], action: AiTabAction) => async (): Promise<ToolResult> => {
+   const forward = async (sqls: string[], action: AiTabAction, timeoutMs?: number): Promise<ToolResult> => {
       if (!isAiEnabled(ctx.policy)) return refuse(REFUSAL_OFF);
       if (sqls.some(sql => (sql ?? '').length > MAX_TOOL_SQL)) return refuse(REFUSAL_SIZE);
       try {
-         return ok(await ctx.tabs.request(ctx.workspaceUid, action));
+         return ok(await ctx.tabs.request(ctx.workspaceUid, action, timeoutMs));
       }
       catch (err) {
          return refuse((err as Error).message);
       }
    };
 
+   server.registerTool('list_tabs', {
+      description: 'Query tabs open in the user\'s workspace: id, name, whether you have access, which one is active. You can read and write only tabs you have access to.'
+   }, () => forward([], { action: 'list' }));
+
+   server.registerTool('read_tab', {
+      description: 'SQL of a query tab you have access to, with its version (pass it to write_to_tab).',
+      inputSchema: { tab_id: z.string() }
+   }, ({ tab_id }: { tab_id: string }) => forward([], { action: 'read', tabUid: tab_id }));
+
    server.registerTool('open_query_tab', {
-      description: 'Opens a new query tab with your SQL for the user. You cannot run it: the user does. Returns the tab id.',
+      description: 'Opens a new query tab with your SQL for the user, with access for you. You cannot run it: the user does. Returns the tab id and version.',
       inputSchema: { sql: z.string(), title: z.string().optional() }
-   }, ({ sql, title }: { sql: string; title?: string }) => forward([sql], { action: 'open', sql, title: title || 'AI query' })());
+   }, ({ sql, title }: { sql: string; title?: string }) => forward([sql], { action: 'open', sql, title: title || 'AI query' }));
 
    server.registerTool('write_to_tab', {
-      description: 'Replaces the SQL of one of your AI tabs (only while the user has not taken control of it).',
-      inputSchema: { tab_id: z.string(), sql: z.string() }
-   }, ({ tab_id: tabUid, sql }: { tab_id: string; sql: string }) => forward([sql], { action: 'write', tabUid, sql })());
+      description: 'Replaces the SQL of a tab you have access to. Pass the version from your last read_tab/open_query_tab/write_to_tab: if the user changed the tab since, the write is refused and you must read it again.',
+      inputSchema: { tab_id: z.string(), sql: z.string(), version: z.string() }
+   }, ({ tab_id, sql, version }: { tab_id: string; sql: string; version: string }) =>
+      forward([sql], { action: 'write', tabUid: tab_id, sql, version }));
+
+   server.registerTool('request_tab_access', {
+      description: 'Asks the user for access to one of their query tabs (from list_tabs), explaining why. Waits for the answer.',
+      inputSchema: { tab_id: z.string(), reason: z.string() }
+   }, ({ tab_id, reason }: { tab_id: string; reason: string }) =>
+      forward([], { action: 'request', tabUid: tab_id, reason }, ACCESS_REQUEST_TIMEOUT));
 
    server.registerTool('propose_change', {
-      description: 'Use for ANY change to data or structure (INSERT, UPDATE, DELETE, DDL). Opens the change in a tab waiting for the user, who reviews and runs it. preview_sql must be a SELECT of the rows the change affects.',
+      description: 'Use for ANY change to data or structure (INSERT, UPDATE, DELETE, DDL). Opens the change in a new tab for the user, who reviews and runs it. preview_sql must be a SELECT of the rows the change affects.',
       inputSchema: { sql: z.string(), reason: z.string(), preview_sql: z.string() }
-   }, ({ sql, reason, preview_sql: previewSql }: { sql: string; reason: string; preview_sql: string }) =>
-      forward([sql, previewSql], { action: 'propose', sql, reason, previewSql })());
-
-   server.registerTool('suggest_edit', {
-      description: 'Suggests a new version of the SQL in the user\'s active query tab; the user accepts or dismisses it in the chat.',
-      inputSchema: { sql: z.string(), reason: z.string() }
-   }, ({ sql, reason }: { sql: string; reason: string }) => forward([sql], { action: 'suggest', sql, reason })());
+   }, ({ sql, reason, preview_sql }: { sql: string; reason: string; preview_sql: string }) =>
+      forward([sql, preview_sql], { action: 'propose', sql, reason, previewSql: preview_sql }));
 
    server.registerTool('get_tab_result', {
-      description: 'Outcome of the user\'s last run of one of your tabs: state, affected rows, row count or error (null if not run yet).',
+      description: 'Outcome of the user\'s last run of a tab you have access to: affected rows, row count or error (null if not run yet). Never the rows themselves.',
       inputSchema: { tab_id: z.string() }
-   }, ({ tab_id: tabUid }: { tab_id: string }) => forward([], { action: 'result', tabUid })());
+   }, ({ tab_id }: { tab_id: string }) => forward([], { action: 'result', tabUid: tab_id }));
 }

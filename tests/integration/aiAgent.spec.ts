@@ -34,19 +34,23 @@ const waitUntil = async (cond: () => boolean, ms = 5000) => {
 
 /** In-memory query tabs of one workspace */
 function memoryTabs () {
-   const tabs: { uid: string; content: string; type: string; ai?: AiTabState }[] = [];
+   const tabs: { uid: string; name: string; content: string; ai?: AiTabState }[] = [];
    const deps: TabActionDeps = {
-      agentTabs: () => tabs.filter(t => t.ai) as { uid: string; ai: AiTabState }[],
-      newQueryTab: (_w, content, title, ai) => {
-         tabs.push({ uid: `t${tabs.length + 1}`, content, type: 'query', ai: { ...ai, title } });
+      tabs: () => tabs,
+      activeTabUid: () => tabs.at(-1)?.uid ?? null,
+      newQueryTab: (_w: string, content: string, ai: AiTabState): string => {
+         tabs.push({ uid: `t${tabs.length + 1}`, name: ai.title ?? 'Query', content, ai });
          return tabs.at(-1).uid;
       },
-      tab: (_w, uid) => tabs.find(t => t.uid === uid) ?? null,
-      setContent: (_w, uid, content) => {
+      writeContent: (_w: string, uid: string, content: string) => {
          tabs.find(t => t.uid === uid).content = content;
       },
-      activeQueryTab: () => tabs.at(-1) ?? null,
-      addSuggestion: () => undefined
+      setAccess: (_w: string, uid: string, access: boolean) => {
+         const tab = tabs.find(t => t.uid === uid);
+         tab.ai = { ...tab.ai, access };
+      },
+      askAccess: async () => false,
+      markWorking: () => undefined
    };
    return { tabs, deps };
 }
@@ -139,9 +143,9 @@ for (const engine of getTestEngines().filter(e => e.name === 'sqlite' || e.name 
             { mcp: 'propose_change', args: { sql: `UPDATE ${CHILD} SET parent_id = NULL`, reason: 'detach', preview_sql: `SELECT * FROM ${CHILD}` } },
             { mcp: 'get_tab_result', args: { tab_id: 't1' } }
          ]);
-         expect(toolText).toContain('"state": "pending"');
+         expect(toolText).toContain('"tabId": "t1"');
          expect(toolText).toContain('"lastRun": null');
-         expect(fakeTabs.tabs[0]).toMatchObject({ content: `UPDATE ${CHILD} SET parent_id = NULL`, ai: { state: 'pending', reason: 'detach' } });
+         expect(fakeTabs.tabs[0]).toMatchObject({ content: `UPDATE ${CHILD} SET parent_id = NULL`, ai: { access: true, reason: 'detach' } });
          await manager.stopAll();
       });
 

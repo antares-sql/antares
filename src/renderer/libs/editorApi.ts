@@ -15,4 +15,6 @@ export interface EditorApi {
    resize: () => void;
    /** Formats the whole content with the SQL formatter of the workspace engine */
    format: () => void;
+   /** Highlights some lines (1-based) for a moment, e.g. the ones the AI agent changed */
+   flashLines?: (lines: number[]) => void;
 }

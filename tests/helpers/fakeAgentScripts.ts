@@ -5,7 +5,9 @@ import { AiAgentConfig } from '../../src/common/interfaces/ai';
 /** One step of a fake agent turn (see fakeAgent.mjs) */
 export type FakeStep =
    | { say: string }
-   | { mcp: string; args?: Record<string, unknown> }
+   /** `save` keeps the JSON result for {{save.path}} references in later arguments */
+   | { mcp: string; args?: Record<string, unknown>; save?: string }
+   | { wait: number }
    | { askPermission: { title: string; kind: 'execute' | 'read' | 'edit' } }
    | { waitCancel: true }
    | { crash: number }

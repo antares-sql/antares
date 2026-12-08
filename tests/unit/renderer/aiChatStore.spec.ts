@@ -26,8 +26,7 @@ const deps = vi.hoisted(() => {
             tab: { uid: 't1', name: 'Query #1', content: 'SELECT 1' }
          })),
          agent: vi.fn(() => ({ id: 'a', name: 'Agent', command: 'x', args: [], env: {} })),
-         announce: vi.fn(),
-         applySuggestion: vi.fn()
+         announce: vi.fn()
       }
    };
 });
@@ -140,23 +139,35 @@ describe('AI chat store', () => {
       expect(store.chat('w1').items).toHaveLength(1);
    });
 
-   it('accepting a suggestion writes the tab content', () => {
+   it('an access request waits for the answer', async () => {
       const store = useAiChatStore();
-      store.addSuggestion('w1', { tabUid: 't1', sql: 'SELECT 2', reason: 'r' });
+      const answer = store.requestAccess('w1', { tabUid: 't1', tabName: 'Query #1', reason: 'r' });
       const id = store.chat('w1').items[0].id;
-      store.acceptSuggestion('w1', id);
-      expect(deps.chatDeps.applySuggestion).toHaveBeenCalledWith('w1', 't1', 'SELECT 2');
-      expect(store.chat('w1').items[0]).toMatchObject({ status: 'accepted' });
+      store.answerAccess('w1', id, true);
+      expect(await answer).toBe(true);
+      expect(store.chat('w1').items[0]).toMatchObject({ kind: 'access', status: 'granted' });
    });
 
-   it('rejected suggestion cannot be applied', () => {
+   it('an access request can be denied only once', async () => {
       const store = useAiChatStore();
-      store.addSuggestion('w1', { tabUid: 't1', sql: 'SELECT 2', reason: 'r' });
+      const answer = store.requestAccess('w1', { tabUid: 't1', tabName: 'Query #1', reason: 'r' });
       const id = store.chat('w1').items[0].id;
-      store.rejectSuggestion('w1', id);
-      store.acceptSuggestion('w1', id);
-      expect(deps.chatDeps.applySuggestion).not.toHaveBeenCalled();
-      expect(store.chat('w1').items[0]).toMatchObject({ status: 'rejected' });
+      store.answerAccess('w1', id, false);
+      store.answerAccess('w1', id, true);
+      expect(await answer).toBe(false);
+      expect(store.chat('w1').items[0]).toMatchObject({ status: 'denied' });
+   });
+
+   it('tabs the agent works on are tracked during the turn only', async () => {
+      const store = useAiChatStore();
+      store.markWorking('w1', 't1');
+      expect(store.isWorking('w1', 't1')).toBe(false);
+      const sending = store.send('w1', 'hello');
+      store.markWorking('w1', 't1');
+      expect(store.isWorking('w1', 't1')).toBe(true);
+      deps.resolvePrompt({ status: 'success', response: { stopReason: 'end_turn' } });
+      await sending;
+      expect(store.isWorking('w1', 't1')).toBe(false);
    });
 
    it('mentioned tables are sent once and then cleared', () => {

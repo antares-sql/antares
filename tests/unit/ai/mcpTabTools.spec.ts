@@ -41,22 +41,28 @@ describe('Antares MCP tab tools', () => {
    it('open_query_tab forwards sql and title', async () => {
       const { client, tabs } = await connect(async () => ({ tabId: 't1' }));
       const r = await call(client, 'open_query_tab', { sql: 'SELECT 1', title: 'Users' });
-      expect(tabs.request).toHaveBeenCalledWith('w1', { action: 'open', sql: 'SELECT 1', title: 'Users' });
+      expect(tabs.request).toHaveBeenCalledWith('w1', { action: 'open', sql: 'SELECT 1', title: 'Users' }, undefined);
       expect(JSON.parse(r.text)).toEqual({ tabId: 't1' });
    });
 
    it('propose_change forwards reason and preview', async () => {
       const { client, tabs } = await connect(async () => ({ tabId: 't2', state: 'pending' }));
       await call(client, 'propose_change', { sql: 'UPDATE t SET a = 1 WHERE id = 1', reason: 'fix', preview_sql: 'SELECT * FROM t WHERE id = 1' });
-      expect(tabs.request).toHaveBeenCalledWith('w1', { action: 'propose', sql: 'UPDATE t SET a = 1 WHERE id = 1', reason: 'fix', previewSql: 'SELECT * FROM t WHERE id = 1' });
+      expect(tabs.request).toHaveBeenCalledWith('w1', { action: 'propose', sql: 'UPDATE t SET a = 1 WHERE id = 1', reason: 'fix', previewSql: 'SELECT * FROM t WHERE id = 1' }, undefined);
    });
 
-   it('write_to_tab, suggest_edit and get_tab_result map to their actions', async () => {
+   it('tab tools map to their actions', async () => {
       const { client, tabs } = await connect(async () => ({}));
-      await call(client, 'write_to_tab', { tab_id: 't1', sql: 'SELECT 2' });
-      await call(client, 'suggest_edit', { sql: 'SELECT 3', reason: 'r' });
+      await call(client, 'list_tabs', {});
+      await call(client, 'read_tab', { tab_id: 't1' });
+      await call(client, 'write_to_tab', { tab_id: 't1', sql: 'SELECT 2', version: 'v1' });
+      await call(client, 'request_tab_access', { tab_id: 't2', reason: 'fix it' });
       await call(client, 'get_tab_result', { tab_id: 't1' });
-      expect((tabs.request as ReturnType<typeof vi.fn>).mock.calls.map(c => c[1].action)).toEqual(['write', 'suggest', 'result']);
+      const calls = (tabs.request as ReturnType<typeof vi.fn>).mock.calls;
+      expect(calls.map(c => c[1].action)).toEqual(['list', 'read', 'write', 'request', 'result']);
+      expect(calls[2][1]).toEqual({ action: 'write', tabUid: 't1', sql: 'SELECT 2', version: 'v1' });
+      // The user answers an access request in the chat: a longer timeout than the other calls
+      expect(calls[3][2]).toBe(120000);
    });
 
    it('refuses sql over the size cap', async () => {

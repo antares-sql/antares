@@ -856,9 +856,9 @@ export const useWorkspacesStore = defineStore('workspaces', {
 
          persistentStore.set(uid, (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid).tabs);
       },
-      /** The user takes an AI tab over: the agent can no longer write it */
-      takeTabControl ({ uid, tab }: { uid: string; tab: string }) {
-         this.setTabAi({ uid, tab, ai: { state: 'user' } });
+      /** Gives or revokes the AI agent's access to a query tab */
+      setTabAccess ({ uid, tab, access }: { uid: string; tab: string; access: boolean }) {
+         this.setTabAi({ uid, tab, ai: { access } });
       },
       updateTabContent ({ uid, tab, type, schema, content, elementName, filePath }: WorkspaceTab) {
          this._replaceTab({ uid, tab, type, schema, content, elementName, filePath });

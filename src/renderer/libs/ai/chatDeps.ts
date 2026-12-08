@@ -1,6 +1,7 @@
 import { AiAgentConfig, AiPromptBlock, AiSessionEvent } from 'common/interfaces/ai';
 import { ConnectionParams, IpcResponse } from 'common/interfaces/antares';
 
+import { i18n } from '@/i18n';
 import Ai from '@/ipc-api/Ai';
 import { announce } from '@/libs/a11y/announce';
 import { useConnectionsStore } from '@/stores/connections';
@@ -27,8 +28,8 @@ export interface AiChatDeps {
    /** The agent selected in the settings */
    agent (): AiAgentConfig | null;
    announce (message: string): void;
-   /** Writes an accepted suggestion in the user's tab */
-   applySuggestion (workspaceUid: string, tabUid: string, sql: string): void;
+   /** Announces that the agent works on a tab (once per tab and turn) */
+   announceWorking? (workspaceUid: string, tabUid: string): void;
 }
 
 export const chatDeps: AiChatDeps = {
@@ -38,12 +39,9 @@ export const chatDeps: AiChatDeps = {
    onEvent: cb => Ai.onEvent(cb),
    announce,
 
-   applySuggestion (uid, tabUid, sql) {
-      const store = useWorkspacesStore();
-      const tab = store.getWorkspace(uid)?.tabs.find(t => t.uid === tabUid);
-      if (!tab) return;
-      store.updateTabContent({ uid, tab: tabUid, type: tab.type, schema: tab.schema, content: sql, elementName: tab.elementName, filePath: tab.filePath });
-      store.selectTab({ uid, tab: tabUid });
+   announceWorking (uid, tabUid) {
+      const tab = useWorkspacesStore().getWorkspace(uid)?.tabs.find(t => t.uid === tabUid);
+      if (tab) announce(i18n.global.t('ai.agentWorkingOn', { tab: tab.ai?.title || `Query #${tab.index}` }));
    },
 
    agent () {

@@ -47,43 +47,34 @@
          {{ item.antaresTool === 'propose_change' ? t('ai.review') : t('ai.goToTab') }}
       </button>
 
-      <div v-else-if="item.kind === 'suggestion'" class="ai-item-suggestion">
+      <div v-else-if="item.kind === 'access'" class="ai-item-access">
          <div class="ai-item-author">
-            {{ t('ai.suggestedEdit') }}
+            {{ t('ai.accessRequest') }}
          </div>
-         <p v-if="item.reason" class="mb-1">
+         <p class="mb-1">
+            {{ t('ai.accessRequestText', { tab: item.tabName }) }}
+         </p>
+         <p v-if="item.reason" class="ai-item-reason mb-2">
             {{ item.reason }}
          </p>
-         <pre
-            v-if="diff"
-            class="ai-code ai-diff"
-            :aria-label="t('ai.diff')"
-         ><span
-            v-for="(line, i) in diff"
-            :key="i"
-            :class="`ai-diff-${line.type}`"
-         >{{ line.type === 'add' ? '+ ' : line.type === 'del' ? '- ' : '  ' }}{{ line.text }}
-</span></pre>
-         <!-- eslint-disable-next-line vue/no-v-html -->
-         <pre v-else class="ai-code"><code v-html="suggestionHtml" /></pre>
-         <div v-if="item.status === 'open'">
+         <div v-if="item.status === 'open'" class="d-flex">
             <button
                type="button"
                class="btn btn-primary btn-sm mr-1"
-               @click="emit('accept', item.id)"
+               @click="emit('answer', item.id, true)"
             >
-               {{ t('ai.apply') }}
+               {{ t('ai.allow') }}
             </button>
             <button
                type="button"
-               class="btn btn-sm"
-               @click="emit('reject', item.id)"
+               class="btn btn-link btn-sm"
+               @click="emit('answer', item.id, false)"
             >
-               {{ t('ai.dismiss') }}
+               {{ t('ai.deny') }}
             </button>
          </div>
-         <p v-else class="text-gray text-small">
-            {{ item.status === 'accepted' ? t('ai.applied') : t('ai.dismissed') }}
+         <p v-else class="text-muted">
+            {{ item.status === 'granted' ? t('ai.accessGranted') : t('ai.accessDenied') }}
          </p>
       </div>
 
@@ -143,18 +134,14 @@ import { useI18n } from 'vue-i18n';
 import BaseIcon from '@/components/BaseIcon.vue';
 import { renderAgentMarkdown } from '@/libs/ai/agentMarkdown';
 import { AiChatItem } from '@/libs/ai/chatModel';
-import { lineDiff } from '@/libs/ai/lineDiff';
-import { highlightSql } from '@/libs/editor/sql/highlightSql';
 
 const props = defineProps({
    item: { type: Object as PropType<AiChatItem>, required: true },
    dialect: { type: String, default: undefined },
-   loginCommand: { type: String, default: '' },
-   /** Current SQL of a tab (diff of suggested edits) */
-   tabContent: { type: Function as PropType<(tabUid: string) => string | null>, default: (): null => null }
+   loginCommand: { type: String, default: '' }
 });
 
-const emit = defineEmits<{ 'open-settings': []; restart: []; 'select-tab': [tabUid: string]; accept: [itemId: string]; reject: [itemId: string] }>();
+const emit = defineEmits<{ 'open-settings': []; restart: []; 'select-tab': [tabUid: string]; answer: [itemId: string, granted: boolean] }>();
 
 const { t } = useI18n();
 
@@ -202,8 +189,12 @@ const toolLabel = computed(() => {
          return t('ai.sqlWrittenInTab');
       case 'propose_change':
          return t('ai.changeProposed');
-      case 'suggest_edit':
-         return t('ai.editSuggested');
+      case 'request_tab_access':
+         return t('ai.accessRequested');
+      case 'list_tabs':
+         return t('ai.tabsListed');
+      case 'read_tab':
+         return t('ai.tabRead');
       case 'get_tab_result':
          return t('ai.runResultRead');
       default:
@@ -234,15 +225,6 @@ const isRefusal = computed(() => {
       return true;
    }
 });
-
-/** Suggested edit against the tab's current SQL (only while it can still be applied) */
-const diff = computed(() => {
-   if (props.item.kind !== 'suggestion' || props.item.status !== 'open') return null;
-   const current = props.tabContent(props.item.tabUid);
-   return current === null ? null : lineDiff(current, props.item.sql);
-});
-
-const suggestionHtml = computed(() => props.item.kind === 'suggestion' ? highlightSql(props.item.sql, props.dialect) : '');
 
 const toolIcon = computed(() => {
    if (props.item.kind !== 'tool') return 'tools';
@@ -353,18 +335,6 @@ const errorText = computed(() => {
     border-radius: var(--radius);
   }
 
-  .ai-diff span {
-    display: block;
-  }
-
-  .ai-diff-add {
-    background: color-mix(in srgb, var(--success) 18%, transparent);
-  }
-
-  .ai-diff-del {
-    background: color-mix(in srgb, var(--error) 18%, transparent);
-  }
-
   summary {
     cursor: pointer;
     display: flex;
@@ -389,7 +359,12 @@ const errorText = computed(() => {
     height: auto;
   }
 
-  &.ai-item-suggestion,
+  .ai-item-reason {
+    color: var(--text-muted);
+    font-style: italic;
+  }
+
+  &.ai-item-access,
   &.ai-item-plan {
     padding: 0.4rem 0.5rem;
     border: var(--border-width) solid var(--border-subtle);
