@@ -52,6 +52,8 @@ export const customizations: Customizations = {
    tableDuplicate: true,
    tableDdl: true,
    tableCheck: true,
+   generatedColumns: true,
+   generatedStorages: ['VIRTUAL', 'STORED'],
    viewAdd: true,
    triggerAdd: true,
    routineAdd: true,

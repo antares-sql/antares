@@ -341,6 +341,8 @@ export interface ColumnRow {
    COLLATION_NAME: string;
    EXTRA: string;
    COLUMN_COMMENT: string;
+   /** MySQL 5.7, MariaDB 10.2 */
+   GENERATION_EXPRESSION?: string;
 }
 
 /** information_schema.COLUMNS row (+ SHOW CREATE TABLE details) → Antares field */
@@ -352,6 +354,8 @@ export function mapColumn (field: ColumnRow, createColumns: Record<string, Creat
       ? field.COLUMN_TYPE.match(/\(([^)]+)\)/)[0].slice(1, -1)
       : null;
    const createColumn = createColumns && createColumns[field.COLUMN_NAME];
+   // VIRTUAL GENERATED, STORED GENERATED (MariaDB < 10.2: PERSISTENT GENERATED), not DEFAULT_GENERATED (expression defaults)
+   const generated = field.EXTRA.match(/\b(VIRTUAL|STORED|PERSISTENT) GENERATED\b/i);
 
    return {
       name: field.COLUMN_NAME,
@@ -373,8 +377,8 @@ export function mapColumn (field: ColumnRow, createColumns: Record<string, Creat
       charset: field.CHARACTER_SET_NAME,
       collation: field.COLLATION_NAME,
       autoIncrement: field.EXTRA.includes('auto_increment'),
-      // VIRTUAL GENERATED, STORED GENERATED (MariaDB < 10.2: PERSISTENT GENERATED), not DEFAULT_GENERATED (expression defaults)
-      generated: /\b(VIRTUAL|STORED|PERSISTENT) GENERATED\b/i.test(field.EXTRA),
+      generated: generated ? field.GENERATION_EXPRESSION ?? '' : undefined,
+      generatedStorage: generated ? generated[1].toUpperCase() === 'VIRTUAL' ? 'VIRTUAL' as const : 'STORED' as const : undefined,
       onUpdate: field.EXTRA.toLowerCase().includes('on update')
          ? field.EXTRA.substr(field.EXTRA.indexOf('on update') + 9, field.EXTRA.length).trim()
          : '',

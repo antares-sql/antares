@@ -420,6 +420,9 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
          character_set_name: string;
          collation_name: string;
          column_comment: string;
+         /** PostgreSQL 12+ */
+         generation_expression?: string;
+         attgenerated: string | null;
       }
       /* eslint-enable camelcase */
 
@@ -439,7 +442,12 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
                JOIN pg_type et ON et.oid = e.enumtypid
                JOIN pg_namespace en ON en.oid = et.typnamespace
                WHERE cols.data_type = 'USER-DEFINED' AND et.typname = cols.udt_name AND en.nspname = cols.udt_schema
-            ) AS enum_values
+            ) AS enum_values,
+            -- 's' stored, 'v' virtual (PostgreSQL 18): pg_attribute.attgenerated exists from PostgreSQL 12
+            (SELECT to_jsonb(a) ->> 'attgenerated' FROM pg_attribute a
+               WHERE a.attrelid = (quote_ident(cols.table_schema) || '.' || quote_ident(cols.table_name))::regclass
+               AND a.attname = cols.column_name
+            ) AS attgenerated
          FROM "information_schema"."columns" AS cols
          LEFT JOIN comments ON comments.column = cols.column_name AND comments.relname = cols.table_name
          WHERE cols.table_schema = '${schema}'
@@ -480,7 +488,10 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
             collation: field.collation_name,
             autoIncrement: false,
             onUpdate: null as null,
-            comment: field.column_comment
+            comment: field.column_comment,
+            ...field.attgenerated
+               ? { generated: field.generation_expression, generatedStorage: field.attgenerated === 'v' ? 'VIRTUAL' as const : 'STORED' as const }
+               : {}
          };
       });
    }

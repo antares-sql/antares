@@ -47,6 +47,12 @@ const timeOfDay = (date: Date) => {
    return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.${pad(date.getMilliseconds(), 3)}`;
 };
 
+/** COMPUTED BY sources are stored with their parentheses: (A * 2) */
+const unwrapParentheses = (source: string) => {
+   const trimmed = source.trim();
+   return trimmed.startsWith('(') && trimmed.endsWith(')') ? trimmed.slice(1, -1).trim() : trimmed;
+};
+
 export class FirebirdSQLClient extends BaseClient implements DatabaseClient, DatabasesCapability, DbConfigCapability, RoutinesCapability, UsersCapability {
    protected readonly _ddl = new FirebirdDdl();
    protected readonly _dialect = new FirebirdDialect();
@@ -292,6 +298,8 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
          SUBTYPE: number;
          COLLATION?: string;
          CHARSET: string;
+         /** COMPUTED BY (expression) */
+         COMPUTED_SOURCE?: string;
       }
 
       /*
@@ -328,6 +336,7 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
             r.RDB$DEFAULT_SOURCE AS DEFAULT_SOURCE,
             ${FIELD_TYPE} AS FIELD_TYPE,
             f.RDB$FIELD_SUB_TYPE AS SUBTYPE,
+            f.RDB$COMPUTED_SOURCE AS COMPUTED_SOURCE,
             -- coll.RDB$COLLATION_NAME AS COLLATION,
             cset.RDB$CHARACTER_SET_NAME AS CHARSET
          FROM RDB$RELATION_FIELDS r
@@ -361,7 +370,10 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
             collation: null as null,
             autoIncrement: false,
             onUpdate: null as null,
-            comment: field.DESCRIPTION?.trim()
+            comment: field.DESCRIPTION?.trim(),
+            ...field.COMPUTED_SOURCE
+               ? { generated: unwrapParentheses(field.COMPUTED_SOURCE), generatedStorage: 'VIRTUAL' as const }
+               : {}
          };
       });
    }

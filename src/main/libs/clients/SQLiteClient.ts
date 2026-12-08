@@ -8,7 +8,7 @@ import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { SQLiteConnections, SQLiteParams } from '../db/engines/sqlite/SQLiteConnections';
 import { SQLiteDdl } from '../db/engines/sqlite/SQLiteDdl';
 import { SQLiteDialect } from '../db/engines/sqlite/SQLiteDialect';
-import { findAutoIncrementColumn, normalizeIntegers, parseIndexWhere, parseTrigger, parseViewSelect } from '../db/engines/sqlite/SQLiteParsers';
+import { findAutoIncrementColumn, normalizeIntegers, parseGeneratedColumns, parseIndexWhere, parseTrigger, parseViewSelect } from '../db/engines/sqlite/SQLiteParsers';
 import { BaseClient } from './BaseClient';
 
 export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfigCapability {
@@ -160,10 +160,14 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
          // eslint-disable-next-line camelcase
          dflt_value: string;
          pk: 0 | 1;
+         /** table_xinfo: 2 virtual generated, 3 stored generated (1: hidden columns of virtual tables) */
+         hidden: number;
       }
-      const { rows: fields } = await this.raw<antares.QueryResult<TableColumnsResult>>(`SELECT * FROM "${schema}".pragma_table_info('${table}')`);
+      const { rows: xfields } = await this.raw<antares.QueryResult<TableColumnsResult>>(`SELECT * FROM "${schema}".pragma_table_xinfo('${table}')`);
+      const fields = xfields.filter(field => Number(field.hidden) !== 1);
       const { rows: [definition] } = await this.raw<antares.QueryResult<{ sql: string }>>(`SELECT sql FROM "${schema}".sqlite_master WHERE type = 'table' AND name = ${this.dialect.quoteString(table)}`);
       const autoIncrementColumn = findAutoIncrementColumn(definition?.sql, fields);
+      const generated = fields.some(field => Number(field.hidden) > 1) ? parseGeneratedColumns(definition?.sql) : {};
 
       return fields.map(field => {
          const [type, length]: [string, number?] = field.type.includes('(')
@@ -191,7 +195,10 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
             collation: null as null,
             autoIncrement: field.name === autoIncrementColumn,
             onUpdate: null as null,
-            comment: ''
+            comment: '',
+            ...Number(field.hidden) > 1
+               ? { generated: generated[field.name] ?? '', generatedStorage: Number(field.hidden) === 3 ? 'STORED' as const : 'VIRTUAL' as const }
+               : {}
          };
       });
    }

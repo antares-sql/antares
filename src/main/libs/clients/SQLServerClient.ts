@@ -277,6 +277,7 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
          identity_seed: string | null;
          identity_increment: string | null;
          computed_definition: string | null;
+         is_persisted: boolean | null;
          comment: string | null;
       }
       /* eslint-enable camelcase */
@@ -284,7 +285,7 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
       const { rows } = await this.raw<antares.QueryResult<ColumnRow>>(`
          SELECT c.name, c.column_id, TYPE_NAME(c.user_type_id) AS type_name, COALESCE(TYPE_NAME(c.system_type_id), TYPE_NAME(c.user_type_id)) AS system_type,
             c.max_length, c.precision, c.scale, c.is_nullable, c.is_identity, c.is_computed, c.collation_name,
-            dc.definition AS default_definition, CASE WHEN dc.is_system_named = 0 THEN dc.name END AS default_name, cc.definition AS computed_definition,
+            dc.definition AS default_definition, CASE WHEN dc.is_system_named = 0 THEN dc.name END AS default_name, cc.definition AS computed_definition, cc.is_persisted,
             CAST(ic.seed_value AS varchar(40)) AS identity_seed, CAST(ic.increment_value AS varchar(40)) AS identity_increment,
             CAST(ep.value AS nvarchar(max)) AS comment
          FROM sys.all_columns c
@@ -335,8 +336,8 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
             autoIncrement: !!column.is_identity,
             onUpdate: null as null,
             comment: column.comment ?? '',
-            /** Expression of a computed column (read only) */
-            generated: column.is_computed ? unwrapDefault(column.computed_definition) : undefined
+            generated: column.is_computed ? unwrapDefault(column.computed_definition) : undefined,
+            generatedStorage: column.is_computed ? column.is_persisted ? 'STORED' as const : 'VIRTUAL' as const : undefined
          };
       });
    }

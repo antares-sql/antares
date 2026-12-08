@@ -175,6 +175,20 @@ describe('MySQL mapColumn', () => {
       expect(mapColumn(row({ DATA_TYPE: 'int', COLUMN_TYPE: 'int(11) unsigned', NUMERIC_PRECISION: 10 }), false))
          .toMatchObject({ type: 'INT', numLength: 11, unsigned: true });
    });
+
+   it.each([
+      ['VIRTUAL GENERATED', 'VIRTUAL'],
+      ['STORED GENERATED', 'STORED'],
+      ['PERSISTENT GENERATED', 'STORED'] // MariaDB < 10.2
+   ])('reads the expression and the storage of %s columns', (extra, storage) => {
+      expect(mapColumn(row({ DATA_TYPE: 'int', COLUMN_TYPE: 'int(11)', EXTRA: extra, GENERATION_EXPRESSION: '`a` * 2' }), false))
+         .toMatchObject({ generated: '`a` * 2', generatedStorage: storage });
+   });
+
+   it('does not take expression defaults for generated columns', () => {
+      const column = mapColumn(row({ DATA_TYPE: 'datetime', COLUMN_TYPE: 'datetime', EXTRA: 'DEFAULT_GENERATED', COLUMN_DEFAULT: 'CURRENT_TIMESTAMP' }), false);
+      expect(column.generated).toBeUndefined();
+   });
 });
 
 describe('MySQL vectorToText', () => {

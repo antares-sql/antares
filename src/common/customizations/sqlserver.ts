@@ -54,6 +54,9 @@ export const customizations: Customizations = {
    tableDuplicate: true,
    tableDdl: true,
    tableCheck: true,
+   generatedColumns: true,
+   // PERSISTED computed columns
+   generatedStorages: ['VIRTUAL', 'STORED'],
    tableRealCount: true,
    indexes: true,
    partialIndexes: true,

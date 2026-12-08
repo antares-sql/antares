@@ -93,5 +93,10 @@ export const customizations: Customizations = {
    sqlDialect: 'postgresql',
    formatterLanguage: 'postgresql',
    procedureCall: 'CALL {name}({params})',
-   functionCall: 'SELECT {name}({params})'
+   functionCall: 'SELECT {name}({params})',
+   versionOverrides: [
+      // GENERATED ALWAYS AS (...) STORED; VIRTUAL (the default) from PostgreSQL 18
+      { minVersion: '12', customizations: { generatedColumns: true, generatedStorages: ['STORED'] } },
+      { minVersion: '18', customizations: { generatedStorages: ['VIRTUAL', 'STORED'] } }
+   ]
 };

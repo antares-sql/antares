@@ -143,6 +143,10 @@ export interface TableField {
    comment?: string;
    /** Column-level CHECK clause kept when the column is changed (MariaDB JSON columns: `json_valid(`col`)`) */
    check?: string;
+   /** Expression of a generated (computed) column, `undefined` for a plain column */
+   generated?: string;
+   /** Storage of a generated column */
+   generatedStorage?: 'VIRTUAL' | 'STORED';
    /** Column to place this column after, `false` for FIRST, `undefined` to keep the current position */
    after?: string | false;
    orgName?: string;

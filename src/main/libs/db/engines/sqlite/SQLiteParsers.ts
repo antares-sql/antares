@@ -90,6 +90,64 @@ export function parseIndexWhere (statement: string): string | null {
    return null;
 }
 
+/** Quoted text and comments, replaced by spaces of the same length: what remains is SQL structure */
+const maskQuotes = (sql: string) =>
+   sql.replace(/'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|--[^\n]*|\/\*[\s\S]*?\*\//g, match => ' '.repeat(match.length));
+
+/** Index of the parenthesis closing the one at `open` (in masked SQL) */
+const closingParen = (masked: string, open: number) => {
+   let depth = 0;
+   for (let i = open; i < masked.length; i++) {
+      if (masked[i] === '(') depth++;
+      else if (masked[i] === ')' && --depth === 0) return i;
+   }
+   return masked.length;
+};
+
+const unquoteIdentifier = (name: string) => {
+   const quote = name[0];
+   if (quote === '"' || quote === '`') return name.slice(1, -1).replaceAll(quote + quote, quote);
+   if (quote === '[') return name.slice(1, -1);
+   return name;
+};
+
+/** Expressions of the generated columns of a CREATE TABLE statement, by column name */
+export function parseGeneratedColumns (statement: string): Record<string, string> {
+   const sql = statement ?? '';
+   const masked = maskQuotes(sql);
+   const open = masked.indexOf('(');
+   const generated: Record<string, string> = {};
+   if (open === -1) return generated;
+   const close = closingParen(masked, open);
+
+   // Column definitions and table constraints: split on the commas outside parentheses
+   let start = open + 1;
+   let depth = 0;
+   for (let i = open + 1; i <= close; i++) {
+      if (masked[i] === '(') depth++;
+      else if (masked[i] === ')' && i !== close) depth--;
+      else if ((masked[i] === ',' && depth === 0) || i === close) {
+         const item = sql.slice(start, i);
+         const itemMasked = masked.slice(start, i);
+         // AS ( outside the parentheses of the definition (not CAST(x AS ...))
+         const as = /\bAS\s*\(/ig;
+         let match;
+         while ((match = as.exec(itemMasked))) {
+            const before = itemMasked.slice(0, match.index);
+            if ((before.match(/\(/g) || []).length !== (before.match(/\)/g) || []).length) continue;
+            const exprOpen = match.index + match[0].length - 1;
+            // Name: where the definition starts, after comments
+            const name = item.replace(/^(?:\s|--[^\n]*\n?|\/\*[\s\S]*?\*\/)*/, '').match(/^("(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|[^\s(]+)/)[0];
+            generated[unquoteIdentifier(name)] = item.slice(exprOpen + 1, closingParen(itemMasked, exprOpen)).trim();
+            break;
+         }
+         start = i + 1;
+      }
+   }
+
+   return generated;
+}
+
 const VIEW_HEADER = new RegExp(
    `^\\s*CREATE\\s+(?:TEMP(?:ORARY)?\\s+)?VIEW\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?(?:${IDENT}\\.)?${IDENT}\\s*(?:\\([^)]*\\)\\s*)?AS\\s`,
    'i'

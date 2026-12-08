@@ -1,6 +1,6 @@
 {
   "engine": "firebird",
-  "server": "{\"number\":\"5.0.4\",\"name\":\"Firebird SQL\",\"arch\":\"TCPv4\",\"os\":\"172.22.0.1/56458\"}",
+  "server": "{\"number\":\"5.0.4\",\"name\":\"Firebird SQL\",\"arch\":\"TCPv4\",\"os\":\"172.22.0.1/42918\"}",
   "calls": [
     {
       "method": "getStructure",
@@ -34,7 +34,7 @@
               }
             ],
             "keys": [],
-            "duration": 4
+            "duration": 5
           }
         },
         {
@@ -98,7 +98,7 @@
               }
             ],
             "keys": [],
-            "duration": 6
+            "duration": 5
           }
         },
         {
@@ -181,7 +181,7 @@
               }
             ],
             "keys": [],
-            "duration": 6
+            "duration": 7
           }
         },
         {
@@ -239,7 +239,7 @@
               }
             ],
             "keys": [],
-            "duration": 6
+            "duration": 7
           }
         }
       ],
@@ -295,7 +295,7 @@
       ],
       "queries": [
         {
-          "sql": "SELECT r.RDB$FIELD_NAME AS FIELD_NAME, r.RDB$DESCRIPTION AS DESCRIPTION, r.RDB$DEFAULT_VALUE AS DEFAULT_VALUE, r.RDB$NULL_FLAG AS NOT_NULL, r.RDB$FIELD_POSITION AS FIELD_POSITION, f.RDB$FIELD_LENGTH AS FIELD_LENGTH, f.RDB$FIELD_PRECISION AS FIELD_PRECISION, f.RDB$FIELD_SCALE AS FIELD_SCALE, f.RDB$EXTERNAL_TYPE AS EXTERNAL_TYPE, r.RDB$DEFAULT_SOURCE AS DEFAULT_SOURCE, CASE f.RDB$FIELD_TYPE WHEN 261 THEN 'BLOB' WHEN 14 THEN 'CHAR' WHEN 40 THEN 'CSTRING' WHEN 11 THEN 'D_FLOAT' WHEN 27 THEN 'DOUBLE PRECISION' WHEN 10 THEN 'FLOAT' WHEN 16 THEN 'BIGINT' WHEN 8 THEN 'INTEGER' WHEN 9 THEN 'QUAD' WHEN 7 THEN 'SMALLINT' WHEN 12 THEN 'DATE' WHEN 13 THEN 'TIME' WHEN 35 THEN 'TIMESTAMP' WHEN 37 THEN 'VARCHAR' WHEN 23 THEN 'BOOLEAN' WHEN 24 THEN 'DECFLOAT(16)' WHEN 25 THEN 'DECFLOAT(34)' WHEN 26 THEN 'INT128' WHEN 28 THEN 'TIME WITH TIME ZONE' WHEN 29 THEN 'TIMESTAMP WITH TIME ZONE' ELSE 'UNKNOWN' END AS FIELD_TYPE, f.RDB$FIELD_SUB_TYPE AS SUBTYPE, -- coll.RDB$COLLATION_NAME AS COLLATION, cset.RDB$CHARACTER_SET_NAME AS CHARSET FROM RDB$RELATION_FIELDS r LEFT JOIN RDB$FIELDS f ON r.RDB$FIELD_SOURCE = f.RDB$FIELD_NAME -- LEFT JOIN RDB$COLLATIONS coll ON f.RDB$COLLATION_ID = coll.RDB$COLLATION_ID LEFT JOIN RDB$CHARACTER_SETS cset ON f.RDB$CHARACTER_SET_ID = cset.RDB$CHARACTER_SET_ID WHERE r.RDB$RELATION_NAME='products' ORDER BY r.RDB$FIELD_POSITION;",
+          "sql": "SELECT r.RDB$FIELD_NAME AS FIELD_NAME, r.RDB$DESCRIPTION AS DESCRIPTION, r.RDB$DEFAULT_VALUE AS DEFAULT_VALUE, r.RDB$NULL_FLAG AS NOT_NULL, r.RDB$FIELD_POSITION AS FIELD_POSITION, f.RDB$FIELD_LENGTH AS FIELD_LENGTH, f.RDB$FIELD_PRECISION AS FIELD_PRECISION, f.RDB$FIELD_SCALE AS FIELD_SCALE, f.RDB$EXTERNAL_TYPE AS EXTERNAL_TYPE, r.RDB$DEFAULT_SOURCE AS DEFAULT_SOURCE, CASE f.RDB$FIELD_TYPE WHEN 261 THEN 'BLOB' WHEN 14 THEN 'CHAR' WHEN 40 THEN 'CSTRING' WHEN 11 THEN 'D_FLOAT' WHEN 27 THEN 'DOUBLE PRECISION' WHEN 10 THEN 'FLOAT' WHEN 16 THEN 'BIGINT' WHEN 8 THEN 'INTEGER' WHEN 9 THEN 'QUAD' WHEN 7 THEN 'SMALLINT' WHEN 12 THEN 'DATE' WHEN 13 THEN 'TIME' WHEN 35 THEN 'TIMESTAMP' WHEN 37 THEN 'VARCHAR' WHEN 23 THEN 'BOOLEAN' WHEN 24 THEN 'DECFLOAT(16)' WHEN 25 THEN 'DECFLOAT(34)' WHEN 26 THEN 'INT128' WHEN 28 THEN 'TIME WITH TIME ZONE' WHEN 29 THEN 'TIMESTAMP WITH TIME ZONE' ELSE 'UNKNOWN' END AS FIELD_TYPE, f.RDB$FIELD_SUB_TYPE AS SUBTYPE, f.RDB$COMPUTED_SOURCE AS COMPUTED_SOURCE, -- coll.RDB$COLLATION_NAME AS COLLATION, cset.RDB$CHARACTER_SET_NAME AS CHARSET FROM RDB$RELATION_FIELDS r LEFT JOIN RDB$FIELDS f ON r.RDB$FIELD_SOURCE = f.RDB$FIELD_NAME -- LEFT JOIN RDB$COLLATIONS coll ON f.RDB$COLLATION_ID = coll.RDB$COLLATION_ID LEFT JOIN RDB$CHARACTER_SETS cset ON f.RDB$CHARACTER_SET_ID = cset.RDB$CHARACTER_SET_ID WHERE r.RDB$RELATION_NAME='products' ORDER BY r.RDB$FIELD_POSITION;",
           "result": {
             "rows": [
               {
@@ -311,6 +311,7 @@
                 "DEFAULT_SOURCE": null,
                 "FIELD_TYPE": "INTEGER                 ",
                 "SUBTYPE": 0,
+                "COMPUTED_SOURCE": null,
                 "CHARSET": null
               },
               {
@@ -345,6 +346,7 @@
                 "DEFAULT_SOURCE": "DEFAULT 'unnamed'",
                 "FIELD_TYPE": "VARCHAR                 ",
                 "SUBTYPE": 0,
+                "COMPUTED_SOURCE": null,
                 "CHARSET": "UTF8                                                           "
               },
               {
@@ -373,6 +375,7 @@
                 "DEFAULT_SOURCE": "DEFAULT 0",
                 "FIELD_TYPE": "BIGINT                  ",
                 "SUBTYPE": 2,
+                "COMPUTED_SOURCE": null,
                 "CHARSET": null
               },
               {
@@ -395,6 +398,7 @@
                 "DEFAULT_SOURCE": "DEFAULT CURRENT_TIMESTAMP",
                 "FIELD_TYPE": "TIMESTAMP               ",
                 "SUBTYPE": null,
+                "COMPUTED_SOURCE": null,
                 "CHARSET": null
               },
               {
@@ -410,6 +414,7 @@
                 "DEFAULT_SOURCE": null,
                 "FIELD_TYPE": "INTEGER                 ",
                 "SUBTYPE": 0,
+                "COMPUTED_SOURCE": null,
                 "CHARSET": null
               },
               {
@@ -425,6 +430,7 @@
                 "DEFAULT_SOURCE": null,
                 "FIELD_TYPE": "BLOB                    ",
                 "SUBTYPE": 1,
+                "COMPUTED_SOURCE": null,
                 "CHARSET": "UTF8                                                           "
               },
               {
@@ -440,6 +446,7 @@
                 "DEFAULT_SOURCE": null,
                 "FIELD_TYPE": "BOOLEAN                 ",
                 "SUBTYPE": null,
+                "COMPUTED_SOURCE": null,
                 "CHARSET": null
               }
             ],
@@ -566,6 +573,16 @@
                 "length": 2
               },
               {
+                "name": "COMPUTED_SOURCE",
+                "alias": "COMPUTED_SOURCE",
+                "orgName": "RDB$COMPUTED_SOURCE",
+                "table": "RDB$FIELDS",
+                "tableAlias": "RDB$FIELDS",
+                "orgTable": "RDB$FIELDS",
+                "type": "BLOB-TEXT",
+                "length": 8
+              },
+              {
                 "name": "CHARSET",
                 "alias": "CHARSET",
                 "orgName": "RDB$CHARACTER_SET_NAME",
@@ -577,7 +594,7 @@
               }
             ],
             "keys": [],
-            "duration": 24
+            "duration": 21
           }
         }
       ],
@@ -734,7 +751,7 @@
       ],
       "queries": [
         {
-          "sql": "SELECT r.RDB$FIELD_NAME AS FIELD_NAME, r.RDB$DESCRIPTION AS DESCRIPTION, r.RDB$DEFAULT_VALUE AS DEFAULT_VALUE, r.RDB$NULL_FLAG AS NOT_NULL, r.RDB$FIELD_POSITION AS FIELD_POSITION, f.RDB$FIELD_LENGTH AS FIELD_LENGTH, f.RDB$FIELD_PRECISION AS FIELD_PRECISION, f.RDB$FIELD_SCALE AS FIELD_SCALE, f.RDB$EXTERNAL_TYPE AS EXTERNAL_TYPE, r.RDB$DEFAULT_SOURCE AS DEFAULT_SOURCE, CASE f.RDB$FIELD_TYPE WHEN 261 THEN 'BLOB' WHEN 14 THEN 'CHAR' WHEN 40 THEN 'CSTRING' WHEN 11 THEN 'D_FLOAT' WHEN 27 THEN 'DOUBLE PRECISION' WHEN 10 THEN 'FLOAT' WHEN 16 THEN 'BIGINT' WHEN 8 THEN 'INTEGER' WHEN 9 THEN 'QUAD' WHEN 7 THEN 'SMALLINT' WHEN 12 THEN 'DATE' WHEN 13 THEN 'TIME' WHEN 35 THEN 'TIMESTAMP' WHEN 37 THEN 'VARCHAR' WHEN 23 THEN 'BOOLEAN' WHEN 24 THEN 'DECFLOAT(16)' WHEN 25 THEN 'DECFLOAT(34)' WHEN 26 THEN 'INT128' WHEN 28 THEN 'TIME WITH TIME ZONE' WHEN 29 THEN 'TIMESTAMP WITH TIME ZONE' ELSE 'UNKNOWN' END AS FIELD_TYPE, f.RDB$FIELD_SUB_TYPE AS SUBTYPE, -- coll.RDB$COLLATION_NAME AS COLLATION, cset.RDB$CHARACTER_SET_NAME AS CHARSET FROM RDB$RELATION_FIELDS r LEFT JOIN RDB$FIELDS f ON r.RDB$FIELD_SOURCE = f.RDB$FIELD_NAME -- LEFT JOIN RDB$COLLATIONS coll ON f.RDB$COLLATION_ID = coll.RDB$COLLATION_ID LEFT JOIN RDB$CHARACTER_SETS cset ON f.RDB$CHARACTER_SET_ID = cset.RDB$CHARACTER_SET_ID WHERE r.RDB$RELATION_NAME='categories' ORDER BY r.RDB$FIELD_POSITION;",
+          "sql": "SELECT r.RDB$FIELD_NAME AS FIELD_NAME, r.RDB$DESCRIPTION AS DESCRIPTION, r.RDB$DEFAULT_VALUE AS DEFAULT_VALUE, r.RDB$NULL_FLAG AS NOT_NULL, r.RDB$FIELD_POSITION AS FIELD_POSITION, f.RDB$FIELD_LENGTH AS FIELD_LENGTH, f.RDB$FIELD_PRECISION AS FIELD_PRECISION, f.RDB$FIELD_SCALE AS FIELD_SCALE, f.RDB$EXTERNAL_TYPE AS EXTERNAL_TYPE, r.RDB$DEFAULT_SOURCE AS DEFAULT_SOURCE, CASE f.RDB$FIELD_TYPE WHEN 261 THEN 'BLOB' WHEN 14 THEN 'CHAR' WHEN 40 THEN 'CSTRING' WHEN 11 THEN 'D_FLOAT' WHEN 27 THEN 'DOUBLE PRECISION' WHEN 10 THEN 'FLOAT' WHEN 16 THEN 'BIGINT' WHEN 8 THEN 'INTEGER' WHEN 9 THEN 'QUAD' WHEN 7 THEN 'SMALLINT' WHEN 12 THEN 'DATE' WHEN 13 THEN 'TIME' WHEN 35 THEN 'TIMESTAMP' WHEN 37 THEN 'VARCHAR' WHEN 23 THEN 'BOOLEAN' WHEN 24 THEN 'DECFLOAT(16)' WHEN 25 THEN 'DECFLOAT(34)' WHEN 26 THEN 'INT128' WHEN 28 THEN 'TIME WITH TIME ZONE' WHEN 29 THEN 'TIMESTAMP WITH TIME ZONE' ELSE 'UNKNOWN' END AS FIELD_TYPE, f.RDB$FIELD_SUB_TYPE AS SUBTYPE, f.RDB$COMPUTED_SOURCE AS COMPUTED_SOURCE, -- coll.RDB$COLLATION_NAME AS COLLATION, cset.RDB$CHARACTER_SET_NAME AS CHARSET FROM RDB$RELATION_FIELDS r LEFT JOIN RDB$FIELDS f ON r.RDB$FIELD_SOURCE = f.RDB$FIELD_NAME -- LEFT JOIN RDB$COLLATIONS coll ON f.RDB$COLLATION_ID = coll.RDB$COLLATION_ID LEFT JOIN RDB$CHARACTER_SETS cset ON f.RDB$CHARACTER_SET_ID = cset.RDB$CHARACTER_SET_ID WHERE r.RDB$RELATION_NAME='categories' ORDER BY r.RDB$FIELD_POSITION;",
           "result": {
             "rows": [
               {
@@ -750,6 +767,7 @@
                 "DEFAULT_SOURCE": null,
                 "FIELD_TYPE": "INTEGER                 ",
                 "SUBTYPE": 0,
+                "COMPUTED_SOURCE": null,
                 "CHARSET": null
               },
               {
@@ -765,6 +783,7 @@
                 "DEFAULT_SOURCE": null,
                 "FIELD_TYPE": "VARCHAR                 ",
                 "SUBTYPE": 0,
+                "COMPUTED_SOURCE": null,
                 "CHARSET": "UTF8                                                           "
               }
             ],
@@ -891,6 +910,16 @@
                 "length": 2
               },
               {
+                "name": "COMPUTED_SOURCE",
+                "alias": "COMPUTED_SOURCE",
+                "orgName": "RDB$COMPUTED_SOURCE",
+                "table": "RDB$FIELDS",
+                "tableAlias": "RDB$FIELDS",
+                "orgTable": "RDB$FIELDS",
+                "type": "BLOB-TEXT",
+                "length": 8
+              },
+              {
                 "name": "CHARSET",
                 "alias": "CHARSET",
                 "orgName": "RDB$CHARACTER_SET_NAME",
@@ -980,7 +1009,7 @@
               }
             ],
             "keys": [],
-            "duration": 6
+            "duration": 5
           }
         },
         {
@@ -988,7 +1017,7 @@
           "result": {
             "rows": [
               {
-                "INDEX_NAME": "RDB$PRIMARY116                                                 ",
+                "INDEX_NAME": "RDB$PRIMARY139                                                 ",
                 "FIELD_NAME": "id                                                             ",
                 "TABLE_NAME": "products                                                       ",
                 "INDEX_TYPE": "PRIMARY KEY",
@@ -1090,7 +1119,7 @@
       ],
       "output": [
         {
-          "name": "RDB$PRIMARY116",
+          "name": "RDB$PRIMARY139",
           "column": "id",
           "indexType": null,
           "type": "PRIMARY",
@@ -1148,7 +1177,7 @@
                 "KEY_SEQ": 1,
                 "UPDATE_RULE": "CASCADE    ",
                 "DELETE_RULE": "SET NULL   ",
-                "PK_NAME": "INTEG_369                                                      ",
+                "PK_NAME": "INTEG_463                                                      ",
                 "FK_NAME": "products_category_fk                                           "
               }
             ],
@@ -1383,7 +1412,7 @@
               }
             ],
             "keys": [],
-            "duration": 5
+            "duration": 6
           }
         }
       ],
@@ -1497,7 +1526,7 @@
               }
             ],
             "keys": [],
-            "duration": 7
+            "duration": 6
           }
         },
         {
@@ -1585,7 +1614,7 @@
               }
             ],
             "keys": [],
-            "duration": 9
+            "duration": 5
           }
         }
       ],

@@ -82,6 +82,10 @@ export interface Customizations {
    indexes?: boolean;
    /** Indexes with a WHERE clause (partial indexes) */
    partialIndexes?: boolean;
+   /** Generated (computed) columns in the table designer */
+   generatedColumns?: boolean;
+   /** Storages of generated columns, the default first */
+   generatedStorages?: ('VIRTUAL' | 'STORED')[];
    foreigns?: boolean;
    sortableFields?: boolean;
    unsigned?: boolean;

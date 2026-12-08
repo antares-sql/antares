@@ -160,6 +160,22 @@ describe('SQL Server 2025 types', () => {
    });
 });
 
+describe('generated columns', () => {
+   it.each([
+      ['pg', '11.16', false, []],
+      ['pg', '12.0', true, ['STORED']],
+      ['pg', '18.1', true, ['VIRTUAL', 'STORED']],
+      ['mysql', '5.7.44', true, ['VIRTUAL', 'STORED']],
+      ['maria', '10.3.39', true, ['VIRTUAL', 'STORED']],
+      ['firebird', '3.0.14', true, ['VIRTUAL']],
+      ['mssql', '14.0.3570.2', true, ['VIRTUAL', 'STORED']]
+   ] as const)('%s %s → %s %j', (client, version, enabled, storages) => {
+      const { generatedColumns, generatedStorages } = resolveCustomizations(client, version);
+      expect(generatedColumns).toBe(enabled);
+      expect(generatedStorages).toEqual(storages);
+   });
+});
+
 describe('PostgreSQL types', () => {
    it.each([
       ['11.16', false],
