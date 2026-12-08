@@ -180,3 +180,28 @@ describe('isUnsupportedVersion', () => {
       expect(isUnsupportedVersion(resolveCustomizations(client, version), version)).toBe(expected);
    });
 });
+
+/**
+ * Customizations read from `customizations[client]` instead of `workspace.customizations` (no server
+ * version there: connection panels, literal escaping, filters, editors of closed connections...).
+ * A version override of one of them would be ignored: move the reading to the workspace first.
+ */
+const STATIC_KEYS = [
+   // Connection panels and connection list (before connecting)
+   'authTypes', 'connectionSchema', 'connectionString', 'database', 'defaultDatabase', 'defaultPort', 'defaultUser',
+   'fileConnection', 'readOnlyMode', 'showTableSizeOption', 'singleConnectionMode', 'sshConnection', 'sslConnection',
+   'connectionIcon', 'preview',
+   // common/libs/sqlUtils, routineCalls, renderer/libs/tableFilters, WorkspaceTabTableFilters
+   'stringsWrapper', 'stringsPrefix', 'blobLiteral', 'elementsWrapper', 'procedureCall', 'functionCall', 'operators',
+   // ModalHistory, ScratchpadNote
+   'sqlDialect',
+   // Resolved before the overrides are applied
+   'minSupportedVersion', 'versionOverrides'
+];
+
+describe('version overrides', () => {
+   it.each(Object.keys(customizations) as (keyof typeof customizations)[])('%s does not override statically read customizations', client => {
+      const overridden = (customizations[client].versionOverrides ?? []).flatMap(override => Object.keys(override.customizations));
+      expect(overridden.filter(key => STATIC_KEYS.includes(key))).toEqual([]);
+   });
+});
