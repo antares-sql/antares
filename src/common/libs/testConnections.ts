@@ -7,10 +7,32 @@ import * as path from 'path';
  * Connections to the test databases of docker/docker-compose.yml.
  * Shared by the integration tests and the debug-only "Apply debug connections" setting.
  * Every value can be overridden through environment variables (ANTARES_TEST_*).
+ *
+ * Profile `legacy` (ANTARES_TEST_PROFILE=legacy): the oldest supported servers of docker/docker-compose.legacy.yml,
+ * local only (not run in CI). Same credentials, other ports, no SSH server.
  */
 type Env = Record<string, string | undefined>;
 
 export type TestEngineName = 'mysql' | 'maria' | 'pg' | 'firebird' | 'mssql';
+export type TestProfile = 'current' | 'legacy';
+
+const PORTS: Record<TestProfile, Record<TestEngineName, number>> = {
+   current: { mysql: 33306, maria: 33307, pg: 55432, firebird: 33050, mssql: 31433 },
+   legacy: { mysql: 33316, maria: 33317, pg: 55442, firebird: 33051, mssql: 31434 }
+};
+
+/** Server versions of docker/docker-compose.legacy.yml, shown in the debug connection names */
+export const LEGACY_VERSIONS: Record<TestEngineName, string> = {
+   mysql: '5.7',
+   maria: '10.3',
+   pg: '11',
+   firebird: '3',
+   mssql: '2017'
+};
+
+export function getTestProfile (env: Env = process.env): TestProfile {
+   return env.ANTARES_TEST_PROFILE === 'legacy' ? 'legacy' : 'current';
+}
 
 export interface TestDatabase {
    client: ClientCode;
@@ -31,17 +53,25 @@ export interface TestSsh {
    password: string;
 }
 
-export function getTestDatabases (env: Env = process.env): Record<TestEngineName, TestDatabase> {
+/**
+ * Test databases of a profile (default: ANTARES_TEST_PROFILE).
+ * Port overrides (ANTARES_TEST_*_PORT) apply only to the profile selected by the environment.
+ */
+export function getTestDatabases (env: Env = process.env, profile: TestProfile = getTestProfile(env)): Record<TestEngineName, TestDatabase> {
    const get = (key: string, fallback: string) => env[key] ?? fallback;
    const host = get('ANTARES_TEST_HOST', '127.0.0.1');
    const password = get('ANTARES_TEST_PASSWORD', 'antares');
+   const ports = PORTS[profile];
+   const port = (key: string, engine: TestEngineName) => profile === getTestProfile(env)
+      ? +get(key, String(ports[engine]))
+      : ports[engine];
 
    return {
       mysql: {
          client: 'mysql',
          label: 'MySQL',
          host,
-         port: +get('ANTARES_TEST_MYSQL_PORT', '33306'),
+         port: port('ANTARES_TEST_MYSQL_PORT', 'mysql'),
          user: 'root',
          password,
          remote: ['mysql', 3306]
@@ -50,7 +80,7 @@ export function getTestDatabases (env: Env = process.env): Record<TestEngineName
          client: 'maria',
          label: 'MariaDB',
          host,
-         port: +get('ANTARES_TEST_MARIADB_PORT', '33307'),
+         port: port('ANTARES_TEST_MARIADB_PORT', 'maria'),
          user: 'root',
          password,
          remote: ['mariadb', 3306]
@@ -59,7 +89,7 @@ export function getTestDatabases (env: Env = process.env): Record<TestEngineName
          client: 'pg',
          label: 'PostgreSQL',
          host,
-         port: +get('ANTARES_TEST_PG_PORT', '55432'),
+         port: port('ANTARES_TEST_PG_PORT', 'pg'),
          user: 'postgres',
          password,
          database: 'antares_test',
@@ -69,7 +99,7 @@ export function getTestDatabases (env: Env = process.env): Record<TestEngineName
          client: 'firebird',
          label: 'Firebird',
          host,
-         port: +get('ANTARES_TEST_FIREBIRD_PORT', '33050'),
+         port: port('ANTARES_TEST_FIREBIRD_PORT', 'firebird'),
          user: 'SYSDBA',
          password,
          database: '/var/lib/firebird/data/antares_test.fdb',
@@ -79,7 +109,7 @@ export function getTestDatabases (env: Env = process.env): Record<TestEngineName
          client: 'mssql',
          label: 'SQL Server',
          host,
-         port: +get('ANTARES_TEST_SQLSERVER_PORT', '31433'),
+         port: port('ANTARES_TEST_SQLSERVER_PORT', 'mssql'),
          user: 'sa',
          // The SQL Server password policy refuses the shared test password
          password: get('ANTARES_TEST_SQLSERVER_PASSWORD', 'Antares_Test1!'),
@@ -132,6 +162,14 @@ export function getSampleFirebirdDatabase (): string {
 /** Fixed prefix: debug connections are recognized (and replaced) by uid */
 export const DEBUG_CONNECTION_PREFIX = 'CDEBUG';
 export const DEBUG_FOLDER_UID = 'FDEBUG';
+export const DEBUG_LEGACY_FOLDER_UID = 'FDEBUGLEGACY';
+
+export interface DebugFolder {
+   uid: string;
+   name: string;
+   color: string;
+   connections: ConnectionParams[];
+}
 
 const baseConnection = (): Omit<ConnectionParams, 'uid' | 'client' | 'host' | 'port' | 'user' | 'password'> => ({
    ask: false,
@@ -155,11 +193,37 @@ const baseConnection = (): Omit<ConnectionParams, 'uid' | 'client' | 'host' | 'p
 });
 
 /**
- * Connections to the docker test databases, direct and through the SSH server,
- * plus one per SQLite sample database (see scripts/sampleDatabases.js)
+ * Debug connections by sidebar folder: the docker test databases (direct, through the SSH server and
+ * one per sample database, see scripts/sampleDatabases.js) and the legacy ones (docker-compose.legacy.yml)
  */
+export function getDebugFolders (env: Env = process.env): DebugFolder[] {
+   return [
+      { uid: DEBUG_FOLDER_UID, name: 'Docker test DBs', color: '#2496ED', connections: getCurrentDebugConnections(env) },
+      { uid: DEBUG_LEGACY_FOLDER_UID, name: 'Docker legacy DBs', color: '#8E8E8E', connections: getLegacyDebugConnections(env) }
+   ];
+}
+
 export function getDebugConnections (env: Env = process.env): ConnectionParams[] {
-   const databases = getTestDatabases(env);
+   return getDebugFolders(env).flatMap(folder => folder.connections);
+}
+
+/** Direct connections only: the legacy compose has no SSH server and no samples */
+function getLegacyDebugConnections (env: Env): ConnectionParams[] {
+   return (Object.entries(getTestDatabases(env, 'legacy')) as [TestEngineName, TestDatabase][]).map(([engine, db]) => ({
+      ...baseConnection(),
+      uid: `${DEBUG_CONNECTION_PREFIX}LEGACY${engine.toUpperCase()}`,
+      name: `Docker ${db.label} ${LEGACY_VERSIONS[engine]}`,
+      client: db.client,
+      host: db.host,
+      port: db.port,
+      user: db.user,
+      password: db.password,
+      database: db.database
+   }));
+}
+
+function getCurrentDebugConnections (env: Env): ConnectionParams[] {
+   const databases = getTestDatabases(env, 'current');
    const ssh = getTestSsh(env);
    const connections: ConnectionParams[] = [];
 
