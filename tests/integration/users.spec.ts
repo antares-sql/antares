@@ -17,6 +17,8 @@ for (const engine of getTestEngines().filter(e => e.customizations.usersManageme
       const name = engine.name === 'firebird' ? 'IT_USER' : 'it_user';
       const renamed = engine.name === 'firebird' ? name : 'it_user_renamed';
       const identity = (n: string): antares.UserIdentity => hasHost ? { name: n, host: '%' } : { name: n };
+      /** MariaDB before 10.4 has no account locking */
+      const canLock = () => info.attributes.some(a => a.name === 'accountLocked');
 
       const dropIfExists = async (n: string) => {
          const users: antares.UserAccount[] = await client.getUsersList();
@@ -62,7 +64,8 @@ for (const engine of getTestEngines().filter(e => e.customizations.usersManageme
                : engine.name === 'mssql'
                   ? { database: { antares_test: ['CONNECT', 'db_datareader'] } }
                   : hasHost ? { database: { [engine.schema]: ['SELECT', 'INSERT'] } } : {},
-            roles: engine.name === 'pg' ? ['pg_read_all_data'] : engine.name === 'mssql' ? ['dbcreator'] : []
+            // pg_read_all_stats: also on PostgreSQL 11 (pg_read_all_data is 14+)
+            roles: engine.name === 'pg' ? ['pg_read_all_stats'] : engine.name === 'mssql' ? ['dbcreator'] : []
          };
          if (engine.name === 'mssql') user.globalPrivileges = ['VIEW SERVER STATE'];
          if (engine.name === 'firebird') attributes.firstName = 'Mario';
@@ -83,7 +86,7 @@ for (const engine of getTestEngines().filter(e => e.customizations.usersManageme
          }
          if (engine.name === 'firebird') expect(details.attributes).toMatchObject({ firstName: 'Mario', active: true, admin: false });
          if (engine.name === 'pg') expect(details.attributes).toMatchObject({ canLogin: true, connectionLimit: 3, validUntil: null });
-         if (hasHost) expect(details.attributes).toMatchObject({ maxUserConnections: 4, accountLocked: false });
+         if (hasHost) expect(details.attributes).toMatchObject({ maxUserConnections: 4, ...canLock() && { accountLocked: false } });
          if (engine.name === 'mssql') expect(details.attributes).toMatchObject({ canLogin: true, checkPolicy: true, checkExpiration: false, defaultDatabase: 'master' });
       });
 
@@ -116,7 +119,7 @@ for (const engine of getTestEngines().filter(e => e.customizations.usersManageme
 
          if (hasHost) {
             user.host = 'localhost';
-            user.attributes.accountLocked = true;
+            if (canLock()) user.attributes.accountLocked = true;
             user.attributes.maxUserConnections = 0;
             user.globalPrivileges = ['PROCESS'];
             user.privileges.database[engine.schema] = ['SELECT', 'UPDATE', 'GRANT OPTION'];
@@ -144,14 +147,14 @@ for (const engine of getTestEngines().filter(e => e.customizations.usersManageme
 
          const users: antares.UserAccount[] = await client.getUsersList();
          const altered = users.find(u => u.name === renamed);
-         expect(altered.disabled).toBe(true);
+         expect(altered.disabled).toBe(!hasHost || canLock());
 
          const details: antares.UserDetails = await client.getUserDetails(altered);
          expect(details.globalPrivileges.sort()).toEqual(user.globalPrivileges.sort());
          expect(details.roles).toEqual(user.roles);
          if (hasHost) {
             expect(details.host).toBe('localhost');
-            expect(details.attributes).toMatchObject({ accountLocked: true, maxUserConnections: 0 });
+            expect(details.attributes).toMatchObject({ maxUserConnections: 0, ...canLock() && { accountLocked: true } });
             expect(details.privileges.database[engine.schema].sort()).toEqual(['GRANT OPTION', 'SELECT', 'UPDATE']);
          }
          if (engine.name === 'pg') {
