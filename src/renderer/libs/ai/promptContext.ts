@@ -1,5 +1,7 @@
 import { AiContextChipId, AiPromptBlock } from 'common/interfaces/ai';
 
+import type { AiChatItem } from './chatModel';
+
 /** Characters of the active tab sent as context */
 export const TAB_CONTEXT_MAX = 50000;
 const TRUNCATED_MARK = '\n-- [truncated by Antares]';
@@ -16,6 +18,33 @@ export interface PromptContextInput {
    chips: AiContextChipId[];
    /** Tables mentioned with @ (schema.table) */
    tables?: string[];
+   /** Earlier messages of the chat, for an agent session that has not seen them (see conversationTranscript) */
+   history?: string;
+}
+
+/** Characters of earlier conversation given to a new agent session */
+export const HISTORY_MAX = 20000;
+
+/**
+ * The chat so far as plain text, for an agent that did not take part in it (agent switched, session restarted):
+ * user and agent messages, tool calls by name. The most recent part is kept within `maxChars`.
+ */
+export function conversationTranscript (items: AiChatItem[], maxChars = HISTORY_MAX): string {
+   const lines = items.flatMap(item => {
+      if (item.kind === 'user') return [`User: ${item.text}`];
+      if (item.kind === 'agent') return [`Agent: ${item.text}`];
+      if (item.kind === 'tool') return [`[tool ${item.antaresTool ?? item.title}]`];
+      return [];
+   });
+   const kept: string[] = [];
+   let length = 0;
+   for (let i = lines.length - 1; i >= 0; i--) {
+      const added = lines[i].length + (kept.length ? 1 : 0);
+      if (length + added > maxChars) break;
+      kept.unshift(lines[i]);
+      length += added;
+   }
+   return kept.join('\n');
 }
 
 /**
@@ -24,6 +53,8 @@ export interface PromptContextInput {
  */
 export function buildPromptBlocks (input: PromptContextInput): AiPromptBlock[] {
    const blocks: AiPromptBlock[] = [];
+   if (input.history)
+      blocks.push({ type: 'text', text: `Earlier in this chat (with another agent or an earlier session, for context only):\n${input.history}` });
    const has = (chip: AiContextChipId) => input.chips.includes(chip);
 
    const context: string[] = [];

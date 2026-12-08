@@ -67,3 +67,24 @@ describe('AI prompt context: mentioned tables', () => {
       expect(JSON.stringify(buildPromptBlocks({ ...base, tables: [] }))).not.toContain('Tables mentioned');
    });
 });
+
+describe('AI prompt context: earlier conversation', () => {
+   it('transcript of user and agent messages with tool names', async () => {
+      const { conversationTranscript } = await import('../../../src/renderer/libs/ai/promptContext');
+      const text = conversationTranscript([
+         { kind: 'user', id: '1', text: 'Which tables?', chips: [] },
+         { kind: 'tool', id: '2', title: 'x', toolKind: 'read', status: 'completed', output: '{}', antaresTool: 'search_tables' },
+         { kind: 'agent', id: '3', text: 'orders and users', done: true },
+         { kind: 'notice', id: '4', code: 'cancelled', text: '' }
+      ]);
+      expect(text).toBe('User: Which tables?\n[tool search_tables]\nAgent: orders and users');
+   });
+
+   it('keeps the most recent part within the limit', async () => {
+      const { conversationTranscript } = await import('../../../src/renderer/libs/ai/promptContext');
+      const items = Array.from({ length: 50 }, (_, i) => ({ kind: 'user' as const, id: String(i), text: `message ${i}`, chips: [] as never[] }));
+      const text = conversationTranscript(items, 60);
+      expect(text.length).toBeLessThanOrEqual(60);
+      expect(text.endsWith('User: message 49')).toBe(true);
+   });
+});

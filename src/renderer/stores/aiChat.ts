@@ -3,7 +3,7 @@ import { defineStore } from 'pinia';
 
 import { chatDeps } from '@/libs/ai/chatDeps';
 import { addNotice, addSuggestion, AiChatItem, AiChatState, applyEvent, emptyChat, endTurn, setSuggestionStatus, startTurn } from '@/libs/ai/chatModel';
-import { buildPromptBlocks } from '@/libs/ai/promptContext';
+import { buildPromptBlocks, conversationTranscript } from '@/libs/ai/promptContext';
 
 const ALL_CHIPS: AiContextChipId[] = ['connection', 'schema', 'tab'];
 /** Longest announcement of an answer for screen readers */
@@ -19,6 +19,8 @@ export const useAiChatStore = defineStore('aiChat', {
       chips: {} as Record<string, AiContextChipId[]>,
       /** Tables mentioned with @ for the next message (schema.table) */
       mentions: {} as Record<string, string[]>,
+      /** Agent of the live session of each workspace that has seen the whole chat (null = no such session) */
+      sessionAgents: {} as Record<string, string | null>,
       /** Last schema seen by each chat, to notice context changes */
       schemas: {} as Record<string, string | null>
    }),
@@ -36,6 +38,7 @@ export const useAiChatStore = defineStore('aiChat', {
             store: this,
             unsubscribe: chatDeps.onEvent(event => {
                this.chats[event.workspaceUid] = applyEvent(this.chat(event.workspaceUid), event);
+               if (event.kind === 'ended') this.sessionAgents[event.workspaceUid] = null;
             })
          };
       },
@@ -47,6 +50,9 @@ export const useAiChatStore = defineStore('aiChat', {
 
          this.subscribe();
          const chips = this.chipsOf(uid);
+         // A session that did not see the chat (other agent, restarted) gets it as context
+         const earlier = this.chat(uid).items;
+         const history = earlier.length && this.sessionAgents[uid] !== agent.id ? conversationTranscript(earlier) : '';
          this.chats[uid] = startTurn(this.chat(uid), { text, chips });
          this.schemas[uid] = context.schema;
 
@@ -59,13 +65,15 @@ export const useAiChatStore = defineStore('aiChat', {
             schema: context.schema,
             tab: context.tab,
             chips,
-            tables: this.mentionsOf(uid)
+            tables: this.mentionsOf(uid),
+            history
          });
          this.mentions[uid] = [];
 
          const { status, response } = await chatDeps.prompt({ workspaceUid: uid, agent, connection: context.connection, schema: context.schema, prompt });
 
          if (status === 'success') {
+            this.sessionAgents[uid] = agent.id;
             this.chats[uid] = endTurn(this.chat(uid), response.stopReason);
             const answer = this.chat(uid).items.filter((i: AiChatItem) => i.kind === 'agent').at(-1);
             if (answer && answer.kind === 'agent') chatDeps.announce(answer.text.slice(0, ANNOUNCE_MAX));
@@ -87,6 +95,7 @@ export const useAiChatStore = defineStore('aiChat', {
       /** Kills the agent: the next prompt starts a new session (the chat stays) */
       async restart (uid: string) {
          await chatDeps.stop(uid);
+         this.sessionAgents[uid] = null;
          this.chats[uid] = { ...this.chat(uid), busy: false };
       },
 
@@ -116,6 +125,7 @@ export const useAiChatStore = defineStore('aiChat', {
 
       clear (uid: string) {
          this.chats[uid] = emptyChat();
+         this.sessionAgents[uid] = null;
       },
 
       toggleChip (uid: string, chip: AiContextChipId) {

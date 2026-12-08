@@ -40,6 +40,7 @@ const update = (uid: string, text: string): AiSessionEvent =>
 beforeEach(() => {
    setActivePinia(createPinia());
    vi.clearAllMocks();
+   deps.chatDeps.agent.mockReturnValue({ id: 'a', name: 'Agent', command: 'x', args: [], env: {} });
    deps.listeners.length = 0;
    deps.chatDeps.prompt.mockImplementation(() => new Promise(resolve => {
       deps.resolvePrompt = resolve;
@@ -169,6 +170,42 @@ describe('AI chat store', () => {
       const prompt = deps.chatDeps.prompt.mock.calls[0][0].prompt;
       expect(JSON.stringify(prompt)).toContain('shop.orders');
       expect(store.mentionsOf('w1')).toEqual([]);
+   });
+
+   it('switching agent sends the earlier chat as context', async () => {
+      const store = useAiChatStore();
+      const first = store.send('w1', 'Which tables?');
+      deps.emit(update('w1', 'orders and users'));
+      deps.resolvePrompt({ status: 'success', response: { stopReason: 'end_turn' } });
+      await first;
+      expect(JSON.stringify(deps.chatDeps.prompt.mock.calls[0][0].prompt)).not.toContain('Earlier in this chat');
+
+      deps.chatDeps.agent.mockReturnValue({ id: 'b', name: 'Other', command: 'y', args: [], env: {} });
+      store.send('w1', 'And their sizes?');
+      const prompt = JSON.stringify(deps.chatDeps.prompt.mock.calls[1][0].prompt);
+      expect(prompt).toContain('Earlier in this chat');
+      expect(prompt).toContain('User: Which tables?');
+      expect(prompt).toContain('Agent: orders and users');
+      expect(prompt).not.toContain('User: And their sizes?');
+   });
+
+   it('the same agent does not get the chat again', async () => {
+      const store = useAiChatStore();
+      const first = store.send('w1', 'one');
+      deps.resolvePrompt({ status: 'success', response: { stopReason: 'end_turn' } });
+      await first;
+      store.send('w1', 'two');
+      expect(JSON.stringify(deps.chatDeps.prompt.mock.calls[1][0].prompt)).not.toContain('Earlier in this chat');
+   });
+
+   it('a new session after the agent ended gets the chat again', async () => {
+      const store = useAiChatStore();
+      const first = store.send('w1', 'one');
+      deps.resolvePrompt({ status: 'success', response: { stopReason: 'end_turn' } });
+      await first;
+      deps.emit({ workspaceUid: 'w1', kind: 'ended', error: { code: 'agent-exited', message: 'gone' } });
+      store.send('w1', 'two');
+      expect(JSON.stringify(deps.chatDeps.prompt.mock.calls[1][0].prompt)).toContain('User: one');
    });
 
    it('clear empties the chat', () => {
