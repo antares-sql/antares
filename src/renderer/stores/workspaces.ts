@@ -1,4 +1,4 @@
-import customizations from 'common/customizations';
+import { detectClient, resolveCustomizations } from 'common/customizations/resolve';
 import {
    ClientCode,
    CollationInfos,
@@ -115,6 +115,7 @@ export interface Workspace {
       name: string;
       arch: string;
       os: string;
+      flavor?: string;
    };
    engines?: Record<string, string | boolean | number>[];
 }
@@ -250,29 +251,24 @@ export const useWorkspacesStore = defineStore('workspaces', {
                   else {
                      connectionsStore.updateLastConnection(connection.uid);
 
-                     const clientCustomizations: Customizations = customizations[connection.client];
+                     const { status: versionStatus, response: versionResponse } = await Schema.getVersion(connection.uid);
+                     let version: Workspace['version'] = null;
+
+                     if (versionStatus === 'error')
+                        notificationsStore.addNotification({ status: versionStatus, message: versionResponse });
+                     else
+                        version = versionResponse;
+
+                     // A MySQL connection can point to MariaDB and vice versa: the server decides
+                     const client = detectClient(connection.client, version);
+
+                     if (client !== connection.client)
+                        connectionsStore.editConnection({ ...connection, client });
+
+                     // Unknown version: base customizations, without versioned overrides and types
+                     const clientCustomizations = resolveCustomizations(client, version?.number);
                      const dataTypes = clientCustomizations.dataTypes;
                      const indexTypes = clientCustomizations.indexTypes;
-
-                     const { status, response: version } = await Schema.getVersion(connection.uid);
-
-                     if (status === 'error')
-                        notificationsStore.addNotification({ status, message: version });
-
-                     // Check if Maria or MySQL
-                     const isMySQL = version.name.includes('MySQL');
-                     const isMaria = version.name.includes('Maria');
-
-                     if (isMySQL && connection.client !== 'mysql') {
-                        const connProxy = Object.assign({}, connection);
-                        connProxy.client = 'mysql';
-                        connectionsStore.editConnection(connProxy);
-                     }
-                     else if (isMaria && connection.client === 'mysql') {
-                        const connProxy = Object.assign({}, connection);
-                        connProxy.client = 'maria';
-                        connectionsStore.editConnection(connProxy);
-                     }
 
                      const cachedTabs: WorkspaceTab[] = settingsStore.restoreTabs ? normalizeGroups(persistentStore.get(connection.uid, []) as WorkspaceTab[]) : [];
 
@@ -292,7 +288,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
                      this.workspaces = (this.workspaces as Workspace[]).map(workspace => workspace.uid === connection.uid
                         ? {
                            ...workspace,
-                           client: connection.client,
+                           client,
                            dataTypes,
                            indexTypes,
                            customizations: clientCustomizations,

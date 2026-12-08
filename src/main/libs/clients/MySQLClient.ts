@@ -1145,6 +1145,8 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
          switch (curr.Variable_name) {
             case 'version':
                acc.number = curr.Value.split('-')[0];
+               // Always "x.y.z-MariaDB..." on MariaDB, while version_comment depends on the distribution
+               if (/mariadb/i.test(curr.Value)) acc.flavor = 'maria';
                break;
             case 'version_comment':
                acc.name = curr.Value.replace('(GPL)', '');
@@ -1162,6 +1164,8 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
          name: string;
          arch: string;
          os: string;
+         /** 'maria' when the server is MariaDB, undefined otherwise (MySQL or a fork) */
+         flavor?: 'maria';
       };
    }
 

@@ -1,5 +1,5 @@
 import customizations from 'common/customizations';
-import { applyVersion, filterDataTypes, resolveCustomizations } from 'common/customizations/resolve';
+import { applyVersion, detectClient, filterDataTypes, resolveCustomizations } from 'common/customizations/resolve';
 import { TypesGroup } from 'common/interfaces/antares';
 import { Customizations } from 'common/interfaces/customizations';
 import { describe, expect, it } from 'vitest';
@@ -86,5 +86,22 @@ describe('resolveCustomizations', () => {
          }
       }
       expect(customizations).toEqual(snapshot);
+   });
+});
+
+describe('detectClient', () => {
+   it.each([
+      ['mysql', { name: 'mariadb.org binary distribution', flavor: 'maria' }, 'maria'],
+      ['mysql', { name: 'Debian 12', flavor: 'maria' }, 'maria'],
+      ['maria', { name: 'MySQL Community Server - GPL' }, 'mysql'],
+      ['mysql', { name: 'MariaDB Server' }, 'maria'],
+      ['maria', { name: 'Source distribution' }, 'maria'],
+      ['mysql', { name: 'Percona Server (GPL), Release 32' }, 'mysql'],
+      ['mysql', undefined, 'mysql'],
+      ['maria', null, 'maria'],
+      ['pg', { name: 'MariaDB' }, 'pg'],
+      ['mssql', { name: 'Microsoft SQL Server 2022' }, 'mssql']
+   ] as const)('%s + %j → %s', (client, version, expected) => {
+      expect(detectClient(client, version)).toBe(expected);
    });
 });
