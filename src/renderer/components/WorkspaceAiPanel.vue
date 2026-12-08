@@ -26,7 +26,7 @@
          <BaseSelect
             v-if="agentOptions.length"
             v-model="selectedAgentId"
-            class="form-select small-select workspace-ai-panel-agent"
+            class="form-select select-sm workspace-ai-panel-agent"
             :options="agentOptions"
             option-track-by="id"
             option-label="name"
@@ -142,48 +142,48 @@
                :aria-label="t('ai.context')"
                role="group"
             >
-               <button
+               <span
                   v-for="chip in activeChips"
                   :key="chip.id"
-                  type="button"
                   class="ai-chip"
-                  :title="t('ai.removeContext', { name: chip.label })"
-                  :aria-label="t('ai.removeContext', { name: chip.label })"
-                  @click="aiChat.toggleChip(connection.uid, chip.id)"
                >
                   <BaseIcon
                      :icon-name="chip.icon"
                      :size="14"
                      class="mr-1"
                   />
-                  <span class="cut-text">{{ chip.label }}</span>
-                  <BaseIcon
-                     icon-name="x"
-                     :size="12"
-                     class="ml-1"
-                  />
-               </button>
-               <button
+                  <span class="cut-text" :title="chip.label">{{ chip.label }}</span>
+                  <button
+                     type="button"
+                     class="ai-chip-remove"
+                     :title="t('ai.removeContext', { name: chip.label })"
+                     :aria-label="t('ai.removeContext', { name: chip.label })"
+                     @click="aiChat.toggleChip(connection.uid, chip.id)"
+                  >
+                     <BaseIcon icon-name="x" :size="12" />
+                  </button>
+               </span>
+               <span
                   v-for="table in mentions"
                   :key="table"
-                  type="button"
                   class="ai-chip"
-                  :title="t('ai.removeContext', { name: table })"
-                  :aria-label="t('ai.removeContext', { name: table })"
-                  @click="aiChat.removeMention(connection.uid, table)"
                >
                   <BaseIcon
                      icon-name="table"
                      :size="14"
                      class="mr-1"
                   />
-                  <span class="cut-text">{{ table }}</span>
-                  <BaseIcon
-                     icon-name="x"
-                     :size="12"
-                     class="ml-1"
-                  />
-               </button>
+                  <span class="cut-text" :title="table">{{ table }}</span>
+                  <button
+                     type="button"
+                     class="ai-chip-remove"
+                     :title="t('ai.removeContext', { name: table })"
+                     :aria-label="t('ai.removeContext', { name: table })"
+                     @click="aiChat.removeMention(connection.uid, table)"
+                  >
+                     <BaseIcon icon-name="x" :size="12" />
+                  </button>
+               </span>
             </div>
             <div class="ai-input-wrap">
                <ul
@@ -207,8 +207,12 @@
                         :size="14"
                         class="mr-1"
                      />
-                     <span class="cut-text">{{ option.label }}</span>
-                     <span v-if="option.detail" class="ai-suggestion-detail cut-text">{{ option.detail }}</span>
+                     <span class="ai-suggestion-label">{{ option.label }}</span>
+                     <span
+                        v-if="option.detail"
+                        class="ai-suggestion-detail"
+                        :title="option.detail"
+                     >{{ option.detail }}</span>
                   </li>
                </ul>
                <textarea
@@ -579,6 +583,13 @@ onBeforeUnmount(() => {
     color: var(--text-muted);
     font-size: 0.7rem;
     padding: 0.2rem 0;
+
+    .loading {
+      display: inline-block;
+      flex: none;
+      width: 0.8rem;
+      height: 0.8rem;
+    }
   }
 
   .workspace-ai-panel-input {
@@ -603,16 +614,28 @@ onBeforeUnmount(() => {
     display: inline-flex;
     align-items: center;
     max-width: 100%;
-    padding: 0.05rem 0.3rem;
+    padding: 0.05rem 0.1rem 0.05rem 0.3rem;
     font-size: 0.65rem;
     color: var(--text);
     background: var(--bg-raised);
     border: var(--border-width) solid var(--border-subtle);
     border-radius: var(--radius);
-    cursor: pointer;
 
-    &:hover {
-      border-color: var(--primary-color);
+    .ai-chip-remove {
+      display: inline-flex;
+      align-items: center;
+      margin-left: 0.2rem;
+      padding: 0.1rem;
+      color: var(--text-muted);
+      background: none;
+      border: none;
+      border-radius: calc(var(--radius) / 2);
+      cursor: pointer;
+
+      &:hover {
+        color: var(--text);
+        background: var(--bg-surface);
+      }
     }
   }
 
@@ -649,9 +672,20 @@ onBeforeUnmount(() => {
       }
     }
 
+    // The name keeps its width; the description takes what is left and is cut
+    .ai-suggestion-label {
+      flex: 0 0 auto;
+      white-space: nowrap;
+    }
+
     .ai-suggestion-detail {
-      margin-left: auto;
-      padding-left: 0.4rem;
+      flex: 1 1 auto;
+      min-width: 0;
+      padding-left: 0.6rem;
+      text-align: right;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
       opacity: 0.7;
     }
   }
