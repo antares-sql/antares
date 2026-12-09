@@ -227,7 +227,7 @@
                      class="ai-chip"
                   >
                      <BaseIcon
-                        :icon-name="mention.kind === 'schema' ? 'tables' : 'table'"
+                        :icon-name="mention.kind === 'schema' ? 'database' : 'table'"
                         :size="14"
                         class="mr-1"
                      />
@@ -418,7 +418,7 @@ watch(() => agent.value?.id, loadOllamaModels, { immediate: true });
 const activeChips = computed(() => {
    const tab = activeTab.value;
    const chips: Record<AiContextChipId, { label: string | null; icon: string }> = {
-      schema: { label: schema.value, icon: 'tables' },
+      schema: { label: schema.value, icon: 'database' },
       tab: { label: tab?.type === 'query' ? tab.ai?.title || tab.elementName || `Query #${tab.index}` : null, icon: 'code' }
    };
    return aiChat.chipsOf(props.connection.uid)
@@ -468,7 +468,7 @@ const updateSuggestions = () => {
             id: `${m.kind}:${m.id}`,
             label: m.name,
             detail: m.kind === 'schema' ? t('ai.schema') : m.schema,
-            icon: m.kind === 'schema' ? 'tables' : 'table',
+            icon: m.kind === 'schema' ? 'database' : 'table',
             mention: { kind: m.kind, id: m.id }
          }));
       suggest.value = items.length ? { kind: 'mention', start: mention.start, items, index: 0 } : null;
@@ -927,6 +927,13 @@ onBeforeUnmount(() => {
         background: var(--primary-color);
         color: var(--primary-color-text);
       }
+    }
+
+    // Text centered on the icon as in the chips: line box trimmed to capitals + baseline
+    .ai-suggestion-label,
+    .ai-suggestion-detail {
+      text-box: trim-both cap alphabetic;
+      padding-block: 0.3em;
     }
 
     // The name keeps its width; the description takes what is left and is cut
