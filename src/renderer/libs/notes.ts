@@ -1,0 +1,44 @@
+import { Marked } from 'marked';
+
+import type { ConnectionNote } from '@/stores/scratchpad';
+
+/** Titles the note modals give to notes saved without one ("NOTE: <uid>", "QUERY: <uid>"...) */
+const isAutomaticTitle = (note: ConnectionNote) => !note.title || note.title === `${note.type.toLocaleUpperCase()}: ${note.uid}`;
+
+// Markdown marks at the start of a line (heading, quote, list, task) and inline emphasis
+const lineMarks = /^(#{1,6}\s+|>\s*|[-*+]\s+(\[[ xX]\]\s+)?|\d+[.)]\s+(\[[ xX]\]\s+)?)+/;
+const inlineMarks = /(\*\*|__|\*|_|~~|`)/g;
+
+/** Name of a note in the list: the query name, otherwise the first line of its text without markdown marks */
+export const noteTitle = (note: ConnectionNote): string => {
+   if (note.type === 'query' && !isAutomaticTitle(note)) return note.title;
+
+   const firstLine = note.note.split('\n').map(line => line.trim()).find(Boolean) ?? '';
+   if (note.type === 'query') return firstLine;
+
+   return firstLine.replace(lineMarks, '').replace(inlineMarks, '').trim() || firstLine;
+};
+
+// Links are shown without a target, list items without what's in parentheses (as the notes always did)
+const marked = new Marked({
+   renderer: {
+      listitem (text: string) {
+         return `<li>${text.replace(/ *\([^)]*\) */g, '')}</li>`;
+      },
+      link (_href: string, _title: string, text: string) {
+         return `<a>${text}</a>`;
+      }
+   }
+});
+
+/** A note (or TODO) as HTML: its markdown with HTML tags escaped and the search term highlighted */
+export const renderNoteMarkdown = (text: string, searchTerm: string): string => {
+   let escaped = text.replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+
+   if (searchTerm) {
+      const regexp = new RegExp(`(${searchTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
+      escaped = escaped.replace(regexp, '<span class="text-primary text-bold">$1</span>');
+   }
+
+   return marked.parse(escaped, { async: false }) as string;
+};

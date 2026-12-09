@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildHistoryRows, dayLabel, HistoryRow, moveSelection } from '@/libs/historyList';
+import { buildDayRows, dayLabel, DayRow, moveSelection } from '@/libs/dayRows';
 import type { HistoryRecord } from '@/stores/history';
 
 const now = new Date(2026, 11, 9, 15, 0, 0);
 const at = (day: number, hour: number) => new Date(2026, 11, day, hour, 0, 0);
 const record = (uid: string, date: Date | string): HistoryRecord => ({ uid, sql: `SELECT ${uid}`, date: date as Date, schema: 'public' });
 
-const kinds = (rows: HistoryRow[]) => rows.map(r => r.kind === 'day' ? `#${r.label}` : r.record.uid);
+const kinds = (rows: DayRow<HistoryRecord>[]) => rows.map(r => r.kind === 'day' ? `#${r.label}` : r.record.uid);
 
-describe('history list', () => {
+describe('day rows', () => {
    it('names today and yesterday, other days by date', () => {
       expect(dayLabel(at(9, 1), now, 'en-US')).toBe('Today');
       expect(dayLabel(at(8, 23), now, 'en-US')).toBe('Yesterday');
@@ -19,7 +19,7 @@ describe('history list', () => {
    });
 
    it('puts a day row before the queries of each day', () => {
-      const rows = buildHistoryRows([
+      const rows = buildDayRows([
          record('a', at(9, 14)),
          record('b', at(9, 10)),
          record('c', at(8, 18)),
@@ -31,12 +31,12 @@ describe('history list', () => {
    });
 
    it('reads the dates stored as strings', () => {
-      const rows = buildHistoryRows([record('a', at(9, 14).toISOString())], now, 'en-US');
+      const rows = buildDayRows([record('a', at(9, 14).toISOString())], now, 'en-US');
       expect(kinds(rows)).toEqual(['#Today', 'a']);
    });
 
    it('moves the selection over query rows only', () => {
-      const rows = buildHistoryRows([
+      const rows = buildDayRows([
          record('a', at(9, 14)),
          record('b', at(8, 18)),
          record('c', at(8, 10))

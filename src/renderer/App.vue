@@ -46,6 +46,7 @@ import ModalExportSchema from '@/components/ModalExportSchema.vue';
 import TheSettingBar from '@/components/TheSettingBar.vue';
 import { localeDirection } from '@/i18n/supported-locales';
 import { installTabRequests } from '@/libs/ai/tabActionsDeps';
+import { editorFontSizes } from '@/libs/editor/themes';
 import { titleBarOverlayColors } from '@/libs/themes/titleBarColors';
 import { useApplicationStore } from '@/stores/application';
 import { useConnectionsStore } from '@/stores/connections';
@@ -78,10 +79,15 @@ const {
    isScratchpad
 } = storeToRefs(applicationStore);
 const { connections } = storeToRefs(connectionsStore);
-const { disableBlur, uiFontSize, locale } = storeToRefs(settingsStore);
+const { disableBlur, uiFontSize, editorFontSize, locale } = storeToRefs(settingsStore);
 const themesStore = useThemesStore();
 const { activeTheme, appearance, cssVariables, syntaxVariables } = storeToRefs(themesStore);
-const themeVariables = computed(() => ({ ...cssVariables.value, ...syntaxVariables.value }));
+/** Theme colors, plus the code editor font size for code shown outside the editor (.code-frame) */
+const themeVariables = computed(() => ({
+   ...cssVariables.value,
+   ...syntaxVariables.value,
+   '--editor-font-size': editorFontSizes[editorFontSize.value] ?? editorFontSizes.medium
+}));
 const { getSelected: selectedWorkspace } = storeToRefs(workspacesStore);
 
 const { checkVersionUpdate } = applicationStore;

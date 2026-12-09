@@ -56,15 +56,19 @@
                   style="line-height: 1;"
                   class="text-gray"
                >({{ t('application.markdownSupported') }})</small></label>
-               <BaseTextEditor
-                  v-model="localNote.note"
-                  :mode="editorMode"
-                  :show-line-numbers="false"
-                  :auto-focus="true"
-                  :height="400"
-                  :width="640"
-                  :resizable="true"
-               />
+               <!-- Framed like the note previews; queries get line numbers, as there (remounted to change them) -->
+               <div class="code-frame note-editor-frame">
+                  <BaseTextEditor
+                     :key="editorMode"
+                     v-model="localNote.note"
+                     :mode="editorMode"
+                     :show-line-numbers="localNote.type === 'query'"
+                     :auto-focus="true"
+                     :height="400"
+                     :width="640"
+                     :resizable="true"
+                  />
+               </div>
             </div>
          </form>
       </template>
@@ -132,3 +136,10 @@ onBeforeMount(() => {
 });
 
 </script>
+
+<style lang="scss" scoped>
+.note-editor-frame {
+  width: fit-content;
+  max-width: 100%;
+}
+</style>

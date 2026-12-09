@@ -579,6 +579,7 @@ export const enUS = {
       dataImportSuccess: 'Data successfully imported',
       note: 'Note | Notes',
       thereAreNoNotesYet: 'There are no notes yet',
+      noMatchingNotes: 'No notes match the search',
       addNote: 'Add note',
       editNote: 'Edit note',
       saveAsNote: 'Save as note',

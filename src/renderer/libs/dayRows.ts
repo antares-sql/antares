@@ -1,9 +1,13 @@
-import type { HistoryRecord } from '@/stores/history';
+/** Something listed by date (query history entries, notes) */
+export interface DatedRecord {
+   uid: string;
+   date: Date | string;
+}
 
-/** Rows of the query history list: a day header before the queries run that day */
-export type HistoryRow =
+/** Rows of a list grouped by day: a day header before the records of each day */
+export type DayRow<T extends DatedRecord> =
    | { kind: 'day'; key: string; label: string }
-   | { kind: 'query'; key: string; record: HistoryRecord };
+   | { kind: 'record'; key: string; record: T };
 
 const startOfDay = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
 const dayKey = (date: Date) => `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
@@ -26,9 +30,9 @@ export const dayLabel = (value: Date | string, now: Date, locale: string): strin
    });
 };
 
-/** The history (newest first) as list rows, with a day row before the queries of each day */
-export const buildHistoryRows = (records: HistoryRecord[], now: Date, locale: string): HistoryRow[] => {
-   const rows: HistoryRow[] = [];
+/** Records (newest first) as list rows, with a day row before the records of each day */
+export const buildDayRows = <T extends DatedRecord>(records: T[], now: Date, locale: string): DayRow<T>[] => {
+   const rows: DayRow<T>[] = [];
    let lastDay: string = null;
 
    for (const record of records) {
@@ -37,19 +41,19 @@ export const buildHistoryRows = (records: HistoryRecord[], now: Date, locale: st
          rows.push({ kind: 'day', key: `day-${day}`, label: dayLabel(record.date, now, locale) });
          lastDay = day;
       }
-      rows.push({ kind: 'query', key: record.uid, record });
+      rows.push({ kind: 'record', key: record.uid, record });
    }
 
    return rows;
 };
 
-/** Index of the query row `step` queries away from `current` (day rows are skipped), kept within the list; -1 without queries */
-export const moveSelection = (rows: HistoryRow[], current: number, step: number): number => {
-   const queries = rows.reduce<number[]>((acc, row, i) => row.kind === 'query' ? [...acc, i] : acc, []);
-   if (!queries.length) return -1;
+/** Index of the record row `step` records away from `current` (day rows are skipped), kept within the list; -1 without records */
+export const moveSelection = (rows: DayRow<DatedRecord>[], current: number, step: number): number => {
+   const records = rows.reduce<number[]>((acc, row, i) => row.kind === 'record' ? [...acc, i] : acc, []);
+   if (!records.length) return -1;
 
-   const position = queries.indexOf(current);
-   if (position === -1) return queries[0];
+   const position = records.indexOf(current);
+   if (position === -1) return records[0];
 
-   return queries[Math.min(Math.max(position + step, 0), queries.length - 1)];
+   return records[Math.min(Math.max(position + step, 0), records.length - 1)];
 };

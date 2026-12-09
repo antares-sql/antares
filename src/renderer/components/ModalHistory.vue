@@ -104,16 +104,11 @@
                         <div class="history-preview-meta">
                            <span v-if="selectedRecord.schema">{{ selectedRecord.schema }} · </span>{{ formatDate(selectedRecord.date) }}
                         </div>
-                        <div class="history-preview-sql history-sql">
-                           <div
-                              v-for="(line, i) in previewLines"
-                              :key="i"
-                              class="history-preview-line"
-                           >
-                              <span class="history-line-number" aria-hidden="true">{{ i + 1 }}</span>
-                              <span class="history-line-code" v-html="line || '<br>'" />
-                           </div>
-                        </div>
+                        <BaseCodePreview
+                           class="history-preview-sql"
+                           :code="selectedRecord.sql"
+                           :dialect="sqlDialect"
+                        />
                         <div class="history-actions">
                            <button class="btn btn-primary btn-sm" @click="insertQuery">
                               <BaseIcon
@@ -196,13 +191,14 @@ import {
 } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import BaseCodePreview from '@/components/BaseCodePreview.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseVirtualScroll from '@/components/BaseVirtualScroll.vue';
 import { useFilters } from '@/composables/useFilters';
 import { useFocusTrap } from '@/composables/useFocusTrap';
 import { copyText } from '@/libs/copyText';
+import { buildDayRows, DayRow, moveSelection } from '@/libs/dayRows';
 import { highlightSql } from '@/libs/editor/sql/highlightSql';
-import { buildHistoryRows, HistoryRow, moveSelection } from '@/libs/historyList';
 import { useConnectionsStore } from '@/stores/connections';
 import { HistoryRecord, useHistoryStore } from '@/stores/history';
 import { useScratchpadStore } from '@/stores/scratchpad';
@@ -245,16 +241,12 @@ const filteredHistory = computed(() => {
    const term = localSearchTerm.value.toLowerCase();
    return term ? history.value.filter(q => q.sql.toLowerCase().includes(term)) : history.value;
 });
-const rows = computed<HistoryRow[]>(() => buildHistoryRows(filteredHistory.value, new Date(), locale.value));
+const rows = computed<DayRow<HistoryRecord>[]>(() => buildDayRows(filteredHistory.value, new Date(), locale.value));
 const selectedRow = computed(() => {
    const row = rows.value[selectedIndex.value];
-   return row?.kind === 'query' ? row : null;
+   return row?.kind === 'record' ? row : null;
 });
 const selectedRecord = computed(() => selectedRow.value?.record ?? null);
-/** Highlighted lines of the selected query (highlightSql breaks lines with "\n" outside its spans) */
-const previewLines = computed(() => selectedRecord.value
-   ? highlightSql(selectedRecord.value.sql.replace(/\s+$/, ''), sqlDialect.value).split('\n')
-   : []);
 
 const parseKeys = (keys: string[]) => formatKeys(keys as unknown as Record<number, string>[]);
 const optionId = (key: string) => `${listId}-${key}`;
@@ -326,7 +318,7 @@ const deleteSelected = () => {
    const record = selectedRecord.value;
    if (!record) return;
 
-   const queryRows = rows.value.filter(r => r.kind === 'query');
+   const queryRows = rows.value.filter(r => r.kind === 'record');
    const position = queryRows.findIndex(r => r.key === record.uid);
    // The next query takes its place (the previous one if it was the last)
    const next = queryRows[position + 1] ?? queryRows[position - 1];
@@ -501,44 +493,9 @@ onBeforeUnmount(() => {
   color: var(--text-muted);
 }
 
-// The selected query as in the code editor: its colors, a gutter with the line numbers
 .history-preview-sql {
   flex: 1;
   min-height: 0;
-  overflow: auto;
-  padding: 0.3rem 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: linear-gradient(
-    to right,
-    var(--syntax-gutter-background, var(--bg-panel)) 2.6rem,
-    var(--syntax-background, var(--bg-surface)) 2.6rem
-  );
-  line-height: 1.6;
-}
-
-.history-preview-line {
-  display: flex;
-}
-
-.history-line-number {
-  flex-shrink: 0;
-  width: 2.6rem;
-  padding-right: 0.6rem;
-  text-align: right;
-  color: var(--syntax-gutter-foreground, var(--text-muted));
-  user-select: none;
-}
-
-// The query can be selected and copied (the app disables text selection globally); line numbers can't
-.history-line-code {
-  flex: 1;
-  min-width: 0;
-  min-height: 1.6em;
-  user-select: text;
-  padding: 0 0.6rem;
-  white-space: pre-wrap;
-  word-break: break-word;
 }
 
 .history-sql {

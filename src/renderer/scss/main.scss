@@ -542,6 +542,25 @@ code.sql {
   }
 }
 
+/*
+ * Code shown or written outside the query editor looks like it (history and notes previews, note editors):
+ * editor colors (--syntax-*) inside the theme border. .code-frame-font adds the editor font
+ * (--editor-font-size set by App.vue, same families as libs/editor/themes buildFontTheme).
+ */
+.code-frame {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--syntax-background, var(--bg-surface));
+  color: var(--syntax-foreground, var(--text));
+}
+
+.code-frame-font {
+  font-family: "Monaco", "Menlo", "Ubuntu Mono", "Consolas", "Source Code Pro", "source-code-pro", monospace;
+  font-size: var(--editor-font-size, 14px);
+  line-height: 1.4;
+}
+
 /* Accessibility */
 
 /*

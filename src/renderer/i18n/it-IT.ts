@@ -575,6 +575,7 @@ export const itIT = {
       dataImportSuccess: 'Dati importati correttamente',
       note: 'Nota | Note',
       thereAreNoNotesYet: 'Non ci sono ancora note',
+      noMatchingNotes: 'Nessuna nota corrisponde alla ricerca',
       addNote: 'Aggiungi nota',
       editNote: 'Modifica nota',
       saveAsNote: 'Salva come nota',
