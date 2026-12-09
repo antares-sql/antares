@@ -6,17 +6,20 @@ import * as http from 'http';
 import { AddressInfo } from 'net';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { AiAgentConfig } from '../../../src/common/interfaces/ai';
+import { AiAgentConfig, AiModelState } from '../../../src/common/interfaces/ai';
 import { resolveAiPolicy } from '../../../src/common/libs/aiPolicy';
 import { AiError } from '../../../src/main/libs/ai/AiError';
-import { OllamaSession, parseTextToolCalls } from '../../../src/main/libs/ai/builtin/ollamaSession';
+import { listOllamaModels, OllamaSession, parseTextToolCalls } from '../../../src/main/libs/ai/builtin/ollamaSession';
 import { fakeReader } from './fakeReader';
 
 type ChatTurn = { chunks: Record<string, unknown>[]; delayMs?: number };
 
 interface FakeOllama { url: string; requests: Record<string, unknown>[]; close: () => Promise<void> }
 
-async function fakeOllama (turns: ChatTurn[], capabilities = ['completion', 'tools']): Promise<FakeOllama> {
+/** Capabilities of every model, or by model name (the names are also the installed models) */
+type Capabilities = string[] | Record<string, string[]>;
+
+async function fakeOllama (turns: ChatTurn[], capabilities: Capabilities = ['completion', 'tools']): Promise<FakeOllama> {
    const requests: Record<string, unknown>[] = [];
    let turn = 0;
    const sockets = new Set<import('net').Socket>();
@@ -27,7 +30,19 @@ async function fakeOllama (turns: ChatTurn[], capabilities = ['completion', 'too
       });
       req.on('end', async () => {
          if (req.url === '/api/version') return res.end(JSON.stringify({ version: '0.40.18' }));
-         if (req.url === '/api/show') return res.end(JSON.stringify({ capabilities }));
+         if (req.url === '/api/show') {
+            const model = JSON.parse(body).model as string;
+            if (Array.isArray(capabilities)) return res.end(JSON.stringify({ capabilities }));
+            if (!capabilities[model]) {
+               res.statusCode = 404;
+               return res.end(JSON.stringify({ error: 'model not found' }));
+            }
+            return res.end(JSON.stringify({ capabilities: capabilities[model] }));
+         }
+         if (req.url === '/api/tags') {
+            const names = Array.isArray(capabilities) ? ['qwen3:8b'] : Object.keys(capabilities);
+            return res.end(JSON.stringify({ models: names.map(name => ({ name })) }));
+         }
          if (req.url === '/api/chat') {
             requests.push(JSON.parse(body));
             const current = turns[Math.min(turn++, turns.length - 1)];
@@ -73,16 +88,18 @@ afterEach(async () => {
    ollama = null;
 });
 
-async function start (turns: ChatTurn[], capabilities?: string[]) {
+async function start (turns: ChatTurn[], capabilities?: Capabilities) {
    ollama = await fakeOllama(turns, capabilities);
    const updates: Record<string, unknown>[] = [];
+   const models: AiModelState[] = [];
    session = await OllamaSession.start({
       agent: agent(ollama.url),
       mcp: { connectionName: 'Shop', reader, policy: resolveAiPolicy({ preset: 'development' }), defaultSchema: 'shop' },
       cwd: '',
-      onUpdate: u => updates.push(u as Record<string, unknown>)
+      onUpdate: u => updates.push(u as Record<string, unknown>),
+      onModels: m => models.push(m)
    });
-   return { session, updates };
+   return { session, updates, models };
 }
 
 const say = (text: string, done = false) => ({ message: { role: 'assistant', content: text }, done });
@@ -171,6 +188,37 @@ describe('built-in Ollama agent', () => {
       await session.prompt('hi');
       expect(updates.filter(u => u.sessionUpdate === 'agent_message_chunk').map(u => (u.content as { text: string }).text)).toEqual(['```sql\nSELECT 1\n```']);
       expect(updates.some(u => u.sessionUpdate === 'tool_call')).toBe(false);
+   });
+});
+
+describe('model of the built-in agent', () => {
+   const installed = { 'llama3.1:8b': ['completion', 'tools'], 'qwen3:8b': ['completion', 'tools', 'thinking'], 'gemma:2b': ['completion'] };
+
+   it('reports the installed models that can call tools and the one in use', async () => {
+      const { models } = await start([{ chunks: [say('ok', true)] }], installed);
+      expect(models.at(-1)).toEqual({
+         options: [{ id: 'llama3.1:8b', name: 'llama3.1:8b' }, { id: 'qwen3:8b', name: 'qwen3:8b' }],
+         current: 'qwen3:8b'
+      });
+      expect(await listOllamaModels(ollama.url)).toEqual(['llama3.1:8b', 'qwen3:8b']);
+   });
+
+   it('switches model keeping the conversation', async () => {
+      const { session, models } = await start([{ chunks: [say('first', true)] }, { chunks: [say('second', true)] }], installed);
+      await session.prompt('one');
+      await session.setModel('llama3.1:8b');
+      await session.prompt('two');
+      const second = ollama.requests[1] as { model: string; think?: boolean; messages: { content: string }[] };
+      expect(second.model).toBe('llama3.1:8b');
+      expect(second.think).toBeUndefined();
+      expect(second.messages.map(m => m.content)).toEqual(expect.arrayContaining(['one', 'first', 'two']));
+      expect(models.at(-1).current).toBe('llama3.1:8b');
+   });
+
+   it('refuses a model that cannot call tools and keeps the current one', async () => {
+      const { session } = await start([{ chunks: [say('ok', true)] }], installed);
+      await expect(session.setModel('gemma:2b')).rejects.toMatchObject({ code: 'model-no-tools' });
+      expect(session.models.current).toBe('qwen3:8b');
    });
 });
 

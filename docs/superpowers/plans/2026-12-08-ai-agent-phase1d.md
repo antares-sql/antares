@@ -45,8 +45,8 @@
 
 ### Task 3: Model choice
 - ACP: read `configOptions` (category `model`) from `session/new` and `config_option_update`; event `ai-session-event` kind `info` with `{ models, current }`; IPC `ai-set-model` → `session/set_config_option`. Ollama: `/api/tags`, applies to the next request.
-- Last choice per agent saved in settings (`ai_agent_models`) and re-applied on new sessions.
-- Chat header: model select next to the agent select, hidden while no models are known.
+- Last choice per agent saved in the agent's `model` (as for Ollama) and re-applied on new sessions; a change is switched in the live session (no restart).
+- Model select next to Send (the header is too narrow), hidden while fewer than two models are known.
 - Tests: model extraction from config options, re-apply on start, store/UI wiring.
 
 ### Task 4: Chat history

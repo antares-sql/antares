@@ -232,6 +232,18 @@
                />
             </div>
             <div class="workspace-ai-panel-send">
+               <BaseSelect
+                  v-if="modelOptions.length > 1"
+                  :model-value="currentModel"
+                  class="form-select select-sm workspace-ai-panel-model"
+                  :options="modelOptions"
+                  option-track-by="id"
+                  option-label="name"
+                  :disabled="chat.busy"
+                  :aria-label="t('ai.model')"
+                  :title="t('ai.modelInfo')"
+                  @update:model-value="changeModel"
+               />
                <button
                   v-if="chat.busy"
                   type="button"
@@ -274,6 +286,7 @@ import { useI18n } from 'vue-i18n';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import WorkspaceAiPanelItem from '@/components/WorkspaceAiPanelItem.vue';
+import Ai from '@/ipc-api/Ai';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { isAiAllowed } from '@/libs/ai/agentSettings';
 import { mentionAt, tableSuggestions } from '@/libs/ai/mentions';
@@ -324,6 +337,26 @@ const activeTab = computed(() => workspace.value?.tabs.find(tab => tab.uid === w
 watch(aiAgentId, id => {
    selectedAgentId.value = id;
 });
+
+/* Model choice: the agent's `model` is the one asked for, applied to the session at the next message */
+const modelState = computed(() => agent.value ? aiChat.modelsOf(agent.value.id) : null);
+const modelOptions = computed(() => modelState.value?.options ?? []);
+const currentModel = computed(() => agent.value?.model || modelState.value?.current || null);
+
+const changeModel = (model: string) => {
+   if (!agent.value || !model || model === currentModel.value) return;
+   settingsStore.saveAiAgents(aiAgents.value.map(a => a.id === agent.value.id ? { ...a, model } : a));
+};
+
+/** The built-in agent's models are known without a session: read them from the Ollama server */
+const loadOllamaModels = async () => {
+   const current = agent.value;
+   if (current?.kind !== 'ollama' || !current.endpoint) return;
+   const { status, response } = await Ai.listModels(current.endpoint);
+   if (status === 'success' && Array.isArray(response))
+      aiChat.setModels(current.id, { options: response.map((id: string) => ({ id, name: id })), current: current.model || null });
+};
+watch(() => agent.value?.id, loadOllamaModels, { immediate: true });
 
 const activeChips = computed(() => {
    const tab = activeTab.value;
@@ -716,7 +749,16 @@ onBeforeUnmount(() => {
   .workspace-ai-panel-send {
     display: flex;
     justify-content: flex-end;
+    align-items: center;
+    gap: 0.3rem;
     margin-top: 0.3rem;
+  }
+
+  .workspace-ai-panel-model {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 60%;
+    margin-right: auto;
   }
 
   @media (prefers-reduced-motion: reduce) {

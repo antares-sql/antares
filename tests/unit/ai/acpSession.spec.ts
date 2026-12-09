@@ -163,6 +163,32 @@ describe('ACP session', { timeout: 20000 }, () => {
       expect(err.code).toBe('agent-not-found');
    });
 
+   it('reports the models the agent offers and switches them', async () => {
+      const reported: unknown[] = [];
+      const { session, updates } = await start('model', { FAKE_AGENT_MODELS: '1' }, { onModels: m => reported.push(m) });
+      expect(session.models).toEqual({ options: [{ id: 'fast', name: 'Fast' }, { id: 'smart', name: 'Smart', description: 'Slower' }], current: 'fast' });
+      await session.setModel('smart');
+      await session.prompt('which model?');
+      expect(texts(updates)).toEqual(['model:smart']);
+      expect(reported.at(-1)).toMatchObject({ current: 'smart' });
+      await session.setModel('unknown');
+      expect(session.models.current).toBe('smart');
+   });
+
+   it('starts with the model last chosen for the agent', async () => {
+      const options = { agent: { ...fakeAgentConfig('model', { FAKE_AGENT_MODELS: '1' }), model: 'smart' } };
+      const { session, updates } = await start('model', {}, options);
+      await session.prompt('which model?');
+      expect(texts(updates)).toEqual(['model:smart']);
+   });
+
+   it('an agent without models has none', async () => {
+      const { session } = await start('model');
+      expect(session.models).toBeNull();
+      await session.setModel('smart');
+      expect(session.models).toBeNull();
+   });
+
    it('stop is idempotent and closes the MCP host', async () => {
       const { session } = await start('describe');
       const url = session.mcpUrl;

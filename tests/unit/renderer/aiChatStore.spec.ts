@@ -219,6 +219,16 @@ describe('AI chat store', () => {
       expect(JSON.stringify(deps.chatDeps.prompt.mock.calls[1][0].prompt)).toContain('User: one');
    });
 
+   it('models of an agent are kept by agent id and leave the chat alone', () => {
+      const store = useAiChatStore();
+      store.send('w1', 'hello');
+      const before = store.chat('w1');
+      deps.emit({ workspaceUid: 'w1', kind: 'models', agentId: 'a1', models: { options: [{ id: 'm', name: 'M' }], current: 'm' } });
+      expect(store.modelsOf('a1')).toEqual({ options: [{ id: 'm', name: 'M' }], current: 'm' });
+      expect(store.chat('w1')).toBe(before);
+      expect(store.modelsOf('other')).toBeNull();
+   });
+
    it('clear empties the chat', () => {
       const store = useAiChatStore();
       store.send('w1', 'hello');

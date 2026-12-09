@@ -1,4 +1,4 @@
-import { AiContextChipId } from 'common/interfaces/ai';
+import { AiContextChipId, AiModelState } from 'common/interfaces/ai';
 import { defineStore } from 'pinia';
 
 import { chatDeps } from '@/libs/ai/chatDeps';
@@ -29,13 +29,16 @@ export const useAiChatStore = defineStore('aiChat', {
       /** Tabs the agent read or wrote in the running turn of each workspace (working animation) */
       working: {} as Record<string, string[]>,
       /** Last schema seen by each chat, to notice context changes */
-      schemas: {} as Record<string, string | null>
+      schemas: {} as Record<string, string | null>,
+      /** Models each agent offers, by agent id (from its sessions, or from the Ollama server) */
+      models: {} as Record<string, AiModelState>
    }),
    getters: {
       chat: state => (uid: string): AiChatState => state.chats[uid] ?? emptyChat(),
       chipsOf: state => (uid: string): AiContextChipId[] => state.chips[uid] ?? ALL_CHIPS,
       mentionsOf: state => (uid: string): string[] => state.mentions[uid] ?? [],
-      isWorking: state => (uid: string, tabUid: string): boolean => (state.working[uid] ?? []).includes(tabUid)
+      isWorking: state => (uid: string, tabUid: string): boolean => (state.working[uid] ?? []).includes(tabUid),
+      modelsOf: state => (agentId: string): AiModelState | null => state.models[agentId] ?? null
    },
    actions: {
       /** Events of every session reach the chat of their workspace */
@@ -45,11 +48,19 @@ export const useAiChatStore = defineStore('aiChat', {
          subscribed = {
             store: this,
             unsubscribe: chatDeps.onEvent(event => {
+               if (event.kind === 'models') {
+                  if (event.agentId && event.models) this.setModels(event.agentId, event.models);
+                  return;
+               }
                this.chats[event.workspaceUid] = applyEvent(this.chat(event.workspaceUid), event);
                if (event.kind === 'ended') this.sessionAgents[event.workspaceUid] = null;
                if (event.kind !== 'update') this.endWorking(event.workspaceUid);
             })
          };
+      },
+
+      setModels (agentId: string, models: AiModelState) {
+         this.models[agentId] = models;
       },
 
       async send (uid: string, text: string) {

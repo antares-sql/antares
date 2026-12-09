@@ -18,7 +18,7 @@ const connection = (ai?: object) => ({ uid: 'w1', name: 'Shop', client: 'pg', ai
 
 function fakeSessionFactory () {
    const started: AcpSessionOptions[] = [];
-   const sessions: { stop: ReturnType<typeof vi.fn>; end: (err: AiError) => void; release: () => void }[] = [];
+   const sessions: { stop: ReturnType<typeof vi.fn>; setModel: ReturnType<typeof vi.fn>; end: (err: AiError) => void; release: () => void }[] = [];
 
    const startSession = vi.fn(async (opts: AcpSessionOptions) => {
       started.push(opts);
@@ -26,6 +26,7 @@ function fakeSessionFactory () {
       let release: () => void = () => undefined;
       const session = {
          stop: vi.fn(async () => undefined),
+         setModel: vi.fn(async () => undefined),
          end: (err: AiError) => ended(err),
          release: () => release()
       };
@@ -42,6 +43,7 @@ function fakeSessionFactory () {
             return { stopReason: 'end_turn' };
          }),
          cancel: vi.fn(async () => undefined),
+         setModel: session.setModel,
          stop: session.stop,
          onEnded: (cb: (err: AiError) => void) => {
             ended = cb;
@@ -100,12 +102,29 @@ describe('AI session manager and IPC', () => {
       expect(factory.sessions[0].stop).toHaveBeenCalled();
    });
 
-   it('restarts the session when the agent is edited (e.g. another model)', async () => {
+   it('restarts the session when the agent is edited (e.g. another address)', async () => {
       const { factory, invoke } = setup();
       await invoke('ai-prompt', { workspaceUid: 'w1', agent, connection: connection(dev), schema: null, prompt: [{ type: 'text', text: 'a' }] });
-      await invoke('ai-prompt', { workspaceUid: 'w1', agent: { ...agent, model: 'other' }, connection: connection(dev), schema: null, prompt: [{ type: 'text', text: 'b' }] });
+      await invoke('ai-prompt', { workspaceUid: 'w1', agent: { ...agent, endpoint: 'http://other' }, connection: connection(dev), schema: null, prompt: [{ type: 'text', text: 'b' }] });
       expect(factory.startSession).toHaveBeenCalledTimes(2);
       expect(factory.sessions[0].stop).toHaveBeenCalled();
+   });
+
+   it('another model is switched in the live session, keeping the conversation', async () => {
+      const { factory, invoke } = setup();
+      await invoke('ai-prompt', { workspaceUid: 'w1', agent: { ...agent, model: 'a' }, connection: connection(dev), schema: null, prompt: [{ type: 'text', text: 'a' }] });
+      await invoke('ai-prompt', { workspaceUid: 'w1', agent: { ...agent, model: 'b' }, connection: connection(dev), schema: null, prompt: [{ type: 'text', text: 'b' }] });
+      await invoke('ai-prompt', { workspaceUid: 'w1', agent: { ...agent, model: 'b' }, connection: connection(dev), schema: null, prompt: [{ type: 'text', text: 'c' }] });
+      expect(factory.startSession).toHaveBeenCalledTimes(1);
+      expect(factory.sessions[0].setModel).toHaveBeenCalledTimes(1);
+      expect(factory.sessions[0].setModel).toHaveBeenCalledWith('b');
+   });
+
+   it('models of the session reach the renderer with the agent id', async () => {
+      const { factory, events, invoke } = setup();
+      await invoke('ai-prompt', { workspaceUid: 'w1', agent, connection: connection(dev), schema: null, prompt: [{ type: 'text', text: 'a' }] });
+      factory.started[0].onModels({ options: [{ id: 'm', name: 'M' }], current: 'm' });
+      expect(events.at(-1)).toEqual({ workspaceUid: 'w1', kind: 'models', agentId: 'fake', models: { options: [{ id: 'm', name: 'M' }], current: 'm' } });
    });
 
    it('rejects concurrent prompt', async () => {

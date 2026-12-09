@@ -4,7 +4,8 @@
  *
  * Each prompt runs the steps of FAKE_AGENT_SCRIPT (JSON array, see fakeAgentScripts.ts).
  * FAKE_AGENT_NO_HTTP=1: no HTTP MCP capability. FAKE_AGENT_AUTH=1: session/new requires authentication.
- * FAKE_AGENT_HANG_INIT=1: never answers initialize.
+ * FAKE_AGENT_HANG_INIT=1: never answers initialize. FAKE_AGENT_MODELS=1: offers the models "fast" and "smart" (grouped)
+ * as a session config option.
  */
 import { Readable, Writable } from 'node:stream';
 
@@ -16,6 +17,16 @@ const script = JSON.parse(process.env.FAKE_AGENT_SCRIPT || '[]');
 let mcpServer = null;
 let newSessionMeta = null;
 let cancelled = null;
+let model = 'fast';
+
+const modelOptions = () => [{
+   id: 'model',
+   name: 'Model',
+   category: 'model',
+   type: 'select',
+   currentValue: model,
+   options: [{ group: 'all', name: 'All', options: [{ value: 'fast', name: 'Fast' }, { value: 'smart', name: 'Smart', description: 'Slower' }] }]
+}];
 
 const say = (cx, sessionId, text) => cx.notify('session/update', {
    sessionId,
@@ -48,7 +59,11 @@ const app = agent({ name: 'fake-agent' })
       if (process.env.FAKE_AGENT_AUTH === '1') throw RequestError.authRequired();
       mcpServer = params.mcpServers.find(s => s.name === 'antares');
       newSessionMeta = params._meta ?? null;
-      return { sessionId: 'fake-session' };
+      return { sessionId: 'fake-session', ...(process.env.FAKE_AGENT_MODELS === '1' ? { configOptions: modelOptions() } : {}) };
+   })
+   .onRequest('session/set_config_option', async ({ params }) => {
+      if (params.configId === 'model') model = params.value;
+      return { configOptions: modelOptions() };
    })
    .onNotification('session/cancel', () => {
       cancelled?.();
@@ -60,7 +75,8 @@ const app = agent({ name: 'fake-agent' })
       const vars = {};
       const resolve = value => typeof value === 'string'
          ? value.replace(/\{\{([\w.]+)\}\}/g, (_, path) => path.split('.').reduce((o, k) => o?.[k], vars) ?? '')
-         : Array.isArray(value) ? value.map(resolve)
+         : Array.isArray(value)
+            ? value.map(resolve)
             : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, resolve(v)])) : value;
 
       for (const step of script) {
@@ -123,6 +139,8 @@ const app = agent({ name: 'fake-agent' })
             process.stderr.write('fake agent crashing\n');
             process.exit(step.crash);
          }
+         else if (step.sayModel)
+            await say(cx, sessionId, `model:${model}`);
          else if (step.echoNewSessionMeta)
             await say(cx, sessionId, JSON.stringify(newSessionMeta));
          else if (step.stdoutGarbage)

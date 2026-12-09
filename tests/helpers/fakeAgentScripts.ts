@@ -13,6 +13,7 @@ export type FakeStep =
    | { crash: number }
    | { stdoutGarbage: string }
    | { echoNewSessionMeta: true }
+   | { sayModel: true }
    | { commands: { name: string; description?: string }[] };
 
 export const fakeAgentScripts = {
@@ -27,6 +28,7 @@ export const fakeAgentScripts = {
    cancel: [{ say: 'working' }, { waitCancel: true }],
    crash: [{ say: 'about to crash' }, { crash: 3 }],
    'echo-meta': [{ echoNewSessionMeta: true }],
+   model: [{ sayModel: true }],
    'garbage-stdout': [{ stdoutGarbage: 'npm notice New major version available!' }, { say: 'still alive' }]
 } satisfies Record<string, FakeStep[]>;
 

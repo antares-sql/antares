@@ -94,6 +94,7 @@ function setPlan (state: AiChatState, u: Update): AiChatState {
 }
 
 export function applyEvent (state: AiChatState, event: AiSessionEvent): AiChatState {
+   if (event.kind === 'models') return state;
    if (event.kind === 'update') {
       const u = (event.update ?? {}) as Update;
       switch (u.sessionUpdate) {

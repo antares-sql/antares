@@ -1,7 +1,7 @@
 /* eslint-disable camelcase */ // tool_calls, tool_name: field names of the Ollama API
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { AiPromptBlock } from 'common/interfaces/ai';
+import { AiModelState, AiPromptBlock } from 'common/interfaces/ai';
 import { DEFAULT_OLLAMA_ENDPOINT } from 'common/libs/aiAgentPresets';
 
 import type { AcpSessionOptions, AgentInfo } from '../acp/acpSession';
@@ -38,10 +38,19 @@ async function getJson<T> (url: string, init?: RequestInit, timeoutMs = CONNECT_
    return await response.json() as T;
 }
 
-/** Models installed on an Ollama server (for the settings) */
+/** Models installed on an Ollama server that can call tools (the others can't use Antares) */
 export async function listOllamaModels (endpoint?: string): Promise<string[]> {
-   const { models } = await getJson<{ models: { name: string }[] }>(`${endpointOf(endpoint)}/api/tags`);
-   return (models ?? []).map(m => m.name).sort((a, b) => a.localeCompare(b));
+   const base = endpointOf(endpoint);
+   const { models } = await getJson<{ models: { name: string }[] }>(`${base}/api/tags`);
+   const names = await Promise.all((models ?? []).map(async ({ name }) => {
+      const { capabilities = [] } = await getJson<{ capabilities?: string[] }>(`${base}/api/show`, {
+         method: 'POST',
+         headers: { 'content-type': 'application/json' },
+         body: JSON.stringify({ model: name })
+      }).catch((): { capabilities?: string[] } => ({}));
+      return capabilities.includes('tools') ? name : null;
+   }));
+   return names.filter(Boolean).sort((a, b) => a.localeCompare(b));
 }
 
 type ToolCall = NonNullable<OllamaMessage['tool_calls']>[number];
@@ -88,6 +97,24 @@ export function parseTextToolCalls (text: string, toolNames: string[]): ToolCall
    return calls.length ? calls : null;
 }
 
+/** Capabilities of a model; refuses models that are missing or can't call tools */
+async function toolCapabilities (endpoint: string, model: string): Promise<string[]> {
+   let capabilities: string[] = [];
+   try {
+      ({ capabilities = [] } = await getJson<{ capabilities?: string[] }>(`${endpoint}/api/show`, {
+         method: 'POST',
+         headers: { 'content-type': 'application/json' },
+         body: JSON.stringify({ model })
+      }));
+   }
+   catch (err) {
+      throw new AiError('agent-not-found', `Model ${model} is not available on ${endpoint}: pull it with "ollama pull ${model}". ${(err as Error).message}`);
+   }
+   if (!capabilities.includes('tools'))
+      throw new AiError('model-no-tools', `Model ${model} cannot call tools: choose a model with tool support (e.g. qwen3, llama3.1).`);
+   return capabilities;
+}
+
 /** A prompt as plain text: Ollama messages have no embedded documents */
 const promptText = (prompt: string | AiPromptBlock[]) => typeof prompt === 'string'
    ? prompt
@@ -101,7 +128,8 @@ export class OllamaSession {
    private readonly client: Client;
    private readonly tools: OllamaTool[];
    private readonly messages: OllamaMessage[];
-   private readonly thinking: boolean;
+   private thinking: boolean;
+   private modelOptions: string[] = [];
    private controller: AbortController | null = null;
    private callSeq = 0;
 
@@ -129,19 +157,7 @@ export class OllamaSession {
       }
       if (!model) throw new AiError('agent-not-found', 'No model chosen for the Ollama agent: pick one in the settings.');
 
-      let capabilities: string[] = [];
-      try {
-         ({ capabilities = [] } = await getJson<{ capabilities?: string[] }>(`${endpoint}/api/show`, {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ model })
-         }));
-      }
-      catch (err) {
-         throw new AiError('agent-not-found', `Model ${model} is not available on ${endpoint}: pull it with "ollama pull ${model}". ${(err as Error).message}`);
-      }
-      if (!capabilities.includes('tools'))
-         throw new AiError('model-no-tools', `Model ${model} cannot call tools: choose a model with tool support (e.g. qwen3, llama3.1).`);
+      const capabilities = await toolCapabilities(endpoint, model);
 
       // The Antares MCP server, in process
       const server = createAntaresMcpServer(opts.mcp);
@@ -153,12 +169,29 @@ export class OllamaSession {
          function: { name: tool.name, description: tool.description ?? '', parameters: tool.inputSchema }
       }));
 
-      return new OllamaSession({ opts, endpoint, model, client, tools, version, thinking: capabilities.includes('thinking') });
+      const session = new OllamaSession({ opts, endpoint, model, client, tools, version, thinking: capabilities.includes('thinking') });
+      session.modelOptions = await listOllamaModels(endpoint).catch((): string[] => [model]);
+      session.emitModels();
+      return session;
    }
 
-   /** Model of the next requests (model choice in the chat) */
-   setModel (model: string) {
+   /** Installed models that can call tools */
+   get models (): AiModelState {
+      return { options: this.modelOptions.map(id => ({ id, name: id })), current: this.model };
+   }
+
+   private emitModels () {
+      this.opts.onModels?.(this.models);
+   }
+
+   /** Model of the next requests; the conversation goes on with it */
+   async setModel (model: string) {
+      if (model === this.model) return;
+      const capabilities = await toolCapabilities(this.endpoint, model);
       this.model = model;
+      this.thinking = capabilities.includes('thinking');
+      if (!this.modelOptions.includes(model)) this.modelOptions = [...this.modelOptions, model].sort((a, b) => a.localeCompare(b));
+      this.emitModels();
    }
 
    async prompt (prompt: string | AiPromptBlock[]): Promise<{ stopReason: string }> {

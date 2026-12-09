@@ -6,14 +6,14 @@ import * as os from 'os';
 import * as path from 'path';
 
 import { DatabaseClient } from '../db/core/contracts';
-import { AcpSession, AcpSessionOptions } from './acp/acpSession';
+import { AcpSessionOptions } from './acp/acpSession';
 import { AiError } from './AiError';
 import { McpSessionContext } from './mcp/antaresMcpServer';
 import { clientStructureReader } from './mcp/structureReader';
-import { startAgentSession } from './startAgentSession';
+import { AgentSession, startAgentSession } from './startAgentSession';
 import { TabBridge } from './tabBridge';
 
-type SessionLike = Pick<AcpSession, 'prompt' | 'cancel' | 'stop' | 'onEnded'>;
+type SessionLike = Pick<AgentSession, 'prompt' | 'cancel' | 'stop' | 'onEnded'> & Partial<Pick<AgentSession, 'setModel'>>;
 
 export interface AgentSessionManagerDeps {
    connections: Record<string, DatabaseClient>;
@@ -37,14 +37,16 @@ export interface AiPromptParams {
 
 interface Entry {
    agentId: string;
-   /** The configuration the session was started with: editing the agent restarts it */
+   /** The configuration the session was started with: editing the agent restarts it (not the model) */
    agentKey: string;
+   /** Model asked for (agent.model): a different one is switched in the live session */
+   model: string | undefined;
    ctx: McpSessionContext;
    session: Promise<SessionLike>;
    running: boolean;
 }
 
-const agentKeyOf = (agent: AiAgentConfig) => JSON.stringify(agent);
+const agentKeyOf = (agent: AiAgentConfig) => JSON.stringify({ ...agent, model: undefined });
 
 const defaultCwd = (workspaceUid: string) => {
    const dir = path.join(os.tmpdir(), 'antares-ai', workspaceUid.replace(/[^\w-]/g, '_'));
@@ -92,6 +94,10 @@ export class AgentSessionManager {
          entry.running = true;
          try {
             const session = await entry.session;
+            if (p.agent.model && p.agent.model !== entry.model) {
+               await session.setModel?.(p.agent.model);
+               entry.model = p.agent.model;
+            }
             return await session.prompt(p.prompt);
          }
          finally {
@@ -115,13 +121,14 @@ export class AgentSessionManager {
          tabs: this.deps.tabs
       };
       const start = this.deps.startSession ?? startAgentSession;
-      const entry: Entry = { agentId: p.agent.id, agentKey: agentKeyOf(p.agent), ctx, running: false, session: null };
+      const entry: Entry = { agentId: p.agent.id, agentKey: agentKeyOf(p.agent), model: p.agent.model, ctx, running: false, session: null };
 
       entry.session = start({
          agent: p.agent,
          mcp: ctx,
          cwd: (this.deps.cwdFor ?? defaultCwd)(workspaceUid),
-         onUpdate: update => this.deps.emit({ workspaceUid, kind: 'update', update })
+         onUpdate: update => this.deps.emit({ workspaceUid, kind: 'update', update }),
+         onModels: models => this.deps.emit({ workspaceUid, kind: 'models', agentId: p.agent.id, models })
       }).then(session => {
          session.onEnded(err => {
             if (this.sessions.get(workspaceUid) === entry) this.sessions.delete(workspaceUid);

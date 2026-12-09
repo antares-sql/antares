@@ -1,5 +1,5 @@
 import { client, ClientConnection, ndJsonStream, NewSessionRequest, PROTOCOL_VERSION, SessionNotification } from '@agentclientprotocol/sdk';
-import { AiAgentConfig, AiPromptBlock } from 'common/interfaces/ai';
+import { AiAgentConfig, AiModelState, AiPromptBlock } from 'common/interfaces/ai';
 import { launchArgs, presetFor } from 'common/libs/aiAgentPresets';
 import { Readable, Writable } from 'stream';
 
@@ -7,6 +7,7 @@ import { AiError } from '../AiError';
 import { McpSessionContext } from '../mcp/antaresMcpServer';
 import { McpEndpoint, startMcpHttpHost, toAcpMcpServer } from '../mcp/mcpHttpHost';
 import { AgentProcess, spawnAgent } from './agentProcess';
+import { ModelConfig, modelConfigOf } from './modelOptions';
 import { decidePermission } from './permissionPolicy';
 import { toAcpPrompt } from './promptBlocks';
 
@@ -23,6 +24,8 @@ export interface AcpSessionOptions {
    /** Absolute working directory given to the agent */
    cwd: string;
    onUpdate (update: SessionNotification['update']): void;
+   /** The models of the session, when known and at every change */
+   onModels? (models: AiModelState): void;
    /** Time allowed for `initialize` (default 30 s) */
    initTimeoutMs?: number;
 }
@@ -58,6 +61,8 @@ export class AcpSession {
    private readonly proc: AgentProcess;
    private readonly connection: ClientConnection;
    private endpoint: McpEndpoint | null = null;
+   private modelConfig: ModelConfig | null = null;
+   private onModels: AcpSessionOptions['onModels'];
 
    private constructor (proc: AgentProcess, connection: ClientConnection) {
       this.proc = proc;
@@ -82,7 +87,9 @@ export class AcpSession {
 
       const app = client({ name: 'antares' })
          .onNotification('session/update', ({ params }) => {
-            if (session && params.sessionId === session.sessionId) opts.onUpdate(params.update);
+            if (!session || params.sessionId !== session.sessionId) return;
+            if (params.update.sessionUpdate === 'config_option_update') session.setModelConfig(modelConfigOf(params.update.configOptions));
+            opts.onUpdate(params.update);
          })
          .onRequest('session/request_permission', ({ params }) => decidePermission(params));
       // fs/* and terminal/* are not handled: the SDK answers "method not found"
@@ -92,6 +99,7 @@ export class AcpSession {
          Readable.toWeb(proc.stdout) as unknown as ReadableStream<Uint8Array>
       ));
       session = new AcpSession(proc, connection);
+      session.onModels = opts.onModels;
 
       proc.onExit(() => session.handleExit());
 
@@ -128,6 +136,7 @@ export class AcpSession {
             const newSession: NewSessionRequest = { cwd: opts.cwd, mcpServers: [toAcpMcpServer(session.endpoint)], ...(meta ? { _meta: meta } : {}) };
             const created = await Promise.race([connection.agent.request('session/new', newSession), exited]);
             session.sessionId = created.sessionId;
+            session.setModelConfig(modelConfigOf(created.configOptions));
          }
          catch (err) {
             if (errorCode(err) === AUTH_REQUIRED) {
@@ -137,6 +146,8 @@ export class AcpSession {
             throw err;
          }
 
+         // The model last chosen for this agent
+         if (opts.agent.model) await session.setModel(opts.agent.model).catch((): void => undefined);
          return session;
       }
       catch (err) {
@@ -156,6 +167,24 @@ export class AcpSession {
       this.connection.close(this.endedError);
       for (const cb of this.endedCallbacks) cb(this.endedError);
       this.stop().catch((): void => undefined);
+   }
+
+   /** Models declared by the agent (config option of category `model`), null if it declares none */
+   get models (): AiModelState | null {
+      return this.modelConfig?.state ?? null;
+   }
+
+   private setModelConfig (config: ModelConfig | null) {
+      this.modelConfig = config;
+      if (config) this.onModels?.(config.state);
+   }
+
+   /** Switches the model of the session; ignored if the agent doesn't offer it */
+   async setModel (model: string) {
+      const config = this.modelConfig;
+      if (!config || !this.sessionId || config.state.current === model || !config.state.options.some(o => o.id === model)) return;
+      const { configOptions } = await this.connection.agent.request('session/set_config_option', { sessionId: this.sessionId, configId: config.configId, value: model });
+      this.setModelConfig(modelConfigOf(configOptions) ?? { ...config, state: { ...config.state, current: model } });
    }
 
    /** Called once if the agent ends by itself (crash, exit), not after stop() */

@@ -93,11 +93,27 @@ export interface AiTabState {
    lastRun?: { status: 'success' | 'error'; affectedRows: number | null; rows: number; error?: string; sql: string; at: number };
 }
 
+/** A model the agent can use */
+export interface AiModelOption {
+   id: string;
+   name: string;
+   description?: string;
+}
+
+/** Models of an agent session and the one in use */
+export interface AiModelState {
+   options: AiModelOption[];
+   current: string | null;
+}
+
 /** Sent from main to the renderer for each workspace session */
 export interface AiSessionEvent {
    workspaceUid: string;
-   kind: 'update' | 'error' | 'ended';
+   kind: 'update' | 'error' | 'ended' | 'models';
    /** ACP `session/update` payload */
    update?: unknown;
    error?: { code: AiErrorCode; message: string };
+   /** kind `models`: the agent of the session and its models */
+   agentId?: string;
+   models?: AiModelState;
 }
