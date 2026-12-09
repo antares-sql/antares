@@ -32,7 +32,7 @@
             <BaseIcon icon-name="refresh" :size="18" />
          </div>
          <div
-            v-if="aiEnabled"
+            v-if="aiAvailable"
             v-button="t('ai.togglePanel')"
             class="titlebar-element"
             :class="{ 'titlebar-element-active': aiPanelOpen }"
@@ -92,6 +92,8 @@ const { getWorkspace } = workspacesStore;
 
 const settingsStore = useSettingsStore();
 const { aiEnabled, aiPanelOpen } = storeToRefs(settingsStore);
+/** The chat lives in a connected workspace: no button where it can't open */
+const aiAvailable = computed(() => aiEnabled.value && getWorkspace(selectedWorkspace.value)?.connectionStatus === 'connected');
 
 const appIcon = require('@/images/logo.svg');
 const w = ref(getCurrentWindow());

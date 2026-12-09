@@ -148,7 +148,8 @@ onMounted(() => {
 
    ipcRenderer.on('toggle-ai-panel', () => {
       const settings = useSettingsStore();
-      if (settings.aiEnabled) settings.changeAiPanelOpen(!settings.aiPanelOpen);
+      const connected = workspacesStore.getWorkspace(workspacesStore.getSelected)?.connectionStatus === 'connected';
+      if (settings.aiEnabled && connected) settings.changeAiPanelOpen(!settings.aiPanelOpen);
    });
 
    ipcRenderer.on('open-settings', () => {
