@@ -252,12 +252,12 @@
                <div class="column col-5 col-sm-12" />
                <div class="column col-7 col-sm-12">
                   <label class="form-checkbox form-inline my-0 ai-access" :title="t('ai.connectionAccessDescription')">
-                     <input v-model="aiAccess" type="checkbox"><i class="form-icon" />
+                     <input v-model="aiAccess" type="checkbox"><i class="form-icon" /> {{ t('ai.connectionAccess') }}
                      <BaseIcon
                         icon-name="chat+spark"
                         :size="16"
-                        class="mr-1"
-                     />{{ t('ai.connectionAccess') }}
+                        class="ml-1"
+                     />
                   </label>
                </div>
             </div>
