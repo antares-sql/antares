@@ -109,6 +109,9 @@
                         spellcheck="false"
                         :placeholder="t('ai.onePerLine')"
                      />
+                     <p v-if="ignored.length" class="form-input-hint text-warning">
+                        {{ t('ai.ignoredArguments', { args: ignored.join(' ') }) }}
+                     </p>
                   </div>
                </div>
                <div class="form-group">
@@ -149,7 +152,7 @@
 
 <script setup lang="ts">
 import { AiAgentConfig } from 'common/interfaces/ai';
-import { AGENT_PRESETS } from 'common/libs/aiAgentPresets';
+import { AGENT_PRESETS, ignoredArgs } from 'common/libs/aiAgentPresets';
 import { computed, onMounted, PropType, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -173,6 +176,8 @@ const envText = ref(formatEnv(props.agent.env));
 const errors = ref<string[]>([]);
 const preset = computed(() => AGENT_PRESETS.find(p => p.id === draft.value.preset));
 const isOllama = computed(() => draft.value.kind === 'ollama');
+/** Extra arguments that would undo the preset's hardening: never passed to the agent */
+const ignored = computed(() => ignoredArgs({ ...draft.value, args: parseArgs(argsText.value) }));
 
 /* Built-in agent: the models installed on the Ollama server */
 const models = ref<string[]>([]);

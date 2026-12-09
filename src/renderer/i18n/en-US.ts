@@ -608,6 +608,7 @@ export const enUS = {
       useAgent: 'Use {name} in the chat',
       presetAgent: 'Preset',
       customAgent: 'Custom agent',
+      ignoredArguments: 'Ignored, they would let the agent use its own tools: {args}',
       customAgentWarning: 'Antares cannot stop a custom agent from using its own tools (shell, files, web): use it only if you trust its configuration.',
       test: 'Test',
       duplicate: 'Duplicate',

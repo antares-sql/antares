@@ -1,7 +1,7 @@
 import * as os from 'os';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { AGENT_PRESETS, launchArgs, presetFor } from '../../../src/common/libs/aiAgentPresets';
+import { AGENT_PRESETS, ignoredArgs, launchArgs, presetFor } from '../../../src/common/libs/aiAgentPresets';
 import { resolveAiPolicy } from '../../../src/common/libs/aiPolicy';
 import { AcpSession } from '../../../src/main/libs/ai/acp/acpSession';
 import { fakeAgentConfig } from '../../helpers/fakeAgentScripts';
@@ -31,6 +31,22 @@ describe('agent presets', () => {
       const saved = { id: 'copilot', name: 'Copilot', command: 'copilot', args: ['--acp', '--stdio', '--model', 'x'], env: {}, preset: 'copilot' as const };
       expect(launchArgs(saved)).toEqual([...copilot.args, '--model', 'x']);
       expect(launchArgs({ ...saved, args: [] })).toEqual(copilot.args);
+   });
+
+   it('extra arguments that would undo the hardening are dropped', () => {
+      const copilot = AGENT_PRESETS.find(p => p.id === 'copilot');
+      const agent = {
+         id: 'copilot',
+         name: 'Copilot',
+         command: 'copilot',
+         args: ['--available-tools', 'view', 'shell', '--model', 'x', '--yolo', '--add-dir=/home', '--allow-tool=shell(ls)', '--no-color'],
+         env: {},
+         preset: 'copilot' as const
+      };
+      expect(launchArgs(agent)).toEqual([...copilot.args, '--model', 'x', '--no-color']);
+      expect(ignoredArgs(agent)).toEqual(['--available-tools', 'view', 'shell', '--yolo', '--add-dir=/home', '--allow-tool=shell(ls)']);
+      // Custom agents are the user's business
+      expect(ignoredArgs({ ...agent, preset: undefined })).toEqual([]);
    });
 
    it('opencode is unsafe until it is hardened', () => {

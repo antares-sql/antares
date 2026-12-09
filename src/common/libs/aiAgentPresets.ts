@@ -18,6 +18,8 @@ export interface AgentPreset {
    newSessionMeta?: Record<string, unknown>;
    /** The agent can't be prevented from using its native tools: offered disabled, with this reason */
    unsafe?: string;
+   /** Extra arguments that would undo the hardening: dropped at launch. `true` = the flag takes values */
+   blockedArgs?: Record<string, boolean>;
 }
 
 export const AGENT_PRESETS: AgentPreset[] = [
@@ -67,6 +69,21 @@ export const AGENT_PRESETS: AgentPreset[] = [
          '--no-custom-instructions',
          '--disallow-temp-dir'
       ],
+      // Deny rules win over every allow, but these would make native tools, directories or other MCP servers available
+      blockedArgs: {
+         '--available-tools': true,
+         '--allow-tool': true,
+         '--allow-url': true,
+         '--add-dir': true,
+         '--additional-mcp-config': true,
+         '--enable-mcp-server': true,
+         '--allow-all': false,
+         '--allow-all-tools': false,
+         '--allow-all-paths': false,
+         '--allow-all-urls': false,
+         '--yolo': false,
+         '--enable-all-github-mcp-tools': false
+      },
       install: 'npm i -g @github/copilot',
       login: 'copilot'
    },
@@ -96,5 +113,32 @@ export const presetFor = (agent: AiAgentConfig): AgentPreset | undefined =>
 export function launchArgs (agent: AiAgentConfig): string[] {
    const preset = presetFor(agent);
    if (!preset) return agent.args;
-   return [...preset.args, ...agent.args.filter(arg => !preset.args.includes(arg))];
+   const { kept } = splitExtraArgs(agent.args, preset);
+   return [...preset.args, ...kept.filter(arg => !preset.args.includes(arg))];
+}
+
+/** Extra arguments of a preset agent that are dropped because they would undo its hardening (shown in the settings) */
+export function ignoredArgs (agent: AiAgentConfig): string[] {
+   const preset = presetFor(agent);
+   return preset ? splitExtraArgs(agent.args, preset).ignored : [];
+}
+
+function splitExtraArgs (args: string[], preset: AgentPreset): { kept: string[]; ignored: string[] } {
+   const blocked = preset.blockedArgs ?? {};
+   const kept: string[] = [];
+   const ignored: string[] = [];
+   for (let i = 0; i < args.length; i++) {
+      const [flag, inlineValue] = args[i].split(/=(.*)/s);
+      if (!(flag in blocked)) {
+         kept.push(args[i]);
+         continue;
+      }
+      ignored.push(args[i]);
+      // `--flag a b`: the values go with it
+      if (blocked[flag] && inlineValue === undefined) {
+         while (i + 1 < args.length && !args[i + 1].startsWith('-'))
+            ignored.push(args[++i]);
+      }
+   }
+   return { kept, ignored };
 }
