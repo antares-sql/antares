@@ -32,7 +32,7 @@ function registerAi () {
    const tabs = createTabBridge(request => send('ai-tab-request', request));
    const manager = new AgentSessionManager({
       connections,
-      isEnabled: () => settingsStore.get('ai_enabled', false) === true,
+      isEnabled: () => settingsStore.get('ai_enabled', true) === true,
       tabs,
       emit: (event: AiSessionEvent) => {
          for (const window of BrowserWindow.getAllWindows())

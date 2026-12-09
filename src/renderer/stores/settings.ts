@@ -40,7 +40,8 @@ export const useSettingsStore = defineStore('settings', {
       shortcuts: shortcutsStore.get('shortcuts', []) as ShortcutRecord[],
       defaultCopyType: settingsStore.get('default_copy_type', 'cell') as string,
       /** AI agents (opt-in): main reads `ai_enabled` too, at every prompt */
-      aiEnabled: settingsStore.get('ai_enabled', false) as boolean,
+      // On by default: agents and connections still need to be set up before anything is sent
+      aiEnabled: settingsStore.get('ai_enabled', true) as boolean,
       aiAgents: settingsStore.get('ai_agents', []) as AiAgentConfig[],
       aiAgentId: settingsStore.get('ai_agent', null) as string | null,
       aiPanelOpen: settingsStore.get('ai_panel_open', false) as boolean,

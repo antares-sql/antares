@@ -55,10 +55,6 @@ export function parseEnv (text: string): { env: Record<string, string>; invalid:
 export const formatEnv = (env: Record<string, string>): string =>
    Object.entries(env).map(([key, value]) => `${key}=${value}`).join('\n');
 
-/** AI agents are experimental: their settings show only in prerelease (beta/nightly) and development builds */
-export const isAiSettingsVisible = (appVersion: string | undefined, isDevelopment: boolean): boolean =>
-   isDevelopment || String(appVersion ?? '').includes('-');
-
 /** Phase 1 per-connection choice: the agent sees the structure only */
 export const AI_STRUCTURE_ONLY = { preset: 'custom', dataAccess: 'structureOnly' } as const;
 

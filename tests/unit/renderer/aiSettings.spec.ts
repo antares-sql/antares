@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { AGENT_PRESETS } from '../../../src/common/libs/aiAgentPresets';
-import { agentFromPreset, formatEnv, isAiSettingsVisible, parseArgs, parseEnv, validateAgent } from '../../../src/renderer/libs/ai/agentSettings';
+import { agentFromPreset, formatEnv, parseArgs, parseEnv, validateAgent } from '../../../src/renderer/libs/ai/agentSettings';
 
 const claude = AGENT_PRESETS.find(p => p.id === 'claude');
 
@@ -32,16 +32,6 @@ describe('AI agent settings', () => {
 
    it('formats env back to lines', () => {
       expect(formatEnv({ A: '1', B: 'x=y' })).toBe('A=1\nB=x=y');
-   });
-
-   it('settings are visible only in prerelease or development builds', () => {
-      expect(isAiSettingsVisible('0.7.36-beta.4', false)).toBe(true);
-      expect(isAiSettingsVisible('0.7.36', false)).toBe(false);
-      expect(isAiSettingsVisible('0.7.36', true)).toBe(true);
-   });
-
-   it('settings visibility survives a missing version', () => {
-      expect(isAiSettingsVisible(undefined, false)).toBe(false);
    });
 });
 

@@ -50,7 +50,6 @@
                            <a class="tab-link">{{ t('application.shortcuts') }}</a>
                         </li>
                         <li
-                           v-if="showAiSettings"
                            class="tab-item c-hand"
                            :class="{'active': selectedTab === 'ai'}"
                            @click="selectTab('ai')"
@@ -297,7 +296,6 @@
                      <ModalSettingsShortcuts />
                   </div>
                   <div
-                     v-if="showAiSettings"
                      v-show="selectedTab === 'ai'"
                      class="panel-body py-4"
                   >
@@ -397,7 +395,6 @@ import { useFocusTrap } from '@/composables/useFocusTrap';
 import { AvailableLocale } from '@/i18n';
 import { localeFlag } from '@/i18n/locale-flags';
 import { localesNames } from '@/i18n/supported-locales';
-import { isAiSettingsVisible } from '@/libs/ai/agentSettings';
 import { useApplicationStore } from '@/stores/application';
 import { useSettingsStore } from '@/stores/settings';
 
@@ -458,7 +455,6 @@ const localPageSize: Ref<number> = ref(null);
 const localQueryResultsLimit: Ref<number> = ref(null);
 const localTimeout: Ref<number> = ref(null);
 const selectedTab: Ref<string> = ref('general');
-const showAiSettings = isAiSettingsVisible(appVersion, process.env.NODE_ENV === 'development');
 
 const locales = computed(() => {
    const locales = [];
