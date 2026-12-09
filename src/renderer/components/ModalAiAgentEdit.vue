@@ -140,6 +140,15 @@
                   {{ t('ai.customAgentWarning') }}
                </p>
             </template>
+            <p class="text-small mb-1">
+               <a :href="guideUrl" @click.prevent="openGuide">
+                  <BaseIcon
+                     icon-name="book"
+                     :size="16"
+                     class="mr-1"
+                  />{{ t('ai.readGuide') }}
+               </a>
+            </p>
             <ul v-if="errors.length" class="text-error text-small">
                <li v-for="error in errors" :key="error">
                   {{ error }}
@@ -152,7 +161,8 @@
 
 <script setup lang="ts">
 import { AiAgentConfig } from 'common/interfaces/ai';
-import { AGENT_PRESETS, ignoredArgs } from 'common/libs/aiAgentPresets';
+import { AGENT_PRESETS, agentGuideUrl, ignoredArgs } from 'common/libs/aiAgentPresets';
+import { shell } from 'electron';
 import { computed, onMounted, PropType, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -176,6 +186,8 @@ const envText = ref(formatEnv(props.agent.env));
 const errors = ref<string[]>([]);
 const preset = computed(() => AGENT_PRESETS.find(p => p.id === draft.value.preset));
 const isOllama = computed(() => draft.value.kind === 'ollama');
+const guideUrl = computed(() => agentGuideUrl(draft.value));
+const openGuide = () => shell.openExternal(guideUrl.value);
 /** Extra arguments that would undo the preset's hardening: never passed to the agent */
 const ignored = computed(() => ignoredArgs({ ...draft.value, args: parseArgs(argsText.value) }));
 

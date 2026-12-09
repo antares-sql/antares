@@ -99,6 +99,21 @@ export const AGENT_PRESETS: AgentPreset[] = [
    }
 ];
 
+/** User guides on the website: the overview, and one page per agent */
+export const AI_GUIDE_URL = 'https://antares-sql.app/docs/ai-agents/';
+const GUIDE_PAGES: Partial<Record<AiPresetId | 'ollama', string>> = {
+   claude: 'claude/',
+   copilot: 'copilot/',
+   gemini: 'gemini/',
+   ollama: 'ollama/'
+};
+
+/** Guide of an agent: its own page, or the overview (custom agents, agents without a page) */
+export function agentGuideUrl (agent: Pick<AiAgentConfig, 'kind' | 'preset'>): string {
+   const page = GUIDE_PAGES[agent.kind === 'ollama' ? 'ollama' : agent.preset];
+   return page ? AI_GUIDE_URL + page : `${AI_GUIDE_URL}#custom-agents`;
+}
+
 /** Address of a local Ollama server (built-in agent) */
 export const DEFAULT_OLLAMA_ENDPOINT = 'http://127.0.0.1:11434';
 

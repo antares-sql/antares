@@ -6,6 +6,7 @@
          </div>
          <p class="column col-12 text-small mb-2">
             {{ t('ai.settingsInfo') }}
+            <a :href="AI_GUIDE_URL" @click.prevent="shell.openExternal(AI_GUIDE_URL)">{{ t('ai.readGuide') }}</a>
          </p>
          <div class="form-horizontal column col-12">
             <div class="form-group">
@@ -177,8 +178,9 @@
 
 <script setup lang="ts">
 import { AiAgentConfig, AiErrorCode } from 'common/interfaces/ai';
-import { AGENT_PRESETS, launchArgs } from 'common/libs/aiAgentPresets';
+import { AGENT_PRESETS, AI_GUIDE_URL, launchArgs } from 'common/libs/aiAgentPresets';
 import { uidGen } from 'common/libs/uidGen';
+import { shell } from 'electron';
 import { storeToRefs } from 'pinia';
 import { computed, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';

@@ -1,7 +1,7 @@
 import * as os from 'os';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { AGENT_PRESETS, ignoredArgs, launchArgs, presetFor } from '../../../src/common/libs/aiAgentPresets';
+import { AGENT_PRESETS, agentGuideUrl, AI_GUIDE_URL, ignoredArgs, launchArgs, presetFor } from '../../../src/common/libs/aiAgentPresets';
 import { resolveAiPolicy } from '../../../src/common/libs/aiPolicy';
 import { AcpSession } from '../../../src/main/libs/ai/acp/acpSession';
 import { fakeAgentConfig } from '../../helpers/fakeAgentScripts';
@@ -47,6 +47,14 @@ describe('agent presets', () => {
       expect(ignoredArgs(agent)).toEqual(['--available-tools', 'view', 'shell', '--yolo', '--add-dir=/home', '--allow-tool=shell(ls)']);
       // Custom agents are the user's business
       expect(ignoredArgs({ ...agent, preset: undefined })).toEqual([]);
+   });
+
+   it('every agent has a guide on the website', () => {
+      expect(agentGuideUrl({ preset: 'claude' })).toBe(`${AI_GUIDE_URL}claude/`);
+      expect(agentGuideUrl({ kind: 'ollama' })).toBe(`${AI_GUIDE_URL}ollama/`);
+      expect(agentGuideUrl({})).toBe(`${AI_GUIDE_URL}#custom-agents`);
+      for (const preset of AGENT_PRESETS.filter(p => !p.unsafe))
+         expect(agentGuideUrl({ preset: preset.id })).toBe(`${AI_GUIDE_URL}${preset.id}/`);
    });
 
    it('opencode is unsafe until it is hardened', () => {
