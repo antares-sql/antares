@@ -50,3 +50,42 @@ describe('agent markdown', () => {
       expect(marked('<b>raw</b>')).toContain('<b>raw</b>');
    });
 });
+
+describe('math in agent markdown', () => {
+   const math = (md: string) => renderAgentMarkdown(md).replace(/^<p>|<\/p>\n$/g, '');
+
+   it('turns LaTeX symbols into text', () => {
+      expect(math('users $\\leftrightarrow$ orders')).toBe('users <span class="ai-math">↔</span> orders');
+      expect(math('$a \\leq b \\times c$')).toBe('<span class="ai-math">a ≤ b × c</span>');
+      expect(math('\\(\\alpha \\to \\beta\\)')).toBe('<span class="ai-math">α → β</span>');
+   });
+
+   it('superscripts, subscripts, fractions and text', () => {
+      expect(math('$O(n^2)$')).toBe('<span class="ai-math">O(n<sup>2</sup>)</span>');
+      expect(math('$x_{i+1}$')).toBe('<span class="ai-math">x<sub>i+1</sub></span>');
+      expect(math('$\\frac{a}{b}$')).toBe('<span class="ai-math">a/b</span>');
+      expect(math('$\\text{rows} \\approx 10^{6}$')).toBe('<span class="ai-math">rows ≈ 10<sup>6</sup></span>');
+   });
+
+   it('display math', () => {
+      expect(math('$$\\sum_{i} x_i$$')).toBe('<span class="ai-math ai-math-display">∑<sub>i</sub> x<sub>i</sub></span>');
+      expect(math('\\[a \\neq b\\]')).toBe('<span class="ai-math ai-math-display">a ≠ b</span>');
+   });
+
+   it('unknown commands stay visible', () => {
+      expect(math('$\\foo x$')).toBe('<span class="ai-math">\\foo x</span>');
+   });
+
+   it('prices and code are not math', () => {
+      expect(math('it costs $5 or $10')).toBe('it costs $5 or $10');
+      expect(math('between $ 1 and 2 $')).toBe('between $ 1 and 2 $');
+      expect(math('`SELECT \'$x$\'`')).toContain('<code>');
+      expect(math('`SELECT \'$x$\'`')).not.toContain('ai-math');
+   });
+
+   it('math is escaped', () => {
+      const html = math('$<img src=x onerror=alert(1)>$ and $\\text{<b>}$');
+      expect(html).not.toMatch(/<(img|b)[\s>]/i);
+      expect(html).toContain('&lt;img');
+   });
+});

@@ -322,6 +322,12 @@ const errorText = computed(() => {
     a { text-decoration: underline; }
 
     code { font-size: 0.65rem; }
+
+    .ai-math-display {
+      display: block;
+      margin: 0.3rem 0;
+      text-align: center;
+    }
   }
 
   .ai-code,
