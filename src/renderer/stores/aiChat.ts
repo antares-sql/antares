@@ -146,9 +146,11 @@ export const useAiChatStore = defineStore('aiChat', {
          this.mentions[uid] = this.mentionsOf(uid).filter((t: string) => t !== table);
       },
 
+      /** New chat: the agent session ends too, so the next prompt starts without the old conversation */
       clear (uid: string) {
          this.chats[uid] = emptyChat();
          this.sessionAgents[uid] = null;
+         chatDeps.stop(uid).catch((): void => undefined);
       },
 
       toggleChip (uid: string, chip: AiContextChipId) {

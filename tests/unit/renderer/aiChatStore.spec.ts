@@ -224,5 +224,6 @@ describe('AI chat store', () => {
       store.send('w1', 'hello');
       store.clear('w1');
       expect(store.chat('w1').items).toEqual([]);
+      expect(deps.chatDeps.stop).toHaveBeenCalledWith('w1');
    });
 });
