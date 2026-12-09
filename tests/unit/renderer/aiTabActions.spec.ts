@@ -123,4 +123,13 @@ describe('AI tab actions', () => {
       tabs[0].ai.lastRun = { status: 'success', affectedRows: 3, rows: 0, sql: 'x', at: 1 };
       expect(await handleTabAction(deps, 'w', { action: 'result', tabUid: 'u1' })).toMatchObject({ lastRun: { affectedRows: 3 } });
    });
+
+   it('the values quoted in a run error do not reach the agent', async () => {
+      const error = 'Duplicate entry \'mario@example.com\' for key \'users.email\'';
+      const { deps, tabs } = fakeDeps([{ ...user('u1'), ai: { access: true, lastRun: { status: 'error', affectedRows: null, rows: 0, error, sql: 'x', at: 1 } } }]);
+      expect(await handleTabAction(deps, 'w', { action: 'result', tabUid: 'u1' }))
+         .toMatchObject({ lastRun: { status: 'error', error: 'Duplicate entry \'…\' for key \'users.email\'' } });
+      // The tab keeps the full message for the user
+      expect(tabs[0].ai.lastRun.error).toBe(error);
+   });
 });

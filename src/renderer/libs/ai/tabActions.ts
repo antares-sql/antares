@@ -1,4 +1,5 @@
 import { AiTabAction, AiTabState } from 'common/interfaces/ai';
+import { maskErrorValues } from 'common/libs/maskErrorValues';
 import { textVersion } from 'common/libs/textVersion';
 
 /*
@@ -88,7 +89,10 @@ export async function handleTabAction (deps: TabActionDeps, workspaceUid: string
       }
       case 'result': {
          const tab = accessibleTab(deps, workspaceUid, action.tabUid);
-         return { lastRun: tab.ai.lastRun ?? null };
+         const { lastRun } = tab.ai;
+         if (!lastRun) return { lastRun: null };
+         // The values quoted by the database (e.g. a duplicate email) are data: the agent gets the error without them
+         return { lastRun: lastRun.error ? { ...lastRun, error: maskErrorValues(lastRun.error) } : lastRun };
       }
       default:
          throw new Error('Unknown tab action.');
