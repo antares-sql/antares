@@ -262,7 +262,11 @@
                   </form>
                </div>
             </div>
-            <WorkspaceConnectionAiSettings v-if="selectedTab === 'ai'" v-model="connection.ai" />
+            <WorkspaceConnectionAiSettings
+               v-if="selectedTab === 'ai'"
+               v-model="connection.ai"
+               :connection="connection"
+            />
             <div v-if="selectedTab === 'ssl'" class="panel-body py-0">
                <div>
                   <form class="form-horizontal">

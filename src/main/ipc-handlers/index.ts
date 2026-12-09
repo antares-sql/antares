@@ -39,7 +39,7 @@ function registerAi () {
             window.webContents.send('ai-session-event', event);
       }
    });
-   ai(manager, ipcMain, tabs);
+   ai(manager, ipcMain, tabs, connections);
 
    // Agent processes must not outlive the app
    let stopped = false;

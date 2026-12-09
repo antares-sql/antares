@@ -28,6 +28,11 @@ export default class {
       return ipcRenderer.invoke('ai-list-models', endpoint);
    }
 
+   /** Tables and views of a connection, for the tables excluded from the agent */
+   static listTables (connection: ConnectionParams): Promise<IpcResponse<{ schema: string; name: string; type: 'table' | 'view' }[]>> {
+      return ipcRenderer.invoke('ai-list-tables', unproxify(connection));
+   }
+
    static stopAll (): Promise<IpcResponse> {
       return ipcRenderer.invoke('ai-stop-all');
    }

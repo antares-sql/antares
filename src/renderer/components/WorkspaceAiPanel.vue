@@ -335,6 +335,7 @@
 import { AiContextChipId } from 'common/interfaces/ai';
 import { ConnectionParams } from 'common/interfaces/antares';
 import { AGENT_PRESETS } from 'common/libs/aiAgentPresets';
+import { isTableExcluded, resolveAiPolicy } from 'common/libs/aiPolicy';
 import { shell } from 'electron';
 import { storeToRefs } from 'pinia';
 import { computed, nextTick, onBeforeUnmount, onMounted, PropType, ref, watch } from 'vue';
@@ -438,8 +439,12 @@ const suggest = ref<{ kind: 'mention' | 'command'; start: number; items: Suggest
 
 let loadingSchema = false;
 
+// Tables hidden from the agent can't be mentioned either
+const aiPolicy = computed(() => resolveAiPolicy(connectionsStore.getConnectionByUid(props.connection.uid)?.ai));
 const loadedTables = computed(() => (workspace.value?.structure ?? []).flatMap(s =>
-   s.tables.map(table => ({ schema: s.name, name: table.name }))));
+   s.tables
+      .filter(table => !isTableExcluded(aiPolicy.value, s.name, table.name))
+      .map(table => ({ schema: s.name, name: table.name }))));
 
 const updateSuggestions = () => {
    const el = input.value;
