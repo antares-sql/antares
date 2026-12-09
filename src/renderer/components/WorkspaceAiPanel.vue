@@ -227,16 +227,16 @@
                      class="ai-chip"
                   >
                      <BaseIcon
-                        :icon-name="mention.kind === 'schema' ? 'database' : 'table'"
+                        :icon-name="MENTION_ICONS[mention.kind]"
                         :size="14"
                         class="mr-1"
                      />
-                     <span class="ai-chip-label cut-text" :title="mention.id">{{ mention.id }}</span>
+                     <span class="ai-chip-label cut-text" :title="mention.label ?? mention.id">{{ mention.label ?? mention.id }}</span>
                      <button
                         type="button"
                         class="ai-chip-remove"
-                        :title="t('ai.removeContext', { name: mention.id })"
-                        :aria-label="t('ai.removeContext', { name: mention.id })"
+                        :title="t('ai.removeContext', { name: mention.label ?? mention.id })"
+                        :aria-label="t('ai.removeContext', { name: mention.label ?? mention.id })"
                         @click="aiChat.removeMention(connection.uid, mention.id)"
                      >
                         <BaseIcon icon-name="x" :size="12" />
@@ -249,7 +249,7 @@
                      :id="`ai-suggest-${connection.uid}`"
                      class="ai-suggestions"
                      role="listbox"
-                     :aria-label="suggest.kind === 'mention' ? t('ai.schemasAndTables') : t('ai.commands')"
+                     :aria-label="suggest.kind === 'mention' ? t('ai.mentionTargets') : t('ai.commands')"
                   >
                      <li
                         v-for="(option, i) in suggest.items"
@@ -346,7 +346,7 @@ import WorkspaceAiPanelItem from '@/components/WorkspaceAiPanelItem.vue';
 import Ai from '@/ipc-api/Ai';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { isAiAllowed } from '@/libs/ai/agentSettings';
-import { AiMention, mentionAt, mentionSuggestions } from '@/libs/ai/mentions';
+import { AiMention, mentionAt, mentionSuggestions, queryTabTitle } from '@/libs/ai/mentions';
 import { getAiPanelWidth } from '@/libs/resizePanels';
 import { useAiChatStore } from '@/stores/aiChat';
 import { useApplicationStore } from '@/stores/application';
@@ -419,7 +419,7 @@ const activeChips = computed(() => {
    const tab = activeTab.value;
    const chips: Record<AiContextChipId, { label: string | null; icon: string }> = {
       schema: { label: schema.value, icon: 'database' },
-      tab: { label: tab?.type === 'query' ? tab.ai?.title || tab.elementName || `Query #${tab.index}` : null, icon: 'code' }
+      tab: { label: tab?.type === 'query' ? queryTabTitle(tab) : null, icon: 'code' }
    };
    return aiChat.chipsOf(props.connection.uid)
       .filter(id => chips[id].label)
@@ -427,6 +427,8 @@ const activeChips = computed(() => {
 });
 
 /* @table and /command suggestions */
+
+const MENTION_ICONS: Record<AiMention['kind'], string> = { schema: 'database', tab: 'code', table: 'table' };
 
 interface SuggestOption { id: string; label: string; detail: string; icon: string; mention?: AiMention }
 const suggest = ref<{ kind: 'mention' | 'command'; start: number; items: SuggestOption[]; index: number } | null>(null);
@@ -463,13 +465,18 @@ const updateSuggestions = () => {
          });
       }
       const schemas = (workspace.value?.structure ?? []).map(s => s.name);
-      const items = mentionSuggestions(schemas, loadedTables.value, mention.query, schema.value)
+      // The active tab is in the context already when its chip is on
+      const tabInContext = activeChips.value.some(c => c.id === 'tab') ? activeTab.value?.uid : null;
+      const tabs = (workspace.value?.tabs ?? [])
+         .filter(tab => tab.type === 'query' && tab.uid !== tabInContext)
+         .map(tab => ({ uid: tab.uid, title: queryTabTitle(tab) }));
+      const items = mentionSuggestions(schemas, loadedTables.value, mention.query, schema.value, tabs)
          .map(m => ({
             id: `${m.kind}:${m.id}`,
             label: m.name,
-            detail: m.kind === 'schema' ? t('ai.schema') : m.schema,
-            icon: m.kind === 'schema' ? 'database' : 'table',
-            mention: { kind: m.kind, id: m.id }
+            detail: m.kind === 'schema' ? t('ai.schema') : m.kind === 'tab' ? t('ai.queryTab') : m.schema,
+            icon: MENTION_ICONS[m.kind],
+            mention: { kind: m.kind, id: m.id, label: m.label }
          }));
       suggest.value = items.length ? { kind: 'mention', start: mention.start, items, index: 0 } : null;
       return;

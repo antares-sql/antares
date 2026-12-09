@@ -32,10 +32,17 @@ export function tableSuggestions<T extends { schema: string; name: string }> (ta
       .map(x => x.t);
 }
 
-/** Something mentioned with `@`: a table (id `schema.table`) or a schema (id `schema`) */
+/** Something mentioned with `@`: a table (id `schema.table`), a schema (id `schema`) or a query tab (id = tab uid) */
 export interface AiMention {
-   kind: 'table' | 'schema';
+   kind: 'table' | 'schema' | 'tab';
    id: string;
+   /** Shown in the chip when the id is not readable (query tabs) */
+   label?: string;
+}
+
+/** Title of a query tab, as in the tab bar and the context chip */
+export function queryTabTitle (tab: { index?: number; elementName?: string; ai?: { title?: string } }): string {
+   return tab.ai?.title || tab.elementName || `Query #${tab.index}`;
 }
 
 export interface MentionSuggestion extends AiMention {
@@ -44,9 +51,16 @@ export interface MentionSuggestion extends AiMention {
 }
 
 const SCHEMA_SUGGESTIONS_LIMIT = 3;
+const TAB_SUGGESTIONS_LIMIT = 3;
 
-/** Schemas, then tables, matching what was typed after `@` */
-export function mentionSuggestions<T extends { schema: string; name: string }> (schemas: string[], tables: T[], query: string, schema: string | null): MentionSuggestion[] {
+/** Schemas, query tabs, then tables matching what was typed after `@` */
+export function mentionSuggestions<T extends { schema: string; name: string }> (
+   schemas: string[],
+   tables: T[],
+   query: string,
+   schema: string | null,
+   tabs: { uid: string; title: string }[] = []
+): MentionSuggestion[] {
    const q = query.toLowerCase();
    const rank = (s: string) => {
       const name = s.toLowerCase();
@@ -59,7 +73,17 @@ export function mentionSuggestions<T extends { schema: string; name: string }> (
       .sort((a, b) => a.r - b.r || a.s.localeCompare(b.s))
       .slice(0, SCHEMA_SUGGESTIONS_LIMIT)
       .map(x => ({ kind: 'schema', id: x.s, name: x.s }));
-   const tableHits: MentionSuggestion[] = tableSuggestions(tables, query, schema, SUGGESTIONS_LIMIT - schemaHits.length)
+   const tabRank = (title: string) => {
+      const name = title.toLowerCase();
+      return name.startsWith(q) ? 0 : name.includes(q) ? 1 : 2;
+   };
+   const tabHits: MentionSuggestion[] = tabs
+      .map(t => ({ t, r: tabRank(t.title) }))
+      .filter(x => x.r < 2)
+      .sort((a, b) => a.r - b.r)
+      .slice(0, TAB_SUGGESTIONS_LIMIT)
+      .map(x => ({ kind: 'tab', id: x.t.uid, name: x.t.title, label: x.t.title }));
+   const tableHits: MentionSuggestion[] = tableSuggestions(tables, query, schema, SUGGESTIONS_LIMIT - schemaHits.length - tabHits.length)
       .map(t => ({ kind: 'table', id: `${t.schema}.${t.name}`, name: t.name, schema: t.schema }));
-   return [...schemaHits, ...tableHits];
+   return [...schemaHits, ...tabHits, ...tableHits];
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { mentionAt, mentionSuggestions, tableSuggestions } from '../../../src/renderer/libs/ai/mentions';
+import { mentionAt, mentionSuggestions, queryTabTitle, tableSuggestions } from '../../../src/renderer/libs/ai/mentions';
 
 const tables = [
    { schema: 'shop', name: 'orders' },
@@ -51,6 +51,23 @@ describe('AI chat mentions', () => {
       expect(found.every(m => m.kind === 'table')).toBe(true);
       expect(found[0]).toEqual({ kind: 'table', id: 'shop.order_items', name: 'order_items', schema: 'shop' });
       expect(found).toHaveLength(4);
+   });
+
+   it('query tabs by title between schemas and tables', () => {
+      const tabs = [{ uid: 't1', title: 'Monthly orders' }, { uid: 't2', title: 'Old orders' }, { uid: 't3', title: 'Users' }];
+      const found = mentionSuggestions(['shop'], tables, 'ord', 'shop', tabs);
+      expect(found.slice(0, 2)).toEqual([
+         { kind: 'tab', id: 't1', name: 'Monthly orders', label: 'Monthly orders' },
+         { kind: 'tab', id: 't2', name: 'Old orders', label: 'Old orders' }
+      ]);
+      expect(found.slice(2).every(m => m.kind === 'table')).toBe(true);
+      expect(mentionSuggestions([], [], 'o', null, tabs).map(m => m.id)).toEqual(['t2', 't1']);
+   });
+
+   it('query tab titles', () => {
+      expect(queryTabTitle({ index: 3 })).toBe('Query #3');
+      expect(queryTabTitle({ index: 3, elementName: 'Report' })).toBe('Report');
+      expect(queryTabTitle({ index: 3, elementName: 'Report', ai: { title: 'AI report' } })).toBe('AI report');
    });
 
    it('eight suggestions at most', () => {

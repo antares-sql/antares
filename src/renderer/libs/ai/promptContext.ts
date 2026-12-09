@@ -19,6 +19,8 @@ export interface PromptContextInput {
    tables?: string[];
    /** Schemas mentioned with @ */
    schemas?: string[];
+   /** Query tabs mentioned with @: sent like the active tab */
+   tabs?: { uid: string; name: string; content: string }[];
    /** Earlier messages of the chat, for an agent session that has not seen them (see conversationTranscript) */
    history?: string;
 }
@@ -63,15 +65,20 @@ export function buildPromptBlocks (input: PromptContextInput): AiPromptBlock[] {
    if (has('schema') && input.schema) context.push(`schema "${input.schema}"`);
    if (context.length) blocks.push({ type: 'text', text: `Context: ${context.join(' · ')}` });
 
-   if (has('tab') && input.tab && input.tab.content.trim()) {
-      const { content } = input.tab;
-      blocks.push({
-         type: 'resource',
-         uri: `antares://conn/${input.connectionUid}/tab/${input.tab.uid}`,
-         mimeType: 'text/x-sql',
-         title: input.tab.name,
-         text: content.length > TAB_CONTEXT_MAX ? content.slice(0, TAB_CONTEXT_MAX) + TRUNCATED_MARK : content
-      });
+   const tabBlock = (tab: { uid: string; name: string; content: string }): AiPromptBlock => ({
+      type: 'resource',
+      uri: `antares://conn/${input.connectionUid}/tab/${tab.uid}`,
+      mimeType: 'text/x-sql',
+      title: tab.name,
+      text: tab.content.length > TAB_CONTEXT_MAX ? tab.content.slice(0, TAB_CONTEXT_MAX) + TRUNCATED_MARK : tab.content
+   });
+   const activeTab = has('tab') && input.tab && input.tab.content.trim() ? input.tab : null;
+   if (activeTab) blocks.push(tabBlock(activeTab));
+   for (const tab of input.tabs ?? []) {
+      if (tab.uid === activeTab?.uid) continue;
+      blocks.push(tab.content.trim()
+         ? tabBlock(tab)
+         : { type: 'text', text: `Query tab "${tab.name}" mentioned by the user is empty.` });
    }
 
    if (input.tables?.length)

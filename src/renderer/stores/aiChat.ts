@@ -95,6 +95,10 @@ export const useAiChatStore = defineStore('aiChat', {
             chips,
             tables: this.mentionsOf(uid).filter((m: AiMention) => m.kind === 'table').map((m: AiMention) => m.id),
             schemas: this.mentionsOf(uid).filter((m: AiMention) => m.kind === 'schema').map((m: AiMention) => m.id),
+            tabs: this.mentionsOf(uid)
+               .filter((m: AiMention) => m.kind === 'tab')
+               .map((m: AiMention) => context.queryTabs?.find(t => t.uid === m.id))
+               .filter(Boolean),
             history
          });
          this.mentions[uid] = [];

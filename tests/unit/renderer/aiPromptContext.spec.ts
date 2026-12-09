@@ -66,6 +66,19 @@ describe('AI prompt context: mentioned tables', () => {
       expect(JSON.stringify(buildPromptBlocks({ ...base, tables: [] }))).not.toContain('Tables mentioned');
    });
 
+   it('mentioned query tabs are sent as documents, the active one once', () => {
+      const tabs = [
+         { uid: 'q2', name: 'Report', content: 'SELECT 2' },
+         { uid: 'q3', name: 'Draft', content: '  ' }
+      ];
+      const blocks = buildPromptBlocks({ ...base, tab: { uid: 'q2', name: 'Report', content: 'SELECT 2' }, chips: ['tab'], tabs });
+      expect(blocks.filter(b => b.type === 'resource')).toHaveLength(1);
+      expect(blocks).toContainEqual({ type: 'text', text: 'Query tab "Draft" mentioned by the user is empty.' });
+
+      const other = buildPromptBlocks({ ...base, tab: null, chips: [], tabs: [{ uid: 'q4', name: 'Other', content: 'SELECT 4' }] });
+      expect(other).toContainEqual(expect.objectContaining({ type: 'resource', uri: 'antares://conn/c1/tab/q4', title: 'Other', text: 'SELECT 4' }));
+   });
+
    it('prompt lists mentioned schemas', () => {
       const blocks = buildPromptBlocks({ ...base, schemas: ['shop', 'crm'] });
       expect(blocks).toContainEqual({ type: 'text', text: 'Schemas mentioned by the user: shop, crm (list their tables with search_tables and the schema argument).' });

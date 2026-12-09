@@ -23,7 +23,8 @@ const deps = vi.hoisted(() => {
             engine: 'pg',
             version: 'PostgreSQL 16',
             schema: 'public',
-            tab: { uid: 't1', name: 'Query #1', content: 'SELECT 1' }
+            tab: { uid: 't1', name: 'Query #1', content: 'SELECT 1' },
+            queryTabs: [{ uid: 't1', name: 'Query #1', content: 'SELECT 1' }, { uid: 't2', name: 'Report', content: 'SELECT 42' }]
          })),
          agent: vi.fn(() => ({ id: 'a', name: 'Agent', command: 'x', args: [], env: {} })),
          announce: vi.fn(),
@@ -181,12 +182,14 @@ describe('AI chat store', () => {
       store.addMention('w1', { kind: 'table', id: 'shop.orders' });
       store.addMention('w1', { kind: 'table', id: 'crm.users' });
       store.addMention('w1', { kind: 'schema', id: 'crm' });
+      store.addMention('w1', { kind: 'tab', id: 't2', label: 'Report' });
       store.removeMention('w1', 'crm.users');
-      expect(store.mentionsOf('w1')).toEqual([{ kind: 'table', id: 'shop.orders' }, { kind: 'schema', id: 'crm' }]);
+      expect(store.mentionsOf('w1').map(m => m.id)).toEqual(['shop.orders', 'crm', 't2']);
       store.send('w1', 'hello');
       const prompt = JSON.stringify(deps.chatDeps.prompt.mock.calls[0][0].prompt);
       expect(prompt).toContain('Tables mentioned by the user: shop.orders');
       expect(prompt).toContain('Schemas mentioned by the user: crm');
+      expect(prompt).toContain('SELECT 42');
       expect(store.mentionsOf('w1')).toEqual([]);
    });
 

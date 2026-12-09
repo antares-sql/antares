@@ -6,6 +6,7 @@ import { i18n } from '@/i18n';
 import Ai from '@/ipc-api/Ai';
 import { announce } from '@/libs/a11y/announce';
 import { AiSavedChat } from '@/libs/ai/chatHistory';
+import { queryTabTitle } from '@/libs/ai/mentions';
 import { useConnectionsStore } from '@/stores/connections';
 import { useSettingsStore } from '@/stores/settings';
 import { useWorkspacesStore } from '@/stores/workspaces';
@@ -18,6 +19,8 @@ export interface AiWorkspaceContext {
    schema: string | null;
    /** The active query tab */
    tab: { uid: string; name: string; content: string } | null;
+   /** All the query tabs, for the ones mentioned with @ */
+   queryTabs: { uid: string; name: string; content: string }[];
 }
 
 /** What the AI chat store needs from the rest of the app (replaced in tests) */
@@ -69,6 +72,9 @@ export const chatDeps: AiChatDeps = {
       if (!workspace || !stored) return null;
 
       const tab = workspace.tabs.find(t => t.uid === workspace.selectedTab);
+      const queryTabs = workspace.tabs
+         .filter(t => t.type === 'query')
+         .map(t => ({ uid: t.uid, name: queryTabTitle(t), content: t.content ?? '' }));
       return {
          connection: { uid, name: useConnectionsStore().getConnectionName(uid), client: stored.client, ai: stored.ai },
          engine: workspace.client ?? stored.client,
@@ -76,7 +82,8 @@ export const chatDeps: AiChatDeps = {
          schema: workspace.breadcrumbs?.schema ?? null,
          tab: tab?.type === 'query'
             ? { uid: tab.uid, name: tab.elementName || 'Query', content: tab.content ?? '' }
-            : null
+            : null,
+         queryTabs
       };
    }
 };
