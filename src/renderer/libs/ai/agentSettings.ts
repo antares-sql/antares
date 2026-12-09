@@ -1,5 +1,5 @@
 import { AiAgentConfig } from 'common/interfaces/ai';
-import { AgentPreset } from 'common/libs/aiAgentPresets';
+import { AgentPreset, DEFAULT_OLLAMA_ENDPOINT } from 'common/libs/aiAgentPresets';
 import { uidGen } from 'common/libs/uidGen';
 
 /** Agent configuration of a preset (one per preset: its id is the preset id); `args` holds only extra arguments */
@@ -16,9 +16,25 @@ export const agentFromPreset = (preset: AgentPreset): AiAgentConfig => ({
 export function validateAgent (agent: AiAgentConfig): string[] {
    const errors: string[] = [];
    if (!agent.name.trim()) errors.push('ai.nameRequired');
-   if (!agent.command.trim()) errors.push('ai.commandRequired');
+   if (agent.kind === 'ollama') {
+      if (!agent.endpoint?.trim()) errors.push('ai.endpointRequired');
+      if (!agent.model?.trim()) errors.push('ai.modelRequired');
+   }
+   else if (!agent.command.trim()) errors.push('ai.commandRequired');
    return errors;
 }
+
+/** The built-in agent talking to the local Ollama server; the model is chosen in its dialog */
+export const newOllamaAgent = (): AiAgentConfig => ({
+   id: uidGen('A'),
+   name: 'Ollama',
+   command: '',
+   args: [],
+   env: {},
+   kind: 'ollama',
+   endpoint: DEFAULT_OLLAMA_ENDPOINT,
+   model: ''
+});
 
 /** Arguments typed one per line */
 export const parseArgs = (text: string): string[] =>

@@ -63,3 +63,17 @@ describe('AI agent duplicate', () => {
       expect(copy.id).not.toBe('copilot');
    });
 });
+
+describe('AI built-in Ollama agent settings', () => {
+   it('a new Ollama agent points to the local server and has no model yet', async () => {
+      const { newOllamaAgent } = await import('../../../src/renderer/libs/ai/agentSettings');
+      expect(newOllamaAgent()).toMatchObject({ kind: 'ollama', name: 'Ollama', endpoint: 'http://127.0.0.1:11434', model: '', command: '' });
+   });
+
+   it('an Ollama agent needs an address and a model, not a command', async () => {
+      const { validateAgent } = await import('../../../src/renderer/libs/ai/agentSettings');
+      const agent = { id: 'o', name: 'Ollama', command: '', args: [] as string[], env: {}, kind: 'ollama' as const, endpoint: '', model: '' };
+      expect(validateAgent(agent)).toEqual(['ai.endpointRequired', 'ai.modelRequired']);
+      expect(validateAgent({ ...agent, endpoint: 'http://127.0.0.1:11434', model: 'qwen3:8b' })).toEqual([]);
+   });
+});

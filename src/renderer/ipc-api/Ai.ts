@@ -23,6 +23,11 @@ export default class {
       return ipcRenderer.invoke('ai-test-agent', unproxify(agent));
    }
 
+   /** Models installed on an Ollama server */
+   static listModels (endpoint: string): Promise<IpcResponse<string[]>> {
+      return ipcRenderer.invoke('ai-list-models', endpoint);
+   }
+
    static stopAll (): Promise<IpcResponse> {
       return ipcRenderer.invoke('ai-stop-all');
    }

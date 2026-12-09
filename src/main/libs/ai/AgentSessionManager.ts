@@ -10,6 +10,7 @@ import { AcpSession, AcpSessionOptions } from './acp/acpSession';
 import { AiError } from './AiError';
 import { McpSessionContext } from './mcp/antaresMcpServer';
 import { clientStructureReader } from './mcp/structureReader';
+import { startAgentSession } from './startAgentSession';
 import { TabBridge } from './tabBridge';
 
 type SessionLike = Pick<AcpSession, 'prompt' | 'cancel' | 'stop' | 'onEnded'>;
@@ -109,7 +110,7 @@ export class AgentSessionManager {
          workspaceUid,
          tabs: this.deps.tabs
       };
-      const start = this.deps.startSession ?? AcpSession.start;
+      const start = this.deps.startSession ?? startAgentSession;
       const entry: Entry = { agentId: p.agent.id, ctx, running: false, session: null };
 
       entry.session = start({

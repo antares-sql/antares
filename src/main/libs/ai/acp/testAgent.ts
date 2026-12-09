@@ -5,7 +5,8 @@ import * as os from 'os';
 import * as path from 'path';
 
 import { AiError } from '../AiError';
-import { AcpSession, AgentInfo } from './acpSession';
+import { startAgentSession } from '../startAgentSession';
+import { AgentInfo } from './acpSession';
 
 export type AgentTestResult = { ok: true; info: AgentInfo } | { ok: false; code: AiErrorCode; message: string };
 
@@ -24,7 +25,7 @@ export async function testAgent (agent: AiAgentConfig, initTimeoutMs = 30000): P
    const cwd = path.join(os.tmpdir(), 'antares-ai', 'test');
    fs.mkdirSync(cwd, { recursive: true });
    try {
-      const session = await AcpSession.start({
+      const session = await startAgentSession({
          agent,
          mcp: { connectionName: 'Test', reader: emptyReader, policy: resolveAiPolicy({ preset: 'custom', dataAccess: 'structureOnly' }), defaultSchema: null },
          cwd,

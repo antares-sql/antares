@@ -3,6 +3,7 @@ import { ipcMain } from 'electron';
 
 import { testAgent } from '../libs/ai/acp/testAgent';
 import { AgentSessionManager, AiPromptParams } from '../libs/ai/AgentSessionManager';
+import { listOllamaModels } from '../libs/ai/builtin/ollamaSession';
 import { TabBridge } from '../libs/ai/tabBridge';
 import { createHandle, IpcMainLike } from './handle';
 
@@ -27,6 +28,9 @@ export default (manager: AgentSessionManager, ipc: IpcMainLike = ipcMain, tabs?:
 
    // Settings: launch an agent without a prompt and report what it declares
    handle('ai-test-agent', (agent: AiAgentConfig) => testAgent(agent));
+
+   // Settings: models installed on an Ollama server (built-in agent)
+   handle('ai-list-models', (endpoint: string) => listOllamaModels(endpoint));
 
    // AI turned off in the settings
    handle('ai-stop-all', async () => {

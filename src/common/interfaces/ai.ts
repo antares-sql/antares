@@ -33,6 +33,12 @@ export interface AiAgentConfig {
    env: Record<string, string>;
    /** Set for agents created from a preset: main applies the preset's hardening */
    preset?: AiPresetId;
+   /** acp (default): an external agent speaking ACP; ollama: the built-in agent talking to an Ollama server */
+   kind?: 'acp' | 'ollama';
+   /** Built-in agent: Ollama server address, e.g. http://127.0.0.1:11434 */
+   endpoint?: string;
+   /** Built-in agent: model name */
+   model?: string;
 }
 
 export type AiErrorCode =
@@ -45,7 +51,9 @@ export type AiErrorCode =
    | 'mcp-http-unsupported'
    | 'ai-disabled'
    /** A preset known to run native tools without asking */
-   | 'agent-unsafe';
+   | 'agent-unsafe'
+   /** The model cannot call tools (built-in agent) */
+   | 'model-no-tools';
 
 /** Part of a prompt: the user's text, the context line, or a document (the active query tab) */
 export type AiPromptBlock =

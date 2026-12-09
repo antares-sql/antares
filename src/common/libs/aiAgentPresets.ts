@@ -82,6 +82,9 @@ export const AGENT_PRESETS: AgentPreset[] = [
    }
 ];
 
+/** Address of a local Ollama server (built-in agent) */
+export const DEFAULT_OLLAMA_ENDPOINT = 'http://127.0.0.1:11434';
+
 export const presetFor = (agent: AiAgentConfig): AgentPreset | undefined =>
    agent.preset ? AGENT_PRESETS.find(p => p.id === agent.preset) : undefined;
 

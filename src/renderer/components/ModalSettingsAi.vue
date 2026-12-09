@@ -43,7 +43,7 @@
                            <i class="form-icon" />
                            <span class="text-bold">{{ agent.name }}</span>
                         </label>
-                        <span class="ai-agent-kind">{{ presetOf(agent) ? t('ai.presetAgent') : t('ai.customAgent') }}</span>
+                        <span class="ai-agent-kind">{{ agent.kind === 'ollama' ? t('ai.builtinAgent') : presetOf(agent) ? t('ai.presetAgent') : t('ai.customAgent') }}</span>
                         <div class="ai-agent-actions">
                            <button
                               type="button"
@@ -83,7 +83,7 @@
                      <p v-if="presetOf(agent)?.unsafe" class="ai-agent-warning text-error">
                         {{ t('ai.unsafeAgent') }}: {{ presetOf(agent).unsafe }}
                      </p>
-                     <p v-else-if="!presetOf(agent)" class="ai-agent-warning">
+                     <p v-else-if="!presetOf(agent) && agent.kind !== 'ollama'" class="ai-agent-warning">
                         <BaseIcon
                            icon-name="alert-triangle"
                            :size="14"
@@ -158,7 +158,7 @@ import BaseIcon from '@/components/BaseIcon.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import ModalAiAgentEdit from '@/components/ModalAiAgentEdit.vue';
 import Ai from '@/ipc-api/Ai';
-import { agentFromPreset, duplicateAgent } from '@/libs/ai/agentSettings';
+import { agentFromPreset, duplicateAgent, newOllamaAgent } from '@/libs/ai/agentSettings';
 import { useSettingsStore } from '@/stores/settings';
 
 type TestResult = { ok: true; info: { name: string | null; version: string | null; mcpHttp: boolean } } | { ok: false; code: AiErrorCode; message: string };
@@ -176,13 +176,16 @@ const presetOf = (agent: AiAgentConfig) => AGENT_PRESETS.find(p => p.id === agen
 const editing = ref<{ agent: AiAgentConfig; isNew: boolean } | null>(null);
 
 /** What gets launched: command and arguments (preset hardening included) */
-const commandLine = (agent: AiAgentConfig) => [agent.command, ...launchArgs(agent)].join(' ');
+const commandLine = (agent: AiAgentConfig) => agent.kind === 'ollama'
+   ? `${agent.model || '—'} · ${agent.endpoint}`
+   : [agent.command, ...launchArgs(agent)].join(' ');
 
 /** Presets not configured yet (alphabetical, none favoured), then a custom agent */
 const addOptions = computed(() => [
    ...AGENT_PRESETS
       .filter(p => !aiAgents.value.some(a => a.preset === p.id))
       .map(p => ({ id: p.id, name: p.unsafe ? `${p.name} (${t('ai.notAvailable')})` : p.name, disabled: !!p.unsafe })),
+   { id: '__ollama', name: t('ai.ollamaAgent') },
    { id: '__custom', name: t('ai.customAgent') }
 ]);
 
@@ -199,6 +202,10 @@ const store = (agents: AiAgentConfig[]) => {
 const add = () => {
    const choice = addChoice.value;
    addChoice.value = null;
+   if (choice === '__ollama') {
+      edit(newOllamaAgent());
+      return;
+   }
    if (choice === '__custom') {
       edit({ id: uidGen('A'), name: '', command: '', args: [], env: {} });
       return;
