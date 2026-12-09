@@ -289,6 +289,7 @@ const errorText = computed(() => {
   &.ai-item-user {
     margin-left: 15%;
     padding: 0.3rem 0.5rem;
+    border: var(--border-width) solid color-mix(in srgb, var(--text) 18%, transparent);
     border-radius: var(--radius);
     background: var(--bg-raised);
   }
