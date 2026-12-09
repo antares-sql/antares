@@ -2,11 +2,11 @@ import { AiAgentConfig, AiPromptBlock, AiSessionEvent } from 'common/interfaces/
 import * as antares from 'common/interfaces/antares';
 import { isAiEnabled, resolveAiPolicy } from 'common/libs/aiPolicy';
 import * as fs from 'fs';
-import * as os from 'os';
 import * as path from 'path';
 
 import { DatabaseClient } from '../db/core/contracts';
 import { AcpSessionOptions } from './acp/acpSession';
+import { agentTmpRoot } from './acp/flatpakHost';
 import { AiError } from './AiError';
 import { McpSessionContext } from './mcp/antaresMcpServer';
 import { clientStructureReader } from './mcp/structureReader';
@@ -49,7 +49,7 @@ interface Entry {
 const agentKeyOf = (agent: AiAgentConfig) => JSON.stringify({ ...agent, model: undefined });
 
 const defaultCwd = (workspaceUid: string) => {
-   const dir = path.join(os.tmpdir(), 'antares-ai', workspaceUid.replace(/[^\w-]/g, '_'));
+   const dir = path.join(agentTmpRoot(), workspaceUid.replace(/[^\w-]/g, '_'));
    fs.mkdirSync(dir, { recursive: true });
    return dir;
 };

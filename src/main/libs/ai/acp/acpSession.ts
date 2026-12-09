@@ -7,6 +7,7 @@ import { AiError } from '../AiError';
 import { McpSessionContext } from '../mcp/antaresMcpServer';
 import { McpEndpoint, startMcpHttpHost, toAcpMcpServer } from '../mcp/mcpHttpHost';
 import { AgentProcess, spawnAgent } from './agentProcess';
+import { hostAgentConfig, isFlatpak } from './flatpakHost';
 import { ModelConfig, modelConfigOf } from './modelOptions';
 import { decidePermission } from './permissionPolicy';
 import { toAcpPrompt } from './promptBlocks';
@@ -82,7 +83,8 @@ export class AcpSession {
       const unsafe = presetFor(opts.agent)?.unsafe;
       if (unsafe) throw new AiError('agent-unsafe', `${opts.agent.name} is not available: ${unsafe}`);
 
-      const proc = spawnAgent({ ...opts.agent, args: launchArgs(opts.agent) });
+      const launch = { ...opts.agent, args: launchArgs(opts.agent) };
+      const proc = spawnAgent(isFlatpak() ? await hostAgentConfig(launch) : launch);
       let session: AcpSession | null = null;
 
       const app = client({ name: 'antares' })
