@@ -141,7 +141,11 @@
                </p>
             </template>
             <p class="text-small mb-1">
-               <a :href="guideUrl" @click.prevent="openGuide">
+               <a
+                  class="ai-guide-link"
+                  :href="guideUrl"
+                  @click.prevent="openGuide"
+               >
                   <BaseIcon
                      icon-name="book"
                      :size="16"
@@ -231,3 +235,10 @@ const save = () => {
    emit('save', agent);
 };
 </script>
+
+<style lang="scss" scoped>
+.ai-guide-link {
+  display: inline-flex;
+  align-items: center;
+}
+</style>
