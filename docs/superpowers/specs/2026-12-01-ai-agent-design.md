@@ -131,8 +131,8 @@ ACP non ha un system prompt standard. Le regole vanno nel **campo istruzioni del
 | `list_schemas` | Schemi della connessione del workspace | |
 | `search_tables` | Ricerca tabelle per nome/commento, paginata | Per schemi con centinaia di tabelle |
 | `describe_table` | DDL, colonne, indici, FK, commenti | Struttura sempre visibile salvo tabelle escluse |
-| `run_query` | Esegue SQL sulla connessione dedicata in sola lettura | Timeout, limite righe, controllo piano, permessi tabella (§7) |
-| `explain_query` | Piano di esecuzione **senza** `ANALYZE` | Forma imposta da Antares |
+| `run_query` (rimandato, §17) | Esegue SQL sulla connessione dedicata in sola lettura | Timeout, limite righe, controllo piano, permessi tabella (§7) |
+| `explain_query` (rimandato, §17) | Piano di esecuzione **senza** `ANALYZE` | Forma imposta da Antares |
 | `open_query_tab` | Crea una tab AI con SQL | Solo tab AI |
 | `write_to_tab` | Scrive in una tab AI dell'agente | Fallisce con messaggio chiaro se la tab è stata presa dall'utente |
 | `suggest_edit` | Propone una modifica in una tab utente come diff | L'utente accetta/rifiuta |
@@ -144,6 +144,8 @@ ACP non ha un system prompt standard. Le regole vanno nel **campo istruzioni del
 ---
 
 ## 7. Politiche per connessione (tab "AI" nella maschera di connessione)
+
+> **Decisione 2026-12-09:** gli agenti non eseguono query (niente `run_query`/`explain_query`, decisione rimandata). Le politiche si riducono a: agente sì/no sulla connessione e **tabelle escluse** (invisibili all'agente, struttura inclusa). Lettura dati, timeout, righe massime, soglia di costo e permessi per tabella via piano (§7.3, §10.1, §10.2, §11) restano come progetto per quando la decisione verrà ripresa.
 
 ### 7.1 Campi
 
@@ -362,8 +364,8 @@ Altri elementi: selettore agente, pulsante stop (`session/cancel`), chip di cont
 |---|---|---|
 | 0 | — | Prototipo con agente finto + server MCP solo struttura |
 | 1 — MVP | nightly, dietro flag | Sidebar, 1 agente (Copilot), tool struttura + tab AI + `propose_change`, modalità "solo struttura", diniego tool nativi |
-| 2 | nightly/beta | Modalità ibrida (`run_query` sola lettura), tab AI nella maschera connessione, preset, più agenti + agente personalizzato |
-| 3 | beta | Permessi per tabella via piano, anteprime, transazione Commit/Rollback, storico |
+| 2 | nightly/beta | Tabelle escluse gestibili dall'utente (maschera connessione), restrizioni dei preset applicate sempre dal main, avviso per agenti personalizzati. **Senza** `run_query` (decisione 2026-12-09) |
+| 3 | beta | Anteprime, transazione Commit/Rollback, storico query con etichetta AI. Permessi per tabella via piano solo se `run_query` verrà introdotto |
 | 4 | stabile | Documentazione completa (incl. locale), i18n completo, criteri di uscita soddisfatti |
 
 Criteri per passare di fase: test dell'agente finto verdi su tutti i motori supportati; nessuna scrittura possibile dall'agente in nessun motore; prove manuali con almeno un agente cloud e uno locale.
@@ -378,11 +380,12 @@ Criteri per passare di fase: test dell'agente finto verdi su tutti i motori supp
 - [ ] SQLite: authorizer disponibile nel driver usato?
 - [ ] SQL Server: sola lettura senza login dedicato (transazione con rollback forzato è sufficiente?) e affidabilità dell'annullamento via `requestTimeout`
 - [ ] Firebird e DuckDB: meccanismi di sola lettura/timeout/annullamento
-- [ ] Dove e come salvare lo storico chat
 - [ ] Popolamento elenco agenti dal registro ACP vs lista curata
-- [ ] Valori predefiniti di timeout, righe massime, soglia costo piano
-- [ ] Opzione "ridai il controllo all'agente" su una tab presa dall'utente
-- [ ] Futuro: agente minimo integrato che parla direttamente con Ollama
+- [ ] Valori predefiniti di timeout, righe massime, soglia costo piano (solo con `run_query`)
+- [x] Opzione "ridai il controllo all'agente" su una tab presa dall'utente → l'agente la richiede con `request_tab_access` e l'utente decide (2026-12-09)
+- [ ] `run_query`/`explain_query`: rimandati (2026-12-09), gli agenti non eseguono query
+- [x] Dove e come salvare lo storico chat → `ai-chats.json`, opzione "non salvare" (fase 1d)
+- [x] Futuro: agente minimo integrato che parla direttamente con Ollama → fatto (fase 1d)
 
 ---
 
