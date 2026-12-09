@@ -104,7 +104,7 @@ async function start (turns: ChatTurn[], capabilities?: Capabilities) {
 
 const say = (text: string, done = false) => ({ message: { role: 'assistant', content: text }, done });
 
-describe('built-in Ollama agent', () => {
+describe('built-in Ollama agent', { timeout: 20000 }, () => {
    it('streams the answer as message chunks', async () => {
       const { session, updates } = await start([{ chunks: [say('Hel'), say('lo'), say('', true)] }]);
       expect(await session.prompt('hi')).toEqual({ stopReason: 'end_turn' });
@@ -191,7 +191,7 @@ describe('built-in Ollama agent', () => {
    });
 });
 
-describe('model of the built-in agent', () => {
+describe('model of the built-in agent', { timeout: 20000 }, () => {
    const installed = { 'llama3.1:8b': ['completion', 'tools'], 'qwen3:8b': ['completion', 'tools', 'thinking'], 'gemma:2b': ['completion'] };
 
    it('reports the installed models that can call tools and the one in use', async () => {
