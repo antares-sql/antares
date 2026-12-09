@@ -320,6 +320,28 @@ export default defineComponent({
       };
 
       let isRefocusing = false;
+      let anchorFrame = 0;
+
+      /**
+       * While open, moves the list with the select when the layout shifts it (e.g. a toolbar that wraps
+       * when the select widens on open, then collapses its actions and brings it back on one row)
+       */
+      const followAnchor = () => {
+         let lastRect = '';
+         const tick = () => {
+            if (!isOpen.value || !el.value) {
+               anchorFrame = 0;
+               return;
+            }
+            const { left, top, width, height } = el.value.getBoundingClientRect();
+            const rect = `${left},${top},${width},${height}`;
+            if (lastRect && rect !== lastRect) adjustListPosition();
+            lastRect = rect;
+            anchorFrame = requestAnimationFrame(tick);
+         };
+         cancelAnimationFrame(anchorFrame);
+         tick();
+      };
 
       const activate = () => {
          if (isOpen.value || props.disabled || isRefocusing) return;
@@ -334,6 +356,7 @@ export default defineComponent({
          nextTick(() => {
             adjustListPosition();
             scrollTo(optionRefs[hightlightedIndex.value]);
+            followAnchor();
          });
 
          emit('open');
@@ -376,6 +399,8 @@ export default defineComponent({
             top -= (offsetTop * 2 + element.clientHeight);
             optionList.value.style.transform = 'translate(0, -100%)';
          }
+         else
+            optionList.value.style.transform = '';
 
          optionList.value.style.top = `${top}px`;
          optionList.value.style.minWidth = `${element.clientWidth}px`;
@@ -485,6 +510,7 @@ export default defineComponent({
          });
       });
       onUnmounted(() => {
+         cancelAnimationFrame(anchorFrame);
          window.removeEventListener('resize', adjustListPosition);
          window.removeEventListener('wheel', handleWheelEvent);
       });
