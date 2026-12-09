@@ -37,10 +37,14 @@ export interface AiPromptParams {
 
 interface Entry {
    agentId: string;
+   /** The configuration the session was started with: editing the agent restarts it */
+   agentKey: string;
    ctx: McpSessionContext;
    session: Promise<SessionLike>;
    running: boolean;
 }
+
+const agentKeyOf = (agent: AiAgentConfig) => JSON.stringify(agent);
 
 const defaultCwd = (workspaceUid: string) => {
    const dir = path.join(os.tmpdir(), 'antares-ai', workspaceUid.replace(/[^\w-]/g, '_'));
@@ -72,7 +76,7 @@ export class AgentSessionManager {
          let entry = this.sessions.get(p.workspaceUid);
          if (entry?.running) throw new Error('A prompt is already running');
 
-         if (entry && entry.agentId !== p.agent.id) {
+         if (entry && entry.agentKey !== agentKeyOf(p.agent)) {
             await this.stop(p.workspaceUid);
             entry = undefined;
          }
@@ -111,7 +115,7 @@ export class AgentSessionManager {
          tabs: this.deps.tabs
       };
       const start = this.deps.startSession ?? startAgentSession;
-      const entry: Entry = { agentId: p.agent.id, ctx, running: false, session: null };
+      const entry: Entry = { agentId: p.agent.id, agentKey: agentKeyOf(p.agent), ctx, running: false, session: null };
 
       entry.session = start({
          agent: p.agent,

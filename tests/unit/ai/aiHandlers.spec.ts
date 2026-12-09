@@ -100,6 +100,14 @@ describe('AI session manager and IPC', () => {
       expect(factory.sessions[0].stop).toHaveBeenCalled();
    });
 
+   it('restarts the session when the agent is edited (e.g. another model)', async () => {
+      const { factory, invoke } = setup();
+      await invoke('ai-prompt', { workspaceUid: 'w1', agent, connection: connection(dev), schema: null, prompt: [{ type: 'text', text: 'a' }] });
+      await invoke('ai-prompt', { workspaceUid: 'w1', agent: { ...agent, model: 'other' }, connection: connection(dev), schema: null, prompt: [{ type: 'text', text: 'b' }] });
+      expect(factory.startSession).toHaveBeenCalledTimes(2);
+      expect(factory.sessions[0].stop).toHaveBeenCalled();
+   });
+
    it('rejects concurrent prompt', async () => {
       const { factory, invoke } = setup();
       const first = invoke('ai-prompt', { workspaceUid: 'w1', agent, connection: connection(dev), schema: null, prompt: [{ type: 'text', text: 'slow' }] });
