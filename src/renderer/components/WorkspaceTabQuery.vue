@@ -5,6 +5,39 @@
       tabindex="0"
    >
       <div class="workspace-query-runner column col-12">
+         <div
+            v-if="aiState?.access"
+            class="ai-tab-banner"
+            :class="{ 'ai-tab-proposal': aiState.reason }"
+            role="status"
+         >
+            <BaseIcon
+               icon-name="chat+spark"
+               :size="16"
+               class="mr-1"
+            />
+            <span v-if="aiState.reason">
+               <strong>{{ t('ai.proposedChange') }}</strong>: {{ aiState.reason }}
+            </span>
+            <span v-else>{{ t('ai.agentHasAccess') }}</span>
+            <div class="ai-tab-banner-actions">
+               <button
+                  v-if="aiState.previewSql"
+                  type="button"
+                  class="btn btn-sm"
+                  @click="openPreview"
+               >
+                  {{ t('ai.openPreview') }}
+               </button>
+               <button
+                  type="button"
+                  class="btn btn-link btn-sm"
+                  @click="revokeAccess"
+               >
+                  {{ t('ai.revokeAccess') }}
+               </button>
+            </div>
+         </div>
          <QueryEditor
             v-show="isVisible"
             id="query-editor"
@@ -403,6 +436,13 @@
             @delete-selected="deleteSelected"
          />
       </div>
+      <ModalAiRunConfirm
+         v-if="aiConfirm"
+         :sql="aiConfirm.sql"
+         :client="workspace.client"
+         @confirm="settleAiConfirm(true)"
+         @close="settleAiConfirm(false)"
+      />
       <ModalHistory
          v-if="isHistoryOpen"
          :connection="connection"
@@ -414,6 +454,7 @@
 
 <script setup lang="ts">
 import { getCurrentWindow, Menu } from '@electron/remote';
+import { AiTabState } from 'common/interfaces/ai';
 import { ClientCode, ConnectionParams } from 'common/interfaces/antares';
 import { sortedQuery } from 'common/libs/sortedQuery';
 import { querySplitter } from 'common/libs/sqlUtils';
@@ -427,6 +468,7 @@ import BaseIcon from '@/components/BaseIcon.vue';
 import BaseLoader from '@/components/BaseLoader.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import BaseToolbarOverflow from '@/components/BaseToolbarOverflow.vue';
+import ModalAiRunConfirm from '@/components/ModalAiRunConfirm.vue';
 import ModalHistory from '@/components/ModalHistory.vue';
 import QueryEditor from '@/components/QueryEditor.vue';
 import WorkspaceTabQueryEmptyState from '@/components/WorkspaceTabQueryEmptyState.vue';
@@ -437,6 +479,8 @@ import { useResultTables } from '@/composables/useResultTables';
 import Application from '@/ipc-api/Application';
 import Schema from '@/ipc-api/Schema';
 import { announce } from '@/libs/a11y/announce';
+import { lineDiff } from '@/libs/ai/lineDiff';
+import { aiTabState } from '@/libs/ai/tabActionsDeps';
 import { EditorApi } from '@/libs/editorApi';
 import { ExportFormat } from '@/libs/exportRows';
 import { useApplicationStore } from '@/stores/application';
@@ -461,6 +505,51 @@ const props = defineProps({
 });
 
 const reloadTable = () => runQuery(lastQuery.value);
+
+/** AI side of the tab: the agent may read and write it while it has access */
+const aiState = computed(() => aiTabState(props.tab as never));
+
+const revokeAccess = () => {
+   workspacesStore.setTabAccess({ uid: props.connection.uid, tab: props.tab.uid, access: false });
+};
+
+// Lines changed by the agent flash for a moment (a write of the agent sets lastWriteAt just before the content)
+watch(() => props.tab.content, (content: string, previous: string) => {
+   const at = aiState.value?.lastWriteAt;
+   if (!at || Date.now() - at > 2000) return;
+   const diff = lineDiff(previous ?? '', content ?? '', 5000) ?? [];
+   const changed: number[] = [];
+   let line = 0;
+   for (const row of diff) {
+      if (row.type === 'del') continue;
+      line++;
+      if (row.type === 'add') changed.push(line);
+   }
+   nextTick(() => queryEditor.value?.flashLines?.(changed));
+});
+
+/** The preview of a proposed change opens in a new tab: the user runs it */
+const openPreview = () => {
+   workspacesStore.newTab({ uid: props.connection.uid, type: 'query', content: aiState.value.previewSql, schema: breadcrumbsSchema.value });
+};
+
+/** Pending confirmation of a run of agent SQL */
+const aiConfirm = ref<{ sql: string; resolve:(ok: boolean) => void } | null>(null);
+
+const askAiConfirm = (sql: string) => new Promise<boolean>(resolve => {
+   aiConfirm.value = { sql, resolve };
+});
+
+const settleAiConfirm = (ok: boolean) => {
+   aiConfirm.value?.resolve(ok);
+   aiConfirm.value = null;
+};
+
+/** Outcome of a run of a tab the agent has access to, read with get_tab_result (never the rows) */
+const recordAiRun = (lastRun: AiTabState['lastRun']) => {
+   if (!aiState.value?.access) return;
+   workspacesStore.setTabAi({ uid: props.connection.uid, tab: props.tab.uid, ai: { lastRun } });
+};
 
 const {
    queryTable,
@@ -590,7 +679,7 @@ watch(queryName, (val) => {
 
 watch(() => props.isActive, (val) => {
    if (val) {
-      changeBreadcrumbs({ schema: selectedSchema.value, query: `Query #${props.tab.index}` });
+      changeBreadcrumbs({ schema: selectedSchema.value, query: `${aiState.value?.title || 'Query'} #${props.tab.index}` });
       setTimeout(() => {
          if (queryEditor.value)
             queryEditor.value.focus();
@@ -599,7 +688,7 @@ watch(() => props.isActive, (val) => {
 });
 
 watch(selectedSchema, () => {
-   changeBreadcrumbs({ schema: selectedSchema.value, query: `Query #${props.tab.index}` });
+   changeBreadcrumbs({ schema: selectedSchema.value, query: `${aiState.value?.title || 'Query'} #${props.tab.index}` });
 });
 
 watch(databaseSchemas, () => {
@@ -624,13 +713,17 @@ watch(isChanged, (val) => {
  * can be limited to the first rows, so it's sorted by the database (not saved in the history)
  */
 const runQuery = async (query: string, { rerun = false, sort }: { rerun?: boolean; sort?: QuerySort } = {}) => {
-   if (!query || isQuering.value) return;
-   isQuering.value = true;
+   if (!query || isQuering.value || aiConfirm.value) return;
 
    if (executeSelected.value && !rerun) {
       const selectedQuery = queryEditor.value.getSelectedText();
       if (selectedQuery) query = selectedQuery;
    }
+
+   // SQL written by the AI agent runs only after the user saw what it does (the tab is not busy meanwhile)
+   if (aiState.value?.access && !rerun && !(await askAiConfirm(query))) return;
+
+   isQuering.value = true;
 
    clearTabData();
    if (!rerun) queryTable.value.resetSort();
@@ -658,6 +751,8 @@ const runQuery = async (query: string, { rerun = false, sort }: { rerun?: boolea
                return acc + (curr.report ? curr.report.affectedRows : 0);
             }, null);
 
+         recordAiRun({ status: 'success', affectedRows: affectedCount.value, rows: resultsCount.value, sql: params.query, at: Date.now() });
+
          announce(affectedCount.value !== null && !resultsCount.value
             ? t('application.queryDoneAffected', { affected: affectedCount.value, duration: durationsCount.value / 1000 })
             : t('application.queryDone', { rows: resultsCount.value, duration: durationsCount.value / 1000 }));
@@ -670,8 +765,10 @@ const runQuery = async (query: string, { rerun = false, sort }: { rerun?: boolea
             queryEditor.value.focus();
          }
       }
-      else
+      else {
+         recordAiRun({ status: 'error', affectedRows: null, rows: 0, error: String(response), sql: params.query, at: Date.now() });
          addNotification({ status: 'error', message: response });
+      }
    }
    catch (err) {
       addNotification({ status: 'error', message: err.stack });
@@ -1188,6 +1285,26 @@ onBeforeUnmount(() => {
 
   .workspace-query-results {
     min-height: 200px;
+  }
+
+  .ai-tab-banner {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.2rem 0.5rem;
+    font-size: 0.65rem;
+    border-left: 3px solid var(--primary-color);
+    background: var(--bg-raised);
+
+    &.ai-tab-proposal {
+      border-left-color: var(--warning);
+    }
+
+    .ai-tab-banner-actions {
+      margin-left: auto;
+      display: flex;
+      gap: 0.3rem;
+    }
   }
 }
 </style>

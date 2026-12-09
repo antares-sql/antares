@@ -26,6 +26,20 @@
                >
                   <a class="tab-link">{{ t('connection.sshTunnel') }}</a>
                </li>
+               <li
+                  v-if="aiEnabled"
+                  class="tab-item c-hand"
+                  :class="{'active': selectedTab === 'ai'}"
+                  @click="selectTab('ai')"
+               >
+                  <a class="tab-link tab-link-icon">
+                     <BaseIcon
+                        icon-name="chat+spark"
+                        :size="16"
+                        class="mr-1"
+                     />{{ t('ai.connectionTab') }}
+                  </a>
+               </li>
             </ul>
          </div>
          <div v-if="selectedTab === 'general'" class="panel-body py-0">
@@ -249,6 +263,11 @@
                </form>
             </div>
          </div>
+         <WorkspaceConnectionAiSettings
+            v-if="selectedTab === 'ai'"
+            v-model="localConnection.ai"
+            :connection="localConnection"
+         />
          <div v-if="selectedTab === 'ssl'" class="panel-body py-0">
             <div>
                <form class="form-horizontal">
@@ -529,6 +548,7 @@ import customizations from 'common/customizations';
 import { ConnectionParams } from 'common/interfaces/antares';
 import { authFields, AuthType, authTypeLabels } from 'common/libs/connectionAuth';
 import { webUtils } from 'electron';
+import { storeToRefs } from 'pinia';
 import { computed, Prop, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -536,10 +556,12 @@ import BaseIcon from '@/components/BaseIcon.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import BaseUploadInput from '@/components/BaseUploadInput.vue';
 import ModalAskCredentials from '@/components/ModalAskCredentials.vue';
+import WorkspaceConnectionAiSettings from '@/components/WorkspaceConnectionAiSettings.vue';
 import Connection from '@/ipc-api/Connection';
 import { THIN_STROKE } from '@/libs/icons';
 import { useConnectionsStore } from '@/stores/connections';
 import { useNotificationsStore } from '@/stores/notifications';
+import { useSettingsStore } from '@/stores/settings';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
@@ -565,6 +587,8 @@ const clients = computed(() => [
 
 const firstInput: Ref<HTMLInputElement> = ref(null);
 const localConnection: Ref<ConnectionParams & { connString: string }> = ref(null);
+const { aiEnabled } = storeToRefs(useSettingsStore());
+
 const isConnecting = ref(false);
 const isTesting = ref(false);
 const isAsking = ref(false);
@@ -710,6 +734,12 @@ localConnection.value = JSON.parse(JSON.stringify(props.connection));
 </script>
 
 <style lang="scss" scoped>
+.tab-link-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .client-option {
   display: inline-flex;
   align-items: center;

@@ -17,6 +17,7 @@ export const shortcutEvents: Record<string, { i18n: string; i18nParam?: string |
    'next-page': { i18n: 'application.nextResultsPage' },
    'prev-page': { i18n: 'application.previousResultsPage' },
    'toggle-console': { i18n: 'application.toggleConsole' },
+   'toggle-ai-panel': { i18n: 'ai.togglePanel' },
    'save-content': { i18n: 'application.saveContent' },
    'create-connection': { i18n: 'connection.createNewConnection' },
    'open-settings': { i18n: 'application.openSettings' },
@@ -156,6 +157,11 @@ const shortcuts: ShortcutRecord[] = [
    {
       event: 'toggle-console',
       keys: ['CommandOrControl+`'],
+      os: ['darwin', 'linux', 'win32']
+   },
+   {
+      event: 'toggle-ai-panel',
+      keys: ['CommandOrControl+Shift+A'],
       os: ['darwin', 'linux', 'win32']
    },
    // {

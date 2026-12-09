@@ -1,4 +1,5 @@
 import { detectClient, isUnsupportedVersion, resolveCustomizations } from 'common/customizations/resolve';
+import { AiTabState } from 'common/interfaces/ai';
 import {
    ClientCode,
    CollationInfos,
@@ -64,6 +65,8 @@ export interface WorkspaceTab {
    tableState?: WorkspaceTabTableState;
    /** Split editor: 1 for the tabs of the right group */
    group?: TabGroup;
+   /** Query tab written by the AI agent (§9 of the AI spec) */
+   ai?: AiTabState;
 }
 
 export interface WorkspaceStructure {
@@ -828,6 +831,42 @@ export const useWorkspacesStore = defineStore('workspaces', {
             ? {
                ...workspace,
                tabs: workspace.tabs.map(tab => tab.uid === tUid ? { ...tab, tableState } : tab)
+            }
+            : workspace);
+
+         persistentStore.set(uid, (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid).tabs);
+      },
+      /** Opens a query tab written by the AI agent and selects it */
+      newAiQueryTab ({ uid, content, ai }: { uid: string; content: string; ai: AiTabState }): string {
+         const tabUid = uidGen('T');
+         const workspace = (this.workspaces as Workspace[]).find(w => w.uid === uid);
+         this._addTab({ uid, tab: tabUid, content, type: 'query', database: workspace?.database, schema: workspace?.breadcrumbs?.schema });
+         this.setTabAi({ uid, tab: tabUid, ai });
+         this.selectTab({ uid, tab: tabUid });
+         return tabUid;
+      },
+      /** Merges `ai` into the AI state of a tab */
+      setTabAi ({ uid, tab: tUid, ai }: { uid: string; tab: string; ai: Partial<AiTabState> }) {
+         this.workspaces = (this.workspaces as Workspace[]).map(workspace => workspace.uid === uid
+            ? {
+               ...workspace,
+               tabs: workspace.tabs.map(tab => tab.uid === tUid ? { ...tab, ai: { ...tab.ai, ...ai } as AiTabState } : tab)
+            }
+            : workspace);
+
+         persistentStore.set(uid, (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid).tabs);
+      },
+      /** Gives the AI agent access to a query tab, or revokes it: the tab then is an ordinary query tab again */
+      setTabAccess ({ uid, tab: tUid, access }: { uid: string; tab: string; access: boolean }) {
+         if (access) {
+            this.setTabAi({ uid, tab: tUid, ai: { access } });
+            return;
+         }
+         this.workspaces = (this.workspaces as Workspace[]).map(workspace => workspace.uid === uid
+            ? {
+               ...workspace,
+               // `undefined` is not saved: the stored tab has no AI state left
+               tabs: workspace.tabs.map(tab => tab.uid === tUid ? { ...tab, ai: undefined } : tab)
             }
             : workspace);
 

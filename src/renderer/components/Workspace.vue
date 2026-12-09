@@ -7,6 +7,8 @@
          :can-split="canSplit"
          :is-split="isSplitView"
          :tab-group="contextTabGroup"
+         :ai-access="aiEnabled && selectedContextTab?.type === 'query' ? !!aiTabState(selectedContextTab)?.access : null"
+         @toggle-ai-access="setTabAccess({ uid: connection.uid, tab: selectedContextTab.uid, access: !aiTabState(selectedContextTab)?.access })"
          @move-to-group="moveContextTab"
          @join-groups="joinTabGroups({ uid: connection.uid })"
          @close-all-tabs="closeAllTabs"
@@ -65,7 +67,7 @@
                   <li
                      class="tab-item tab-draggable"
                      :draggable="true"
-                     :class="{'active': isShownInBar(group, element)}"
+                     :class="{'active': isShownInBar(group, element), 'ai-working': aiChat.isWorking(connection.uid, element.uid)}"
                      role="tab"
                      :data-tab-uid="element.uid"
                      :aria-selected="isShownInBar(group, element)"
@@ -75,18 +77,20 @@
                      @mouseup.middle="closeTab(element)"
                      @contextmenu.prevent="contextMenu($event, element)"
                   >
+                     <WorkspaceAiWaves v-if="aiChat.isWorking(connection.uid, element.uid)" />
                      <a
                         v-if="element.type === 'query'"
                         class="tab-link"
-                        :class="{'badge': element.isChanged}"
+                        :class="{'badge': element.isChanged, 'ai-tab': element.ai}"
                      >
                         <BaseIcon
                            class="mt-1 mr-1"
-                           :icon-name="element.filePath ? 'file+code' : 'code'"
+                           :icon-name="element.ai ? 'chat+spark' : element.filePath ? 'file+code' : 'code'"
                            :size="18"
                         />
                         <span>
-                           <span>{{ cutText(element.elementName || element.content || 'Query', 20, true) }} #{{ element.index }}</span>
+                           <span>{{ cutText(element.ai?.title || element.elementName || element.content || 'Query', 20, true) }} #{{ element.index }}</span>
+                           <span v-if="element.ai" class="text-assistive">{{ t('ai.aiTab') }}</span>
                            <span
                               class="btn btn-clear"
                               :title="t('general.close')"
@@ -791,6 +795,7 @@
          </div>
          <DebugConsole v-if="isConsoleOpen" :uid="workspace.uid" />
       </div>
+      <WorkspaceAiPanel v-if="isAiPanel" :connection="connection" />
       <ModalProcessesList
          v-if="isProcessesModal"
          :connection="connection"
@@ -823,6 +828,8 @@ import DebugConsole from '@/components/DebugConsole.vue';
 import ModalDiscardChanges from '@/components/ModalDiscardChanges.vue';
 import ModalProcessesList from '@/components/ModalProcessesList.vue';
 import ModalUsersManagement from '@/components/ModalUsersManagement.vue';
+import WorkspaceAiPanel from '@/components/WorkspaceAiPanel.vue';
+import WorkspaceAiWaves from '@/components/WorkspaceAiWaves.vue';
 import WorkspaceEditConnectionPanel from '@/components/WorkspaceEditConnectionPanel.vue';
 import WorkspaceEmptyState from '@/components/WorkspaceEmptyState.vue';
 import WorkspaceExploreBar from '@/components/WorkspaceExploreBar.vue';
@@ -848,7 +855,10 @@ import WorkspaceTabTable from '@/components/WorkspaceTabTable.vue';
 import { useFilters } from '@/composables/useFilters';
 import Connection from '@/ipc-api/Connection';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
+import { aiTabState } from '@/libs/ai/tabActionsDeps';
+import { getTabGroupsRatio } from '@/libs/resizePanels';
 import { activeGroup, groupTabs, isSplit, isSplitLayout, shownTab, TabGroup, tabGroup } from '@/libs/tabGroups';
+import { useAiChatStore } from '@/stores/aiChat';
 import { useConsoleStore } from '@/stores/console';
 import { useSettingsStore } from '@/stores/settings';
 import { useWorkspacesStore, WorkspaceTab } from '@/stores/workspaces';
@@ -884,6 +894,7 @@ const {
    addWorkspace,
    connectWorkspace,
    selectTab,
+   setTabAccess,
    newTab,
    removeTab,
    updateGroupTabs,
@@ -896,8 +907,11 @@ const {
 
 const consoleStore = useConsoleStore();
 const settingsStore = useSettingsStore();
+/** Tabs the AI agent works on in its running turn get an animated border */
+const aiChat = useAiChatStore();
 
 const { isConsoleOpen } = storeToRefs(consoleStore);
+const { aiEnabled, aiPanelOpen } = storeToRefs(settingsStore);
 const { toggleConsole } = consoleStore;
 
 const props = defineProps({
@@ -925,6 +939,9 @@ const draggableTabs = computed<WorkspaceTab[]>(() => {
    else
       return workspace.value.tabs;
 });
+
+/** AI chat sidebar: AI enabled in the settings, panel open, workspace connected */
+const isAiPanel = computed(() => aiEnabled.value && aiPanelOpen.value && workspace.value?.connectionStatus === 'connected');
 
 const isSelected = computed(() => {
    return selectedWorkspace.value === props.connection.uid;
@@ -1026,9 +1043,7 @@ const setGroupsRatio = (ratio: number) => changeTabGroupsRatio(clampGroupsRatio(
 
 const onGroupsResize = (event: MouseEvent) => {
    const rect = groupsWrap.value.getBoundingClientRect();
-   // The left group is on the right in RTL layouts (grid columns follow the direction)
-   const start = isRtl() ? rect.right - event.clientX : event.clientX - rect.left;
-   draggedGroupsRatio.value = clampGroupsRatio(start / rect.width);
+   draggedGroupsRatio.value = clampGroupsRatio(getTabGroupsRatio(event.clientX, rect, isRtl()));
 };
 
 const stopGroupsResize = () => {
@@ -1433,6 +1448,13 @@ body.is-resizing-tab-groups {
 
       &.is-split {
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+
+        // A narrow group cuts its contents instead of drawing them over the other group.
+        // Only horizontally: dropdowns of the toolbars still open downward
+        .workspace-tab-bar,
+        .workspace-tab-pane {
+          overflow-x: clip;
+        }
       }
 
       .workspace-tab-bar,
@@ -1602,5 +1624,10 @@ body.is-resizing-tab-groups {
       }
     }
   }
+}
+
+// Query tabs written by the AI agent
+.workspace-tab-bar .tab-link.ai-tab svg {
+  color: var(--primary-color);
 }
 </style>

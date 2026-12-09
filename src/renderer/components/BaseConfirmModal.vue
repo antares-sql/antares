@@ -14,7 +14,7 @@
                   </div>
                   <a
                      v-button="t('general.close')"
-                     class="btn btn-clear float-right"
+                     class="btn btn-clear"
                      @click="hideModal"
                   />
                </div>
@@ -24,7 +24,7 @@
                   </div>
                   <a
                      v-button="t('general.close')"
-                     class="btn btn-clear float-right"
+                     class="btn btn-clear"
                      @click="hideModal"
                   />
                </div>
@@ -32,7 +32,7 @@
                   <a
                      v-if="!hasHeader && !hasDefault"
                      v-button="t('general.close')"
-                     class="btn btn-clear float-right"
+                     class="btn btn-clear"
                      @click="hideModal"
                   />
                   <div class="content">
@@ -42,6 +42,7 @@
                <div v-if="!hideFooter" class="modal-footer">
                   <button
                      class="btn btn-primary mr-2"
+                     :disabled="confirmDisabled"
                      @click.stop="confirmModal"
                   >
                      {{ confirmText || t('general.confirm') }}
@@ -86,6 +87,11 @@ const props = defineProps({
    closeOnConfirm: {
       type: Boolean,
       default: true
+   },
+   /** The confirm button is disabled (e.g. until a confirmation is typed) */
+   confirmDisabled: {
+      type: Boolean,
+      default: false
    }
 });
 const emit = defineEmits(['confirm', 'hide']);
@@ -109,6 +115,7 @@ const modalSizeClass = computed(() => {
 });
 
 const confirmModal = () => {
+   if (props.confirmDisabled) return;
    emit('confirm');
    if (props.closeOnConfirm) hideModal();
 };

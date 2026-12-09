@@ -27,6 +27,20 @@
                   >
                      <a class="tab-link">{{ t('connection.sshTunnel') }}</a>
                   </li>
+                  <li
+                     v-if="aiEnabled"
+                     class="tab-item c-hand"
+                     :class="{'active': selectedTab === 'ai'}"
+                     @click="selectTab('ai')"
+                  >
+                     <a class="tab-link tab-link-icon">
+                        <BaseIcon
+                           icon-name="chat+spark"
+                           :size="16"
+                           class="mr-1"
+                        />{{ t('ai.connectionTab') }}
+                     </a>
+                  </li>
                </ul>
             </div>
             <div v-if="selectedTab === 'general'" class="panel-body py-0">
@@ -248,6 +262,11 @@
                   </form>
                </div>
             </div>
+            <WorkspaceConnectionAiSettings
+               v-if="selectedTab === 'ai'"
+               v-model="connection.ai"
+               :connection="connection"
+            />
             <div v-if="selectedTab === 'ssl'" class="panel-body py-0">
                <div>
                   <form class="form-horizontal">
@@ -511,11 +530,13 @@ import BaseSelect from '@/components/BaseSelect.vue';
 import BaseUploadInput from '@/components/BaseUploadInput.vue';
 import DebugConsole from '@/components/DebugConsole.vue';
 import ModalAskCredentials from '@/components/ModalAskCredentials.vue';
+import WorkspaceConnectionAiSettings from '@/components/WorkspaceConnectionAiSettings.vue';
 import Connection from '@/ipc-api/Connection';
 import { THIN_STROKE } from '@/libs/icons';
 import { useConnectionsStore } from '@/stores/connections';
 import { useConsoleStore } from '@/stores/console';
 import { useNotificationsStore } from '@/stores/notifications';
+import { useSettingsStore } from '@/stores/settings';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
@@ -579,6 +600,8 @@ const selectedTab = ref('general');
 const clientCustomizations = computed(() => {
    return customizations[connection.value.client];
 });
+
+const { aiEnabled } = storeToRefs(useSettingsStore());
 
 /** Authentication methods of the engine (none = user and password) */
 const authTypeOptions = computed(() => (clientCustomizations.value.authTypes ?? [])
@@ -705,6 +728,12 @@ setTimeout(() => {
 </script>
 
 <style lang="scss" scoped>
+.tab-link-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .client-option {
   display: inline-flex;
   align-items: center;

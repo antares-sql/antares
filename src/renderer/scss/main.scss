@@ -238,6 +238,21 @@ option:checked {
       .modal-title {
         overflow: hidden;
       }
+
+      > .btn-clear {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 auto;
+        margin-inline: 0;
+        padding: $unit-h;
+        line-height: 1;
+
+        &::before {
+          display: block;
+          line-height: 1;
+        }
+      }
     }
   }
 
@@ -246,6 +261,12 @@ option:checked {
     box-shadow: 0 8px 32px 0 rgb(31 38 135 / 37%);
   }
 }
+
+/*! rtl:begin:ignore */
+[dir="rtl"] .modal .modal-header > .btn-clear {
+  margin-inline-end: $unit-1;
+}
+/*! rtl:end:ignore */
 
 #wrapper:not(.no-blur) {
   .modal-overlay {
@@ -428,13 +449,17 @@ option:checked {
   max-height: 5000rem !important;
 }
 
+// Buttons with an icon: icon and label centered on one line by construction (an inline SVG sits on the text
+// baseline, so per-button margins or d-flex kept drifting). Write <BaseIcon class="mr-1" /> + text and nothing else
+.btn:has(> .antares-icon) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .btn {
   color: var(--primary-color);
   border-color: var(--primary-color);
-
-  &:not(.btn-link) {
-    text-shadow: 0 0 15px #000;
-  }
 
   &:hover {
     border-color: var(--primary-color-dark);
@@ -578,4 +603,30 @@ code.sql {
 /* …and keep their tooltip only while hovered, as before they were focusable */
 :root[data-input-modality="pointer"] .tooltip[role="button"]:not(button):focus:not(:hover)::after {
   opacity: 0;
+}
+
+// Lines just changed by the AI agent (libs/editor/flashLines.ts)
+.cm-ai-flash {
+  animation: ai-flash 1.2s ease-out;
+}
+
+@keyframes ai-flash {
+  from { background: color-mix(in srgb, var(--primary-color) 30%, transparent); }
+  to { background: transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cm-ai-flash {
+    animation: none;
+    background: color-mix(in srgb, var(--primary-color) 20%, transparent);
+  }
+}
+
+// Workspace tab the AI agent is working on in the running turn: WorkspaceAiWaves is drawn in its lower part
+.workspace-tab-bar .tab-item.ai-working {
+  overflow: hidden;
+
+  > .tab-link {
+    position: relative;
+  }
 }

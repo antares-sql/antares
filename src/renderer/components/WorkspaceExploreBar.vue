@@ -190,6 +190,7 @@ import Tables from '@/ipc-api/Tables';
 import Views from '@/ipc-api/Views';
 import { announce } from '@/libs/a11y/announce';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
+import { getExplorebarWidth } from '@/libs/resizePanels';
 import { useConnectionsStore } from '@/stores/connections';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useSettingsStore } from '@/stores/settings';
@@ -358,7 +359,8 @@ const explorebarSearch = (event: KeyboardEvent) => {
 
 const resize = (e: MouseEvent) => {
    const el = explorebar.value;
-   let explorebarWidth = e.pageX - el.getBoundingClientRect().left;
+   const rtl = document.documentElement.dir === 'rtl';
+   let explorebarWidth = getExplorebarWidth(e.pageX, el.getBoundingClientRect(), rtl);
    if (explorebarWidth > 500) explorebarWidth = 500;
    if (explorebarWidth < 150) explorebarWidth = 150;
    localWidth.value = explorebarWidth;

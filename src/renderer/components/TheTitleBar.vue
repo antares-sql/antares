@@ -31,6 +31,16 @@
          >
             <BaseIcon icon-name="refresh" :size="18" />
          </div>
+         <div
+            v-if="aiAvailable"
+            v-button="t('ai.togglePanel')"
+            class="titlebar-element"
+            :class="{ 'titlebar-element-active': aiPanelOpen }"
+            :aria-pressed="aiPanelOpen"
+            @click="settingsStore.changeAiPanelOpen(!aiPanelOpen)"
+         >
+            <BaseIcon icon-name="chat+spark" :size="18" />
+         </div>
          <div v-if="isWindows" :style="'width: 140px;'" />
          <div v-if="isLinux" class="d-flex">
             <div
@@ -68,6 +78,7 @@ import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
 import { useConnectionsStore } from '@/stores/connections';
+import { useSettingsStore } from '@/stores/settings';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
@@ -78,6 +89,11 @@ const workspacesStore = useWorkspacesStore();
 const { getSelected: selectedWorkspace } = storeToRefs(workspacesStore);
 
 const { getWorkspace } = workspacesStore;
+
+const settingsStore = useSettingsStore();
+const { aiEnabled, aiPanelOpen } = storeToRefs(settingsStore);
+/** The chat lives in a connected workspace: no button where it can't open */
+const aiAvailable = computed(() => aiEnabled.value && getWorkspace(selectedWorkspace.value)?.connectionStatus === 'connected');
 
 const appIcon = require('@/images/logo.svg');
 const w = ref(getCurrentWindow());

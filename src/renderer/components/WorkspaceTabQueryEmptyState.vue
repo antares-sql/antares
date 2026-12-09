@@ -46,7 +46,8 @@ const essentialShortcuts = computed(() => {
 <style lang="scss" scoped>
 .empty-state {
   display: flex;
-  justify-content: center;
+  // safe: in a narrow tab group the list starts at the left edge instead of overflowing on both sides
+  justify-content: safe center;
   width: 100%;
   padding-top: 12vh;
   opacity: 0.6;

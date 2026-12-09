@@ -11,3 +11,6 @@ NOTES.md
 docker/samples
 
 test-results
+
+# Real AI agent probe output (tests/integration/aiRealAgent.spec.ts)
+tests/integration/__probe__/

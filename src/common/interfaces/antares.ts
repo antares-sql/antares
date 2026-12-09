@@ -1,6 +1,7 @@
 import SSHConfig from '@fabio286/ssh2-promise/lib/sshConfig';
 import * as mysql from 'mysql2/promise';
 import * as pg from 'pg';
+import { AiConnectionPolicy } from 'src/common/interfaces/ai';
 import { BaseExporter } from 'src/main/libs/exporters/BaseExporter';
 import { BaseImporter } from 'src/main/libs/importers/BaseImporter';
 
@@ -69,6 +70,8 @@ export interface ConnectionParams {
    sshPort?: number;
    sshPassphrase?: string;
    sshKeepAliveInterval?: number;
+   /** AI agent policy, missing = AI disabled on this connection */
+   ai?: Partial<AiConnectionPolicy>;
 }
 
 /** Server of a connection, read once on connect (client.serverVersion) */

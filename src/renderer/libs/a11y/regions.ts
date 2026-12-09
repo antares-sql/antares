@@ -37,6 +37,11 @@ const regions: Region[] = [
       focus: c => [...c.querySelectorAll<HTMLElement>('.cm-content')].find(visible) || [...c.querySelectorAll<HTMLElement>(FOCUSABLE)].find(visible)
    },
    {
+      // AI chat sidebar: its prompt input
+      container: () => firstVisible('.workspace-ai-panel'),
+      focus: c => c.querySelector<HTMLElement>('textarea') || [...c.querySelectorAll<HTMLElement>(FOCUSABLE)].find(visible)
+   },
+   {
       container: () => firstVisible('#footer'),
       focus: c => [...c.querySelectorAll<HTMLElement>(FOCUSABLE)].find(visible)
    }

@@ -29,6 +29,19 @@
             /> {{ t('application.joinTabGroups') }}</span>
       </div>
 
+      <div
+         v-if="props.aiAccess !== null"
+         class="context-element"
+         @click.stop="toggleAiAccess"
+      >
+         <span class="d-flex">
+            <BaseIcon
+               class="mt-1 mr-1"
+               :icon-name="props.aiAccess ? 'chat+ban' : 'chat+spark'"
+               :size="18"
+            /> {{ props.aiAccess ? t('ai.revokeAccess') : t('ai.allowAccess') }}</span>
+      </div>
+
       <div class="context-element" @click.stop="closeAllTabs">
          <span class="d-flex">
             <BaseIcon
@@ -83,7 +96,9 @@ const props = defineProps({
    canSplit: Boolean,
    isSplit: Boolean,
    /** Group of the tab the menu was opened on */
-   tabGroup: { type: Number, default: 0 }
+   tabGroup: { type: Number, default: 0 },
+   /** AI agent access of a query tab (null: not a query tab or AI disabled) */
+   aiAccess: { type: Boolean, default: null }
 });
 
 const emit = defineEmits([
@@ -93,8 +108,14 @@ const emit = defineEmits([
    'close-all-tabs',
    'close-other-tabs',
    'close-to-left',
-   'close-to-right'
+   'close-to-right',
+   'toggle-ai-access'
 ]);
+
+const toggleAiAccess = () => {
+   emit('toggle-ai-access');
+   emit('close-context');
+};
 
 const closeContext = () => {
    emit('close-context');

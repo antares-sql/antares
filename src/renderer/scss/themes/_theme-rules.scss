@@ -14,6 +14,7 @@
 
   ::-webkit-scrollbar-thumb {
     background: var(--scrollbar-thumb);
+    border-radius: calc(var(--radius) / 2);
 
     &:hover {
       background: var(--scrollbar-thumb-hover);
