@@ -323,6 +323,30 @@ const errorText = computed(() => {
 
     code { font-size: 0.65rem; }
 
+    // Headings barely above the text: a chat answer is not a document
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6 {
+      margin: 0.6rem 0 0.3rem;
+      font-weight: 700;
+      line-height: 1.3;
+    }
+
+    h1 { font-size: 0.85rem; }
+
+    h2 { font-size: 0.8rem; }
+
+    h3 { font-size: 0.75rem; }
+
+    h4,
+    h5,
+    h6 { font-size: 0.7rem; }
+
+    > :first-child { margin-top: 0; }
+
     .ai-math-display {
       display: block;
       margin: 0.3rem 0;
