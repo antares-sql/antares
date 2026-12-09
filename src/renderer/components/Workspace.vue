@@ -1561,6 +1561,11 @@ body.is-resizing-tab-groups {
             padding: 0.2rem 0.4rem;
             margin-top: 2px;
             border: 0;
+
+            // Spectre's a:focus shadow shows after a click too: the keyboard ring comes from main.scss
+            &:focus {
+              box-shadow: none;
+            }
           }
 
           > span {
