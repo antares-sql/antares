@@ -134,140 +134,138 @@
          </div>
 
          <form class="workspace-ai-panel-input" @submit.prevent="send">
-            <div
-               v-if="activeChips.length || mentions.length"
-               class="ai-chips"
-               :aria-label="t('ai.context')"
-               role="group"
-            >
-               <span
-                  v-for="chip in activeChips"
-                  :key="chip.id"
-                  class="ai-chip"
+            <div class="ai-composer">
+               <div
+                  v-if="activeChips.length || mentions.length"
+                  class="ai-chips"
+                  :aria-label="t('ai.context')"
+                  role="group"
                >
-                  <BaseIcon
-                     :icon-name="chip.icon"
-                     :size="14"
-                     class="mr-1"
-                  />
-                  <span class="ai-chip-label cut-text" :title="chip.label">{{ chip.label }}</span>
-                  <button
-                     type="button"
-                     class="ai-chip-remove"
-                     :title="t('ai.removeContext', { name: chip.label })"
-                     :aria-label="t('ai.removeContext', { name: chip.label })"
-                     @click="aiChat.toggleChip(connection.uid, chip.id)"
-                  >
-                     <BaseIcon icon-name="x" :size="12" />
-                  </button>
-               </span>
-               <span
-                  v-for="table in mentions"
-                  :key="table"
-                  class="ai-chip"
-               >
-                  <BaseIcon
-                     icon-name="table"
-                     :size="14"
-                     class="mr-1"
-                  />
-                  <span class="ai-chip-label cut-text" :title="table">{{ table }}</span>
-                  <button
-                     type="button"
-                     class="ai-chip-remove"
-                     :title="t('ai.removeContext', { name: table })"
-                     :aria-label="t('ai.removeContext', { name: table })"
-                     @click="aiChat.removeMention(connection.uid, table)"
-                  >
-                     <BaseIcon icon-name="x" :size="12" />
-                  </button>
-               </span>
-            </div>
-            <div class="ai-input-wrap">
-               <ul
-                  v-if="suggest"
-                  :id="`ai-suggest-${connection.uid}`"
-                  class="ai-suggestions"
-                  role="listbox"
-                  :aria-label="suggest.kind === 'table' ? t('ai.tables') : t('ai.commands')"
-               >
-                  <li
-                     v-for="(option, i) in suggest.items"
-                     :id="`ai-suggest-${connection.uid}-${i}`"
-                     :key="option.id"
-                     role="option"
-                     :aria-selected="i === suggest.index"
-                     :class="{ active: i === suggest.index }"
-                     @mousedown.prevent="pick(i)"
+                  <span
+                     v-for="chip in activeChips"
+                     :key="chip.id"
+                     class="ai-chip"
                   >
                      <BaseIcon
-                        :icon-name="suggest.kind === 'table' ? 'table' : 'terminal'"
+                        :icon-name="chip.icon"
                         :size="14"
                         class="mr-1"
                      />
-                     <span class="ai-suggestion-label">{{ option.label }}</span>
-                     <span
-                        v-if="option.detail"
-                        class="ai-suggestion-detail"
-                        :title="option.detail"
-                     >{{ option.detail }}</span>
-                  </li>
-               </ul>
-               <textarea
-                  ref="input"
-                  v-model="text"
-                  class="form-input"
-                  rows="3"
-                  role="combobox"
-                  aria-autocomplete="list"
-                  :aria-expanded="!!suggest"
-                  :aria-controls="suggest ? `ai-suggest-${connection.uid}` : undefined"
-                  :aria-activedescendant="suggest ? `ai-suggest-${connection.uid}-${suggest.index}` : undefined"
-                  :aria-label="t('ai.promptPlaceholder')"
-                  :placeholder="t('ai.promptPlaceholder')"
-                  @input="updateSuggestions"
-                  @click="updateSuggestions"
-                  @keydown="onInputKeydown"
-                  @blur="suggest = null"
-               />
-            </div>
-            <div class="workspace-ai-panel-send">
-               <BaseSelect
-                  v-if="modelOptions.length > 1"
-                  :model-value="currentModel"
-                  class="form-select select-sm workspace-ai-panel-model"
-                  :options="modelOptions"
-                  option-track-by="id"
-                  option-label="name"
-                  :disabled="chat.busy"
-                  :aria-label="t('ai.model')"
-                  :title="t('ai.modelInfo')"
-                  @update:model-value="changeModel"
-               />
-               <button
-                  v-if="chat.busy"
-                  type="button"
-                  class="btn btn-dark btn-sm"
-                  @click="aiChat.stop(connection.uid)"
-               >
-                  <BaseIcon
-                     icon-name="pause"
-                     :size="14"
-                     class="mr-1"
-                  />{{ t('ai.stop') }}
-               </button>
-               <button
-                  v-else
-                  type="submit"
-                  class="btn btn-primary btn-sm"
-                  :disabled="!text.trim()"
-               >
-                  <BaseIcon
-                     icon-name="arrow-up"
-                     :size="14"
-                     class="mr-1"
-                  />{{ t('ai.send') }}
-               </button>
+                     <span class="ai-chip-label cut-text" :title="chip.label">{{ chip.label }}</span>
+                     <button
+                        type="button"
+                        class="ai-chip-remove"
+                        :title="t('ai.removeContext', { name: chip.label })"
+                        :aria-label="t('ai.removeContext', { name: chip.label })"
+                        @click="aiChat.toggleChip(connection.uid, chip.id)"
+                     >
+                        <BaseIcon icon-name="x" :size="12" />
+                     </button>
+                  </span>
+                  <span
+                     v-for="table in mentions"
+                     :key="table"
+                     class="ai-chip"
+                  >
+                     <BaseIcon
+                        icon-name="table"
+                        :size="14"
+                        class="mr-1"
+                     />
+                     <span class="ai-chip-label cut-text" :title="table">{{ table }}</span>
+                     <button
+                        type="button"
+                        class="ai-chip-remove"
+                        :title="t('ai.removeContext', { name: table })"
+                        :aria-label="t('ai.removeContext', { name: table })"
+                        @click="aiChat.removeMention(connection.uid, table)"
+                     >
+                        <BaseIcon icon-name="x" :size="12" />
+                     </button>
+                  </span>
+               </div>
+               <div class="ai-input-wrap">
+                  <ul
+                     v-if="suggest"
+                     :id="`ai-suggest-${connection.uid}`"
+                     class="ai-suggestions"
+                     role="listbox"
+                     :aria-label="suggest.kind === 'table' ? t('ai.tables') : t('ai.commands')"
+                  >
+                     <li
+                        v-for="(option, i) in suggest.items"
+                        :id="`ai-suggest-${connection.uid}-${i}`"
+                        :key="option.id"
+                        role="option"
+                        :aria-selected="i === suggest.index"
+                        :class="{ active: i === suggest.index }"
+                        @mousedown.prevent="pick(i)"
+                     >
+                        <BaseIcon
+                           :icon-name="suggest.kind === 'table' ? 'table' : 'terminal'"
+                           :size="14"
+                           class="mr-1"
+                        />
+                        <span class="ai-suggestion-label">{{ option.label }}</span>
+                        <span
+                           v-if="option.detail"
+                           class="ai-suggestion-detail"
+                           :title="option.detail"
+                        >{{ option.detail }}</span>
+                     </li>
+                  </ul>
+                  <textarea
+                     ref="input"
+                     v-model="text"
+                     class="ai-composer-text"
+                     rows="1"
+                     role="combobox"
+                     aria-autocomplete="list"
+                     :aria-expanded="!!suggest"
+                     :aria-controls="suggest ? `ai-suggest-${connection.uid}` : undefined"
+                     :aria-activedescendant="suggest ? `ai-suggest-${connection.uid}-${suggest.index}` : undefined"
+                     :aria-label="t('ai.promptLabel')"
+                     :placeholder="t('ai.promptPlaceholder')"
+                     @input="updateSuggestions"
+                     @click="updateSuggestions"
+                     @keydown="onInputKeydown"
+                     @blur="suggest = null"
+                  />
+               </div>
+               <div class="ai-composer-toolbar">
+                  <BaseSelect
+                     v-if="modelOptions.length > 1"
+                     :model-value="currentModel"
+                     class="ai-model-picker"
+                     :options="modelOptions"
+                     option-track-by="id"
+                     option-label="name"
+                     :disabled="chat.busy"
+                     :aria-label="t('ai.model')"
+                     :title="t('ai.modelInfo')"
+                     @update:model-value="changeModel"
+                  />
+                  <button
+                     v-if="chat.busy"
+                     type="button"
+                     class="ai-send ai-send-stop"
+                     :title="t('ai.stop')"
+                     :aria-label="t('ai.stop')"
+                     @click="aiChat.stop(connection.uid)"
+                  >
+                     <span class="ai-stop-square" aria-hidden="true" />
+                  </button>
+                  <button
+                     v-else
+                     type="submit"
+                     class="ai-send"
+                     :title="t('ai.send')"
+                     :aria-label="t('ai.send')"
+                     :disabled="!text.trim()"
+                  >
+                     <BaseIcon icon-name="arrow-up" :size="16" />
+                  </button>
+               </div>
             </div>
          </form>
       </template>
@@ -641,20 +639,58 @@ onBeforeUnmount(() => {
 
   .workspace-ai-panel-input {
     padding: 0.4rem;
-    border-top: var(--border-width) solid var(--border-subtle);
+  }
 
-    textarea {
-      resize: vertical;
-      min-height: 3rem;
-      font-size: 0.7rem;
+  // Chips, text and toolbar in one box (the text field has no frame of its own: the box shows the focus)
+  .ai-composer {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    padding: 0.35rem 0.4rem 0.3rem;
+    background: var(--input-bg);
+    border: var(--border-width) solid var(--border);
+    border-radius: calc(var(--radius) * 3);
+    transition: border-color 0.15s, box-shadow 0.15s;
+
+    &:focus-within {
+      border-color: var(--primary-color);
+      box-shadow: 0 0 0 0.1rem color-mix(in srgb, var(--primary-color) 20%, transparent);
     }
+  }
+
+  .ai-composer-text {
+    display: block;
+    width: 100%;
+    min-height: 2lh;
+    max-height: 10lh;
+    padding: 0.1rem 0.15rem;
+    field-sizing: content;
+    resize: none;
+    overflow-y: auto;
+    font-size: 0.7rem;
+    line-height: 1.4;
+    color: var(--text);
+    background: transparent;
+    border: none;
+    outline: none; // the box shows the focus (:focus-within)
+
+    &::placeholder {
+      color: var(--text-placeholder);
+    }
+  }
+
+  .ai-composer-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.3rem;
+    min-height: 1.4rem;
   }
 
   .ai-chips {
     display: flex;
     flex-wrap: wrap;
     gap: 0.2rem;
-    margin-bottom: 0.3rem;
   }
 
   .ai-chip {
@@ -746,19 +782,87 @@ onBeforeUnmount(() => {
     }
   }
 
-  .workspace-ai-panel-send {
-    display: flex;
-    justify-content: flex-end;
-    align-items: center;
-    gap: 0.3rem;
-    margin-top: 0.3rem;
-  }
-
-  .workspace-ai-panel-model {
+  // Model choice as light text with a caret, the way IDE chats show it
+  .ai-model-picker {
+    position: relative;
     flex: 0 1 auto;
     min-width: 0;
-    max-width: 60%;
+    max-width: 70%;
     margin-right: auto;
+    padding: 0.15rem 1.1rem 0.15rem 0.35rem;
+    font-size: 0.65rem;
+    line-height: 1.2;
+    color: var(--text-muted);
+    border-radius: var(--radius);
+    cursor: pointer;
+
+    &::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      right: 0.4rem;
+      width: 0.3rem;
+      height: 0.3rem;
+      border-right: 1.5px solid currentcolor;
+      border-bottom: 1.5px solid currentcolor;
+      transform: translateY(-70%) rotate(45deg);
+    }
+
+    &:hover,
+    &.select--open {
+      color: var(--text);
+      background: var(--bg-hover-strong);
+    }
+
+    &.select--disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+
+    .select__item-text {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+  }
+
+  // Round arrow button; while the agent works it turns into stop
+  .ai-send {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    padding: 0;
+    color: var(--primary-color-text);
+    background: var(--primary-color);
+    border: none;
+    border-radius: 50%;
+    cursor: pointer;
+    transition: opacity 0.15s, background-color 0.15s;
+
+    &:hover:not(:disabled) {
+      opacity: 0.85;
+    }
+
+    &:disabled {
+      color: var(--text-muted);
+      background: var(--bg-raised);
+      cursor: default;
+    }
+
+    &.ai-send-stop {
+      color: var(--bg-surface);
+      background: var(--text);
+    }
+
+    .ai-stop-square {
+      width: 0.5rem;
+      height: 0.5rem;
+      background: currentcolor;
+      border-radius: 2px;
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {
