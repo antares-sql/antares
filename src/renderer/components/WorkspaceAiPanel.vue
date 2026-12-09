@@ -38,9 +38,19 @@
             <button
                type="button"
                class="btn btn-link btn-sm"
+               :title="t('ai.chatHistory')"
+               :aria-label="t('ai.chatHistory')"
+               :aria-pressed="showHistory"
+               @click="showHistory = !showHistory"
+            >
+               <BaseIcon icon-name="history" :size="16" />
+            </button>
+            <button
+               type="button"
+               class="btn btn-link btn-sm"
                :title="t('ai.newChat')"
                :aria-label="t('ai.newChat')"
-               :disabled="chat.busy || !chat.items.length"
+               :disabled="chat.busy || (!chat.items.length && !showHistory)"
                @click="newChat"
             >
                <BaseIcon icon-name="plus" :size="16" />
@@ -66,7 +76,56 @@
          </div>
       </div>
 
-      <div v-if="!agent" class="empty workspace-ai-panel-empty">
+      <section
+         v-if="showHistory"
+         class="workspace-ai-panel-history"
+         :aria-label="t('ai.chatHistory')"
+      >
+         <div class="ai-history-heading">
+            {{ t('ai.chatHistory') }}
+         </div>
+         <ul v-if="savedChats.length" class="ai-history-list">
+            <li
+               v-for="saved in savedChats"
+               :key="saved.id"
+               class="ai-history-item"
+               :class="{ active: saved.id === currentChatId }"
+            >
+               <button
+                  type="button"
+                  class="ai-history-open"
+                  :disabled="chat.busy"
+                  :aria-current="saved.id === currentChatId || undefined"
+                  @click="openChat(saved.id)"
+               >
+                  <span class="ai-history-title">{{ saved.title || t('ai.untitledChat') }}</span>
+                  <span class="ai-history-meta">{{ formatDate(saved.updatedAt) }}<template v-if="saved.agentName"> · {{ saved.agentName }}</template></span>
+               </button>
+               <button
+                  type="button"
+                  class="btn btn-link btn-sm ai-history-delete"
+                  :title="t('ai.deleteChat')"
+                  :aria-label="t('ai.deleteChatNamed', { name: saved.title || t('ai.untitledChat') })"
+                  @click="aiChat.deleteSaved(saved.id)"
+               >
+                  <BaseIcon icon-name="trash" :size="14" />
+               </button>
+            </li>
+         </ul>
+         <div v-else class="empty workspace-ai-panel-empty">
+            <div class="empty-icon">
+               <BaseIcon icon-name="history" :size="48" />
+            </div>
+            <p class="empty-title h5">
+               {{ t('ai.noSavedChats') }}
+            </p>
+            <p class="empty-subtitle">
+               {{ settingsStore.aiSaveChats ? t('ai.noSavedChatsInfo') : t('ai.historyOffInfo') }}
+            </p>
+         </div>
+      </section>
+
+      <div v-else-if="!agent" class="empty workspace-ai-panel-empty">
          <div class="empty-icon">
             <BaseIcon icon-name="chat+spark" :size="48" />
          </div>
@@ -301,7 +360,7 @@ const props = defineProps({
    connection: { type: Object as PropType<ConnectionParams>, required: true }
 });
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const aiChat = useAiChatStore();
 const settingsStore = useSettingsStore();
 const { aiAgents, aiAgentId, aiPanelSize } = storeToRefs(settingsStore);
@@ -478,7 +537,21 @@ const send = () => {
    suggest.value = null;
 };
 
-const newChat = () => aiChat.clear(props.connection.uid);
+const newChat = () => {
+   showHistory.value = false;
+   aiChat.clear(props.connection.uid);
+};
+
+/* Saved chats of this connection */
+const showHistory = ref(false);
+const savedChats = computed(() => aiChat.savedChats(props.connection.uid));
+const currentChatId = computed(() => aiChat.currentChatId(props.connection.uid));
+const formatDate = (time: number) => new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }).format(time);
+const openChat = (id: string) => {
+   aiChat.openSaved(props.connection.uid, id);
+   showHistory.value = false;
+   scrollToEnd();
+};
 const selectTab = (tab: string) => workspacesStore.selectTab({ uid: props.connection.uid, tab });
 const restart = () => aiChat.restart(props.connection.uid);
 const close = () => settingsStore.changeAiPanelOpen(false);
@@ -604,6 +677,90 @@ onBeforeUnmount(() => {
       margin-left: auto;
       display: flex;
     }
+  }
+
+  // Pressed header button (history view open): colored icon, no frame
+  .workspace-ai-panel-actions .btn.btn-link[aria-pressed="true"] {
+    color: var(--primary-color);
+  }
+
+  // Spectre frames a focused .btn: after a click it stays on the toggle, so only the keyboard gets it
+  :root[data-input-modality="pointer"] & .workspace-ai-panel-actions .btn:focus {
+    border-color: transparent;
+    box-shadow: none;
+  }
+
+  .workspace-ai-panel-history {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 0.4rem;
+  }
+
+  .ai-history-heading {
+    padding: 0 0.3rem 0.3rem;
+    font-size: 0.6rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+
+  .ai-history-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .ai-history-item {
+    display: flex;
+    align-items: center;
+    margin: 0 0 0.1rem;
+    border-radius: var(--radius);
+
+    &:hover,
+    &.active {
+      background: var(--bg-hover-strong);
+    }
+
+    .ai-history-delete {
+      visibility: hidden;
+      color: var(--text-muted);
+    }
+
+    &:hover .ai-history-delete,
+    &:focus-within .ai-history-delete {
+      visibility: visible;
+    }
+  }
+
+  .ai-history-open {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    padding: 0.25rem 0.4rem;
+    text-align: left;
+    color: var(--text);
+    background: none;
+    border: none;
+    cursor: pointer;
+
+    &:disabled {
+      cursor: default;
+      opacity: 0.6;
+    }
+  }
+
+  .ai-history-title {
+    overflow: hidden;
+    font-size: 0.7rem;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .ai-history-meta {
+    font-size: 0.6rem;
+    color: var(--text-muted);
   }
 
   .workspace-ai-panel-empty {

@@ -1,7 +1,9 @@
 import { AiContextChipId, AiModelState } from 'common/interfaces/ai';
+import { uidGen } from 'common/libs/uidGen';
 import { defineStore } from 'pinia';
 
 import { chatDeps } from '@/libs/ai/chatDeps';
+import { AiSavedChat, chatTitle, restoreItems, savedItems, upsertSavedChat } from '@/libs/ai/chatHistory';
 import { addAccessRequest, addNotice, AiChatItem, AiChatState, applyEvent, emptyChat, endTurn, setAccessStatus, startTurn } from '@/libs/ai/chatModel';
 import { buildPromptBlocks, conversationTranscript } from '@/libs/ai/promptContext';
 
@@ -31,14 +33,20 @@ export const useAiChatStore = defineStore('aiChat', {
       /** Last schema seen by each chat, to notice context changes */
       schemas: {} as Record<string, string | null>,
       /** Models each agent offers, by agent id (from its sessions, or from the Ollama server) */
-      models: {} as Record<string, AiModelState>
+      models: {} as Record<string, AiModelState>,
+      /** Saved chat shown in each workspace (null = a new chat, saved at the end of its first turn) */
+      chatIds: {} as Record<string, string | null>,
+      /** Saved chats of every connection, most recent first */
+      saved: (chatDeps.loadChats?.() ?? []) as AiSavedChat[]
    }),
    getters: {
       chat: state => (uid: string): AiChatState => state.chats[uid] ?? emptyChat(),
       chipsOf: state => (uid: string): AiContextChipId[] => state.chips[uid] ?? ALL_CHIPS,
       mentionsOf: state => (uid: string): string[] => state.mentions[uid] ?? [],
       isWorking: state => (uid: string, tabUid: string): boolean => (state.working[uid] ?? []).includes(tabUid),
-      modelsOf: state => (agentId: string): AiModelState | null => state.models[agentId] ?? null
+      modelsOf: state => (agentId: string): AiModelState | null => state.models[agentId] ?? null,
+      savedChats: state => (connectionUid: string): AiSavedChat[] => state.saved.filter(c => c.connectionUid === connectionUid),
+      currentChatId: state => (uid: string): string | null => state.chatIds[uid] ?? null
    },
    actions: {
       /** Events of every session reach the chat of their workspace */
@@ -107,6 +115,58 @@ export const useAiChatStore = defineStore('aiChat', {
                error: { code: 'agent-protocol', message: String(response) }
             });
          }
+         this.persist(uid);
+      },
+
+      /** Saves the chat of a workspace (end of each turn), if the history is on */
+      persist (uid: string) {
+         const items = this.chat(uid).items;
+         if (!chatDeps.saveHistory() || !items.some((i: AiChatItem) => i.kind === 'user')) return;
+
+         const now = Date.now();
+         const id = this.chatIds[uid] ?? uidGen('C');
+         const existing = this.saved.find((c: AiSavedChat) => c.id === id);
+         const agent = chatDeps.agent();
+         this.chatIds[uid] = id;
+         this.saved = upsertSavedChat(this.saved, {
+            id,
+            connectionUid: uid,
+            agentId: agent?.id ?? existing?.agentId ?? '',
+            agentName: agent?.name ?? existing?.agentName ?? '',
+            title: existing?.title || chatTitle(items),
+            createdAt: existing?.createdAt ?? now,
+            updatedAt: now,
+            items: savedItems(items)
+         });
+         this.storeSaved();
+      },
+
+      storeSaved () {
+         chatDeps.storeChats(JSON.parse(JSON.stringify(this.saved)));
+      },
+
+      /** Reopens a saved chat: a new agent session gets the conversation as context at the next message */
+      openSaved (uid: string, id: string) {
+         const saved = this.saved.find((c: AiSavedChat) => c.id === id);
+         if (!saved || this.chat(uid).busy) return;
+         this.chats[uid] = { items: restoreItems(saved.items), busy: false };
+         this.chatIds[uid] = id;
+         this.sessionAgents[uid] = null;
+         chatDeps.stop(uid).catch((): void => undefined);
+      },
+
+      /** Deletes a saved chat; a workspace showing it keeps the chat, as a new one */
+      deleteSaved (id: string) {
+         this.saved = this.saved.filter((c: AiSavedChat) => c.id !== id);
+         for (const uid of Object.keys(this.chatIds))
+            if (this.chatIds[uid] === id) this.chatIds[uid] = null;
+         this.storeSaved();
+      },
+
+      clearSaved () {
+         this.saved = [];
+         this.chatIds = {};
+         this.storeSaved();
       },
 
       async stop (uid: string) {
@@ -160,6 +220,7 @@ export const useAiChatStore = defineStore('aiChat', {
       /** New chat: the agent session ends too, so the next prompt starts without the old conversation */
       clear (uid: string) {
          this.chats[uid] = emptyChat();
+         this.chatIds[uid] = null;
          this.sessionAgents[uid] = null;
          chatDeps.stop(uid).catch((): void => undefined);
       },

@@ -26,7 +26,10 @@ const deps = vi.hoisted(() => {
             tab: { uid: 't1', name: 'Query #1', content: 'SELECT 1' }
          })),
          agent: vi.fn(() => ({ id: 'a', name: 'Agent', command: 'x', args: [], env: {} })),
-         announce: vi.fn()
+         announce: vi.fn(),
+         loadChats: vi.fn((): unknown[] => []),
+         storeChats: vi.fn(),
+         saveHistory: vi.fn(() => true)
       }
    };
 });
@@ -40,6 +43,8 @@ beforeEach(() => {
    setActivePinia(createPinia());
    vi.clearAllMocks();
    deps.chatDeps.agent.mockReturnValue({ id: 'a', name: 'Agent', command: 'x', args: [], env: {} });
+   deps.chatDeps.saveHistory.mockReturnValue(true);
+   deps.chatDeps.loadChats.mockReturnValue([]);
    deps.listeners.length = 0;
    deps.chatDeps.prompt.mockImplementation(() => new Promise(resolve => {
       deps.resolvePrompt = resolve;
@@ -235,5 +240,72 @@ describe('AI chat store', () => {
       store.clear('w1');
       expect(store.chat('w1').items).toEqual([]);
       expect(deps.chatDeps.stop).toHaveBeenCalledWith('w1');
+   });
+});
+
+describe('AI chat history in the store', () => {
+   const turn = async (store: ReturnType<typeof useAiChatStore>, text: string, uid = 'w1') => {
+      const pending = store.send(uid, text);
+      deps.resolvePrompt({ status: 'success', response: { stopReason: 'end_turn' } });
+      await pending;
+   };
+   const lastStored = () => deps.chatDeps.storeChats.mock.calls.at(-1)?.[0] as { id: string; title: string; connectionUid: string; agentName: string; items: { kind: string; text?: string }[] }[];
+
+   it('saves the chat at the end of each turn, under one id', async () => {
+      const store = useAiChatStore();
+      await turn(store, 'Which tables have no index?');
+      await turn(store, 'and views?');
+      const saved = lastStored();
+      expect(saved).toHaveLength(1);
+      expect(saved[0]).toMatchObject({ title: 'Which tables have no index?', connectionUid: 'w1', agentName: 'Agent' });
+      expect(saved[0].items.filter(i => i.kind === 'user').map(i => i.text)).toEqual(['Which tables have no index?', 'and views?']);
+      expect(store.currentChatId('w1')).toBe(saved[0].id);
+      expect(store.savedChats('w1')).toHaveLength(1);
+      expect(store.savedChats('other')).toEqual([]);
+   });
+
+   it('saves nothing when the history is off', async () => {
+      deps.chatDeps.saveHistory.mockReturnValue(false);
+      const store = useAiChatStore();
+      await turn(store, 'hello');
+      expect(deps.chatDeps.storeChats).not.toHaveBeenCalled();
+      expect(store.savedChats('w1')).toEqual([]);
+   });
+
+   it('a new chat is saved apart', async () => {
+      const store = useAiChatStore();
+      await turn(store, 'first');
+      store.clear('w1');
+      expect(store.currentChatId('w1')).toBeNull();
+      await turn(store, 'second');
+      expect(lastStored().map(c => c.title)).toEqual(['second', 'first']);
+   });
+
+   it('a reopened chat is restored and its conversation goes to the next session', async () => {
+      const store = useAiChatStore();
+      await turn(store, 'one');
+      const id = store.currentChatId('w1');
+      store.clear('w1');
+      store.openSaved('w1', id);
+      expect(store.chat('w1').items.map(i => i.kind)).toEqual(['user']);
+      expect(store.currentChatId('w1')).toBe(id);
+      expect(deps.chatDeps.stop).toHaveBeenCalledWith('w1');
+      store.send('w1', 'two');
+      expect(JSON.stringify(deps.chatDeps.prompt.mock.calls.at(-1)[0].prompt)).toContain('User: one');
+   });
+
+   it('loads the saved chats and deletes them', async () => {
+      deps.chatDeps.loadChats.mockReturnValue([
+         { id: 'c1', connectionUid: 'w1', agentId: 'a', agentName: 'Agent', title: 'old', createdAt: 1, updatedAt: 1, items: [] },
+         { id: 'c2', connectionUid: 'w1', agentId: 'a', agentName: 'Agent', title: 'older', createdAt: 0, updatedAt: 0, items: [] }
+      ]);
+      const store = useAiChatStore();
+      expect(store.savedChats('w1').map(c => c.id)).toEqual(['c1', 'c2']);
+      store.openSaved('w1', 'c1');
+      store.deleteSaved('c1');
+      expect(store.currentChatId('w1')).toBeNull();
+      expect(lastStored().map(c => c.id)).toEqual(['c2']);
+      store.clearSaved();
+      expect(lastStored()).toEqual([]);
    });
 });

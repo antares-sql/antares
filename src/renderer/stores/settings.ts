@@ -44,7 +44,8 @@ export const useSettingsStore = defineStore('settings', {
       aiAgents: settingsStore.get('ai_agents', []) as AiAgentConfig[],
       aiAgentId: settingsStore.get('ai_agent', null) as string | null,
       aiPanelOpen: settingsStore.get('ai_panel_open', false) as boolean,
-      aiPanelSize: settingsStore.get('ai_panel_size', 380) as number
+      aiPanelSize: settingsStore.get('ai_panel_size', 380) as number,
+      aiSaveChats: settingsStore.get('ai_save_chats', true) as boolean
    }),
    actions: {
       changeLocale (locale: AvailableLocale) {
@@ -128,6 +129,10 @@ export const useSettingsStore = defineStore('settings', {
       changeAiPanelOpen (val: boolean) {
          this.aiPanelOpen = val;
          settingsStore.set('ai_panel_open', val);
+      },
+      changeAiSaveChats (val: boolean) {
+         this.aiSaveChats = val;
+         settingsStore.set('ai_save_chats', val);
       },
       changeAiPanelSize (px: number) {
          this.aiPanelSize = px;

@@ -32,7 +32,8 @@ type ToolItem = Extract<AiChatItem, { kind: 'tool' }>;
 type Update = Record<string, any>;
 
 let lastId = 0;
-const nextId = () => `ai-${++lastId}`;
+/** Id of a new chat item (unique in this run) */
+export const nextId = () => `ai-${++lastId}`;
 
 export const emptyChat = (): AiChatState => ({ items: [], busy: false });
 

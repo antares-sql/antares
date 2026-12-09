@@ -1,9 +1,11 @@
 import { AiAgentConfig, AiPromptBlock, AiSessionEvent } from 'common/interfaces/ai';
 import { ConnectionParams, IpcResponse } from 'common/interfaces/antares';
+import Store from 'electron-store';
 
 import { i18n } from '@/i18n';
 import Ai from '@/ipc-api/Ai';
 import { announce } from '@/libs/a11y/announce';
+import { AiSavedChat } from '@/libs/ai/chatHistory';
 import { useConnectionsStore } from '@/stores/connections';
 import { useSettingsStore } from '@/stores/settings';
 import { useWorkspacesStore } from '@/stores/workspaces';
@@ -30,7 +32,15 @@ export interface AiChatDeps {
    announce (message: string): void;
    /** Announces that the agent works on a tab (once per tab and turn) */
    announceWorking? (workspaceUid: string, tabUid: string): void;
+   /** Saved chats (ai-chats.json) */
+   loadChats (): AiSavedChat[];
+   storeChats (chats: AiSavedChat[]): void;
+   /** Setting "Save chat history" */
+   saveHistory (): boolean;
 }
+
+let chatsFile: Store | null = null;
+const chatsStore = () => (chatsFile ??= new Store({ name: 'ai-chats' }));
 
 export const chatDeps: AiChatDeps = {
    prompt: params => Ai.prompt(params as never),
@@ -43,6 +53,10 @@ export const chatDeps: AiChatDeps = {
       const tab = useWorkspacesStore().getWorkspace(uid)?.tabs.find(t => t.uid === tabUid);
       if (tab) announce(i18n.global.t('ai.agentWorkingOn', { tab: tab.ai?.title || `Query #${tab.index}` }));
    },
+
+   loadChats: () => chatsStore().get('chats', []) as AiSavedChat[],
+   storeChats: chats => chatsStore().set('chats', chats),
+   saveHistory: () => useSettingsStore().aiSaveChats,
 
    agent () {
       const settings = useSettingsStore();

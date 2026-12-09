@@ -141,6 +141,35 @@
             <p class="column col-12 text-small text-muted mt-2">
                {{ t('ai.quotaInfo') }}
             </p>
+
+            <div class="form-horizontal column col-12 mt-2">
+               <div class="form-group">
+                  <div class="col-5 col-sm-12">
+                     <label class="form-label">{{ t('ai.saveChats') }}</label>
+                  </div>
+                  <div class="col-7 col-sm-12 d-flex ai-history-setting">
+                     <label class="form-switch d-inline-block" @click.prevent="settingsStore.changeAiSaveChats(!aiSaveChats)">
+                        <input type="checkbox" :checked="aiSaveChats">
+                        <i class="form-icon" />
+                     </label>
+                     <button
+                        type="button"
+                        class="btn btn-dark btn-sm ml-2"
+                        :disabled="!aiChat.saved.length"
+                        @click="clearChats"
+                     >
+                        <BaseIcon
+                           icon-name="trash"
+                           :size="14"
+                           class="mr-1"
+                        />{{ t('ai.clearChats') }}
+                     </button>
+                  </div>
+               </div>
+               <p class="text-small text-muted">
+                  {{ t('ai.saveChatsInfo', { count: MAX_SAVED_CHATS }) }}
+               </p>
+            </div>
          </template>
       </div>
    </div>
@@ -159,13 +188,22 @@ import BaseSelect from '@/components/BaseSelect.vue';
 import ModalAiAgentEdit from '@/components/ModalAiAgentEdit.vue';
 import Ai from '@/ipc-api/Ai';
 import { agentFromPreset, duplicateAgent, newOllamaAgent } from '@/libs/ai/agentSettings';
+import { MAX_SAVED_CHATS } from '@/libs/ai/chatHistory';
+import { useAiChatStore } from '@/stores/aiChat';
+import { useNotificationsStore } from '@/stores/notifications';
 import { useSettingsStore } from '@/stores/settings';
 
 type TestResult = { ok: true; info: { name: string | null; version: string | null; mcpHttp: boolean } } | { ok: false; code: AiErrorCode; message: string };
 
 const { t } = useI18n();
 const settingsStore = useSettingsStore();
-const { aiEnabled, aiAgents, aiAgentId } = storeToRefs(settingsStore);
+const { aiEnabled, aiAgents, aiAgentId, aiSaveChats } = storeToRefs(settingsStore);
+const aiChat = useAiChatStore();
+
+const clearChats = () => {
+   aiChat.clearSaved();
+   useNotificationsStore().addNotification({ status: 'success', message: t('ai.chatsCleared') });
+};
 
 const addChoice = ref<string | null>(null);
 const testing = ref<string | null>(null);
@@ -258,6 +296,10 @@ const toggleEnabled = () => {
 </script>
 
 <style lang="scss">
+.ai-history-setting {
+  align-items: center;
+}
+
 .ai-agents-list {
   list-style: none;
   margin: 0 0 0.6rem;
