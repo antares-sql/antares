@@ -29,7 +29,9 @@ export const AGENT_PRESETS: AgentPreset[] = [
       command: 'claude-agent-acp',
       args: [],
       install: 'npm i -g @agentclientprotocol/claude-agent-acp',
-      login: 'claude',
+      // The adapter bundles Claude Code: `--cli` runs it, so logging in doesn't need Claude Code installed.
+      // `--claudeai` = Claude subscription (also the default), never API billing
+      login: 'claude-agent-acp --cli auth login --claudeai',
       // claude-agent-acp merges `_meta.claudeCode.options` into the Agent SDK options:
       // no built-in tools (shell, files, web), no user/project settings (their allow rules would run tools unasked),
       // no MCP server but Antares (strictMcpConfig) and no claude.ai account connectors (Drive, Docs...: exfiltration paths)
