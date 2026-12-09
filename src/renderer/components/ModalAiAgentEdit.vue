@@ -129,11 +129,21 @@
                   </div>
                </div>
                <div v-if="preset" class="text-small">
-                  <p class="mb-1">
-                     {{ t('ai.installWith') }} <code>{{ preset.install }}</code>
-                  </p>
-                  <p class="mb-1">
-                     {{ t('ai.loginWith') }} <code>{{ preset.login }}</code>
+                  <p
+                     v-for="step in presetCommands"
+                     :key="step.label"
+                     class="mb-1 preset-command"
+                  >
+                     {{ step.label }} <code>{{ step.command }}</code>
+                     <button
+                        type="button"
+                        class="btn btn-link btn-sm copy-command"
+                        :title="t('general.copy')"
+                        :aria-label="`${t('general.copy')}: ${step.command}`"
+                        @click="copyCommand(step.command)"
+                     >
+                        <BaseIcon :icon-name="copiedCommand === step.command ? 'check' : 'copy'" :size="16" />
+                     </button>
                   </p>
                </div>
                <p v-else class="text-small text-warning">
@@ -167,7 +177,7 @@
 import { AiAgentConfig } from 'common/interfaces/ai';
 import { AGENT_PRESETS, agentGuideUrl, ignoredArgs } from 'common/libs/aiAgentPresets';
 import { shell } from 'electron';
-import { computed, onMounted, PropType, ref } from 'vue';
+import { computed, onMounted, onUnmounted, PropType, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ConfirmModal from '@/components/BaseConfirmModal.vue';
@@ -175,6 +185,7 @@ import BaseIcon from '@/components/BaseIcon.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import Ai from '@/ipc-api/Ai';
 import { formatEnv, parseArgs, parseEnv, validateAgent } from '@/libs/ai/agentSettings';
+import { copyText } from '@/libs/copyText';
 
 const props = defineProps({
    agent: { type: Object as PropType<AiAgentConfig>, required: true },
@@ -194,6 +205,23 @@ const guideUrl = computed(() => agentGuideUrl(draft.value));
 const openGuide = () => shell.openExternal(guideUrl.value);
 /** Extra arguments that would undo the preset's hardening: never passed to the agent */
 const ignored = computed(() => ignoredArgs({ ...draft.value, args: parseArgs(argsText.value) }));
+
+/* Install and login commands of a preset, copyable to paste them in a terminal */
+const presetCommands = computed(() => preset.value
+   ? [
+      { label: t('ai.installWith'), command: preset.value.install },
+      { label: t('ai.loginWith'), command: preset.value.login }
+   ]
+   : []);
+const copiedCommand = ref('');
+let copiedTimer: ReturnType<typeof setTimeout>;
+const copyCommand = (command: string) => {
+   copyText(command);
+   copiedCommand.value = command;
+   clearTimeout(copiedTimer);
+   copiedTimer = setTimeout(() => (copiedCommand.value = ''), 1500);
+};
+onUnmounted(() => clearTimeout(copiedTimer));
 
 /* Built-in agent: the models installed on the Ollama server */
 const models = ref<string[]>([]);
@@ -240,5 +268,21 @@ const save = () => {
 .ai-guide-link {
   display: inline-flex;
   align-items: center;
+}
+
+.preset-command {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+
+  code {
+    user-select: text;
+  }
+
+  .copy-command {
+    height: auto;
+    padding: 0 0.1rem;
+    line-height: 1;
+  }
 }
 </style>
