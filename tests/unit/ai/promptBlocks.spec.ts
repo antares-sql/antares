@@ -20,7 +20,7 @@ describe('ACP prompt blocks', () => {
    it('falls back to text', () => {
       expect(toAcpPrompt(blocks, { embeddedContext: false })[1]).toEqual({
          type: 'text',
-         text: '`Query #1`:\n```sql\nSELECT 1;\n```'
+         text: 'Query tab `Query #1` (tabId: t1):\n```sql\nSELECT 1;\n```'
       });
    });
 

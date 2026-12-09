@@ -29,7 +29,7 @@ export interface TabActionDeps {
 
 function findTab (deps: TabActionDeps, workspaceUid: string, tabUid: string): AiQueryTab {
    const tab = deps.tabs(workspaceUid).find(t => t.uid === tabUid);
-   if (!tab) throw new Error(`Tab \`${tabUid}\` not found.`);
+   if (!tab) throw new Error(`Tab \`${tabUid}\` not found. Use list_tabs for the ids of the open tabs.`);
    return tab;
 }
 
