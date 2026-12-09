@@ -178,7 +178,7 @@
     "floating-vue": "~5.4.0",
     "json2php": "~0.0.7",
     "leaflet": "~1.7.1",
-    "marked": "~12.0.0",
+    "marked": "~18.4.0",
     "mssql": "~12.8.3",
     "mysql2": "~3.9.7",
     "node-firebird": "~2.21.0",
