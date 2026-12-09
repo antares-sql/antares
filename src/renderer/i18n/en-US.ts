@@ -649,6 +649,8 @@ export const enUS = {
       includeTable: 'Show {name} to the agent',
       noExcludedTables: 'The agent sees every table',
       loadingTables: 'Loading tables…',
+      hideFromAgent: 'Hide from the AI agent',
+      showToAgent: 'Show to the AI agent',
       togglePanel: 'Toggle AI chat',
       chat: 'AI chat',
       newChat: 'New chat',
