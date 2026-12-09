@@ -61,7 +61,7 @@ export type AiPromptBlock =
    | { type: 'resource'; uri: string; mimeType: 'text/x-sql' | 'text/plain'; text: string; title: string };
 
 /** Context element shown as a removable chip above the chat input */
-export type AiContextChipId = 'connection' | 'schema' | 'tab';
+export type AiContextChipId = 'schema' | 'tab';
 
 /** What an MCP tool asks the renderer to do with the query tabs of its workspace */
 export type AiTabAction =

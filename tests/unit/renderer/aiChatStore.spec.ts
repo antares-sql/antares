@@ -56,7 +56,7 @@ describe('AI chat store', () => {
       const store = useAiChatStore();
       store.send('w1', 'hello');
       expect(store.chat('w1').busy).toBe(true);
-      expect(store.chat('w1').items[0]).toMatchObject({ kind: 'user', text: 'hello', chips: ['connection', 'schema', 'tab'] });
+      expect(store.chat('w1').items[0]).toMatchObject({ kind: 'user', text: 'hello', chips: ['schema', 'tab'] });
       const params = deps.chatDeps.prompt.mock.calls[0][0];
       expect(params).toMatchObject({ workspaceUid: 'w1', schema: 'public', agent: { id: 'a' } });
       expect(params.prompt.at(-1)).toEqual({ type: 'text', text: 'hello' });

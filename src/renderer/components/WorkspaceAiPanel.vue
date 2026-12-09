@@ -418,7 +418,6 @@ watch(() => agent.value?.id, loadOllamaModels, { immediate: true });
 const activeChips = computed(() => {
    const tab = activeTab.value;
    const chips: Record<AiContextChipId, { label: string | null; icon: string }> = {
-      connection: { label: connectionsStore.getConnectionName(props.connection.uid), icon: 'database' },
       schema: { label: schema.value, icon: 'tables' },
       tab: { label: tab?.type === 'query' ? tab.ai?.title || tab.elementName || `Query #${tab.index}` : null, icon: 'code' }
    };

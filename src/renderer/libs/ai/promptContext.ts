@@ -9,7 +9,6 @@ const TRUNCATED_MARK = '\n-- [truncated by Antares]';
 export interface PromptContextInput {
    text: string;
    connectionUid: string;
-   connectionName: string;
    engine: string;
    version: string;
    schema: string | null;
@@ -57,8 +56,8 @@ export function buildPromptBlocks (input: PromptContextInput): AiPromptBlock[] {
       blocks.push({ type: 'text', text: `Earlier in this chat (with another agent or an earlier session, for context only):\n${input.history}` });
    const has = (chip: AiContextChipId) => input.chips.includes(chip);
 
-   const context: string[] = [];
-   if (has('connection')) context.push(`${input.engine} ${input.version}`.trim(), `connection "${input.connectionName}"`);
+   // The engine is always given (the SQL dialect depends on it); the session is bound to the connection already
+   const context: string[] = [`${input.engine} ${input.version}`.trim()].filter(Boolean);
    if (has('schema') && input.schema) context.push(`schema "${input.schema}"`);
    if (context.length) blocks.push({ type: 'text', text: `Context: ${context.join(' · ')}` });
 

@@ -7,7 +7,7 @@ import { AiSavedChat, chatTitle, restoreItems, savedItems, upsertSavedChat } fro
 import { addAccessRequest, addNotice, AiChatItem, AiChatState, applyEvent, emptyChat, endTurn, setAccessStatus, startTurn } from '@/libs/ai/chatModel';
 import { buildPromptBlocks, conversationTranscript } from '@/libs/ai/promptContext';
 
-const ALL_CHIPS: AiContextChipId[] = ['connection', 'schema', 'tab'];
+const ALL_CHIPS: AiContextChipId[] = ['schema', 'tab'];
 /** Longest announcement of an answer for screen readers */
 const ANNOUNCE_MAX = 500;
 
@@ -87,7 +87,6 @@ export const useAiChatStore = defineStore('aiChat', {
          const prompt = buildPromptBlocks({
             text,
             connectionUid: uid,
-            connectionName: context.connection.name,
             engine: context.engine,
             version: context.version,
             schema: context.schema,

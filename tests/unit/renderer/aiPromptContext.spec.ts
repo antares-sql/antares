@@ -5,18 +5,17 @@ import { buildPromptBlocks, TAB_CONTEXT_MAX } from '../../../src/renderer/libs/a
 const base = {
    text: 'Which tables reference users?',
    connectionUid: 'c1',
-   connectionName: 'Shop DB',
    engine: 'pg',
    version: 'PostgreSQL 16.2',
    schema: 'public',
    tab: { uid: 't1', name: 'Query #1', content: 'SELECT * FROM users;' },
-   chips: ['connection', 'schema', 'tab'] as ('connection' | 'schema' | 'tab')[]
+   chips: ['schema', 'tab'] as ('schema' | 'tab')[]
 };
 
 describe('AI prompt context', () => {
-   it('includes engine, connection and schema', () => {
+   it('includes engine and schema, not the connection (the session is bound to it)', () => {
       const [context] = buildPromptBlocks(base);
-      expect(context).toEqual({ type: 'text', text: 'Context: pg PostgreSQL 16.2 · connection "Shop DB" · schema "public"' });
+      expect(context).toEqual({ type: 'text', text: 'Context: pg PostgreSQL 16.2 · schema "public"' });
    });
 
    it('ends with the user text', () => {
@@ -24,12 +23,12 @@ describe('AI prompt context', () => {
    });
 
    it('removed chip is not sent', () => {
-      const blocks = buildPromptBlocks({ ...base, chips: ['connection', 'tab'] });
+      const blocks = buildPromptBlocks({ ...base, chips: ['tab'] });
       expect(JSON.stringify(blocks)).not.toContain('public');
    });
 
-   it('no context block without chips', () => {
-      expect(buildPromptBlocks({ ...base, chips: [] })).toEqual([{ type: 'text', text: base.text }]);
+   it('only the engine without chips', () => {
+      expect(buildPromptBlocks({ ...base, chips: [] })).toEqual([{ type: 'text', text: 'Context: pg PostgreSQL 16.2' }, { type: 'text', text: base.text }]);
    });
 
    it('active tab becomes a resource', () => {
