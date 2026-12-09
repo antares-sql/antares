@@ -83,6 +83,10 @@ export class AcpSession {
       const unsafe = presetFor(opts.agent)?.unsafe;
       if (unsafe) throw new AiError('agent-unsafe', `${opts.agent.name} is not available: ${unsafe}`);
 
+      // Strict confinement: no access to the host's binaries (and Node), nor to hidden folders in home
+      if (process.env.SNAP)
+         throw new AiError('agent-snap', `${opts.agent.name} cannot run in the Snap version of Antares`);
+
       const launch = { ...opts.agent, args: launchArgs(opts.agent) };
       const proc = spawnAgent(isFlatpak() ? await hostAgentConfig(launch) : launch);
       let session: AcpSession | null = null;

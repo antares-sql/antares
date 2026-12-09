@@ -287,7 +287,9 @@ const resultText = (result: TestResult) => {
          ? t('ai.testOk', { agent: who || t('ai.agentLabel') })
          : t('ai.errMcpHttp');
    }
-   return result.code === 'agent-not-found' ? t('ai.errAgentNotFound') : result.message;
+   if (result.code === 'agent-not-found') return t('ai.errAgentNotFound');
+   if (result.code === 'agent-snap') return t('ai.errSnap');
+   return result.message;
 };
 
 const toggleEnabled = () => {

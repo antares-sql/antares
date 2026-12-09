@@ -52,6 +52,8 @@ export type AiErrorCode =
    | 'ai-disabled'
    /** A preset known to run native tools without asking */
    | 'agent-unsafe'
+   /** Agent CLIs cannot run inside the strictly confined Snap */
+   | 'agent-snap'
    /** The model cannot call tools (built-in agent) */
    | 'model-no-tools';
 

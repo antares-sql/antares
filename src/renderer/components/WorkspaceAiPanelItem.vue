@@ -261,6 +261,7 @@ const errorText = computed(() => {
       case 'mcp-http-unsupported': return t('ai.errMcpHttp');
       case 'ai-disabled': return t('ai.errDisabled');
       case 'agent-unsafe': return t('ai.errUnsafe');
+      case 'agent-snap': return t('ai.errSnap');
       case 'model-no-tools': return t('ai.errModelNoTools');
       default: return props.item.message;
    }

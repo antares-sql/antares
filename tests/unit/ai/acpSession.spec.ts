@@ -151,6 +151,18 @@ describe('ACP session', { timeout: 20000 }, () => {
       expect(await waitUntil(() => !isAlive(err.pid))).toBe(true);
    });
 
+   it('does not start agents inside the Snap', async () => {
+      process.env.SNAP = '/snap/antares/1';
+      try {
+         const err = await startError('describe');
+         expect(err.code).toBe('agent-snap');
+         expect(err.pid).toBeUndefined();
+      }
+      finally {
+         delete process.env.SNAP;
+      }
+   });
+
    it('auth required', async () => {
       const err = await startError('describe', { FAKE_AGENT_AUTH: '1' });
       expect(err.code).toBe('agent-auth-required');
