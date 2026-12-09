@@ -222,22 +222,22 @@
                      </button>
                   </span>
                   <span
-                     v-for="table in mentions"
-                     :key="table"
+                     v-for="mention in mentions"
+                     :key="`${mention.kind}:${mention.id}`"
                      class="ai-chip"
                   >
                      <BaseIcon
-                        icon-name="table"
+                        :icon-name="mention.kind === 'schema' ? 'tables' : 'table'"
                         :size="14"
                         class="mr-1"
                      />
-                     <span class="ai-chip-label cut-text" :title="table">{{ table }}</span>
+                     <span class="ai-chip-label cut-text" :title="mention.id">{{ mention.id }}</span>
                      <button
                         type="button"
                         class="ai-chip-remove"
-                        :title="t('ai.removeContext', { name: table })"
-                        :aria-label="t('ai.removeContext', { name: table })"
-                        @click="aiChat.removeMention(connection.uid, table)"
+                        :title="t('ai.removeContext', { name: mention.id })"
+                        :aria-label="t('ai.removeContext', { name: mention.id })"
+                        @click="aiChat.removeMention(connection.uid, mention.id)"
                      >
                         <BaseIcon icon-name="x" :size="12" />
                      </button>
@@ -249,7 +249,7 @@
                      :id="`ai-suggest-${connection.uid}`"
                      class="ai-suggestions"
                      role="listbox"
-                     :aria-label="suggest.kind === 'table' ? t('ai.tables') : t('ai.commands')"
+                     :aria-label="suggest.kind === 'mention' ? t('ai.schemasAndTables') : t('ai.commands')"
                   >
                      <li
                         v-for="(option, i) in suggest.items"
@@ -261,7 +261,7 @@
                         @mousedown.prevent="pick(i)"
                      >
                         <BaseIcon
-                           :icon-name="suggest.kind === 'table' ? 'table' : 'terminal'"
+                           :icon-name="option.icon"
                            :size="14"
                            class="mr-1"
                         />
@@ -346,7 +346,7 @@ import WorkspaceAiPanelItem from '@/components/WorkspaceAiPanelItem.vue';
 import Ai from '@/ipc-api/Ai';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { isAiAllowed } from '@/libs/ai/agentSettings';
-import { mentionAt, tableSuggestions } from '@/libs/ai/mentions';
+import { AiMention, mentionAt, mentionSuggestions } from '@/libs/ai/mentions';
 import { getAiPanelWidth } from '@/libs/resizePanels';
 import { useAiChatStore } from '@/stores/aiChat';
 import { useApplicationStore } from '@/stores/application';
@@ -428,8 +428,8 @@ const activeChips = computed(() => {
 
 /* @table and /command suggestions */
 
-interface SuggestOption { id: string; label: string; detail: string }
-const suggest = ref<{ kind: 'table' | 'command'; start: number; items: SuggestOption[]; index: number } | null>(null);
+interface SuggestOption { id: string; label: string; detail: string; icon: string; mention?: AiMention }
+const suggest = ref<{ kind: 'mention' | 'command'; start: number; items: SuggestOption[]; index: number } | null>(null);
 
 let loadingSchema = false;
 
@@ -446,7 +446,7 @@ const updateSuggestions = () => {
       const items = chat.value.commands
          .filter(c => c.name.toLowerCase().startsWith(command.query.toLowerCase()))
          .slice(0, 8)
-         .map(c => ({ id: c.name, label: `/${c.name}`, detail: c.description }));
+         .map(c => ({ id: c.name, label: `/${c.name}`, detail: c.description, icon: 'terminal' }));
       suggest.value = items.length ? { kind: 'command', start: command.start, items, index: 0 } : null;
       return;
    }
@@ -462,9 +462,16 @@ const updateSuggestions = () => {
             updateSuggestions();
          });
       }
-      const items = tableSuggestions(loadedTables.value, mention.query, schema.value)
-         .map(table => ({ id: `${table.schema}.${table.name}`, label: table.name, detail: table.schema }));
-      suggest.value = items.length ? { kind: 'table', start: mention.start, items, index: 0 } : null;
+      const schemas = (workspace.value?.structure ?? []).map(s => s.name);
+      const items = mentionSuggestions(schemas, loadedTables.value, mention.query, schema.value)
+         .map(m => ({
+            id: `${m.kind}:${m.id}`,
+            label: m.name,
+            detail: m.kind === 'schema' ? t('ai.schema') : m.schema,
+            icon: m.kind === 'schema' ? 'tables' : 'table',
+            mention: { kind: m.kind, id: m.id }
+         }));
+      suggest.value = items.length ? { kind: 'mention', start: mention.start, items, index: 0 } : null;
       return;
    }
 
@@ -476,10 +483,12 @@ const pick = (index: number) => {
    if (!current) return;
    const option = current.items[index];
    const caret = input.value.selectionStart;
-   if (current.kind === 'table') {
+   if (current.kind === 'mention') {
       // The mention becomes a chip: its text leaves the message
       text.value = text.value.slice(0, current.start) + text.value.slice(caret);
-      aiChat.addMention(props.connection.uid, option.id);
+      // The current schema is already in the context when its chip is on
+      const inContext = option.mention.kind === 'schema' && activeChips.value.some(c => c.id === 'schema' && c.label === option.mention.id);
+      if (!inContext) aiChat.addMention(props.connection.uid, option.mention);
       nextTick(() => input.value.setSelectionRange(current.start, current.start));
    }
    else {

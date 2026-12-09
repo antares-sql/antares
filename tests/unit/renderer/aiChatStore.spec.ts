@@ -175,16 +175,18 @@ describe('AI chat store', () => {
       expect(store.isWorking('w1', 't1')).toBe(false);
    });
 
-   it('mentioned tables are sent once and then cleared', () => {
+   it('mentioned tables and schemas are sent once and then cleared', () => {
       const store = useAiChatStore();
-      store.addMention('w1', 'shop.orders');
-      store.addMention('w1', 'shop.orders');
-      store.addMention('w1', 'crm.users');
+      store.addMention('w1', { kind: 'table', id: 'shop.orders' });
+      store.addMention('w1', { kind: 'table', id: 'shop.orders' });
+      store.addMention('w1', { kind: 'table', id: 'crm.users' });
+      store.addMention('w1', { kind: 'schema', id: 'crm' });
       store.removeMention('w1', 'crm.users');
-      expect(store.mentionsOf('w1')).toEqual(['shop.orders']);
+      expect(store.mentionsOf('w1')).toEqual([{ kind: 'table', id: 'shop.orders' }, { kind: 'schema', id: 'crm' }]);
       store.send('w1', 'hello');
-      const prompt = deps.chatDeps.prompt.mock.calls[0][0].prompt;
-      expect(JSON.stringify(prompt)).toContain('shop.orders');
+      const prompt = JSON.stringify(deps.chatDeps.prompt.mock.calls[0][0].prompt);
+      expect(prompt).toContain('Tables mentioned by the user: shop.orders');
+      expect(prompt).toContain('Schemas mentioned by the user: crm');
       expect(store.mentionsOf('w1')).toEqual([]);
    });
 

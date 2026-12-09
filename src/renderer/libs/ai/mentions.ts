@@ -31,3 +31,35 @@ export function tableSuggestions<T extends { schema: string; name: string }> (ta
       .slice(0, limit)
       .map(x => x.t);
 }
+
+/** Something mentioned with `@`: a table (id `schema.table`) or a schema (id `schema`) */
+export interface AiMention {
+   kind: 'table' | 'schema';
+   id: string;
+}
+
+export interface MentionSuggestion extends AiMention {
+   name: string;
+   schema?: string;
+}
+
+const SCHEMA_SUGGESTIONS_LIMIT = 3;
+
+/** Schemas, then tables, matching what was typed after `@` */
+export function mentionSuggestions<T extends { schema: string; name: string }> (schemas: string[], tables: T[], query: string, schema: string | null): MentionSuggestion[] {
+   const q = query.toLowerCase();
+   const rank = (s: string) => {
+      const name = s.toLowerCase();
+      const match = name.startsWith(q) ? 0 : name.includes(q) ? 1 : 2;
+      return match * 2 + (s === schema ? 0 : 1);
+   };
+   const schemaHits: MentionSuggestion[] = schemas
+      .map(s => ({ s, r: rank(s) }))
+      .filter(x => x.r < 4)
+      .sort((a, b) => a.r - b.r || a.s.localeCompare(b.s))
+      .slice(0, SCHEMA_SUGGESTIONS_LIMIT)
+      .map(x => ({ kind: 'schema', id: x.s, name: x.s }));
+   const tableHits: MentionSuggestion[] = tableSuggestions(tables, query, schema, SUGGESTIONS_LIMIT - schemaHits.length)
+      .map(t => ({ kind: 'table', id: `${t.schema}.${t.name}`, name: t.name, schema: t.schema }));
+   return [...schemaHits, ...tableHits];
+}

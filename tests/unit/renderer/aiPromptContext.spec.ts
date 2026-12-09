@@ -65,6 +65,12 @@ describe('AI prompt context: mentioned tables', () => {
    it('no block without mentioned tables', () => {
       expect(JSON.stringify(buildPromptBlocks({ ...base, tables: [] }))).not.toContain('Tables mentioned');
    });
+
+   it('prompt lists mentioned schemas', () => {
+      const blocks = buildPromptBlocks({ ...base, schemas: ['shop', 'crm'] });
+      expect(blocks).toContainEqual({ type: 'text', text: 'Schemas mentioned by the user: shop, crm (list their tables with search_tables and the schema argument).' });
+      expect(JSON.stringify(buildPromptBlocks({ ...base, schemas: [] }))).not.toContain('Schemas mentioned');
+   });
 });
 
 describe('AI prompt context: earlier conversation', () => {

@@ -17,6 +17,8 @@ export interface PromptContextInput {
    chips: AiContextChipId[];
    /** Tables mentioned with @ (schema.table) */
    tables?: string[];
+   /** Schemas mentioned with @ */
+   schemas?: string[];
    /** Earlier messages of the chat, for an agent session that has not seen them (see conversationTranscript) */
    history?: string;
 }
@@ -74,6 +76,8 @@ export function buildPromptBlocks (input: PromptContextInput): AiPromptBlock[] {
 
    if (input.tables?.length)
       blocks.push({ type: 'text', text: `Tables mentioned by the user: ${input.tables.join(', ')} (read them with describe_table).` });
+   if (input.schemas?.length)
+      blocks.push({ type: 'text', text: `Schemas mentioned by the user: ${input.schemas.join(', ')} (list their tables with search_tables and the schema argument).` });
 
    blocks.push({ type: 'text', text: input.text });
    return blocks;

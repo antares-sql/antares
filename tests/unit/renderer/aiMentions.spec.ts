@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { mentionAt, tableSuggestions } from '../../../src/renderer/libs/ai/mentions';
+import { mentionAt, mentionSuggestions, tableSuggestions } from '../../../src/renderer/libs/ai/mentions';
 
 const tables = [
    { schema: 'shop', name: 'orders' },
@@ -37,5 +37,24 @@ describe('AI chat mentions', () => {
    it('limits results', () => {
       const many = Array.from({ length: 50 }, (_, i) => ({ schema: 's', name: `t${i}` }));
       expect(tableSuggestions(many, 't', 's')).toHaveLength(8);
+   });
+
+   it('schemas come before tables, at most three', () => {
+      const schemas = ['shop', 'shipping', 'crm', 'sales', 'sys'];
+      const found = mentionSuggestions(schemas, tables, 'sh', 'shop');
+      expect(found.slice(0, 2)).toEqual([{ kind: 'schema', id: 'shop', name: 'shop' }, { kind: 'schema', id: 'shipping', name: 'shipping' }]);
+      expect(mentionSuggestions(schemas, tables, 's', 'shop').filter(m => m.kind === 'schema')).toHaveLength(3);
+   });
+
+   it('tables keep their schema in the id', () => {
+      const found = mentionSuggestions(['shop', 'crm'], tables, 'ord', 'shop');
+      expect(found.every(m => m.kind === 'table')).toBe(true);
+      expect(found[0]).toEqual({ kind: 'table', id: 'shop.order_items', name: 'order_items', schema: 'shop' });
+      expect(found).toHaveLength(4);
+   });
+
+   it('eight suggestions at most', () => {
+      const many = Array.from({ length: 50 }, (_, i) => ({ schema: 's1', name: `s${i}` }));
+      expect(mentionSuggestions(['s1', 's2', 's3', 's4'], many, 's', 's1')).toHaveLength(8);
    });
 });

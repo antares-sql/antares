@@ -5,6 +5,7 @@ import { defineStore } from 'pinia';
 import { chatDeps } from '@/libs/ai/chatDeps';
 import { AiSavedChat, chatTitle, restoreItems, savedItems, upsertSavedChat } from '@/libs/ai/chatHistory';
 import { addAccessRequest, addNotice, AiChatItem, AiChatState, applyEvent, emptyChat, endTurn, setAccessStatus, startTurn } from '@/libs/ai/chatModel';
+import { AiMention } from '@/libs/ai/mentions';
 import { buildPromptBlocks, conversationTranscript } from '@/libs/ai/promptContext';
 
 const ALL_CHIPS: AiContextChipId[] = ['schema', 'tab'];
@@ -24,8 +25,8 @@ export const useAiChatStore = defineStore('aiChat', {
    state: () => ({
       chats: {} as Record<string, AiChatState>,
       chips: {} as Record<string, AiContextChipId[]>,
-      /** Tables mentioned with @ for the next message (schema.table) */
-      mentions: {} as Record<string, string[]>,
+      /** Tables and schemas mentioned with @ for the next message */
+      mentions: {} as Record<string, AiMention[]>,
       /** Agent of the live session of each workspace that has seen the whole chat (null = no such session) */
       sessionAgents: {} as Record<string, string | null>,
       /** Tabs the agent read or wrote in the running turn of each workspace (working animation) */
@@ -42,7 +43,7 @@ export const useAiChatStore = defineStore('aiChat', {
    getters: {
       chat: state => (uid: string): AiChatState => state.chats[uid] ?? emptyChat(),
       chipsOf: state => (uid: string): AiContextChipId[] => state.chips[uid] ?? ALL_CHIPS,
-      mentionsOf: state => (uid: string): string[] => state.mentions[uid] ?? [],
+      mentionsOf: state => (uid: string): AiMention[] => state.mentions[uid] ?? [],
       isWorking: state => (uid: string, tabUid: string): boolean => (state.working[uid] ?? []).includes(tabUid),
       modelsOf: state => (agentId: string): AiModelState | null => state.models[agentId] ?? null,
       savedChats: state => (connectionUid: string): AiSavedChat[] => state.saved.filter(c => c.connectionUid === connectionUid),
@@ -92,7 +93,8 @@ export const useAiChatStore = defineStore('aiChat', {
             schema: context.schema,
             tab: context.tab,
             chips,
-            tables: this.mentionsOf(uid),
+            tables: this.mentionsOf(uid).filter((m: AiMention) => m.kind === 'table').map((m: AiMention) => m.id),
+            schemas: this.mentionsOf(uid).filter((m: AiMention) => m.kind === 'schema').map((m: AiMention) => m.id),
             history
          });
          this.mentions[uid] = [];
@@ -207,13 +209,13 @@ export const useAiChatStore = defineStore('aiChat', {
          this.working[uid] = [];
       },
 
-      addMention (uid: string, table: string) {
+      addMention (uid: string, mention: AiMention) {
          const current = this.mentionsOf(uid);
-         if (!current.includes(table)) this.mentions[uid] = [...current, table];
+         if (!current.some((m: AiMention) => m.kind === mention.kind && m.id === mention.id)) this.mentions[uid] = [...current, mention];
       },
 
-      removeMention (uid: string, table: string) {
-         this.mentions[uid] = this.mentionsOf(uid).filter((t: string) => t !== table);
+      removeMention (uid: string, id: string) {
+         this.mentions[uid] = this.mentionsOf(uid).filter((m: AiMention) => m.id !== id);
       },
 
       /** New chat: the agent session ends too, so the next prompt starts without the old conversation */
