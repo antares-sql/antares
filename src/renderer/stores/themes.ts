@@ -145,11 +145,17 @@ export const useThemesStore = defineStore('themes', {
       },
       /**
        * Editor syntax styles as --syntax-<token>[-font-style|-font-weight] variables (plus --syntax-foreground,
-       * the color of unstyled tokens), so SQL highlighted outside the editor matches it (libs/editor/sql/highlightSql)
+       * the color of unstyled tokens, and the editor and gutter colors), so SQL highlighted outside the editor
+       * matches it (libs/editor/sql/highlightSql)
        */
       syntaxVariables (): Record<string, string> {
          const { editor, tokens } = this.editorTheme as EditorThemeDefinition;
-         const vars: Record<string, string> = { '--syntax-foreground': editor.foreground };
+         const vars: Record<string, string> = {
+            '--syntax-foreground': editor.foreground,
+            '--syntax-background': editor.background,
+            '--syntax-gutter-background': editor.gutterBackground,
+            '--syntax-gutter-foreground': editor.gutterForeground
+         };
          for (const [token, style] of Object.entries(tokens)) {
             const name = `--syntax-${token.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}`;
             if (style?.color) vars[name] = style.color;
