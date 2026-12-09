@@ -609,7 +609,6 @@ export const enUS = {
       presetAgent: 'Preset',
       customAgent: 'Custom agent',
       customAgentWarning: 'Antares cannot stop a custom agent from using its own tools (shell, files, web): use it only if you trust its configuration.',
-      notAvailable: 'not available',
       test: 'Test',
       duplicate: 'Duplicate',
       editAgent: 'Edit {name}',

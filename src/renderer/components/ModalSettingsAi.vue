@@ -180,11 +180,11 @@ const commandLine = (agent: AiAgentConfig) => agent.kind === 'ollama'
    ? `${agent.model || '—'} · ${agent.endpoint}`
    : [agent.command, ...launchArgs(agent)].join(' ');
 
-/** Presets not configured yet (alphabetical, none favoured), then a custom agent */
+/** Presets not configured yet (alphabetical, none favoured; unsafe ones are not offered), then Ollama and a custom agent */
 const addOptions = computed(() => [
    ...AGENT_PRESETS
-      .filter(p => !aiAgents.value.some(a => a.preset === p.id))
-      .map(p => ({ id: p.id, name: p.unsafe ? `${p.name} (${t('ai.notAvailable')})` : p.name, disabled: !!p.unsafe })),
+      .filter(p => !p.unsafe && !aiAgents.value.some(a => a.preset === p.id))
+      .map(p => ({ id: p.id, name: p.name })),
    { id: '__ollama', name: t('ai.ollamaAgent') },
    { id: '__custom', name: t('ai.customAgent') }
 ]);
