@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { AiAgentConfig } from '../../../src/common/interfaces/ai';
 import { resolveAiPolicy } from '../../../src/common/libs/aiPolicy';
 import { AiError } from '../../../src/main/libs/ai/AiError';
-import { OllamaSession } from '../../../src/main/libs/ai/builtin/ollamaSession';
+import { OllamaSession, parseTextToolCalls } from '../../../src/main/libs/ai/builtin/ollamaSession';
 import { fakeReader } from './fakeReader';
 
 type ChatTurn = { chunks: Record<string, unknown>[]; delayMs?: number };
@@ -154,5 +154,41 @@ describe('built-in Ollama agent', () => {
    it('a model without tool support is refused', async () => {
       const error = await start([{ chunks: [say('x', true)] }], ['completion']).catch((err: AiError) => err);
       expect(error).toMatchObject({ code: 'model-no-tools' });
+   });
+
+   it('a tool call written as text (qwen2.5-coder) runs as a tool call and is not shown', async () => {
+      const { session, updates } = await start([
+         { chunks: [say('{"name": "list_'), say('schemas", "arguments": {}}', true)] },
+         { chunks: [say('There is one schema.', true)] }
+      ]);
+      expect(await session.prompt('schemas?')).toEqual({ stopReason: 'end_turn' });
+      expect(updates.find(u => u.sessionUpdate === 'tool_call_update')).toMatchObject({ status: 'completed' });
+      expect(updates.filter(u => u.sessionUpdate === 'agent_message_chunk').map(u => (u.content as { text: string }).text)).toEqual(['There is one schema.']);
+   });
+
+   it('held text that is not a tool call reaches the chat at the end', async () => {
+      const { session, updates } = await start([{ chunks: [say('```sql\nSELECT 1'), say('\n```', true)] }]);
+      await session.prompt('hi');
+      expect(updates.filter(u => u.sessionUpdate === 'agent_message_chunk').map(u => (u.content as { text: string }).text)).toEqual(['```sql\nSELECT 1\n```']);
+      expect(updates.some(u => u.sessionUpdate === 'tool_call')).toBe(false);
+   });
+});
+
+describe('tool calls written as text', () => {
+   const tools = ['list_tables', 'describe_table'];
+
+   it('reads the usual shapes', () => {
+      const call = { function: { name: 'list_tables', arguments: { schema: 'main' } } };
+      expect(parseTextToolCalls('{"name": "list_tables", "arguments": {"schema": "main"}}', tools)).toEqual([call]);
+      expect(parseTextToolCalls('```json\n{"name": "list_tables", "parameters": {"schema": "main"}}\n```', tools)).toEqual([call]);
+      expect(parseTextToolCalls('<tool_call>\n{"name": "list_tables", "arguments": "{\\"schema\\": \\"main\\"}"}\n</tool_call>', tools)).toEqual([call]);
+      expect(parseTextToolCalls('{"name": "list_tables", "arguments": {}}\n{"name": "describe_table", "arguments": {"table": "t"}}', tools)).toHaveLength(2);
+   });
+
+   it('anything else is not a tool call', () => {
+      expect(parseTextToolCalls('{"name": "drop_database", "arguments": {}}', tools)).toBeNull();
+      expect(parseTextToolCalls('{"rows": 3}', tools)).toBeNull();
+      expect(parseTextToolCalls('```sql\nSELECT 1\n```', tools)).toBeNull();
+      expect(parseTextToolCalls('{"name": "list_tables", "arguments": {}} and more text', tools)).toBeNull();
    });
 });

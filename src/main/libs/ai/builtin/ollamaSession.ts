@@ -44,6 +44,50 @@ export async function listOllamaModels (endpoint?: string): Promise<string[]> {
    return (models ?? []).map(m => m.name).sort((a, b) => a.localeCompare(b));
 }
 
+type ToolCall = NonNullable<OllamaMessage['tool_calls']>[number];
+
+/** A reply that may be a tool call written as text: held back from the chat until the stream ends */
+const MAYBE_TEXT_TOOL_CALL = /^\s*(?:[{[]|```|<tool_call>)/;
+
+/**
+ * Tool calls written in the reply text instead of `tool_calls` (models whose template Ollama can't parse, e.g.
+ * qwen2.5-coder): `{"name": ..., "arguments": {...}}`, an array of them, one per line, in a code fence or in
+ * <tool_call> tags. Null unless the whole text is calls to known tools.
+ */
+export function parseTextToolCalls (text: string, toolNames: string[]): ToolCall[] | null {
+   const body = text
+      .replace(/<\/?tool_call>/g, '\n')
+      .replace(/```(?:json)?/g, '\n')
+      .trim();
+   if (!body) return null;
+
+   const parse = (json: string): unknown => {
+      try {
+         return JSON.parse(json);
+      }
+      catch {
+         return undefined;
+      }
+   };
+   let values = parse(body);
+   if (values === undefined) {
+      const lines = body.split('\n').map(l => l.trim()).filter(Boolean).map(parse);
+      if (lines.some(v => v === undefined)) return null;
+      values = lines;
+   }
+
+   const calls: ToolCall[] = [];
+   for (const value of Array.isArray(values) ? values : [values]) {
+      const call = value as { name?: unknown; arguments?: unknown; parameters?: unknown; function?: { name?: unknown; arguments?: unknown } };
+      const name = call?.function?.name ?? call?.name;
+      let args = call?.function?.arguments ?? call?.arguments ?? call?.parameters ?? {};
+      if (typeof args === 'string') args = parse(args);
+      if (typeof name !== 'string' || !toolNames.includes(name) || !args || typeof args !== 'object' || Array.isArray(args)) return null;
+      calls.push({ function: { name, arguments: args as Record<string, unknown> } });
+   }
+   return calls.length ? calls : null;
+}
+
 /** A prompt as plain text: Ollama messages have no embedded documents */
 const promptText = (prompt: string | AiPromptBlock[]) => typeof prompt === 'string'
    ? prompt
@@ -156,6 +200,10 @@ export class OllamaSession {
       if (!response.ok || !response.body) throw new Error(`${response.status} ${await response.text().catch((): string => '')}`);
 
       const reply: OllamaMessage = { role: 'assistant', content: '' };
+      const sendText = (text: string) => this.opts.onUpdate({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } as never);
+      // Text that may be a tool call is held back; 'streaming' once it is clearly an answer
+      let textMode = 'undecided' as 'undecided' | 'held' | 'streaming';
+      let sent = 0;
       const decoder = new TextDecoder();
       const reader = response.body.getReader();
       let buffer = '';
@@ -172,7 +220,12 @@ export class OllamaSession {
          }
          if (message.content) {
             reply.content += message.content;
-            this.opts.onUpdate({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: message.content } } as never);
+            if (textMode === 'undecided' && reply.content.trim())
+               textMode = MAYBE_TEXT_TOOL_CALL.test(reply.content) ? 'held' : 'streaming';
+            if (textMode === 'streaming') {
+               sendText(reply.content.slice(sent));
+               sent = reply.content.length;
+            }
          }
          if (message.tool_calls?.length) reply.tool_calls = [...(reply.tool_calls ?? []), ...message.tool_calls];
       };
@@ -186,6 +239,16 @@ export class OllamaSession {
          lines.forEach(handle);
       }
       handle(buffer);
+
+      // Held text: tool calls written as text run as tool calls, anything else goes to the chat now
+      if (textMode === 'held') {
+         const calls = reply.tool_calls?.length ? null : parseTextToolCalls(reply.content, this.tools.map(t => t.function.name));
+         if (calls) {
+            reply.tool_calls = calls;
+            reply.content = '';
+         }
+         else sendText(reply.content);
+      }
       return reply;
    }
 
