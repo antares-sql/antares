@@ -421,8 +421,11 @@ const activeChips = computed(() => {
       schema: { label: schema.value, icon: 'database' },
       tab: { label: tab?.type === 'query' ? queryTabTitle(tab) : null, icon: 'code' }
    };
+   // A schema or tab mentioned with @ has its own chip: the automatic one would repeat it
+   const mentioned = (id: AiContextChipId) => mentions.value.some(m =>
+      id === 'schema' ? m.kind === 'schema' && m.id === schema.value : m.kind === 'tab' && m.id === tab?.uid);
    return aiChat.chipsOf(props.connection.uid)
-      .filter(id => chips[id].label)
+      .filter(id => chips[id].label && !mentioned(id))
       .map(id => ({ id, ...chips[id] }));
 });
 
