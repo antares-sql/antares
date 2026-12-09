@@ -641,6 +641,7 @@ export const enUS = {
       ollamaInfo: 'Antares talks to Ollama directly: the model can only use the Antares tools (no shell, no files). Choose a model with tool support, such as qwen3 or llama3.1.',
       errModelNoTools: 'This model cannot use tools: choose another one (e.g. qwen3, llama3.1).',
       invalidEnvLine: 'Invalid line (expected KEY=value): {line}',
+      connectionTab: 'AI',
       connectionAccess: 'Allow AI agent',
       connectionAccessDescription: 'The agent can read schemas, tables and columns of this connection, never the data',
       togglePanel: 'Toggle AI chat',

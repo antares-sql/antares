@@ -26,6 +26,20 @@
                >
                   <a class="tab-link">{{ t('connection.sshTunnel') }}</a>
                </li>
+               <li
+                  v-if="aiEnabled"
+                  class="tab-item c-hand"
+                  :class="{'active': selectedTab === 'ai'}"
+                  @click="selectTab('ai')"
+               >
+                  <a class="tab-link tab-link-icon">
+                     <BaseIcon
+                        icon-name="chat+spark"
+                        :size="16"
+                        class="mr-1"
+                     />{{ t('ai.connectionTab') }}
+                  </a>
+               </li>
             </ul>
          </div>
          <div v-if="selectedTab === 'general'" class="panel-body py-0">
@@ -248,20 +262,8 @@
                   </fieldset>
                </form>
             </div>
-            <div v-if="aiEnabled" class="form-group columns mb-0">
-               <div class="column col-5 col-sm-12" />
-               <div class="column col-7 col-sm-12">
-                  <label class="form-checkbox form-inline my-0 ai-access" :title="t('ai.connectionAccessDescription')">
-                     <input v-model="aiAccess" type="checkbox"><i class="form-icon" /> {{ t('ai.connectionAccess') }}
-                     <BaseIcon
-                        icon-name="chat+spark"
-                        :size="16"
-                        class="ml-1"
-                     />
-                  </label>
-               </div>
-            </div>
          </div>
+         <WorkspaceConnectionAiSettings v-if="selectedTab === 'ai'" v-model="localConnection.ai" />
          <div v-if="selectedTab === 'ssl'" class="panel-body py-0">
             <div>
                <form class="form-horizontal">
@@ -550,8 +552,8 @@ import BaseIcon from '@/components/BaseIcon.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import BaseUploadInput from '@/components/BaseUploadInput.vue';
 import ModalAskCredentials from '@/components/ModalAskCredentials.vue';
+import WorkspaceConnectionAiSettings from '@/components/WorkspaceConnectionAiSettings.vue';
 import Connection from '@/ipc-api/Connection';
-import { AI_STRUCTURE_ONLY, isAiAllowed } from '@/libs/ai/agentSettings';
 import { THIN_STROKE } from '@/libs/icons';
 import { useConnectionsStore } from '@/stores/connections';
 import { useNotificationsStore } from '@/stores/notifications';
@@ -582,13 +584,6 @@ const clients = computed(() => [
 const firstInput: Ref<HTMLInputElement> = ref(null);
 const localConnection: Ref<ConnectionParams & { connString: string }> = ref(null);
 const { aiEnabled } = storeToRefs(useSettingsStore());
-/** AI agent access to this connection: structure only in this phase */
-const aiAccess = computed({
-   get: () => isAiAllowed(localConnection.value?.ai),
-   set: (allowed: boolean) => {
-      localConnection.value.ai = allowed ? { ...AI_STRUCTURE_ONLY } : undefined;
-   }
-});
 
 const isConnecting = ref(false);
 const isTesting = ref(false);
@@ -735,9 +730,10 @@ localConnection.value = JSON.parse(JSON.stringify(props.connection));
 </script>
 
 <style lang="scss" scoped>
-.ai-access {
-  display: inline-flex;
+.tab-link-icon {
+  display: flex;
   align-items: center;
+  justify-content: center;
 }
 
 .client-option {
