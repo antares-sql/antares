@@ -31,7 +31,11 @@
             @blur.prevent="handleBlurEvent()"
             @keydown="onKeydown"
          >
-         <span v-if="searchable && !isOpen || !searchable" :id="valueId">{{ currentOptionLabel }}</span>
+         <span
+            v-if="searchable && !isOpen || !searchable"
+            :id="valueId"
+            :class="{ 'select__placeholder': currentOptionLabel === undefined && placeholder }"
+         >{{ currentOptionLabel ?? placeholder }}</span>
       </div>
       <Transition :name="animation">
          <div
@@ -148,6 +152,11 @@ export default defineComponent({
          type: Boolean,
          default: false
       },
+      /** Shown while no option is selected */
+      placeholder: {
+         type: String,
+         default: ''
+      },
       maxVisibleOptions: {
          type: Number,
          default: 100
@@ -256,11 +265,19 @@ export default defineComponent({
          return '';
       });
 
+      /** `index` itself or the nearest option that can be chosen (groups and disabled options can't) */
+      const selectableFrom = (options, index) => {
+         const selectable = i => options[i] && options[i].$type !== 'group' && !options[i].disabled;
+         for (let i = index; i < options.length; i++)
+            if (selectable(i)) return i;
+         for (let i = index - 1; i >= 0; i--)
+            if (selectable(i)) return i;
+         return index;
+      };
+
       watch(filteredOptions, (options) => {
-         if (hightlightedIndex.value >= options.length -1)
-            hightlightedIndex.value = options.length ? options.length -1 : 0;
-         else
-            hightlightedIndex.value = 0;
+         const index = hightlightedIndex.value >= options.length -1 ? Math.max(0, options.length -1) : 0;
+         hightlightedIndex.value = selectableFrom(options, index);
       });
 
       watch(() => props.modelValue, (val) => {
@@ -307,7 +324,7 @@ export default defineComponent({
       const activate = () => {
          if (isOpen.value || props.disabled || isRefocusing) return;
          isOpen.value = true;
-         hightlightedIndex.value = Math.max(0, filteredOptions.value.findIndex(el => el.value === internalValue.value));
+         hightlightedIndex.value = selectableFrom(filteredOptions.value, Math.max(0, filteredOptions.value.findIndex(el => el.value === internalValue.value)));
 
          if (props.searchable)
             searchInput.value.focus();
@@ -525,6 +542,10 @@ export default defineComponent({
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+
+  &__placeholder {
+    color: var(--text-muted);
   }
 
   &__list-wrapper {
