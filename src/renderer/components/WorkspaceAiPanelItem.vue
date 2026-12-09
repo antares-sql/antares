@@ -368,6 +368,28 @@ const errorText = computed(() => {
     border-radius: var(--radius);
   }
 
+  // A code block is one box, like the code editor: lines keep their indentation and scroll
+  .ai-code {
+    padding: 0.4rem 0.5rem;
+    line-height: 1.5;
+    white-space: pre;
+    color: var(--code-text);
+    background: var(--code-bg);
+    border-color: var(--code-border);
+
+    // The inline code style (label background and border) does not apply to each line
+    > code {
+      display: block;
+      padding: 0;
+      font-size: inherit;
+      color: inherit;
+      white-space: inherit;
+      background: none;
+      border: 0;
+      border-radius: 0;
+    }
+  }
+
   summary {
     cursor: pointer;
     display: flex;
