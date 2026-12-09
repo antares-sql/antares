@@ -50,7 +50,9 @@ export const AGENT_PRESETS: AgentPreset[] = [
       command: 'gemini',
       args: ['--acp'],
       install: 'npm i -g @google/gemini-cli',
-      login: 'gemini'
+      login: 'gemini',
+      // Never probed, no hardening; individual accounts moved to Antigravity CLI (June 2026): hidden until verified
+      unsafe: 'Antares has not verified that it can stop it from using its own tools'
    },
    {
       id: 'copilot',
@@ -104,7 +106,6 @@ export const AI_GUIDE_URL = 'https://antares-sql.app/docs/ai-agents/';
 const GUIDE_PAGES: Partial<Record<AiPresetId | 'ollama', string>> = {
    claude: 'claude/',
    copilot: 'copilot/',
-   gemini: 'gemini/',
    ollama: 'ollama/'
 };
 

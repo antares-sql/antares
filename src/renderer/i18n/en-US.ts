@@ -599,7 +599,7 @@ export const enUS = {
    },
    ai: { // AI agents (ACP) and the chat sidebar
       agents: 'AI agents',
-      settingsInfo: 'Optional and experimental: use your own AI agent (Claude, Copilot, Gemini CLI, a local model with Ollama...) to read the structure of your databases and help you write queries. Nothing is sent until you write a message.',
+      settingsInfo: 'Optional and experimental: use your own AI agent (Claude, Copilot, a local model with Ollama...) to read the structure of your databases and help you write queries. Nothing is sent until you write a message.',
       enable: 'Enable AI agents',
       agent: 'Agent',
       chooseAgent: 'Choose an agent',
@@ -688,7 +688,7 @@ export const enUS = {
       stopped: 'Stopped',
       sessionEnded: 'Session ended',
       noAgent: 'No AI agent configured',
-      noAgentInfo: 'AI agents are optional. Choose one in the settings: Claude, Copilot, Gemini CLI, a local model with Ollama or any ACP agent.',
+      noAgentInfo: 'AI agents are optional. Choose one in the settings: Claude, Copilot, a local model with Ollama or any ACP agent.',
       openSettings: 'Open settings',
       connectionOff: 'AI is not allowed on this connection',
       connectionOffInfo: 'Allow the agent to read the structure in the connection settings.',

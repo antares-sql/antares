@@ -57,8 +57,8 @@ describe('agent presets', () => {
          expect(agentGuideUrl({ preset: preset.id })).toBe(`${AI_GUIDE_URL}${preset.id}/`);
    });
 
-   it('opencode is unsafe until it is hardened', () => {
-      expect(AGENT_PRESETS.find(p => p.id === 'opencode').unsafe).toBeTruthy();
+   it('opencode and gemini are unsafe until they are hardened', () => {
+      expect(AGENT_PRESETS.filter(p => p.unsafe).map(p => p.id).sort()).toEqual(['gemini', 'opencode']);
    });
 
    it('an unsafe preset is never launched', async () => {
