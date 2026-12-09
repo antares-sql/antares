@@ -270,6 +270,7 @@ const errorText = computed(() => {
 <style lang="scss">
 .ai-item {
   margin-bottom: 0.6rem;
+  user-select: text;
   overflow-wrap: anywhere;
   font-size: 0.7rem;
 
