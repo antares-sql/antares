@@ -8,6 +8,14 @@ import { validateSender } from '../libs/misc/validateSender';
 import { IpcMainLike } from './handle';
 const isAborting: Record<string, boolean> = {};
 
+/** Closes a client (pool, tab connections, SSH tunnel) without letting a closing error replace the real one */
+const closeQuietly = (client: DatabaseClient | undefined) => {
+   try {
+      Promise.resolve(client?.destroy()).catch((): void => undefined);
+   }
+   catch (_) {}
+};
+
 export default (
    connections: Record<string, DatabaseClient>,
    ipc: IpcMainLike = ipcMain,
@@ -26,10 +34,11 @@ export default (
          }
       }, 50);
 
+      let connection: DatabaseClient;
       try {
          const params = buildClientParams(conn);
 
-         const connection = await createClient({
+         connection = await createClient({
             uid: conn.uid,
             client: conn.client,
             params
@@ -50,6 +59,8 @@ export default (
       }
       catch (error) {
          clearInterval(abortChecker);
+         // A failed connect or ping may leave a pool or an SSH tunnel open
+         closeQuietly(connection);
          if (error instanceof AggregateError)
             throw new Error(error.errors.reduce((acc, curr) => acc +' | '+ curr.message, ''));
          else if (!isLocalAborted)
@@ -75,10 +86,11 @@ export default (
          }
       }, 50);
 
+      let connection: DatabaseClient;
       try {
          const params = buildClientParams(conn);
 
-         const connection = createClient({
+         connection = createClient({
             uid: conn.uid,
             client: conn.client,
             params,
@@ -101,13 +113,21 @@ export default (
             return { status: 'abort', response: 'Connection aborted' };
          }
 
+         // Connecting again a workspace still connected: the previous client would stay open
+         const previous = connections[conn.uid];
          connections[conn.uid] = connection;
+         if (previous && previous !== connection) {
+            closeQuietly(previous);
+            onDisconnect?.(conn.uid); // e.g. the AI session reads the structure through the old client
+         }
          clearInterval(abortChecker);
 
          return { status: 'success', response: structure };
       }
       catch (err) {
          clearInterval(abortChecker);
+         // e.g. connected but the structure could not be read: don't leave the pool or the SSH tunnel open
+         if (connection && connections[conn.uid] !== connection) closeQuietly(connection);
 
          if (!isLocalAborted)
             return { status: 'error', response: err.toString() };
@@ -123,8 +143,10 @@ export default (
    ipc.handle('disconnect', (event, uid) => {
       if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
 
-      connections[uid].destroy();
+      const client = connections[uid];
+      if (!client) return;
       delete connections[uid];
+      closeQuietly(client);
       onDisconnect?.(uid);
    });
 };
