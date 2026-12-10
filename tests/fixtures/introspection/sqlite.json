@@ -19,7 +19,7 @@
               {
                 "seq": 0,
                 "name": "main",
-                "file": "C:\\Users\\fabio\\AppData\\Local\\Temp\\antares-it-18428.db"
+                "file": "C:\\Users\\fabio\\AppData\\Local\\Temp\\antares-it-26872.db"
               }
             ],
             "report": null,
@@ -147,7 +147,7 @@
               }
             ],
             "keys": [],
-            "duration": 1
+            "duration": 0
           }
         },
         {
@@ -260,6 +260,12 @@
           "schedulers": []
         }
       ]
+    },
+    {
+      "method": "getDefaultCollation",
+      "params": [],
+      "queries": [],
+      "output": null
     },
     {
       "method": "getTableColumns",
@@ -436,7 +442,7 @@
               }
             ],
             "keys": [],
-            "duration": 1
+            "duration": 0
           }
         }
       ],
@@ -1276,7 +1282,7 @@
               }
             ],
             "keys": [],
-            "duration": 0
+            "duration": 1
           }
         }
       ],
@@ -1341,7 +1347,7 @@
               }
             ],
             "keys": [],
-            "duration": 1
+            "duration": 0
           }
         }
       ],
@@ -1382,7 +1388,7 @@
               }
             ],
             "keys": [],
-            "duration": 0
+            "duration": 1
           }
         }
       ],

@@ -10,6 +10,7 @@ import { maskSecrets, trimmed } from '../db/core/users';
 import { FirebirdConnections } from '../db/engines/firebird/FirebirdConnections';
 import { FirebirdDdl } from '../db/engines/firebird/FirebirdDdl';
 import { FirebirdDialect } from '../db/engines/firebird/FirebirdDialect';
+import { ConfigRow, mapFirebirdConfig, mapFirebirdDatabaseInfo } from '../db/engines/firebird/FirebirdParsers';
 import { FirebirdUsers } from '../db/engines/firebird/FirebirdUsers';
 import { BaseClient } from './BaseClient';
 
@@ -1133,8 +1134,25 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
       return result as unknown as T;
    }
 
-   getVariables (): null[] {
-      return [];
+   /** RDB$CONFIG (Firebird 4+, rows visible to administrators); otherwise the properties of the database */
+   async getVariables () {
+      try {
+         const { rows } = await this.raw<antares.QueryResult<ConfigRow>>(
+            'SELECT RDB$CONFIG_NAME, RDB$CONFIG_VALUE, RDB$CONFIG_DEFAULT, RDB$CONFIG_SOURCE FROM RDB$CONFIG ORDER BY RDB$CONFIG_NAME'
+         );
+         if (rows.length) return mapFirebirdConfig(rows);
+      }
+      catch (_) {}
+
+      const { rows } = await this.raw<antares.QueryResult<Record<string, unknown>>>(`
+         SELECT MON$PAGE_SIZE, MON$SQL_DIALECT, MON$ODS_MAJOR, MON$ODS_MINOR, MON$FORCED_WRITES, MON$SWEEP_INTERVAL,
+            MON$PAGE_BUFFERS, MON$READ_ONLY, MON$RESERVE_SPACE, MON$CREATION_DATE, MON$OWNER
+         FROM MON$DATABASE`);
+      return mapFirebirdDatabaseInfo(rows[0] ?? {});
+   }
+
+   async getDefaultCollation (): Promise<string | null> {
+      return null;
    }
 
    getCollations (): null[] {

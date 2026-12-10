@@ -20,16 +20,7 @@
                 "database": "antares_fixtures"
               },
               {
-                "database": "chinook"
-              },
-              {
                 "database": "information_schema"
-              },
-              {
-                "database": "netflix"
-              },
-              {
-                "database": "pagila"
               },
               {
                 "database": "pg_catalog"
@@ -59,7 +50,7 @@
               }
             ],
             "keys": [],
-            "duration": 2
+            "duration": 1
           }
         },
         {
@@ -69,7 +60,7 @@
               {
                 "specific_catalog": "antares_test",
                 "specific_schema": "antares_fixtures",
-                "specific_name": "price_range_18895",
+                "specific_name": "price_range_16403",
                 "routine_catalog": "antares_test",
                 "routine_schema": "antares_fixtures",
                 "routine_name": "price_range",
@@ -153,7 +144,7 @@
               {
                 "specific_catalog": "antares_test",
                 "specific_schema": "antares_fixtures",
-                "specific_name": "price_range_18896",
+                "specific_name": "price_range_16404",
                 "routine_catalog": "antares_test",
                 "routine_schema": "antares_fixtures",
                 "routine_name": "price_range",
@@ -237,7 +228,7 @@
               {
                 "specific_catalog": "antares_test",
                 "specific_schema": "antares_fixtures",
-                "specific_name": "price_multirange_18897",
+                "specific_name": "price_multirange_16405",
                 "routine_catalog": "antares_test",
                 "routine_schema": "antares_fixtures",
                 "routine_name": "price_multirange",
@@ -321,7 +312,7 @@
               {
                 "specific_catalog": "antares_test",
                 "specific_schema": "antares_fixtures",
-                "specific_name": "price_multirange_18898",
+                "specific_name": "price_multirange_16406",
                 "routine_catalog": "antares_test",
                 "routine_schema": "antares_fixtures",
                 "routine_name": "price_multirange",
@@ -405,7 +396,7 @@
               {
                 "specific_catalog": "antares_test",
                 "specific_schema": "antares_fixtures",
-                "specific_name": "price_multirange_18899",
+                "specific_name": "price_multirange_16407",
                 "routine_catalog": "antares_test",
                 "routine_schema": "antares_fixtures",
                 "routine_name": "price_multirange",
@@ -489,7 +480,7 @@
               {
                 "specific_catalog": "antares_test",
                 "specific_schema": "antares_fixtures",
-                "specific_name": "product_price_18940",
+                "specific_name": "product_price_16448",
                 "routine_catalog": "antares_test",
                 "routine_schema": "antares_fixtures",
                 "routine_name": "product_price",
@@ -573,7 +564,7 @@
               {
                 "specific_catalog": "antares_test",
                 "specific_schema": "antares_fixtures",
-                "specific_name": "touch_product_18941",
+                "specific_name": "touch_product_16449",
                 "routine_catalog": "antares_test",
                 "routine_schema": "antares_fixtures",
                 "routine_name": "touch_product",
@@ -657,7 +648,7 @@
               {
                 "specific_catalog": "antares_test",
                 "specific_schema": "antares_fixtures",
-                "specific_name": "products_trg_fn_18942",
+                "specific_name": "products_trg_fn_16450",
                 "routine_catalog": "antares_test",
                 "routine_schema": "antares_fixtures",
                 "routine_name": "products_trg_fn",
@@ -1891,7 +1882,7 @@
               }
             ],
             "keys": [],
-            "duration": 6
+            "duration": 5
           }
         },
         {
@@ -1985,17 +1976,17 @@
                 "is_insertable_into": "YES",
                 "is_typed": "NO",
                 "commit_action": null,
-                "oid": 18902,
+                "oid": 16410,
                 "nspname": "antares_fixtures",
                 "nspowner": 10,
                 "nspacl": null,
                 "relname": "categories",
-                "relnamespace": 18877,
-                "reltype": 18904,
+                "relnamespace": 16385,
+                "reltype": 16412,
                 "reloftype": 0,
                 "relowner": 10,
                 "relam": 2,
-                "relfilenode": 18902,
+                "relfilenode": 16410,
                 "reltablespace": 0,
                 "relpages": 0,
                 "reltuples": -1,
@@ -2016,7 +2007,7 @@
                 "relreplident": "d",
                 "relispartition": false,
                 "relrewrite": 0,
-                "relfrozenxid": "2437",
+                "relfrozenxid": "738",
                 "relminmxid": "1",
                 "relacl": null,
                 "reloptions": null,
@@ -2038,13 +2029,13 @@
                 "is_insertable_into": "YES",
                 "is_typed": "NO",
                 "commit_action": null,
-                "oid": 18932,
+                "oid": 16440,
                 "nspname": "antares_fixtures",
                 "nspowner": 10,
                 "nspacl": null,
                 "relname": "cheap_products",
-                "relnamespace": 18877,
-                "reltype": 18934,
+                "relnamespace": 16385,
+                "reltype": 16442,
                 "reloftype": 0,
                 "relowner": 10,
                 "relam": 0,
@@ -2091,22 +2082,22 @@
                 "is_insertable_into": "YES",
                 "is_typed": "NO",
                 "commit_action": null,
-                "oid": 18909,
+                "oid": 16417,
                 "nspname": "antares_fixtures",
                 "nspowner": 10,
                 "nspacl": null,
                 "relname": "products",
-                "relnamespace": 18877,
-                "reltype": 18911,
+                "relnamespace": 16385,
+                "reltype": 16419,
                 "reloftype": 0,
                 "relowner": 10,
                 "relam": 2,
-                "relfilenode": 18909,
+                "relfilenode": 16417,
                 "reltablespace": 0,
                 "relpages": 0,
                 "reltuples": -1,
                 "relallvisible": 0,
-                "reltoastrelid": 18919,
+                "reltoastrelid": 16427,
                 "relhasindex": true,
                 "relisshared": false,
                 "relpersistence": "p",
@@ -2122,7 +2113,7 @@
                 "relreplident": "d",
                 "relispartition": false,
                 "relrewrite": 0,
-                "relfrozenxid": "2439",
+                "relfrozenxid": "740",
                 "relminmxid": "1",
                 "relacl": null,
                 "reloptions": null,
@@ -2982,7 +2973,7 @@
               }
             ],
             "keys": [],
-            "duration": 1
+            "duration": 2
           }
         },
         {
@@ -3056,7 +3047,7 @@
               }
             ],
             "keys": [],
-            "duration": 3
+            "duration": 1
           }
         }
       ],
@@ -3173,40 +3164,7 @@
           ]
         },
         {
-          "name": "chinook",
-          "size": 0,
-          "tables": [],
-          "functions": [],
-          "procedures": [],
-          "triggers": [],
-          "triggerFunctions": [],
-          "schedulers": [],
-          "userTypes": []
-        },
-        {
           "name": "information_schema",
-          "size": 0,
-          "tables": [],
-          "functions": [],
-          "procedures": [],
-          "triggers": [],
-          "triggerFunctions": [],
-          "schedulers": [],
-          "userTypes": []
-        },
-        {
-          "name": "netflix",
-          "size": 0,
-          "tables": [],
-          "functions": [],
-          "procedures": [],
-          "triggers": [],
-          "triggerFunctions": [],
-          "schedulers": [],
-          "userTypes": []
-        },
-        {
-          "name": "pagila",
           "size": 0,
           "tables": [],
           "functions": [],
@@ -3250,6 +3208,12 @@
           "userTypes": []
         }
       ]
+    },
+    {
+      "method": "getDefaultCollation",
+      "params": [],
+      "queries": [],
+      "output": null
     },
     {
       "method": "getTableColumns",
@@ -4513,7 +4477,7 @@
               }
             ],
             "keys": [],
-            "duration": 9
+            "duration": 10
           }
         }
       ],
@@ -5584,7 +5548,7 @@
               }
             ],
             "keys": [],
-            "duration": 5
+            "duration": 6
           }
         }
       ],
@@ -5651,7 +5615,7 @@
             "report": false,
             "fields": [],
             "keys": [],
-            "duration": 1
+            "duration": 0
           }
         },
         {
@@ -5972,7 +5936,7 @@
               }
             ],
             "keys": [],
-            "duration": 6
+            "duration": 5
           }
         }
       ],
@@ -6018,22 +5982,22 @@
                 "is_insertable_into": "YES",
                 "is_typed": "NO",
                 "commit_action": null,
-                "oid": 18909,
+                "oid": 16417,
                 "nspname": "antares_fixtures",
                 "nspowner": 10,
                 "nspacl": null,
                 "relname": "products",
-                "relnamespace": 18877,
-                "reltype": 18911,
+                "relnamespace": 16385,
+                "reltype": 16419,
                 "reloftype": 0,
                 "relowner": 10,
                 "relam": 2,
-                "relfilenode": 18909,
+                "relfilenode": 16417,
                 "reltablespace": 0,
                 "relpages": 0,
                 "reltuples": -1,
                 "relallvisible": 0,
-                "reltoastrelid": 18919,
+                "reltoastrelid": 16427,
                 "relhasindex": true,
                 "relisshared": false,
                 "relpersistence": "p",
@@ -6049,7 +6013,7 @@
                 "relreplident": "d",
                 "relispartition": false,
                 "relrewrite": 0,
-                "relfrozenxid": "2439",
+                "relfrozenxid": "740",
                 "relminmxid": "1",
                 "relacl": null,
                 "reloptions": null,
@@ -8178,7 +8142,7 @@
               }
             ],
             "keys": [],
-            "duration": 3
+            "duration": 4
           }
         },
         {
@@ -8188,7 +8152,7 @@
             "report": false,
             "fields": [],
             "keys": [],
-            "duration": 1
+            "duration": 0
           }
         },
         {
@@ -8583,7 +8547,7 @@
             "rows": [
               {
                 "procedure_schema": "antares_fixtures",
-                "specific_name": "touch_product_18941",
+                "specific_name": "touch_product_16449",
                 "procedure_name": "touch_product",
                 "external_language": "PLPGSQL",
                 "parameter_name": "p_id",
@@ -8592,7 +8556,7 @@
               },
               {
                 "procedure_schema": "antares_fixtures",
-                "specific_name": "touch_product_18941",
+                "specific_name": "touch_product_16449",
                 "procedure_name": "touch_product",
                 "external_language": "PLPGSQL",
                 "parameter_name": "p_name",
@@ -8702,7 +8666,7 @@
               }
             ],
             "keys": [],
-            "duration": 3
+            "duration": 2
           }
         }
       ],
@@ -8776,7 +8740,7 @@
             "rows": [
               {
                 "procedure_schema": "antares_fixtures",
-                "specific_name": "product_price_18940",
+                "specific_name": "product_price_16448",
                 "procedure_name": "product_price",
                 "external_language": "PLPGSQL",
                 "parameter_name": "p_id",
@@ -8886,7 +8850,7 @@
               }
             ],
             "keys": [],
-            "duration": 3
+            "duration": 2
           }
         }
       ],
@@ -8927,7 +8891,7 @@
           "result": {
             "rows": [
               {
-                "oid": 18879,
+                "oid": 16387,
                 "typname": "product_status",
                 "typtype": "e",
                 "typnotnull": false,
@@ -9057,7 +9021,7 @@
           }
         },
         {
-          "sql": "SELECT enumlabel FROM pg_enum WHERE enumtypid = 18879 ORDER BY enumsortorder",
+          "sql": "SELECT enumlabel FROM pg_enum WHERE enumtypid = 16387 ORDER BY enumsortorder",
           "result": {
             "rows": [
               {
@@ -9135,7 +9099,7 @@
           "result": {
             "rows": [
               {
-                "oid": 18886,
+                "oid": 16394,
                 "typname": "Weight",
                 "typtype": "d",
                 "typnotnull": true,
@@ -9265,7 +9229,7 @@
           }
         },
         {
-          "sql": "SELECT conname, pg_get_constraintdef(oid) AS definition FROM pg_constraint WHERE contypid = 18886 AND contype = 'c' ORDER BY conname",
+          "sql": "SELECT conname, pg_get_constraintdef(oid) AS definition FROM pg_constraint WHERE contypid = 16394 AND contype = 'c' ORDER BY conname",
           "result": {
             "rows": [
               {
@@ -9305,7 +9269,7 @@
               }
             ],
             "keys": [],
-            "duration": 2
+            "duration": 1
           }
         }
       ],
@@ -9345,7 +9309,7 @@
           "result": {
             "rows": [
               {
-                "oid": 18890,
+                "oid": 16398,
                 "typname": "dimensions",
                 "typtype": "c",
                 "typnotnull": false,
@@ -9475,7 +9439,7 @@
           }
         },
         {
-          "sql": "SELECT a.attname, format_type(a.atttypid, a.atttypmod) AS type FROM pg_attribute a JOIN pg_type t ON t.typrelid = a.attrelid WHERE t.oid = 18890 AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum",
+          "sql": "SELECT a.attname, format_type(a.atttypid, a.atttypmod) AS type FROM pg_attribute a JOIN pg_type t ON t.typrelid = a.attrelid WHERE t.oid = 16398 AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum",
           "args": {
             "schema": "antares_fixtures"
           },
@@ -9576,7 +9540,7 @@
           "result": {
             "rows": [
               {
-                "oid": 18894,
+                "oid": 16402,
                 "typname": "price_range",
                 "typtype": "r",
                 "typnotnull": false,

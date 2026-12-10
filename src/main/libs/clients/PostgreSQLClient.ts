@@ -12,7 +12,7 @@ import { maskSecrets } from '../db/core/users';
 import { PostgreSQLConnections, PostgreSQLParams } from '../db/engines/postgresql/PostgreSQLConnections';
 import { PostgreSQLDdl } from '../db/engines/postgresql/PostgreSQLDdl';
 import { PostgreSQLDialect } from '../db/engines/postgresql/PostgreSQLDialect';
-import { parseFunctionDefinition } from '../db/engines/postgresql/PostgreSQLParsers';
+import { mapPgSettings, parseFunctionDefinition, PgSettingRow } from '../db/engines/postgresql/PostgreSQLParsers';
 import { PostgreSQLTypes, typeKinds } from '../db/engines/postgresql/PostgreSQLTypes';
 import { databasePrivileges, PostgreSQLUsers, schemaPrivileges } from '../db/engines/postgresql/PostgreSQLUsers';
 import { BaseClient } from './BaseClient';
@@ -1391,20 +1391,14 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
    }
 
    async getVariables () {
-      interface ShowVariablesResult {
-         name: string;
-         setting: string;
-      }
+      const { rows } = await this.raw<antares.QueryResult<PgSettingRow>>(
+         'SELECT name, setting, unit, category, short_desc, source, boot_val, context FROM pg_catalog.pg_settings ORDER BY name'
+      );
+      return mapPgSettings(rows);
+   }
 
-      const sql = 'SHOW ALL';
-      const results = await this.raw<antares.QueryResult<ShowVariablesResult>>(sql);
-
-      return results.rows.map(row => {
-         return {
-            name: row.name,
-            value: row.setting
-         };
-      });
+   async getDefaultCollation (): Promise<string | null> {
+      return null;
    }
 
    async getEngines () {

@@ -10,7 +10,7 @@ import { maskSecrets } from '../db/core/users';
 import { MySQLConnection, MySQLConnections, MySQLParams } from '../db/engines/mysql/MySQLConnections';
 import { MySQLDdl } from '../db/engines/mysql/MySQLDdl';
 import { MariaDBDialect, MySQLDialect } from '../db/engines/mysql/MySQLDialect';
-import { ColumnRow, mapColumn, parameterLength, parseCreateTableColumns, parseEvent, parseReturnType, parseRoutine, parseTrigger, parseViewAlgorithm, vectorToText } from '../db/engines/mysql/MySQLParsers';
+import { ColumnRow, mapColumn, mergeMySQLVariables, parameterLength, parseCreateTableColumns, parseEvent, parseReturnType, parseRoutine, parseTrigger, parseViewAlgorithm, ShowVariablesRow, vectorToText } from '../db/engines/mysql/MySQLParsers';
 import { MySQLUsers } from '../db/engines/mysql/MySQLUsers';
 import { BaseClient } from './BaseClient';
 EncodingToCharset.utf8mb3 = 192; // To fix https://github.com/sidorares/node-mysql2/issues/1398 until not included in mysql2
@@ -1096,33 +1096,17 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
       });
    }
 
+   /** Global variables, with the session value of a pooled connection where it differs */
    async getVariables () {
-      interface ShowVariablesResult {
-         // eslint-disable-next-line camelcase
-         Variable_name: string;
-         Value: string;
-      }
+      const { rows: global } = await this.raw<antares.QueryResult<ShowVariablesRow>>('SHOW GLOBAL VARIABLES');
+      const { rows: session } = await this.raw<antares.QueryResult<ShowVariablesRow>>('SHOW SESSION VARIABLES');
 
-      const { rows } = await this.raw<antares.QueryResult<ShowVariablesResult>>('SHOW VARIABLES');
-
-      return rows.map(row => {
-         return {
-            name: row.Variable_name,
-            value: row.Value
-         };
-      });
+      return mergeMySQLVariables(global, session);
    }
 
-   async getVariable (variable: string, level?: 'global' | 'session') {
-      const sql = `SHOW${level ? ' ' + level.toUpperCase() : ''} VARIABLES LIKE '%${variable}%'`;
-      const { rows } = await this.raw(sql);
-
-      if (rows.length) {
-         return {
-            name: rows[0].Variable_name,
-            value: rows[0].Value
-         };
-      }
+   async getDefaultCollation (): Promise<string | null> {
+      const { rows } = await this.raw<antares.QueryResult<{ collation: string }>>('SELECT @@collation_server AS collation');
+      return rows[0]?.collation ?? null;
    }
 
    async getEngines () {

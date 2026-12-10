@@ -1,6 +1,6 @@
 {
   "engine": "firebird",
-  "server": "{\"number\":\"5.0.4\",\"name\":\"Firebird SQL\",\"arch\":\"TCPv4\",\"os\":\"172.22.0.1/42918\"}",
+  "server": "{\"number\":\"5.0.4\",\"name\":\"Firebird SQL\",\"arch\":\"TCPv4\",\"os\":\"172.22.0.1/34484\"}",
   "calls": [
     {
       "method": "getStructure",
@@ -34,7 +34,7 @@
               }
             ],
             "keys": [],
-            "duration": 5
+            "duration": 4
           }
         },
         {
@@ -98,7 +98,7 @@
               }
             ],
             "keys": [],
-            "duration": 5
+            "duration": 6
           }
         },
         {
@@ -134,7 +134,7 @@
               }
             ],
             "keys": [],
-            "duration": 4
+            "duration": 5
           }
         },
         {
@@ -239,7 +239,7 @@
               }
             ],
             "keys": [],
-            "duration": 7
+            "duration": 6
           }
         }
       ],
@@ -284,6 +284,12 @@
           "schedulers": []
         }
       ]
+    },
+    {
+      "method": "getDefaultCollation",
+      "params": [],
+      "queries": [],
+      "output": null
     },
     {
       "method": "getTableColumns",
@@ -594,7 +600,7 @@
               }
             ],
             "keys": [],
-            "duration": 21
+            "duration": 20
           }
         }
       ],
@@ -1017,7 +1023,7 @@
           "result": {
             "rows": [
               {
-                "INDEX_NAME": "RDB$PRIMARY139                                                 ",
+                "INDEX_NAME": "RDB$PRIMARY153                                                 ",
                 "FIELD_NAME": "id                                                             ",
                 "TABLE_NAME": "products                                                       ",
                 "INDEX_TYPE": "PRIMARY KEY",
@@ -1119,7 +1125,7 @@
       ],
       "output": [
         {
-          "name": "RDB$PRIMARY139",
+          "name": "RDB$PRIMARY153",
           "column": "id",
           "indexType": null,
           "type": "PRIMARY",
@@ -1177,7 +1183,7 @@
                 "KEY_SEQ": 1,
                 "UPDATE_RULE": "CASCADE    ",
                 "DELETE_RULE": "SET NULL   ",
-                "PK_NAME": "INTEG_463                                                      ",
+                "PK_NAME": "INTEG_513                                                      ",
                 "FK_NAME": "products_category_fk                                           "
               }
             ],
@@ -1614,7 +1620,7 @@
               }
             ],
             "keys": [],
-            "duration": 5
+            "duration": 6
           }
         }
       ],

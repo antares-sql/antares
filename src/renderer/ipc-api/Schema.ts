@@ -1,4 +1,4 @@
-import { ClientCode, IpcResponse, SchemaDiagram/*, EventInfos, QueryResult, RoutineInfos, TableInfos, TriggerInfos */ } from 'common/interfaces/antares';
+import { ClientCode, IpcResponse, SchemaDiagram, ServerVariablesResult/*, EventInfos, QueryResult, RoutineInfos, TableInfos, TriggerInfos */ } from 'common/interfaces/antares';
 import { ExportOptions } from 'common/interfaces/exporter';
 import { ImportOptions } from 'common/interfaces/importer';
 import { ipcRenderer } from 'electron';
@@ -49,8 +49,12 @@ export default class {
       return ipcRenderer.invoke('get-collations', uid);
    }
 
-   static getVariables (uid: string): Promise<IpcResponse/* <{ name: string; value: string }[]> */> {
+   static getVariables (uid: string): Promise<IpcResponse<ServerVariablesResult>> {
       return ipcRenderer.invoke('get-variables', uid);
+   }
+
+   static getDefaultCollation (uid: string): Promise<IpcResponse<string | null>> {
+      return ipcRenderer.invoke('get-default-collation', uid);
    }
 
    static getEngines (uid: string): Promise<IpcResponse/* <{

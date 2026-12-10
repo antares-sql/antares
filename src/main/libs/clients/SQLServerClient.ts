@@ -8,7 +8,7 @@ import { maskSecrets } from '../db/core/users';
 import { SQLServerConnections, SQLServerParams } from '../db/engines/sqlserver/SQLServerConnections';
 import { SQLServerDdl } from '../db/engines/sqlserver/SQLServerDdl';
 import { SQLServerDialect } from '../db/engines/sqlserver/SQLServerDialect';
-import { moduleBody, parseVersion, referentialAction, returnsClause, typeLength, unwrapDefault } from '../db/engines/sqlserver/SQLServerParsers';
+import { ConfigurationRow, mapSqlServerConfigurations, moduleBody, parseVersion, referentialAction, returnsClause, typeLength, unwrapDefault } from '../db/engines/sqlserver/SQLServerParsers';
 import { databasePrivileges, DatabaseUsers, SQLServerUsers } from '../db/engines/sqlserver/SQLServerUsers';
 import { convertRow, typeName } from '../db/engines/sqlserver/SQLServerValues';
 import { BaseClient } from './BaseClient';
@@ -127,8 +127,14 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
 
    /** Server configuration options (sp_configure) */
    async getVariables () {
-      const { rows } = await this.raw<antares.QueryResult<{ name: string; value: unknown }>>('SELECT name, value_in_use AS value FROM sys.configurations ORDER BY name');
-      return rows.map(row => ({ name: row.name, value: String(row.value) }));
+      const { rows } = await this.raw<antares.QueryResult<ConfigurationRow>>(
+         'SELECT name, value_in_use AS value, minimum, maximum, description, is_dynamic FROM sys.configurations ORDER BY name'
+      );
+      return mapSqlServerConfigurations(rows);
+   }
+
+   async getDefaultCollation (): Promise<string | null> {
+      return null;
    }
 
    async getEngines () {

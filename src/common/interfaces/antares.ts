@@ -506,6 +506,31 @@ export interface UserPrivilegeScope {
    privileges: string[];
 }
 
+/** A server setting shown by the Variables tool: name and value, the other fields where the engine has them */
+export interface ServerVariable {
+   name: string;
+   value: string;
+   /** MySQL: value of the current session, only when it differs from the global one */
+   sessionValue?: string;
+   defaultValue?: string;
+   unit?: string;
+   category?: string;
+   description?: string;
+   /** Where the value comes from (configuration file, default, client, ...) */
+   source?: string;
+   restartRequired?: boolean;
+   min?: string;
+   max?: string;
+   /** Changes apply without a restart */
+   dynamic?: boolean;
+}
+
+export interface ServerVariablesResult {
+   /** Fields filled by the engine, in display order */
+   columns: (keyof ServerVariable)[];
+   rows: ServerVariable[];
+}
+
 export interface UsersManagementInfo {
    currentUser: UserIdentity;
    /** Create, alter and drop other accounts */

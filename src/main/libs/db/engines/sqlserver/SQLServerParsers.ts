@@ -1,4 +1,7 @@
+import { ServerVariablesResult } from 'common/interfaces/antares';
 import { scanSql } from 'common/libs/sqlScanner';
+
+import { variablesResult, variableText } from '../../core/serverVariables';
 
 /**
  * Pure parsers of SQL Server metadata.
@@ -119,4 +122,29 @@ export function typeLength (type: string, maxLength: number, precision: number, 
    if (['decimal', 'numeric'].includes(name)) return `${precision},${scale}`;
    if (['time', 'datetime2', 'datetimeoffset'].includes(name)) return String(scale);
    return '';
+}
+
+export interface ConfigurationRow {
+   name: string;
+   value: unknown;
+   minimum: unknown;
+   maximum: unknown;
+   description: string | null;
+   // eslint-disable-next-line camelcase
+   is_dynamic: boolean;
+}
+
+/** Rows of sys.configurations (value = value_in_use) */
+export function mapSqlServerConfigurations (rows: ConfigurationRow[]): ServerVariablesResult {
+   return variablesResult(
+      ['name', 'value', 'min', 'max', 'dynamic', 'description'],
+      rows.map(row => ({
+         name: row.name,
+         value: variableText(row.value) ?? '',
+         min: variableText(row.minimum),
+         max: variableText(row.maximum),
+         dynamic: !!row.is_dynamic,
+         description: variableText(row.description)
+      }))
+   );
 }

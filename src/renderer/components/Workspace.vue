@@ -534,15 +534,13 @@
                               <span>{{ t('application.console') }}</span>
                            </a>
                         </li>
-                        <li
-                           v-if="workspace.customizations.variables"
-                           class="menu-item"
-                           title="Coming..."
-                        >
+                        <li v-if="workspace.customizations.variables" class="menu-item">
                            <a
-                              class="c-hand p-vcentered disabled"
+                              v-button
                               role="menuitem"
-                              aria-disabled="true"
+                              tabindex="-1"
+                              class="c-hand p-vcentered"
+                              @click="showVariablesModal"
                            >
                               <BaseIcon
                                  icon-name="shapes"
@@ -801,6 +799,11 @@
          :connection="connection"
          @close="hideProcessesModal"
       />
+      <ModalServerVariables
+         v-if="isVariablesModal"
+         :connection="connection"
+         @close="hideVariablesModal"
+      />
       <ModalUsersManagement
          v-if="isUsersModal"
          :connection="connection"
@@ -827,6 +830,7 @@ import BaseIcon from '@/components/BaseIcon.vue';
 import DebugConsole from '@/components/DebugConsole.vue';
 import ModalDiscardChanges from '@/components/ModalDiscardChanges.vue';
 import ModalProcessesList from '@/components/ModalProcessesList.vue';
+import ModalServerVariables from '@/components/ModalServerVariables.vue';
 import ModalUsersManagement from '@/components/ModalUsersManagement.vue';
 import WorkspaceAiPanel from '@/components/WorkspaceAiPanel.vue';
 import WorkspaceAiWaves from '@/components/WorkspaceAiWaves.vue';
@@ -920,6 +924,7 @@ const props = defineProps({
 
 const wheelBars = new WeakSet<HTMLElement>();
 const isProcessesModal = ref(false);
+const isVariablesModal = ref(false);
 const isUsersModal = ref(false);
 const unsavedTab = ref(null);
 const groupsWrap = ref<HTMLElement>(null);
@@ -1144,7 +1149,8 @@ const hasTools = computed(() => {
    if (!workspace.value.customizations) return false;
    else {
       return workspace.value.customizations.processesList ||
-      workspace.value.customizations.usersManagement;
+      workspace.value.customizations.usersManagement ||
+      workspace.value.customizations.variables;
    }
 });
 
@@ -1295,6 +1301,14 @@ const showProcessesModal = () => {
 
 const hideProcessesModal = () => {
    isProcessesModal.value = false;
+};
+
+const showVariablesModal = () => {
+   isVariablesModal.value = true;
+};
+
+const hideVariablesModal = () => {
+   isVariablesModal.value = false;
 };
 
 const showUsersModal = () => {

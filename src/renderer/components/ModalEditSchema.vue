@@ -100,7 +100,7 @@ const workspacesStore = useWorkspacesStore();
 
 const { getSelected: selectedWorkspace } = storeToRefs(workspacesStore);
 
-const { getWorkspace, getDatabaseVariable } = workspacesStore;
+const { getWorkspace } = workspacesStore;
 
 const { trapRef } = useFocusTrap();
 
@@ -113,7 +113,7 @@ const database = ref({
 });
 
 const collations = computed(() => getWorkspace(selectedWorkspace.value).collations);
-const defaultCollation = computed(() => (getDatabaseVariable(selectedWorkspace.value, 'collation_server').value || ''));
+const defaultCollation = computed(() => getWorkspace(selectedWorkspace.value).defaultCollation || '');
 
 const updateSchema = async () => {
    if (database.value.collation !== database.value.prevCollation) {

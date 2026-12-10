@@ -369,7 +369,19 @@ export const enUS = {
       attribute: 'Attribute | Attributes',
       addAttribute: 'Add attribute',
       attributesInfo: 'New attributes are added at the end',
-      checkConstraints: 'Check constraints'
+      checkConstraints: 'Check constraints',
+      searchVariables: 'Search variables',
+      searchProcesses: 'Search processes',
+      variableSession: 'Session value',
+      variableDefault: 'Default value',
+      variableUnit: 'Unit',
+      variableCategory: 'Category',
+      variableDescription: 'Description',
+      variableSource: 'Source',
+      variableRestart: 'Restart required',
+      variableMin: 'Minimum',
+      variableMax: 'Maximum',
+      variableDynamic: 'Dynamic'
    },
    users: { // Users management
       newUser: 'New user',

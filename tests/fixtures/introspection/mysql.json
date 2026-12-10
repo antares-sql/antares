@@ -15,6 +15,7 @@
         {
           "sql": "SHOW DATABASES",
           "result": {
+            "duration": 3,
             "rows": [
               {
                 "Database": "antares_fixtures"
@@ -49,13 +50,13 @@
                 "length": 256
               }
             ],
-            "keys": [],
-            "duration": 2
+            "keys": []
           }
         },
         {
           "sql": "SHOW FUNCTION STATUS WHERE `Db` IN ('antares_fixtures')",
           "result": {
+            "duration": 2,
             "rows": [
               {
                 "Db": "antares_fixtures",
@@ -63,8 +64,8 @@
                 "Type": "FUNCTION",
                 "Language": "SQL",
                 "Definer": "root@%",
-                "Modified": "2026-11-16 13:38:49",
-                "Created": "2026-11-16 13:38:49",
+                "Modified": "2026-12-10 08:03:44",
+                "Created": "2026-12-10 08:03:44",
                 "Security_type": "DEFINER",
                 "Comment": "",
                 "character_set_client": "utf8mb4",
@@ -207,13 +208,13 @@
                 "length": 256
               }
             ],
-            "keys": [],
-            "duration": 1
+            "keys": []
           }
         },
         {
           "sql": "SHOW PROCEDURE STATUS WHERE `Db` IN ('antares_fixtures')",
           "result": {
+            "duration": 1,
             "rows": [
               {
                 "Db": "antares_fixtures",
@@ -221,8 +222,8 @@
                 "Type": "PROCEDURE",
                 "Language": "SQL",
                 "Definer": "root@%",
-                "Modified": "2026-11-16 13:38:49",
-                "Created": "2026-11-16 13:38:49",
+                "Modified": "2026-12-10 08:03:44",
+                "Created": "2026-12-10 08:03:44",
                 "Security_type": "DEFINER",
                 "Comment": "Get a product",
                 "character_set_client": "utf8mb4",
@@ -365,13 +366,13 @@
                 "length": 256
               }
             ],
-            "keys": [],
-            "duration": 1
+            "keys": []
           }
         },
         {
           "sql": "SELECT *, EVENT_SCHEMA AS `Db`, EVENT_NAME AS `Name` FROM information_schema.`EVENTS` WHERE EVENT_SCHEMA IN ('antares_fixtures')",
           "result": {
+            "duration": 2,
             "rows": [
               {
                 "EVENT_CATALOG": "def",
@@ -390,8 +391,8 @@
                 "ENDS": null,
                 "STATUS": "DISABLED",
                 "ON_COMPLETION": "NOT PRESERVE",
-                "CREATED": "2026-11-16 13:38:49",
-                "LAST_ALTERED": "2026-11-16 13:38:49",
+                "CREATED": "2026-12-10 08:03:44",
+                "LAST_ALTERED": "2026-12-10 08:03:44",
                 "LAST_EXECUTED": null,
                 "EVENT_COMMENT": "Nightly",
                 "ORIGINATOR": 1,
@@ -691,13 +692,13 @@
                 "length": 256
               }
             ],
-            "keys": [],
-            "duration": 1
+            "keys": []
           }
         },
         {
           "sql": "SHOW FULL TABLES FROM `antares_fixtures`",
           "result": {
+            "duration": 1,
             "rows": [
               {
                 "Tables_in_antares_fixtures": "categories",
@@ -737,13 +738,13 @@
                 "length": 44
               }
             ],
-            "keys": [],
-            "duration": 1
+            "keys": []
           }
         },
         {
           "sql": "SHOW TRIGGERS FROM `antares_fixtures`",
           "result": {
+            "duration": 2,
             "rows": [
               {
                 "Trigger": "products_bi",
@@ -751,7 +752,7 @@
                 "Table": "products",
                 "Statement": "SET NEW.price = ABS(NEW.price)",
                 "Timing": "BEFORE",
-                "Created": "2026-11-16 13:38:49.32",
+                "Created": "2026-12-10 08:03:44.12",
                 "sql_mode": "IGNORE_SPACE,ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION",
                 "Definer": "root@%",
                 "character_set_client": "utf8mb4",
@@ -883,8 +884,7 @@
                 "length": 256
               }
             ],
-            "keys": [],
-            "duration": 1
+            "keys": []
           }
         }
       ],
@@ -914,8 +914,8 @@
               "name": "product_price",
               "type": "FUNCTION",
               "definer": "root@%",
-              "created": "2026-11-16 13:38:49",
-              "updated": "2026-11-16 13:38:49",
+              "created": "2026-12-10 08:03:44",
+              "updated": "2026-12-10 08:03:44",
               "comment": "",
               "charset": "utf8mb4",
               "security": "DEFINER"
@@ -926,8 +926,8 @@
               "name": "get_product",
               "type": "PROCEDURE",
               "definer": "root@%",
-              "created": "2026-11-16 13:38:49",
-              "updated": "2026-11-16 13:38:49",
+              "created": "2026-12-10 08:03:44",
+              "updated": "2026-12-10 08:03:44",
               "comment": "Get a product",
               "charset": "utf8mb4",
               "security": "DEFINER"
@@ -942,7 +942,7 @@
               "event": "INSERT",
               "table": "products",
               "sqlMode": "IGNORE_SPACE,ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION",
-              "created": "2026-11-16 13:38:49.32",
+              "created": "2026-12-10 08:03:44.12",
               "charset": "utf8mb4"
             }
           ],
@@ -1015,6 +1015,39 @@
       ]
     },
     {
+      "method": "getDefaultCollation",
+      "params": [],
+      "queries": [
+        {
+          "sql": "SELECT @@collation_server AS collation",
+          "result": {
+            "duration": 1,
+            "rows": [
+              {
+                "collation": "utf8mb4_0900_ai_ci"
+              }
+            ],
+            "report": false,
+            "fields": [
+              {
+                "name": "",
+                "alias": "collation",
+                "orgName": "",
+                "schema": "",
+                "table": "",
+                "tableAlias": "",
+                "orgTable": "",
+                "type": "VARCHAR",
+                "length": 87380
+              }
+            ],
+            "keys": []
+          }
+        }
+      ],
+      "output": "utf8mb4_0900_ai_ci"
+    },
+    {
       "method": "getTableColumns",
       "params": [
         {
@@ -1026,6 +1059,7 @@
         {
           "sql": "SELECT * FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = 'antares_fixtures' AND `TABLE_NAME` = 'products' ORDER BY `ORDINAL_POSITION` ASC",
           "result": {
+            "duration": 2,
             "rows": [
               {
                 "TABLE_CATALOG": "def",
@@ -1489,13 +1523,13 @@
                 "length": 10
               }
             ],
-            "keys": [],
-            "duration": 2
+            "keys": []
           }
         },
         {
           "sql": "SHOW CREATE TABLE `antares_fixtures`.`products`",
           "result": {
+            "duration": 1,
             "rows": [
               {
                 "Table": "products",
@@ -1527,8 +1561,7 @@
                 "length": 4096
               }
             ],
-            "keys": [],
-            "duration": 2
+            "keys": []
           }
         }
       ],
@@ -1754,6 +1787,7 @@
         {
           "sql": "SELECT * FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = 'antares_fixtures' AND `TABLE_NAME` = 'categories' ORDER BY `ORDINAL_POSITION` ASC",
           "result": {
+            "duration": 1,
             "rows": [
               {
                 "TABLE_CATALOG": "def",
@@ -2049,13 +2083,13 @@
                 "length": 10
               }
             ],
-            "keys": [],
-            "duration": 1
+            "keys": []
           }
         },
         {
           "sql": "SHOW CREATE TABLE `antares_fixtures`.`categories`",
           "result": {
+            "duration": 1,
             "rows": [
               {
                 "Table": "categories",
@@ -2087,8 +2121,7 @@
                 "length": 4096
               }
             ],
-            "keys": [],
-            "duration": 1
+            "keys": []
           }
         }
       ],
@@ -2153,6 +2186,7 @@
         {
           "sql": "SHOW INDEXES FROM `products` FROM `antares_fixtures`",
           "result": {
+            "duration": 3,
             "rows": [
               {
                 "Table": "products",
@@ -2408,8 +2442,7 @@
                 "length": 4294967295
               }
             ],
-            "keys": [],
-            "duration": 3
+            "keys": []
           }
         }
       ],
@@ -2478,6 +2511,7 @@
         {
           "sql": "SELECT * FROM `information_schema`.`KEY_COLUMN_USAGE` WHERE `TABLE_SCHEMA` = 'antares_fixtures' AND `TABLE_NAME` = 'products' AND `REFERENCED_TABLE_NAME` IS NOT NULL",
           "result": {
+            "duration": 2,
             "rows": [
               {
                 "CONSTRAINT_CATALOG": "def",
@@ -2629,13 +2663,13 @@
                 "length": 256
               }
             ],
-            "keys": [],
-            "duration": 2
+            "keys": []
           }
         },
         {
           "sql": "SELECT * FROM `information_schema`.`REFERENTIAL_CONSTRAINTS` WHERE `CONSTRAINT_SCHEMA` = 'antares_fixtures' AND `TABLE_NAME` = 'products' AND `REFERENCED_TABLE_NAME` IS NOT NULL",
           "result": {
+            "duration": 2,
             "rows": [
               {
                 "CONSTRAINT_CATALOG": "def",
@@ -2775,8 +2809,7 @@
                 "length": 256
               }
             ],
-            "keys": [],
-            "duration": 1
+            "keys": []
           }
         }
       ],
@@ -2808,6 +2841,7 @@
         {
           "sql": "SHOW TABLE STATUS FROM `antares_fixtures` WHERE Name = 'products'",
           "result": {
+            "duration": 2,
             "rows": [
               {
                 "Name": "products",
@@ -2821,7 +2855,7 @@
                 "Index_length": "49152",
                 "Data_free": "0",
                 "Auto_increment": "1",
-                "Create_time": "2026-11-16 13:38:49",
+                "Create_time": "2026-12-10 08:03:44",
                 "Update_time": null,
                 "Check_time": null,
                 "Collation": "utf8mb4_0900_ai_ci",
@@ -3031,8 +3065,7 @@
                 "length": 8192
               }
             ],
-            "keys": [],
-            "duration": 2
+            "keys": []
           }
         }
       ],
@@ -3040,7 +3073,7 @@
         "name": "products",
         "type": "table",
         "rows": "0",
-        "created": "2026-11-16 13:38:49",
+        "created": "2026-12-10 08:03:44",
         "updated": null,
         "engine": "InnoDB",
         "comment": "Products",
@@ -3061,6 +3094,7 @@
         {
           "sql": "SHOW CREATE VIEW `antares_fixtures`.`cheap_products`",
           "result": {
+            "duration": 1,
             "rows": [
               {
                 "View": "cheap_products",
@@ -3116,13 +3150,13 @@
                 "length": 128
               }
             ],
-            "keys": [],
-            "duration": 1
+            "keys": []
           }
         },
         {
           "sql": "SELECT * FROM INFORMATION_SCHEMA.VIEWS WHERE TABLE_SCHEMA = 'antares_fixtures' AND TABLE_NAME = 'cheap_products'",
           "result": {
+            "duration": 2,
             "rows": [
               {
                 "TABLE_CATALOG": "def",
@@ -3250,8 +3284,7 @@
                 "length": 256
               }
             ],
-            "keys": [],
-            "duration": 1
+            "keys": []
           }
         }
       ],
@@ -3276,6 +3309,7 @@
         {
           "sql": "SHOW CREATE TRIGGER `antares_fixtures`.`products_bi`",
           "result": {
+            "duration": 1,
             "rows": [
               {
                 "Trigger": "products_bi",
@@ -3284,7 +3318,7 @@
                 "character_set_client": "utf8mb4",
                 "collation_connection": "utf8mb4_unicode_ci",
                 "Database Collation": "utf8mb4_0900_ai_ci",
-                "Created": "2026-11-16 13:38:49.32"
+                "Created": "2026-12-10 08:03:44.12"
               }
             ],
             "report": false,
@@ -3367,8 +3401,7 @@
                 "length": 0
               }
             ],
-            "keys": [],
-            "duration": 1
+            "keys": []
           }
         }
       ],
@@ -3396,16 +3429,16 @@
             "duration": 1,
             "rows": [
               {
-                "name": "CHECK_CLAUSE"
+                "name": "CONSTRAINT_CATALOG"
               },
               {
-                "name": "CONSTRAINT_CATALOG"
+                "name": "CONSTRAINT_SCHEMA"
               },
               {
                 "name": "CONSTRAINT_NAME"
               },
               {
-                "name": "CONSTRAINT_SCHEMA"
+                "name": "CHECK_CLAUSE"
               }
             ],
             "report": false,
@@ -3483,6 +3516,7 @@
         {
           "sql": "SHOW CREATE TABLE `antares_fixtures`.`products`",
           "result": {
+            "duration": 0,
             "rows": [
               {
                 "Table": "products",
@@ -3514,8 +3548,7 @@
                 "length": 4096
               }
             ],
-            "keys": [],
-            "duration": 0
+            "keys": []
           }
         }
       ],
@@ -3533,6 +3566,7 @@
         {
           "sql": "SHOW CREATE PROCEDURE `antares_fixtures`.`get_product`",
           "result": {
+            "duration": 0,
             "rows": [
               {
                 "Procedure": "get_product",
@@ -3612,13 +3646,13 @@
                 "length": 128
               }
             ],
-            "keys": [],
-            "duration": 0
+            "keys": []
           }
         },
         {
           "sql": "SELECT * FROM information_schema.parameters WHERE SPECIFIC_NAME = 'get_product' AND SPECIFIC_SCHEMA = 'antares_fixtures' ORDER BY ORDINAL_POSITION",
           "result": {
+            "duration": 2,
             "rows": [
               {
                 "SPECIFIC_CATALOG": "def",
@@ -3836,8 +3870,7 @@
                 "length": 36
               }
             ],
-            "keys": [],
-            "duration": 1
+            "keys": []
           }
         }
       ],
@@ -3877,6 +3910,7 @@
         {
           "sql": "SHOW CREATE FUNCTION `antares_fixtures`.`product_price`",
           "result": {
+            "duration": 1,
             "rows": [
               {
                 "Function": "product_price",
@@ -3956,13 +3990,13 @@
                 "length": 128
               }
             ],
-            "keys": [],
-            "duration": 1
+            "keys": []
           }
         },
         {
           "sql": "SELECT * FROM information_schema.parameters WHERE SPECIFIC_NAME = 'product_price' AND SPECIFIC_SCHEMA = 'antares_fixtures' ORDER BY ORDINAL_POSITION",
           "result": {
+            "duration": 1,
             "rows": [
               {
                 "SPECIFIC_CATALOG": "def",
@@ -4180,8 +4214,7 @@
                 "length": 36
               }
             ],
-            "keys": [],
-            "duration": 2
+            "keys": []
           }
         }
       ],
@@ -4217,6 +4250,7 @@
         {
           "sql": "SHOW CREATE EVENT `antares_fixtures`.`cleanup`",
           "result": {
+            "duration": 1,
             "rows": [
               {
                 "Event": "cleanup",
@@ -4308,8 +4342,7 @@
                 "length": 128
               }
             ],
-            "keys": [],
-            "duration": 0
+            "keys": []
           }
         }
       ],

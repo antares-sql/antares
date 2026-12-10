@@ -1,3 +1,7 @@
+import { ServerVariablesResult } from 'common/interfaces/antares';
+
+import { variablesResult, variableText } from '../../core/serverVariables';
+
 /**
  * Pure parsers of SQLite metadata (CREATE statements stored in sqlite_master).
  */
@@ -175,3 +179,20 @@ export const normalizeIntegers = <T extends Record<string, unknown>>(row: T): T 
    }
    return row;
 };
+
+/** PRAGMAs shown by the Variables tool, read one by one (PRAGMA main.<name>) */
+export const VARIABLE_PRAGMAS = [
+   'journal_mode', 'foreign_keys', 'synchronous', 'page_size', 'page_count', 'cache_size', 'encoding', 'auto_vacuum',
+   'user_version', 'application_id', 'busy_timeout', 'temp_store', 'locking_mode', 'recursive_triggers',
+   'secure_delete', 'wal_autocheckpoint', 'mmap_size'
+];
+
+/** Values of the PRAGMAs by name: the ones that could not be read (undefined) are left out */
+export function mapSQLitePragmas (values: Record<string, unknown>): ServerVariablesResult {
+   return variablesResult(
+      ['name', 'value'],
+      Object.entries(values)
+         .filter(([, value]) => value !== undefined)
+         .map(([name, value]) => ({ name, value: variableText(value) ?? '' }))
+   );
+}

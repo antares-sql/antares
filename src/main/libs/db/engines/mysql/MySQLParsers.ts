@@ -1,3 +1,7 @@
+import { ServerVariable, ServerVariablesResult } from 'common/interfaces/antares';
+
+import { variablesResult } from '../../core/serverVariables';
+
 /**
  * Pure parsers of MySQL/MariaDB metadata (SHOW CREATE ... statements, information_schema rows).
  * No I/O: the client runs the queries and passes the results here.
@@ -410,4 +414,30 @@ export function mapColumn (field: ColumnRow, createColumns: Record<string, Creat
       comment: field.COLUMN_COMMENT,
       ...(createColumn?.check ? { check: createColumn.check } : {})
    };
+}
+
+export interface ShowVariablesRow {
+   // eslint-disable-next-line camelcase
+   Variable_name: string;
+   Value: string;
+}
+
+/** SHOW GLOBAL VARIABLES + SHOW SESSION VARIABLES: the session value only where it differs from the global one (session-only variables show it as their value) */
+export function mergeMySQLVariables (global: ShowVariablesRow[], session: ShowVariablesRow[]): ServerVariablesResult {
+   const globals = new Map(global.map(row => [row.Variable_name, row.Value]));
+   const sessions = new Map(session.map(row => [row.Variable_name, row.Value]));
+   const names = [...new Set([...globals.keys(), ...sessions.keys()])].sort();
+
+   const rows = names.map((name): ServerVariable => {
+      const value = globals.get(name);
+      const sessionValue = sessions.get(name);
+      return {
+         name,
+         value: value ?? sessionValue ?? '',
+         // Session-only variables (warning_count, insert_id, ...) show their value as the value
+         sessionValue: value !== undefined && sessionValue !== undefined && sessionValue !== value ? sessionValue : undefined
+      };
+   });
+
+   return variablesResult(['name', 'value', 'sessionValue'], rows);
 }
