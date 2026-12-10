@@ -201,7 +201,8 @@ const SETTINGS = [
    '- AI agents: add or edit agents (ACP agents or the built-in Ollama agent), and turn AI off globally.',
    '- Data: export and import connections (encrypted .antares file, with a password).',
    '- Update, Changelog, About.',
-   'Connection settings (host, SSH, SSL, read-only, AI access) are in the connection\'s edit panel.'
+   'Connection settings (host, SSH, SSL, read-only, AI access) are in the connection\'s edit panel.',
+   'SSH tunnels: the first connection to an SSH server asks to trust its host key (fingerprint shown); if the key changes later, Antares warns before connecting.'
 ];
 
 const AI = [

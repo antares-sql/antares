@@ -5,9 +5,11 @@
 import { execSync } from 'child_process';
 import { getTestDatabases, getTestProfile, getTestSsh, TestEngineName } from 'common/libs/testConnections';
 import * as path from 'path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { hasCapability } from '../../src/main/libs/db/core/contracts';
+import { keyTypeOf } from '../../src/main/libs/db/core/sshHostKeys';
+import { SshTunnel } from '../../src/main/libs/db/core/SshTunnel';
 import { getTestEngines } from './helpers/engines';
 
 const TABLE = 'it_tx';
@@ -213,4 +215,51 @@ describe.skipIf(sshTargets.length === 0)('SSH tunnels', () => {
          expect(sshSessions()).toBe(before);
       });
    }
+});
+
+// Host key verification against the real SSH server (the verifier main registers runs in the ssh2 handshake)
+describe.skipIf(sshTargets.length === 0)('SSH host keys', () => {
+   const { remote } = sshTargets[0];
+   // ssh2-promise reuses an open SSH connection to the same user@host:port: a uniqueId of their own forces a handshake
+   const ssh = (uniqueId: string) => ({ ...getTestSsh(), uniqueId });
+
+   it('verifies the server key in the handshake and opens the tunnel once trusted', async () => {
+      const keys: Buffer[] = [];
+      const tunnel = new SshTunnel(ssh('host-key-trusted'), undefined, async (_host, _port, key) => {
+         keys.push(key);
+         return true;
+      });
+      try {
+         await expect(tunnel.open(remote[0], remote[1])).resolves.toBeGreaterThan(0);
+         expect(keys).toHaveLength(1);
+         expect(keyTypeOf(keys[0])).toMatch(/^(ssh-|ecdsa-)/);
+      }
+      finally {
+         tunnel.close();
+      }
+   });
+
+   it('fails at once when the key is refused', async () => {
+      const tunnel = new SshTunnel(ssh('host-key-refused'), undefined, async () => false);
+      const started = Date.now();
+      await expect(tunnel.open(remote[0], remote[1])).rejects.toThrow('is not trusted');
+      // The SSH library would retry the refused handshake for several seconds
+      expect(Date.now() - started).toBeLessThan(3000);
+      expect(tunnel.isOpen).toBe(false);
+   });
+
+   it('asks again when the user connects again after a refusal', async () => {
+      const refused = new SshTunnel(ssh('host-key-retry'), undefined, async () => false);
+      await expect(refused.open(remote[0], remote[1])).rejects.toThrow('is not trusted');
+
+      const verifier = vi.fn(async () => true);
+      const trusted = new SshTunnel(ssh('host-key-retry'), undefined, verifier);
+      try {
+         await expect(trusted.open(remote[0], remote[1])).resolves.toBeGreaterThan(0);
+         expect(verifier).toHaveBeenCalled();
+      }
+      finally {
+         trusted.close();
+      }
+   });
 });

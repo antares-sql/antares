@@ -6,6 +6,7 @@ import { AgentSessionManager } from '../libs/ai/AgentSessionManager';
 import { electronHelpEnvironment } from '../libs/ai/helpEnvironment';
 import { createTabBridge } from '../libs/ai/tabBridge';
 import { DatabaseClient } from '../libs/db/core/contracts';
+import { registerSshKnownHosts } from '../libs/misc/sshKnownHosts';
 import ai from './ai';
 import application from './application';
 import connection from './connection';
@@ -57,6 +58,7 @@ function registerAi () {
 }
 
 export default () => {
+   registerSshKnownHosts();
    const aiManager = registerAi();
 
    connection(connections, ipcMain, uid => {
