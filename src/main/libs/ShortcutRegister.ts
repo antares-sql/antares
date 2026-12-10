@@ -1,3 +1,4 @@
+import { mergeDefaultShortcuts } from 'common/libs/mergeDefaultShortcuts';
 import { ShortcutRecord, shortcuts } from 'common/shortcuts';
 import { BrowserWindow, globalShortcut, Menu, MenuItem, MenuItemConstructorOptions } from 'electron';
 import Store from 'electron-store';
@@ -23,7 +24,13 @@ export class ShortcutRegister {
       this._mainWindow = args.mainWindow;
       this._menuTemplate = args.menuTemplate || {};
       this._mode = args.mode;
-      this.shortcuts = shortcutsStore.get('shortcuts', defaultShortcuts) as ShortcutRecord[];
+      const { shortcuts, knownEvents } = mergeDefaultShortcuts(
+         shortcutsStore.get('shortcuts') as ShortcutRecord[] | undefined,
+         defaultShortcuts,
+         shortcutsStore.get('known_events') as string[] | undefined
+      );
+      shortcutsStore.set('known_events', knownEvents);
+      this.shortcuts = shortcuts;
    }
 
    public static getInstance (args?: { mainWindow?: BrowserWindow; menuTemplate?: OsMenu; mode?: ShortcutMode }) {
