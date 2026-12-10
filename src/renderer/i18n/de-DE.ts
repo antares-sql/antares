@@ -212,8 +212,7 @@ export const deDE = {
       includeBetaUpdates: 'Beta-Aktualisierungen berücksichtigen',
       markdownSupported: 'Unterstützt Markdown',
       plantATree: 'Pflanze einen Baum',
-      dataTabPageSize: 'Einträge pro Tab / Seite',
-      searchForElements: 'Suche nach Elemente'
+      dataTabPageSize: 'Einträge pro Tab / Seite'
    },
    faker: {
       address: 'Adresse',

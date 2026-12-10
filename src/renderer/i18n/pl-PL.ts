@@ -290,8 +290,6 @@ export const plPL = {
       sqlExportOptions: 'Opcje eksportu SQL',
       targetTable: 'Tabela docelowa',
       switchDatabase: 'Zmień bazę danych',
-      searchForElements: 'Szukaj elementów',
-      searchForSchemas: 'Szukaj schematów',
       savedQueries: 'Zapisane zapytania'
    },
    application: {
@@ -377,7 +375,6 @@ export const plPL = {
       outOfFolder: 'Poza folderem',
       editConnectionAppearance: 'Edytuj wygląd połączenia',
       defaultCopyType: 'Domyślny typ kopiowania',
-      switchSearchMethod: 'Zmień metodę wyszukiwania',
       phpArray: 'Tablica PHP',
       closeAllTabs: 'Zamknij wszystkie zakładki',
       closeOtherTabs: 'Zamknij pozostałe zakładki',

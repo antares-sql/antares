@@ -278,8 +278,6 @@ export const zhTW = {
       sqlExportOptions: 'SQL 導出選項',
       targetTable: '目標表',
       switchDatabase: '切換資料庫',
-      searchForElements: '搜索元素',
-      searchForSchemas: '搜索模式(schema)',
       savedQueries: '已保存的查詢'
    },
    application: {
@@ -364,7 +362,6 @@ export const zhTW = {
       deleteFolder: '刪除檔案夾',
       editConnectionAppearance: '編輯連接的外觀',
       defaultCopyType: '預設複製類型',
-      switchSearchMethod: '切換搜索方法',
       phpArray: 'PHP 陣列',
       closeAllTabs: '關閉所有標簽',
       closeOtherTabs: '關閉其他標簽',

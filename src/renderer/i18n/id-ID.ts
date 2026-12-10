@@ -328,8 +328,7 @@ export const idID = {
       folderName: 'Nama folder',
       deleteFolder: 'Hapus folder',
       editConnectionAppearance: 'Ubah connection appearance',
-      defaultCopyType: 'Jenis salin default',
-      searchForElements: 'Cari elemen'
+      defaultCopyType: 'Jenis salin default'
    },
    faker: {
       address: 'Alamat',

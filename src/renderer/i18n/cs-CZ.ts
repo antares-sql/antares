@@ -289,8 +289,6 @@ export const csCZ = {
       sqlExportOptions: 'Možnosti exportu SQL',
       targetTable: 'Cílová tabulka',
       switchDatabase: 'Přepnout databázi',
-      searchForElements: 'Vyhledávání prvků',
-      searchForSchemas: 'Vyhledávání schémat',
       savedQueries: 'Uložit dotazy'
    },
    application: { // Application related terms
@@ -376,7 +374,6 @@ export const csCZ = {
       outOfFolder: 'Mimo složku',
       editConnectionAppearance: 'Upravit vzhled připojení',
       defaultCopyType: 'Výchozí typ kopírování',
-      switchSearchMethod: 'Přepnout způsob vyhledávání',
       phpArray: 'PHP pole',
       closeAllTabs: 'Zavřít všechny karty',
       closeOtherTabs: 'Zavřít ostatní karty',

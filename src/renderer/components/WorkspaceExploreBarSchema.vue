@@ -3,7 +3,8 @@
       <summary
          tabindex="-1"
          class="accordion-header database-name"
-         :class="{'text-bold': breadcrumbs.schema === database.name}"
+         :class="{'text-bold': breadcrumbs.schema === database.name, 'search-pending': isSearchPending}"
+         :title="isSearchPending ? t('database.schemaNotLoadedForSearch') : undefined"
          @click="selectSchema(database.name)"
          @contextmenu.prevent="showSchemaContext($event, database.name)"
       >
@@ -20,7 +21,7 @@
             :size="18"
          />
          <div class="">
-            <span v-html="highlightWord(database.name, 'schemas')" />
+            <span v-html="highlightSchema(database.name)" />
             <div
                v-if="database.size"
                class="schema-size tooltip tooltip-left mr-1"
@@ -57,7 +58,7 @@
                         :size="18"
                         :style="`min-width: 18px`"
                      />
-                     <span v-html="highlightWord(table.name)" />
+                     <span v-html="highlightElement(table.name)" />
                   </a>
                   <div
                      v-if="table.type === 'table' && table.size !== false && !isNaN(table.size)"
@@ -113,7 +114,7 @@
                                  :size="18"
                                  :style="`min-width: 18px`"
                               />
-                              <span v-html="highlightWord(view.name)" />
+                              <span v-html="highlightElement(view.name)" />
                            </a>
                         </li>
                      </ul>
@@ -165,7 +166,7 @@
                                  :size="18"
                                  :style="`min-width: 18px`"
                               />
-                              <span v-html="highlightWord(view.name)" />
+                              <span v-html="highlightElement(view.name)" />
                            </a>
                         </li>
                      </ul>
@@ -217,7 +218,7 @@
                                  :size="18"
                                  :style="`min-width: 18px`"
                               />
-                              <span v-html="highlightWord(trigger.name)" />
+                              <span v-html="highlightElement(trigger.name)" />
                            </a>
                            <div
                               v-if="trigger.enabled === false"
@@ -278,7 +279,7 @@
                                  :size="18"
                                  :style="`min-width: 18px`"
                               />
-                              <span v-html="highlightWord(routine.name)" />
+                              <span v-html="highlightElement(routine.name)" />
                            </a>
                         </li>
                      </ul>
@@ -328,7 +329,7 @@
                                  icon-name="function+bolt"
                                  :size="18"
                               />
-                              <span v-html="highlightWord(func.name)" />
+                              <span v-html="highlightElement(func.name)" />
                            </a>
                         </li>
                      </ul>
@@ -378,7 +379,7 @@
                                  :size="18"
                                  :style="`min-width: 18px`"
                               />
-                              <span v-html="highlightWord(func.name)" />
+                              <span v-html="highlightElement(func.name)" />
                            </a>
                         </li>
                      </ul>
@@ -429,7 +430,7 @@
                                  :size="18"
                                  :style="`min-width: 18px`"
                               />
-                              <span v-html="highlightWord(userType.name)" />
+                              <span v-html="highlightElement(userType.name)" />
                            </a>
                         </li>
                      </ul>
@@ -480,7 +481,7 @@
                                  :size="18"
                                  :style="`min-width: 18px`"
                               />
-                              <span v-html="highlightWord(scheduler.name)" />
+                              <span v-html="highlightElement(scheduler.name)" />
                            </a>
                            <div
                               v-if="scheduler.enabled === false"
@@ -510,14 +511,14 @@ import { computed, Prop, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
+import { elementMatches, highlightElementName, highlightSchemaName, parseExplorebarSearch, schemaNameMatches } from '@/libs/explorebarSearch';
 import { Breadcrumb, useWorkspacesStore, WorkspaceStructure } from '@/stores/workspaces';
 
 const { t } = useI18n();
 
 const props = defineProps({
    database: Object as Prop<WorkspaceStructure>,
-   connection: Object,
-   searchMethod: String as Prop<'elements' | 'schemas'>
+   connection: Object
 });
 
 const emit = defineEmits([
@@ -546,80 +547,35 @@ const searchTerm = computed(() => {
    return getSearchTerm(props.connection.uid);
 });
 
-const searchTermLower = computed(() => searchTerm.value.toLowerCase());
+const search = computed(() => parseExplorebarSearch(searchTerm.value));
 
-// Plain case-insensitive substring match (the term is user text, not a regular expression)
-const matchesSearch = (name: string) => name.toLowerCase().includes(searchTermLower.value);
+const matchesSearch = (name: string) => elementMatches(search.value, props.database.name, name);
 
-const filteredTables = computed(() => {
-   if (props.searchMethod === 'elements')
-      return props.database.tables.filter(table => matchesSearch(table.name) && table.type === 'table');
-   else
-      return props.database.tables;
-});
+// Schema not loaded yet during a search that doesn't match its name: its elements are unknown
+const isSearchPending = computed(() =>
+   !!search.value.term && !loadedSchemas.value.has(props.database.name) && !schemaNameMatches(search.value, props.database.name));
 
-const filteredViews = computed(() => {
-   if (props.searchMethod === 'elements')
-      return props.database.tables.filter(table => matchesSearch(table.name) && table.type === 'view');
-   else
-      return props.database.tables.filter(table => table.type === 'view');
-});
+const filteredTables = computed(() =>
+   props.database.tables.filter(table => table.type === 'table' && matchesSearch(table.name)));
 
-const filteredMatViews = computed(() => {
-   if (props.searchMethod === 'elements')
-      return props.database.tables.filter(table => matchesSearch(table.name) && table.type === 'materializedView');
-   else
-      return props.database.tables.filter(table => table.type === 'materializedView');
-});
+const filteredViews = computed(() =>
+   props.database.tables.filter(table => table.type === 'view' && matchesSearch(table.name)));
 
-const filteredTriggers = computed(() => {
-   if (props.searchMethod === 'elements')
-      return props.database.triggers.filter(trigger => matchesSearch(trigger.name));
-   else
-      return props.database.triggers;
-});
+const filteredMatViews = computed(() =>
+   props.database.tables.filter(table => table.type === 'materializedView' && matchesSearch(table.name)));
 
-const filteredProcedures = computed(() => {
-   if (props.searchMethod === 'elements')
-      return props.database.procedures.filter(procedure => matchesSearch(procedure.name));
-   else
-      return props.database.procedures;
-});
+const filteredTriggers = computed(() => props.database.triggers.filter(trigger => matchesSearch(trigger.name)));
 
-const filteredFunctions = computed(() => {
-   if (props.searchMethod === 'elements')
-      return props.database.functions.filter(func => matchesSearch(func.name));
-   else
-      return props.database.functions;
-});
+const filteredProcedures = computed(() => props.database.procedures.filter(procedure => matchesSearch(procedure.name)));
 
-const filteredTriggerFunctions = computed(() => {
-   if (props.searchMethod === 'elements') {
-      return props.database.triggerFunctions
-         ? props.database.triggerFunctions.filter(func => matchesSearch(func.name))
-         : [];
-   }
-   else {
-      return props.database.triggerFunctions
-         ? props.database.triggerFunctions
-         : [];
-   }
-});
+const filteredFunctions = computed(() => props.database.functions.filter(func => matchesSearch(func.name)));
 
-const filteredSchedulers = computed(() => {
-   if (props.searchMethod === 'elements')
-      return props.database.schedulers.filter(scheduler => matchesSearch(scheduler.name));
-   else
-      return props.database.schedulers;
-});
+const filteredTriggerFunctions = computed(() =>
+   (props.database.triggerFunctions || []).filter(func => matchesSearch(func.name)));
 
-const filteredUserTypes = computed(() => {
-   const userTypes = props.database.userTypes || [];
-   if (props.searchMethod === 'elements')
-      return userTypes.filter(userType => userType.name.toLowerCase().includes(searchTerm.value.toLowerCase()));
-   else
-      return userTypes;
-});
+const filteredSchedulers = computed(() => props.database.schedulers.filter(scheduler => matchesSearch(scheduler.name)));
+
+const filteredUserTypes = computed(() => (props.database.userTypes || []).filter(userType => matchesSearch(userType.name)));
 
 const userTypeIcons: Record<UserTypeKind, string> = {
    enum: 'list-bullets',
@@ -790,16 +746,9 @@ const setBreadcrumbs = (payload: Breadcrumb) => {
    changeBreadcrumbs(payload);
 };
 
-const highlightWord = (string: string, type = 'elements') => {
-   string = string.replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+const highlightSchema = (name: string) => highlightSchemaName(search.value, name);
 
-   if (searchTerm.value && props.searchMethod === type) {
-      const regexp = new RegExp(`(${searchTerm.value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
-      return string.replace(regexp, '<span class="text-primary">$1</span>');
-   }
-   else
-      return string;
-};
+const highlightElement = (name: string) => highlightElementName(search.value, props.database.name, name);
 
 const checkLoadingStatus = (name: string, type: string) => {
    return workspace.value.loadingElements.some(el =>
@@ -825,6 +774,10 @@ defineExpose({ selectSchema, schemaAccordion });
     .schema-size {
       visibility: hidden;
       width: 22.5px;
+    }
+
+    &.search-pending {
+      color: var(--text-muted);
     }
   }
 

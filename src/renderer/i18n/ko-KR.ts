@@ -332,10 +332,7 @@ export const koKR = {
       folderName: '폴더 이름',
       deleteFolder: '폴더 삭제',
       editConnectionAppearance: '연결 형태 수정',
-      defaultCopyType: '기본 복사 유형',
-      searchForSchemas: '스키마 검색',
-      searchForElements: '요소 검색',
-      switchSearchMethod: '검색 방법 전환'
+      defaultCopyType: '기본 복사 유형'
    },
    faker: {
       address: '주소',

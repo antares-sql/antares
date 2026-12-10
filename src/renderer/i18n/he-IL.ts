@@ -287,8 +287,6 @@ export const heIL = {
       sqlExportOptions: 'אפשרויות ייצוא SQL',
       targetTable: 'טבלת יעד',
       switchDatabase: 'החלף מסד נתונים',
-      searchForElements: 'חפש אלמנטים',
-      searchForSchemas: 'חפש סכימות',
       savedQueries: 'שאילתות שמורות'
    },
    application: { // Application related terms
@@ -374,7 +372,6 @@ export const heIL = {
       outOfFolder: 'מחוץ לתיקייה',
       editConnectionAppearance: 'ערוך מראה חיבור',
       defaultCopyType: 'סוג העתקה ברירת מחדל',
-      switchSearchMethod: 'החלף שיטת חיפוש',
       phpArray: 'מערך PHP',
       closeAllTabs: 'סגור את כל הכרטיסיות',
       closeOtherTabs: 'סגור כרטיסיות אחרות',

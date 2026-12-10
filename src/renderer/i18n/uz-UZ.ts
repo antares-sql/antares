@@ -278,8 +278,6 @@ export const uzUZ = {
       createNewMaterializedView: 'Yangi materializatsiya qilingan ko‘rinish yaratish',
       newMaterializedView: 'Yangi materializatsiya qilingan ko‘rinish',
       switchDatabase: 'Maʼlumotlar bazasini almashtirish',
-      searchForElements: 'Elementlarni qidirish',
-      searchForSchemas: 'Shemalarni qidirish',
       savedQueries: 'Saqlangan soʻrovlar'
    },
    application: {
@@ -358,9 +356,6 @@ export const uzUZ = {
       deleteFolder: 'Papkani oʻchirish',
       editConnectionAppearance: 'Ulanish tashqi koʻrinishini oʻzgartirish',
       defaultCopyType: 'Odatiy nusxa koʻchirish turi',
-      searchForSchemas: 'Sxemalarni qidirish',
-      searchForElements: 'Elementlarni qidirish',
-      switchSearchMethod: 'Qidiruv usulini almashtirish',
       closeAllTabs: 'Barcha yorliqlarni yopish',
       closeOtherTabs: 'Boshqa yorliqlarni yopish',
       closeTabsToLeft: 'Chapdagi yorliqlarni yopish',

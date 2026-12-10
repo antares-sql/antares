@@ -276,8 +276,6 @@ export const nlNL = {
       insert: 'Invoegen',
       exportTable: 'Exporteer tabel',
       savedQueries: 'Opgeslagen queries',
-      searchForElements: 'Zoek naar elementen',
-      searchForSchemas: 'Zoek naar schema\'s',
       materializedView: 'Materialized view | Materialized views',
       createNewMaterializedView: 'Materialized view maken',
       newMaterializedView: 'Nieuwe materialized view'
@@ -358,9 +356,6 @@ export const nlNL = {
       deleteFolder: 'Verwijder folder',
       editConnectionAppearance: 'Edit connection appearance',
       defaultCopyType: 'Kopieer standaard',
-      searchForSchemas: 'Zoek naar schemas',
-      searchForElements: 'Zoek naar elementen',
-      switchSearchMethod: 'Switch search method',
       closeAllTabs: 'Sluit alle tabbladen',
       closeOtherTabs: 'Sluit overige tabbladen',
       closeTabsToLeft: 'Sluit tabbladen naar links',

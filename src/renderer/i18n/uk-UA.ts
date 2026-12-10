@@ -269,9 +269,7 @@ export const ukUA = {
       noResultsPresent: 'Відсутні результати',
       sqlExportOptions: 'Опції експорту SQL',
       targetTable: 'Цільова таблиця',
-      switchDatabase: 'Перемкнути базу даних',
-      searchForElements: 'Пошук елементів',
-      searchForSchemas: 'Пошук схем'
+      switchDatabase: 'Перемкнути базу даних'
    },
 
    application: { // Терміни, пов'язані з додатком
@@ -357,7 +355,6 @@ export const ukUA = {
       deleteFolder: 'Видалити теку',
       editConnectionAppearance: 'Редагувати вигляд підключення',
       defaultCopyType: 'Тип копіювання за замовчуванням',
-      switchSearchMethod: 'Перемкнути метод пошуку',
       phpArray: 'Масив PHP',
       closeAllTabs: 'Закрити всі вкладки',
       closeOtherTabs: 'Закрити інші вкладки',

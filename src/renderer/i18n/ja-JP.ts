@@ -275,8 +275,6 @@ export const jaJP = {
       sqlExportOptions: 'SQL エクスポートオプション',
       targetTable: '対象テーブル',
       switchDatabase: 'データベースを切り替え',
-      searchForElements: '要素を検索',
-      searchForSchemas: 'スキーマを検索',
       savedQueries: '保存済のクエリ'
    },
    application: {
@@ -361,7 +359,6 @@ export const jaJP = {
       outOfFolder: 'フォルダーの外',
       editConnectionAppearance: '接続の外観を編集',
       defaultCopyType: 'デフォルトのコピータイプ',
-      switchSearchMethod: '検索方法を切り替え',
       phpArray: 'PHP 配列',
       closeAllTabs: 'すべてのタブを閉じる',
       closeOtherTabs: '他のタブを閉じる',

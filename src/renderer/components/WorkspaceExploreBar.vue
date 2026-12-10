@@ -57,22 +57,15 @@
             </span>
          </div>
          <div class="workspace-explorebar-search">
-            <div v-if="workspace.connectionStatus === 'connected'" class="input-group has-icon-right">
-               <div
-                  v-button="t('application.switchSearchMethod')"
-                  class="input-group-addon px-1 py-0 p-vcentered c-hand"
-                  :title="t('application.switchSearchMethod')"
-                  @click="toggleSearchMethod"
-               >
-                  <BaseIcon :icon-name="searchMethod === 'elements' ? 'shapes' : 'database'" :size="18" />
-               </div>
+            <div v-if="workspace.connectionStatus === 'connected'" class="has-icon-right">
                <input
                   ref="searchInput"
                   v-model="searchTerm"
                   class="form-input input-sm"
                   type="text"
-                  :aria-label="searchMethod === 'elements' ? t('database.searchForElements') : t('database.searchForSchemas')"
-                  :placeholder="searchMethod === 'elements' ? t('database.searchForElements') : t('database.searchForSchemas')"
+                  :aria-label="t('database.searchSchemasAndElements')"
+                  :placeholder="t('database.searchSchemasAndElements')"
+                  :title="t('database.searchSchemasAndElementsHint')"
                >
                <BaseIcon
                   v-if="!searchTerm"
@@ -103,7 +96,6 @@
                ref="schema"
                :database="db"
                :connection="connection"
-               :search-method="searchMethod"
                @show-schema-context="openSchemaContext"
                @show-table-context="openTableContext"
                @show-misc-context="openMiscContext"
@@ -190,6 +182,7 @@ import Tables from '@/ipc-api/Tables';
 import Views from '@/ipc-api/Views';
 import { announce } from '@/libs/a11y/announce';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
+import { isSchemaVisible, parseExplorebarSearch } from '@/libs/explorebarSearch';
 import { getExplorebarWidth } from '@/libs/resizePanels';
 import { useConnectionsStore } from '@/stores/connections';
 import { useNotificationsStore } from '@/stores/notifications';
@@ -249,7 +242,6 @@ const selectedTable = ref(null);
 const selectedMisc = ref(null);
 // Kept in sync with the workspace filter, which outlives this component (e.g. disconnect and reconnect)
 const searchTerm = ref(getWorkspace(props.connection.uid)?.searchTerm || '');
-const searchMethod: Ref<'elements' | 'schemas'> = ref('elements');
 
 const workspace = computed(() => {
    return getWorkspace(props.connection.uid);
@@ -263,11 +255,13 @@ const customizations = computed(() => {
    return workspace.value.customizations;
 });
 
+// Same debounced term the schemas filter their elements with
 const filteredSchemas = computed(() => {
-   if (searchMethod.value === 'schemas')
-      return workspace.value.structure.filter(schema => schema.name.toLowerCase().includes(searchTerm.value.toLowerCase()));
-   else
-      return workspace.value.structure;
+   const search = parseExplorebarSearch(workspace.value.searchTerm);
+   if (!search.term) return workspace.value.structure;
+
+   const loadedSchemas = workspace.value.loadedSchemas;
+   return workspace.value.structure.filter(schema => isSchemaVisible(search, schema, loadedSchemas.has(schema.name)));
 });
 
 watch(localWidth, (val: number) => {
@@ -531,16 +525,6 @@ const duplicateTable = async (payload: { schema: string; table: { name: string }
       type: 'table'
    });
 };
-
-const toggleSearchMethod = () => {
-   searchTerm.value = '';
-   setSearchTerm(searchTerm.value, props.connection.uid);
-
-   if (searchMethod.value === 'elements')
-      searchMethod.value = 'schemas';
-   else
-      searchMethod.value = 'elements';
-};
 </script>
 
 <style lang="scss">
@@ -649,7 +633,7 @@ const toggleSearchMethod = () => {
         .form-input {
           height: 1.2rem;
           padding-left: 0.2rem;
-          border-radius:0 $border-radius $border-radius 0;
+          border-radius: $border-radius;
 
           &:focus + .form-icon {
             opacity: 0.9;

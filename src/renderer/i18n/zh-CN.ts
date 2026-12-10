@@ -283,8 +283,6 @@ export const zhCN = {
       sqlExportOptions: 'SQL 导出选项',
       targetTable: '目标表',
       switchDatabase: '切换数据库',
-      searchForElements: '搜索元素',
-      searchForSchemas: '搜索模式(schema)',
       savedQueries: '已保存的查询'
    },
    application: { // 应用程序相关术语
@@ -370,7 +368,6 @@ export const zhCN = {
       outOfFolder: '',
       editConnectionAppearance: '编辑连接的外观',
       defaultCopyType: '默认复制类型',
-      switchSearchMethod: '切换搜索方法',
       phpArray: 'PHP 数组',
       closeAllTabs: '关闭所有标签',
       closeOtherTabs: '关闭其他标签',

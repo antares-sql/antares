@@ -279,8 +279,6 @@ export const ruRU = {
       createNewMaterializedView: 'Создать новое материализованное представление',
       newMaterializedView: 'Новое материализованное представление',
       switchDatabase: 'Переключить базу данных',
-      searchForElements: 'Поиск элементов',
-      searchForSchemas: 'Поиск схем',
       savedQueries: 'Сохранённые запросы'
    },
    application: {
@@ -359,9 +357,6 @@ export const ruRU = {
       deleteFolder: 'Удалить папки',
       editConnectionAppearance: 'Изменить внешний вид соединения',
       defaultCopyType: 'Тип копирования по-умолчанию',
-      searchForSchemas: 'Поиск схем',
-      searchForElements: 'Поиск элементов',
-      switchSearchMethod: 'Переключить способ поиска',
       closeAllTabs: 'Закрыть все вкладки',
       closeOtherTabs: 'Закрыть остальные вкладки',
       closeTabsToLeft: 'Закрыть вкладки слева',

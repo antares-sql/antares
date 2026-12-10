@@ -284,8 +284,7 @@ export const viVN = {
       goToDownloadPage: 'Tới trang tải về',
       disableBlur: 'Tắt làm mờ',
       missingOrIncompleteTranslation: 'Bản dịch thiếu hoặc không đầy đủ?',
-      findOutHowToContribute: 'Tìm hiểu cách đóng góp',
-      searchForElements: 'Tìm kiếm yếu tố'
+      findOutHowToContribute: 'Tìm hiểu cách đóng góp'
    },
    faker: {
       address: 'Địa chỉ',
