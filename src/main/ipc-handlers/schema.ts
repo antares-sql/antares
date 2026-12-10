@@ -145,6 +145,9 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
 
       return new Promise((resolve/*, reject */) => {
          (async () => {
+            // Read before the worker exists: a failure here must not leave an export "running" forever
+            const config = await requireCapability(connections[uid], 'dbConfig').getDbConfig();
+
             if (fs.existsSync(rest.outputFile)) { // If file exists ask for replace
                const result = await dialog.showMessageBox({
                   type: 'warning',
@@ -178,7 +181,7 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
                type: 'init',
                client: {
                   name: type,
-                  config: await requireCapability(connections[uid], 'dbConfig').getDbConfig()
+                  config
                },
                tables,
                options: rest
@@ -221,7 +224,7 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
                release();
                resolve({ status: 'error', response: `Operation ended with code: ${code}` });
             });
-         })();
+         })().catch(err => resolve({ status: 'error', response: String(err) }));
       });
    });
 
@@ -314,7 +317,7 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
                release();
                resolve({ status: 'error', response: `Operation ended with code: ${code}` });
             });
-         })();
+         })().catch(err => resolve({ status: 'error', response: String(err) }));
       });
    });
 

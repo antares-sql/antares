@@ -155,3 +155,24 @@ describe('get-version', () => {
       expect(connections.my.serverVersion).toEqual(server);
    });
 });
+
+describe('export / import-sql', () => {
+   it('answers with an error and stays free when the connection config cannot be read', async () => {
+      const { connections, ipc } = setup();
+      vi.spyOn(connections.my as never as { getDbConfig: () => Promise<unknown> }, 'getDbConfig').mockRejectedValue(new Error('gone'));
+
+      const first = await ipc.invoke('export', { uid: 'my', type: 'mysql', tables: [] }) as { status: string; response: string };
+      expect(first).toEqual({ status: 'error', response: 'Error: gone' });
+      // A failed export must not leave the next one refused as "already running"
+      const second = await ipc.invoke('export', { uid: 'my', type: 'mysql', tables: [] }) as { response: string };
+      expect(second.response).toBe('Error: gone');
+   });
+
+   it('answers with an error for unknown connections instead of never answering', async () => {
+      const { ipc } = setup();
+      const exported = await ipc.invoke('export', { uid: 'missing', type: 'mysql', tables: [] }) as { status: string };
+      const imported = await ipc.invoke('import-sql', { uid: 'missing' }) as { status: string };
+      expect(exported.status).toBe('error');
+      expect(imported.status).toBe('error');
+   });
+});
