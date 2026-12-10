@@ -63,6 +63,7 @@ export const customizations: Customizations = {
    schemaDrop: true,
    schemaExport: true,
    exportByChunks: true,
+   exportCompatibility: true,
    schemaImport: true,
    tableSettings: true,
    viewSettings: true,

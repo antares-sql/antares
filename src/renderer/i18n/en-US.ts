@@ -325,6 +325,8 @@ export const enUS = {
       exportSchema: 'Export schema',
       importSchema: 'Import schema',
       newInsertStmtEvery: 'New INSERT statement every',
+      compatibleExport: 'Compatible export',
+      compatibleExportHint: 'Imports into other MySQL or MariaDB versions',
       processingTableExport: 'Processing {table}',
       fetchingTableExport: 'Fetching {table} data',
       writingTableExport: 'Writing {table} data',

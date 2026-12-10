@@ -73,6 +73,8 @@ export interface Customizations {
    schemaDrop?: boolean;
    schemaExport?: boolean;
    exportByChunks?: boolean;
+   /** Schema export can write a dump for other server versions (option compatibility) */
+   exportCompatibility?: boolean;
    schemaImport?: boolean;
    triggerSettings?: boolean;
    triggerFunctionSettings?: boolean;

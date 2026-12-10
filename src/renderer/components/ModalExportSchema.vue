@@ -190,7 +190,7 @@
                         </div>
                      </div>
                   </div>
-                  <div class="column col-4">
+                  <div class="column col-4 right">
                      <h5 class="h5">
                         {{ t('general.options') }}
                      </h5>
@@ -222,6 +222,18 @@
                               />
                            </div>
                         </div>
+                     </div>
+                     <div v-if="clientCustoms.exportCompatibility" class="mt-4">
+                        <label class="form-checkbox mb-0">
+                           <input
+                              v-model="options.compatibility"
+                              type="checkbox"
+                              aria-describedby="export-compatibility-hint"
+                           ><i class="form-icon" /> {{ t('database.compatibleExport') }}
+                        </label>
+                        <p id="export-compatibility-hint" class="form-input-hint mt-0">
+                           {{ t('database.compatibleExportHint') }}
+                        </p>
                      </div>
 
                      <div class="h6 mb-2 mt-4">
@@ -338,7 +350,9 @@ const options: Ref<Partial<ExportOptions>> = ref({
    includes: {} as Record<string, boolean>,
    outputFormat: 'sql' as 'sql' | 'sql.zip',
    sqlInsertAfter: 250,
-   sqlInsertDivider: 'bytes' as 'bytes' | 'rows'
+   sqlInsertDivider: 'bytes' as 'bytes' | 'rows',
+   // Off at every opening: a faithful dump is the default
+   compatibility: false
 });
 /** Full path of the dump, with the extension of the output format */
 const outputFile = ref('');
@@ -549,11 +563,19 @@ onBeforeUnmount(() => {
 .export-options {
   flex: 1;
   overflow: hidden;
+  // One line: the columns take the height of the body, not of their content
+  flex-wrap: nowrap;
 
   .left {
     display: flex;
     flex-direction: column;
     flex: 1;
+  }
+
+  // Options taller than the table list scroll instead of being cut
+  .right {
+    min-height: 0;
+    overflow-y: auto;
   }
 }
 

@@ -3,9 +3,12 @@ import * as exporter from 'common/interfaces/exporter';
 import * as mysql from 'mysql2/promise';
 
 import { MySQLClient } from '../../clients/MySQLClient';
+import { portableCollations, portableConditionalComments, portableSqlMode, stripDefiner } from './mysqlCompat';
 import { DataColumn, NUMERIC_LITERAL, SqlExporter, ValueFormatter } from './SqlExporter';
 
 const NUMERIC_TYPES = new Set([...NUMBER, ...FLOAT]);
+/** SQL mode set by the dump header: restored after each object created with its own mode */
+const DUMP_SQL_MODE = 'NO_AUTO_VALUE_ON_ZERO';
 
 /**
  * Values read as the server sends them: BIGINT and DECIMAL as strings (no rounding beyond 2^53),
@@ -58,6 +61,21 @@ export default class MysqlExporter extends SqlExporter {
       return this._client.host;
    }
 
+   /** Compatible dump (option compatibility): plain statements, no definers, portable collations and SQL modes */
+   private get _compat () {
+      return !!this._options.compatibility;
+   }
+
+   /** Object of a compatible dump: created with its (portable) SQL mode, then the mode of the dump comes back */
+   private _compatObject (sqlMode: string, drop: string, create: string) {
+      return `SET SQL_MODE=${this.escapeAndQuote(portableSqlMode(sqlMode))};\n` +
+         `${drop};\n` +
+         'DELIMITER ;;\n' +
+         `${create};;\n` +
+         'DELIMITER ;\n' +
+         `SET SQL_MODE='${DUMP_SQL_MODE}';\n\n`;
+   }
+
    quoteName (name: string) {
       return `\`${name.replaceAll('`', '``')}\``;
    }
@@ -89,6 +107,19 @@ export default class MysqlExporter extends SqlExporter {
 
    async getSqlHeader () {
       let dump = await super.getSqlHeader();
+
+      if (this._compat) {
+         return dump + `
+
+
+SET NAMES utf8mb4;
+SET TIME_ZONE='+00:00';
+SET UNIQUE_CHECKS=0;
+SET FOREIGN_KEY_CHECKS=0;
+SET SQL_MODE='${DUMP_SQL_MODE}';
+SET SQL_NOTES=0;`;
+      }
+
       dump += `
 
 
@@ -108,6 +139,14 @@ SET NAMES utf8mb4;
 
    async getFooter () {
       const footer = await super.getFooter();
+
+      if (this._compat) {
+         return `SET FOREIGN_KEY_CHECKS=1;
+SET UNIQUE_CHECKS=1;
+
+${footer}
+`;
+      }
 
       return `/*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
@@ -129,7 +168,8 @@ ${footer}
 
       const col = 'Create View' in rows[0] ? 'Create View' : 'Create Table';
 
-      return rows[0][col] + ';';
+      const sql = rows[0][col] + ';';
+      return this._compat ? portableConditionalComments(portableCollations(sql)) : sql;
    }
 
    getDropTable (tableName: string) {
@@ -174,10 +214,12 @@ ${footer}
    }
 
    getBeforeTableData (tableName: string) {
+      if (this._compat) return '';
       return `LOCK TABLES ${this.quoteName(tableName)} WRITE;\n/*!40000 ALTER TABLE ${this.quoteName(tableName)} DISABLE KEYS */;\n\n`;
    }
 
    getAfterTableData (tableName: string) {
+      if (this._compat) return '';
       return `\n/*!40000 ALTER TABLE ${this.quoteName(tableName)} ENABLE KEYS */;\nUNLOCK TABLES;`;
    }
 
@@ -205,8 +247,14 @@ ${footer}
             : '1 AS `1`';
 
          sqlString += `DROP TABLE IF EXISTS ${this.quoteName(name)};\n`;
-         sqlString += `/*!50001 DROP VIEW IF EXISTS ${this.quoteName(name)}*/;\n`;
-         sqlString += `/*!50001 CREATE VIEW ${this.quoteName(name)} AS SELECT ${select}*/;\n\n`;
+         if (this._compat) {
+            sqlString += `DROP VIEW IF EXISTS ${this.quoteName(name)};\n`;
+            sqlString += `CREATE VIEW ${this.quoteName(name)} AS SELECT ${select};\n\n`;
+         }
+         else {
+            sqlString += `/*!50001 DROP VIEW IF EXISTS ${this.quoteName(name)}*/;\n`;
+            sqlString += `/*!50001 CREATE VIEW ${this.quoteName(name)} AS SELECT ${select}*/;\n\n`;
+         }
       }
 
       sqlString += '\n';
@@ -215,8 +263,15 @@ ${footer}
          const [view] = await this._query(`SHOW CREATE VIEW ${this.quoteName(this.schemaName)}.${this.quoteName(name)}`);
          if (!view) continue;
 
-         sqlString += `/*!50001 DROP VIEW IF EXISTS ${this.quoteName(name)}*/;\n`;
-         sqlString += view['Create View'].replaceAll(this.quoteName(this.schemaName) + '.', '') + ';';
+         const createView = view['Create View'].replaceAll(this.quoteName(this.schemaName) + '.', '') + ';';
+         if (this._compat) {
+            sqlString += `DROP VIEW IF EXISTS ${this.quoteName(name)};\n`;
+            sqlString += portableCollations(stripDefiner(createView));
+         }
+         else {
+            sqlString += `/*!50001 DROP VIEW IF EXISTS ${this.quoteName(name)}*/;\n`;
+            sqlString += createView;
+         }
          sqlString += '\n\n';
       }
 
@@ -237,6 +292,15 @@ ${footer}
             Statement: statement,
             sql_mode: sqlMode
          } = trigger;
+
+         if (this._compat) {
+            sqlString += this._compatObject(
+               sqlMode,
+               `DROP TRIGGER IF EXISTS ${this.quoteName(name)}`,
+               `CREATE TRIGGER ${this.quoteName(name)} ${timing} ${event} ON ${this.quoteName(table)} FOR EACH ROW ${statement}`
+            );
+            continue;
+         }
 
          const definer = this.getEscapedDefiner(trigger.Definer);
          sqlString += '/*!50003 SET @OLD_SQL_MODE=@@SQL_MODE*/;\n';
@@ -274,8 +338,24 @@ ${footer}
             EVENT_DEFINITION: definition
          } = scheduler;
 
-         const definer = this.getEscapedDefiner(scheduler.DEFINER);
          const comment = this.escapeAndQuote(scheduler.EVENT_COMMENT || '');
+         const schedule = type === 'RECURRING'
+            ? `EVERY ${intervalValue} ${intervalField} STARTS '${starts}' ${ends ? `ENDS '${ends}' ` : ''}`
+            : `AT '${at}' `;
+         const body = `ON SCHEDULE ${schedule}ON COMPLETION ${onCompletion} ${
+            status === 'DISABLED' ? 'DISABLE' : 'ENABLE'
+         } COMMENT ${comment} DO ${definition}`;
+
+         if (this._compat) {
+            sqlString += this._compatObject(
+               sqlMode,
+               `DROP EVENT IF EXISTS ${this.quoteName(name)}`,
+               `CREATE EVENT ${this.quoteName(name)} ${body}`
+            );
+            continue;
+         }
+
+         const definer = this.getEscapedDefiner(scheduler.DEFINER);
 
          sqlString += `/*!50106 DROP EVENT IF EXISTS ${this.quoteName(name)} */;\n`;
          sqlString += '/*!50003 SET @OLD_SQL_MODE=@@SQL_MODE*/;\n';
@@ -283,16 +363,7 @@ ${footer}
          sqlString += 'DELIMITER ;;\n';
          sqlString += '/*!50106 CREATE*/ ';
          sqlString += `/*!50117 DEFINER=${definer}*/ `;
-         sqlString += `/*!50106 EVENT ${this.quoteName(name)} ON SCHEDULE `;
-         if (type === 'RECURRING') {
-            sqlString += `EVERY ${intervalValue} ${intervalField} STARTS '${starts}' `;
-
-            if (ends) sqlString += `ENDS '${ends}' `;
-         }
-         else sqlString += `AT '${at}' `;
-         sqlString += `ON COMPLETION ${onCompletion} ${
-            status === 'DISABLED' ? 'DISABLE' : 'ENABLE'
-         } COMMENT ${comment} DO ${definition}*/;;\n`;
+         sqlString += `/*!50106 EVENT ${this.quoteName(name)} ${body}*/;;\n`;
          sqlString += 'DELIMITER ;\n';
          sqlString += '/*!50003 SET SQL_MODE=@OLD_SQL_MODE*/;\n\n';
       }
@@ -343,6 +414,14 @@ ${footer}
       if (createProcedure) { // If procedure body not empty
          const startOffset = createProcedure.indexOf(type);
          const procedureBody = createProcedure.substring(startOffset);
+
+         if (this._compat) {
+            return this._compatObject(
+               sqlMode,
+               `DROP ${type} IF EXISTS ${this.quoteName(name)}`,
+               portableCollations(`CREATE ${procedureBody}`)
+            );
+         }
 
          sqlString += `/*!50003 DROP ${type} IF EXISTS ${this.quoteName(name)}*/;\n`;
          sqlString += '/*!50003 SET @OLD_SQL_MODE=@@SQL_MODE*/;\n';

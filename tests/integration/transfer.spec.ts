@@ -292,6 +292,87 @@ for (const engine of getTestEngines().filter(e => getEngine(e.name).createExport
 }
 
 /**
+ * Compatible export (option compatibility): a dump of one server imports into the other one
+ * (MySQL 8 collations, conditional comments, definers and SQL modes would fail there).
+ */
+const mysqlLikeEngines = getTestEngines().filter(e => e.name === 'mysql' || e.name === 'maria');
+describe.runIf(mysqlLikeEngines.length === 2)('MySQL ↔ MariaDB compatible export', () => {
+   const COMPAT_SRC = 'it_compat_src';
+   const COMPAT_DST = 'it_compat_dst';
+   const engine = (name: EngineName) => mysqlLikeEngines.find(e => e.name === name);
+   const scenario = scenarios.maria; // Portable types: JSON is LONGTEXT on MariaDB
+   const file = path.join(os.tmpdir(), `antares-it-dump-compat-${process.pid}.sql`);
+   // eslint-disable-next-line @typescript-eslint/no-explicit-any
+   const clients: any[] = [];
+
+   afterAll(async () => {
+      for (const client of clients) {
+         for (const schema of [COMPAT_SRC, COMPAT_DST])
+            await client.raw(`DROP DATABASE IF EXISTS ${schema}`).catch((): null => null);
+         await client.destroy();
+      }
+      if (!process.env.ANTARES_KEEP_DUMPS) fs.rmSync(file, { force: true });
+   });
+
+   // eslint-disable-next-line @typescript-eslint/no-explicit-any
+   const runChecks = async (client: any, schema: string) => {
+      const results = [];
+      for (const sql of scenario.checks)
+         results.push(JSON.parse(JSON.stringify((await client.raw(sql.replaceAll('{schema}', schema))).rows)));
+      return results;
+   };
+
+   it.each([['mysql', 'maria'], ['maria', 'mysql']] as [EngineName, EngineName][])('%s dump imports into %s', async (from, to) => {
+      const source = await engine(from).connect({ poolSize: 1 });
+      const target = await engine(to).connect({ poolSize: 1 });
+      clients.push(source, target);
+
+      await source.raw(`DROP DATABASE IF EXISTS ${COMPAT_SRC}`);
+      await source.raw(`CREATE DATABASE ${COMPAT_SRC}`);
+      await source.raw(`USE ${COMPAT_SRC}`);
+      for (const sql of scenario.setup)
+         await source.raw(sql, { split: false });
+      const expected = await runChecks(source, COMPAT_SRC);
+
+      const structure = await source.getStructure(new Set([COMPAT_SRC]));
+      const tables = structure
+         .find((s: { name: string }) => s.name === COMPAT_SRC).tables
+         .filter((t: { type: string }) => t.type === 'table')
+         .map((t: { name: string }) => ({ table: t.name, includeStructure: true, includeContent: true, includeDropStatement: true }));
+      const exporter = getEngine(from).createExporter(source, tables, {
+         schema: COMPAT_SRC,
+         tables,
+         includes: scenario.includes,
+         outputFormat: 'sql',
+         outputFile: file,
+         sqlInsertAfter: 250,
+         sqlInsertDivider: 'bytes',
+         compatibility: true
+      });
+      const exported = waitFor(exporter);
+      exporter.run().catch((): null => null);
+      await exported;
+
+      const dump = fs.readFileSync(file, 'utf8');
+      expect(dump).not.toMatch(/\/\*!\d+/);
+      expect(dump).not.toMatch(/DEFINER=/);
+
+      await target.raw(`DROP DATABASE IF EXISTS ${COMPAT_DST}`);
+      await target.raw(`CREATE DATABASE ${COMPAT_DST}`);
+      const importClient = createClient({
+         client: to,
+         params: { ...await target.getDbConfig(), schema: COMPAT_DST },
+         poolSize: 1
+      });
+      const errors = await importFile(importClient, to, file);
+      await importClient.destroy?.();
+
+      expect(errors).toEqual([]);
+      expect(await runChecks(target, COMPAT_DST)).toEqual(expected);
+   }, 120000);
+});
+
+/**
  * Engines without schemas (a database is a file): the dump of a new database is run
  * by the client (query splitter, like the query editor) on another new database.
  */

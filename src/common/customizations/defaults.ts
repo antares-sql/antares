@@ -57,6 +57,7 @@ export const defaults: Customizations = {
    schemaDrop: false,
    schemaExport: false,
    exportByChunks: false,
+   exportCompatibility: false,
    schemaImport: false,
    tableSettings: false,
    tableArray: false,
