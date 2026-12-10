@@ -51,7 +51,7 @@ const mathExtension: TokenizerAndRendererExtension = {
    }
 };
 
-/** Own instance: the global `marked` is configured by the changelog */
+/** Own instance: renderer options are specific to agent messages */
 const createRenderer = (dialect?: string) => new Marked({
    gfm: true,
    breaks: false,

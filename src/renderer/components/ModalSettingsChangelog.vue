@@ -15,11 +15,12 @@
 </template>
 <script setup lang="ts">
 import { shell } from 'electron';
-import { marked } from 'marked';
+import { Marked } from 'marked';
 import { ref } from 'vue';
 
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseLoader from '@/components/BaseLoader.vue';
+import { sanitizeHtml } from '@/libs/sanitize';
 import { useApplicationStore } from '@/stores/application';
 
 const { appVersion } = useApplicationStore();
@@ -29,8 +30,9 @@ const isLoading = ref(true);
 const error = ref('');
 const isError = ref(false);
 
+/** Only web links leave the app (no file:, no custom protocols from the release text) */
 const openOutside = (link: string) => {
-   shell.openExternal(link);
+   if (/^https?:\/\//i.test(link)) shell.openExternal(link);
 };
 
 const getChangelog = async () => {
@@ -45,18 +47,20 @@ const getChangelog = async () => {
          ? body.substr(0, cutOffset)
          : body;
 
+      const escapeAttr = (value: string) => value.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
       const renderer = {
          link (href: string, title: string, text: string) {
-            return `<a class="changelog-link" href="${href}" title="${title || ''}" target="_blank">${text}</a>`;
+            return `<a class="changelog-link" href="${escapeAttr(href ?? '')}" title="${escapeAttr(title || '')}" target="_blank">${text}</a>`;
          },
          listitem (text: string) {
             return `<li>${text.replace(/ *\([^)]*\) */g, '')}</li>`;
          }
       };
 
-      marked.use({ renderer });
-
-      changelog.value = marked(markdown);
+      // Own instance (the global one would pile up renderers at every opening); the release text comes
+      // from the network and the renderer runs with Node integration: sanitized before v-html
+      const marked = new Marked({ renderer });
+      changelog.value = sanitizeHtml(marked.parse(markdown, { async: false }) as string);
    }
    catch (err) {
       error.value = err.message;
