@@ -23,6 +23,7 @@
 import { computed, PropType, useId } from 'vue';
 
 import { iconContent } from '@/libs/icons';
+import { sanitizeSvg } from '@/libs/sanitize';
 import { useConnectionsStore } from '@/stores/connections';
 import { uiFontSizes } from '@/stores/settings';
 
@@ -68,7 +69,8 @@ const customSvg = computed(() => {
    if (props.type !== 'custom') return null;
    const base64 = getIconByUid(props.iconName)?.base64;
    if (!base64) return null;
-   return Buffer.from(base64, 'base64').toString('utf-8');
+   // Icons come from files and imported connection exports: never trust stored markup
+   return sanitizeSvg(Buffer.from(base64, 'base64').toString('utf-8'));
 });
 
 const iconStyle = computed(() => ({

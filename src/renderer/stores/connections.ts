@@ -10,6 +10,7 @@ import * as path from 'path';
 import { defineStore } from 'pinia';
 
 import { i18n } from '@/i18n';
+import { sanitizeSvgBase64 } from '@/libs/sanitize';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 import { useNotificationsStore } from './notifications';
@@ -381,7 +382,7 @@ export const useConnectionsStore = defineStore('connections', {
 
          const icon: CustomIcon = {
             uid: uidGen('I'),
-            base64: svg
+            base64: sanitizeSvgBase64(svg)
          };
 
          this.customIcons.push(icon);
@@ -437,7 +438,11 @@ export const useConnectionsStore = defineStore('connections', {
             : Array.isArray((rawIcons as { _value?: unknown })?._value)
                ? (rawIcons as { _value: CustomIcon[] })._value
                : [];
-         const newIcons = importedIcons.filter(icon => !this.customIcons.some((i: CustomIcon) => i.uid === icon.uid));
+         // Exports are shared between people: their icons are sanitized like the files added by hand
+         const newIcons = importedIcons
+            .filter(icon => typeof icon?.uid === 'string' && typeof icon?.base64 === 'string')
+            .filter(icon => !this.customIcons.some((i: CustomIcon) => i.uid === icon.uid))
+            .map(icon => ({ uid: icon.uid, base64: sanitizeSvgBase64(icon.base64) }));
 
          this.connections = [...this.connections, ...importObj.connections];
          this.connectionsOrder = [...this.connectionsOrder, ...importObj.connectionsOrder];
