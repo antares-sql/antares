@@ -33,6 +33,7 @@
          v-if="isExportSchemaModal"
          @close="hideExportModal"
       />
+      <ModalSshHostKey />
    </div>
 </template>
 
@@ -44,6 +45,7 @@ import { computed, defineAsyncComponent, nextTick, onMounted, Ref, ref, watch } 
 import { useI18n } from 'vue-i18n';
 
 import ModalExportSchema from '@/components/ModalExportSchema.vue';
+import ModalSshHostKey from '@/components/ModalSshHostKey.vue';
 import TheSettingBar from '@/components/TheSettingBar.vue';
 import { localeDirection } from '@/i18n/supported-locales';
 import { installTabRequests } from '@/libs/ai/tabActionsDeps';

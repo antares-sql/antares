@@ -15,6 +15,23 @@ export interface IpcResponse<T = any> {
    response?: T;
 }
 
+/** Host key of an SSH server the user is asked to trust (first connection, or a key that changed) */
+export interface SshHostKeyInfo {
+   host: string;
+   port: number;
+   /** e.g. ssh-ed25519 */
+   keyType: string;
+   /** SHA256:<base64>, as OpenSSH prints it */
+   fingerprint: string;
+   /** Fingerprint trusted before, when the server now shows a different key */
+   previous: string | null;
+}
+
+/** Main → renderer (`ssh-host-key-request`): the renderer answers with `ssh-host-key-response` */
+export interface SshHostKeyRequest extends SshHostKeyInfo {
+   requestId: string;
+}
+
 /**
  * Pasameters needed to create a new Antares connection to a database
  */

@@ -23,4 +23,9 @@ export default class {
    static disconnect (uid: string): Promise<void> {
       return ipcRenderer.invoke('disconnect', uid);
    }
+
+   /** Answer to an `ssh-host-key-request` of main: true trusts the SSH server's key */
+   static answerHostKey (requestId: string, trusted: boolean): Promise<IpcResponse> {
+      return ipcRenderer.invoke('ssh-host-key-response', { requestId, trusted });
+   }
 }

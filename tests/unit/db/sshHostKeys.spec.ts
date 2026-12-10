@@ -1,7 +1,9 @@
+import { SshHostKeyRequest } from 'common/interfaces/antares';
 import { createHash } from 'crypto';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+   createHostKeyPromptBridge,
    createHostKeyVerifier,
    hostKeyId,
    HostKeyInfo,
@@ -107,6 +109,58 @@ describe('createHostKeyVerifier', () => {
       await expect(verify('h', 22, keyA)).rejects.toThrow('no window');
       await expect(verify('h', 22, keyA)).rejects.toThrow('no window');
       expect(ask).toHaveBeenCalledTimes(2);
+   });
+});
+
+describe('createHostKeyPromptBridge', () => {
+   const info: HostKeyInfo = { host: 'h', port: 22, keyType: 'ssh-ed25519', fingerprint: 'SHA256:x', previous: null };
+   /** A renderer that receives every request */
+   const sender = () => vi.fn((request: SshHostKeyRequest) => !!request.requestId);
+
+   it('sends the request to the renderer and resolves with its answer', async () => {
+      const send = sender();
+      const bridge = createHostKeyPromptBridge({ send });
+      const answer = bridge.ask(info);
+
+      const request = send.mock.calls[0][0];
+      expect(request).toMatchObject(info);
+      bridge.respond(request.requestId, true);
+      await expect(answer).resolves.toBe(true);
+   });
+
+   it('trusts only an explicit true', async () => {
+      const send = sender();
+      const bridge = createHostKeyPromptBridge({ send });
+      const answer = bridge.ask(info);
+      bridge.respond(send.mock.calls[0][0].requestId, 'yes');
+      await expect(answer).resolves.toBe(false);
+   });
+
+   it('refuses when there is no window to ask', async () => {
+      await expect(createHostKeyPromptBridge({ send: () => false }).ask(info)).resolves.toBe(false);
+      await expect(createHostKeyPromptBridge({ send: () => {
+         throw new Error('destroyed');
+      } }).ask(info)).resolves.toBe(false);
+   });
+
+   it('refuses without an answer in time and tells the renderer to drop the dialog', async () => {
+      vi.useFakeTimers();
+      try {
+         const send = sender();
+         const onExpire = vi.fn();
+         const bridge = createHostKeyPromptBridge({ send, onExpire, timeoutMs: 1000 });
+         const answer = bridge.ask(info);
+
+         vi.advanceTimersByTime(1000);
+         await expect(answer).resolves.toBe(false);
+         const { requestId } = send.mock.calls[0][0];
+         expect(onExpire).toHaveBeenCalledWith(requestId);
+         // A late answer changes nothing
+         bridge.respond(requestId, true);
+      }
+      finally {
+         vi.useRealTimers();
+      }
    });
 });
 
