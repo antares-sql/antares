@@ -137,23 +137,8 @@ app.on('ready', async () => {
    // if (isDevelopment && !isWindows)
    //    mainWindow.webContents.openDevTools();
 
-   process.on('uncaughtException', error => {
-      if (error instanceof AggregateError) {
-         for (const e of error.errors)
-            mainWindow.webContents.send('unhandled-exception', e);
-      }
-      else
-         mainWindow.webContents.send('unhandled-exception', error);
-   });
-
-   process.on('unhandledRejection', error => {
-      if (error instanceof AggregateError) {
-         for (const e of error.errors)
-            mainWindow.webContents.send('unhandled-exception', e);
-      }
-      else
-         mainWindow.webContents.send('unhandled-exception', error);
-   });
+   process.on('uncaughtException', reportUnhandled);
+   process.on('unhandledRejection', reportUnhandled);
 });
 
 app.on('browser-window-created', (event, window) => {
@@ -207,6 +192,26 @@ function createAppMenu () {
 
    const shortCutRegister = ShortcutRegister.getInstance({ mainWindow, menuTemplate, mode: 'local' });
    shortCutRegister.init();
+}
+
+/**
+ * Shows an error nobody caught in the renderer. It must never throw: an exception inside the
+ * uncaughtException handler would crash main (no window on macOS, window closing, error not cloneable)
+ */
+function reportUnhandled (error: unknown) {
+   const errors = error instanceof AggregateError ? error.errors : [error];
+   for (const e of errors) {
+      try {
+         if (mainWindow && !mainWindow.isDestroyed())
+            mainWindow.webContents.send('unhandled-exception', e);
+      }
+      catch (_) {
+         try {
+            mainWindow.webContents.send('unhandled-exception', { message: String((e as Error)?.message ?? e) });
+         }
+         catch (__) {}
+      }
+   }
 }
 
 function saveWindowState () {
