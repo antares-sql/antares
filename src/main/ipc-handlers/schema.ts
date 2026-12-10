@@ -160,7 +160,7 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
 
                if (result.response !== 1) {
                   resolve({
-                     type: 'error',
+                     status: 'error',
                      response: 'Operation aborted'
                   });
                   return;
