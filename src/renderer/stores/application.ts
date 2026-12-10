@@ -15,6 +15,8 @@ export const useApplicationStore = defineStore('application', {
       isNewModal: false,
       isSettingModal: false,
       isScratchpad: false,
+      /** initialQuery: '> ' opens it on the commands only */
+      commandPalette: { open: false, initialQuery: '' },
       selectedSettingTab: 'general',
       updateStatus: 'noupdate' as UpdateStatus,
       downloadProgress: 0
@@ -55,6 +57,12 @@ export const useApplicationStore = defineStore('application', {
       },
       hideScratchpad () {
          this.isScratchpad = false;
+      },
+      showCommandPalette (initialQuery = '') {
+         this.commandPalette = { open: true, initialQuery };
+      },
+      hideCommandPalette () {
+         this.commandPalette = { open: false, initialQuery: '' };
       }
    }
 });

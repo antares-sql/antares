@@ -1,5 +1,5 @@
 import { LEGACY_SHORTCUT_EVENTS, mergeDefaultShortcuts } from 'common/libs/mergeDefaultShortcuts';
-import { ShortcutRecord } from 'common/shortcuts';
+import { ShortcutRecord, shortcuts } from 'common/shortcuts';
 import { describe, expect, it } from 'vitest';
 
 const os: NodeJS.Platform[] = ['darwin', 'linux', 'win32'];
@@ -64,5 +64,23 @@ describe('mergeDefaultShortcuts', () => {
 
       expect(LEGACY_SHORTCUT_EVENTS).toContain('toggle-console');
       expect(result.shortcuts).toEqual([...stored, record('toggle-ai-panel', 'CommandOrControl+Shift+A')]);
+   });
+});
+
+describe('command palette shortcuts', () => {
+   const known = [...new Set(shortcuts.map(shortcut => shortcut.event))]
+      .filter(event => !event.startsWith('open-command-palette'));
+
+   it('reach the users who upgrade', () => {
+      const result = mergeDefaultShortcuts([record('run-or-reload', 'F5')], shortcuts, known);
+
+      expect(result.shortcuts).toContainEqual(record('open-command-palette', 'CommandOrControl+P'));
+      expect(result.shortcuts).toContainEqual(record('open-command-palette-commands', 'Shift+CommandOrControl+P'));
+   });
+
+   it('skip keys the user already bound to another action', () => {
+      const result = mergeDefaultShortcuts([record('run-or-reload', 'CommandOrControl+P')], shortcuts, known);
+
+      expect(result.shortcuts.some(shortcut => shortcut.event === 'open-command-palette')).toBe(false);
    });
 });

@@ -553,6 +553,8 @@ export const enUS = {
       saveContent: 'Save content',
       openAllConnections: 'Open all connections',
       openSettings: 'Open settings',
+      openCommandPalette: 'Search everything',
+      openCommandPaletteCommands: 'Show all commands',
       runOrReload: 'Run or reload',
       runQueryAtCursor: 'Run query at cursor',
       openFilter: 'Open filter',
@@ -621,6 +623,27 @@ export const enUS = {
       zoomIn: 'Zoom in',
       zoomOut: 'Zoom out',
       zoomReset: 'Reset zoom'
+   },
+   commandPalette: { // Search box in the titlebar (commands, connections, tabs, tables...)
+      placeholder: 'Search…',
+      noResults: 'No results',
+      resultsCount: 'No results | {n} result | {n} results',
+      groups: {
+         recent: 'Recently used',
+         commands: 'Commands',
+         connections: 'Connections',
+         tabs: 'Tabs',
+         tables: 'Tables and views',
+         queries: 'Saved queries',
+         settings: 'Settings',
+         scratchpad: 'Scratchpad'
+      },
+      scratchpad: {
+         all: 'Scratchpad: all',
+         note: 'Scratchpad: notes',
+         todo: 'Scratchpad: TODO',
+         query: 'Scratchpad: queries'
+      }
    },
    ai: { // AI agents (ACP) and the chat sidebar
       agents: 'AI agents',

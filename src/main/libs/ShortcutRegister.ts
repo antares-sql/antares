@@ -1,5 +1,5 @@
 import { mergeDefaultShortcuts } from 'common/libs/mergeDefaultShortcuts';
-import { ShortcutRecord, shortcuts } from 'common/shortcuts';
+import { FUNCTION_EVENTS, FunctionEvent, ShortcutRecord, shortcuts } from 'common/shortcuts';
 import { BrowserWindow, globalShortcut, Menu, MenuItem, MenuItemConstructorOptions } from 'electron';
 import Store from 'electron-store';
 
@@ -88,14 +88,7 @@ export class ShortcutRegister {
                      accelerator: key,
                      visible: isMenuVisible,
                      click: () => {
-                        if (shortcut.isFunction) {
-                           if (shortcut.event in this) {
-                              type exporterMethods = 'setFullScreen' | 'setZoomIn' | 'setZoomOut' | 'setZoomReset';
-                              this[shortcut.event as exporterMethods]();
-                           }
-                        }
-                        else
-                           this._mainWindow.webContents.send(shortcut.event);
+                        this.runEvent(shortcut.event, shortcut.isFunction);
 
                         if (isDevelopment) console.log('LOCAL EVENT:', shortcut);
                      }
@@ -134,6 +127,16 @@ export class ShortcutRegister {
             }
          }
       }
+   }
+
+   /** Runs a shortcut event: functions of the main process, or events sent to the renderer */
+   runEvent (event: string, isFunction = FUNCTION_EVENTS.includes(event as FunctionEvent)) {
+      if (isFunction) {
+         if (FUNCTION_EVENTS.includes(event as FunctionEvent))
+            this[event as FunctionEvent]();
+      }
+      else
+         this._mainWindow.webContents.send(event);
    }
 
    setFullScreen () {

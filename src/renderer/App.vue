@@ -6,6 +6,7 @@
       :style="themeVariables"
    >
       <TheTitleBar />
+      <TheCommandPalette v-if="commandPalette.open" />
       <div id="window-content">
          <TheSettingBar @show-connections-modal="isAllConnectionsModal = true" />
          <div id="main-content" class="container">
@@ -68,6 +69,7 @@ const WorkspaceAddConnectionPanel = defineAsyncComponent(() => import(/* webpack
 const ModalSettings = defineAsyncComponent(() => import(/* webpackChunkName: "ModalSettings" */'@/components/ModalSettings.vue'));
 const ModalAllConnections = defineAsyncComponent(() => import(/* webpackChunkName: "ModalAllConnections" */'@/components/ModalAllConnections.vue'));
 const TheScratchpad = defineAsyncComponent(() => import(/* webpackChunkName: "TheScratchpad" */'@/components/TheScratchpad.vue'));
+const TheCommandPalette = defineAsyncComponent(() => import(/* webpackChunkName: "TheCommandPalette" */'@/components/TheCommandPalette.vue'));
 
 const applicationStore = useApplicationStore();
 const connectionsStore = useConnectionsStore();
@@ -76,7 +78,8 @@ const workspacesStore = useWorkspacesStore();
 
 const {
    isSettingModal,
-   isScratchpad
+   isScratchpad,
+   commandPalette
 } = storeToRefs(applicationStore);
 const { connections } = storeToRefs(connectionsStore);
 const { disableBlur, uiFontSize, editorFontSize, locale } = storeToRefs(settingsStore);
@@ -158,8 +161,17 @@ onMounted(() => {
       if (settings.aiEnabled && connected) settings.changeAiPanelOpen(!settings.aiPanelOpen);
    });
 
+   ipcRenderer.on('open-command-palette', () => {
+      applicationStore.showCommandPalette();
+   });
+
+   ipcRenderer.on('open-command-palette-commands', () => {
+      applicationStore.showCommandPalette('> ');
+   });
+
+   // Like the settings button: always on General, not on the tab chosen last by another path
    ipcRenderer.on('open-settings', () => {
-      isSettingModal.value = true;
+      applicationStore.showSettingModal('general');
    });
 
    ipcRenderer.on('change-ui-font-size', (_, direction: -1 | 0 | 1) => {
