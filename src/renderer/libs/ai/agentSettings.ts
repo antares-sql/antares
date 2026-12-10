@@ -12,6 +12,10 @@ export const agentFromPreset = (preset: AgentPreset): AiAgentConfig => ({
    preset: preset.id
 });
 
+/** Icon of an agent: the logo of its preset (brands.ts has one per preset id), Ollama's for the built-in agent, a robot for custom agents */
+export const agentIcon = (agent: Pick<AiAgentConfig, 'kind' | 'preset'>): string =>
+   agent.kind === 'ollama' ? 'brand:ollama' : agent.preset ? `brand:${agent.preset}` : 'robot';
+
 /** i18n keys of the problems of an agent configuration */
 export function validateAgent (agent: AiAgentConfig): string[] {
    const errors: string[] = [];

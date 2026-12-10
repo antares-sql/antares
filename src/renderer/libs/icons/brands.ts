@@ -25,11 +25,23 @@ const logos: Record<string, string> = {
    // DuckDB: round badge with the duck head on the left and the bill on the right
    duckdb: '<circle cx="12" cy="12" r="9"/><circle class="t" cx="10" cy="12" r="4.2"/><rect class="d" x="15.2" y="10.8" width="4.3" height="2.4" rx="1.2"/>',
 
+   /* ---------- AI agents: outline only, no tint (they show at 16px in selects) ---------- */
+   // Claude: starburst of rounded rays of different lengths, thicker than the outline so it reads as the solid mark
+   claude: '<path style="stroke-width: calc(var(--icon-stroke-width, 1.25) * 1.9)" d="M12 12L12 2.8M12 12L15.57 5.29M12 12L19.88 6.88M12 12L19.98 11.44M12 12L20.36 16.08M12 12L16.24 18.06M12 12L12.66 21.48M12 12L8.49 19.19M12 12L4.29 17.2M12 12L4.42 12.53M12 12L3.55 7.88M12 12L7.64 5.53"/>',
+   // GitHub Copilot: head with the two goggles on top, side pads and the two eyes in the visor
+   copilot: '<path d="M4.5 11.5v5.2c0 .7.4 1.3 1 1.7 1.9 1.3 4.2 2.1 6.5 2.1s4.6-.8 6.5-2.1c.6-.4 1-1 1-1.7v-5.2"/><path d="M4.5 12.5H3.2a1 1 0 0 0-1 1v2a1 1 0 0 0 1 1h1.3M19.5 12.5h1.3a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-1.3"/><rect x="4.5" y="4" width="7" height="7.5" rx="2.6"/><rect x="12.5" y="4" width="7" height="7.5" rx="2.6"/><rect class="d" x="9.2" y="13.6" width="1.6" height="3.4" rx=".8"/><rect class="d" x="13.2" y="13.6" width="1.6" height="3.4" rx=".8"/>',
+   // Gemini: four-pointed star with concave sides
+   gemini: '<path d="M12 2.5c.6 5 4.5 8.9 9.5 9.5-5 .6-8.9 4.5-9.5 9.5-.6-5-4.5-8.9-9.5-9.5 5-.6 8.9-4.5 9.5-9.5z"/>',
+   // Ollama: the llama of the logo, front view: two long ears, round head going straight down into the neck, big eyes, snout with the nose
+   ollama: '<path d="M7 8.6V4.4C7 3.1 7.7 2 8.6 2s1.6 1.1 1.6 2.4v3M17 8.6V4.4C17 3.1 16.3 2 15.4 2s-1.6 1.1-1.6 2.4v3"/><path d="M5.6 22v-8.8c0-3.5 2.9-6.2 6.4-6.2s6.4 2.7 6.4 6.2V22"/><ellipse cx="12" cy="15.6" rx="3.4" ry="2.6"/><circle class="d" cx="8.6" cy="12" r="1.15"/><circle class="d" cx="15.4" cy="12" r="1.15"/><path class="d" d="M10.9 14.7h2.2L12 16z"/>',
+   // OpenCode: tall frame with the solid block in its lower half
+   opencode: '<rect x="5" y="3" width="14" height="18" rx="1.2"/><rect class="d" x="7.9" y="9.9" width="8.2" height="8.2" rx=".8"/>',
+
    /* ---------- platforms and services ---------- */
    // Docker: whale carrying containers
    docker: '<path class="f" d="M2.6 12.8H19c.4-1.3 1.6-2.1 3-2-.3 1.4-1.4 2.3-2.8 2.4-1.3 4.4-5 7.1-9.7 7.1-4.2 0-6.6-2.4-6.9-7.5z"/><rect class="d" x="4.2" y="9.6" width="2.3" height="2.3" rx=".4"/><rect class="d" x="7.2" y="9.6" width="2.3" height="2.3" rx=".4"/><rect class="d" x="10.2" y="9.6" width="2.3" height="2.3" rx=".4"/><rect class="d" x="13.2" y="9.6" width="2.3" height="2.3" rx=".4"/><rect class="d" x="7.2" y="6.6" width="2.3" height="2.3" rx=".4"/><rect class="d" x="10.2" y="6.6" width="2.3" height="2.3" rx=".4"/><rect class="d" x="13.2" y="6.6" width="2.3" height="2.3" rx=".4"/><rect class="d" x="13.2" y="3.6" width="2.3" height="2.3" rx=".4"/><circle class="d" cx="7" cy="15.6" r="0.9"/>',
-   // GitHub: Octocat
-   github: '<path class="f" d="M6.5 4.3l2.4 2a8.5 8.5 0 0 1 6.2 0l2.4-2c.6 1.2.7 2.7.3 4 .9 1 1.4 2.3 1.4 3.8 0 3.5-2.4 5.2-5.7 5.6H10.5c-3.3-.4-5.7-2.1-5.7-5.6 0-1.5.5-2.8 1.4-3.8-.4-1.3-.3-2.8.3-4z"/><path d="M13.5 17.7c.6.6.9 1.4.9 2.3V21M10.5 17.7c-.6.6-.9 1.4-.9 2.3V21M9.6 19.3c-2.4.5-3.3-.7-3.9-1.8-.3-.5-.8-.9-1.5-1.1"/>',
+   // GitHub: the mark, Octocat solid inside the ring (legible at small sizes), tail curling on the left
+   github: '<circle class="t" cx="12" cy="12" r="9.5"/><path class="d" d="M8.4 6.4l2 1.5a6.4 6.4 0 0 1 3.2 0l2-1.5c.5 1 .6 2.1.3 3.1.7.8 1.1 1.8 1.1 3 0 2.6-1.8 3.9-4.3 4.2.5.5.8 1.2.8 2v2.8h-3v-2.8c0-.8.3-1.5.8-2-2.5-.3-4.3-1.6-4.3-4.2 0-1.2.4-2.2 1.1-3-.3-1-.2-2.1.3-3.1z"/><path d="M9.6 18.4c-1.7.3-2.5-.4-3-1.3"/>',
    // Mastodon: speech bubble with the m
    mastodon: '<path class="t" d="M18.7 4.1C20.1 4.7 21 6 21 7.7v4.5c0 2-1.5 3.6-3.5 3.9-2.6.4-5.3.5-7.9.2.2 1.6 1.4 2.5 3.2 2.6 1.4.1 2.8-.1 4-.5v2.2c-1.6.6-3.4.8-5.2.6-3.3-.4-5.4-2.5-5.6-6.4L5.8 8C5.7 6.2 6.6 4.6 8.3 4c3.4-1.3 7-1.3 10.4.1z"/><path d="M9.6 12.8V9.6a1.6 1.6 0 0 1 3.2 0v1.5M12.8 11.1V9.6a1.6 1.6 0 0 1 3.2 0v3.2"/>',
    // Raspberry Pi: raspberry, two leaves over a cluster of drupelets
@@ -47,7 +59,7 @@ const logos: Record<string, string> = {
    // Windows: four panes in perspective
    windows: '<path class="t" d="M3 5.6l7.5-1.1v7H3zM13 4.1l8-1.1v8.5h-8zM3 12.5h7.5v7L3 18.4zM13 12.5h8V21l-8-1.1z"/>',
    // Apple: bitten apple with the leaf
-   apple: '<path class="t" d="M15.8 7.3c-1.3 0-2.4.8-3.8.8s-2.5-.8-3.8-.8C5.6 7.3 4 9.7 4 12.7c0 4.2 2.8 8.3 4.9 8.3 1.2 0 1.8-.7 3.1-.7s1.9.7 3.1.7c1.7 0 3.4-2.6 4.3-5.1-1.8-.8-3-2.5-3-4.5 0-1.6.8-3 2-3.8-.8-.9-1.6-1.3-2.6-1.3z"/><path class="f" d="M12.2 5.6c0-1.8 1.4-3.2 3.1-3.3 0 1.8-1.4 3.2-3.1 3.3z"/>',
+   apple: '<path class="t" d="M15.8 7.3c-1.3 0-2.4.8-3.8.8s-2.5-.8-3.8-.8C5.6 7.3 4 9.7 4 12.7c0 4.2 2.8 8.3 4.9 8.3 1.2 0 1.8-.7 3.1-.7s1.9.7 3.1.7c1.7 0 3.4-2.6 4.3-5.1-1.8-.8-3-2.5-3-4.5 0-1.6.8-3 2-3.8-.7-.6-1.5-.3-2.6-.3z"/><path class="f" d="M12.2 5.6c0-1.8 1.4-3.2 3.1-3.3 0 1.8-1.4 3.2-3.1 3.3z"/>',
    // Android: head with antennas
    android: '<path class="t" d="M4 19.5a8 8 0 0 1 16 0z"/><path d="M7.3 12.6L5.6 9.4M16.7 12.6l1.7-3.2"/><circle class="d" cx="9" cy="16" r="1.1"/><circle class="d" cx="15" cy="16" r="1.1"/>'
 };

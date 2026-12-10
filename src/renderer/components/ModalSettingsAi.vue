@@ -42,6 +42,11 @@
                               @change="settingsStore.changeAiAgent(agent.id)"
                            >
                            <i class="form-icon" />
+                           <BaseIcon
+                              :icon-name="agentIcon(agent)"
+                              :stroke-width="THIN_STROKE"
+                              :size="18"
+                           />
                            <span class="text-bold">{{ agent.name }}</span>
                         </label>
                         <span class="ai-agent-kind">{{ agent.kind === 'ollama' ? t('ai.builtinAgent') : presetOf(agent) ? t('ai.presetAgent') : t('ai.customAgent') }}</span>
@@ -115,7 +120,28 @@
                      option-label="name"
                      :aria-label="t('ai.addAgent')"
                      :placeholder="t('ai.addAgent')"
-                  />
+                  >
+                     <template #value="{ option }">
+                        <span class="ai-agent-option">
+                           <BaseIcon
+                              :icon-name="option.$data.icon"
+                              :stroke-width="THIN_STROKE"
+                              :size="16"
+                           />
+                           <span class="cut-text">{{ option.label }}</span>
+                        </span>
+                     </template>
+                     <template #option="{ option }">
+                        <span class="ai-agent-option">
+                           <BaseIcon
+                              :icon-name="option.$data.icon"
+                              :stroke-width="THIN_STROKE"
+                              :size="16"
+                           />
+                           {{ option.label }}
+                        </span>
+                     </template>
+                  </BaseSelect>
                   <button
                      type="button"
                      class="btn btn-primary ml-2"
@@ -189,8 +215,9 @@ import BaseIcon from '@/components/BaseIcon.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import ModalAiAgentEdit from '@/components/ModalAiAgentEdit.vue';
 import Ai from '@/ipc-api/Ai';
-import { agentFromPreset, duplicateAgent, newOllamaAgent } from '@/libs/ai/agentSettings';
+import { agentFromPreset, agentIcon, duplicateAgent, newOllamaAgent } from '@/libs/ai/agentSettings';
 import { MAX_SAVED_CHATS } from '@/libs/ai/chatHistory';
+import { THIN_STROKE } from '@/libs/icons';
 import { useAiChatStore } from '@/stores/aiChat';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useSettingsStore } from '@/stores/settings';
@@ -224,9 +251,9 @@ const commandLine = (agent: AiAgentConfig) => agent.kind === 'ollama'
 const addOptions = computed(() => [
    ...AGENT_PRESETS
       .filter(p => !p.unsafe && !aiAgents.value.some(a => a.preset === p.id))
-      .map(p => ({ id: p.id, name: p.name })),
-   { id: '__ollama', name: t('ai.ollamaAgent') },
-   { id: '__custom', name: t('ai.customAgent') }
+      .map(p => ({ id: p.id, name: p.name, icon: agentIcon({ preset: p.id }) })),
+   { id: '__ollama', name: t('ai.ollamaAgent'), icon: agentIcon({ kind: 'ollama' }) },
+   { id: '__custom', name: t('ai.customAgent'), icon: agentIcon({}) }
 ]);
 
 const edit = (agent: AiAgentConfig) => {
@@ -325,6 +352,13 @@ const toggleEnabled = () => {
     gap: 0.4rem;
   }
 
+  // Logo and name centered on the radio (absolutely positioned, unaffected by the flex layout)
+  .ai-agent-main .form-radio {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+  }
+
   .ai-agent-kind {
     font-size: 0.6rem;
     text-transform: uppercase;
@@ -355,6 +389,18 @@ const toggleEnabled = () => {
   display: flex;
   align-items: center;
   max-width: 30rem;
+
+  // A flex box, not inline: an inline box aligned to the middle makes the line taller and pushes the content down
+  .ai-agent-option {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    min-width: 0;
+
+    .cut-text {
+      min-width: 0;
+    }
+  }
 
   > span {
     white-space: nowrap;

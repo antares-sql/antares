@@ -35,7 +35,11 @@
             v-if="searchable && !isOpen || !searchable"
             :id="valueId"
             :class="{ 'select__placeholder': currentOptionLabel === undefined && placeholder }"
-         >{{ currentOptionLabel ?? placeholder }}</span>
+         ><slot
+            v-if="currentOption"
+            name="value"
+            :option="currentOption"
+         >{{ currentOptionLabel }}</slot><template v-else>{{ placeholder }}</template></span>
       </div>
       <Transition :name="animation">
          <div
@@ -288,9 +292,10 @@ export default defineComponent({
          internalValue.value = val;
       });
 
-      const currentOptionLabel = computed(() =>
-         flattenOptions.value.find(d => d.value === internalValue.value)?.label
+      const currentOption = computed(() =>
+         flattenOptions.value.find(d => d.value === internalValue.value)
       );
+      const currentOptionLabel = computed(() => currentOption.value?.label);
 
       /** ARIA state of the combobox, on the element that has the focus */
       const comboboxAttrs = computed(() => ({
@@ -526,6 +531,7 @@ export default defineComponent({
          searchText,
          searchInputStyle,
          filteredOptions,
+         currentOption,
          currentOptionLabel,
          activate,
          deactivate,

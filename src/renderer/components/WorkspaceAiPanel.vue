@@ -33,7 +33,28 @@
             :disabled="chat.busy"
             :aria-label="t('ai.agent')"
             @change="settingsStore.changeAiAgent(selectedAgentId)"
-         />
+         >
+            <template #value="{ option }">
+               <span class="ai-agent-option">
+                  <BaseIcon
+                     :icon-name="option.$data.icon"
+                     :stroke-width="THIN_STROKE"
+                     :size="16"
+                  />
+                  <span class="cut-text">{{ option.label }}</span>
+               </span>
+            </template>
+            <template #option="{ option }">
+               <span class="ai-agent-option">
+                  <BaseIcon
+                     :icon-name="option.$data.icon"
+                     :stroke-width="THIN_STROKE"
+                     :size="16"
+                  />
+                  {{ option.label }}
+               </span>
+            </template>
+         </BaseSelect>
          <div class="workspace-ai-panel-actions">
             <button
                type="button"
@@ -346,8 +367,9 @@ import BaseSelect from '@/components/BaseSelect.vue';
 import WorkspaceAiPanelItem from '@/components/WorkspaceAiPanelItem.vue';
 import Ai from '@/ipc-api/Ai';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
-import { isAiAllowed } from '@/libs/ai/agentSettings';
+import { agentIcon, isAiAllowed } from '@/libs/ai/agentSettings';
 import { AiMention, mentionAt, mentionSuggestions, queryTabTitle } from '@/libs/ai/mentions';
+import { THIN_STROKE } from '@/libs/icons';
 import { getAiPanelWidth } from '@/libs/resizePanels';
 import { useAiChatStore } from '@/stores/aiChat';
 import { useApplicationStore } from '@/stores/application';
@@ -385,7 +407,7 @@ const agent = computed(() => aiAgents.value.find(a => a.id === aiAgentId.value) 
 /** Configured agents, without the presets Antares refuses to start */
 const agentOptions = computed(() => aiAgents.value
    .filter(a => !AGENT_PRESETS.find(p => p.id === a.preset)?.unsafe)
-   .map(a => ({ id: a.id, name: a.name })));
+   .map(a => ({ id: a.id, name: a.name, icon: agentIcon(a) })));
 const loginCommand = computed(() => AGENT_PRESETS.find(p => p.id === agent.value?.preset)?.login ?? '');
 const connectionAllowed = computed(() => isAiAllowed(connectionsStore.getConnectionByUid(props.connection.uid)?.ai));
 const dialect = computed(() => workspace.value?.customizations?.sqlDialect as string | undefined);
@@ -694,6 +716,18 @@ onBeforeUnmount(() => {
     .workspace-ai-panel-agent {
       min-width: 0;
       max-width: 10rem;
+
+      // A flex box, not inline: an inline box aligned to the middle makes the line taller and pushes the content down
+      .ai-agent-option {
+        display: flex;
+        align-items: center;
+        gap: 0.3rem;
+        min-width: 0;
+
+        .cut-text {
+          min-width: 0;
+        }
+      }
     }
 
     .workspace-ai-panel-actions {

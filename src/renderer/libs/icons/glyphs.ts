@@ -28,6 +28,7 @@ export const glyphs: Record<string, string> = {
    commit: '<circle class="t" cx="12" cy="12" r="3.5"/><path d="M3 12h5.5M15.5 12H21"/>',
    user: '<circle class="f" cx="12" cy="8" r="4"/><path d="M4.5 20.5v-1a5 5 0 0 1 5-5h5a5 5 0 0 1 5 5v1"/>',
    users: '<circle class="f" cx="9" cy="8" r="3.5"/><path d="M3 20v-.5A4.5 4.5 0 0 1 7.5 15h3a4.5 4.5 0 0 1 4.5 4.5v.5M15.5 4.6a3.5 3.5 0 0 1 0 6.8M18 15.2a4.5 4.5 0 0 1 3 4.3v.5"/>',
+   robot: '<path d="M12 7.5V5M2.8 12v3.5M21.2 12v3.5"/><circle class="d" cx="12" cy="3.8" r="1.4"/><rect x="5" y="7.5" width="14" height="12.5" rx="3.5"/><circle class="d" cx="9.3" cy="12.6" r="1.3"/><circle class="d" cx="14.7" cy="12.6" r="1.3"/><path d="M10 16.4h4"/>',
 
    /* ---------- files and containers ---------- */
    file: '<path d="M14 3H7.5A2.5 2.5 0 0 0 5 5.5v13A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5V8z"/><path class="f" d="M14 3v3.5A1.5 1.5 0 0 0 15.5 8H19z"/>',
