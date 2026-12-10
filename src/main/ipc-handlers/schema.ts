@@ -292,10 +292,10 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
                      setTimeout(() => worker.terminate(), 10000).unref();
                      resolve({ status: 'success', response: payload });
                      break;
-                  case 'cancel':
+                  case 'cancel': // aborted by the user (abort-import-sql)
                      release();
                      worker.terminate();
-                     resolve({ status: 'error', response: 'Operation cancelled' });
+                     resolve({ status: 'success', response: { cancelled: true } });
                      break;
                   case 'error':
                      release();
