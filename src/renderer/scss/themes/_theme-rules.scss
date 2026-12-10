@@ -8,17 +8,35 @@
   color: var(--text);
   background: var(--bg-app);
 
-  ::-webkit-scrollbar-track {
-    background: var(--scrollbar-track);
+  /*
+   * Scrollbars appear only on the active scroll area (under the pointer or scrolling): the class is
+   * set by libs/scrollbars.ts, which fades them in and out through --scrollbar-opacity (0-1).
+   * They keep their space when hidden, so the content never shifts.
+   */
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-thumb,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
   }
 
   ::-webkit-scrollbar-thumb {
-    background: var(--scrollbar-thumb);
     border-radius: calc(var(--radius) / 2);
+  }
 
-    &:hover {
-      background: var(--scrollbar-thumb-hover);
+  .scrollbar-visible {
+    &::-webkit-scrollbar-track {
+      background: color-mix(in srgb, var(--scrollbar-track) calc(var(--scrollbar-opacity, 1) * 100%), transparent);
     }
+
+    &::-webkit-scrollbar-thumb {
+      background: color-mix(in srgb, var(--scrollbar-thumb) calc(var(--scrollbar-opacity, 1) * 100%), transparent);
+    }
+  }
+
+  // Also while dragging the thumb out of its area
+  ::-webkit-scrollbar-thumb:hover,
+  ::-webkit-scrollbar-thumb:active {
+    background: var(--scrollbar-thumb-hover);
   }
 
   option,

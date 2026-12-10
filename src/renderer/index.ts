@@ -19,6 +19,7 @@ import { installDropdownKeyboard } from '@/libs/a11y/dropdowns';
 import { installFormLabels } from '@/libs/a11y/formLabels';
 import { installInputModality } from '@/libs/a11y/inputModality';
 import { installRegionNavigation } from '@/libs/a11y/regions';
+import { installScrollbars } from '@/libs/scrollbars';
 import { useApplicationStore } from '@/stores/application';
 import { QueryLog, useConsoleStore } from '@/stores/console';
 import { useNotificationsStore } from '@/stores/notifications';
@@ -44,6 +45,7 @@ installDropdownKeyboard();
 installRegionNavigation();
 installFormLabels();
 installAnnouncer();
+installScrollbars();
 
 const { locale } = useSettingsStore();
 i18n.global.locale.value = locale;
