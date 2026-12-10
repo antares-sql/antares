@@ -10,7 +10,7 @@
       background-clip: padding-box;
       border-radius: .5rem;
       box-shadow: 0 0 0 .1rem $bg-color-light;
-      color: $light-color;
+      color: var(--primary-color-text); // Antares: readable on any folder color
       content: attr(data-badge);
       display: inline-block;
       transform: translate(-.05rem, -.5rem);

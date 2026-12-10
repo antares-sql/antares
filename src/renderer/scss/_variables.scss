@@ -7,7 +7,17 @@ $bg-color-light-dark: #3f3f3f;
 $bg-color-gray: #272727;
 $bg-color-light-gray: #f1f1f1;
 $light-color: #fdfdfd;
-$primary-color: #e36929;
+// Accent: runtime token, follows the connection folder color (set by TheFooter.vue).
+// Shades use relative colors (same HSL steps as Spectre's build-time ones), so they follow it too.
+$primary-color: var(--primary-color);
+$primary-color-dark: unquote("hsl(from var(--primary-color) h s calc(l - 3))");
+$primary-color-light: unquote("hsl(from var(--primary-color) h s calc(l + 3))");
+$secondary-color: unquote("hsl(from var(--primary-color) h s calc(l + 37.5))");
+$secondary-color-dark: unquote("hsl(from var(--primary-color) h s calc(l + 34.5))");
+$secondary-color-light: unquote("hsl(from var(--primary-color) h s calc(l + 40.5))");
+$link-color: var(--primary-color);
+$link-color-dark: unquote("hsl(from var(--primary-color) h s calc(l - 10))");
+$link-color-light: unquote("hsl(from var(--primary-color) h s calc(l + 10))");
 $success-color: var(--success); // theme tokens: values in themes/*-theme.scss
 $error-color: var(--error);
 $warning-color: var(--warning);
