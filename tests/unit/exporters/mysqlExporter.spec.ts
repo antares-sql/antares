@@ -14,7 +14,7 @@ const ROWS: [string, Record<string, unknown>[]][] = [
    ['SHOW CREATE TABLE', [{ Table: 't', 'Create Table': 'CREATE TABLE `t` (\n  `id` int NOT NULL,\n  `s` varchar(5) COLLATE utf8mb4_0900_as_cs,\n  `pt` point NOT NULL /*!80003 SRID 0 */\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci' }]],
    ['SELECT TABLE_NAME AS name', [{ name: 'v' }]],
    ['SHOW CREATE VIEW', [{ 'Create View': 'CREATE ALGORITHM=UNDEFINED DEFINER=`root`@`%` SQL SECURITY DEFINER VIEW `antares`.`v` AS select `t`.`id` AS `id` from `t`' }]],
-   ['SHOW TRIGGERS', [{ Trigger: 'tr', Timing: 'BEFORE', Event: 'INSERT', Table: 't', Statement: 'SET NEW.id = 1', sql_mode: 'NO_AUTO_CREATE_USER,STRICT_TRANS_TABLES', Definer: 'root@%' }]],
+   ['SHOW TRIGGERS', [{ Trigger: 'tr', Timing: 'BEFORE', Event: 'INSERT', Table: 't', Statement: 'SET NEW.s = NEW.s COLLATE utf8mb4_0900_ai_ci', sql_mode: 'NO_AUTO_CREATE_USER,STRICT_TRANS_TABLES', Definer: 'root@%' }]],
    ['SHOW FUNCTION STATUS', [{ Name: 'f', Type: 'FUNCTION', Definer: 'root@%' }]],
    ['SHOW CREATE FUNCTION', [{ sql_mode: 'STRICT_TRANS_TABLES', 'Create Function': 'CREATE DEFINER=`root`@`%` FUNCTION `f`(x int) RETURNS int DETERMINISTIC RETURN x * 2' }]],
    ['SELECT * FROM information_schema.EVENTS', [{
@@ -24,7 +24,7 @@ const ROWS: [string, Record<string, unknown>[]][] = [
       EXECUTE_AT: '2030-01-01 00:00:00',
       ON_COMPLETION: 'NOT PRESERVE',
       STATUS: 'ENABLED',
-      EVENT_DEFINITION: 'DELETE FROM t',
+      EVENT_DEFINITION: 'DELETE FROM t WHERE s COLLATE utf8mb4_0900_ai_ci = 1',
       DEFINER: 'root@%',
       EVENT_COMMENT: ''
    }]]
@@ -77,7 +77,7 @@ describe('mysql exporter', () => {
       expect(out).toContain('LOCK TABLES `t` WRITE;');
       expect(out).toContain('COLLATE=utf8mb4_0900_ai_ci');
       expect(out).toContain('SET SQL_MODE=\'NO_AUTO_CREATE_USER,STRICT_TRANS_TABLES\' */;');
-      expect(out).toContain('/*!50106 EVENT `ev` ON SCHEDULE AT \'2030-01-01 00:00:00\' ON COMPLETION NOT PRESERVE ENABLE COMMENT \'\' DO DELETE FROM t*/;;');
+      expect(out).toContain('/*!50106 EVENT `ev` ON SCHEDULE AT \'2030-01-01 00:00:00\' ON COMPLETION NOT PRESERVE ENABLE COMMENT \'\' DO DELETE FROM t WHERE s COLLATE utf8mb4_0900_ai_ci = 1*/;;');
    });
 
    it('compatible dump has no conditional comments, definers, locks or server-specific collations', async () => {
@@ -99,11 +99,11 @@ describe('mysql exporter', () => {
       expect(out).toContain('`s` varchar(5) COLLATE utf8mb4_unicode_ci');
       expect(out).toContain('CREATE VIEW `v` AS SELECT 1 AS `id`, 1 AS `s`;');
       expect(out).toContain('CREATE ALGORITHM=UNDEFINED SQL SECURITY DEFINER VIEW `v` AS select');
-      expect(out).toContain('SET SQL_MODE=\'STRICT_TRANS_TABLES\';\nDROP TRIGGER IF EXISTS `tr`;\nDELIMITER ;;\nCREATE TRIGGER `tr` BEFORE INSERT ON `t` FOR EACH ROW SET NEW.id = 1;;\nDELIMITER ;');
+      expect(out).toContain('SET SQL_MODE=\'STRICT_TRANS_TABLES\';\nDROP TRIGGER IF EXISTS `tr`;\nDELIMITER ;;\nCREATE TRIGGER `tr` BEFORE INSERT ON `t` FOR EACH ROW SET NEW.s = NEW.s COLLATE utf8mb4_unicode_ci;;\nDELIMITER ;');
       expect(out).toContain('DROP FUNCTION IF EXISTS `f`;');
       expect(out).toContain('CREATE FUNCTION `f`(x int) RETURNS int DETERMINISTIC RETURN x * 2;;');
       expect(out).toContain('DROP EVENT IF EXISTS `ev`;');
-      expect(out).toContain('CREATE EVENT `ev` ON SCHEDULE AT \'2030-01-01 00:00:00\' ON COMPLETION NOT PRESERVE ENABLE COMMENT \'\' DO DELETE FROM t;;');
+      expect(out).toContain('CREATE EVENT `ev` ON SCHEDULE AT \'2030-01-01 00:00:00\' ON COMPLETION NOT PRESERVE ENABLE COMMENT \'\' DO DELETE FROM t WHERE s COLLATE utf8mb4_unicode_ci = 1;;');
       // The SQL mode of the objects is replaced by the one of the dump, with no session variable
       expect(out).toContain('SET SQL_MODE=\'NO_AUTO_VALUE_ON_ZERO\';\n\n');
    });

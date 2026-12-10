@@ -39,6 +39,7 @@
                               required
                               readonly
                               :title="outputFile"
+                              :aria-label="t('general.filePath')"
                               @click.prevent="openPathDialog"
                            >
                            <button

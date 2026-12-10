@@ -17,4 +17,10 @@ describe('export path', () => {
       expect(replaceExportExtension('/d/dump.txt', 'sql')).toBe('/d/dump.txt.sql');
       expect(replaceExportExtension('C:\\d\\x.SQL', 'sql.zip')).toBe('C:\\d\\x.sql.zip');
    });
+
+   // Windows and macOS dialogs add the extension of the filter (zip) to a name typed without one
+   it('turns a bare .zip into .sql.zip', () => {
+      expect(replaceExportExtension('/d/dump.zip', 'sql.zip')).toBe('/d/dump.sql.zip');
+      expect(replaceExportExtension('/d/dump.ZIP', 'sql')).toBe('/d/dump.sql');
+   });
 });

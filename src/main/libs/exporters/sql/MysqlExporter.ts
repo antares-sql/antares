@@ -297,7 +297,7 @@ ${footer}
             sqlString += this._compatObject(
                sqlMode,
                `DROP TRIGGER IF EXISTS ${this.quoteName(name)}`,
-               `CREATE TRIGGER ${this.quoteName(name)} ${timing} ${event} ON ${this.quoteName(table)} FOR EACH ROW ${statement}`
+               portableCollations(`CREATE TRIGGER ${this.quoteName(name)} ${timing} ${event} ON ${this.quoteName(table)} FOR EACH ROW ${statement}`)
             );
             continue;
          }
@@ -350,7 +350,7 @@ ${footer}
             sqlString += this._compatObject(
                sqlMode,
                `DROP EVENT IF EXISTS ${this.quoteName(name)}`,
-               `CREATE EVENT ${this.quoteName(name)} ${body}`
+               portableCollations(`CREATE EVENT ${this.quoteName(name)} ${body}`)
             );
             continue;
          }

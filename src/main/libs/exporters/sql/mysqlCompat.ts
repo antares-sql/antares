@@ -33,33 +33,61 @@ export const portableSqlMode = (mode: string) => (mode || '')
    .filter(m => PORTABLE_SQL_MODES.has(m.trim().toUpperCase()))
    .join(',');
 
-const COLLATE_CLAUSE = /(\bCOLLATE\s*=?\s*)(\w+)/gi;
+/** String literals and quoted identifiers: skipped by the rewrites below */
+const QUOTED = '\'(?:[^\'\\\\]|\\\\[\\s\\S]|\'\')*\'|"(?:[^"\\\\]|\\\\[\\s\\S]|"")*"|`(?:[^`]|``)*`';
+
+const COLLATE_CLAUSE = new RegExp(`(${QUOTED})|(\\bCOLLATE\\s*=?\\s*)(\\w+)`, 'gi');
 /** UCA 9.0.0 collations of MySQL 8 (utf8mb4_0900_ai_ci, utf8mb4_de_0900_ai_ci) and UCA 14 of MariaDB 11 (utf8mb4_uca1400_ai_ci, uca1400_ai_ci) */
 const SERVER_SPECIFIC_COLLATION = /(^|_)(0900|uca1400)(_|$)/i;
 
 /**
- * Collations known only to newer MySQL or MariaDB versions become utf8mb4_unicode_ci (utf8mb4_bin for binary ones).
+ * Collations known only to newer MySQL or MariaDB versions become <charset>_unicode_ci (<charset>_bin for binary ones),
+ * the character set being the prefix of the name (utf8mb4 for MariaDB names without one, e.g. uca1400_ai_ci).
  * Only names after COLLATE are rewritten, never string literals.
  */
-export const portableCollations = (sql: string) => sql.replace(COLLATE_CLAUSE, (match, clause: string, name: string) => {
-   if (!SERVER_SPECIFIC_COLLATION.test(name)) return match;
+export const portableCollations = (sql: string) => sql.replace(COLLATE_CLAUSE, (match, quoted: string, clause: string, name: string) => {
+   if (quoted || !SERVER_SPECIFIC_COLLATION.test(name)) return match;
 
-   const charset = /^utf8mb3_/i.test(name) ? 'utf8mb3' : 'utf8mb4';
+   const prefix = name.split('_')[0];
+   const charset = /^(0900|uca1400)$/i.test(prefix) ? 'utf8mb4' : prefix;
    return `${clause}${charset}_${/_bin$/i.test(name) ? 'bin' : 'unicode_ci'}`;
 });
 
-const CONDITIONAL_COMMENT = /(\s*)\/\*!(\d{5})\s?([\s\S]*?)\s*\*\//g;
+const CONDITIONAL_COMMENT = new RegExp(`(${QUOTED})|(\\s*)/\\*!(\\d{5})\\s?([\\s\\S]*?)\\s*\\*/`, 'g');
+/** A CHECK of MySQL 8 that is not enforced: rows may violate it, they would be rejected by an enforced one */
+const NOT_ENFORCED_CHECK = /^\s*(CONSTRAINT\s+.*?\s+)?CHECK\s*\(.*\/\*!80016 NOT ENFORCED \*\/(,?)\s*$/i;
+
+const dropNotEnforcedChecks = (sql: string) => {
+   const lines: string[] = [];
+   for (const line of sql.split('\n')) {
+      const check = line.match(NOT_ENFORCED_CHECK);
+      if (!check) {
+         lines.push(line);
+         continue;
+      }
+      // Last definition of the table: the previous one loses its comma
+      if (!check[2] && lines.length)
+         lines[lines.length - 1] = lines[lines.length - 1].replace(/,\s*$/, '');
+   }
+   return lines.join('\n');
+};
 
 /**
  * Conditional comments of SHOW CREATE TABLE (/*!80003 SRID 0 *\/, /*!50100 PARTITION BY ... *\/): the MySQL 8-only
- * ones are dropped (MariaDB, whose version numbers are higher, would run them), the older ones become plain SQL
+ * ones are dropped (MariaDB, whose version numbers are higher, would run them), the older ones become plain SQL.
+ * CHECK constraints that are NOT ENFORCED are dropped with their line.
  */
-export const portableConditionalComments = (sql: string) => sql.replace(CONDITIONAL_COMMENT, (_match, space: string, version: string, body: string) =>
-   Number(version) >= 80000 ? '' : `${space}${body}`
+export const portableConditionalComments = (sql: string) => dropNotEnforcedChecks(sql).replace(
+   CONDITIONAL_COMMENT,
+   (match, quoted: string, space: string, version: string, body: string) => {
+      if (quoted) return match;
+      return Number(version) >= 80000 ? '' : `${space}${body}`;
+   }
 );
 
 const ACCOUNT_PART = '(?:`(?:[^`]|``)*`|\'(?:[^\'\\\\]|\'\'|\\\\.)*\'|[\\w.$%:-]+)';
-const DEFINER_CLAUSE = new RegExp(`\\bDEFINER\\s*=\\s*(?:CURRENT_USER(?:\\(\\))?|${ACCOUNT_PART}@${ACCOUNT_PART})\\s*`, 'i');
+// MariaDB roles have no host
+const DEFINER_CLAUSE = new RegExp(`\\bDEFINER\\s*=\\s*(?:CURRENT_USER(?:\\(\\))?|${ACCOUNT_PART}(?:@${ACCOUNT_PART})?)\\s*`, 'i');
 
-/** Removes the DEFINER=user@host clause (the user may not exist on the target server): the importing user becomes the definer */
+/** Removes the DEFINER=user@host (or role) clause: the user may not exist on the target server, the importing user becomes the definer */
 export const stripDefiner = (sql: string) => sql.replace(DEFINER_CLAUSE, '');
