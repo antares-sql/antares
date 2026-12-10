@@ -20,13 +20,13 @@
   --bg-overlay: rgb(29 29 29 / 75%);
 
   /* Text */
-  --text: #3b4351;
-  --text-muted: #66758c;
-  --text-placeholder: #bcc3ce;
+  --text: #343b47;
+  --text-muted: #5b687c;
+  --text-placeholder: #8e96a3;
 
   /* Status (connection state, notifications, validation). Keep them dark enough for white text */
-  --success: #32b643;
-  --warning: #e0a40c;
+  --success: #2a9f3b;
+  --warning: #c78f00;
   --error: #de3b28;
 
   /* Borders */
@@ -43,11 +43,11 @@
 
   /* Menus, modals, popups */
   --menu-hover-bg: rgb(0 0 0 / 10%);
-  --menu-hover-text: #3b4351;
+  --menu-hover-text: #343b47;
   --modal-header-bg: #3f3f3f;
   --modal-header-text: #fff;
   --context-bg: #fdfdfd;
-  --context-text: #3b4351;
+  --context-text: #343b47;
   --context-hover: rgb(0 0 0 / 7%);
   --context-border: #bcc3ce;
   --tooltip-bg: rgb(48 55 66 / 95%);
@@ -95,14 +95,14 @@
   --diagram-relation: #8a8a8a;
 
   /* Column data types (grid, field lists, autocompletion) */
-  --type-string: seagreen;
-  --type-number: cornflowerblue;
-  --type-date: coral;
-  --type-bit: lightskyblue;
+  --type-string: #1e7a46;
+  --type-number: #2f66c8;
+  --type-date: #b84a1a;
+  --type-bit: #0b76ad;
   --type-blob: darkorchid;
-  --type-array: yellowgreen;
-  --type-enum: goldenrod;
-  --type-unknown: gray;
+  --type-array: #557a0c;
+  --type-enum: #966800;
+  --type-unknown: #6b6b6b;
 
   /* Table size chart in the explorer */
   --size-chart-fill: teal;
