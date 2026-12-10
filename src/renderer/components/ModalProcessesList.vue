@@ -200,6 +200,7 @@ import ModalProcessesListRow from '@/components/ModalProcessesListRow.vue';
 import { useFilters } from '@/composables/useFilters';
 import { useFocusTrap } from '@/composables/useFocusTrap';
 import Schema from '@/ipc-api/Schema';
+import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { copyText } from '@/libs/copyText';
 import { useConnectionsStore } from '@/stores/connections';
 import { useNotificationsStore } from '@/stores/notifications';
@@ -212,7 +213,8 @@ const { localeString } = useFilters();
 const { addNotification } = useNotificationsStore();
 const { getConnectionName } = useConnectionsStore();
 
-const { trapRef } = useFocusTrap();
+// Opened with the mouse: no autofocus on the toolbar buttons (Spectre highlights a focused .btn)
+const { trapRef } = useFocusTrap({ disableAutofocus: !isKeyboardModality() });
 
 const props = defineProps({
    connection: Object as Prop<ConnectionParams>
