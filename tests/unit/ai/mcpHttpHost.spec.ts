@@ -54,7 +54,8 @@ describe('MCP HTTP host', () => {
       await client.connect(new StreamableHTTPClientTransport(new URL(ep.url), {
          requestInit: { headers: { Authorization: `Bearer ${ep.token}` } }
       }));
-      expect((await client.listTools()).tools).toHaveLength(4);
+      // Structure tools and get_app_help (no tab bridge here)
+      expect((await client.listTools()).tools).toHaveLength(5);
       await client.close();
    });
 

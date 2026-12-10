@@ -3,6 +3,7 @@ import { app, BrowserWindow, ipcMain } from 'electron';
 import Store from 'electron-store';
 
 import { AgentSessionManager } from '../libs/ai/AgentSessionManager';
+import { electronHelpEnvironment } from '../libs/ai/helpEnvironment';
 import { createTabBridge } from '../libs/ai/tabBridge';
 import { DatabaseClient } from '../libs/db/core/contracts';
 import ai from './ai';
@@ -34,6 +35,7 @@ function registerAi () {
       connections,
       isEnabled: () => settingsStore.get('ai_enabled', true) === true,
       tabs,
+      help: electronHelpEnvironment(),
       emit: (event: AiSessionEvent) => {
          for (const window of BrowserWindow.getAllWindows())
             window.webContents.send('ai-session-event', event);

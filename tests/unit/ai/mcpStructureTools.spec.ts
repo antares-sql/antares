@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { AiConnectionPolicy } from '../../../src/common/interfaces/ai';
 import { resolveAiPolicy } from '../../../src/common/libs/aiPolicy';
-import { STRUCTURE_TOOL_NAMES } from '../../../src/common/libs/aiToolNames';
+import { HELP_TOOL_NAMES, STRUCTURE_TOOL_NAMES } from '../../../src/common/libs/aiToolNames';
 import { createAntaresMcpServer } from '../../../src/main/libs/ai/mcp/antaresMcpServer';
 import { AiTableDescription } from '../../../src/main/libs/ai/mcp/structureReader';
 import { fakeReader } from './fakeReader';
@@ -59,7 +59,7 @@ describe('Antares MCP structure tools', () => {
    it('exposes the structure tools', async () => {
       const client = await connect();
       const { tools } = await client.listTools();
-      expect(tools.map(t => t.name).sort()).toEqual([...STRUCTURE_TOOL_NAMES].sort());
+      expect(tools.map(t => t.name).sort()).toEqual([...STRUCTURE_TOOL_NAMES, ...HELP_TOOL_NAMES].sort());
    });
 
    it('lists only the session connection without credentials', async () => {

@@ -7,8 +7,11 @@ export const STRUCTURE_TOOL_NAMES: readonly string[] = ['list_connections', 'lis
 /** Tools that work on the query tabs of the workspace (the agent never runs SQL itself) */
 export const TAB_TOOL_NAMES: readonly string[] = ['list_tabs', 'read_tab', 'open_query_tab', 'write_to_tab', 'request_tab_access', 'propose_change', 'get_tab_result'];
 
+/** Help about the app itself (features, shortcuts, settings, support) */
+export const HELP_TOOL_NAMES: readonly string[] = ['get_app_help'];
+
 /** Tools of the Antares MCP server */
-export const ANTARES_TOOL_NAMES: readonly string[] = [...STRUCTURE_TOOL_NAMES, ...TAB_TOOL_NAMES];
+export const ANTARES_TOOL_NAMES: readonly string[] = [...STRUCTURE_TOOL_NAMES, ...TAB_TOOL_NAMES, ...HELP_TOOL_NAMES];
 
 /**
  * Title formats agents use for MCP tools: `antares: describe_table` (Claude ACP), `antares-describe_table` (Copilot),

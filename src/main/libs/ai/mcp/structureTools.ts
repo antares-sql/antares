@@ -4,6 +4,7 @@ import { isAiEnabled } from 'common/libs/aiPolicy';
 import { z } from 'zod';
 
 import type { TabBridge } from '../tabBridge';
+import type { HelpEnvironment } from './help';
 import { AiTableSummary, StructureReader } from './structureReader';
 
 export interface McpSessionContext {
@@ -15,6 +16,8 @@ export interface McpSessionContext {
    /** Workspace of the session and the bridge to its tabs (tab tools are registered only with both) */
    workspaceUid?: string;
    tabs?: TabBridge;
+   /** The running app, for get_app_help (version, packaging, shortcuts in use); a fallback without it */
+   help?: HelpEnvironment;
 }
 
 export const STRUCTURE_TOOL_NAMES = ['list_connections', 'list_schemas', 'search_tables', 'describe_table'] as const;

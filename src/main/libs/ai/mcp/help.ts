@@ -1,0 +1,252 @@
+import customizations from 'common/customizations';
+import { applyVersion } from 'common/customizations/resolve';
+import { ClientCode } from 'common/interfaces/antares';
+import { Customizations } from 'common/interfaces/customizations';
+import { shortcutEvents, ShortcutRecord, shortcuts as defaultShortcuts } from 'common/shortcuts';
+
+import { enUS } from '../../../../renderer/i18n/en-US';
+
+/**
+ * Help about Antares itself, for the agent (tool get_app_help): written in English, the agent answers
+ * in the user's language. Whatever changes with the app (shortcuts, engine features) is generated.
+ */
+
+export const REPOSITORY_URL = 'https://github.com/antares-sql/antares';
+export const ISSUES_URL = `${REPOSITORY_URL}/issues`;
+export const WEBSITE_URL = 'https://antares-sql.app/';
+export const AI_GUIDE_URL = 'https://antares-sql.app/docs/ai-agents/';
+
+export const HELP_TOPICS = ['overview', 'shortcuts', 'features', 'settings', 'ai', 'support'] as const;
+export type HelpTopic = typeof HELP_TOPICS[number];
+
+/** What the help reads from the running app (injected: tests and the agent test run without Electron) */
+export interface HelpEnvironment {
+   appVersion: string | null;
+   platform: NodeJS.Platform;
+   /** How the app was installed: flatpak, snap, appimage, microsoft-store or installer */
+   packaging: string;
+   logsPath: string | null;
+   /** Shortcuts in use: the defaults merged with the user's changes */
+   shortcuts (): ShortcutRecord[];
+}
+
+export const fallbackHelpEnvironment = (platform: NodeJS.Platform = process.platform): HelpEnvironment => ({
+   appVersion: null,
+   platform,
+   packaging: 'unknown',
+   logsPath: null,
+   shortcuts: () => platformDefaults(platform)
+});
+
+const platformDefaults = (platform: NodeJS.Platform) => defaultShortcuts.filter(s => s.os.includes(platform));
+
+const SUPPORT_LINE = `For bugs, feature requests or questions Antares can't answer, point the user to the GitHub repository: ${ISSUES_URL} (search existing issues first).`;
+
+/** `CommandOrControl+Shift+P` as the user sees it on their platform */
+export function formatAccelerator (accelerator: string, platform: NodeJS.Platform): string {
+   const isMac = platform === 'darwin';
+   return accelerator.split('+').map(part => {
+      switch (part.toLowerCase()) {
+         case 'commandorcontrol':
+         case 'cmdorctrl':
+            return isMac ? 'Cmd' : 'Ctrl';
+         case 'command':
+         case 'cmd':
+            return 'Cmd';
+         case 'control':
+            return 'Ctrl';
+         case 'alt':
+         case 'option':
+            return isMac ? 'Option' : 'Alt';
+         default:
+            return part.length === 1 ? part.toUpperCase() : part;
+      }
+   }).join('+');
+}
+
+/** English label of a shortcut event, from the reference locale */
+function eventLabel (event: string): string {
+   const def = shortcutEvents[event];
+   if (!def) return event.replace(/[-_]/g, ' ');
+   const [section, key] = def.i18n.split('.');
+   const text = (enUS as unknown as Record<string, Record<string, string>>)[section]?.[key];
+   if (!text) return event.replace(/[-_]/g, ' ');
+   return text.replace('{param}', String(def.i18nParam ?? ''));
+}
+
+const sameKeys = (a: string[], b: string[]) => {
+   const norm = (keys: string[]) => keys.map(k => k.toLowerCase()).sort().join('|');
+   return norm(a) === norm(b);
+};
+
+/** Editor and window keys that can't be changed in the settings (accelerator syntax) */
+const FIXED_SHORTCUTS: { action: string; keys: string[]; mac?: string[] }[] = [
+   { action: 'Show autocompletion (SQL editor)', keys: ['Control+Space'] },
+   { action: 'Find in editor', keys: ['CommandOrControl+F'] },
+   { action: 'Replace in editor', keys: ['CommandOrControl+H'], mac: ['CommandOrControl+Alt+F'] },
+   { action: 'Go to line', keys: ['CommandOrControl+L'] },
+   { action: 'Toggle line comment', keys: ['CommandOrControl+/'] },
+   { action: 'Toggle block comment', keys: ['CommandOrControl+Shift+/'] },
+   { action: 'Delete line', keys: ['CommandOrControl+D'] },
+   { action: 'Duplicate line', keys: ['CommandOrControl+Shift+D'] },
+   { action: 'Selection to upper case / lower case', keys: ['Control+U', 'Control+Shift+U'] },
+   { action: 'Fold all / unfold all', keys: ['Alt+0', 'Alt+Shift+0'] },
+   { action: 'Undo / redo', keys: ['CommandOrControl+Z', 'CommandOrControl+Shift+Z'] },
+   { action: 'Move focus to the next / previous area of the window', keys: ['F6', 'Shift+F6'] }
+];
+
+/** Keys by event, in order of first appearance (an event can have several records) */
+const keysByEvent = (records: ShortcutRecord[]) => {
+   const map = new Map<string, string[]>();
+   for (const record of records)
+      map.set(record.event, [...(map.get(record.event) ?? []), ...(record.keys as string[])]);
+   return map;
+};
+
+function shortcutsHelp (env: HelpEnvironment) {
+   const defaults = keysByEvent(platformDefaults(env.platform));
+   const current = keysByEvent(env.shortcuts());
+   const fmt = (keys: string[]) => keys.map(k => formatAccelerator(k, env.platform));
+
+   // Events the user removed stay listed with no keys: the action has no shortcut now
+   const events = [...current.keys(), ...[...defaults.keys()].filter(event => !current.has(event))];
+   const configurable = events.map(event => {
+      const keys = current.get(event) ?? [];
+      const def = defaults.get(event);
+      const isCustom = !def || !sameKeys(def, keys);
+      return {
+         action: eventLabel(event),
+         keys: fmt(keys),
+         ...(isCustom ? { customized: true, default: fmt(def ?? []) } : {})
+      };
+   });
+
+   return {
+      note: 'Shortcuts in use on this computer. "customized" marks the ones the user changed (with the default). The user changes them in Settings > Shortcuts: you cannot change them. Editor keys give way to an app shortcut on the same keys, except Find, which wins inside the editor.',
+      configurable,
+      fixed: FIXED_SHORTCUTS.map(s => ({
+         action: s.action,
+         keys: fmt(env.platform === 'darwin' && s.mac ? s.mac : s.keys)
+      }))
+   };
+}
+
+/** Engine features worth telling the user about, by customization flag */
+const FEATURES: [keyof Customizations, string][] = [
+   ['schemas', 'Schemas'],
+   ['tables', 'Tables'],
+   ['views', 'Views'],
+   ['triggers', 'Triggers'],
+   ['triggerFunctions', 'Trigger functions'],
+   ['routines', 'Stored procedures'],
+   ['functions', 'Functions'],
+   ['schedulers', 'Schedulers (events)'],
+   ['userTypes', 'User-defined types'],
+   ['indexes', 'Indexes'],
+   ['foreigns', 'Foreign keys'],
+   ['generatedColumns', 'Generated columns'],
+   ['tableDuplicate', 'Duplicate a table'],
+   ['tableCheck', 'Check constraints'],
+   ['tableDdl', 'Show the DDL of tables'],
+   ['schemaExport', 'Export to SQL dump'],
+   ['schemaImport', 'Import SQL dump'],
+   ['processesList', 'Processes list'],
+   ['usersManagement', 'Users management'],
+   ['variables', 'Server variables'],
+   ['cancelQueries', 'Cancel a running query'],
+   ['sshConnection', 'SSH tunnel'],
+   ['sslConnection', 'SSL connection'],
+   ['connectionString', 'Connection string'],
+   ['readOnlyMode', 'Read-only connections']
+];
+
+const ENGINE_NAMES: Record<ClientCode, string> = {
+   mysql: 'MySQL',
+   maria: 'MariaDB',
+   pg: 'PostgreSQL',
+   sqlite: 'SQLite',
+   firebird: 'Firebird SQL',
+   mssql: 'SQL Server'
+} as Record<ClientCode, string>;
+
+function featuresHelp (engine: { client: ClientCode; version: string } | null) {
+   const base = engine ? (customizations as Record<string, Customizations>)[engine.client] : null;
+   if (!engine || !base) return { note: 'Engine of this connection unknown: features vary by engine.' };
+
+   const resolved = applyVersion(base, engine.version.replace(/^[^\d]*/, ''));
+   const has = (flag: keyof Customizations) => resolved[flag] === true;
+
+   return {
+      engine: ENGINE_NAMES[engine.client] ?? engine.client,
+      serverVersion: engine.version || null,
+      note: 'What Antares supports on the engine of this connection. Unsupported is about Antares, not the database server: the user can still run the SQL in a query tab.',
+      supported: FEATURES.filter(([flag]) => has(flag)).map(([, label]) => label),
+      notSupported: FEATURES.filter(([flag]) => !has(flag)).map(([, label]) => label)
+   };
+}
+
+const OVERVIEW = [
+   'Antares SQL is a free, open source (GPL-3.0) SQL client for MySQL, MariaDB, PostgreSQL, SQLite, Firebird SQL and SQL Server.',
+   'Window: the left bar holds the saved connections (in folders). The database explorer lists schemas and their tables, views, triggers, routines, functions and schedulers: right-click an element for its actions.',
+   'Tabs: query tabs (SQL editor and results), data tabs (browse, filter and edit rows) and tabs to edit the structure of elements. Tabs can be split into two groups side by side.',
+   'The console at the bottom logs the queries Antares runs. The command palette in the title bar searches connections, tables and commands. Notes keep SQL snippets.',
+   'This chat is the AI panel: you read the structure and write SQL in tabs, the user runs it.'
+];
+
+const SETTINGS = [
+   'Settings open from the gear in the left bar. Sections:',
+   '- General: language, rows per page in data tabs, query results limit, restore the previous session, notifications, editor options (autocompletion, wrap long lines), default copy format.',
+   '- Themes: built-in light/dark themes and themes imported from file (gallery on GitHub: antares-sql/themes).',
+   '- Shortcuts: change, add or remove app shortcuts.',
+   '- AI agents: add or edit agents (ACP agents or the built-in Ollama agent), and turn AI off globally.',
+   '- Data: export and import connections (encrypted .antares file, with a password).',
+   '- Update, Changelog, About.',
+   'Connection settings (host, SSH, SSL, read-only, AI access) are in the connection\'s edit panel.'
+];
+
+const AI = [
+   'Agents are added in Settings > AI agents; each connection allows them in the AI section of its edit panel (access to structure only or more, tables excluded from the agent).',
+   'Agents never run SQL: they write it in query tabs, and changes are proposed for the user to review and run. Agents see only the Antares tools, not the shell or the files of the computer.',
+   `Guide: ${AI_GUIDE_URL}`
+];
+
+function supportHelp (env: HelpEnvironment) {
+   return {
+      text: [
+         SUPPORT_LINE,
+         'A good bug report has the Antares version, operating system and how it was installed, the database engine and version, steps to reproduce, and the logs. Leave out hosts, passwords and data: tables and columns can be renamed.',
+         `Website and documentation: ${WEBSITE_URL}`
+      ],
+      logsFolder: env.logsPath
+   };
+}
+
+const appInfo = (env: HelpEnvironment) => ({
+   version: env.appVersion,
+   platform: env.platform,
+   packaging: env.packaging
+});
+
+/** Answer of get_app_help: plain data, serialized to JSON by the tool */
+export function buildHelp (topic: HelpTopic, env: HelpEnvironment, engine: { client: ClientCode; version: string } | null) {
+   switch (topic) {
+      case 'shortcuts':
+         return { topic, ...shortcutsHelp(env) };
+      case 'features':
+         return { topic, ...featuresHelp(engine) };
+      case 'settings':
+         return { topic, text: SETTINGS };
+      case 'ai':
+         return { topic, text: AI };
+      case 'support':
+         return { topic, app: appInfo(env), ...supportHelp(env) };
+      case 'overview':
+      default:
+         return {
+            topic: 'overview',
+            app: appInfo(env),
+            text: [...OVERVIEW, SUPPORT_LINE],
+            otherTopics: HELP_TOPICS.filter(t => t !== 'overview')
+         };
+   }
+}

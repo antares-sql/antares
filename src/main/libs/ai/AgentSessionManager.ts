@@ -9,6 +9,7 @@ import { AcpSessionOptions } from './acp/acpSession';
 import { agentTmpRoot } from './acp/flatpakHost';
 import { AiError } from './AiError';
 import { McpSessionContext } from './mcp/antaresMcpServer';
+import { HelpEnvironment } from './mcp/help';
 import { clientStructureReader } from './mcp/structureReader';
 import { AgentSession, startAgentSession } from './startAgentSession';
 import { TabBridge } from './tabBridge';
@@ -22,6 +23,8 @@ export interface AgentSessionManagerDeps {
    isEnabled (): boolean;
    /** Bridge to the query tabs in the renderer (tab tools) */
    tabs?: TabBridge;
+   /** The running app, for the help tool */
+   help?: HelpEnvironment;
    startSession? (opts: AcpSessionOptions): Promise<SessionLike>;
    /** Working directory given to the agent: an empty temp folder, never the user's home or the app folder */
    cwdFor? (workspaceUid: string): string;
@@ -118,7 +121,8 @@ export class AgentSessionManager {
          policy,
          defaultSchema: p.schema,
          workspaceUid,
-         tabs: this.deps.tabs
+         tabs: this.deps.tabs,
+         help: this.deps.help
       };
       const start = this.deps.startSession ?? startAgentSession;
       const entry: Entry = { agentId: p.agent.id, agentKey: agentKeyOf(p.agent), model: p.agent.model, ctx, running: false, session: null };
