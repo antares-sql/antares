@@ -553,6 +553,8 @@ export const enUS = {
       saveContent: 'Save content',
       openAllConnections: 'Open all connections',
       openSettings: 'Open settings',
+      openCommandPalette: 'Search everything',
+      openCommandPaletteCommands: 'Show all commands',
       runOrReload: 'Run or reload',
       runQueryAtCursor: 'Run query at cursor',
       openFilter: 'Open filter',

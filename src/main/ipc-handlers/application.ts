@@ -1,3 +1,4 @@
+import { FUNCTION_EVENTS, FunctionEvent } from 'common/shortcuts';
 import { app, dialog, ipcMain, safeStorage } from 'electron';
 import Store from 'electron-store';
 import * as fs from 'fs';
@@ -87,6 +88,13 @@ export default (ipc: IpcMainLike = ipcMain) => {
       if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
       const shortCutRegister = ShortcutRegister.getInstance();
       shortCutRegister.updateShortcuts(shortcuts);
+   });
+
+   /** Shortcut events that run in the main process (full screen, zoom), launched from the command palette */
+   ipc.handle('run-shortcut-event', (event, shortcutEvent: string) => {
+      if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
+      if (!FUNCTION_EVENTS.includes(shortcutEvent as FunctionEvent)) return { status: 'error', response: 'Unknown event' };
+      ShortcutRegister.getInstance().runEvent(shortcutEvent, true);
    });
 
    ipc.handle('unregister-shortcuts', (event) => {

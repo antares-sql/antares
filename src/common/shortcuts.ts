@@ -22,11 +22,17 @@ export const shortcutEvents: Record<string, { i18n: string; i18nParam?: string |
    'create-connection': { i18n: 'connection.createNewConnection' },
    'open-settings': { i18n: 'application.openSettings' },
    'open-scratchpad': { i18n: 'application.openNotes' },
+   'open-command-palette': { i18n: 'application.openCommandPalette' },
+   'open-command-palette-commands': { i18n: 'application.openCommandPaletteCommands' },
    setFullScreen: { i18n: 'application.fullScreen', context: 'main' },
    setZoomIn: { i18n: 'application.zoomIn', context: 'main' },
    setZoomOut: { i18n: 'application.zoomOut', context: 'main' },
    setZoomReset: { i18n: 'application.zoomReset', context: 'main' }
 };
+
+/** Shortcut events that run a function of the main process instead of reaching the renderer */
+export const FUNCTION_EVENTS = ['setFullScreen', 'setZoomIn', 'setZoomOut', 'setZoomReset'] as const;
+export type FunctionEvent = typeof FUNCTION_EVENTS[number];
 
 interface ShortcutRecord {
    event: string;
@@ -162,6 +168,16 @@ const shortcuts: ShortcutRecord[] = [
    {
       event: 'toggle-ai-panel',
       keys: ['CommandOrControl+Shift+A'],
+      os: ['darwin', 'linux', 'win32']
+   },
+   {
+      event: 'open-command-palette',
+      keys: ['CommandOrControl+P'],
+      os: ['darwin', 'linux', 'win32']
+   },
+   {
+      event: 'open-command-palette-commands',
+      keys: ['Shift+CommandOrControl+P'],
       os: ['darwin', 'linux', 'win32']
    },
    // {

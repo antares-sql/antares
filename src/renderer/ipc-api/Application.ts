@@ -24,6 +24,10 @@ export default class {
       return ipcRenderer.invoke('update-shortcuts', unproxify(shortcuts));
    }
 
+   static runShortcutEvent (event: string) {
+      return ipcRenderer.invoke('run-shortcut-event', event);
+   }
+
    static restoreDefaultShortcuts () {
       return ipcRenderer.invoke('resotre-default-shortcuts');
    }
