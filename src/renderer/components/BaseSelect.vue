@@ -73,7 +73,7 @@
                      'select__option--disabled': opt.disabled
                   }"
                   @click.stop="select(opt)"
-                  @mousemove.self="hightlightedIndex = index"
+                  @mousemove="hightlightedIndex = index"
                >
                   <slot
                      name="option"
