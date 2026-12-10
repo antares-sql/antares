@@ -160,8 +160,7 @@
                               <div
                                  v-for="column in columns"
                                  :key="column"
-                                 class="td"
-                                 :class="{'text-warning': column === 'sessionValue'}"
+                                 class="td p-0"
                                  role="cell"
                                  :title="cellTitle(row, column)"
                               >
@@ -173,7 +172,11 @@
                                        :aria-label="columnLabel(column)"
                                     />
                                  </template>
-                                 <span v-else class="cell-content">{{ row[column] }}</span>
+                                 <span
+                                    v-else
+                                    class="cell-content"
+                                    :class="`type-${valueType(row[column])}`"
+                                 >{{ row[column] }}</span>
                               </div>
                            </div>
                         </template>
@@ -283,6 +286,13 @@ const sortedRows = computed(() => {
       return String(valA).localeCompare(String(valB), undefined, { numeric: true, sensitivity: 'base' }) * modifier;
    });
 });
+
+/** Color class of a value, like the results grid: settings are text, so the type is guessed from it */
+const valueType = (value: string) => {
+   if (/^-?\d+(\.\d+)?$/.test(value)) return 'int';
+   if (/^(on|off|true|false|yes|no)$/i.test(value)) return 'bool';
+   return 'varchar';
+};
 
 const cellTitle = (row: ServerVariable, column: Column) => {
    const value = row[column];
@@ -406,6 +416,15 @@ onBeforeUnmount(() => {
 
 .variable-row .td {
   max-width: 400px;
+}
+
+.cell-content {
+  display: block;
+  padding: 0 0.2rem;
+  min-height: 0.8rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
 }
 
 .variable-row .td:last-child {
