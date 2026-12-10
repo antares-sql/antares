@@ -158,8 +158,9 @@ onMounted(() => {
       if (settings.aiEnabled && connected) settings.changeAiPanelOpen(!settings.aiPanelOpen);
    });
 
+   // Like the settings button: always on General, not on the tab chosen last by another path
    ipcRenderer.on('open-settings', () => {
-      isSettingModal.value = true;
+      applicationStore.showSettingModal('general');
    });
 
    ipcRenderer.on('change-ui-font-size', (_, direction: -1 | 0 | 1) => {
