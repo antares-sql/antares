@@ -28,75 +28,94 @@
                <BaseLoader v-if="!info && isLoading" />
                <div v-else-if="info" class="users-layout">
                   <div class="users-list-panel">
-                     <div class="users-list-toolbar p-2">
+                     <div class="users-list-toolbar px-2 py-2">
                         <button
-                           class="btn btn-dark btn-sm mr-1"
+                           class="btn btn-dark btn-sm p-vcentered mr-1"
                            :disabled="!info.canManage"
                            :title="t('users.newUser')"
                            @click="requestAction(newUser)"
                         >
-                           <BaseIcon icon-name="user+plus" :size="18" />
+                           <BaseIcon icon-name="user+plus" :size="24" />
                         </button>
                         <button
-                           class="btn btn-dark btn-sm mr-1"
+                           class="btn btn-dark btn-sm p-vcentered mr-2"
                            :class="{'loading': isLoading}"
                            :title="`${t('general.refresh')} (F5)`"
                            @click="requestAction(refresh)"
                         >
-                           <BaseIcon icon-name="refresh" :size="18" />
+                           <BaseIcon icon-name="refresh" :size="24" />
                         </button>
-                        <input
-                           v-model="searchTerm"
-                           class="form-input input-sm"
-                           type="search"
-                           :placeholder="t('users.searchForUsers')"
-                        >
+                        <div class="has-icon-right users-search">
+                           <input
+                              v-model="searchTerm"
+                              class="form-input input-sm"
+                              type="text"
+                              :aria-label="t('users.searchForUsers')"
+                              :placeholder="t('users.searchForUsers')"
+                           >
+                           <BaseIcon
+                              v-if="!searchTerm"
+                              icon-name="search"
+                              class="form-icon pr-2"
+                              :size="18"
+                           />
+                           <BaseIcon
+                              v-else
+                              v-button="t('general.clear')"
+                              icon-name="backspace"
+                              class="form-icon c-hand pr-2"
+                              :size="18"
+                              @click="searchTerm = ''"
+                           />
+                        </div>
                      </div>
-                     <ul v-listbox="t('database.manageUsers')" class="menu users-list">
-                        <li
+                     <div v-listbox="t('database.manageUsers')" class="users-list">
+                        <div
                            v-if="isNew"
-                           class="menu-item"
-                           role="none"
+                           class="tile tile-centered mb-1 p-1 selected-element"
+                           role="option"
+                           aria-selected="true"
                         >
-                           <a class="active d-flex">
-                              <BaseIcon
-                                 icon-name="user+plus"
-                                 class="mr-1"
-                                 :size="16"
-                              />
-                              <span class="cut-text text-italic">{{ t('users.newUser') }}</span>
-                           </a>
-                        </li>
-                        <li
+                           <div class="tile-icon">
+                              <BaseIcon icon-name="user+plus" :size="24" />
+                           </div>
+                           <div class="tile-content">
+                              <div class="tile-title text-italic">
+                                 {{ t('users.newUser') }}
+                              </div>
+                           </div>
+                        </div>
+                        <div
                            v-for="user in filteredUsers"
                            :key="userKey(user)"
-                           class="menu-item"
-                           role="none"
+                           class="tile tile-centered c-hand mb-1 p-1"
+                           :class="{'selected-element': !isNew && selected && userKey(selected) === userKey(user), 'not-editable': !user.editable}"
+                           role="option"
                            :title="accountLabel(user)"
+                           :aria-selected="!isNew && !!selected && userKey(selected) === userKey(user)"
+                           @click="requestAction(() => selectUser(user))"
                         >
-                           <a
-                              class="c-hand d-flex"
-                              :class="{'active': !isNew && selected && userKey(selected) === userKey(user), 'text-gray': !user.editable}"
-                              role="option"
-                              :aria-selected="!isNew && !!selected && userKey(selected) === userKey(user)"
-                              @click="requestAction(() => selectUser(user))"
-                           >
+                           <div class="tile-icon">
+                              <BaseIcon :icon-name="user.disabled ? 'user+ban' : 'user'" :size="24" />
+                           </div>
+                           <div class="tile-content">
+                              <div class="tile-title">
+                                 {{ user.name }}
+                              </div>
+                              <small v-if="user.host !== undefined || user.plugin" class="tile-subtitle text-gray">
+                                 {{ [user.host !== undefined ? `@${user.host}` : '', user.plugin].filter(Boolean).join(' · ') }}
+                              </small>
+                           </div>
+                           <div v-if="isSelf(user)" class="tile-action">
                               <BaseIcon
-                                 :icon-name="user.disabled ? 'user+ban' : 'user'"
-                                 class="mr-1"
-                                 :size="16"
-                              />
-                              <span class="cut-text">{{ user.name }}<span v-if="user.host !== undefined" class="text-gray">@{{ user.host }}</span></span>
-                              <BaseIcon
-                                 v-if="isSelf(user)"
                                  icon-name="user+check"
-                                 class="ml-1 current-user-icon"
-                                 :size="16"
+                                 class="current-user-icon mr-1"
+                                 :size="18"
                                  :title="t('users.currentUser')"
                               />
-                           </a>
-                        </li>
-                     </ul>
+                           </div>
+                        </div>
+                     </div>
                   </div>
 
                   <div class="users-editor-panel">
@@ -109,10 +128,10 @@
                         </p>
                      </div>
                      <template v-else>
-                        <div class="workspace-query-runner-footer px-2 py-2">
+                        <div class="users-editor-toolbar px-2 py-2">
                            <div class="workspace-query-buttons">
                               <button
-                                 class="btn btn-primary btn-sm"
+                                 class="btn btn-primary btn-sm p-vcentered"
                                  :class="{'loading': isSaving}"
                                  :disabled="!isDirty || isSaving || !canEditPassword"
                                  :title="`${t('general.save')} (CTRL+S)`"
@@ -126,7 +145,7 @@
                                  <span>{{ t('general.save') }}</span>
                               </button>
                               <button
-                                 class="btn btn-link btn-sm mr-0"
+                                 class="btn btn-link btn-sm p-vcentered mr-0"
                                  :disabled="!isDirty || isSaving"
                                  :title="t('database.discardChanges')"
                                  @click="clearChanges"
@@ -140,7 +159,7 @@
                               </button>
                               <button
                                  v-if="canDelete"
-                                 class="btn btn-link btn-sm"
+                                 class="btn btn-link btn-sm p-vcentered"
                                  :disabled="isSaving"
                                  :title="t('users.deleteUser')"
                                  @click="isDeleteModal = true"
@@ -156,7 +175,7 @@
                            <div class="workspace-query-info">
                               <div
                                  v-if="notice"
-                                 class="d-flex text-warning notice"
+                                 class="p-vcentered text-warning notice"
                                  :title="notice"
                               >
                                  <BaseIcon
@@ -169,7 +188,7 @@
                            </div>
                         </div>
 
-                        <ul v-tablist="t('database.manageUsers')" class="tab tab-block mx-2">
+                        <ul v-tablist="t('database.manageUsers')" class="tab tab-block users-editor-tabs">
                            <li
                               v-for="tab in tabs"
                               :key="tab.name"
@@ -182,7 +201,7 @@
                         </ul>
 
                         <BaseLoader v-if="isLoadingDetails" />
-                        <div v-else class="users-editor-content p-2">
+                        <div v-else class="users-editor-content px-4 py-3">
                            <!-- Account -->
                            <form
                               v-if="selectedTab === 'account'"
@@ -191,10 +210,10 @@
                               @submit.prevent
                            >
                               <div class="form-group">
-                                 <div class="col-4">
+                                 <div class="col-5">
                                     <label class="form-label">{{ t('general.name') }}</label>
                                  </div>
-                                 <div class="col-8">
+                                 <div class="col-7">
                                     <input
                                        ref="nameInput"
                                        v-model="editing.name"
@@ -205,10 +224,10 @@
                                  </div>
                               </div>
                               <div v-if="info.hasHost" class="form-group">
-                                 <div class="col-4">
+                                 <div class="col-5">
                                     <label class="form-label">{{ t('connection.hostName') }}</label>
                                  </div>
-                                 <div class="col-8">
+                                 <div class="col-7">
                                     <input
                                        v-model="editing.host"
                                        class="form-input"
@@ -219,10 +238,10 @@
                                  </div>
                               </div>
                               <div v-if="editing.plugin" class="form-group">
-                                 <div class="col-4">
+                                 <div class="col-5">
                                     <label class="form-label">{{ t('users.plugin') }}</label>
                                  </div>
-                                 <div class="col-8">
+                                 <div class="col-7">
                                     <input
                                        :value="editing.plugin"
                                        class="form-input"
@@ -232,10 +251,10 @@
                                  </div>
                               </div>
                               <div class="form-group">
-                                 <div class="col-4">
+                                 <div class="col-5">
                                     <label class="form-label">{{ isNew ? t('connection.password') : t('users.newPassword') }}</label>
                                  </div>
-                                 <div class="col-8">
+                                 <div class="col-7">
                                     <input
                                        v-model="password"
                                        class="form-input"
@@ -247,10 +266,10 @@
                                  </div>
                               </div>
                               <div class="form-group">
-                                 <div class="col-4">
+                                 <div class="col-5">
                                     <label class="form-label">{{ t('users.confirmPassword') }}</label>
                                  </div>
-                                 <div class="col-8">
+                                 <div class="col-7">
                                     <input
                                        v-model="passwordConfirm"
                                        class="form-input"
@@ -271,10 +290,10 @@
                                     :key="attribute.name"
                                     class="form-group"
                                  >
-                                    <div class="col-4">
+                                    <div class="col-5">
                                        <label class="form-label">{{ t(`users.${attribute.name}`) }}</label>
                                     </div>
-                                    <div class="col-8">
+                                    <div class="col-7">
                                        <label v-if="attribute.type === 'boolean'" class="form-switch d-inline-block">
                                           <input
                                              v-model="editing.attributes[attribute.name]"
@@ -812,44 +831,72 @@ onBeforeUnmount(() => {
   height: 100%;
 }
 
+// Same look as the database explorer
 .users-list-panel {
   display: flex;
   flex-direction: column;
-  width: 240px;
-  min-width: 240px;
+  width: 260px;
+  min-width: 260px;
+  background: var(--bg-panel);
+  box-shadow: 0 0 1px 0 var(--shadow-color);
 
   .users-list-toolbar {
     display: flex;
     align-items: center;
 
     .btn {
-      display: flex;
-      align-items: center;
-      justify-content: center;
       flex-shrink: 0;
+    }
+
+    .users-search {
+      flex: 1;
+      min-width: 0;
+
+      .form-icon {
+        opacity: 0.5;
+      }
     }
   }
 
   .users-list {
     flex: 1;
     overflow: auto;
+    min-width: 0;
     margin: 0;
-    padding: 0 0.4rem;
-    box-shadow: none;
-    background: transparent;
+    padding: 0 0.4rem 0.4rem;
 
-    .menu-item > a {
-      display: flex;
-      align-items: center;
-      font-size: 0.7rem;
+    // Same tiles as the indexes/foreign keys/checks modals
+    .tile {
+      border-radius: $border-radius;
+      opacity: 0.5;
+      transition: opacity 0.2s, background 0.2s;
 
-      &.active {
-        background: var(--primary-color-shadow);
-        color: inherit;
+      &.selected-element {
+        opacity: 1;
+      }
+
+      &.not-editable .tile-title {
+        color: var(--text-muted);
       }
     }
 
+    .tile-content {
+      min-width: 0;
+    }
+
+    .tile-title,
+    .tile-subtitle {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    .tile-action {
+      align-self: center;
+    }
+
     .current-user-icon {
+      flex-shrink: 0;
       color: var(--primary-color);
     }
   }
@@ -866,7 +913,7 @@ onBeforeUnmount(() => {
     background: transparent;
   }
 
-  .workspace-query-runner-footer {
+  .users-editor-toolbar {
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -876,17 +923,17 @@ onBeforeUnmount(() => {
     display: flex;
 
     .btn {
-      display: flex;
-      align-items: center;
+      margin-right: 0.4rem;
     }
   }
 
   .workspace-query-info {
     min-width: 0;
+    padding-left: 0.6rem;
+  }
 
-    .notice {
-      align-items: center;
-    }
+  .users-editor-tabs {
+    margin: 0 0.4rem;
   }
 
   .users-editor-content {
@@ -894,7 +941,12 @@ onBeforeUnmount(() => {
     overflow: auto;
 
     .form-horizontal {
-      max-width: 520px;
+      max-width: 560px;
+    }
+
+    .form-label {
+      display: flex;
+      align-items: center;
     }
   }
 }
