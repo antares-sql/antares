@@ -112,10 +112,33 @@
                         </li>
                      </ul>
                   </div>
+                  <div class="has-icon-right processes-search ml-2">
+                     <input
+                        v-model="searchTerm"
+                        class="form-input input-sm"
+                        type="text"
+                        :aria-label="t('database.searchProcesses')"
+                        :placeholder="t('database.searchProcesses')"
+                     >
+                     <BaseIcon
+                        v-if="!searchTerm"
+                        icon-name="search"
+                        class="form-icon pr-2"
+                        :size="18"
+                     />
+                     <BaseIcon
+                        v-else
+                        v-button="t('general.clear')"
+                        icon-name="backspace"
+                        class="form-icon c-hand pr-2"
+                        :size="18"
+                        @click="searchTerm = ''"
+                     />
+                  </div>
                </div>
-               <div class="workspace-query-info">
-                  <div v-if="sortedResults.length">
-                     {{ t('database.processes') }}: <b>{{ localeString(sortedResults.length) }}</b>
+               <div class="workspace-query-info" aria-live="polite">
+                  <div v-if="results.length">
+                     {{ t('database.processes') }}: <b>{{ filteredResults.length < results.length ? `${localeString(filteredResults.length)} / ` : '' }}{{ localeString(results.length) }}</b>
                   </div>
                </div>
             </div>
@@ -238,12 +261,23 @@ const fields = ref([]);
 const currentSort = ref('');
 const currentSortDir = ref('asc');
 const scrollElement = ref(null);
+const searchTerm = ref('');
 
 const connectionName = computed(() => getConnectionName(props.connection.uid));
 
+/** Processes with a field containing the search term (case insensitive) */
+const filteredResults = computed(() => {
+   const term = searchTerm.value.trim().toLowerCase();
+   if (!term) return results.value;
+
+   return results.value.filter(row => Object.values(row).some(value =>
+      value !== null && value !== undefined && String(value).toLowerCase().includes(term)
+   ));
+});
+
 const sortedResults = computed(() => {
    if (currentSort.value) {
-      return [...results.value].sort((a, b) => {
+      return [...filteredResults.value].sort((a, b) => {
          let modifier = 1;
          const valA = typeof a[currentSort.value] === 'string' ? a[currentSort.value].toLowerCase() : a[currentSort.value];
          const valB = typeof b[currentSort.value] === 'string' ? b[currentSort.value].toLowerCase() : b[currentSort.value];
@@ -254,7 +288,7 @@ const sortedResults = computed(() => {
       });
    }
    else
-      return results.value;
+      return filteredResults.value;
 });
 
 const getProcessesList = async () => {
@@ -460,6 +494,10 @@ defineExpose({ refreshScroller });
       height: 80vh;
     }
   }
+}
+
+.processes-search {
+  width: 250px;
 }
 
 .processes-toolbar {

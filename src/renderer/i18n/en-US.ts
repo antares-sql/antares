@@ -371,6 +371,7 @@ export const enUS = {
       attributesInfo: 'New attributes are added at the end',
       checkConstraints: 'Check constraints',
       searchVariables: 'Search variables',
+      searchProcesses: 'Search processes',
       variableSession: 'Session value',
       variableDefault: 'Default value',
       variableUnit: 'Unit',

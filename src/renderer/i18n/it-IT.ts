@@ -362,6 +362,7 @@ export const itIT = {
       attributesInfo: 'I nuovi attributi vengono aggiunti in fondo',
       checkConstraints: 'Vincoli check',
       searchVariables: 'Cerca variabili',
+      searchProcesses: 'Cerca processi',
       variableSession: 'Valore di sessione',
       variableDefault: 'Valore predefinito',
       variableUnit: 'Unità',
