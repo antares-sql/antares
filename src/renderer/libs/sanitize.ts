@@ -1,4 +1,5 @@
-import DOMPurify from 'dompurify';
+// CommonJS `export =` without esModuleInterop: a default import would be undefined in the webpack build
+import DOMPurify = require('dompurify');
 
 /*
  * The renderer runs with Node integration: HTML from outside the app (imported files, downloaded text)
