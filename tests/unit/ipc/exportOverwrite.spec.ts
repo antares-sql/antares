@@ -1,6 +1,6 @@
 /**
- * export: the user refuses to replace an existing file. The answer must be an error envelope
- * (`status`), like every other answer the export modal reads.
+ * export: the user refuses to replace an existing file. That is a choice, not an error:
+ * the answer is a cancelled export, which the modal shows as aborted without an error notification.
  */
 import { describe, expect, it, vi } from 'vitest';
 
@@ -18,7 +18,7 @@ vi.mock('electron', () => ({
 }));
 
 describe('export over an existing file', () => {
-   it('answers with an error envelope when the user does not replace it', async () => {
+   it('answers as cancelled, not as an error, when the user does not replace it', async () => {
       const my = offlineClient('mysql');
       vi.spyOn(my as never as { getDbConfig: () => Promise<unknown> }, 'getDbConfig').mockResolvedValue({});
       const connections: Record<string, DatabaseClient> = { my };
@@ -29,6 +29,6 @@ describe('export over an existing file', () => {
       const result = await ipc.invoke('export', { uid: 'my', type: 'mysql', tables: [], outputFile: __filename });
 
       expect(showMessageBox).toHaveBeenCalledTimes(1);
-      expect(result).toEqual({ status: 'error', response: 'Operation aborted' });
+      expect(result).toEqual({ status: 'success', response: { cancelled: true } });
    });
 });

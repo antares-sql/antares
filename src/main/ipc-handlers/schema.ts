@@ -159,10 +159,8 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
                });
 
                if (result.response !== 1) {
-                  resolve({
-                     status: 'error',
-                     response: 'Operation aborted'
-                  });
+                  // The user's choice, not an error: the modal shows the export as aborted
+                  resolve({ status: 'success', response: { cancelled: true } });
                   return;
                }
             }
@@ -201,10 +199,10 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
                      setTimeout(() => worker.terminate(), 10000).unref();
                      resolve({ status: 'success', response: payload });
                      break;
-                  case 'cancel':
+                  case 'cancel': // aborted by the user (abort-export)
                      release();
                      worker.terminate();
-                     resolve({ status: 'error', response: 'Operation cancelled' });
+                     resolve({ status: 'success', response: { cancelled: true } });
                      break;
                   case 'error':
                      release();
