@@ -419,15 +419,21 @@ const downloadTable = (format: 'csv' | 'json') => {
    });
 };
 
-const onKey = (e:KeyboardEvent) => {
+/**
+ * Escape closes the modal; the context menu and the process info dialog opened over it close first
+ * (they handle their own Escape). Other keys go on to the focus trap, v-button and the context menu.
+ */
+const onKey = (e: KeyboardEvent) => {
+   if (e.key !== 'Escape' || isContext.value) return;
+   const active = document.activeElement;
+   if (active && !trapRef.value?.contains(active) && active.closest('[aria-modal="true"]')) return;
    e.stopPropagation();
-   if (e.key === 'Escape')
-      closeModal();
+   closeModal();
 };
 
 ipcRenderer.on('run-or-reload', getProcessesList);
 
-window.addEventListener('keydown', onKey, { capture: true });
+window.addEventListener('keydown', onKey);
 
 onMounted(() => {
    getProcessesList();
@@ -442,7 +448,7 @@ onUpdated(() => {
 });
 
 onBeforeUnmount(() => {
-   window.removeEventListener('keydown', onKey, { capture: true });
+   window.removeEventListener('keydown', onKey);
    window.removeEventListener('resize', resizeResults);
    clearInterval(refreshInterval.value);
 
