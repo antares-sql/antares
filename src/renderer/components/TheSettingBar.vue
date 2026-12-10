@@ -1,6 +1,10 @@
 <template>
    <nav id="settingbar" :aria-label="t('application.mainNavigation')">
-      <div ref="sidebarConnections" class="settingbar-top-elements">
+      <div
+         ref="sidebarConnections"
+         class="settingbar-top-elements"
+         @scroll.passive="hideAllPoppers()"
+      >
          <SettingBarContext
             v-if="isContext"
             :context-event="contextEvent"
@@ -106,6 +110,7 @@
 
 <script setup lang="ts">
 import { useElementBounding } from '@vueuse/core';
+import { hideAllPoppers } from 'floating-vue';
 import { storeToRefs } from 'pinia';
 import { computed, provide, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
