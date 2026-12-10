@@ -61,6 +61,31 @@ describe('SshTunnel', () => {
       expect(client.close).toHaveBeenCalled();
       await expect(tunnel.open('db', 1)).resolves.toBe(40000);
    });
+
+   it('does not close a tunnel that never opened, and closing errors are not unhandled', async () => {
+      const { client, factory } = fakeSsh();
+      (client.addTunnel as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('Host denied'));
+      // ssh2-promise's closeTunnel() connects first: on a failed connection it rejects
+      (client.closeTunnel as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('Host denied'));
+      (client.close as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('closed'));
+      const unhandled = vi.fn();
+      process.on('unhandledRejection', unhandled);
+      try {
+         const tunnel = new SshTunnel({ host: 'bastion' }, factory);
+         await expect(tunnel.open('db', 1)).rejects.toThrow('Host denied');
+         expect(client.closeTunnel).not.toHaveBeenCalled();
+         expect(client.close).toHaveBeenCalled();
+
+         await tunnel.open('db', 1);
+         tunnel.close();
+         expect(client.closeTunnel).toHaveBeenCalledTimes(1);
+         await new Promise(resolve => setTimeout(resolve, 10));
+         expect(unhandled).not.toHaveBeenCalled();
+      }
+      finally {
+         process.off('unhandledRejection', unhandled);
+      }
+   });
 });
 
 describe('createLease', () => {

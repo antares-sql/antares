@@ -11,6 +11,13 @@ export interface SshClient {
 
 export type SshClientFactory = (config: SSHConfig) => SshClient;
 
+const closeQuietly = (close: () => unknown) => {
+   try {
+      Promise.resolve(close()).catch((): void => undefined);
+   }
+   catch (_) {}
+};
+
 const defaultFactory: SshClientFactory = config => new SSH2Promise(config) as unknown as SshClient;
 
 /**
@@ -24,6 +31,7 @@ export class SshTunnel {
    private readonly _verifier: HostKeyVerifier | null | undefined;
    private _ssh?: SshClient;
    private _opening?: Promise<number>;
+   private _tunnelOpen = false;
 
    /** `verifier`: checks the server's host key (default: the one registered by main, if any) */
    constructor (config: SSHConfig, factory: SshClientFactory = defaultFactory, verifier?: HostKeyVerifier | null) {
@@ -96,6 +104,7 @@ export class SshTunnel {
          const adding = this._ssh.addTunnel({ remoteAddr, remotePort });
          adding.catch((): void => undefined); // after a refusal it fails later, in the background
          const tunnel = await Promise.race([adding, refused]);
+         this._tunnelOpen = true;
          return tunnel.localPort;
       }
       catch (err) {
@@ -106,10 +115,13 @@ export class SshTunnel {
 
    close () {
       if (this._ssh) {
-         this._ssh.closeTunnel();
-         this._ssh.close();
+         // closeTunnel() of ssh2-promise connects first: on a connection that failed it would retry and
+         // reject. Only a tunnel that opened is closed, and closing errors are not unhandled rejections
+         if (this._tunnelOpen) closeQuietly(() => this._ssh.closeTunnel());
+         closeQuietly(() => this._ssh.close());
       }
       this._ssh = undefined;
       this._opening = undefined;
+      this._tunnelOpen = false;
    }
 }
