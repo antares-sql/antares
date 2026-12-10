@@ -77,7 +77,7 @@
                         </div>
                         <div class="tile-action">
                            <button
-                              class="btn btn-link remove-field p-0 mr-2"
+                              class="btn btn-link btn-action btn-sm remove-field mr-2"
                               tabindex="-1"
                               aria-hidden="true"
                               data-option-delete
@@ -87,7 +87,6 @@
                               <BaseIcon
                                  icon-name="x"
                                  :size="18"
-                                 class="mt-2"
                               />
                            </button>
                         </div>
@@ -327,6 +326,10 @@ onUnmounted(() => {
 .fields-list {
   max-height: 300px;
   overflow: auto;
+}
+
+.tile-action {
+  align-self: center;
 }
 
 .remove-field svg {
