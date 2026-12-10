@@ -169,7 +169,7 @@
     "@vue/compiler-sfc": "~3.5.45",
     "@vueuse/core": "~15.0.0",
     "better-sqlite3": "~13.2.0",
-    "ciaplu": "^2.2.0",
+    "ciaplu": "^2.5.0",
     "cross-spawn": "~7.0.6",
     "dompurify": "~3.5.1",
     "electron-log": "~5.4.4",
