@@ -12,7 +12,21 @@
          >
       </div>
       <div class="titlebar-elements titlebar-title">
-         {{ windowTitle }}
+         <!-- Like VS Code: a click opens the search, the window is dragged from the rest of the titlebar -->
+         <button
+            class="titlebar-search"
+            :aria-label="t('application.openCommandPalette')"
+            :aria-keyshortcuts="paletteKeys"
+            @click="applicationStore.showCommandPalette()"
+            @dblclick.stop
+         >
+            <BaseIcon
+               icon-name="search"
+               class="titlebar-search-icon"
+               :size="14"
+            />
+            <span class="titlebar-search-text">{{ windowTitle || t('commandPalette.placeholder') }}</span>
+         </button>
       </div>
       <div class="titlebar-elements">
          <div
@@ -77,6 +91,7 @@ import { computed, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
+import { useApplicationStore } from '@/stores/application';
 import { useConnectionsStore } from '@/stores/connections';
 import { useSettingsStore } from '@/stores/settings';
 import { useWorkspacesStore } from '@/stores/workspaces';
@@ -90,8 +105,15 @@ const { getSelected: selectedWorkspace } = storeToRefs(workspacesStore);
 
 const { getWorkspace } = workspacesStore;
 
+const applicationStore = useApplicationStore();
 const settingsStore = useSettingsStore();
-const { aiEnabled, aiPanelOpen } = storeToRefs(settingsStore);
+const { aiEnabled, aiPanelOpen, shortcuts } = storeToRefs(settingsStore);
+
+/** Keys of the search for screen readers (aria-keyshortcuts syntax) */
+const paletteKeys = computed(() => shortcuts.value
+   .filter(shortcut => shortcut.event === 'open-command-palette' && shortcut.os.includes(process.platform))
+   .flatMap(shortcut => shortcut.keys.map(key => String(key).replace('CommandOrControl', process.platform === 'darwin' ? 'Meta' : 'Control')))
+   .join(' ') || undefined);
 /** The chat lives in a connected workspace: no button where it can't open */
 const aiAvailable = computed(() => aiEnabled.value && getWorkspace(selectedWorkspace.value)?.connectionStatus === 'connected');
 
@@ -180,9 +202,47 @@ onUnmounted(() => {
         position: absolute;
         left: 0;
         right: 0;
-        text-align: center;
-        display: block;
+        display: flex;
+        justify-content: center;
         pointer-events: none;
+      }
+
+      .titlebar-search {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.3rem;
+        max-width: 40%;
+        min-width: 12rem;
+        height: calc(#{$titlebar-height} - 0.3rem);
+        padding: 0 0.6rem;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md, 4px);
+        background: var(--bg-hover);
+        color: inherit;
+        font-size: 0.7rem;
+        cursor: pointer;
+        pointer-events: auto;
+        -webkit-app-region: no-drag;
+
+        &:hover {
+          background: var(--bg-hover-strong);
+        }
+      }
+
+      .titlebar-search-icon {
+        flex-shrink: 0;
+        opacity: 0.7;
+      }
+
+      .titlebar-search-text {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        // Centered on the capital letters, like the icon: the line box would add the descender space below.
+        // The padding keeps the descenders (g, y) inside the overflow clip without moving the center
+        text-box: trim-both cap alphabetic;
+        padding: 0.25em 0;
       }
 
       .titlebar-logo {

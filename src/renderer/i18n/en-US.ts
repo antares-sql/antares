@@ -624,6 +624,27 @@ export const enUS = {
       zoomOut: 'Zoom out',
       zoomReset: 'Reset zoom'
    },
+   commandPalette: { // Search box in the titlebar (commands, connections, tabs, tables...)
+      placeholder: 'Search…',
+      noResults: 'No results',
+      resultsCount: 'No results | {n} result | {n} results',
+      groups: {
+         recent: 'Recently used',
+         commands: 'Commands',
+         connections: 'Connections',
+         tabs: 'Tabs',
+         tables: 'Tables and views',
+         queries: 'Saved queries',
+         settings: 'Settings',
+         scratchpad: 'Scratchpad'
+      },
+      scratchpad: {
+         all: 'Scratchpad: all',
+         note: 'Scratchpad: notes',
+         todo: 'Scratchpad: TODO',
+         query: 'Scratchpad: queries'
+      }
+   },
    ai: { // AI agents (ACP) and the chat sidebar
       agents: 'AI agents',
       settingsInfo: 'Optional and experimental: use your own AI agent (Claude, Copilot, a local model with Ollama...) to read the structure of your databases and help you write queries. Nothing is sent until you write a message.',
