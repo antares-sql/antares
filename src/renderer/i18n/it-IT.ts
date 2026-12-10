@@ -364,6 +364,8 @@ export const itIT = {
       checkConstraints: 'Vincoli check',
       searchVariables: 'Cerca variabili',
       searchProcesses: 'Cerca processi',
+      searchTables: 'Cerca tabelle',
+      noMatchingTables: 'Nessuna tabella corrisponde alla ricerca',
       variableSession: 'Valore di sessione',
       variableDefault: 'Valore predefinito',
       variableUnit: 'Unità',

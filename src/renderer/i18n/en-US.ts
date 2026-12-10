@@ -376,6 +376,8 @@ export const enUS = {
       checkConstraints: 'Check constraints',
       searchVariables: 'Search variables',
       searchProcesses: 'Search processes',
+      searchTables: 'Search tables',
+      noMatchingTables: 'No tables match the search',
       variableSession: 'Session value',
       variableDefault: 'Default value',
       variableUnit: 'Unit',

@@ -56,6 +56,29 @@
                <div class="columns export-options">
                   <div class="column col-8 left">
                      <div class="columns mb-2 mt-1 p-vcentered">
+                        <div class="column has-icon-right">
+                           <input
+                              v-model="searchTerm"
+                              class="form-input input-sm"
+                              type="text"
+                              :aria-label="t('database.searchTables')"
+                              :placeholder="t('database.searchTables')"
+                           >
+                           <BaseIcon
+                              v-if="!searchTerm"
+                              icon-name="search"
+                              class="form-icon pr-2"
+                              :size="18"
+                           />
+                           <BaseIcon
+                              v-else
+                              v-button="t('general.clear')"
+                              icon-name="backspace"
+                              class="form-icon c-hand pr-2"
+                              :size="18"
+                              @click="searchTerm = ''"
+                           />
+                        </div>
                         <div class="column col-auto col-ml-auto">
                            <button
                               class="btn btn-dark btn-sm pt-1"
@@ -153,7 +176,7 @@
 
                            <div class="tbody">
                               <div
-                                 v-for="item in tables"
+                                 v-for="item in filteredTables"
                                  :key="item.table"
                                  class="tr"
                                  :class="{'selected': item.table === selectedTable}"
@@ -188,6 +211,13 @@
                               </div>
                            </div>
                         </div>
+                        <p
+                           v-if="searchTerm && !filteredTables.length"
+                           class="text-center text-gray mt-2"
+                           role="status"
+                        >
+                           {{ t('database.noMatchingTables') }}
+                        </p>
                      </div>
                   </div>
                   <div class="column col-4 right">
@@ -366,21 +396,25 @@ const schemaItems = computed(() => {
 
    return [];
 });
-const includeStructureStatus = computed(() => {
-   if (tables.value.every(item => item.includeStructure)) return 1;
-   else if (tables.value.some(item => item.includeStructure)) return 2;
-   else return 0;
+type TableOption = 'includeStructure' | 'includeContent' | 'includeDropStatement';
+
+const searchTerm = ref('');
+/** Tables whose name contains the search term (case insensitive): the header and the check buttons act on these */
+const filteredTables = computed(() => {
+   const term = searchTerm.value.trim().toLowerCase();
+   if (!term) return tables.value;
+   return tables.value.filter(item => item.table.toLowerCase().includes(term));
 });
-const includeContentStatus = computed(() => {
-   if (tables.value.every(item => item.includeContent)) return 1;
-   else if (tables.value.some(item => item.includeContent)) return 2;
+/** 1 = all the listed tables have the option, 2 = some, 0 = none */
+const optionStatus = (option: TableOption) => {
+   const listed = filteredTables.value;
+   if (listed.length && listed.every(item => item[option])) return 1;
+   else if (listed.some(item => item[option])) return 2;
    else return 0;
-});
-const includeDropStatementStatus = computed(() => {
-   if (tables.value.every(item => item.includeDropStatement)) return 1;
-   else if (tables.value.some(item => item.includeDropStatement)) return 2;
-   else return 0;
-});
+};
+const includeStructureStatus = computed(() => optionStatus('includeStructure'));
+const includeContentStatus = computed(() => optionStatus('includeContent'));
+const includeDropStatementStatus = computed(() => optionStatus('includeDropStatement'));
 
 const startExport = async () => {
    isExporting.value = true;
@@ -460,25 +494,22 @@ const onKey = (e: KeyboardEvent) => {
       closeModal();
 };
 
+/** Sets options of the listed tables only (the search filter hides the others) */
+const setListedTables = (values: Partial<Record<TableOption, boolean>>) => {
+   for (const item of filteredTables.value)
+      Object.assign(item, values);
+};
+
 const checkAllTables = () => {
-   tables.value = tables.value.map(item => ({ ...item, includeStructure: true, includeContent: true, includeDropStatement: true }));
+   setListedTables({ includeStructure: true, includeContent: true, includeDropStatement: true });
 };
 
 const uncheckAllTables = () => {
-   tables.value = tables.value.map(item => ({ ...item, includeStructure: false, includeContent: false, includeDropStatement: false }));
+   setListedTables({ includeStructure: false, includeContent: false, includeDropStatement: false });
 };
 
-const toggleAllTablesOption = (option: 'includeStructure' | 'includeContent' |'includeDropStatement') => {
-   const options = {
-      includeStructure: includeStructureStatus.value,
-      includeContent: includeContentStatus.value,
-      includeDropStatement: includeDropStatementStatus.value
-   };
-
-   if (options[option] !== 1)
-      tables.value = tables.value.map(item => ({ ...item, [option]: true }));
-   else
-      tables.value = tables.value.map(item => ({ ...item, [option]: false }));
+const toggleAllTablesOption = (option: TableOption) => {
+   setListedTables({ [option]: optionStatus(option) !== 1 });
 };
 
 const refresh = async () => {
