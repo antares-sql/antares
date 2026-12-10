@@ -167,9 +167,9 @@ app.on('browser-window-created', (event, window) => {
       e.preventDefault();
    });
 
-   window.webContents.on('did-create-window', (w) => { // Close new windows
-      w.close();
-   });
+   // No new windows: they would get Node integration like this one. Denied before they exist
+   // (links meant for the browser are opened with shell.openExternal by the renderer)
+   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
 });
 
 function createAppMenu () {
