@@ -248,7 +248,6 @@ import { AlterTableParams, TableCheck, TableField, TableForeign, TableIndex, Tab
 import { diffTableFields } from 'common/libs/tableDiff';
 import { uidGen } from 'common/libs/uidGen';
 import { ipcRenderer } from 'electron';
-import { storeToRefs } from 'pinia';
 import { Component, computed, onBeforeUnmount, onMounted, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -281,11 +280,8 @@ const props = defineProps({
 const { addNotification } = useNotificationsStore();
 const workspacesStore = useWorkspacesStore();
 
-const { getSelected: selectedWorkspace } = storeToRefs(workspacesStore);
-
 const {
    getWorkspace,
-   getDatabaseVariable,
    refreshStructure,
    renameTabs,
    changeBreadcrumbs,
@@ -320,7 +316,7 @@ const workspace = computed(() => {
 
 const defaultCollation = computed(() => {
    if (workspace.value.customizations.collations)
-      return getDatabaseVariable(selectedWorkspace.value, 'collation_server')?.value || '';
+      return workspace.value.defaultCollation || '';
    return '';
 });
 

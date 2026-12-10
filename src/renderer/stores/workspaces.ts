@@ -107,7 +107,8 @@ export interface Workspace {
    searchTerm: string;
    tabs: WorkspaceTab[];
    structure: WorkspaceStructure[];
-   variables: { name: string; value: string }[];
+   /** Default collation of new schemas, tables and columns (engines with collations) */
+   defaultCollation: string | null;
    collations: CollationInfos[];
    users: { host: string; name: string; password?: string }[];
    breadcrumbs: Breadcrumb;
@@ -145,9 +146,6 @@ export const useWorkspacesStore = defineStore('workspaces', {
       },
       getWorkspace: state => (uid: string) => {
          return state.workspaces.find(workspace => workspace.uid === uid);
-      },
-      getDatabaseVariable: state => (uid: string, name: string) => {
-         return state.workspaces.find(workspace => workspace.uid === uid).variables.find(variable => variable.name === name);
       },
       getWorkspaceTab (state) {
          return (tUid: string): WorkspaceTab => {
@@ -316,7 +314,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
 
                      args?.signal?.removeEventListener('abort', abortHandler);
                      this.refreshCollations(connection.uid);
-                     this.refreshVariables(connection.uid);
+                     this.refreshDefaultCollation(connection.uid);
                      this.refreshEngines(connection.uid);
                      this.refreshUsers(connection.uid);
                      resolve(true);
@@ -395,18 +393,18 @@ export const useWorkspacesStore = defineStore('workspaces', {
             notificationsStore.addNotification({ status: 'error', message: err.stack });
          }
       },
-      async refreshVariables (uid: string) {
+      async refreshDefaultCollation (uid: string) {
          const notificationsStore = useNotificationsStore();
 
          try {
-            const { status, response } = await Schema.getVariables(uid);
+            const { status, response } = await Schema.getDefaultCollation(uid);
             if (status === 'error')
-               notificationsStore.addNotification({ status, message: response });
+               notificationsStore.addNotification({ status, message: String(response) });
             else {
                this.workspaces = (this.workspaces as Workspace[]).map(workspace => workspace.uid === uid
                   ? {
                      ...workspace,
-                     variables: response
+                     defaultCollation: response
                   }
                   : workspace);
             }
@@ -482,7 +480,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
             searchTerm: '',
             tabs: [],
             structure: [],
-            variables: [],
+            defaultCollation: null,
             collations: [],
             users: [],
             breadcrumbs: {},

@@ -54,7 +54,10 @@ export interface DatabaseClient extends QueryExecutor {
    getProcesses (): Promise<unknown>;
    killProcess (id?: number): Promise<unknown>;
    getEngines (): Promise<unknown>;
-   getVariables (): unknown;
+   /** Server settings for the Variables tool (read only) */
+   getVariables (): Promise<antares.ServerVariablesResult>;
+   /** Default collation of new schemas, tables and columns: null where the engine has none to offer */
+   getDefaultCollation (): Promise<string | null>;
    getCollations (): unknown;
    getUsers (): Promise<unknown>;
    getTypeInfo (type: string): antares.TypeInformations;

@@ -35,7 +35,6 @@ export const customizations: Customizations = {
    // Tools
    processesList: false,
    usersManagement: true,
-   variables: false,
    // Structure
    schemas: false,
    tables: true,

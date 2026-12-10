@@ -44,7 +44,7 @@
               }
             ],
             "keys": [],
-            "duration": 2
+            "duration": 13
           }
         },
         {
@@ -162,7 +162,7 @@
               }
             ],
             "keys": [],
-            "duration": 49
+            "duration": 239
           }
         },
         {
@@ -223,7 +223,7 @@
               }
             ],
             "keys": [],
-            "duration": 12
+            "duration": 17
           }
         }
       ],
@@ -322,6 +322,12 @@
           "userTypes": []
         }
       ]
+    },
+    {
+      "method": "getDefaultCollation",
+      "params": [],
+      "queries": [],
+      "output": null
     },
     {
       "method": "getTableColumns",
@@ -1215,7 +1221,7 @@
               }
             ],
             "keys": [],
-            "duration": 35
+            "duration": 34
           }
         }
       ],
@@ -1390,7 +1396,7 @@
               }
             ],
             "keys": [],
-            "duration": 48
+            "duration": 36
           }
         }
       ],
@@ -1567,7 +1573,7 @@
               }
             ],
             "keys": [],
-            "duration": 40
+            "duration": 34
           }
         }
       ],
@@ -1628,7 +1634,7 @@
               }
             ],
             "keys": [],
-            "duration": 3
+            "duration": 2
           }
         },
         {
@@ -1853,7 +1859,7 @@
               }
             ],
             "keys": [],
-            "duration": 3
+            "duration": 2
           }
         }
       ],
@@ -2016,7 +2022,7 @@
               }
             ],
             "keys": [],
-            "duration": 8
+            "duration": 6
           }
         }
       ],
@@ -2556,7 +2562,7 @@
               }
             ],
             "keys": [],
-            "duration": 2
+            "duration": 3
           }
         },
         {
@@ -3081,7 +3087,7 @@
               }
             ],
             "keys": [],
-            "duration": 2
+            "duration": 6
           }
         },
         {
@@ -3191,7 +3197,7 @@
               }
             ],
             "keys": [],
-            "duration": 2
+            "duration": 3
           }
         },
         {
@@ -3293,7 +3299,7 @@
               }
             ],
             "keys": [],
-            "duration": 2
+            "duration": 4
           }
         },
         {
@@ -3315,7 +3321,7 @@
               }
             ],
             "keys": [],
-            "duration": 2
+            "duration": 3
           }
         }
       ],

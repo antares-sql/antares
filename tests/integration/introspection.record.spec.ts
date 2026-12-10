@@ -194,6 +194,7 @@ schemaSql.mssql = {
 /** Introspection calls to record: [method, params, required capability] */
 const callsFor = (engine: EngineName, schema: string): [string, unknown[], string?][] => [
    ['getStructure', [new Set([schema])]],
+   ['getDefaultCollation', []],
    ['getTableColumns', [{ schema, table: 'products' }]],
    ['getTableColumns', [{ schema, table: 'categories' }]],
    ['getTableIndexes', [{ schema, table: 'products' }]],

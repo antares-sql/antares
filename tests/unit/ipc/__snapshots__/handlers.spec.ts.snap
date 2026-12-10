@@ -45,6 +45,7 @@ exports[`IPC handlers > registers every channel once 1`] = `
   "export",
   "get-collations",
   "get-databases",
+  "get-default-collation",
   "get-engines",
   "get-foreign-list",
   "get-function-informations",

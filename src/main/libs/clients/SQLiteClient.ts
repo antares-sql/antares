@@ -8,7 +8,7 @@ import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { SQLiteConnections, SQLiteParams } from '../db/engines/sqlite/SQLiteConnections';
 import { SQLiteDdl } from '../db/engines/sqlite/SQLiteDdl';
 import { SQLiteDialect } from '../db/engines/sqlite/SQLiteDialect';
-import { findAutoIncrementColumn, normalizeIntegers, parseGeneratedColumns, parseIndexWhere, parseTrigger, parseViewSelect } from '../db/engines/sqlite/SQLiteParsers';
+import { findAutoIncrementColumn, mapSQLitePragmas, normalizeIntegers, parseGeneratedColumns, parseIndexWhere, parseTrigger, parseViewSelect, VARIABLE_PRAGMAS } from '../db/engines/sqlite/SQLiteParsers';
 import { BaseClient } from './BaseClient';
 
 export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfigCapability {
@@ -669,8 +669,25 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
       return result as unknown as T;
    }
 
-   getVariables (): null[] {
-      return [];
+   /** PRAGMAs of the main database, read one by one: the ones this SQLite version lacks are left out */
+   async getVariables () {
+      const values: Record<string, unknown> = {};
+
+      for (const pragma of VARIABLE_PRAGMAS) {
+         try {
+            const { rows } = await this.raw(`PRAGMA main.${pragma}`);
+            values[pragma] = rows[0] ? Object.values(rows[0])[0] : undefined;
+         }
+         catch (_) {
+            values[pragma] = undefined;
+         }
+      }
+
+      return mapSQLitePragmas(values);
+   }
+
+   async getDefaultCollation (): Promise<string | null> {
+      return null;
    }
 
    getCollations (): null[] {

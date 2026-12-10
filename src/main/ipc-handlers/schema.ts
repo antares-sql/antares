@@ -71,6 +71,10 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
       return result;
    });
 
+   handle('get-default-collation', async (uid) => {
+      return await connections[uid].getDefaultCollation();
+   });
+
    handle('get-engines', async (uid) => {
       const result: unknown = await connections[uid].getEngines();
 

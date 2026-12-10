@@ -360,7 +360,18 @@ export const itIT = {
       attribute: 'Attributo | Attributi',
       addAttribute: 'Aggiungi attributo',
       attributesInfo: 'I nuovi attributi vengono aggiunti in fondo',
-      checkConstraints: 'Vincoli check'
+      checkConstraints: 'Vincoli check',
+      searchVariables: 'Cerca variabili',
+      variableSession: 'Valore di sessione',
+      variableDefault: 'Valore predefinito',
+      variableUnit: 'Unità',
+      variableCategory: 'Categoria',
+      variableDescription: 'Descrizione',
+      variableSource: 'Origine',
+      variableRestart: 'Riavvio richiesto',
+      variableMin: 'Minimo',
+      variableMax: 'Massimo',
+      variableDynamic: 'Dinamica'
    },
    users: {
       newUser: 'Nuovo utente',

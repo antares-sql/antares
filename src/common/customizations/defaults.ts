@@ -26,7 +26,7 @@ export const defaults: Customizations = {
    // Tools
    processesList: false,
    usersManagement: false,
-   variables: false,
+   variables: true,
    // Structure
    schemas: false,
    tables: false,
