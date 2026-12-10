@@ -465,5 +465,15 @@ defineExpose({ refreshScroller });
 .processes-toolbar {
   display: flex;
   justify-content: space-between;
+  align-items: center;
+
+  .workspace-query-buttons {
+    display: flex;
+    align-items: center;
+
+    > .dropdown {
+      display: flex;
+    }
+  }
 }
 </style>
