@@ -165,7 +165,7 @@ for (const engine of getTestEngines().filter(e => e.name === 'mssql')) {
          if (client.isServerVersionInRange({ minVersion: '15' }))
             expect(collations.map((c: { collation: string }) => c.collation)).toContain('Latin1_General_100_CI_AS_SC_UTF8');
 
-         const variables = await client.getVariables();
+         const { rows: variables } = await client.getVariables();
          expect(variables).toContainEqual(expect.objectContaining({ name: 'max server memory (MB)' }));
       });
 
