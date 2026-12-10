@@ -355,7 +355,8 @@ const settingsStore = useSettingsStore();
 
 const { getSelected: selectedWorkspace } = storeToRefs(workspacesStore);
 
-const { trapRef } = useFocusTrap();
+// No autofocus: the first control is the read-only path field, highlighted as focused also after a click
+const { trapRef } = useFocusTrap({ disableAutofocus: true });
 
 const {
    getWorkspace,
