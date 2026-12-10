@@ -1,10 +1,11 @@
-import { AiContextChipId, AiModelState } from 'common/interfaces/ai';
+import { AiAgentConfig, AiContextChipId, AiModelOption, AiModelState } from 'common/interfaces/ai';
 import { uidGen } from 'common/libs/uidGen';
 import { defineStore } from 'pinia';
 
+import { agentIcon } from '@/libs/ai/agentSettings';
 import { chatDeps } from '@/libs/ai/chatDeps';
 import { AiSavedChat, chatTitle, restoreItems, savedItems, upsertSavedChat } from '@/libs/ai/chatHistory';
-import { addAccessRequest, addNotice, AiChatItem, AiChatState, applyEvent, emptyChat, endTurn, setAccessStatus, startTurn } from '@/libs/ai/chatModel';
+import { addAccessRequest, addNotice, AiAuthor, AiChatItem, AiChatState, applyEvent, emptyChat, endTurn, setAccessStatus, startTurn } from '@/libs/ai/chatModel';
 import { AiMention } from '@/libs/ai/mentions';
 import { buildPromptBlocks, conversationTranscript } from '@/libs/ai/promptContext';
 
@@ -16,6 +17,8 @@ type AccessAnswer = (granted: boolean) => void;
 /** Answers awaited by request_tab_access, by chat item id */
 const accessAnswers: Map<string, AccessAnswer> = new Map();
 let accessSeq = 0;
+/** Agent of the last message sent from each workspace: the author of the answers (the selected agent may change meanwhile) */
+const turnAgents: Map<string, AiAgentConfig> = new Map();
 
 /** The store instance listening to session events (one per Pinia instance: tests create several) */
 let subscribed: { store: unknown; unsubscribe: () => void } | null = null;
@@ -61,11 +64,21 @@ export const useAiChatStore = defineStore('aiChat', {
                   if (event.agentId && event.models) this.setModels(event.agentId, event.models);
                   return;
                }
-               this.chats[event.workspaceUid] = applyEvent(this.chat(event.workspaceUid), event);
+               this.chats[event.workspaceUid] = applyEvent({ ...this.chat(event.workspaceUid), author: this.authorOf(event.workspaceUid) }, event);
                if (event.kind === 'ended') this.sessionAgents[event.workspaceUid] = null;
                if (event.kind !== 'update') this.endWorking(event.workspaceUid);
             })
          };
+      },
+
+      /** Icon and model of the agent answering in a workspace; the model as the selector shows it (requested, else the session's) */
+      authorOf (uid: string): AiAuthor | undefined {
+         const agent = turnAgents.get(uid) ?? chatDeps.agent();
+         if (!agent) return undefined;
+         const models = this.models[agent.id];
+         const model = agent.model || models?.current;
+         const name = models?.options.find((o: AiModelOption) => o.id === model)?.name || model;
+         return name ? { icon: agentIcon(agent), model: name } : { icon: agentIcon(agent) };
       },
 
       setModels (agentId: string, models: AiModelState) {
@@ -83,6 +96,7 @@ export const useAiChatStore = defineStore('aiChat', {
          const earlier = this.chat(uid).items;
          const history = earlier.length && this.sessionAgents[uid] !== agent.id ? conversationTranscript(earlier) : '';
          this.chats[uid] = startTurn(this.chat(uid), { text, chips });
+         turnAgents.set(uid, agent);
          this.schemas[uid] = context.schema;
 
          const prompt = buildPromptBlocks({

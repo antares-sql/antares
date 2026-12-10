@@ -9,9 +9,12 @@ import { parseAntaresToolName } from 'common/libs/aiToolNames';
 export type AiToolStatus = 'pending' | 'in_progress' | 'completed' | 'failed';
 export interface AiPlanEntry { content: string; status: 'pending' | 'in_progress' | 'completed' }
 
+/** Who gave an answer: icon of the agent and name of the model, shown above it (kept in saved chats) */
+export interface AiAuthor { icon: string; model?: string }
+
 export type AiChatItem =
    | { kind: 'user'; id: string; text: string; chips: AiContextChipId[] }
-   | { kind: 'agent'; id: string; text: string; done: boolean }
+   | { kind: 'agent'; id: string; text: string; done: boolean; author?: AiAuthor }
    | { kind: 'thought'; id: string; text: string; done: boolean }
    | { kind: 'tool'; id: string; callId: string; title: string; toolKind: string | null; status: AiToolStatus; output: string; antaresTool: string | null }
    | { kind: 'plan'; id: string; entries: AiPlanEntry[] }
@@ -24,7 +27,8 @@ export type AiChatItem =
 /** Command declared by the agent (`available_commands_update`), typed as /name */
 export interface AiAgentCommand { name: string; description: string }
 
-export interface AiChatState { items: AiChatItem[]; busy: boolean; commands?: AiAgentCommand[] }
+/** `author`: who is answering, stamped on the agent messages that start */
+export interface AiChatState { items: AiChatItem[]; busy: boolean; commands?: AiAgentCommand[]; author?: AiAuthor }
 
 type ToolItem = Extract<AiChatItem, { kind: 'tool' }>;
 
@@ -56,7 +60,10 @@ function appendChunk (state: AiChatState, kind: 'agent' | 'thought', text: strin
    if (last && last.kind === kind && !last.done)
       return { ...state, items: [...state.items.slice(0, -1), { ...last, text: last.text + text }] };
 
-   return { ...state, items: [...closeStreaming(state.items), { kind, id: nextId(), text, done: false }] };
+   const item: AiChatItem = kind === 'agent' && state.author
+      ? { kind, id: nextId(), text, done: false, author: state.author }
+      : { kind, id: nextId(), text, done: false };
+   return { ...state, items: [...closeStreaming(state.items), item] };
 }
 
 function upsertTool (state: AiChatState, u: Update): AiChatState {

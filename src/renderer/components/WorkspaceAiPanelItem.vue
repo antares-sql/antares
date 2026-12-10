@@ -9,7 +9,18 @@
 
       <template v-else-if="item.kind === 'agent'">
          <div class="ai-item-author">
-            {{ t('ai.agentLabel') }}
+            <BaseIcon
+               v-if="item.author"
+               :icon-name="item.author.icon"
+               :stroke-width="THIN_STROKE"
+               :size="14"
+            />
+            <span>{{ t('ai.agentLabel') }}</span>
+            <span
+               v-if="item.author?.model"
+               class="ai-item-model cut-text"
+               :title="item.author.model"
+            >{{ item.author.model }}</span>
          </div>
          <!-- eslint-disable-next-line vue/no-v-html -->
          <div class="ai-item-markdown" v-html="html" />
@@ -134,6 +145,7 @@ import { useI18n } from 'vue-i18n';
 import BaseIcon from '@/components/BaseIcon.vue';
 import { renderAgentMarkdown } from '@/libs/ai/agentMarkdown';
 import { AiChatItem } from '@/libs/ai/chatModel';
+import { THIN_STROKE } from '@/libs/icons';
 
 const props = defineProps({
    item: { type: Object as PropType<AiChatItem>, required: true },
@@ -285,6 +297,20 @@ const errorText = computed(() => {
 
   .ai-item-text {
     white-space: pre-wrap;
+  }
+
+  // Agent answers: its icon on the left, the model on the right
+  &.ai-item-agent .ai-item-author {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+
+    .ai-item-model {
+      min-width: 0;
+      margin-left: auto;
+      font-weight: 400;
+      text-transform: none;
+    }
   }
 
   &.ai-item-user {

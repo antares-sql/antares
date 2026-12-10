@@ -24,6 +24,13 @@ describe('AI chat model', () => {
       expect(state.items[1]).toMatchObject({ kind: 'agent', text: 'Hello world', done: false });
    });
 
+   it('stamps the author on the agent messages, not on thoughts', () => {
+      const author = { icon: 'brand:claude', model: 'Opus' };
+      const state = run({ ...started(), author }, thought('mm'), chunk('Hi'), chunk(' there'));
+      expect(state.items[1]).not.toHaveProperty('author');
+      expect(state.items[2]).toMatchObject({ kind: 'agent', text: 'Hi there', author });
+   });
+
    it('does not mutate the previous state', () => {
       const before = started();
       run(before, chunk('x'));
