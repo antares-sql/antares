@@ -19,9 +19,14 @@ const FALLBACK_PATH = '/usr/local/bin:/usr/bin:/bin';
 export const isFlatpak = (env: NodeJS.ProcessEnv = process.env) =>
    !!env.FLATPAK_ID || fs.existsSync('/.flatpak-info');
 
-/** Parent of the agents' working folders: the sandbox /tmp does not exist on the host */
-export const agentTmpRoot = (env: NodeJS.ProcessEnv = process.env) =>
-   isFlatpak(env)
+/**
+ * Parent of the agents' working folders, private to the user:
+ * - Linux: the user's cache. /tmp is shared by every user (another one could create the folder first)
+ *   and, inside Flatpak, the sandbox /tmp does not exist on the host where agents run
+ * - Windows and macOS: the temp folder, which is already per user
+ */
+export const agentTmpRoot = (env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform) =>
+   isFlatpak(env) || platform === 'linux'
       ? path.join(env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'antares-ai')
       : path.join(os.tmpdir(), 'antares-ai');
 

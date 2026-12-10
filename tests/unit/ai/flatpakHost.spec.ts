@@ -1,3 +1,4 @@
+import * as os from 'os';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
 
@@ -11,6 +12,16 @@ describe('flatpak host launch', () => {
    it('keeps agent folders in the app cache inside Flatpak', () => {
       const cache = path.join('/home/u/.var/app/it.fabiodistasio.AntaresSQL/cache');
       expect(agentTmpRoot({ FLATPAK_ID: 'x', XDG_CACHE_HOME: cache })).toBe(path.join(cache, 'antares-ai'));
+   });
+
+   it('keeps agent folders in the user cache on Linux, not in the shared /tmp', () => {
+      const cache = path.join('/home/u/.cache');
+      expect(agentTmpRoot({ XDG_CACHE_HOME: cache }, 'linux')).toBe(path.join(cache, 'antares-ai'));
+   });
+
+   it('keeps agent folders in the per-user temp folder on Windows and macOS', () => {
+      expect(agentTmpRoot({}, 'win32')).toBe(path.join(os.tmpdir(), 'antares-ai'));
+      expect(agentTmpRoot({}, 'darwin')).toBe(path.join(os.tmpdir(), 'antares-ai'));
    });
 
    it('reads PATH between the markers, ignoring rc file noise', () => {
