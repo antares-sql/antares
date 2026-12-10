@@ -337,6 +337,8 @@ export const enUS = {
       noMatchingQueries: 'No queries match the search',
       killProcess: 'Kill process',
       exportSchema: 'Export schema',
+      replaceFile: 'Replace file',
+      exportFileExists: 'The file {file} already exists. Replacing it will overwrite its current contents.',
       importSchema: 'Import schema',
       newInsertStmtEvery: 'New INSERT statement every',
       compatibleExport: 'Compatible export',

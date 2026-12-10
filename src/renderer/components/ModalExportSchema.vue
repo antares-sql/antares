@@ -318,6 +318,28 @@
             </div>
          </div>
       </div>
+      <ConfirmModal
+         v-if="isConfirmOverwrite"
+         :confirm-text="t('database.replaceFile')"
+         :disable-autofocus="true"
+         @confirm="confirmOverwrite"
+         @hide="isConfirmOverwrite = false"
+      >
+         <template #header>
+            <div class="d-flex">
+               <BaseIcon
+                  icon-name="alert-triangle"
+                  class="mr-1 text-warning"
+                  :size="24"
+               /> {{ t('database.replaceFile') }}
+            </div>
+         </template>
+         <template #body>
+            <p class="export-overwrite-file">
+               {{ t('database.exportFileExists', { file: outputFile }) }}
+            </p>
+         </template>
+      </ConfirmModal>
    </Teleport>
 </template>
 
@@ -333,6 +355,7 @@ import { storeToRefs } from 'pinia';
 import { computed, onBeforeUnmount, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import ConfirmModal from '@/components/BaseConfirmModal.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import { useFocusTrap } from '@/composables/useFocusTrap';
@@ -418,7 +441,22 @@ const includeStructureStatus = computed(() => optionStatus('includeStructure'));
 const includeContentStatus = computed(() => optionStatus('includeContent'));
 const includeDropStatementStatus = computed(() => optionStatus('includeDropStatement'));
 
-const startExport = async () => {
+const isConfirmOverwrite = ref(false);
+
+/** An existing file is replaced only once the user confirms it */
+const startExport = () => {
+   if (fs.existsSync(outputFile.value))
+      isConfirmOverwrite.value = true;
+   else
+      runExport(false);
+};
+
+const confirmOverwrite = () => {
+   isConfirmOverwrite.value = false;
+   runExport(true);
+};
+
+const runExport = async (overwrite: boolean) => {
    isExporting.value = true;
    const { uid, client } = currentWorkspace.value;
    const params = {
@@ -426,9 +464,10 @@ const startExport = async () => {
       type: client,
       schema: selectedSchema.value,
       outputFile: outputFile.value,
+      overwrite,
       tables: [...tables.value],
       ...options.value
-   } as ExportOptions & { uid: string; type: ClientCode };
+   } as ExportOptions & { uid: string; type: ClientCode; overwrite: boolean };
 
    settingsStore.changeExportDirectory(path.dirname(outputFile.value));
 
@@ -492,7 +531,8 @@ const closeModal = async () => {
 
 const onKey = (e: KeyboardEvent) => {
    e.stopPropagation();
-   if (e.key === 'Escape')
+   // Escape over the replace confirmation closes only that one
+   if (e.key === 'Escape' && !isConfirmOverwrite.value)
       closeModal();
 };
 
@@ -593,6 +633,10 @@ onBeforeUnmount(() => {
 </script>
 
 <style lang="scss" scoped>
+.export-overwrite-file {
+  word-break: break-all;
+}
+
 .export-options {
   flex: 1;
   overflow: hidden;

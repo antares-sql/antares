@@ -323,6 +323,8 @@ export const itIT = {
       noMatchingQueries: 'Nessuna query corrisponde alla ricerca',
       killProcess: 'Uccidi processo',
       exportSchema: 'Esporta schema',
+      replaceFile: 'Sostituisci file',
+      exportFileExists: 'Il file {file} esiste già. Sostituendolo, il suo contenuto attuale verrà sovrascritto.',
       importSchema: 'Importa schema',
       newInsertStmtEvery: 'Nuova istruzione INSERT ogni',
       compatibleExport: 'Esportazione compatibile',

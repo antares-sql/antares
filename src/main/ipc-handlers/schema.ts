@@ -137,7 +137,7 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
       }
    });
 
-   ipc.handle('export', (event, { uid, type, tables, ...rest }) => {
+   ipc.handle('export', (event, { uid, type, tables, overwrite, ...rest }) => {
       if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
 
       if (exporter !== null)
@@ -148,21 +148,11 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
             // Read before the worker exists: a failure here must not leave an export "running" forever
             const config = await requireCapability(connections[uid], 'dbConfig').getDbConfig();
 
-            if (fs.existsSync(rest.outputFile)) { // If file exists ask for replace
-               const result = await dialog.showMessageBox({
-                  type: 'warning',
-                  message: `File ${rest.outputFile} already exists. Do you want to replace it?`,
-                  detail: 'A file with the same name already exists in the target folder. Replacing it will overwrite its current contents.',
-                  buttons: ['Cancel', 'Replace'],
-                  defaultId: 0,
-                  cancelId: 0
-               });
-
-               if (result.response !== 1) {
-                  // The user's choice, not an error: the modal shows the export as aborted
-                  resolve({ status: 'success', response: { cancelled: true } });
-                  return;
-               }
+            // The renderer asks the user (localized) before replacing a file: without that
+            // confirmation an existing file is never overwritten, the export ends as cancelled
+            if (overwrite !== true && fs.existsSync(rest.outputFile)) {
+               resolve({ status: 'success', response: { cancelled: true } });
+               return;
             }
 
             // Init exporter thread

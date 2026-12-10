@@ -10,11 +10,11 @@ import { DatabaseClient } from '../../../src/main/libs/db/core/contracts';
 import { fakeIpc } from '../../helpers/fakeIpc';
 import { offlineClient } from '../../helpers/offlineClient';
 
-const showMessageBox = vi.fn(async () => ({ response: 0 })); // 0 = Cancel
+const workers = vi.hoisted(() => ({ started: 0 }));
 
 vi.mock('electron', () => ({
    app: { getPath: () => '' },
-   dialog: { showMessageBox: () => showMessageBox() },
+   dialog: {},
    ipcMain: {}
 }));
 
@@ -22,6 +22,11 @@ vi.mock('electron', () => ({
 vi.mock('worker_threads', async () => {
    const { EventEmitter: Emitter } = await import('events');
    class Worker extends Emitter {
+      constructor () {
+         super();
+         workers.started++;
+      }
+
       postMessage (message: { type: string }) {
          if (message.type === 'init') setTimeout(() => this.emit('message', { type: 'cancel' }), 0);
       }
@@ -45,11 +50,18 @@ function setup () {
 const cancelled = { status: 'success', response: { cancelled: true } };
 
 describe('cancelled export and import', () => {
-   it('export: declining to replace an existing file', async () => {
-      // This file exists: the handler asks whether to replace it
+   it('export: never replaces an existing file without the user\'s confirmation', async () => {
+      const before = workers.started;
+      // This file exists: the renderer asks the user and sends overwrite: true only if confirmed
       const result = await setup().invoke('export', { uid: 'my', type: 'mysql', tables: [], outputFile: __filename });
-      expect(showMessageBox).toHaveBeenCalledTimes(1);
       expect(result).toEqual(cancelled);
+      expect(workers.started).toBe(before);
+   });
+
+   it('export: replaces an existing file once confirmed', async () => {
+      const before = workers.started;
+      await setup().invoke('export', { uid: 'my', type: 'mysql', tables: [], outputFile: __filename, overwrite: true });
+      expect(workers.started).toBe(before + 1);
    });
 
    it('export: aborting while it runs', async () => {

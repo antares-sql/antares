@@ -119,7 +119,8 @@ export default class {
       return ipcRenderer.invoke('raw-query', unproxify(params));
    }
 
-   static export (params: ExportOptions & {uid: string; type: ClientCode}): Promise<IpcResponse> {
+   /** `overwrite`: the user confirmed replacing an existing output file */
+   static export (params: ExportOptions & {uid: string; type: ClientCode; overwrite?: boolean}): Promise<IpcResponse> {
       return ipcRenderer.invoke('export', unproxify(params));
    }
 
