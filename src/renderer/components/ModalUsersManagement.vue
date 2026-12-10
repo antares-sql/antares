@@ -566,6 +566,8 @@ const normalized = (user: UserDetails) => JSON.stringify({
 const isDirty = computed(() => {
    if (!editing.value) return false;
    if (isNew.value || password.value || passwordConfirm.value) return true;
+   // While the details load, editing is a placeholder and there is nothing to compare with
+   if (!original.value) return false;
    return normalized(editing.value) !== normalized(original.value);
 });
 
