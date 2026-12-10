@@ -28,16 +28,17 @@
                <div class="container">
                   <div class="columns">
                      <div class="col-3">
-                        <label class="form-label">{{ t('general.directoryPath') }}</label>
+                        <label class="form-label">{{ t('general.filePath') }}</label>
                      </div>
                      <div class="col-9">
                         <fieldset class="input-group">
                            <input
-                              v-model="basePath"
+                              v-model="outputFile"
                               class="form-input"
                               type="text"
                               required
                               readonly
+                              :title="outputFile"
                               @click.prevent="openPathDialog"
                            >
                            <button
@@ -55,22 +56,7 @@
                <div class="columns export-options">
                   <div class="column col-8 left">
                      <div class="columns mb-2 mt-1 p-vcentered">
-                        <div class="column col-auto input-group d-flex text-italic" :style="'flex-grow: 1'">
-                           <BaseIcon
-                              icon-name="file-text"
-                              class="input-group-addon"
-                              :size="36"
-                           />
-                           <input
-                              v-model="chosenFilename"
-                              class="form-input"
-                              type="text"
-                              :placeholder="filename"
-                              :title="t('application.fileName')"
-                           >
-                        </div>
-
-                        <div class="column col-auto col-ml-auto ">
+                        <div class="column col-auto col-ml-auto">
                            <button
                               class="btn btn-dark btn-sm pt-1"
                               :title="t('general.refresh')"
@@ -279,7 +265,7 @@
                      v-if="!isExported"
                      class="btn btn-primary mr-2"
                      :class="{'loading': isExporting}"
-                     :disabled="isExporting || isRefreshing"
+                     :disabled="isExporting || isRefreshing || !outputFile"
                      autofocus
                      @click.prevent="startExport"
                   >
@@ -298,8 +284,10 @@ import { Customizations } from 'common/interfaces/customizations';
 import { ExportOptions, ExportState } from 'common/interfaces/exporter';
 import { formatDateTime } from 'common/libs/dates';
 import { ipcRenderer, IpcRendererEvent } from 'electron';
+import * as fs from 'fs';
+import * as path from 'path';
 import { storeToRefs } from 'pinia';
-import { computed, onBeforeUnmount, Ref, ref } from 'vue';
+import { computed, onBeforeUnmount, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
@@ -307,9 +295,11 @@ import BaseSelect from '@/components/BaseSelect.vue';
 import { useFocusTrap } from '@/composables/useFocusTrap';
 import Application from '@/ipc-api/Application';
 import Schema from '@/ipc-api/Schema';
+import { replaceExportExtension } from '@/libs/exportPath';
 import { useConsoleStore } from '@/stores/console';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useSchemaExportStore } from '@/stores/schemaExport';
+import { useSettingsStore } from '@/stores/settings';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 const emit = defineEmits(['close']);
@@ -318,6 +308,7 @@ const { t } = useI18n();
 const { addNotification } = useNotificationsStore();
 const workspacesStore = useWorkspacesStore();
 const schemaExportStore = useSchemaExportStore();
+const settingsStore = useSettingsStore();
 
 const { getSelected: selectedWorkspace } = storeToRefs(workspacesStore);
 
@@ -349,8 +340,8 @@ const options: Ref<Partial<ExportOptions>> = ref({
    sqlInsertAfter: 250,
    sqlInsertDivider: 'bytes' as 'bytes' | 'rows'
 });
-const basePath = ref('');
-const chosenFilename = ref('');
+/** Full path of the dump, with the extension of the output format */
+const outputFile = ref('');
 
 const currentWorkspace = computed(() => getWorkspace(selectedWorkspace.value));
 const clientCustoms: Ref<Customizations> = computed(() => currentWorkspace.value.customizations);
@@ -361,11 +352,6 @@ const schemaItems = computed(() => {
 
    return [];
 });
-const filename = computed(() => {
-   const date = formatDateTime(new Date(), 'YYYY-MM-DD_HH-mm-ss');
-   return `${selectedTable.value || selectedSchema.value}_${date}`;
-});
-const dumpFilePath = computed(() => `${basePath.value}/${chosenFilename.value || filename.value}.${options.value.outputFormat}`);
 const includeStructureStatus = computed(() => {
    if (tables.value.every(item => item.includeStructure)) return 1;
    else if (tables.value.some(item => item.includeStructure)) return 2;
@@ -389,10 +375,12 @@ const startExport = async () => {
       uid,
       type: client,
       schema: selectedSchema.value,
-      outputFile: dumpFilePath.value,
+      outputFile: outputFile.value,
       tables: [...tables.value],
       ...options.value
    } as ExportOptions & { uid: string; type: ClientCode };
+
+   settingsStore.changeExportDirectory(path.dirname(outputFile.value));
 
    try {
       const { status, response } = await Schema.export(params);
@@ -486,9 +474,23 @@ const refresh = async () => {
 };
 
 const openPathDialog = async () => {
-   const result = await Application.showOpenDialog({ properties: ['openDirectory'] });
-   if (result && !result.canceled)
-      basePath.value = result.filePaths[0];
+   const format = options.value.outputFormat;
+   const result = await Application.showSaveDialog({
+      defaultPath: outputFile.value,
+      filters: [{ name: format === 'sql.zip' ? 'ZIP' : 'SQL', extensions: [format === 'sql.zip' ? 'zip' : 'sql'] }]
+   });
+   if (result && !result.canceled && result.filePath)
+      outputFile.value = replaceExportExtension(result.filePath, format);
+};
+
+watch(() => options.value.outputFormat, format => {
+   if (outputFile.value) outputFile.value = replaceExportExtension(outputFile.value, format);
+});
+
+/** Folder of the last export if it still exists, otherwise Downloads */
+const defaultDirectory = async () => {
+   const dir = settingsStore.exportDirectory;
+   return dir && fs.existsSync(dir) ? dir : await Application.getDownloadPathDirectory();
 };
 
 (async () => {
@@ -515,7 +517,9 @@ const openPathDialog = async () => {
       }, 100);
    }
 
-   basePath.value = await Application.getDownloadPathDirectory();
+   const date = formatDateTime(new Date(), 'YYYY-MM-DD_HH-mm-ss');
+   const fileName = `${selectedTable.value || selectedSchema.value}_${date}.${options.value.outputFormat}`;
+   outputFile.value = path.join(await defaultDirectory(), fileName);
    tables.value = schemaItems.value.map(item => ({
       table: item.name,
       includeStructure: !selectedTable.value ? true : selectedTable.value === item.name,

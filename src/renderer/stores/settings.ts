@@ -46,7 +46,9 @@ export const useSettingsStore = defineStore('settings', {
       aiAgentId: settingsStore.get('ai_agent', null) as string | null,
       aiPanelOpen: settingsStore.get('ai_panel_open', false) as boolean,
       aiPanelSize: settingsStore.get('ai_panel_size', 380) as number,
-      aiSaveChats: settingsStore.get('ai_save_chats', true) as boolean
+      aiSaveChats: settingsStore.get('ai_save_chats', true) as boolean,
+      /** Folder of the last schema export, proposed by the next one */
+      exportDirectory: settingsStore.get('export_directory', null) as string | null
    }),
    actions: {
       changeLocale (locale: AvailableLocale) {
@@ -69,6 +71,10 @@ export const useSettingsStore = defineStore('settings', {
       updateNotificationsTimeout (timeout: number) {
          this.notificationsTimeout = timeout;
          settingsStore.set('notifications_timeout', this.notificationsTimeout);
+      },
+      changeExportDirectory (dir: string) {
+         this.exportDirectory = dir;
+         settingsStore.set('export_directory', dir);
       },
       changeExplorebarSize (size: number) {
          this.explorebarSize = size;

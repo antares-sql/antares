@@ -80,6 +80,7 @@ export const enUS = {
       selectAll: 'Select all',
       pageNumber: 'Page number',
       directoryPath: 'Directory path',
+      filePath: 'File path',
       actionSuccessful: '{action} successful',
       outputFormat: 'Output format',
       singleFile: 'Single {ext} file',
