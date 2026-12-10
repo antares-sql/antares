@@ -26,7 +26,8 @@ a {
   outline: none;
   text-decoration: none;
 
-  &:focus {
+  // Antares: keyboard focus only, links focused by a click (e.g. menu items) show no ring
+  :root:not([data-input-modality="pointer"]) &:focus {
     @include control-shadow();
   }
 
