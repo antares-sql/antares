@@ -696,6 +696,11 @@ code.sql {
     animation: none;
     background: color-mix(in srgb, var(--primary-color) 20%, transparent);
   }
+
+  // Connecting: the yellow dot stays lit instead of pulsing
+  .badge.badge-connecting::after {
+    animation: none;
+  }
 }
 
 // Workspace tab the AI agent is working on in the running turn: WorkspaceAiWaves is drawn in its lower part

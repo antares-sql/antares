@@ -57,6 +57,15 @@
   animation-iteration-count: infinite;
 }
 
+/* Reduced motion (libs/reducedMotion.ts): the element shows up at once, without growing */
+:root[data-reduced-motion] {
+  .jump-down-enter-active,
+  .jump-down-leave-active,
+  .pulse {
+    animation: none;
+  }
+}
+
 @keyframes jump-down-in {
   0% {
     transform: scale(0);
