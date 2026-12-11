@@ -650,7 +650,8 @@ code.sql {
   outline: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
+/* Reduced motion: the system preference or the setting (libs/reducedMotion.ts) */
+:root[data-reduced-motion] {
   *,
   *::before,
   *::after {
@@ -690,7 +691,7 @@ code.sql {
   to { background: transparent; }
 }
 
-@media (prefers-reduced-motion: reduce) {
+:root[data-reduced-motion] {
   .cm-ai-flash {
     animation: none;
     background: color-mix(in srgb, var(--primary-color) 20%, transparent);

@@ -141,6 +141,45 @@
          </div>
       </div>
 
+      <!-- After the editor preview, which shows the theme and the text size chosen above -->
+      <form class="form-horizontal columns mt-4">
+         <div class="column col-12 h6 text-uppercase mb-1">
+            {{ t('application.visualEffects') }}
+         </div>
+         <div class="column col-12 columns">
+            <div class="form-group column col-12">
+               <div class="col-5 col-sm-12">
+                  <label class="form-label">
+                     {{ t('application.reduceMotion') }}
+                  </label>
+               </div>
+               <div class="col-3 col-sm-12">
+                  <BaseSelect
+                     :model-value="reduceMotion"
+                     class="form-select"
+                     :options="reduceMotionModes"
+                     option-track-by="code"
+                     option-label="name"
+                     @update:model-value="changeReduceMotion"
+                  />
+               </div>
+            </div>
+            <div class="form-group column col-12 mb-0">
+               <div class="col-5 col-sm-12">
+                  <label class="form-label">
+                     {{ t('application.disableBlur') }}
+                  </label>
+               </div>
+               <div class="col-3 col-sm-12">
+                  <label class="form-switch d-inline-block" @click.prevent="changeDisableBlur(!disableBlur)">
+                     <input type="checkbox" :checked="disableBlur">
+                     <i class="form-icon" />
+                  </label>
+               </div>
+            </div>
+         </div>
+      </form>
+
       <ModalThemeGallery v-if="isGallery" @close="isGallery = false" />
 
       <ConfirmModal
@@ -175,10 +214,12 @@ import { useI18n } from 'vue-i18n';
 
 import ConfirmModal from '@/components/BaseConfirmModal.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
+import BaseSelect from '@/components/BaseSelect.vue';
 import BaseTextEditor from '@/components/BaseTextEditor.vue';
 import ModalThemeGallery from '@/components/ModalThemeGallery.vue';
 import ThemePreview from '@/components/ThemePreview.vue';
 import { fontSizeScales } from '@/libs/fontSizes';
+import { ReduceMotion } from '@/libs/reducedMotion';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useSettingsStore } from '@/stores/settings';
 import { useThemesStore } from '@/stores/themes';
@@ -203,16 +244,29 @@ const themesStore = useThemesStore();
 const workspacesStore = useWorkspacesStore();
 const { addNotification } = useNotificationsStore();
 
-const { editorFontSize, uiFontSize, fontSizesLinked } = storeToRefs(settingsStore);
+const { editorFontSize, uiFontSize, fontSizesLinked, reduceMotion, disableBlur } = storeToRefs(settingsStore);
 const { allThemes, activeTheme } = storeToRefs(themesStore);
 const { getSelected: selectedWorkspace } = storeToRefs(workspacesStore);
-const { changeApplicationTheme, changeEditorFontSize, changeUiFontSize, changeFontSizesLinked } = settingsStore;
+const {
+   changeApplicationTheme,
+   changeEditorFontSize,
+   changeUiFontSize,
+   changeFontSizesLinked,
+   changeReduceMotion,
+   changeDisableBlur
+} = settingsStore;
 const { isBuiltin, removeTheme } = themesStore;
 
 const themeToRemove: Ref<AntaresTheme> = ref(null);
 const isGallery = ref(false);
 
 const workspace = computed(() => workspacesStore.getWorkspace(selectedWorkspace.value));
+
+const reduceMotionModes = computed<{ code: ReduceMotion; name: string }[]>(() => [
+   { code: 'system', name: t('application.likeTheSystem') },
+   { code: 'always', name: t('application.always') },
+   { code: 'never', name: t('application.never') }
+]);
 
 const importTheme = async () => {
    const result = await themesStore.importThemeFromFile();

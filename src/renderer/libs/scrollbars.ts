@@ -6,6 +6,8 @@
  * changes, nor during a CSS transition, but it does when the element's class or inline style changes.
  * So the fade is animated here, frame by frame.
  */
+import { isReducedMotion } from './reducedMotion';
+
 const VISIBLE = 'scrollbar-visible';
 const OPACITY = '--scrollbar-opacity';
 const SCROLL_LINGER = 800;
@@ -18,8 +20,6 @@ const opacities = new Map<HTMLElement, number>(); // Elements showing a scrollba
 let pressed = false;
 let frame = 0;
 let lastTime = 0;
-
-const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 const isWanted = (el: Element) => hovered.has(el) || scrolling.has(el);
 
@@ -64,7 +64,7 @@ const update = (el: Element) => {
    const current = opacities.get(el) ?? 0;
    if (current === target) return;
 
-   if (reducedMotion.matches) {
+   if (isReducedMotion()) {
       setOpacity(el, target);
       return;
    }

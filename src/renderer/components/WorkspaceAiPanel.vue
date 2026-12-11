@@ -1086,7 +1086,7 @@ onBeforeUnmount(() => {
     }
   }
 
-  @media (prefers-reduced-motion: reduce) {
+  :root[data-reduced-motion] & {
     .ai-typing .loading::after {
       animation: none;
     }

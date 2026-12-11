@@ -7,6 +7,7 @@ import { AvailableLocale, i18n } from '@/i18n';
 import { Indentation, isIndentation } from '@/libs/editor/indentation';
 import { isKeywordCase, KeywordCase } from '@/libs/editor/sql/formatSql';
 import { FontSize, fontSizeScales, isFontSize } from '@/libs/fontSizes';
+import { isReduceMotion, ReduceMotion } from '@/libs/reducedMotion';
 
 export { editorFontSizes, uiFontSizes } from '@/libs/fontSizes';
 
@@ -22,6 +23,7 @@ const storedUiFontSize = settingsStore.get('ui_font_size', 'medium') as string;
 const storedEditorFontSize = settingsStore.get('editor_font_size', 'medium') as string;
 const storedKeywordCase = settingsStore.get('format_keyword_case', 'upper') as string;
 const storedIndentation = settingsStore.get('editor_indentation', '4') as string;
+const storedReduceMotion = settingsStore.get('reduce_motion', 'system') as string;
 /** Id of the active theme: a built-in one ('dark', 'light') or an installed one (see stores/themes) */
 export type ApplicationTheme = string;
 
@@ -52,6 +54,8 @@ export const useSettingsStore = defineStore('settings', {
       fontSizesLinked: settingsStore.get('font_sizes_linked', storedUiFontSize === storedEditorFontSize) as boolean,
       restoreTabs: settingsStore.get('restore_tabs', true) as boolean,
       disableBlur: settingsStore.get('disable_blur', false) as boolean,
+      /** Reduced motion: like the system, or always / never (see libs/reducedMotion) */
+      reduceMotion: (isReduceMotion(storedReduceMotion) ? storedReduceMotion : 'system') as ReduceMotion,
       shortcuts: shortcutsStore.get('shortcuts', []) as ShortcutRecord[],
       defaultCopyType: settingsStore.get('default_copy_type', 'cell') as string,
       /** AI agents (opt-in): main reads `ai_enabled` too, at every prompt */
@@ -184,6 +188,10 @@ export const useSettingsStore = defineStore('settings', {
       changeAiPanelSize (px: number) {
          this.aiPanelSize = px;
          settingsStore.set('ai_panel_size', px);
+      },
+      changeReduceMotion (val: ReduceMotion) {
+         this.reduceMotion = isReduceMotion(val) ? val : 'system';
+         settingsStore.set('reduce_motion', this.reduceMotion);
       },
       changeDisableBlur (val: boolean) {
          this.disableBlur = val;

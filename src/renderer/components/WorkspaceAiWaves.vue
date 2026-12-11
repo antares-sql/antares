@@ -20,6 +20,7 @@
 import { onBeforeUnmount, onMounted } from 'vue';
 
 import { AI_WAVES, wavePath } from '@/libs/ai/waves';
+import { isReducedMotion } from '@/libs/reducedMotion';
 
 /** The waves of a tab the AI agent is working on: drawn every frame while mounted (only during a turn) */
 const OPACITIES = [0.2, 0.16, 0.12];
@@ -35,7 +36,7 @@ const draw = (now: number) => {
 
 onMounted(() => {
    // Reduced motion: the waves stay still
-   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+   if (isReducedMotion()) return;
    start = performance.now();
    frame = requestAnimationFrame(draw);
 });

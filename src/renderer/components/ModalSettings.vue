@@ -151,19 +151,6 @@
                                        </label>
                                     </div>
                                  </div>
-                                 <div class="form-group column col-12 mb-0">
-                                    <div class="col-5 col-sm-12">
-                                       <label class="form-label">
-                                          {{ t('application.disableBlur') }}
-                                       </label>
-                                    </div>
-                                    <div class="col-3 col-sm-12">
-                                       <label class="form-switch d-inline-block" @click.prevent="toggleDisableBlur">
-                                          <input type="checkbox" :checked="disableBlur">
-                                          <i class="form-icon" />
-                                       </label>
-                                    </div>
-                                 </div>
                                  <div class="form-group column col-12">
                                     <div class="col-5 col-sm-12">
                                        <label class="form-label">
@@ -344,8 +331,7 @@ const {
    queryResultsLimit,
    defaultCopyType: selectedCopyType,
    notificationsTimeout,
-   restoreTabs,
-   disableBlur
+   restoreTabs
 } = storeToRefs(settingsStore);
 
 const {
@@ -353,7 +339,6 @@ const {
    changePageSize,
    changeQueryResultsLimit,
    changeRestoreTabs,
-   changeDisableBlur,
    updateNotificationsTimeout,
    changeDefaultCopyType
 } = settingsStore;
@@ -430,10 +415,6 @@ const onKey = (e: KeyboardEvent) => {
 
 const toggleRestoreSession = () => {
    changeRestoreTabs(!restoreTabs.value);
-};
-
-const toggleDisableBlur = () => {
-   changeDisableBlur(!disableBlur.value);
 };
 
 localLocale.value = selectedLocale.value;
