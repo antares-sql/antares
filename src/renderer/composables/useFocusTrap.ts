@@ -12,7 +12,8 @@ let titleId = 0;
  * - keeps Tab/Shift+Tab inside the dialog (focusable elements are looked up on every key press,
  *   so content rendered later is included);
  * - marks the container as a modal dialog labelled by its `.modal-title`;
- * - focuses the first focusable element (unless `disableAutofocus`) and, when the dialog closes,
+ * - focuses the first focusable element (unless `disableAutofocus`; opened with the mouse, only if it is a
+ *   text field, otherwise the container takes the focus) and, when the dialog closes,
  *   gives the focus back to the element that had it before the dialog opened.
  */
 const useFocusTrap = (args?: {disableAutofocus?: boolean}) => {
@@ -97,9 +98,13 @@ const useFocusTrap = (args?: {disableAutofocus?: boolean}) => {
       document.addEventListener('keydown', keyHandler);
       isInitiated.value = true;
 
-      // Autofocus as before the close buttons became focusable: the first control that isn't one of them
+      // Autofocus as before the close buttons became focusable: the first control that isn't one of them.
+      // Opened with the mouse, only a text field takes it (to type in it): a focused button would show
+      // its focus shadow without any keyboard use
       const elements = localArgs.disableAutofocus ? [] : focusableElements().filter(el => !el.classList.contains('btn-clear'));
-      if (elements.length) elements[0].focus();
+      const first = elements[0];
+      if (first && (openedWithKeyboard || first.matches('input:not([type="checkbox"], [type="radio"]), textarea, [contenteditable="true"]')))
+         first.focus();
       else if (!$trapEl.contains(document.activeElement)) {
          // The focus must enter the dialog anyway (screen readers, Tab order): the container takes it
          if (!$trapEl.hasAttribute('tabindex')) $trapEl.tabIndex = -1;
