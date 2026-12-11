@@ -44,6 +44,19 @@
                   </label>
                </div>
             </div>
+            <div class="form-group column col-12 mb-0">
+               <div class="col-5 col-sm-12">
+                  <label class="form-label">
+                     {{ t('application.autoCloseBrackets') }}
+                  </label>
+               </div>
+               <div class="col-3 col-sm-12">
+                  <label class="form-switch d-inline-block" @click.prevent="changeAutoCloseBrackets(!autoCloseBrackets)">
+                     <input type="checkbox" :checked="autoCloseBrackets">
+                     <i class="form-icon" />
+                  </label>
+               </div>
+            </div>
             <div class="form-group column col-12">
                <div class="col-5 col-sm-12">
                   <label class="form-label">
@@ -97,11 +110,19 @@ const { t } = useI18n();
 
 const settingsStore = useSettingsStore();
 
-const { autoComplete, lineWrap, executeSelected, editorIndentation, formatKeywordCase } = storeToRefs(settingsStore);
+const {
+   autoComplete,
+   lineWrap,
+   executeSelected,
+   autoCloseBrackets,
+   editorIndentation,
+   formatKeywordCase
+} = storeToRefs(settingsStore);
 const {
    changeAutoComplete,
    changeLineWrap,
    changeExecuteSelected,
+   changeAutoCloseBrackets,
    changeEditorIndentation,
    changeFormatKeywordCase
 } = settingsStore;

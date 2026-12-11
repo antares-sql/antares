@@ -542,6 +542,7 @@ export const enUS = {
       updateTheme: 'Update',
       retry: 'Retry',
       wrapLongLines: 'Wrap long lines',
+      autoCloseBrackets: 'Close brackets and quotes',
       indentation: 'Indentation',
       indentSpaces: '{count} spaces',
       indentTab: 'Tab',

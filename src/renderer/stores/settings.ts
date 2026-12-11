@@ -39,6 +39,8 @@ export const useSettingsStore = defineStore('settings', {
       autoComplete: settingsStore.get('auto_complete', true) as boolean,
       lineWrap: settingsStore.get('line_wrap', true) as boolean,
       executeSelected: settingsStore.get('execute_selected', true) as boolean,
+      /** Code editors close brackets and quotes as they are typed */
+      autoCloseBrackets: settingsStore.get('auto_close_brackets', true) as boolean,
       /** Case of the keywords, functions and data types written by "format query" */
       formatKeywordCase: (isKeywordCase(storedKeywordCase) ? storedKeywordCase : 'upper') as KeywordCase,
       /** Indentation of the code editors and of "format query" */
@@ -108,6 +110,10 @@ export const useSettingsStore = defineStore('settings', {
       changeExecuteSelected (val: boolean) {
          this.executeSelected = val;
          settingsStore.set('execute_selected', this.executeSelected);
+      },
+      changeAutoCloseBrackets (val: boolean) {
+         this.autoCloseBrackets = val;
+         settingsStore.set('auto_close_brackets', this.autoCloseBrackets);
       },
       changeFormatKeywordCase (val: KeywordCase) {
          this.formatKeywordCase = isKeywordCase(val) ? val : 'upper';

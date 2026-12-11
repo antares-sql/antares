@@ -22,7 +22,7 @@ import { useI18n } from 'vue-i18n';
 
 import { indentationExtension } from '@/libs/editor/indentation';
 import { loadLanguage } from '@/libs/editor/languages';
-import { baseSetup } from '@/libs/editor/setup';
+import { autoCloseBracketsExtension, baseSetup } from '@/libs/editor/setup';
 import { buildEditorTheme, buildFontTheme } from '@/libs/editor/themes';
 import { useSettingsStore } from '@/stores/settings';
 import { useThemesStore } from '@/stores/themes';
@@ -49,7 +49,8 @@ const { editorTheme } = storeToRefs(useThemesStore());
 const {
    editorFontSize,
    lineWrap,
-   editorIndentation
+   editorIndentation,
+   autoCloseBrackets
 } = storeToRefs(settingsStore);
 
 const editorEl: Ref<HTMLDivElement> = ref(null);
@@ -61,6 +62,7 @@ const theme = new Compartment();
 const fontSize = new Compartment();
 const wrap = new Compartment();
 const indent = new Compartment();
+const brackets = new Compartment();
 const readOnly = new Compartment();
 
 const setLanguage = async () => {
@@ -94,6 +96,10 @@ watch(editorIndentation, () => {
    view?.dispatch({ effects: indent.reconfigure(indentationExtension(editorIndentation.value)) });
 });
 
+watch(autoCloseBrackets, () => {
+   view?.dispatch({ effects: brackets.reconfigure(autoCloseBracketsExtension(autoCloseBrackets.value)) });
+});
+
 watch(() => props.readOnly, () => {
    view?.dispatch({ effects: readOnly.reconfigure(EditorState.readOnly.of(props.readOnly)) });
 });
@@ -110,6 +116,7 @@ onMounted(() => {
             fontSize.of(buildFontTheme(editorFontSize.value)),
             wrap.of(lineWrap.value ? EditorView.lineWrapping : []),
             indent.of(indentationExtension(editorIndentation.value)),
+            brackets.of(autoCloseBracketsExtension(autoCloseBrackets.value)),
             readOnly.of(EditorState.readOnly.of(props.readOnly)),
             EditorView.updateListener.of(update => {
                if (update.docChanged)

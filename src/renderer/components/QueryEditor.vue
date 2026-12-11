@@ -36,7 +36,7 @@ import { actionsPanel } from '@/libs/editor/actionsPanel';
 import { breakpoints } from '@/libs/editor/breakpoints';
 import { flashLines as flashEditorLines, flashLinesExtension } from '@/libs/editor/flashLines';
 import { indentationExtension } from '@/libs/editor/indentation';
-import { baseSetup } from '@/libs/editor/setup';
+import { autoCloseBracketsExtension, baseSetup } from '@/libs/editor/setup';
 import { sqlCompletion, SqlCompletionProvider, SqlEntity } from '@/libs/editor/sql/completion';
 import { getSqlDialect } from '@/libs/editor/sql/dialects';
 import { formatQuery } from '@/libs/editor/sql/formatSql';
@@ -55,7 +55,8 @@ const {
    autoComplete,
    lineWrap,
    formatKeywordCase,
-   editorIndentation
+   editorIndentation,
+   autoCloseBrackets
 } = storeToRefs(settingsStore);
 
 const props = defineProps({
@@ -91,6 +92,7 @@ const theme = new Compartment();
 const fontSize = new Compartment();
 const wrap = new Compartment();
 const indent = new Compartment();
+const brackets = new Compartment();
 const readOnly = new Compartment();
 const completion = new Compartment();
 
@@ -186,6 +188,10 @@ watch(editorIndentation, () => {
    view?.dispatch({ effects: indent.reconfigure(indentationExtension(editorIndentation.value)) });
 });
 
+watch(autoCloseBrackets, () => {
+   view?.dispatch({ effects: brackets.reconfigure(autoCloseBracketsExtension(autoCloseBrackets.value)) });
+});
+
 watch(() => props.readOnly, () => {
    view?.dispatch({ effects: readOnly.reconfigure(EditorState.readOnly.of(props.readOnly)) });
 });
@@ -206,6 +212,7 @@ onMounted(() => {
             fontSize.of(buildFontTheme(editorFontSize.value)),
             wrap.of(lineWrap.value ? EditorView.lineWrapping : []),
             indent.of(indentationExtension(editorIndentation.value)),
+            brackets.of(autoCloseBracketsExtension(autoCloseBrackets.value)),
             readOnly.of(EditorState.readOnly.of(props.readOnly)),
             EditorView.updateListener.of(update => {
                if (update.docChanged)

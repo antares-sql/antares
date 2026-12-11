@@ -2,7 +2,7 @@ import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { bracketMatching, foldGutter, foldKeymap, indentOnInput } from '@codemirror/language';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
-import { EditorState, Extension } from '@codemirror/state';
+import { EditorState, Extension, Prec } from '@codemirror/state';
 import {
    crosshairCursor,
    drawSelection,
@@ -18,6 +18,14 @@ import {
 
 import { aceKeymap, yieldingToAppShortcuts } from './keymap';
 import { searchPanel } from './searchPanel';
+
+/**
+ * Closing brackets and quotes typed for the user (setting), with Backspace deleting
+ * an empty pair: off, Backspace deletes one character only
+ */
+export const autoCloseBracketsExtension = (enabled: boolean): Extension => enabled
+   ? [closeBrackets(), Prec.high(keymap.of(yieldingToAppShortcuts(closeBracketsKeymap)))]
+   : [];
 
 export interface BaseSetupOptions {
    gutter?: boolean;
@@ -36,7 +44,6 @@ export const baseSetup = ({ gutter = true, label }: BaseSetupOptions = {}): Exte
    EditorState.allowMultipleSelections.of(true),
    indentOnInput(),
    bracketMatching(),
-   closeBrackets(),
    rectangularSelection(),
    crosshairCursor(),
    highlightActiveLine(),
@@ -44,7 +51,6 @@ export const baseSetup = ({ gutter = true, label }: BaseSetupOptions = {}): Exte
    searchPanel(),
    keymap.of(yieldingToAppShortcuts([
       ...aceKeymap,
-      ...closeBracketsKeymap,
       ...defaultKeymap,
       ...searchKeymap,
       ...historyKeymap,
