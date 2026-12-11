@@ -74,6 +74,7 @@
                      :tabindex="isShownInBar(group, element) ? 0 : -1"
                      @keydown="onTabKeydown($event, element, group)"
                      @mousedown.left="selectTab({uid: workspace.uid, tab: element.uid})"
+                     @mousedown.middle.prevent
                      @mouseup.middle="closeTab(element)"
                      @contextmenu.prevent="contextMenu($event, element)"
                   >
