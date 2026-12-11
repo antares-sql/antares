@@ -3,7 +3,8 @@
    <div
       ref="el"
       class="select"
-      :class="{'select--open': isOpen, 'select--disabled': disabled}"
+      :class="{'select--open': isOpen, 'select--disabled': disabled, 'loading': loading}"
+      :aria-busy="loading || null"
       :role="searchable ? null : 'combobox'"
       :tabindex="searchable || disabled ? -1 : tabindex"
       v-bind="searchable ? {} : comboboxAttrs"
@@ -153,6 +154,11 @@ export default defineComponent({
          type: String
       },
       disabled: {
+         type: Boolean,
+         default: false
+      },
+      /** The options are being loaded: shows a spinner and doesn't open */
+      loading: {
          type: Boolean,
          default: false
       },
@@ -349,7 +355,7 @@ export default defineComponent({
       };
 
       const activate = () => {
-         if (isOpen.value || props.disabled || isRefocusing) return;
+         if (isOpen.value || props.disabled || props.loading || isRefocusing) return;
          isOpen.value = true;
          hightlightedIndex.value = selectableFrom(filteredOptions.value, Math.max(0, filteredOptions.value.findIndex(el => el.value === internalValue.value)));
 

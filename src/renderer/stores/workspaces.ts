@@ -39,6 +39,9 @@ import { useConnectionsStore } from '@/stores/connections';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useSettingsStore } from '@/stores/settings';
 
+/** Schemas being loaded by ensureSchemaLoaded, by `uid\0schema` */
+const schemaLoads = new Map<string, Promise<void>>();
+
 export interface WorkspaceTabTableState {
    filters?: TableFilterState;
    /** WHERE clauses of `filters`, built when they were applied */
@@ -347,13 +350,16 @@ export const useWorkspacesStore = defineStore('workspaces', {
             notificationsStore.addNotification({ status: 'error', message: err.stack });
          }
       },
-      async refreshSchema ({ uid, schema }: {uid: string; schema: string}) {
+      /** Reloads the elements of a schema: resolves to false if they couldn't be read */
+      async refreshSchema ({ uid, schema }: {uid: string; schema: string}): Promise<boolean> {
          const notificationsStore = useNotificationsStore();
 
          try {
             const { status, response } = await Schema.getStructure({ uid, schemas: new Set([schema]) });
-            if (status === 'error')
+            if (status === 'error') {
                notificationsStore.addNotification({ status, message: response });
+               return false;
+            }
             else {
                const schemaElements = (response as WorkspaceStructure[]).find(_schema => _schema.name === schema);
                this.workspaces = (this.workspaces as Workspace[]).map(workspace => {
@@ -367,11 +373,32 @@ export const useWorkspacesStore = defineStore('workspaces', {
                   }
                   return workspace;
                });
+               return true;
             }
          }
          catch (err) {
             notificationsStore.addNotification({ status: 'error', message: err.stack });
+            return false;
          }
+      },
+      /**
+       * Loads the elements of a schema unless they are already known (the explorer loads a schema only when it is
+       * opened): a view that lists the tables of a schema calls it first. Concurrent calls share the same request.
+       */
+      ensureSchemaLoaded ({ uid, schema }: {uid: string; schema: string}): Promise<void> {
+         const workspace = (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid);
+         if (!workspace || !schema || workspace.loadedSchemas.has(schema)) return Promise.resolve();
+
+         const key = `${uid}\u0000${schema}`;
+         if (!schemaLoads.has(key)) {
+            schemaLoads.set(key, this.refreshSchema({ uid, schema })
+               .then((loaded: boolean) => {
+                  if (loaded) (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid)?.loadedSchemas.add(schema);
+               })
+               .finally(() => schemaLoads.delete(key)));
+         }
+
+         return schemaLoads.get(key);
       },
       async refreshCollations (uid: string) {
          const notificationsStore = useNotificationsStore();

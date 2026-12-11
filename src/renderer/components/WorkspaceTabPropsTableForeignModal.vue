@@ -152,6 +152,7 @@
                <BaseSelect
                   v-model="selectedForeignObj.refTable"
                   :options="schemaTables"
+                  :loading="schemaTablesLoading"
                   option-label="name"
                   option-track-by="name"
                   class="form-select"
@@ -247,6 +248,8 @@ const props = defineProps({
    table: String,
    schema: String,
    schemaTables: Array,
+   /** The tables of the schema are being loaded */
+   schemaTablesLoading: Boolean,
    fields: Array as Prop<TableField[]>,
    workspace: Object
 });

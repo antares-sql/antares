@@ -72,6 +72,7 @@
                      <BaseSelect
                         v-model="localTrigger.table"
                         :options="schemaTables"
+                        :loading="isLoadingSchemaTables"
                         option-label="name"
                         option-track-by="name"
                         class="form-select"
@@ -137,6 +138,7 @@ import BaseLoader from '@/components/BaseLoader.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import QueryEditor from '@/components/QueryEditor.vue';
 import { useFillHeight } from '@/composables/useFillHeight';
+import { useSchemaTables } from '@/composables/useSchemaTables';
 import Triggers from '@/ipc-api/Triggers';
 import { EditorApi } from '@/libs/editorApi';
 import { isCurrentTabLoad, isTabChanged } from '@/libs/tabGroups';
@@ -196,13 +198,7 @@ const isDefinerInUsers = computed(() => {
    return originalTrigger.value ? workspace.value.users.some(user => originalTrigger.value.definer === `\`${user.name}\`@\`${user.host}\``) : true;
 });
 
-const schemaTables = computed(() => {
-   const schemaTables = workspace.value.structure
-      .filter(schema => schema.name === props.schema)
-      .map(schema => schema.tables);
-
-   return schemaTables.length ? schemaTables[0].filter(table => table.type === 'table') : [];
-});
+const { tables: schemaTables, isLoading: isLoadingSchemaTables } = useSchemaTables(() => props.connection.uid, () => props.schema);
 
 const users = computed(() => {
    const users = [{ value: '' }, ...workspace.value.users];

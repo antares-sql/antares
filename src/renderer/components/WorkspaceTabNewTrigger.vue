@@ -73,6 +73,7 @@
                      <BaseSelect
                         v-model="localTrigger.table"
                         :options="schemaTables"
+                        :loading="isLoadingSchemaTables"
                         option-label="name"
                         option-track-by="name"
                         class="form-select"
@@ -137,6 +138,7 @@ import BaseLoader from '@/components/BaseLoader.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import QueryEditor from '@/components/QueryEditor.vue';
 import { useFillHeight } from '@/composables/useFillHeight';
+import { useSchemaTables } from '@/composables/useSchemaTables';
 import Triggers from '@/ipc-api/Triggers';
 import { EditorApi } from '@/libs/editorApi';
 import { useNotificationsStore } from '@/stores/notifications';
@@ -192,13 +194,7 @@ const isDefinerInUsers = computed(() => {
    return originalTrigger.value ? workspace.value.users.some(user => originalTrigger.value.definer === `\`${user.name}\`@\`${user.host}\``) : true;
 });
 
-const schemaTables = computed(() => {
-   const schemaTables = workspace.value.structure
-      .filter(schema => schema.name === props.schema)
-      .map(schema => schema.tables);
-
-   return schemaTables.length ? schemaTables[0].filter(table => table.type === 'table') : [];
-});
+const { tables: schemaTables, isLoading: isLoadingSchemaTables } = useSchemaTables(() => props.connection.uid, () => props.schema);
 
 const users = computed(() => {
    const users = [{ value: '' }, ...workspace.value.users];
@@ -309,6 +305,14 @@ originalTrigger.value = {
 };
 
 localTrigger.value = JSON.parse(JSON.stringify(originalTrigger.value));
+
+// The tables of the schema may arrive later (schema not opened in the explorer yet): preselect the first one then
+watch(schemaTables, tables => {
+   if (tables.length && !originalTrigger.value.table) {
+      originalTrigger.value.table = tables[0].name;
+      if (!localTrigger.value.table) localTrigger.value.table = tables[0].name;
+   }
+});
 
 setTimeout(() => {
    resizeQueryEditor();

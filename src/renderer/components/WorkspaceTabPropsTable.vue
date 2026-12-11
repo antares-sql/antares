@@ -222,6 +222,7 @@
          :table="table"
          :schema="schema"
          :schema-tables="schemaTables"
+         :schema-tables-loading="isLoadingSchemaTables"
          :fields="localFields"
          :workspace="workspace"
          @hide="hideForeignModal"
@@ -237,8 +238,8 @@
       <WorkspaceTabPropsTableChecksModal
          v-if="isTableChecksModal"
          :local-checks="localTableChecks || []"
-         :table="table"
          :saved-checks="originalTableChecks || []"
+         :table="table"
          :workspace="workspace"
          @hide="hideTableChecksModal"
          @checks-update="checksUpdate"
@@ -263,6 +264,7 @@ import WorkspaceTabPropsTableDdlModal from '@/components/WorkspaceTabPropsTableD
 import WorkspaceTabPropsTableFields from '@/components/WorkspaceTabPropsTableFields.vue';
 import WorkspaceTabPropsTableForeignModal from '@/components/WorkspaceTabPropsTableForeignModal.vue';
 import WorkspaceTabPropsTableIndexesModal from '@/components/WorkspaceTabPropsTableIndexesModal.vue';
+import { useSchemaTables } from '@/composables/useSchemaTables';
 import Tables from '@/ipc-api/Tables';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore } from '@/stores/workspaces';
@@ -323,13 +325,7 @@ const defaultCollation = computed(() => {
    return '';
 });
 
-const schemaTables = computed(() => {
-   const schemaTables = workspace.value.structure
-      .filter(schema => schema.name === props.schema)
-      .map(schema => schema.tables);
-
-   return schemaTables.length ? schemaTables[0].filter(table => table.type === 'table') : [];
-});
+const { tables: schemaTables, isLoading: isLoadingSchemaTables } = useSchemaTables(() => props.connection.uid, () => props.schema);
 
 const isChanged = computed(() => {
    return JSON.stringify(originalFields.value) !== JSON.stringify(localFields.value) ||
