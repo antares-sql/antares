@@ -162,6 +162,17 @@ Key icons (PK/FK/unique/index) come from [_table-keys.scss](src/renderer/scss/_t
   - right, `.workspace-query-info`: read-only context (schema, row count, duration) with 18px icons and a `title` tooltip.
 - Property/edit tabs (`WorkspaceTabProps*`, `WorkspaceTabNew*`) use the same toolbar, with Save + Clear (and Add/Delete where it makes sense), and a `container > columns > column col-auto` form.
 
+### Where actions live
+
+Antares has **no application menu** (File, Edit, View, ...) and no deep menu trees, by design. Each action lives where its user needs it:
+
+- actions on an object go in that object's **context menu** (connections, explorer tree nodes, tabs, grid cells and headers: the `*Context.vue` components on `BaseContextMenu`);
+- actions on the current tab go in the **tab toolbar**;
+- app-level destinations (connections, settings) go in the **setting bar**, with a tooltip on every icon;
+- every action with a name can also be reached by typing it in the **command palette** ([TheCommandPalette.vue](src/renderer/components/TheCommandPalette.vue)), and frequent ones get a **shortcut** ([shortcuts.ts](src/common/shortcuts.ts)).
+
+A new feature is added in one of these places, not in a new global menu. If an action seems to need a menu of its own, it usually belongs in a context menu or in the command palette.
+
 ## Components and patterns
 
 ### Buttons
