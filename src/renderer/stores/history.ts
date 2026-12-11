@@ -1,8 +1,10 @@
 import { uidGen } from 'common/libs/uidGen';
 import Store from 'electron-store';
 import { defineStore } from 'pinia';
+
+import { useSettingsStore } from './settings';
+
 const persistentStore = new Store({ name: 'history' });
-const historySize = 1000;
 
 export interface HistoryRecord {
    uid: string;
@@ -21,6 +23,10 @@ export const useHistoryStore = defineStore('history', {
    },
    actions: {
       saveHistory (args: { uid: string; query: string; schema: string; tabUid: string }) {
+         // Off: nothing new is saved, the history already there stays until deleted
+         const historySize = useSettingsStore().queryHistorySize;
+         if (!historySize) return;
+
          if (this.getHistoryByWorkspace(args.uid) &&
             this.getHistoryByWorkspace(args.uid).length &&
             this.getHistoryByWorkspace(args.uid)[0].sql === args.query

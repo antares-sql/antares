@@ -555,6 +555,7 @@ export const enUS = {
       dataTabPageSize: 'Results per page',
       queryResultsLimit: 'Rows of query results',
       noLimit: 'No limit',
+      queriesCount: '{count} queries',
       queryResultsTruncated: 'Only the first {rows} rows are shown: sort by a column to run the query again with that order',
       queryResultsLimited: 'First {rows} rows',
       noOpenTabs: 'There are no open tabs, navigate on the left bar or:',

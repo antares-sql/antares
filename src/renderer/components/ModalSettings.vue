@@ -138,6 +138,23 @@
                                        />
                                     </div>
                                  </div>
+                                 <div class="form-group column col-12">
+                                    <div class="col-5 col-sm-12">
+                                       <label class="form-label">
+                                          {{ t('database.queryHistory') }}
+                                       </label>
+                                    </div>
+                                    <div class="col-3 col-sm-12">
+                                       <BaseSelect
+                                          :model-value="queryHistorySize"
+                                          class="form-select"
+                                          :options="queryHistorySizes"
+                                          option-track-by="value"
+                                          option-label="label"
+                                          @update:model-value="changeQueryHistorySize"
+                                       />
+                                    </div>
+                                 </div>
                                  <div class="form-group column col-12 mb-0">
                                     <div class="col-5 col-sm-12">
                                        <label class="form-label">
@@ -342,6 +359,7 @@ const {
    locale: selectedLocale,
    dataTabLimit: pageSize,
    queryResultsLimit,
+   queryHistorySize,
    defaultCopyType: selectedCopyType,
    notificationsTimeout,
    keepErrorNotifications,
@@ -352,6 +370,7 @@ const {
    changeLocale,
    changePageSize,
    changeQueryResultsLimit,
+   changeQueryHistorySize,
    changeRestoreTabs,
    updateNotificationsTimeout,
    changeKeepErrorNotifications,
@@ -368,6 +387,10 @@ const pageSizes = [30, 40, 100, 250, 500, 1000];
 const queryResultsLimits = computed(() => [1000, 10000, 100000, 1000000, 0].map(value => ({
    value,
    label: value ? value.toLocaleString(selectedLocale.value) : t('application.noLimit')
+})));
+const queryHistorySizes = computed(() => [0, 100, 1000, 5000].map(value => ({
+   value,
+   label: value ? t('application.queriesCount', { count: value.toLocaleString(selectedLocale.value) }) : t('general.disabled')
 })));
 const contributors = process.env.APP_CONTRIBUTORS;
 const appLogo = require('../images/logo.svg');

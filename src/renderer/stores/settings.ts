@@ -40,6 +40,8 @@ export const useSettingsStore = defineStore('settings', {
       dataTabLimit: settingsStore.get('data_tab_limit', 1000) as number,
       /** Rows kept of each result of the query tabs (0 = all): a whole huge result exceeds the memory of the app */
       queryResultsLimit: settingsStore.get('query_results_limit', 100000) as number,
+      /** Queries kept in the history of each connection (0 = history off): lowering it trims a connection at its next query */
+      queryHistorySize: settingsStore.get('query_history_size', 1000) as number,
       autoComplete: settingsStore.get('auto_complete', true) as boolean,
       lineWrap: settingsStore.get('line_wrap', true) as boolean,
       executeSelected: settingsStore.get('execute_selected', true) as boolean,
@@ -84,6 +86,10 @@ export const useSettingsStore = defineStore('settings', {
       changeQueryResultsLimit (limit: number) {
          this.queryResultsLimit = limit;
          settingsStore.set('query_results_limit', this.queryResultsLimit);
+      },
+      changeQueryHistorySize (size: number) {
+         this.queryHistorySize = size;
+         settingsStore.set('query_history_size', this.queryHistorySize);
       },
       changeAllowPrerelease (allow: boolean) {
          this.allowPrerelease = allow;
