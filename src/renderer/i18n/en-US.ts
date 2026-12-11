@@ -535,6 +535,7 @@ export const enUS = {
       codeEditor: 'Code editor',
       textSize: 'Text size',
       interfaceFontSize: 'Interface',
+      linkTextSizes: 'Link interface and code editor text sizes',
       themeGalleryUnavailable: 'The theme gallery is not reachable',
       publishTheme: 'Publish a theme',
       installTheme: 'Install',

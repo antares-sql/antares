@@ -79,32 +79,56 @@
          <div class="column col-12 h6 text-uppercase mb-2">
             {{ t('application.textSize') }}
          </div>
-         <div class="column col-12 size-row p-vcentered mb-2">
-            <span class="size-label">{{ t('application.interfaceFontSize') }}</span>
-            <div class="btn-group size-group">
-               <button
-                  v-for="(px, size) in uiFontSizes"
-                  :key="size"
-                  class="btn btn-dark btn-sm"
-                  :class="{'active': uiFontSize === size}"
-                  @click="changeUiFontSize(size)"
-               >
-                  {{ Math.round(px / uiFontSizes.medium * 100) }}%
-               </button>
-            </div>
-         </div>
-         <div class="column col-12 size-row p-vcentered mb-2">
-            <span class="size-label">{{ t('application.codeEditor') }}</span>
-            <div class="btn-group size-group">
-               <button
-                  v-for="(px, size) in editorFontSizes"
-                  :key="size"
-                  class="btn btn-dark btn-sm"
-                  :class="{'active': editorFontSize === size}"
-                  @click="changeEditorFontSize(size)"
-               >
-                  {{ px }}
-               </button>
+         <div class="column col-12 size-controls mb-2">
+            <button
+               class="btn btn-link btn-sm size-link"
+               :class="{'linked': fontSizesLinked}"
+               :title="t('application.linkTextSizes')"
+               :aria-label="t('application.linkTextSizes')"
+               :aria-pressed="fontSizesLinked"
+               @click="changeFontSizesLinked(!fontSizesLinked)"
+            >
+               <BaseIcon :icon-name="fontSizesLinked ? 'link' : 'link+off'" :size="18" />
+            </button>
+            <div class="size-rows">
+               <div class="size-row p-vcentered">
+                  <span class="size-label">{{ t('application.interfaceFontSize') }}</span>
+                  <div
+                     class="btn-group size-group"
+                     role="group"
+                     :aria-label="t('application.interfaceFontSize')"
+                  >
+                     <button
+                        v-for="(scale, size) in fontSizeScales"
+                        :key="size"
+                        class="btn btn-dark btn-sm"
+                        :class="{'active': uiFontSize === size}"
+                        :aria-pressed="uiFontSize === size"
+                        @click="changeUiFontSize(size)"
+                     >
+                        {{ Math.round(scale * 100) }}%
+                     </button>
+                  </div>
+               </div>
+               <div class="size-row p-vcentered">
+                  <span class="size-label">{{ t('application.codeEditor') }}</span>
+                  <div
+                     class="btn-group size-group"
+                     role="group"
+                     :aria-label="t('application.codeEditor')"
+                  >
+                     <button
+                        v-for="(scale, size) in fontSizeScales"
+                        :key="size"
+                        class="btn btn-dark btn-sm"
+                        :class="{'active': editorFontSize === size}"
+                        :aria-pressed="editorFontSize === size"
+                        @click="changeEditorFontSize(size)"
+                     >
+                        {{ Math.round(scale * 100) }}%
+                     </button>
+                  </div>
+               </div>
             </div>
          </div>
          <div class="column col-12">
@@ -154,21 +178,14 @@ import BaseIcon from '@/components/BaseIcon.vue';
 import BaseTextEditor from '@/components/BaseTextEditor.vue';
 import ModalThemeGallery from '@/components/ModalThemeGallery.vue';
 import ThemePreview from '@/components/ThemePreview.vue';
+import { fontSizeScales } from '@/libs/fontSizes';
 import { useNotificationsStore } from '@/stores/notifications';
-import { EditorFontSize, uiFontSizes, useSettingsStore } from '@/stores/settings';
+import { useSettingsStore } from '@/stores/settings';
 import { useThemesStore } from '@/stores/themes';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
 
-const editorFontSizes: Record<EditorFontSize, string> = {
-   xsmall: '10px',
-   small: '12px',
-   medium: '14px',
-   large: '16px',
-   xlarge: '18px',
-   xxlarge: '20px'
-};
 const exampleQuery = `-- This is an example
 SELECT
     employee.id,
@@ -186,10 +203,10 @@ const themesStore = useThemesStore();
 const workspacesStore = useWorkspacesStore();
 const { addNotification } = useNotificationsStore();
 
-const { editorFontSize, uiFontSize } = storeToRefs(settingsStore);
+const { editorFontSize, uiFontSize, fontSizesLinked } = storeToRefs(settingsStore);
 const { allThemes, activeTheme } = storeToRefs(themesStore);
 const { getSelected: selectedWorkspace } = storeToRefs(workspacesStore);
-const { changeApplicationTheme, changeEditorFontSize, changeUiFontSize } = settingsStore;
+const { changeApplicationTheme, changeEditorFontSize, changeUiFontSize, changeFontSizesLinked } = settingsStore;
 const { isBuiltin, removeTheme } = themesStore;
 
 const themeToRemove: Ref<AntaresTheme> = ref(null);
@@ -224,12 +241,73 @@ const exportTheme = async (id: string) => {
   justify-content: space-between;
 }
 
+.size-controls {
+  display: flex;
+  align-items: stretch;
+  gap: 0.4rem;
+}
+
+// The chain sits between the two rows, with a bracket joining them while linked
+.size-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.4rem;
+  height: auto;
+  padding: 0;
+  color: var(--text-muted);
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    width: 0.4rem;
+    border-left: var(--border-width) solid var(--border);
+  }
+
+  &::before {
+    top: 0.6rem;
+    bottom: calc(50% + 0.6rem);
+    border-top: var(--border-width) solid var(--border);
+  }
+
+  &::after {
+    top: calc(50% + 0.6rem);
+    bottom: 0.6rem;
+    border-bottom: var(--border-width) solid var(--border);
+  }
+
+  &.linked {
+    color: var(--primary-color);
+
+    &::before,
+    &::after {
+      border-color: var(--primary-color);
+    }
+  }
+
+  &:not(.linked)::before,
+  &:not(.linked)::after {
+    display: none;
+  }
+}
+
+.size-rows {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
 .size-row {
   justify-content: space-between;
   gap: 0.8rem;
 
   .size-label {
     font-size: 0.7rem;
+    white-space: nowrap;
   }
 
   .size-group .btn {

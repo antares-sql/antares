@@ -4,17 +4,20 @@ import Store from 'electron-store';
 import { defineStore } from 'pinia';
 
 import { AvailableLocale, i18n } from '@/i18n';
+import { FontSize, fontSizeScales, isFontSize } from '@/libs/fontSizes';
+
+export { editorFontSizes, uiFontSizes } from '@/libs/fontSizes';
 
 const settingsStore = new Store({ name: 'settings' });
 const shortcutsStore = new Store({ name: 'shortcuts' });
 const isDarkTheme = window.matchMedia('(prefers-color-scheme: dark)');
 const defaultAppTheme = isDarkTheme.matches ? 'dark' : 'light';
 
-/** Root font size of the interface: everything sized in rem scales with it (Spectre base is 20px) */
-export const uiFontSizes = { small: 18, medium: 20, large: 22, xlarge: 24, xxlarge: 26 } as const;
-export type UiFontSize = keyof typeof uiFontSizes;
+export type UiFontSize = FontSize;
+export type EditorFontSize = FontSize;
 
-export type EditorFontSize = 'xsmall' | 'small' | 'medium' | 'large' | 'xlarge' | 'xxlarge';
+const storedUiFontSize = settingsStore.get('ui_font_size', 'medium') as string;
+const storedEditorFontSize = settingsStore.get('editor_font_size', 'medium') as string;
 /** Id of the active theme: a built-in one ('dark', 'light') or an installed one (see stores/themes) */
 export type ApplicationTheme = string;
 
@@ -33,8 +36,10 @@ export const useSettingsStore = defineStore('settings', {
       lineWrap: settingsStore.get('line_wrap', true) as boolean,
       executeSelected: settingsStore.get('execute_selected', true) as boolean,
       applicationTheme: settingsStore.get('application_theme', defaultAppTheme) as ApplicationTheme,
-      editorFontSize: settingsStore.get('editor_font_size', 'medium') as EditorFontSize,
-      uiFontSize: settingsStore.get('ui_font_size', 'medium') as UiFontSize,
+      editorFontSize: (isFontSize(storedEditorFontSize) ? storedEditorFontSize : 'medium') as EditorFontSize,
+      uiFontSize: (isFontSize(storedUiFontSize) ? storedUiFontSize : 'medium') as UiFontSize,
+      /** Interface and editor text sizes move together. Never saved yet: linked if they are the same */
+      fontSizesLinked: settingsStore.get('font_sizes_linked', storedUiFontSize === storedEditorFontSize) as boolean,
       restoreTabs: settingsStore.get('restore_tabs', true) as boolean,
       disableBlur: settingsStore.get('disable_blur', false) as boolean,
       shortcuts: shortcutsStore.get('shortcuts', []) as ShortcutRecord[],
@@ -100,21 +105,34 @@ export const useSettingsStore = defineStore('settings', {
          this.applicationTheme = theme;
          settingsStore.set('application_theme', this.applicationTheme);
       },
+      /** Sets the interface text size, and the editor one when the sizes are linked */
       changeUiFontSize (size: UiFontSize) {
-         this.uiFontSize = size in uiFontSizes ? size : 'medium';
+         this.uiFontSize = isFontSize(size) ? size : 'medium';
          settingsStore.set('ui_font_size', this.uiFontSize);
+         if (this.fontSizesLinked && this.editorFontSize !== this.uiFontSize) {
+            this.editorFontSize = this.uiFontSize;
+            settingsStore.set('editor_font_size', this.editorFontSize);
+         }
       },
-      /** Moves the interface text size one step up (1) or down (-1), or back to the default (0) */
+      /** Moves the interface text size (and the editor one, if linked) one step up (1) or down (-1), or back to the default (0) */
       stepUiFontSize (direction: -1 | 0 | 1) {
          if (direction === 0) return this.changeUiFontSize('medium');
-         const sizes = Object.keys(uiFontSizes) as UiFontSize[];
+         const sizes = Object.keys(fontSizeScales) as UiFontSize[];
          const index = Math.max(0, sizes.indexOf(this.uiFontSize));
          const next = sizes[Math.min(sizes.length - 1, Math.max(0, index + direction))];
          if (next !== this.uiFontSize) this.changeUiFontSize(next);
       },
+      /** Sets the editor text size, and the interface one when the sizes are linked */
       changeEditorFontSize (size: EditorFontSize) {
-         this.editorFontSize = size;
+         if (this.fontSizesLinked) return this.changeUiFontSize(size);
+         this.editorFontSize = isFontSize(size) ? size : 'medium';
          settingsStore.set('editor_font_size', this.editorFontSize);
+      },
+      /** Linking the text sizes brings the editor to the interface size */
+      changeFontSizesLinked (val: boolean) {
+         this.fontSizesLinked = val;
+         settingsStore.set('font_sizes_linked', val);
+         if (val) this.changeUiFontSize(this.uiFontSize);
       },
       changeRestoreTabs (val: boolean) {
          this.restoreTabs = val;

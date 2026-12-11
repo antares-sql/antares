@@ -49,7 +49,7 @@ import ModalSshHostKey from '@/components/ModalSshHostKey.vue';
 import TheSettingBar from '@/components/TheSettingBar.vue';
 import { localeDirection } from '@/i18n/supported-locales';
 import { installTabRequests } from '@/libs/ai/tabActionsDeps';
-import { editorFontSizes } from '@/libs/editor/themes';
+import { editorFontSizeCss } from '@/libs/editor/themes';
 import { titleBarOverlayColors } from '@/libs/themes/titleBarColors';
 import { useApplicationStore } from '@/stores/application';
 import { useConnectionsStore } from '@/stores/connections';
@@ -91,7 +91,7 @@ const { activeTheme, appearance, cssVariables, syntaxVariables } = storeToRefs(t
 const themeVariables = computed(() => ({
    ...cssVariables.value,
    ...syntaxVariables.value,
-   '--editor-font-size': editorFontSizes[editorFontSize.value] ?? editorFontSizes.medium
+   '--editor-font-size': editorFontSizeCss(editorFontSize.value)
 }));
 const { getSelected: selectedWorkspace } = storeToRefs(workspacesStore);
 

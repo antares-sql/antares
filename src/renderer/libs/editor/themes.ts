@@ -4,6 +4,8 @@ import { EditorView } from '@codemirror/view';
 import { Tag, tags as t } from '@lezer/highlight';
 import { EditorThemeDefinition, ThemeTokenKey, ThemeTokenStyle } from 'common/themes/editorTheme';
 
+import { editorFontSizes, FontSize } from '@/libs/fontSizes';
+
 import { aceThemes } from './themes/aceThemes';
 
 export const editorThemes: EditorThemeDefinition[] = aceThemes;
@@ -223,18 +225,11 @@ export const buildEditorTheme = (theme: EditorThemeDefinition): Extension => {
    return [view, syntaxHighlighting(HighlightStyle.define(specs))];
 };
 
-export const editorFontSizes = {
-   xsmall: '10px',
-   small: '12px',
-   medium: '14px',
-   large: '16px',
-   xlarge: '18px',
-   xxlarge: '20px'
-};
+export const editorFontSizeCss = (size: FontSize) => `${editorFontSizes[size] ?? editorFontSizes.medium}px`;
 
-export const buildFontTheme = (size: keyof typeof editorFontSizes): Extension => EditorView.theme({
+export const buildFontTheme = (size: FontSize): Extension => EditorView.theme({
    '&': {
-      fontSize: editorFontSizes[size] ?? editorFontSizes.medium
+      fontSize: editorFontSizeCss(size)
    },
    '.cm-scroller': {
       fontFamily: '\'Monaco\', \'Menlo\', \'Ubuntu Mono\', \'Consolas\', \'Source Code Pro\', \'source-code-pro\', monospace'

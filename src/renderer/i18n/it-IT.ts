@@ -521,6 +521,7 @@ export const itIT = {
       codeEditor: 'Editor di codice',
       textSize: 'Dimensione del testo',
       interfaceFontSize: 'Interfaccia',
+      linkTextSizes: 'Collega le dimensioni del testo di interfaccia ed editor di codice',
       themeGalleryUnavailable: 'La galleria dei temi non è raggiungibile',
       publishTheme: 'Pubblica un tema',
       installTheme: 'Installa',
