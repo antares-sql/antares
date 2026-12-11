@@ -195,7 +195,7 @@ const OVERVIEW = [
 
 const SETTINGS = [
    'Settings open from the gear in the left bar. Sections:',
-   '- General: language, rows per page in data tabs, query results limit, restore the previous session, notifications, default copy format.',
+   '- General: language, rows per page in data tabs, query results limit, restore the previous session, notifications (timeout, keep errors until closed), default copy format.',
    '- Editor: query editor options (autocompletion, wrap long lines, run only the selected text, close brackets and quotes automatically, indentation (also used by "format query"), case of the keywords written by "format query").',
    '- Appearance: built-in light/dark themes and themes imported from file (gallery on GitHub: antares-sql/themes), interface and code editor text sizes, visual effects (reduce motion, disable blur).',
    '- Shortcuts: change, add or remove app shortcuts.',

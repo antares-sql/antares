@@ -170,6 +170,19 @@
                                        </div>
                                     </div>
                                  </div>
+                                 <div class="form-group column col-12 mb-0">
+                                    <div class="col-5 col-sm-12">
+                                       <label class="form-label">
+                                          {{ t('application.keepErrorNotifications') }}
+                                       </label>
+                                    </div>
+                                    <div class="col-3 col-sm-12">
+                                       <label class="form-switch d-inline-block" @click.prevent="changeKeepErrorNotifications(!keepErrorNotifications)">
+                                          <input type="checkbox" :checked="keepErrorNotifications">
+                                          <i class="form-icon" />
+                                       </label>
+                                    </div>
+                                 </div>
                               </div>
                               <div class="column col-12 h6 mt-4 text-uppercase mb-1">
                                  {{ t('database.resultsTable') }}
@@ -331,6 +344,7 @@ const {
    queryResultsLimit,
    defaultCopyType: selectedCopyType,
    notificationsTimeout,
+   keepErrorNotifications,
    restoreTabs
 } = storeToRefs(settingsStore);
 
@@ -340,6 +354,7 @@ const {
    changeQueryResultsLimit,
    changeRestoreTabs,
    updateNotificationsTimeout,
+   changeKeepErrorNotifications,
    changeDefaultCopyType
 } = settingsStore;
 const {

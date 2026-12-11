@@ -23,7 +23,7 @@ import { storeToRefs } from 'pinia';
 import { computed, Ref, ref, watch } from 'vue';
 
 import BaseNotification from '@/components/BaseNotification.vue';
-import { useNotificationsStore } from '@/stores/notifications';
+import { Notification, useNotificationsStore } from '@/stores/notifications';
 import { useSettingsStore } from '@/stores/settings';
 
 const notificationsStore = useNotificationsStore();
@@ -32,20 +32,24 @@ const settingsStore = useSettingsStore();
 const { removeNotification } = notificationsStore;
 
 const { notifications } = storeToRefs(notificationsStore);
-const { notificationsTimeout } = storeToRefs(settingsStore);
+const { notificationsTimeout, keepErrorNotifications } = storeToRefs(settingsStore);
 
 const timeouts: Ref<Record<string, NodeJS.Timeout>> = ref({});
 
 const latestNotifications = computed(() => notifications.value.slice(0, 10));
 
+/** Closes the notification after the timeout (plus extra ms), unless it is an error kept until closed */
+const armTimeout = (notification: Notification, extra = 0) => {
+   if (timeouts.value[notification.uid]) return;
+   if (keepErrorNotifications.value && notification.status === 'error') return;
+   timeouts.value[notification.uid] = setTimeout(() => {
+      removeNotification(notification.uid);
+      delete timeouts.value[notification.uid];
+   }, (notificationsTimeout.value * 1000) + extra);
+};
+
 watch(() => notifications.value.length, (val) => {
-   if (val > 0) {
-      const nUid: string = notifications.value[0].uid;
-      timeouts.value[nUid] = setTimeout(() => {
-         removeNotification(nUid);
-         delete timeouts.value[nUid];
-      }, notificationsTimeout.value * 1000);
-   }
+   if (val > 0) armTimeout(notifications.value[0]);
 });
 
 const clearTimeouts = () => {
@@ -59,10 +63,7 @@ const rearmTimeouts = () => {
    const delay = 50;
    let i = notifications.value.length * delay;
    for (const notification of notifications.value) {
-      timeouts.value[notification.uid] = setTimeout(() => {
-         removeNotification(notification.uid);
-         delete timeouts.value[notification.uid];
-      }, (notificationsTimeout.value * 1000) + i);
+      armTimeout(notification, i);
       i = i > delay ? i - delay : 0;
    }
 };

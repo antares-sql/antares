@@ -35,6 +35,8 @@ export const useSettingsStore = defineStore('settings', {
       /** Split tab groups: share of the width taken by the left group */
       tabGroupsRatio: settingsStore.get('tab_groups_ratio', 0.5) as number,
       notificationsTimeout: settingsStore.get('notifications_timeout', 5) as number,
+      /** Error notifications stay until the user closes them, the others still close after the timeout */
+      keepErrorNotifications: settingsStore.get('keep_error_notifications', false) as boolean,
       dataTabLimit: settingsStore.get('data_tab_limit', 1000) as number,
       /** Rows kept of each result of the query tabs (0 = all): a whole huge result exceeds the memory of the app */
       queryResultsLimit: settingsStore.get('query_results_limit', 100000) as number,
@@ -90,6 +92,10 @@ export const useSettingsStore = defineStore('settings', {
       updateNotificationsTimeout (timeout: number) {
          this.notificationsTimeout = timeout;
          settingsStore.set('notifications_timeout', this.notificationsTimeout);
+      },
+      changeKeepErrorNotifications (val: boolean) {
+         this.keepErrorNotifications = val;
+         settingsStore.set('keep_error_notifications', this.keepErrorNotifications);
       },
       changeExportDirectory (dir: string) {
          this.exportDirectory = dir;

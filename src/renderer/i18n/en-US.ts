@@ -562,6 +562,7 @@ export const enUS = {
       closeTab: 'Close tab',
       goToDownloadPage: 'Go to download page',
       disableBlur: 'Disable blur',
+      keepErrorNotifications: 'Keep errors until closed',
       visualEffects: 'Visual effects',
       reduceMotion: 'Reduce motion',
       likeTheSystem: 'Like the system',
