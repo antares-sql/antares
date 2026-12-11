@@ -3,6 +3,7 @@
       :confirm-text="t('general.confirm')"
       size="medium"
       class="options-modal"
+      :close-on-confirm="false"
       @confirm="confirmForeignsChange"
       @hide="requestHide"
    >
@@ -69,7 +70,8 @@
                   <div class="tile-title">
                      {{ foreign.constraintName }}
                   </div>
-                  <small class="tile-subtitle text-gray d-flex">
+                  <small v-if="hasProblem(foreign)" class="tile-subtitle text-error">{{ t('database.incomplete') }}</small>
+                  <small v-else class="tile-subtitle text-gray d-flex">
                      <BaseIcon
                         class="mt-1 mr-1"
                         icon-name="link"
@@ -129,10 +131,13 @@
                   type="text"
                >
             </div>
-            <div class="form-group">
+            <div class="form-group" :class="{'has-error': hasProblem(selectedForeignObj, 'field')}">
                <label class="form-label">
                   {{ t('database.field', 1) }}
                </label>
+               <p v-if="hasProblem(selectedForeignObj, 'field')" class="form-input-hint mt-0 mb-1">
+                  {{ t('database.selectAField') }}
+               </p>
                <div class="fields-list">
                   <label
                      v-for="(field, i) in fields"
@@ -145,7 +150,7 @@
                   </label>
                </div>
             </div>
-            <div class="form-group">
+            <div class="form-group" :class="{'has-error': hasProblem(selectedForeignObj, 'refTable')}">
                <label class="form-label">
                   {{ t('database.referenceTable') }}
                </label>
@@ -158,11 +163,17 @@
                   class="form-select"
                   @change="reloadRefFields"
                />
+               <p v-if="hasProblem(selectedForeignObj, 'refTable')" class="form-input-hint">
+                  {{ t('database.selectReferenceTable') }}
+               </p>
             </div>
-            <div class="form-group">
+            <div class="form-group" :class="{'has-error': hasProblem(selectedForeignObj, 'refField')}">
                <label class="form-label">
                   {{ t('database.referenceField') }}
                </label>
+               <p v-if="hasProblem(selectedForeignObj, 'refField')" class="form-input-hint mt-0 mb-1">
+                  {{ t('database.selectReferenceField') }}
+               </p>
                <div class="fields-list">
                   <label
                      v-for="(field, i) in refFields[selectedForeignID]"
@@ -214,6 +225,9 @@
                </button>
             </div>
          </div>
+         <p class="text-assistive" role="alert">
+            {{ alertText }}
+         </p>
          <ModalDiscardChanges
             v-if="isDiscardModal"
             :message="t('application.discardUnsavedWindowChanges')"
@@ -234,6 +248,7 @@ import ConfirmModal from '@/components/BaseConfirmModal.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import ModalDiscardChanges from '@/components/ModalDiscardChanges.vue';
+import { useConfirmValidation } from '@/composables/useConfirmValidation';
 import { useUnconfirmedChanges } from '@/composables/useUnconfirmedChanges';
 import Tables from '@/ipc-api/Tables';
 import { useNotificationsStore } from '@/stores/notifications';
@@ -263,20 +278,34 @@ const foreignProxy: Ref<TableForeign[]> = ref([]);
 const selectedForeignID = ref('');
 const refFields = ref({} as Record<string, TableField[]>);
 
+const { hasProblem, firstIncomplete, alertText } = useConfirmValidation(
+   foreignProxy,
+   foreign => [
+      !foreign.field && 'field',
+      !foreign.refTable && 'refTable',
+      !foreign.refField && 'refField'
+   ].filter(Boolean) as string[],
+   () => t('database.completeHighlightedFields')
+);
 const foreignActions = computed(() => props.workspace.customizations.foreignActions);
 const selectedForeignObj = computed(() => foreignProxy.value.find(foreign => foreign._antares_id === selectedForeignID.value));
 const { isUnsaved, isDiscardModal, isItemChanged, markConfirmed, requestHide } =
    useUnconfirmedChanges(() => props.localKeyUsage as TableForeign[], foreignProxy, () => emit('hide'), () => props.savedKeyUsage as TableForeign[]);
 
 const confirmForeignsChange = () => {
+   // An incomplete foreign key is not dropped silently: the modal stays open on it
+   const incomplete = firstIncomplete();
+   if (incomplete) {
+      if (selectedForeignID.value !== incomplete._antares_id) {
+         selectedForeignID.value = incomplete._antares_id;
+         getRefFields();
+      }
+      return;
+   }
+
    markConfirmed();
-   foreignProxy.value = foreignProxy.value.filter(foreign =>
-      foreign.field &&
-      foreign.refField &&
-      foreign.table &&
-      foreign.refTable
-   );
    emit('foreigns-update', foreignProxy.value);
+   requestHide();
 };
 
 const selectForeign = (event: MouseEvent, id: string) => {

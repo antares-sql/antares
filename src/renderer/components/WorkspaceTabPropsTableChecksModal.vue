@@ -3,6 +3,7 @@
       :confirm-text="t('general.confirm')"
       size="medium"
       class="options-modal"
+      :close-on-confirm="false"
       @confirm="confirmChecksChange"
       @hide="requestHide"
    >
@@ -70,7 +71,12 @@
                   <div class="tile-title">
                      {{ check.name }}
                   </div>
-                  <small class="tile-subtitle text-gray d-inline-block cut-text" style="width: 100%;">{{ check.clause }}</small>
+                  <small v-if="hasProblem(check)" class="tile-subtitle text-error">{{ t('database.incomplete') }}</small>
+                  <small
+                     v-else
+                     class="tile-subtitle text-gray d-inline-block cut-text"
+                     style="width: 100%;"
+                  >{{ check.clause }}</small>
                </div>
                <div class="tile-action">
                   <button
@@ -104,7 +110,7 @@
                   type="text"
                >
             </div>
-            <div class="form-group">
+            <div class="form-group" :class="{'has-error': hasProblem(selectedCheckObj, 'clause')}">
                <label class="form-label">
                   {{ t('database.checkClause') }}
                </label>
@@ -114,6 +120,9 @@
                   style="resize: vertical;"
                   rows="5"
                />
+               <p v-if="hasProblem(selectedCheckObj, 'clause')" class="form-input-hint">
+                  {{ t('database.writeCheckClause') }}
+               </p>
             </div>
          </form>
          <div v-if="!checksProxy.length" class="empty">
@@ -133,6 +142,9 @@
                </button>
             </div>
          </div>
+         <p class="text-assistive" role="alert">
+            {{ alertText }}
+         </p>
          <ModalDiscardChanges
             v-if="isDiscardModal"
             :message="t('application.discardUnsavedWindowChanges')"
@@ -152,6 +164,7 @@ import { useI18n } from 'vue-i18n';
 import ConfirmModal from '@/components/BaseConfirmModal.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import ModalDiscardChanges from '@/components/ModalDiscardChanges.vue';
+import { useConfirmValidation } from '@/composables/useConfirmValidation';
 import { useUnconfirmedChanges } from '@/composables/useUnconfirmedChanges';
 
 const { t } = useI18n();
@@ -174,10 +187,23 @@ const selectedCheckObj = computed(() => checksProxy.value.find(index => index._a
 const { isUnsaved, isDiscardModal, isItemChanged, markConfirmed, requestHide } =
    useUnconfirmedChanges(() => props.localChecks as TableCheck[], checksProxy, () => emit('hide'), () => props.savedChecks as TableCheck[]);
 
+const { hasProblem, firstIncomplete, alertText } = useConfirmValidation(
+   checksProxy,
+   check => check.clause.trim().length ? [] : ['clause'],
+   () => t('database.completeHighlightedFields')
+);
+
 const confirmChecksChange = () => {
+   // An incomplete check is not dropped silently: the modal stays open on it
+   const incomplete = firstIncomplete();
+   if (incomplete) {
+      selectedCheckID.value = incomplete._antares_id;
+      return;
+   }
+
    markConfirmed();
-   const filteredChecks = checksProxy.value.filter(check => check.clause.trim().length);
-   emit('checks-update', filteredChecks);
+   emit('checks-update', checksProxy.value);
+   requestHide();
 };
 
 const selectCheck = (event: MouseEvent, id: string) => {

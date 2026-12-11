@@ -3,6 +3,7 @@
       :confirm-text="t('general.confirm')"
       size="medium"
       class="options-modal"
+      :close-on-confirm="false"
       @confirm="confirmIndexesChange"
       @hide="requestHide"
    >
@@ -71,7 +72,8 @@
                   <div class="tile-title">
                      {{ index.name }}
                   </div>
-                  <small class="tile-subtitle text-gray">{{ index.type }}{{ canBePartial(index) && index.where ? ' · WHERE' : '' }} · {{ index.fields.length }} {{ t('database.field', index.fields.length) }}</small>
+                  <small v-if="hasProblem(index)" class="tile-subtitle text-error">{{ t('database.incomplete') }}</small>
+                  <small v-else class="tile-subtitle text-gray">{{ index.type }}{{ canBePartial(index) && index.where ? ' · WHERE' : '' }} · {{ index.fields.length }} {{ t('database.field', index.fields.length) }}</small>
                </div>
                <div class="tile-action">
                   <button
@@ -131,10 +133,13 @@
                   >
                </div>
             </div>
-            <div class="form-group">
+            <div class="form-group" :class="{'has-error': hasProblem(selectedIndexObj, 'fields')}">
                <label class="form-label">
                   {{ t('database.field', fields.length) }}
                </label>
+               <p v-if="hasProblem(selectedIndexObj, 'fields')" class="form-input-hint mt-0 mb-1">
+                  {{ t('database.selectAtLeastOneField') }}
+               </p>
                <div class="fields-list">
                   <label
                      v-for="(field, i) in fields"
@@ -165,6 +170,9 @@
                </button>
             </div>
          </div>
+         <p class="text-assistive" role="alert">
+            {{ alertText }}
+         </p>
          <ModalDiscardChanges
             v-if="isDiscardModal"
             :message="t('application.discardUnsavedWindowChanges')"
@@ -185,6 +193,7 @@ import ConfirmModal from '@/components/BaseConfirmModal.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import ModalDiscardChanges from '@/components/ModalDiscardChanges.vue';
+import { useConfirmValidation } from '@/composables/useConfirmValidation';
 import { useUnconfirmedChanges } from '@/composables/useUnconfirmedChanges';
 
 const { t } = useI18n();
@@ -208,15 +217,26 @@ const selectedIndexID = ref('');
 const selectedIndexObj = computed(() => indexesProxy.value.find(index => index._antares_id === selectedIndexID.value));
 const { isUnsaved, isDiscardModal, isItemChanged, markConfirmed, requestHide } =
    useUnconfirmedChanges(() => props.localIndexes as TableIndex[], indexesProxy, () => emit('hide'), () => props.savedIndexes as TableIndex[]);
+const { hasProblem, firstIncomplete, alertText } = useConfirmValidation(
+   indexesProxy,
+   index => index.fields.length ? [] : ['fields'],
+   () => t('database.completeHighlightedFields')
+);
 const hasPrimary = computed(() => indexesProxy.value.some(index => ['PRIMARY', 'PRIMARY KEY'].includes(index.type)));
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const canBePartial = (index: any) => props.workspace.customizations.partialIndexes && !['PRIMARY', 'PRIMARY KEY'].includes(index.type);
 
 const confirmIndexesChange = () => {
+   // An incomplete index is not dropped silently: the modal stays open on it
+   const incomplete = firstIncomplete();
+   if (incomplete) {
+      selectedIndexID.value = incomplete._antares_id;
+      return;
+   }
+
    markConfirmed();
    indexesProxy.value = indexesProxy.value
-      .filter(index => index.fields.length)
       .map(index => {
          const where = canBePartial(index) ? index.where?.trim().replace(/^WHERE\s+/i, '') : '';
          if (where) index.where = where;
@@ -224,6 +244,7 @@ const confirmIndexesChange = () => {
          return index;
       });
    emit('indexes-update', indexesProxy.value);
+   requestHide();
 };
 
 const selectIndex = (event: MouseEvent, id: string) => {

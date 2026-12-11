@@ -171,6 +171,14 @@
     background: var(--input-bg);
   }
 
+  // Fields to fix (`.has-error` on the form group): after the rules above, which would hide the error border
+  .form-input.is-error,
+  .form-select.is-error,
+  .has-error .form-input,
+  .has-error .form-select {
+    border-color: var(--error);
+  }
+
   .form-select:not([multiple], [size]):focus {
     border-color: var(--primary-color);
   }
