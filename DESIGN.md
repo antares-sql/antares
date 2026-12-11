@@ -224,6 +224,15 @@ A new feature is added in one of these places, not in a new global menu. If an a
 - Spectre `.tab` / `.tab-item`. The active state is the 2px accent underline animated by `main.scss`. Do not add other active styles.
 - Closable tabs have a `btn btn-clear` and support middle-click close where the workspace tabs already do.
 
+### Side lists
+
+A list on the left that picks what the rest of the view shows (settings sections, indexes, foreign keys and checks of a table) uses `.side-item` on each item (`main.scss`): dimmed until hovered, a soft background on hover and on the selected item, and an accent bar on the left of the selected one (`.active` or `.selected-element`). The list is separated from the content by a `var(--border-subtle)` line that runs the whole height of the dialog: in a `BaseConfirmModal` put the list in the `sidebar` slot (toolbar on top, the list in a `.modal-sidebar-list` that scrolls) and the form in `body`; the footer then sits on the right only.
+
+- In a dialog with a sidebar the form on the right is narrow: put each label above its field (plain `form-group` > `form-label` + control, no `form-horizontal`), so long translations never wrap or overlap the inputs. Wide editors (users management) keep labels on the left.
+- Keep the items compact: 18px icons centered with the text (`p-vcentered` or `tile-centered`, no `mt-*`), one line, or two with the details in `.tile-subtitle`.
+- Sections of a view are a vertical tab list (`v-tablist` with `aria-orientation="vertical"`, as in `ModalSettings.vue`); lists of objects to edit are listboxes (`v-listbox`).
+- Don't use horizontal tabs when the sections don't fit in one line in every language: switch to a side list.
+
 ### Result grid and data display
 
 - Results use `.workspace-query-results .table` with `.th`/`.td` divs, virtualized with [BaseVirtualScroll.vue](src/renderer/components/BaseVirtualScroll.vue). Never render unbounded row lists without virtualization.

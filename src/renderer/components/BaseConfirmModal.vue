@@ -28,31 +28,39 @@
                      @click="hideModal"
                   />
                </div>
-               <div v-if="hasBody" class="modal-body pb-0">
-                  <a
-                     v-if="!hasHeader && !hasDefault"
-                     v-button="t('general.close')"
-                     class="btn btn-clear"
-                     @click="hideModal"
-                  />
-                  <div class="content">
-                     <slot name="body" />
+               <!-- With a sidebar: list on the left for the whole height, body and footer on the right -->
+               <div :class="hasSidebar ? 'modal-split' : 'modal-contents'">
+                  <div v-if="hasSidebar" class="modal-sidebar">
+                     <slot name="sidebar" />
                   </div>
-               </div>
-               <div v-if="!hideFooter" class="modal-footer">
-                  <button
-                     class="btn btn-primary mr-2"
-                     :disabled="confirmDisabled"
-                     @click.stop="confirmModal"
-                  >
-                     {{ confirmText || t('general.confirm') }}
-                  </button>
-                  <button
-                     class="btn btn-link"
-                     @click="hideModal"
-                  >
-                     {{ cancelText || t('general.cancel') }}
-                  </button>
+                  <div :class="hasSidebar ? 'modal-main' : 'modal-contents'">
+                     <div v-if="hasBody" class="modal-body pb-0">
+                        <a
+                           v-if="!hasHeader && !hasDefault"
+                           v-button="t('general.close')"
+                           class="btn btn-clear"
+                           @click="hideModal"
+                        />
+                        <div class="content">
+                           <slot name="body" />
+                        </div>
+                     </div>
+                     <div v-if="!hideFooter" class="modal-footer">
+                        <button
+                           class="btn btn-primary mr-2"
+                           :disabled="confirmDisabled"
+                           @click.stop="confirmModal"
+                        >
+                           {{ confirmText || t('general.confirm') }}
+                        </button>
+                        <button
+                           class="btn btn-link"
+                           @click="hideModal"
+                        >
+                           {{ cancelText || t('general.cancel') }}
+                        </button>
+                     </div>
+                  </div>
                </div>
             </div>
          </div>
@@ -102,6 +110,7 @@ const { trapRef } = useFocusTrap({ disableAutofocus: props.disableAutofocus });
 const hasHeader = computed(() => !!slots.header);
 const hasBody = computed(() => !!slots.body);
 const hasDefault = computed(() => !!slots.default);
+const hasSidebar = computed(() => !!slots.sidebar);
 const modalSizeClass = computed(() => {
    if (props.size === 'small')
       return 'modal-sm';
@@ -150,5 +159,44 @@ onBeforeUnmount(() => {
 
 .modal.modal-sm .modal-container {
   padding: 0;
+}
+
+/* Without a sidebar the wrappers don't exist for the layout */
+.modal-contents {
+  display: contents;
+}
+
+/* Fixed height, so the dialog doesn't change size when another item of the sidebar is selected */
+.modal-split {
+  display: flex;
+  height: 60vh;
+  min-height: 0;
+}
+
+.modal-sidebar {
+  display: flex;
+  flex: 0 0 40%;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0.8rem 0.4rem 0.8rem 0.8rem;
+  border-right: var(--border-width) solid var(--border-subtle);
+
+  /* The list of the sidebar scrolls, its toolbar stays */
+  :slotted(.modal-sidebar-list) {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+  }
+}
+
+.modal-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+
+  .modal-body {
+    flex: 1 1 auto;
+  }
 }
 </style>

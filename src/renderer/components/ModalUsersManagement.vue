@@ -72,12 +72,12 @@
                      <div v-listbox="t('database.manageUsers')" class="users-list">
                         <div
                            v-if="isNew"
-                           class="tile tile-centered mb-1 p-1 selected-element"
+                           class="tile tile-centered side-item mb-1 py-1 px-2 selected-element"
                            role="option"
                            aria-selected="true"
                         >
                            <div class="tile-icon">
-                              <BaseIcon icon-name="user+plus" :size="24" />
+                              <BaseIcon icon-name="user+plus" :size="18" />
                            </div>
                            <div class="tile-content">
                               <div class="tile-title text-italic">
@@ -88,7 +88,7 @@
                         <div
                            v-for="user in filteredUsers"
                            :key="userKey(user)"
-                           class="tile tile-centered c-hand mb-1 p-1"
+                           class="tile tile-centered side-item c-hand mb-1 py-1 px-2"
                            :class="{'selected-element': !isNew && selected && userKey(selected) === userKey(user), 'not-editable': !user.editable}"
                            role="option"
                            :title="accountLabel(user)"
@@ -96,7 +96,7 @@
                            @click="requestAction(() => selectUser(user))"
                         >
                            <div class="tile-icon">
-                              <BaseIcon :icon-name="user.disabled ? 'user+ban' : 'user'" :size="24" />
+                              <BaseIcon :icon-name="user.disabled ? 'user+ban' : 'user'" :size="18" />
                            </div>
                            <div class="tile-content">
                               <div class="tile-title">
@@ -833,14 +833,13 @@ onBeforeUnmount(() => {
   height: 100%;
 }
 
-// Same look as the database explorer
+// Side list, as in the settings and in the indexes/foreign keys/checks modals (DESIGN.md → Side lists)
 .users-list-panel {
   display: flex;
   flex-direction: column;
   width: 260px;
   min-width: 260px;
-  background: var(--bg-panel);
-  box-shadow: 0 0 1px 0 var(--shadow-color);
+  border-right: var(--border-width) solid var(--border-subtle);
 
   .users-list-toolbar {
     display: flex;
@@ -867,19 +866,8 @@ onBeforeUnmount(() => {
     margin: 0;
     padding: 0 0.4rem 0.4rem;
 
-    // Same tiles as the indexes/foreign keys/checks modals
-    .tile {
-      border-radius: $border-radius;
-      opacity: 0.5;
-      transition: opacity 0.2s, background 0.2s;
-
-      &.selected-element {
-        opacity: 1;
-      }
-
-      &.not-editable .tile-title {
-        color: var(--text-muted);
-      }
+    .tile.not-editable .tile-title {
+      color: var(--text-muted);
     }
 
     .tile-content {
