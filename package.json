@@ -116,7 +116,8 @@
       "uninstallerIcon": "assets/icon.ico",
       "installerHeader": "assets/icon.ico",
       "oneClick": false,
-      "perMachine": false
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true
     },
     "portable": {
       "artifactName": "${productName}-${version}-portable.exe"
