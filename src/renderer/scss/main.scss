@@ -658,6 +658,12 @@ code.sql {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+
+  // Spectre dropdown menus and dialogs slide down when they open (keyframes, not transitions)
+  .dropdown .menu,
+  .modal .modal-container {
+    animation: none;
+  }
 }
 
 /* Dropdowns stay open while the keyboard focus is in their menu (see libs/a11y/dropdowns.ts) */
