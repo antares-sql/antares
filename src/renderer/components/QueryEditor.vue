@@ -27,7 +27,6 @@
 import { Compartment, EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { storeToRefs } from 'pinia';
-import { format as formatSql } from 'sql-formatter';
 import { computed, onBeforeUnmount, onMounted, Prop, Ref, ref, useSlots, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -39,6 +38,7 @@ import { flashLines as flashEditorLines, flashLinesExtension } from '@/libs/edit
 import { baseSetup } from '@/libs/editor/setup';
 import { sqlCompletion, SqlCompletionProvider, SqlEntity } from '@/libs/editor/sql/completion';
 import { getSqlDialect } from '@/libs/editor/sql/dialects';
+import { formatQuery } from '@/libs/editor/sql/formatSql';
 import { buildEditorTheme, buildFontTheme } from '@/libs/editor/themes';
 import { EditorApi } from '@/libs/editorApi';
 import { useSettingsStore } from '@/stores/settings';
@@ -52,7 +52,8 @@ const { editorTheme } = storeToRefs(useThemesStore());
 const {
    editorFontSize,
    autoComplete,
-   lineWrap
+   lineWrap,
+   formatKeywordCase
 } = storeToRefs(settingsStore);
 
 const props = defineProps({
@@ -243,9 +244,7 @@ const format = () => {
    if (!value) return;
 
    try {
-      const language = props.workspace?.customizations?.formatterLanguage ?? 'sql';
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      setValue(formatSql(value, { language, uppercase: true } as any));
+      setValue(formatQuery(value, props.workspace?.customizations?.formatterLanguage, formatKeywordCase.value));
    }
    catch { // The formatter can't parse some statements (e.g. procedural bodies of some engines): leave the text as is
    }

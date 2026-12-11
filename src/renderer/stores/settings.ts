@@ -4,6 +4,7 @@ import Store from 'electron-store';
 import { defineStore } from 'pinia';
 
 import { AvailableLocale, i18n } from '@/i18n';
+import { isKeywordCase, KeywordCase } from '@/libs/editor/sql/formatSql';
 import { FontSize, fontSizeScales, isFontSize } from '@/libs/fontSizes';
 
 export { editorFontSizes, uiFontSizes } from '@/libs/fontSizes';
@@ -18,6 +19,7 @@ export type EditorFontSize = FontSize;
 
 const storedUiFontSize = settingsStore.get('ui_font_size', 'medium') as string;
 const storedEditorFontSize = settingsStore.get('editor_font_size', 'medium') as string;
+const storedKeywordCase = settingsStore.get('format_keyword_case', 'upper') as string;
 /** Id of the active theme: a built-in one ('dark', 'light') or an installed one (see stores/themes) */
 export type ApplicationTheme = string;
 
@@ -35,6 +37,8 @@ export const useSettingsStore = defineStore('settings', {
       autoComplete: settingsStore.get('auto_complete', true) as boolean,
       lineWrap: settingsStore.get('line_wrap', true) as boolean,
       executeSelected: settingsStore.get('execute_selected', true) as boolean,
+      /** Case of the keywords, functions and data types written by "format query" */
+      formatKeywordCase: (isKeywordCase(storedKeywordCase) ? storedKeywordCase : 'upper') as KeywordCase,
       applicationTheme: settingsStore.get('application_theme', defaultAppTheme) as ApplicationTheme,
       editorFontSize: (isFontSize(storedEditorFontSize) ? storedEditorFontSize : 'medium') as EditorFontSize,
       uiFontSize: (isFontSize(storedUiFontSize) ? storedUiFontSize : 'medium') as UiFontSize,
@@ -100,6 +104,10 @@ export const useSettingsStore = defineStore('settings', {
       changeExecuteSelected (val: boolean) {
          this.executeSelected = val;
          settingsStore.set('execute_selected', this.executeSelected);
+      },
+      changeFormatKeywordCase (val: KeywordCase) {
+         this.formatKeywordCase = isKeywordCase(val) ? val : 'upper';
+         settingsStore.set('format_keyword_case', this.formatKeywordCase);
       },
       changeApplicationTheme (theme: string) {
          this.applicationTheme = theme;
