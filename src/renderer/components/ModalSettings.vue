@@ -25,348 +25,315 @@
                />
             </div>
             <div class="modal-body p-0">
-               <div class="panel">
-                  <div class="panel-nav">
-                     <ul v-tablist="t('application.settings')" class="tab tab-block">
-                        <li
-                           class="tab-item c-hand"
-                           :class="{'active': selectedTab === 'general'}"
-                           @click="selectTab('general')"
-                        >
-                           <a class="tab-link">{{ t('application.general') }}</a>
-                        </li>
-                        <li
-                           class="tab-item c-hand"
-                           :class="{'active': selectedTab === 'themes'}"
-                           @click="selectTab('themes')"
-                        >
-                           <a class="tab-link">{{ t('application.themes') }}</a>
-                        </li>
-                        <li
-                           class="tab-item c-hand"
-                           :class="{'active': selectedTab === 'shortcuts'}"
-                           @click="selectTab('shortcuts')"
-                        >
-                           <a class="tab-link">{{ t('application.shortcuts') }}</a>
-                        </li>
-                        <li
-                           class="tab-item c-hand"
-                           :class="{'active': selectedTab === 'ai'}"
-                           @click="selectTab('ai')"
-                        >
-                           <a class="tab-link">{{ t('ai.agents') }}</a>
-                        </li>
-                        <li
-                           class="tab-item c-hand"
-                           :class="{'active': selectedTab === 'data'}"
-                           @click="selectTab('data')"
-                        >
-                           <a class="tab-link">{{ t('application.data') }}</a>
-                        </li>
-                        <li
-                           v-if="updateStatus !== 'disabled'"
-                           class="tab-item c-hand"
-                           :class="{'active': selectedTab === 'update'}"
-                           @click="selectTab('update')"
-                        >
-                           <a class="tab-link" :class="{'badge badge-update': hasUpdates}">{{ t('application.update') }}</a>
-                        </li>
-                        <li
-                           class="tab-item c-hand"
-                           :class="{'active': selectedTab === 'changelog'}"
-                           @click="selectTab('changelog')"
-                        >
-                           <a class="tab-link">{{ t('application.changelog') }}</a>
-                        </li>
-                        <li
-                           class="tab-item c-hand"
-                           :class="{'active': selectedTab === 'about'}"
-                           @click="selectTab('about')"
-                        >
-                           <a class="tab-link">{{ t('application.about') }}</a>
-                        </li>
-                     </ul>
-                  </div>
-                  <div v-show="selectedTab === 'general'" class="panel-body py-4">
-                     <div class="container">
-                        <form class="form-horizontal columns">
-                           <div class="column col-12 h6 text-uppercase mb-1">
-                              {{ t('application.application') }}
-                           </div>
-                           <div class="column col-12 col-sm-12 mb-2 columns">
-                              <div class="form-group column col-12">
-                                 <div class="col-5 col-sm-12">
-                                    <label class="form-label">
-                                       <BaseIcon
-                                          icon-name="translate"
-                                          class="mr-1"
-                                          :size="18"
-                                       />
-                                       {{ t('application.language') }}
-                                    </label>
-                                 </div>
-                                 <div class="col-3 col-sm-12">
-                                    <BaseSelect
-                                       v-model="localLocale"
-                                       class="form-select"
-                                       :options="locales"
-                                       option-track-by="code"
-                                       option-label="name"
-                                       @change="changeLocale(localLocale)"
-                                    >
-                                       <template #option="{ option }">
-                                          <span class="locale-option">
-                                             <img
-                                                v-if="localeFlag(option.value)"
-                                                class="locale-flag"
-                                                :src="localeFlag(option.value)"
-                                                alt=""
-                                             >
-                                             <span v-else class="locale-flag locale-flag--missing" />
-                                             {{ option.label }}
-                                          </span>
-                                       </template>
-                                    </BaseSelect>
-                                 </div>
-                                 <div class="col-4 col-sm-12 px-2 p-vcentered">
-                                    <small class="d-block" :style="'line-height: 1.1; font-size: 70%;'">
-                                       {{ t('application.missingOrIncompleteTranslation') }}<br>
-                                       <a
-                                          v-button
-                                          role="link"
-                                          class="text-bold c-hand"
-                                          @click="openOutside('https://github.com/antares-sql/antares/wiki/Translate-Antares')"
-                                       >{{ t('application.findOutHowToContribute') }}</a>
-                                    </small>
-                                 </div>
+               <div class="settings-layout">
+                  <ul
+                     v-tablist="t('application.settings')"
+                     aria-orientation="vertical"
+                     class="settings-nav"
+                  >
+                     <li
+                        v-for="tab in visibleTabs"
+                        :key="tab.tab"
+                        class="tab-item side-item c-hand p-vcentered"
+                        :class="{'active': selectedTab === tab.tab}"
+                        :title="t(tab.i18n)"
+                        @click="selectTab(tab.tab)"
+                     >
+                        <BaseIcon
+                           :icon-name="tab.icon"
+                           class="mr-2"
+                           :size="18"
+                        />
+                        <span class="tab-link cut-text">{{ t(tab.i18n) }}</span>
+                        <span
+                           v-if="tab.tab === 'update' && hasUpdates"
+                           class="settings-nav-dot ml-1"
+                           aria-hidden="true"
+                        />
+                     </li>
+                  </ul>
+                  <div class="panel settings-content">
+                     <div v-show="selectedTab === 'general'" class="panel-body py-4">
+                        <div class="container">
+                           <form class="form-horizontal columns">
+                              <div class="column col-12 h6 text-uppercase mb-1">
+                                 {{ t('application.application') }}
                               </div>
-                              <div class="form-group column col-12">
-                                 <div class="col-5 col-sm-12">
-                                    <label class="form-label">
-                                       {{ t('application.dataTabPageSize') }}
-                                    </label>
-                                 </div>
-                                 <div class="col-3 col-sm-12">
-                                    <BaseSelect
-                                       v-model="localPageSize"
-                                       class="form-select"
-                                       :options="pageSizes"
-                                       @change="changePageSize(+localPageSize)"
-                                    />
-                                 </div>
-                              </div>
-                              <div class="form-group column col-12">
-                                 <div class="col-5 col-sm-12">
-                                    <label class="form-label">
-                                       {{ t('application.queryResultsLimit') }}
-                                    </label>
-                                 </div>
-                                 <div class="col-3 col-sm-12">
-                                    <BaseSelect
-                                       v-model="localQueryResultsLimit"
-                                       class="form-select"
-                                       :options="queryResultsLimits"
-                                       option-track-by="value"
-                                       option-label="label"
-                                       @change="changeQueryResultsLimit(+localQueryResultsLimit)"
-                                    />
-                                 </div>
-                              </div>
-                              <div class="form-group column col-12 mb-0">
-                                 <div class="col-5 col-sm-12">
-                                    <label class="form-label">
-                                       {{ t('application.restorePreviousSession') }}
-                                    </label>
-                                 </div>
-                                 <div class="col-3 col-sm-12">
-                                    <label class="form-switch d-inline-block" @click.prevent="toggleRestoreSession">
-                                       <input type="checkbox" :checked="restoreTabs">
-                                       <i class="form-icon" />
-                                    </label>
-                                 </div>
-                              </div>
-                              <div class="form-group column col-12 mb-0">
-                                 <div class="col-5 col-sm-12">
-                                    <label class="form-label">
-                                       {{ t('application.disableBlur') }}
-                                    </label>
-                                 </div>
-                                 <div class="col-3 col-sm-12">
-                                    <label class="form-switch d-inline-block" @click.prevent="toggleDisableBlur">
-                                       <input type="checkbox" :checked="disableBlur">
-                                       <i class="form-icon" />
-                                    </label>
-                                 </div>
-                              </div>
-                              <div class="form-group column col-12">
-                                 <div class="col-5 col-sm-12">
-                                    <label class="form-label">
-                                       {{ t('application.notificationsTimeout') }}
-                                    </label>
-                                 </div>
-                                 <div class="col-3 col-sm-12">
-                                    <div class="input-group">
-                                       <input
-                                          v-model="localTimeout"
-                                          class="form-input"
-                                          type="number"
-                                          min="1"
-                                          @focusout="checkNotificationsTimeout"
+                              <div class="column col-12 col-sm-12 mb-2 columns">
+                                 <div class="form-group column col-12">
+                                    <div class="col-5 col-sm-12">
+                                       <label class="form-label">
+                                          <BaseIcon
+                                             icon-name="translate"
+                                             class="mr-1"
+                                             :size="18"
+                                          />
+                                          {{ t('application.language') }}
+                                       </label>
+                                    </div>
+                                    <div class="col-3 col-sm-12">
+                                       <BaseSelect
+                                          v-model="localLocale"
+                                          class="form-select"
+                                          :options="locales"
+                                          option-track-by="code"
+                                          option-label="name"
+                                          @change="changeLocale(localLocale)"
                                        >
-                                       <span class="input-group-addon">{{ t('general.seconds') }}</span>
+                                          <template #option="{ option }">
+                                             <span class="locale-option">
+                                                <img
+                                                   v-if="localeFlag(option.value)"
+                                                   class="locale-flag"
+                                                   :src="localeFlag(option.value)"
+                                                   alt=""
+                                                >
+                                                <span v-else class="locale-flag locale-flag--missing" />
+                                                {{ option.label }}
+                                             </span>
+                                          </template>
+                                       </BaseSelect>
+                                    </div>
+                                    <div class="col-4 col-sm-12 px-2 p-vcentered">
+                                       <small class="d-block" :style="'line-height: 1.1; font-size: 70%;'">
+                                          {{ t('application.missingOrIncompleteTranslation') }}<br>
+                                          <a
+                                             v-button
+                                             role="link"
+                                             class="text-bold c-hand"
+                                             @click="openOutside('https://github.com/antares-sql/antares/wiki/Translate-Antares')"
+                                          >{{ t('application.findOutHowToContribute') }}</a>
+                                       </small>
+                                    </div>
+                                 </div>
+                                 <div class="form-group column col-12">
+                                    <div class="col-5 col-sm-12">
+                                       <label class="form-label">
+                                          {{ t('application.dataTabPageSize') }}
+                                       </label>
+                                    </div>
+                                    <div class="col-3 col-sm-12">
+                                       <BaseSelect
+                                          v-model="localPageSize"
+                                          class="form-select"
+                                          :options="pageSizes"
+                                          @change="changePageSize(+localPageSize)"
+                                       />
+                                    </div>
+                                 </div>
+                                 <div class="form-group column col-12">
+                                    <div class="col-5 col-sm-12">
+                                       <label class="form-label">
+                                          {{ t('application.queryResultsLimit') }}
+                                       </label>
+                                    </div>
+                                    <div class="col-3 col-sm-12">
+                                       <BaseSelect
+                                          v-model="localQueryResultsLimit"
+                                          class="form-select"
+                                          :options="queryResultsLimits"
+                                          option-track-by="value"
+                                          option-label="label"
+                                          @change="changeQueryResultsLimit(+localQueryResultsLimit)"
+                                       />
+                                    </div>
+                                 </div>
+                                 <div class="form-group column col-12 mb-0">
+                                    <div class="col-5 col-sm-12">
+                                       <label class="form-label">
+                                          {{ t('application.restorePreviousSession') }}
+                                       </label>
+                                    </div>
+                                    <div class="col-3 col-sm-12">
+                                       <label class="form-switch d-inline-block" @click.prevent="toggleRestoreSession">
+                                          <input type="checkbox" :checked="restoreTabs">
+                                          <i class="form-icon" />
+                                       </label>
+                                    </div>
+                                 </div>
+                                 <div class="form-group column col-12 mb-0">
+                                    <div class="col-5 col-sm-12">
+                                       <label class="form-label">
+                                          {{ t('application.disableBlur') }}
+                                       </label>
+                                    </div>
+                                    <div class="col-3 col-sm-12">
+                                       <label class="form-switch d-inline-block" @click.prevent="toggleDisableBlur">
+                                          <input type="checkbox" :checked="disableBlur">
+                                          <i class="form-icon" />
+                                       </label>
+                                    </div>
+                                 </div>
+                                 <div class="form-group column col-12">
+                                    <div class="col-5 col-sm-12">
+                                       <label class="form-label">
+                                          {{ t('application.notificationsTimeout') }}
+                                       </label>
+                                    </div>
+                                    <div class="col-3 col-sm-12">
+                                       <div class="input-group">
+                                          <input
+                                             v-model="localTimeout"
+                                             class="form-input"
+                                             type="number"
+                                             min="1"
+                                             @focusout="checkNotificationsTimeout"
+                                          >
+                                          <span class="input-group-addon">{{ t('general.seconds') }}</span>
+                                       </div>
                                     </div>
                                  </div>
                               </div>
-                           </div>
-                           <div class="column col-12 h6 mt-4 text-uppercase mb-1">
-                              {{ t('application.editor') }}
-                           </div>
-                           <div class="column col-12 col-sm-12 columns">
-                              <div class="form-group column col-12 mb-0">
-                                 <div class="col-5 col-sm-12">
-                                    <label class="form-label">
-                                       {{ t('application.autoCompletion') }}
-                                    </label>
+                              <div class="column col-12 h6 mt-4 text-uppercase mb-1">
+                                 {{ t('application.editor') }}
+                              </div>
+                              <div class="column col-12 col-sm-12 columns">
+                                 <div class="form-group column col-12 mb-0">
+                                    <div class="col-5 col-sm-12">
+                                       <label class="form-label">
+                                          {{ t('application.autoCompletion') }}
+                                       </label>
+                                    </div>
+                                    <div class="col-3 col-sm-12">
+                                       <label class="form-switch d-inline-block" @click.prevent="toggleAutoComplete">
+                                          <input type="checkbox" :checked="selectedAutoComplete">
+                                          <i class="form-icon" />
+                                       </label>
+                                    </div>
                                  </div>
-                                 <div class="col-3 col-sm-12">
-                                    <label class="form-switch d-inline-block" @click.prevent="toggleAutoComplete">
-                                       <input type="checkbox" :checked="selectedAutoComplete">
-                                       <i class="form-icon" />
-                                    </label>
+                                 <div class="form-group column col-12 mb-0">
+                                    <div class="col-5 col-sm-12">
+                                       <label class="form-label">
+                                          {{ t('application.wrapLongLines') }}
+                                       </label>
+                                    </div>
+                                    <div class="col-3 col-sm-12">
+                                       <label class="form-switch d-inline-block" @click.prevent="toggleLineWrap">
+                                          <input type="checkbox" :checked="selectedLineWrap">
+                                          <i class="form-icon" />
+                                       </label>
+                                    </div>
+                                 </div>
+                                 <div class="form-group column col-12 mb-0">
+                                    <div class="col-5 col-sm-12">
+                                       <label class="form-label">
+                                          {{ t('database.executeSelectedQuery') }}
+                                       </label>
+                                    </div>
+                                    <div class="col-3 col-sm-12">
+                                       <label class="form-switch d-inline-block" @click.prevent="toggleExecuteSelected">
+                                          <input type="checkbox" :checked="selectedExecuteSelected">
+                                          <i class="form-icon" />
+                                       </label>
+                                    </div>
                                  </div>
                               </div>
-                              <div class="form-group column col-12 mb-0">
-                                 <div class="col-5 col-sm-12">
-                                    <label class="form-label">
-                                       {{ t('application.wrapLongLines') }}
-                                    </label>
-                                 </div>
-                                 <div class="col-3 col-sm-12">
-                                    <label class="form-switch d-inline-block" @click.prevent="toggleLineWrap">
-                                       <input type="checkbox" :checked="selectedLineWrap">
-                                       <i class="form-icon" />
-                                    </label>
+                              <div class="column col-12 h6 mt-4 text-uppercase mb-1">
+                                 {{ t('database.resultsTable') }}
+                              </div>
+                              <div class="column col-12 col-sm-12 columns">
+                                 <div class="form-group column col-12">
+                                    <div class="col-5 col-sm-12">
+                                       <label class="form-label">
+                                          {{ t('application.defaultCopyType') }}
+                                       </label>
+                                    </div>
+                                    <div class="col-3 col-sm-12">
+                                       <BaseSelect
+                                          v-model="defaultCopyType"
+                                          class="form-select"
+                                          :options="copyTypes"
+                                          option-track-by="code"
+                                          option-label="name"
+                                          @change="changeDefaultCopyType(defaultCopyType)"
+                                       />
+                                    </div>
                                  </div>
                               </div>
-                              <div class="form-group column col-12 mb-0">
-                                 <div class="col-5 col-sm-12">
-                                    <label class="form-label">
-                                       {{ t('database.executeSelectedQuery') }}
-                                    </label>
-                                 </div>
-                                 <div class="col-3 col-sm-12">
-                                    <label class="form-switch d-inline-block" @click.prevent="toggleExecuteSelected">
-                                       <input type="checkbox" :checked="selectedExecuteSelected">
-                                       <i class="form-icon" />
-                                    </label>
-                                 </div>
-                              </div>
-                           </div>
-                           <div class="column col-12 h6 mt-4 text-uppercase mb-1">
-                              {{ t('database.resultsTable') }}
-                           </div>
-                           <div class="column col-12 col-sm-12 columns">
-                              <div class="form-group column col-12">
-                                 <div class="col-5 col-sm-12">
-                                    <label class="form-label">
-                                       {{ t('application.defaultCopyType') }}
-                                    </label>
-                                 </div>
-                                 <div class="col-3 col-sm-12">
-                                    <BaseSelect
-                                       v-model="defaultCopyType"
-                                       class="form-select"
-                                       :options="copyTypes"
-                                       option-track-by="code"
-                                       option-label="name"
-                                       @change="changeDefaultCopyType(defaultCopyType)"
-                                    />
-                                 </div>
-                              </div>
-                           </div>
-                        </form>
+                           </form>
+                        </div>
                      </div>
-                  </div>
 
-                  <div v-show="selectedTab === 'themes'" class="panel-body py-4">
-                     <ModalSettingsThemes />
-                  </div>
+                     <div v-show="selectedTab === 'appearance'" class="panel-body py-4">
+                        <ModalSettingsThemes />
+                     </div>
 
-                  <div v-show="selectedTab === 'shortcuts'" class="panel-body py-4">
-                     <ModalSettingsShortcuts />
-                  </div>
-                  <div
-                     v-show="selectedTab === 'ai'"
-                     class="panel-body py-4"
-                  >
-                     <ModalSettingsAi />
-                  </div>
-                  <div v-show="selectedTab === 'data'" class="panel-body py-4">
-                     <ModalSettingsData />
-                  </div>
-                  <div v-show="selectedTab === 'update'" class="panel-body py-4">
-                     <ModalSettingsUpdate />
-                  </div>
-                  <div
-                     v-show="selectedTab === 'changelog'"
-                     class="panel-body py-4"
-                     tabindex="0"
-                     role="region"
-                     :aria-label="t('application.changelog')"
-                  >
-                     <ModalSettingsChangelog />
-                  </div>
+                     <div v-show="selectedTab === 'shortcuts'" class="panel-body py-4">
+                        <ModalSettingsShortcuts />
+                     </div>
+                     <div
+                        v-show="selectedTab === 'ai'"
+                        class="panel-body py-4"
+                     >
+                        <ModalSettingsAi />
+                     </div>
+                     <div v-show="selectedTab === 'data'" class="panel-body py-4">
+                        <ModalSettingsData />
+                     </div>
+                     <div v-show="selectedTab === 'update'" class="panel-body py-4">
+                        <ModalSettingsUpdate />
+                     </div>
+                     <div
+                        v-show="selectedTab === 'changelog'"
+                        class="panel-body py-4"
+                        tabindex="0"
+                        role="region"
+                        :aria-label="t('application.changelog')"
+                     >
+                        <ModalSettingsChangelog />
+                     </div>
 
-                  <div v-show="selectedTab === 'about'" class="panel-body py-4">
-                     <div class="text-center">
-                        <img :src="appLogo" width="128">
-                        <h4>{{ appName }}</h4>
-                        <p class="mb-2">
-                           {{ t('general.version') }} {{ appVersion }}<br>
-                           <a
-                              v-button
-                              role="link"
-                              class="c-hand"
-                              :style="'align-items: center; display: inline-flex;'"
-                              @click="openOutside('https://github.com/antares-sql/antares')"
-                           ><BaseIcon
-                              icon-name="brand:github"
-                              class="d-inline mr-1"
-                              :size="16"
-                           /> GitHub</a> • <a
-                              v-button
-                              role="link"
-                              class="c-hand"
-                              :style="'align-items: center; display: inline-flex;'"
-                              @click="openOutside('https://fosstodon.org/@AntaresSQL')"
-                           ><BaseIcon
-                              icon-name="brand:mastodon"
-                              class="d-inline mr-1"
-                              :size="16"
-                           /> Mastodon</a> • <a
-                              v-button
-                              role="link"
-                              class="c-hand"
-                              :style="'align-items: center; display: inline-flex;'"
-                              @click="openOutside('https://antares-sql.app/')"
-                           ><BaseIcon
-                              icon-name="globe"
-                              class="d-inline mr-1"
-                              :size="16"
-                           /> Website</a><br>
-                           <small>{{ t('general.author') }} <a
-                              v-button
-                              role="link"
-                              class="c-hand"
-                              @click="openOutside('https://fabiodistasio.it')"
-                           >{{ appAuthor }}</a></small><br>
-                        </p>
-                        <div class="mb-2">
-                           <small class="d-block text-uppercase">{{ t('general.contributors') }}:</small>
-                           <div class="d-block py-1">
-                              <small v-for="(contributor, i) in otherContributors" :key="i">{{ i !== 0 ? ', ' : '' }}{{ contributor }}</small>
+                     <div v-show="selectedTab === 'about'" class="panel-body py-4">
+                        <div class="text-center">
+                           <img :src="appLogo" width="128">
+                           <h4>{{ appName }}</h4>
+                           <p class="mb-2">
+                              {{ t('general.version') }} {{ appVersion }}<br>
+                              <a
+                                 v-button
+                                 role="link"
+                                 class="c-hand"
+                                 :style="'align-items: center; display: inline-flex;'"
+                                 @click="openOutside('https://github.com/antares-sql/antares')"
+                              ><BaseIcon
+                                 icon-name="brand:github"
+                                 class="d-inline mr-1"
+                                 :size="16"
+                              /> GitHub</a> • <a
+                                 v-button
+                                 role="link"
+                                 class="c-hand"
+                                 :style="'align-items: center; display: inline-flex;'"
+                                 @click="openOutside('https://fosstodon.org/@AntaresSQL')"
+                              ><BaseIcon
+                                 icon-name="brand:mastodon"
+                                 class="d-inline mr-1"
+                                 :size="16"
+                              /> Mastodon</a> • <a
+                                 v-button
+                                 role="link"
+                                 class="c-hand"
+                                 :style="'align-items: center; display: inline-flex;'"
+                                 @click="openOutside('https://antares-sql.app/')"
+                              ><BaseIcon
+                                 icon-name="globe"
+                                 class="d-inline mr-1"
+                                 :size="16"
+                              /> Website</a><br>
+                              <small>{{ t('general.author') }} <a
+                                 v-button
+                                 role="link"
+                                 class="c-hand"
+                                 @click="openOutside('https://fabiodistasio.it')"
+                              >{{ appAuthor }}</a></small><br>
+                           </p>
+                           <div class="mb-2">
+                              <small class="d-block text-uppercase">{{ t('general.contributors') }}:</small>
+                              <div class="d-block py-1">
+                                 <small v-for="(contributor, i) in otherContributors" :key="i">{{ i !== 0 ? ', ' : '' }}{{ contributor }}</small>
+                              </div>
+                              <small>{{ t('application.madeWithJS') }}</small>
                            </div>
-                           <small>{{ t('application.madeWithJS') }}</small>
                         </div>
                      </div>
                   </div>
@@ -395,6 +362,7 @@ import { useFocusTrap } from '@/composables/useFocusTrap';
 import { AvailableLocale } from '@/i18n';
 import { localeFlag } from '@/i18n/locale-flags';
 import { localesNames } from '@/i18n/supported-locales';
+import { SETTINGS_TABS } from '@/libs/settingsTabs';
 import { useApplicationStore } from '@/stores/application';
 import { useSettingsStore } from '@/stores/settings';
 
@@ -473,6 +441,8 @@ const copyTypes = computed(() => [
 ]);
 
 const hasUpdates = computed(() => ['available', 'downloading', 'downloaded', 'link'].includes(updateStatus.value));
+
+const visibleTabs = computed(() => SETTINGS_TABS.filter(({ tab }) => tab !== 'update' || updateStatus.value !== 'disabled'));
 
 const otherContributors = computed(() => {
    return contributors
@@ -560,40 +530,69 @@ onBeforeUnmount(() => {
 #settings {
   .modal-container {
     position: absolute;
-    top: 17.5vh;
+    top: 12.5vh;
+    max-width: 880px;
+    // Fixed height, so the dialog does not jump between sections
+    height: 75vh;
 
     .modal-body {
+      display: flex;
+      flex: 1 1 auto;
+      min-height: 0;
       overflow: hidden;
-
-      .tab-item {
-         max-width: 20%;
-
-         .tab-link {
-           overflow: hidden;
-           white-space: nowrap;
-           text-overflow: ellipsis;
-         }
-      }
-
-      .panel-body {
-        min-height: calc(25vh - 70px);
-        max-height: 65vh;
-        overflow: auto;
-      }
 
       .badge::after {
         background: var(--success);
-      }
-
-      .badge-update::after {
-        bottom: initial;
-        background: var(--primary-color);
       }
 
       .form-label {
         display: flex;
         align-items: center;
       }
+    }
+  }
+
+  // Sections on the left, the selected one on the right
+  .settings-layout {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .settings-nav {
+    flex: 0 0 11rem;
+    margin: 0;
+    padding: 0.4rem;
+    list-style: none;
+    overflow-y: auto;
+    border-right: var(--border-width) solid var(--border-subtle);
+
+    .tab-item {
+      margin: 0 0 0.1rem;
+      padding: 0.3rem 0.4rem;
+      color: var(--text);
+
+      .tab-link {
+        min-width: 0;
+      }
+    }
+  }
+
+  .settings-nav-dot {
+    flex: 0 0 auto;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--primary-color);
+  }
+
+  .settings-content {
+    flex: 1 1 auto;
+    min-width: 0;
+
+    .panel-body {
+      height: 100%;
+      overflow: auto;
     }
   }
 }

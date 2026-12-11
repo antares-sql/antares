@@ -458,6 +458,15 @@
     }
   }
 
+  // After .tile: a side item can be a tile too
+  .side-item {
+    &:hover,
+    &.active,
+    &.selected-element {
+      background: var(--bg-hover);
+    }
+  }
+
   .editor-col {
     border-left: var(--border-width) solid var(--border-subtle);
   }

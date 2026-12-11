@@ -196,7 +196,7 @@ const OVERVIEW = [
 const SETTINGS = [
    'Settings open from the gear in the left bar. Sections:',
    '- General: language, rows per page in data tabs, query results limit, restore the previous session, notifications, editor options (autocompletion, wrap long lines), default copy format.',
-   '- Themes: built-in light/dark themes and themes imported from file (gallery on GitHub: antares-sql/themes).',
+   '- Appearance: built-in light/dark themes and themes imported from file (gallery on GitHub: antares-sql/themes).',
    '- Shortcuts: change, add or remove app shortcuts.',
    '- AI agents: add or edit agents (ACP agents or the built-in Ollama agent), and turn AI off globally.',
    '- Data: export and import connections (encrypted .antares file, with a password).',

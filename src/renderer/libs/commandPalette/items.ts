@@ -5,6 +5,7 @@
 import { FUNCTION_EVENTS, FunctionEvent, shortcutEvents, ShortcutRecord } from 'common/shortcuts';
 
 import { noteTitle } from '@/libs/notes';
+import { SETTINGS_TABS } from '@/libs/settingsTabs';
 import type { ConnectionNote } from '@/stores/scratchpad';
 
 export type PaletteGroup = 'commands' | 'connections' | 'tabs' | 'tables' | 'queries' | 'settings' | 'scratchpad';
@@ -135,17 +136,6 @@ const COMMAND_ICONS: Record<string, string> = {
    setZoomOut: 'zoom-out',
    setZoomReset: 'zoom-in'
 };
-
-const SETTINGS_TABS: { tab: string; i18n: string; icon: string }[] = [
-   { tab: 'general', i18n: 'application.general', icon: 'cog' },
-   { tab: 'themes', i18n: 'application.themes', icon: 'palette' },
-   { tab: 'shortcuts', i18n: 'application.shortcuts', icon: 'keyboard' },
-   { tab: 'ai', i18n: 'ai.agents', icon: 'robot' },
-   { tab: 'data', i18n: 'application.data', icon: 'database' },
-   { tab: 'update', i18n: 'application.update', icon: 'download' },
-   { tab: 'changelog', i18n: 'application.changelog', icon: 'list-bullets' },
-   { tab: 'about', i18n: 'application.about', icon: 'info' }
-];
 
 const SCRATCHPAD_TAGS: ScratchpadTag[] = ['all', 'note', 'todo', 'query'];
 

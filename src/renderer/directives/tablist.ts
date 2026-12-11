@@ -3,6 +3,7 @@ import { Directive } from 'vue';
 /**
  * ARIA tabs pattern for a Spectre tab bar (`<ul class="tab">` with `li.tab-item`, the selected one `.active`):
  * one tab stop on the active tab, arrows/Home/End move between tabs, Enter/Space select (fire `click`).
+ * With `aria-orientation="vertical"` on the list, Up/Down move instead of Left/Right.
  * The value is the accessible name of the tab list. ARIA states follow the `active` class.
  */
 const tabsOf = (list: HTMLElement) => [...list.querySelectorAll<HTMLElement>(':scope > .tab-item')]
@@ -31,12 +32,21 @@ const onKeydown = (event: KeyboardEvent) => {
    const tabs = tabsOf(list);
    const index = tabs.indexOf(current);
    const isRtl = getComputedStyle(list).direction === 'rtl';
+   const isVertical = list.getAttribute('aria-orientation') === 'vertical';
    let target: HTMLElement;
 
    switch (event.key) {
       case 'ArrowRight':
       case 'ArrowLeft': {
+         if (isVertical) return;
          const step = (event.key === 'ArrowRight') !== isRtl ? 1 : -1;
+         target = tabs[(index + step + tabs.length) % tabs.length];
+         break;
+      }
+      case 'ArrowDown':
+      case 'ArrowUp': {
+         if (!isVertical) return;
+         const step = event.key === 'ArrowDown' ? 1 : -1;
          target = tabs[(index + step + tabs.length) % tabs.length];
          break;
       }
