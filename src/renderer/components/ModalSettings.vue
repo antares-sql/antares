@@ -109,38 +109,6 @@
                                  <div class="form-group column col-12">
                                     <div class="col-5 col-sm-12">
                                        <label class="form-label">
-                                          {{ t('application.dataTabPageSize') }}
-                                       </label>
-                                    </div>
-                                    <div class="col-3 col-sm-12">
-                                       <BaseSelect
-                                          v-model="localPageSize"
-                                          class="form-select"
-                                          :options="pageSizes"
-                                          @change="changePageSize(+localPageSize)"
-                                       />
-                                    </div>
-                                 </div>
-                                 <div class="form-group column col-12">
-                                    <div class="col-5 col-sm-12">
-                                       <label class="form-label">
-                                          {{ t('application.queryResultsLimit') }}
-                                       </label>
-                                    </div>
-                                    <div class="col-3 col-sm-12">
-                                       <BaseSelect
-                                          v-model="localQueryResultsLimit"
-                                          class="form-select"
-                                          :options="queryResultsLimits"
-                                          option-track-by="value"
-                                          option-label="label"
-                                          @change="changeQueryResultsLimit(+localQueryResultsLimit)"
-                                       />
-                                    </div>
-                                 </div>
-                                 <div class="form-group column col-12">
-                                    <div class="col-5 col-sm-12">
-                                       <label class="form-label">
                                           {{ t('database.queryHistory') }}
                                        </label>
                                     </div>
@@ -205,6 +173,44 @@
                                  {{ t('database.resultsTable') }}
                               </div>
                               <div class="column col-12 col-sm-12 columns">
+                                 <div class="form-group column col-12">
+                                    <div class="col-5 col-sm-12">
+                                       <label class="form-label">
+                                          {{ t('application.dataTabPageSize') }}
+                                       </label>
+                                    </div>
+                                    <div class="col-3 col-sm-12">
+                                       <BaseSelect
+                                          v-model="localPageSize"
+                                          class="form-select"
+                                          :options="pageSizes"
+                                          @change="changePageSize(+localPageSize)"
+                                       />
+                                    </div>
+                                    <div class="col-4 col-sm-12 px-2 p-vcentered">
+                                       <small class="d-block text-gray settings-hint">{{ t('application.dataTabPageSizeHint') }}</small>
+                                    </div>
+                                 </div>
+                                 <div class="form-group column col-12">
+                                    <div class="col-5 col-sm-12">
+                                       <label class="form-label">
+                                          {{ t('application.queryResultsLimit') }}
+                                       </label>
+                                    </div>
+                                    <div class="col-3 col-sm-12">
+                                       <BaseSelect
+                                          v-model="localQueryResultsLimit"
+                                          class="form-select"
+                                          :options="queryResultsLimits"
+                                          option-track-by="value"
+                                          option-label="label"
+                                          @change="changeQueryResultsLimit(+localQueryResultsLimit)"
+                                       />
+                                    </div>
+                                    <div class="col-4 col-sm-12 px-2 p-vcentered">
+                                       <small class="d-block text-gray settings-hint">{{ t('application.queryResultsLimitHint') }}</small>
+                                    </div>
+                                 </div>
                                  <div class="form-group column col-12">
                                     <div class="col-5 col-sm-12">
                                        <label class="form-label">
@@ -538,6 +544,11 @@ onBeforeUnmount(() => {
         min-width: 0;
       }
     }
+  }
+
+  // Short explanation on the right of a setting
+  .settings-hint {
+    line-height: 1.2;
   }
 
   .settings-nav-dot {

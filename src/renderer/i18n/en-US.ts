@@ -554,6 +554,8 @@ export const enUS = {
       plantATree: 'Plant a Tree',
       dataTabPageSize: 'Results per page',
       queryResultsLimit: 'Rows of query results',
+      dataTabPageSizeHint: 'Rows of a table shown on each page of its Data tab',
+      queryResultsLimitHint: 'Rows kept of each result in the query tabs, to save memory',
       noLimit: 'No limit',
       queriesCount: '{count} queries',
       queryResultsTruncated: 'Only the first {rows} rows are shown: sort by a column to run the query again with that order',
