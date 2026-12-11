@@ -275,14 +275,22 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
       interface KeyResult {
          from: string;
          id: number;
+         seq: number;
          table: string;
-         to: string;
+         to: string | null;
          on_update: string;
          on_delete: string;
       }
       /* eslint-enable camelcase */
 
       const { rows } = await this.raw<antares.QueryResult<KeyResult>>(`SELECT * FROM "${schema}".pragma_foreign_key_list('${table}');`);
+
+      // "REFERENCES parent" without columns points to the primary key of parent: to is NULL
+      const primaryKeys = new Map<string, string[]>();
+      for (const refTable of new Set(rows.filter(row => row.to === null).map(row => row.table))) {
+         const { rows: pkRows } = await this.raw<antares.QueryResult<{ name: string; pk: number }>>(`SELECT name, pk FROM "${schema}".pragma_table_info('${refTable}') WHERE pk > 0 ORDER BY pk;`);
+         primaryKeys.set(refTable, pkRows.map(row => row.name));
+      }
 
       return rows.map(field => {
          return {
@@ -294,7 +302,7 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
             constraintName: field.id,
             refSchema: schema,
             refTable: field.table,
-            refField: field.to,
+            refField: field.to ?? primaryKeys.get(field.table)?.[field.seq] ?? null,
             onUpdate: field.on_update,
             onDelete: field.on_delete
          };
