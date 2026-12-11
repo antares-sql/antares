@@ -185,50 +185,6 @@
                                  </div>
                               </div>
                               <div class="column col-12 h6 mt-4 text-uppercase mb-1">
-                                 {{ t('application.editor') }}
-                              </div>
-                              <div class="column col-12 col-sm-12 columns">
-                                 <div class="form-group column col-12 mb-0">
-                                    <div class="col-5 col-sm-12">
-                                       <label class="form-label">
-                                          {{ t('application.autoCompletion') }}
-                                       </label>
-                                    </div>
-                                    <div class="col-3 col-sm-12">
-                                       <label class="form-switch d-inline-block" @click.prevent="toggleAutoComplete">
-                                          <input type="checkbox" :checked="selectedAutoComplete">
-                                          <i class="form-icon" />
-                                       </label>
-                                    </div>
-                                 </div>
-                                 <div class="form-group column col-12 mb-0">
-                                    <div class="col-5 col-sm-12">
-                                       <label class="form-label">
-                                          {{ t('application.wrapLongLines') }}
-                                       </label>
-                                    </div>
-                                    <div class="col-3 col-sm-12">
-                                       <label class="form-switch d-inline-block" @click.prevent="toggleLineWrap">
-                                          <input type="checkbox" :checked="selectedLineWrap">
-                                          <i class="form-icon" />
-                                       </label>
-                                    </div>
-                                 </div>
-                                 <div class="form-group column col-12 mb-0">
-                                    <div class="col-5 col-sm-12">
-                                       <label class="form-label">
-                                          {{ t('database.executeSelectedQuery') }}
-                                       </label>
-                                    </div>
-                                    <div class="col-3 col-sm-12">
-                                       <label class="form-switch d-inline-block" @click.prevent="toggleExecuteSelected">
-                                          <input type="checkbox" :checked="selectedExecuteSelected">
-                                          <i class="form-icon" />
-                                       </label>
-                                    </div>
-                                 </div>
-                              </div>
-                              <div class="column col-12 h6 mt-4 text-uppercase mb-1">
                                  {{ t('database.resultsTable') }}
                               </div>
                               <div class="column col-12 col-sm-12 columns">
@@ -252,6 +208,10 @@
                               </div>
                            </form>
                         </div>
+                     </div>
+
+                     <div v-show="selectedTab === 'editor'" class="panel-body py-4">
+                        <ModalSettingsEditor />
                      </div>
 
                      <div v-show="selectedTab === 'appearance'" class="panel-body py-4">
@@ -355,6 +315,7 @@ import BaseSelect from '@/components/BaseSelect.vue';
 import ModalSettingsAi from '@/components/ModalSettingsAi.vue';
 import ModalSettingsChangelog from '@/components/ModalSettingsChangelog.vue';
 import ModalSettingsData from '@/components/ModalSettingsData.vue';
+import ModalSettingsEditor from '@/components/ModalSettingsEditor.vue';
 import ModalSettingsShortcuts from '@/components/ModalSettingsShortcuts.vue';
 import ModalSettingsThemes from '@/components/ModalSettingsThemes.vue';
 import ModalSettingsUpdate from '@/components/ModalSettingsUpdate.vue';
@@ -381,9 +342,6 @@ const {
    locale: selectedLocale,
    dataTabLimit: pageSize,
    queryResultsLimit,
-   autoComplete: selectedAutoComplete,
-   lineWrap: selectedLineWrap,
-   executeSelected: selectedExecuteSelected,
    defaultCopyType: selectedCopyType,
    notificationsTimeout,
    restoreTabs,
@@ -396,9 +354,6 @@ const {
    changeQueryResultsLimit,
    changeRestoreTabs,
    changeDisableBlur,
-   changeAutoComplete,
-   changeLineWrap,
-   changeExecuteSelected,
    updateNotificationsTimeout,
    changeDefaultCopyType
 } = settingsStore;
@@ -479,18 +434,6 @@ const toggleRestoreSession = () => {
 
 const toggleDisableBlur = () => {
    changeDisableBlur(!disableBlur.value);
-};
-
-const toggleAutoComplete = () => {
-   changeAutoComplete(!selectedAutoComplete.value);
-};
-
-const toggleLineWrap = () => {
-   changeLineWrap(!selectedLineWrap.value);
-};
-
-const toggleExecuteSelected = () => {
-   changeExecuteSelected(!selectedExecuteSelected.value);
 };
 
 localLocale.value = selectedLocale.value;
