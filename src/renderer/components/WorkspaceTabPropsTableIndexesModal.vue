@@ -29,7 +29,7 @@
             <button
                class="btn btn-dark btn-sm p-vcentered ml-2 mr-0"
                :title="t('database.discardChanges')"
-               :disabled="!isChanged"
+               :disabled="!isUnsaved"
                @click.prevent="clearChanges"
             >
                <BaseIcon
@@ -191,6 +191,8 @@ const { t } = useI18n();
 
 const props = defineProps({
    localIndexes: Array,
+   /** Of the saved table: Restore goes back to it */
+   savedIndexes: { type: Array, default: () => [] },
    table: String,
    fields: Array as Prop<TableField[]>,
    workspace: Object,
@@ -204,8 +206,8 @@ const indexesProxy: Ref<TableIndex[]> = ref([]);
 const selectedIndexID = ref('');
 
 const selectedIndexObj = computed(() => indexesProxy.value.find(index => index._antares_id === selectedIndexID.value));
-const { isChanged, isDiscardModal, isItemChanged, markConfirmed, requestHide } =
-   useUnconfirmedChanges(() => props.localIndexes as TableIndex[], indexesProxy, () => emit('hide'));
+const { isUnsaved, isDiscardModal, isItemChanged, markConfirmed, requestHide } =
+   useUnconfirmedChanges(() => props.localIndexes as TableIndex[], indexesProxy, () => emit('hide'), () => props.savedIndexes as TableIndex[]);
 const hasPrimary = computed(() => indexesProxy.value.some(index => ['PRIMARY', 'PRIMARY KEY'].includes(index.type)));
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -256,7 +258,7 @@ const removeIndex = (id: string) => {
 };
 
 const clearChanges = () => {
-   indexesProxy.value = JSON.parse(JSON.stringify(props.localIndexes));
+   indexesProxy.value = JSON.parse(JSON.stringify(props.savedIndexes));
    if (!indexesProxy.value.some(index => index._antares_id === selectedIndexID.value))
       resetSelectedID();
 };

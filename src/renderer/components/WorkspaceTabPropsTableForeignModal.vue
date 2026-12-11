@@ -29,7 +29,7 @@
             <button
                class="btn btn-dark btn-sm p-vcentered ml-2 mr-0"
                :title="t('database.discardChanges')"
-               :disabled="!isChanged"
+               :disabled="!isUnsaved"
                @click.prevent="clearChanges"
             >
                <BaseIcon
@@ -241,6 +241,8 @@ const { t } = useI18n();
 
 const props = defineProps({
    localKeyUsage: Array,
+   /** Of the saved table: Restore goes back to it */
+   savedKeyUsage: { type: Array, default: () => [] },
    connection: Object,
    table: String,
    schema: String,
@@ -260,8 +262,8 @@ const refFields = ref({} as Record<string, TableField[]>);
 
 const foreignActions = computed(() => props.workspace.customizations.foreignActions);
 const selectedForeignObj = computed(() => foreignProxy.value.find(foreign => foreign._antares_id === selectedForeignID.value));
-const { isChanged, isDiscardModal, isItemChanged, markConfirmed, requestHide } =
-   useUnconfirmedChanges(() => props.localKeyUsage as TableForeign[], foreignProxy, () => emit('hide'));
+const { isUnsaved, isDiscardModal, isItemChanged, markConfirmed, requestHide } =
+   useUnconfirmedChanges(() => props.localKeyUsage as TableForeign[], foreignProxy, () => emit('hide'), () => props.savedKeyUsage as TableForeign[]);
 
 const confirmForeignsChange = () => {
    markConfirmed();
@@ -313,7 +315,7 @@ const removeIndex = (id: string) => {
 };
 
 const clearChanges = () => {
-   foreignProxy.value = JSON.parse(JSON.stringify(props.localKeyUsage));
+   foreignProxy.value = JSON.parse(JSON.stringify(props.savedKeyUsage));
    if (!foreignProxy.value.some(foreign => foreign._antares_id === selectedForeignID.value))
       resetSelectedID();
 };

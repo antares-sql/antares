@@ -29,7 +29,7 @@
             <button
                class="btn btn-dark btn-sm p-vcentered ml-2 mr-0"
                :title="t('database.discardChanges')"
-               :disabled="!isChanged"
+               :disabled="!isUnsaved"
                @click.prevent="clearChanges"
             >
                <BaseIcon
@@ -158,6 +158,8 @@ const { t } = useI18n();
 
 const props = defineProps({
    localChecks: Array,
+   /** Of the saved table: Restore goes back to it */
+   savedChecks: { type: Array, default: () => [] },
    table: String,
    workspace: Object
 });
@@ -169,8 +171,8 @@ const checksProxy: Ref<TableCheck[]> = ref([]);
 const selectedCheckID = ref('');
 
 const selectedCheckObj = computed(() => checksProxy.value.find(index => index._antares_id === selectedCheckID.value));
-const { isChanged, isDiscardModal, isItemChanged, markConfirmed, requestHide } =
-   useUnconfirmedChanges(() => props.localChecks as TableCheck[], checksProxy, () => emit('hide'));
+const { isUnsaved, isDiscardModal, isItemChanged, markConfirmed, requestHide } =
+   useUnconfirmedChanges(() => props.localChecks as TableCheck[], checksProxy, () => emit('hide'), () => props.savedChecks as TableCheck[]);
 
 const confirmChecksChange = () => {
    markConfirmed();
@@ -209,7 +211,7 @@ const removeCheck = (id: string) => {
 };
 
 const clearChanges = () => {
-   checksProxy.value = JSON.parse(JSON.stringify(props.localChecks));
+   checksProxy.value = JSON.parse(JSON.stringify(props.savedChecks));
    if (!checksProxy.value.some(index => index._antares_id === selectedCheckID.value))
       resetSelectedID();
 };

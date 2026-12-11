@@ -206,6 +206,7 @@
       <WorkspaceTabPropsTableIndexesModal
          v-if="isIndexesModal"
          :local-indexes="localIndexes"
+         :saved-indexes="originalIndexes"
          :table="table"
          :fields="localFields"
          :index-types="workspace.indexTypes"
@@ -216,6 +217,7 @@
       <WorkspaceTabPropsTableForeignModal
          v-if="isForeignModal"
          :local-key-usage="localKeyUsage"
+         :saved-key-usage="originalKeyUsage"
          :connection="connection"
          :table="table"
          :schema="schema"
@@ -236,6 +238,7 @@
          v-if="isTableChecksModal"
          :local-checks="localTableChecks || []"
          :table="table"
+         :saved-checks="originalTableChecks || []"
          :workspace="workspace"
          @hide="hideTableChecksModal"
          @checks-update="checksUpdate"
