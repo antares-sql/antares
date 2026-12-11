@@ -4,6 +4,7 @@ import Store from 'electron-store';
 import { defineStore } from 'pinia';
 
 import { AvailableLocale, i18n } from '@/i18n';
+import { Indentation, isIndentation } from '@/libs/editor/indentation';
 import { isKeywordCase, KeywordCase } from '@/libs/editor/sql/formatSql';
 import { FontSize, fontSizeScales, isFontSize } from '@/libs/fontSizes';
 
@@ -20,6 +21,7 @@ export type EditorFontSize = FontSize;
 const storedUiFontSize = settingsStore.get('ui_font_size', 'medium') as string;
 const storedEditorFontSize = settingsStore.get('editor_font_size', 'medium') as string;
 const storedKeywordCase = settingsStore.get('format_keyword_case', 'upper') as string;
+const storedIndentation = settingsStore.get('editor_indentation', '4') as string;
 /** Id of the active theme: a built-in one ('dark', 'light') or an installed one (see stores/themes) */
 export type ApplicationTheme = string;
 
@@ -39,6 +41,8 @@ export const useSettingsStore = defineStore('settings', {
       executeSelected: settingsStore.get('execute_selected', true) as boolean,
       /** Case of the keywords, functions and data types written by "format query" */
       formatKeywordCase: (isKeywordCase(storedKeywordCase) ? storedKeywordCase : 'upper') as KeywordCase,
+      /** Indentation of the code editors and of "format query" */
+      editorIndentation: (isIndentation(storedIndentation) ? storedIndentation : '4') as Indentation,
       applicationTheme: settingsStore.get('application_theme', defaultAppTheme) as ApplicationTheme,
       editorFontSize: (isFontSize(storedEditorFontSize) ? storedEditorFontSize : 'medium') as EditorFontSize,
       uiFontSize: (isFontSize(storedUiFontSize) ? storedUiFontSize : 'medium') as UiFontSize,
@@ -108,6 +112,10 @@ export const useSettingsStore = defineStore('settings', {
       changeFormatKeywordCase (val: KeywordCase) {
          this.formatKeywordCase = isKeywordCase(val) ? val : 'upper';
          settingsStore.set('format_keyword_case', this.formatKeywordCase);
+      },
+      changeEditorIndentation (val: Indentation) {
+         this.editorIndentation = isIndentation(val) ? val : '4';
+         settingsStore.set('editor_indentation', this.editorIndentation);
       },
       changeApplicationTheme (theme: string) {
          this.applicationTheme = theme;

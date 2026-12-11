@@ -1,6 +1,6 @@
 import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
-import { bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit } from '@codemirror/language';
+import { bracketMatching, foldGutter, foldKeymap, indentOnInput } from '@codemirror/language';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
 import { EditorState, Extension } from '@codemirror/state';
 import {
@@ -25,7 +25,7 @@ export interface BaseSetupOptions {
    label?: string;
 }
 
-/** Editing behaviour shared by every editor (mirrors Ace's defaults) */
+/** Editing behaviour shared by every editor (mirrors Ace's defaults). The indentation comes from the settings (see indentation.ts) */
 export const baseSetup = ({ gutter = true, label }: BaseSetupOptions = {}): Extension => [
    gutter ? [lineNumbers(), highlightActiveLineGutter(), foldGutter()] : [],
    label ? EditorView.contentAttributes.of({ 'aria-label': label }) : [],
@@ -34,8 +34,6 @@ export const baseSetup = ({ gutter = true, label }: BaseSetupOptions = {}): Exte
    drawSelection(),
    dropCursor(),
    EditorState.allowMultipleSelections.of(true),
-   EditorState.tabSize.of(4),
-   indentUnit.of('    '),
    indentOnInput(),
    bracketMatching(),
    closeBrackets(),

@@ -35,6 +35,7 @@ import Tables from '@/ipc-api/Tables';
 import { actionsPanel } from '@/libs/editor/actionsPanel';
 import { breakpoints } from '@/libs/editor/breakpoints';
 import { flashLines as flashEditorLines, flashLinesExtension } from '@/libs/editor/flashLines';
+import { indentationExtension } from '@/libs/editor/indentation';
 import { baseSetup } from '@/libs/editor/setup';
 import { sqlCompletion, SqlCompletionProvider, SqlEntity } from '@/libs/editor/sql/completion';
 import { getSqlDialect } from '@/libs/editor/sql/dialects';
@@ -53,7 +54,8 @@ const {
    editorFontSize,
    autoComplete,
    lineWrap,
-   formatKeywordCase
+   formatKeywordCase,
+   editorIndentation
 } = storeToRefs(settingsStore);
 
 const props = defineProps({
@@ -88,6 +90,7 @@ let view: EditorView = null;
 const theme = new Compartment();
 const fontSize = new Compartment();
 const wrap = new Compartment();
+const indent = new Compartment();
 const readOnly = new Compartment();
 const completion = new Compartment();
 
@@ -179,6 +182,10 @@ watch(lineWrap, () => {
    view?.dispatch({ effects: wrap.reconfigure(lineWrap.value ? EditorView.lineWrapping : []) });
 });
 
+watch(editorIndentation, () => {
+   view?.dispatch({ effects: indent.reconfigure(indentationExtension(editorIndentation.value)) });
+});
+
 watch(() => props.readOnly, () => {
    view?.dispatch({ effects: readOnly.reconfigure(EditorState.readOnly.of(props.readOnly)) });
 });
@@ -198,6 +205,7 @@ onMounted(() => {
             theme.of(buildEditorTheme(editorTheme.value)),
             fontSize.of(buildFontTheme(editorFontSize.value)),
             wrap.of(lineWrap.value ? EditorView.lineWrapping : []),
+            indent.of(indentationExtension(editorIndentation.value)),
             readOnly.of(EditorState.readOnly.of(props.readOnly)),
             EditorView.updateListener.of(update => {
                if (update.docChanged)
@@ -244,7 +252,10 @@ const format = () => {
    if (!value) return;
 
    try {
-      setValue(formatQuery(value, props.workspace?.customizations?.formatterLanguage, formatKeywordCase.value));
+      setValue(formatQuery(value, props.workspace?.customizations?.formatterLanguage, {
+         keywordCase: formatKeywordCase.value,
+         indent: editorIndentation.value
+      }));
    }
    catch { // The formatter can't parse some statements (e.g. procedural bodies of some engines): leave the text as is
    }

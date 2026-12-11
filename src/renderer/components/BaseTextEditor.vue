@@ -20,6 +20,7 @@ import { storeToRefs } from 'pinia';
 import { onBeforeUnmount, onMounted, PropType, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { indentationExtension } from '@/libs/editor/indentation';
 import { loadLanguage } from '@/libs/editor/languages';
 import { baseSetup } from '@/libs/editor/setup';
 import { buildEditorTheme, buildFontTheme } from '@/libs/editor/themes';
@@ -47,7 +48,8 @@ const { editorTheme } = storeToRefs(useThemesStore());
 
 const {
    editorFontSize,
-   lineWrap
+   lineWrap,
+   editorIndentation
 } = storeToRefs(settingsStore);
 
 const editorEl: Ref<HTMLDivElement> = ref(null);
@@ -58,6 +60,7 @@ const language = new Compartment();
 const theme = new Compartment();
 const fontSize = new Compartment();
 const wrap = new Compartment();
+const indent = new Compartment();
 const readOnly = new Compartment();
 
 const setLanguage = async () => {
@@ -87,6 +90,10 @@ watch(lineWrap, () => {
    view?.dispatch({ effects: wrap.reconfigure(lineWrap.value ? EditorView.lineWrapping : []) });
 });
 
+watch(editorIndentation, () => {
+   view?.dispatch({ effects: indent.reconfigure(indentationExtension(editorIndentation.value)) });
+});
+
 watch(() => props.readOnly, () => {
    view?.dispatch({ effects: readOnly.reconfigure(EditorState.readOnly.of(props.readOnly)) });
 });
@@ -102,6 +109,7 @@ onMounted(() => {
             theme.of(buildEditorTheme(editorTheme.value)),
             fontSize.of(buildFontTheme(editorFontSize.value)),
             wrap.of(lineWrap.value ? EditorView.lineWrapping : []),
+            indent.of(indentationExtension(editorIndentation.value)),
             readOnly.of(EditorState.readOnly.of(props.readOnly)),
             EditorView.updateListener.of(update => {
                if (update.docChanged)

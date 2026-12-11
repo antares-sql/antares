@@ -44,7 +44,24 @@
                   </label>
                </div>
             </div>
-            <div class="form-group column col-12 mb-0">
+            <div class="form-group column col-12">
+               <div class="col-5 col-sm-12">
+                  <label class="form-label">
+                     {{ t('application.indentation') }}
+                  </label>
+               </div>
+               <div class="col-3 col-sm-12">
+                  <BaseSelect
+                     :model-value="editorIndentation"
+                     class="form-select"
+                     :options="indentations"
+                     option-track-by="code"
+                     option-label="name"
+                     @update:model-value="changeEditorIndentation"
+                  />
+               </div>
+            </div>
+            <div class="form-group column col-12">
                <div class="col-5 col-sm-12">
                   <label class="form-label">
                      {{ t('application.formatKeywordCase') }}
@@ -72,6 +89,7 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseSelect from '@/components/BaseSelect.vue';
+import { Indentation } from '@/libs/editor/indentation';
 import { KeywordCase } from '@/libs/editor/sql/formatSql';
 import { useSettingsStore } from '@/stores/settings';
 
@@ -79,8 +97,20 @@ const { t } = useI18n();
 
 const settingsStore = useSettingsStore();
 
-const { autoComplete, lineWrap, executeSelected, formatKeywordCase } = storeToRefs(settingsStore);
-const { changeAutoComplete, changeLineWrap, changeExecuteSelected, changeFormatKeywordCase } = settingsStore;
+const { autoComplete, lineWrap, executeSelected, editorIndentation, formatKeywordCase } = storeToRefs(settingsStore);
+const {
+   changeAutoComplete,
+   changeLineWrap,
+   changeExecuteSelected,
+   changeEditorIndentation,
+   changeFormatKeywordCase
+} = settingsStore;
+
+const indentations = computed<{ code: Indentation; name: string }[]>(() => [
+   { code: '2', name: t('application.indentSpaces', { count: 2 }) },
+   { code: '4', name: t('application.indentSpaces', { count: 4 }) },
+   { code: 'tab', name: t('application.indentTab') }
+]);
 
 const keywordCases = computed<{ code: KeywordCase; name: string }[]>(() => [
    { code: 'upper', name: t('application.upperCase') },
