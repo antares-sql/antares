@@ -1,4 +1,4 @@
-import { ClientCode, IpcResponse, SchemaDiagram, ServerVariablesResult/*, EventInfos, QueryResult, RoutineInfos, TableInfos, TriggerInfos */ } from 'common/interfaces/antares';
+import { ClientCode, IpcResponse, SchemaDiagram, ScriptErrorContext, ServerVariablesResult/*, EventInfos, QueryResult, RoutineInfos, TableInfos, TriggerInfos */ } from 'common/interfaces/antares';
 import { ExportOptions } from 'common/interfaces/exporter';
 import { ImportOptions } from 'common/interfaces/importer';
 import { ipcRenderer } from 'electron';
@@ -115,7 +115,7 @@ export default class {
       return ipcRenderer.invoke('use-schema', unproxify(params));
    }
 
-   static rawQuery (params: { uid: string; query: string; schema: string; tabUid: string; autocommit?: boolean; maxRows?: number }): Promise<IpcResponse/* <QueryResult> */> {
+   static rawQuery (params: { uid: string; query: string; schema: string; tabUid: string; autocommit?: boolean; maxRows?: number }): Promise<IpcResponse/* <QueryResult> */ & { script?: ScriptErrorContext }> {
       return ipcRenderer.invoke('raw-query', unproxify(params));
    }
 

@@ -6,6 +6,7 @@ import * as mysql from 'mysql2/promise';
 import EncodingToCharset = require('../../../../node_modules/mysql2/lib/constants/encoding_charset.js');
 import { CancelQueriesCapability, DatabaseClient, DatabaseCollationCapability, DbConfigCapability, FunctionsCapability, RoutinesCapability, SchedulersCapability, SchemasCapability, TableCheckCapability, TableDdlCapability, UsersCapability } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
+import { failedStatement } from '../db/core/scriptError';
 import { maskSecrets } from '../db/core/users';
 import { MySQLConnection, MySQLConnections, MySQLParams } from '../db/engines/mysql/MySQLConnections';
 import { MySQLDdl } from '../db/engines/mysql/MySQLDdl';
@@ -1276,13 +1277,18 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
       const lease = await this._connections.acquire(args);
       const connection = lease.connection;
 
+      // Statements of the script, to tell where it stopped if one fails
+      const statementCount = queries.filter(statement => statement).length;
+      let statementIndex = 0;
+
       for (const query of queries) {
          if (!query) continue;
+         statementIndex++;
          const timeStart = new Date();
          let timeStop: Date;
 
          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-         const resultSets: any[] = await new Promise((resolve, reject) => {
+         const resultSets = await new Promise<any[]>((resolve, reject) => {
             // Nested results are read as arrays: object rows would lose columns with the same name
             const queryOptions = { sql: query, rowsAsArray: args.nest };
             const truncatedRows = new WeakSet<unknown[]>();
@@ -1400,7 +1406,7 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
                   keys: keysArr
                };
             };
-         });
+         }).catch(failedStatement(query, statementIndex, statementCount, resultsArr));
 
          resultsArr.push(...resultSets);
       }

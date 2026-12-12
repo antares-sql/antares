@@ -5,6 +5,7 @@ import { Worker } from 'worker_threads';
 
 import { DatabaseClient, requireCapability } from '../libs/db/core/contracts';
 import { getSchemaDiagram } from '../libs/db/core/schemaDiagram';
+import { scriptContextOf } from '../libs/db/core/scriptError';
 import { validateSender } from '../libs/misc/validateSender';
 import { createHandle, IpcMainLike } from './handle';
 
@@ -133,7 +134,8 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
          return { status: 'success', response: result };
       }
       catch (err) {
-         return { status: 'error', response: err.toString() };
+         // A failed statement of a script: where it stopped and the results before it
+         return { status: 'error', response: err.toString(), script: scriptContextOf(err) ?? undefined };
       }
    });
 

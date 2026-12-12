@@ -6,6 +6,7 @@ import * as path from 'path';
 
 import { DatabaseClient, DatabasesCapability, DbConfigCapability, RoutinesCapability, UsersCapability } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
+import { failedStatement } from '../db/core/scriptError';
 import { maskSecrets, trimmed } from '../db/core/users';
 import { FirebirdConnections } from '../db/engines/firebird/FirebirdConnections';
 import { FirebirdDdl } from '../db/engines/firebird/FirebirdDdl';
@@ -935,8 +936,13 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
       const lease = await this._connections.acquire(args);
       const connection = lease.connection;
 
+      // Statements of the script, to tell where it stopped if one fails
+      const statementCount = queries.filter(statement => statement).length;
+      let statementIndex = 0;
+
       for (const query of queries) {
          if (!query) continue;
+         statementIndex++;
 
          // Every statement is already committed: the COMMIT of scripts (e.g. dumps for isql) would fail on the driver transaction
          if (args.autocommit && /^\s*COMMIT(\s+WORK)?\s*;?\s*$/i.test(query)) {
@@ -1122,7 +1128,7 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
                   keys: keysArr
                });
             })();
-         });
+         }).catch(failedStatement(query, statementIndex, statementCount, resultsArr));
 
          resultsArr.push({ rows, report, fields, keys, duration, ...(truncated ? { truncated } : {}) });
       }

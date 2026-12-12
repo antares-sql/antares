@@ -8,6 +8,7 @@ import * as pgAst from 'pgsql-ast-parser';
 
 import { CancelQueriesCapability, DatabaseClient, DatabasesCapability, DbConfigCapability, FunctionsCapability, MaterializedViewsCapability, RoutinesCapability, SchemasCapability, TableDdlCapability, TriggerFunctionsCapability, TriggerToggleCapability, UsersCapability, UserTypesCapability } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
+import { failedStatement } from '../db/core/scriptError';
 import { maskSecrets } from '../db/core/users';
 import { PostgreSQLConnections, PostgreSQLParams } from '../db/engines/postgresql/PostgreSQLConnections';
 import { PostgreSQLDdl } from '../db/engines/postgresql/PostgreSQLDdl';
@@ -1515,8 +1516,13 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
       if (args.schema)
          await this.use(args.schema, connection);
 
+      // Statements of the script, to tell where it stopped if one fails
+      const statementCount = queries.filter(statement => statement).length;
+      let statementIndex = 0;
+
       for (const query of queries) {
          if (!query) continue;
+         statementIndex++;
 
          const timeStart = new Date();
          let timeStop: Date;
@@ -1656,7 +1662,7 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
                   reject(err);
                }
             })();
-         });
+         }).catch(failedStatement(query, statementIndex, statementCount, resultsArr));
 
          resultsArr.push({ rows, report, fields, keys, duration, ...(truncated ? { truncated } : {}) });
       }

@@ -5,6 +5,7 @@ import { removeComments } from 'common/libs/sqlUtils';
 
 import { DatabaseClient, DbConfigCapability } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
+import { failedStatement } from '../db/core/scriptError';
 import { SQLiteConnections, SQLiteParams } from '../db/engines/sqlite/SQLiteConnections';
 import { SQLiteDdl } from '../db/engines/sqlite/SQLiteDdl';
 import { SQLiteDialect } from '../db/engines/sqlite/SQLiteDialect';
@@ -528,8 +529,13 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
 
       const { connection } = this._connections.acquire(args);
 
+      // Statements of the script, to tell where it stopped if one fails
+      const statementCount = queries.filter(statement => statement).length;
+      let statementIndex = 0;
+
       for (const query of queries) {
          if (!query) continue;
+         statementIndex++;
          const timeStart = new Date();
          let timeStop;
          const keysArr: antares.QueryForeign[] = [];
@@ -667,7 +673,7 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
                   keys: keysArr
                });
             })();
-         });
+         }).catch(failedStatement(query, statementIndex, statementCount, resultsArr));
 
          resultsArr.push({ rows, report, fields, keys, duration, ...(truncated ? { truncated } : {}) });
       }

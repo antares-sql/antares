@@ -650,3 +650,14 @@ export interface QueryResult<T = any> {
    /** The result set had more rows than `maxRows` */
    truncated?: boolean;
 }
+
+/** Where a script stopped: attached to the error of a failed statement (raw's `scriptError`) */
+export interface ScriptErrorContext {
+   /** Position of the failed statement, from 1, among the statements of the script */
+   statementIndex: number;
+   statementCount: number;
+   /** Text of the failed statement */
+   statement: string;
+   /** Results of the statements run before it */
+   results: QueryResult[];
+}

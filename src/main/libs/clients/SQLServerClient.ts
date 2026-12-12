@@ -4,6 +4,7 @@ import sql = require('mssql');
 
 import { CancelQueriesCapability, DatabaseClient, DatabasesCapability, DbConfigCapability, FunctionsCapability, RoutinesCapability, SchemasCapability, TableCheckCapability, TableDdlCapability, TriggerToggleCapability, UsersCapability } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
+import { failedStatement } from '../db/core/scriptError';
 import { maskSecrets } from '../db/core/users';
 import { SQLServerConnections, SQLServerParams } from '../db/engines/sqlserver/SQLServerConnections';
 import { SQLServerDdl } from '../db/engines/sqlserver/SQLServerDdl';
@@ -1056,9 +1057,14 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
       const lease = await this._connections.acquire(args);
       const pool = lease.connection;
 
+      // Statements of the script, to tell where it stopped if one fails
+      const statementCount = batches.filter(statement => statement.trim()).length;
+      let statementIndex = 0;
+
       try {
          for (const batch of batches) {
             if (!batch.trim()) continue;
+            statementIndex++;
 
             const request = pool.request();
             request.arrayRowMode = true;
@@ -1067,9 +1073,10 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
             const timeStart = Date.now();
             // A batch (not sp_executesql): #temp tables, SET options and USE outlive the request
             const truncatedSets = new Set<number>();
-            const res = (args.maxRows
-               ? await this._batchLimited(request, batch, args.maxRows, truncatedSets)
-               : await request.batch(batch)) as unknown as sql.IResult<unknown[]> & { columns?: sql.IColumnMetadata[][] };
+            const res = (await (args.maxRows
+               ? this._batchLimited(request, batch, args.maxRows, truncatedSets)
+               : request.batch(batch)
+            ).catch(failedStatement(batch, statementIndex, statementCount, resultsArr))) as unknown as sql.IResult<unknown[]> & { columns?: sql.IColumnMetadata[][] };
             const duration = Date.now() - timeStart;
 
             if (!res.recordsets?.length) {
