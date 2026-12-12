@@ -98,8 +98,9 @@ services:
       USER_NAME: antares
       USER_PASSWORD: antares
       PASSWORD_ACCESS: "true"
+    volumes:
       # Enables TCP forwarding (disabled by default in this image)
-      DOCKER_MODS: linuxserver/mods:openssh-server-ssh-tunnel
+      - ./ssh:/custom-cont-init.d:ro
     ports:
       - "32222:2222"
     healthcheck:
