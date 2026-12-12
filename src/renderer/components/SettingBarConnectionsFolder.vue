@@ -4,6 +4,7 @@
       v-tooltip="{
          strategy: 'fixed',
          placement: 'right',
+         popperClass: 'settingbar-tooltip',
          content: folder.name,
          disabled: isOpen || !folder.name || isExpanded
       }"
@@ -67,6 +68,7 @@
                v-tooltip="{
                   strategy: 'fixed',
                   placement: 'right',
+                  popperClass: 'settingbar-tooltip',
                   content: getConnectionName(element),
                   disabled: isExpanded
                }"

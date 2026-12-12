@@ -24,6 +24,7 @@
                v-tooltip="{
                   strategy: 'fixed',
                   placement: 'right',
+                  popperClass: 'settingbar-tooltip',
                   content: getConnectionName(element.uid),
                   disabled: isExpanded
                }"

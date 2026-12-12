@@ -11,6 +11,7 @@
          v-tooltip="{
             strategy: 'fixed',
             placement: 'right',
+            popperClass: 'settingbar-tooltip',
             content: t('connection.expandConnections'),
             disabled: isExpanded
          }"
@@ -49,6 +50,7 @@
                v-tooltip="{
                   strategy: 'fixed',
                   placement: 'right',
+                  popperClass: 'settingbar-tooltip',
                   content: t('connection.allConnections'),
                   disabled: isExpanded
                }"
@@ -69,6 +71,7 @@
                v-tooltip="{
                   strategy: 'fixed',
                   placement: 'right',
+                  popperClass: 'settingbar-tooltip',
                   content: t('connection.addConnection'),
                   disabled: isExpanded
                }"
@@ -96,6 +99,7 @@
                v-tooltip="{
                   strategy: 'fixed',
                   placement: 'right',
+                  popperClass: 'settingbar-tooltip',
                   content: t('application.note', 2),
                   disabled: isExpanded
                }"
@@ -116,6 +120,7 @@
                v-tooltip="{
                   strategy: 'fixed',
                   placement: 'right',
+                  popperClass: 'settingbar-tooltip',
                   content: t('application.settings'),
                   disabled: isExpanded
                }"
@@ -402,28 +407,36 @@ if (!connectionsArr.value.length)
       transform: translateY(-50%);
       left: 100%;
       z-index: 2;
-      width: 0.9rem;
-      height: 2.2rem;
+      width: 1.1rem;
+      height: 2.8rem;
       padding: 0;
       display: flex;
       align-items: center;
       justify-content: center;
       border: none;
       border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
-      background: var(--bg-settingbar);
-      color: var(--settingbar-text);
-      box-shadow: 2px 0 4px 0 var(--shadow-color);
+      // The accent of the connection: visible on every theme and unlike the chevrons of the explorer tree
+      background: var(--primary-color);
+      color: var(--primary-color-text);
+      box-shadow: 2px 0 6px 0 var(--shadow-color);
       cursor: pointer;
       opacity: 0;
       pointer-events: none;
-      transition: opacity 0.12s;
+      transition: opacity 0.12s, background-color 0.25s, color 0.25s; // also when the accent changes with the connection
+
+      // A few more pixels around it still hit it
+      &::before {
+         content: "";
+         position: absolute;
+         inset: -0.4rem -0.5rem -0.4rem 0;
+      }
 
       svg {
          transition: transform 0.2s;
       }
 
       &:hover {
-         background: color-mix(in srgb, var(--settingbar-text) 18%, var(--bg-settingbar));
+         background: $primary-color-light;
       }
 
       &:focus-visible {
@@ -435,7 +448,7 @@ if (!connectionsArr.value.length)
    &:hover .settingbar-expand-tab {
       opacity: 1;
       pointer-events: auto;
-      transition-delay: 0.15s;
+      transition-delay: 0.15s, 0s, 0s; // only the appearance waits, not the color
    }
 
    // Expanded: an open folder (tinted with its color in both states) gets a stripe in its color, its name as a heading
@@ -612,5 +625,10 @@ if (!connectionsArr.value.length)
          }
       }
    }
+}
+
+// Tooltips of the setting bar (popperClass): they only show a name, and must not catch the mouse on its way to the expand tab
+.settingbar-tooltip {
+   pointer-events: none;
 }
 </style>
