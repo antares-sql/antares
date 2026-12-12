@@ -415,14 +415,12 @@ if (!connectionsArr.value.length)
       cursor: pointer;
       opacity: 0;
       pointer-events: none;
-      transition: opacity 0.12s, background-color 0.25s, color 0.25s; // also when the accent changes with the connection
-
-      // A few more pixels around it still hit it
-      &::before {
-         content: "";
-         position: absolute;
-         inset: -0.4rem -0.5rem -0.4rem 0;
-      }
+      // It lingers a moment after the pointer leaves the bar, so it can still be reached from a little farther away
+      transition:
+         opacity 0.12s 0.3s,
+         pointer-events 0s 0.3s allow-discrete,
+         background-color 0.25s, // also when the accent changes with the connection
+         color 0.25s;
 
       svg {
          transition: transform 0.2s;
@@ -435,13 +433,14 @@ if (!connectionsArr.value.length)
       &:focus-visible {
          opacity: 1;
          pointer-events: auto;
+         transition-delay: 0s;
       }
    }
 
    &:hover .settingbar-expand-tab {
       opacity: 1;
       pointer-events: auto;
-      transition-delay: 0.15s, 0s, 0s; // only the appearance waits, not the color
+      transition-delay: 0.15s, 0.15s, 0s, 0s; // only the appearance waits, not the color
    }
 
    // Expanded: an open folder (tinted with its color in both states) gets a stripe in its color, its name as a heading
