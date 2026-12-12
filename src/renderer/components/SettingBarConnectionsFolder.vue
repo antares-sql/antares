@@ -9,7 +9,7 @@
       }"
       class="settingbar-element folder btn btn-link p-1"
       :class="[{ 'selected-inside': hasSelectedInside && !isOpen }]"
-      :style="isOpen ? `height: auto; opacity: 1;` : null"
+      :style="[isOpen ? `height: auto; opacity: 1;` : '', `--folder-color: ${resolveFolderColor(folder.color)};`]"
    >
       <Draggable
          class="folder-container"
@@ -336,7 +336,7 @@ emit('folder-sort');// To apply changes on component key change
       gap: 4px 6px;
       grid-template-columns: auto;
       grid-template-rows: auto;
-      background: color-mix(in srgb, var(--settingbar-text) 10%, transparent)!important;
+      background: color-mix(in srgb, var(--folder-color, var(--settingbar-text)) 16%, transparent)!important; // tinted with the folder color (--folder-color on .folder)
       transition: max-height .1s;
 
       .folder-element {

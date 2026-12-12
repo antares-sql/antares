@@ -278,6 +278,15 @@ const connectionItems = (ctx: PaletteContext): PaletteItem[] => [
    }
 ];
 
+// The left bar widens over the explorer (handled by TheSettingBar.vue): its tab is shown only on hover
+const connectionNamesItem = (ctx: PaletteContext): PaletteItem => ({
+   id: 'connection:show-names',
+   group: 'commands',
+   icon: 'chevron-right',
+   label: ctx.t('connection.expandConnections'),
+   action: { type: 'event', event: 'show-connection-names', isFunction: false }
+});
+
 const tabItems = (ctx: PaletteContext): PaletteItem[] => {
    const selected = ctx.selected;
    if (!selected) return [];
@@ -343,6 +352,7 @@ const scratchpadItems = (ctx: PaletteContext): PaletteItem[] => SCRATCHPAD_TAGS.
 
 export const buildItems = (ctx: PaletteContext): PaletteItem[] => [
    ...commandItems(ctx),
+   connectionNamesItem(ctx),
    ...toolItems(ctx),
    ...explorerItems(ctx),
    ...createItems(ctx),

@@ -5,6 +5,24 @@
       :class="{ 'is-expanded': isExpanded }"
       :aria-label="t('application.mainNavigation')"
    >
+      <!-- Tab on the right edge, shown on hover (and on keyboard focus): widens the bar to show the full names -->
+      <button
+         ref="expandToggle"
+         v-tooltip="{
+            strategy: 'fixed',
+            placement: 'right',
+            content: t('connection.expandConnections'),
+            disabled: isExpanded
+         }"
+         type="button"
+         class="settingbar-expand-tab"
+         :style="{ top: `${sidebarConnectionsHeight / 2}px` }"
+         :aria-label="isExpanded ? t('connection.collapseConnections') : t('connection.expandConnections')"
+         :aria-expanded="isExpanded"
+         @click="toggleExpanded"
+      >
+         <BaseIcon icon-name="chevron-right" :size="16" />
+      </button>
       <div
          ref="sidebarConnections"
          class="settingbar-top-elements"
@@ -46,28 +64,6 @@
                   />
                </div>
                <span class="settingbar-element-label">{{ t('connection.allConnections') }}</span>
-            </li>
-            <li
-               ref="expandToggle"
-               v-tooltip="{
-                  strategy: 'fixed',
-                  placement: 'right',
-                  content: t('connection.expandConnections'),
-                  disabled: isExpanded
-               }"
-               v-button="isExpanded ? t('connection.collapseConnections') : t('connection.expandConnections')"
-               class="settingbar-element settingbar-expand-toggle btn btn-link"
-               :aria-expanded="isExpanded"
-               @click="toggleExpanded"
-            >
-               <div class="settingbar-element-icon-wrapper">
-                  <BaseIcon
-                     icon-name="chevron-right"
-                     class="settingbar-element-icon"
-                     :size="24"
-                  />
-               </div>
-               <span class="settingbar-element-label">{{ t('connection.collapseConnections') }}</span>
             </li>
             <li
                v-tooltip="{
@@ -147,9 +143,10 @@
 
 <script setup lang="ts">
 import { useElementBounding, useEventListener } from '@vueuse/core';
+import { ipcRenderer } from 'electron';
 import { hideAllPoppers } from 'floating-vue';
 import { storeToRefs } from 'pinia';
-import { computed, provide, Ref, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, provide, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
@@ -234,21 +231,35 @@ const toggleExpanded = () => {
 
 watch(selectedWorkspace, collapse);
 
+// Modals opened from the bar (connection appearance, delete confirm...) are teleported out of it, and context menus
+// handle their own Esc: while one is open the bar stays as it is, also when it closes
+const isOverlayOpen = () => !!document.querySelector('.modal.active, .context .context-container');
+
 useEventListener(document, 'pointerdown', (e: PointerEvent) => {
-   if (isExpanded.value && !settingbar.value?.contains(e.target as Node))
-      collapse();
+   if (!isExpanded.value || settingbar.value?.contains(e.target as Node)) return;
+   if (isOverlayOpen() || (e.target as Element).closest?.('.modal, .context')) return;
+   collapse();
 }, { capture: true });
 
+// Capture phase: checked before a modal handles the same Esc and closes
 useEventListener(window, 'keydown', (e: KeyboardEvent) => {
-   if (!isExpanded.value || e.key !== 'Escape') return;
-   // A modal or a context menu handles its own Esc: close the bar only when the focus is in it or nowhere
+   if (!isExpanded.value || e.key !== 'Escape' || isOverlayOpen()) return;
+   // Close the bar only when the focus is in it or nowhere (an editor may use Esc for itself)
    const active = document.activeElement;
    if (active && active !== document.body && !settingbar.value?.contains(active)) return;
-   if (document.querySelector('.context .context-container')) return;
    collapse();
    if (isKeyboardModality() && settingbar.value?.contains(active))
       expandToggle.value?.focus();
-});
+}, { capture: true });
+
+// From the command palette: the tab is visible only on hover
+const showConnectionNames = () => {
+   isExpanded.value = true;
+   if (isKeyboardModality()) // after the palette has given the focus back
+      setTimeout(() => expandToggle.value?.focus(), 50);
+};
+ipcRenderer.on('show-connection-names', showConnectionNames);
+onBeforeUnmount(() => ipcRenderer.removeListener('show-connection-names', showConnectionNames));
 
 // At startup, open the folder holding the selected connection (once: later the user decides which folders are open).
 // The selection resolves when the workspaces are loaded, so wait for the first real one
@@ -275,8 +286,16 @@ if (!connectionsArr.value.length)
    //  justify-content: space-between;
    align-items: stretch; // groups anchored to the left edge: they must not move when the bar expands
    flex-shrink: 0;
+   position: relative; // for the expand tab
    padding: 0;
    z-index: 9;
+
+   // Over the tab bar tools (z-index 9 too) while the expand tab or the expanded bar can be on top of them
+   &:hover,
+   &:focus-within,
+   &.is-expanded {
+      z-index: 10;
+   }
 
    // Expanded, the bar grows over the explorer: the negative margin keeps its place in the layout unchanged.
    // The width changes at once, so every element is already where it ends up, and the reveal is animated by
@@ -310,8 +329,14 @@ if (!connectionsArr.value.length)
          transform: none;
       }
 
-      .settingbar-expand-toggle .settingbar-element-icon {
-         transform: rotate(180deg);
+      .settingbar-expand-tab {
+         opacity: 1;
+         pointer-events: auto;
+         transition-delay: 0s;
+
+         svg {
+            transform: rotate(180deg);
+         }
       }
 
       .folder-element-name {
@@ -361,12 +386,70 @@ if (!connectionsArr.value.length)
       to { clip-path: inset(0 0 0 -2rem); }
    }
 
-   :root[dir="rtl"] & .settingbar-expand-toggle .settingbar-element-icon {
+   :root[dir="rtl"] & .settingbar-expand-tab svg {
       transform: rotate(180deg);
    }
 
-   :root[dir="rtl"] &.is-expanded .settingbar-expand-toggle .settingbar-element-icon {
+   :root[dir="rtl"] &.is-expanded .settingbar-expand-tab svg {
       transform: none;
+   }
+
+   // Tab on the right edge, halfway down the connections: shown after a short hover on the bar (not while the mouse only crosses it),
+   // on keyboard focus and while the bar is expanded
+   .settingbar-expand-tab {
+      position: absolute;
+      top: 50%; // set inline to the middle of the connections section
+      transform: translateY(-50%);
+      left: 100%;
+      z-index: 2;
+      width: 0.9rem;
+      height: 2.2rem;
+      padding: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: none;
+      border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
+      background: var(--bg-settingbar);
+      color: var(--settingbar-text);
+      box-shadow: 2px 0 4px 0 var(--shadow-color);
+      cursor: pointer;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.12s;
+
+      svg {
+         transition: transform 0.2s;
+      }
+
+      &:hover {
+         background: color-mix(in srgb, var(--settingbar-text) 18%, var(--bg-settingbar));
+      }
+
+      &:focus-visible {
+         opacity: 1;
+         pointer-events: auto;
+      }
+   }
+
+   &:hover .settingbar-expand-tab {
+      opacity: 1;
+      pointer-events: auto;
+      transition-delay: 0.15s;
+   }
+
+   // Expanded: an open folder (tinted with its color in both states) gets a stripe in its color, its name as a heading
+   // and its connections indented under it, so what is inside a folder is clear at a glance (icons don't move)
+   &.is-expanded .folder-container.opened {
+      box-shadow: inset 3px 0 0 var(--folder-color, var(--settingbar-text));
+
+      .folder-icon .settingbar-element-label {
+         font-weight: 600;
+      }
+
+      .folder-element .settingbar-element-label {
+         padding-left: 0.6rem;
+      }
    }
 
    // Labels inside a folder: their box starts after the folder and container paddings
@@ -418,10 +501,6 @@ if (!connectionsArr.value.length)
          border-radius: 0.5rem;
          background: color-mix(in srgb, var(--settingbar-text) 18%, transparent);
       }
-   }
-
-   .settingbar-expand-toggle .settingbar-element-icon {
-      transition: transform 0.2s;
    }
 
    .settingbar-top-elements {

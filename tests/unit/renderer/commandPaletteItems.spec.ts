@@ -161,6 +161,15 @@ describe('command palette items', () => {
       expect(byId(items, 'connection:new').action).toEqual({ type: 'selectWorkspace', uid: 'NEW' });
    });
 
+   it('an item widens the left bar to show the full connection names', () => {
+      const items = buildItems(ctx({ selected: null }));
+      expect(byId(items, 'connection:show-names')).toMatchObject({
+         group: 'commands', // also in the commands mode (">")
+         label: 'connection.expandConnections',
+         action: { type: 'event', event: 'show-connection-names', isFunction: false }
+      });
+   });
+
    it('tabs come from the selected workspace', () => {
       const items = buildItems(ctx());
       expect(byId(items, 'tab:t1')).toMatchObject({ label: 'SELECT * #1', action: { type: 'selectTab', uid: 'c1', tab: 't1' } });
