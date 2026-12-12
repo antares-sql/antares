@@ -15,6 +15,7 @@ import { keymap } from '@codemirror/view';
 
 import { yieldingToAppShortcuts } from '../keymap';
 import { resolveTableAlias } from './aliases';
+import { completionScope } from './clause';
 import { SqlDialectDefinition } from './dialects';
 
 /** Kind of a completion: also selects its icon (`cm-completionIcon-<type>`) */
@@ -108,8 +109,10 @@ const wordsSource = (definition: SqlDialectDefinition, provider: SqlCompletionPr
       const word = context.matchBefore(/[\w$]+/);
       if (!word && !context.explicit) return null;
 
+      // Only what fits the clause at the cursor: no triggers after FROM, no columns where a table is named...
+      const scope = completionScope(context.state.sliceDoc(0, word ? word.from : context.pos));
       const [columns, keywordResult, localResult] = await Promise.all([
-         provider.getQueryColumns(context.state.doc.toString()),
+         scope.columns ? provider.getQueryColumns(context.state.doc.toString()) : [],
          keywords(context),
          completeAnyWord(context)
       ]);
@@ -119,8 +122,10 @@ const wordsSource = (definition: SqlDialectDefinition, provider: SqlCompletionPr
          if (!options.has(completion.label)) options.set(completion.label, completion);
       };
 
-      for (const entity of provider.getEntities())
-         add({ label: entity.name, type: entity.type, detail: entity.type, boost: entityBoost });
+      for (const entity of provider.getEntities()) {
+         if (scope.entities === 'all' || scope.entities.includes(entity.type))
+            add({ label: entity.name, type: entity.type, detail: entity.type, boost: entityBoost });
+      }
       for (const column of columns)
          add({ label: column, type: 'column', detail: 'column', boost: entityBoost });
       const keywordLabels = new Set<string>();
