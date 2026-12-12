@@ -503,6 +503,7 @@ if (!connectionsArr.value.length)
       .settingbar-element-label-body {
          display: flex;
          flex-direction: column;
+         gap: 0.2rem;
          min-width: 0;
          line-height: 1.15;
       }
