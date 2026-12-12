@@ -71,9 +71,11 @@
                      </div>
                      <small class="settingbar-element-name">{{ element.name || getConnectionName(element.uid) }}</small>
                   </div>
-                  <span class="settingbar-element-label settingbar-element-label--named">
-                     <span class="settingbar-element-label-text">{{ element.name || getConnectionName(element.uid) }}</span>
-                  </span>
+                  <SettingBarConnectionLabel
+                     class="settingbar-element-label--named"
+                     :uid="element.uid"
+                     :name="element.name || getConnectionName(element.uid)"
+                  />
                </template>
             </div>
             <SettingBarConnectionsFolder
@@ -101,6 +103,7 @@ import { computed, inject, PropType, Ref, ref, watch } from 'vue';
 import * as Draggable from 'vuedraggable';
 
 import BaseIcon from '@/components/BaseIcon.vue';
+import SettingBarConnectionLabel from '@/components/SettingBarConnectionLabel.vue';
 import SettingBarConnectionsFolder from '@/components/SettingBarConnectionsFolder.vue';
 import { THIN_STROKE } from '@/libs/icons';
 import { SidebarElement, useConnectionsStore } from '@/stores/connections';

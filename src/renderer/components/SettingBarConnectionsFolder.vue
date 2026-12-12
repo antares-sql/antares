@@ -92,9 +92,12 @@
                   />
                </div>
                <small v-if="isOpen" class="folder-element-name">{{ getConnectionOrderByUid(element)?.name || getConnectionName(element) }}</small>
-               <span v-if="isOpen" class="settingbar-element-label settingbar-element-label--nested settingbar-element-label--icon">
-                  <span class="settingbar-element-label-text">{{ getConnectionOrderByUid(element)?.name || getConnectionName(element) }}</span>
-               </span>
+               <SettingBarConnectionLabel
+                  v-if="isOpen"
+                  class="settingbar-element-label--nested settingbar-element-label--icon"
+                  :uid="element"
+                  :name="getConnectionOrderByUid(element)?.name || getConnectionName(element)"
+               />
             </div>
          </template>
       </Draggable>
@@ -127,6 +130,7 @@ import { useI18n } from 'vue-i18n';
 import * as Draggable from 'vuedraggable';
 
 import BaseIcon from '@/components/BaseIcon.vue';
+import SettingBarConnectionLabel from '@/components/SettingBarConnectionLabel.vue';
 import SettingBarConnections from '@/components/SettingBarConnections.vue';
 import { THIN_STROKE } from '@/libs/icons';
 import { SidebarElement, useConnectionsStore } from '@/stores/connections';

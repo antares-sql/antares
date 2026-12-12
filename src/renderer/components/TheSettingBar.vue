@@ -498,6 +498,27 @@ if (!connectionsArr.value.length)
          text-overflow: ellipsis;
       }
 
+      // Name over where the connection points (host:port or file name), quieter
+      .settingbar-element-label-body {
+         display: flex;
+         flex-direction: column;
+         min-width: 0;
+         line-height: 1.15;
+      }
+
+      .settingbar-element-label-sub {
+         overflow: hidden;
+         text-overflow: ellipsis;
+         font-size: 0.6rem;
+         opacity: 0.6;
+      }
+
+      .settingbar-element-label-flag {
+         flex-shrink: 0;
+         margin-left: auto;
+         opacity: 0.6;
+      }
+
       .settingbar-element-count {
          flex-shrink: 0;
          font-size: 0.65rem;
