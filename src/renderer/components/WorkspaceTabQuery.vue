@@ -386,16 +386,9 @@
                   :size="16"
                /> <b>{{ durationsCount / 1000 }}s</b>
             </div>
-            <div
-               v-if="resultsCount"
-               class="d-flex"
-               :title="t('general.results')"
-            >
-               <BaseIcon
-                  class="mr-1"
-                  icon-name="equal"
-                  :size="16"
-               /> <b>{{ localeString(resultsCount) }}</b>
+            <!-- Written out, as in the data tab -->
+            <div v-if="resultsCount">
+               {{ t('general.results') }}: <b>{{ localeString(resultsCount) }}</b>
             </div>
             <div
                v-if="isTruncated"
@@ -408,16 +401,8 @@
                   :size="16"
                /> {{ t('application.queryResultsLimited', { rows: localeString(queryResultsLimit) }) }}
             </div>
-            <div
-               v-if="hasAffected"
-               class="d-flex"
-               :title="t('database.affectedRows')"
-            >
-               <BaseIcon
-                  class="mr-1"
-                  icon-name="target"
-                  :size="16"
-               />  <b>{{ affectedCount }}</b>
+            <div v-if="hasAffected">
+               {{ t('database.affectedRows') }}: <b>{{ localeString(affectedCount) }}</b>
             </div>
          </WorkspaceTabResultsBar>
          <WorkspaceTabQueryTable
