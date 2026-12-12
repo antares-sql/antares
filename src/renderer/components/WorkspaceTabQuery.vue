@@ -372,7 +372,15 @@
       <WorkspaceTabQueryEmptyState v-if="!results.length && !queryError && !isQuering" :customizations="workspace.customizations" />
       <div class="workspace-query-results p-relative column col-12">
          <BaseLoader v-if="isQuering" />
-         <WorkspaceTabQueryError v-if="queryError && !isQuering" :message="queryError" />
+         <WorkspaceTabQueryError
+            v-if="queryError && !isQuering"
+            :message="queryError"
+            :statement-index="scriptError?.statementIndex"
+            :statement-count="scriptError?.statementCount"
+            :statement="scriptError?.statement"
+            :can-locate="!!failedRange"
+            @locate="showFailedStatement"
+         />
          <WorkspaceTabResultsBar
             v-if="results.length && !isQuering"
             :disabled="!hasResults"
@@ -441,7 +449,7 @@
 <script setup lang="ts">
 import { getCurrentWindow, Menu } from '@electron/remote';
 import { AiTabState } from 'common/interfaces/ai';
-import { ClientCode, ConnectionParams } from 'common/interfaces/antares';
+import { ClientCode, ConnectionParams, QueryResult, ScriptErrorContext } from 'common/interfaces/antares';
 import { sortedQuery } from 'common/libs/sortedQuery';
 import { querySplitter } from 'common/libs/sqlUtils';
 import { uidGen } from 'common/libs/uidGen';
@@ -470,6 +478,7 @@ import { lineDiff } from '@/libs/ai/lineDiff';
 import { aiTabState } from '@/libs/ai/tabActionsDeps';
 import { EditorApi } from '@/libs/editorApi';
 import { ExportFormat } from '@/libs/exportRows';
+import { statementRange } from '@/libs/statementRange';
 import { useApplicationStore } from '@/stores/application';
 import { useConsoleStore } from '@/stores/console';
 import { useHistoryStore } from '@/stores/history';
@@ -585,6 +594,8 @@ const resultsCount = ref(0);
 const durationsCount = ref(0);
 const affectedCount = ref(null);
 const queryError = ref<string>(null);
+/** Where the last script stopped, with the text that was run and the cursor then, to find the statement in the editor */
+const scriptError = ref<ScriptErrorContext & { executed: string; cursor: number }>(null);
 const editorHeight = ref(200);
 const isQuerySaved = ref(false);
 const isHistoryOpen = ref(false);
@@ -726,18 +737,11 @@ const runQuery = async (query: string, { rerun = false, sort }: { rerun?: boolea
          maxRows: queryResultsLimit.value || undefined
       };
 
-      const { status, response } = await Schema.rawQuery(params);
+      const cursor = queryEditor.value?.getCursorIndex() ?? 0;
+      const { status, response, script } = await Schema.rawQuery(params);
 
       if (status === 'success') {
-         results.value = Array.isArray(response) ? response : [response];
-         resultsCount.value = results.value.reduce((acc, curr) => acc + (curr.rows ? curr.rows.length : 0), 0);
-         durationsCount.value = results.value.reduce((acc, curr) => acc + curr.duration, 0);
-         affectedCount.value = results.value
-            .filter(result => result.report !== null)
-            .reduce((acc, curr) => {
-               if (acc === null) acc = 0;
-               return acc + (curr.report ? curr.report.affectedRows : 0);
-            }, null);
+         showResults(Array.isArray(response) ? response : [response]);
 
          recordAiRun({ status: 'success', affectedRows: affectedCount.value, rows: resultsCount.value, sql: params.query, at: Date.now() });
 
@@ -756,6 +760,11 @@ const runQuery = async (query: string, { rerun = false, sort }: { rerun?: boolea
       else {
          recordAiRun({ status: 'error', affectedRows: null, rows: 0, error: String(response), sql: params.query, at: Date.now() });
          queryError.value = String(response);
+         if (script) {
+            scriptError.value = { ...script, executed: query, cursor };
+            // The statements before the failed one ran: their results stay in sight under the error
+            if (script.results.length) showResults(script.results);
+         }
          // The panel shows it; a toast only when the tab is not in sight (it failed while the user was elsewhere)
          if (!props.isVisible) addNotification({ status: 'error', message: queryError.value });
       }
@@ -767,6 +776,35 @@ const runQuery = async (query: string, { rerun = false, sort }: { rerun?: boolea
 
    isQuering.value = false;
    if (!rerun) lastQuery.value = query;
+};
+
+const showResults = (list: QueryResult[]) => {
+   results.value = list;
+   resultsCount.value = list.reduce((acc, curr) => acc + (curr.rows ? curr.rows.length : 0), 0);
+   durationsCount.value = list.reduce((acc, curr) => acc + curr.duration, 0);
+   affectedCount.value = list
+      .filter(result => result.report !== null)
+      .reduce((acc, curr) => {
+         if (acc === null) acc = 0;
+         return acc + (curr.report ? curr.report.affectedRows : 0);
+      }, null);
+};
+
+/** The failed statement of the last script in the editor: null once that text is edited away */
+const failedRange = computed(() => {
+   if (!scriptError.value || scriptError.value.statementCount < 2) return null;
+   return statementRange({
+      doc: query.value,
+      executed: scriptError.value.executed,
+      index: scriptError.value.statementIndex,
+      client: workspace.value.client as ClientCode,
+      cursor: scriptError.value.cursor
+   });
+});
+
+const showFailedStatement = () => {
+   if (failedRange.value)
+      queryEditor.value.selectRange?.(failedRange.value.from, failedRange.value.to);
 };
 
 /** Sort of a column header: the last query runs again sorted by that column, or as written when the sort is removed */
@@ -815,6 +853,7 @@ const clearTabData = () => {
    durationsCount.value = 0;
    affectedCount.value = null;
    queryError.value = null;
+   scriptError.value = null;
 };
 
 const resize = (e: MouseEvent) => {

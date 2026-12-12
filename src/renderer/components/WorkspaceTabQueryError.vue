@@ -7,10 +7,23 @@
             icon-name="alert-rhombus"
             :size="18"
          />
-         <span class="query-error-title">{{ t('application.queryFailed') }}</span>
+         <span class="query-error-title">{{ title }}</span>
+         <button
+            v-if="canLocate"
+            type="button"
+            class="btn btn-link btn-sm query-error-action query-error-locate"
+            @click="emit('locate')"
+         >
+            <BaseIcon
+               class="mr-1"
+               icon-name="target"
+               :size="16"
+            />{{ t('application.showInEditor') }}
+         </button>
          <button
             type="button"
-            class="btn btn-link btn-sm query-error-copy"
+            class="btn btn-link btn-sm query-error-action"
+            :class="{ 'query-error-locate': !canLocate }"
             @click="copy"
          >
             <BaseIcon
@@ -20,6 +33,8 @@
             />{{ isCopied ? t('general.copiedToClipboard') : t('general.copy') }}
          </button>
       </div>
+      <!-- In a script, the statement that stopped it: the ones before it ran, their results are below -->
+      <pre v-if="isScript" class="query-error-statement code-frame-font">{{ statement }}</pre>
       <pre class="query-error-message code-frame-font">{{ shownMessage }}</pre>
    </div>
 </template>
@@ -32,10 +47,24 @@ import BaseIcon from '@/components/BaseIcon.vue';
 import { copyText } from '@/libs/copyText';
 
 const props = defineProps({
-   message: { type: String, required: true }
+   message: { type: String, required: true },
+   /** Where a script stopped, from 1: given with statementCount and statement */
+   statementIndex: { type: Number, default: null },
+   statementCount: { type: Number, default: null },
+   statement: { type: String, default: null },
+   /** The failed statement can still be found in the editor */
+   canLocate: { type: Boolean, default: false }
 });
 
+const emit = defineEmits<{ locate: [] }>();
+
 const { t } = useI18n();
+
+const isScript = computed(() => props.statementCount > 1 && !!props.statement);
+
+const title = computed(() => isScript.value
+   ? t('application.queryFailedAt', { index: props.statementIndex, count: props.statementCount })
+   : t('application.queryFailed'));
 
 // "error: ..." / "Error: ..." repeats the title: the copy keeps it
 const shownMessage = computed(() => props.message.replace(/^error:\s*/i, ''));
@@ -75,10 +104,25 @@ const copy = () => {
   font-weight: 600;
 }
 
-.query-error-copy {
-  margin-left: auto;
+.query-error-action {
   display: flex;
   align-items: center;
+}
+
+.query-error-locate {
+  margin-left: auto;
+}
+
+.query-error-statement {
+  margin: 0.4rem 0 0;
+  padding: 0.3rem 0.5rem;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  max-height: 6.5em;
+  overflow: auto;
 }
 
 .query-error-message {

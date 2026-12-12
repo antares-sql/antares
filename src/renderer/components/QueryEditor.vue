@@ -270,6 +270,17 @@ const getCursorIndex = () => view ? view.state.selection.main.head : 0;
 
 const focus = () => view?.focus();
 
+/** Selects a part of the content, scrolled into sight, and focuses the editor */
+const selectRange = (from: number, to: number) => {
+   if (!view) return;
+   const length = view.state.doc.length;
+   view.dispatch({
+      selection: { anchor: Math.min(from, length), head: Math.min(to, length) },
+      effects: EditorView.scrollIntoView(Math.min(from, length), { y: 'center' })
+   });
+   view.focus();
+};
+
 const resize = () => view?.requestMeasure();
 
 const format = () => {
@@ -297,6 +308,7 @@ defineExpose<EditorApi>({
    setValue,
    getSelectedText,
    getCursorIndex,
+   selectRange,
    focus,
    resize,
    format

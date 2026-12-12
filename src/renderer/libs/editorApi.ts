@@ -10,6 +10,8 @@ export interface EditorApi {
    getSelectedText: () => string;
    /** Cursor position as an offset from the start of the content */
    getCursorIndex: () => number;
+   /** Selects the text between two offsets, scrolls to it and focuses the editor */
+   selectRange?: (from: number, to: number) => void;
    focus: () => void;
    /** Recomputes the editor layout after its container has been resized */
    resize: () => void;

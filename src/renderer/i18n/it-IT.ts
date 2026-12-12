@@ -492,6 +492,8 @@ export const itIT = {
       queryEditor: 'Editor query',
       queryDone: '{rows} righe, {duration} s',
       queryFailed: 'La query non è riuscita',
+      queryFailedAt: 'L\'istruzione {index} di {count} non è riuscita',
+      showInEditor: 'Mostra nell\'editor',
       queryDoneAffected: '{affected} righe modificate, {duration} s',
       saveOptions: 'Opzioni di salvataggio',
       noteOptions: 'Opzioni nota',
