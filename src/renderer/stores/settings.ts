@@ -38,6 +38,8 @@ export const useSettingsStore = defineStore('settings', {
       /** Error notifications stay until the user closes them, the others still close after the timeout */
       keepErrorNotifications: settingsStore.get('keep_error_notifications', false) as boolean,
       dataTabLimit: settingsStore.get('data_tab_limit', 1000) as number,
+      /** Values of the data grids colored by their data type (strings, numbers, dates...) */
+      dataTypeColors: settingsStore.get('data_type_colors', true) as boolean,
       /** Rows kept of each result of the query tabs (0 = all): a whole huge result exceeds the memory of the app */
       queryResultsLimit: settingsStore.get('query_results_limit', 100000) as number,
       /** Queries kept in the history of each connection (0 = history off): lowering it trims a connection at its next query */
@@ -82,6 +84,10 @@ export const useSettingsStore = defineStore('settings', {
       changePageSize (limit: number) {
          this.dataTabLimit = limit;
          settingsStore.set('data_tab_limit', this.dataTabLimit);
+      },
+      changeDataTypeColors (enabled: boolean) {
+         this.dataTypeColors = enabled;
+         settingsStore.set('data_type_colors', this.dataTypeColors);
       },
       changeQueryResultsLimit (limit: number) {
          this.queryResultsLimit = limit;

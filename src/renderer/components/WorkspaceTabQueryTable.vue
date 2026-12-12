@@ -2,6 +2,7 @@
    <div
       ref="tableWrapper"
       class="vscroll no-outline"
+      :class="{ 'no-type-colors': !dataTypeColors }"
       tabindex="0"
       :style="{ 'height': resultsSize + 'px' }"
       @blur="deselectRows"
@@ -355,7 +356,7 @@ const workspacesStore = useWorkspacesStore();
 const { getWorkspace, newTab } = workspacesStore;
 const { addNotification } = useNotificationsStore();
 
-const { /* dataTabLimit: pageSize, */ defaultCopyType } = storeToRefs(settingsStore);
+const { /* dataTabLimit: pageSize, */ defaultCopyType, dataTypeColors } = storeToRefs(settingsStore);
 
 const props = defineProps({
    results: Array as Prop<QueryResult[]>,

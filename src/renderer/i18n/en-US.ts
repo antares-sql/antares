@@ -610,6 +610,8 @@ export const enUS = {
       outOfFolder: 'Out of folder',
       editConnectionAppearance: 'Edit connection appearance',
       defaultCopyType: 'Default copy type',
+      dataTypeColors: 'Colors by data type',
+      dataTypeColorsHint: 'Strings, numbers, dates... each in its own color. NULL stays recognizable.',
       phpArray: 'PHP array',
       closeAllTabs: 'Close all tabs',
       closeOtherTabs: 'Close other tabs',

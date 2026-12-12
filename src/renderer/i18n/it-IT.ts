@@ -580,6 +580,8 @@ export const itIT = {
       outOfFolder: 'Fuori dalla cartella',
       editConnectionAppearance: 'Modifica aspetto connessione',
       defaultCopyType: 'Tipo di copia default',
+      dataTypeColors: 'Colori per tipo di dato',
+      dataTypeColorsHint: 'Testi, numeri, date... ognuno col suo colore. NULL resta riconoscibile.',
       phpArray: 'Array PHP',
       closeAllTabs: 'Chiudi tutte le schede',
       closeOtherTabs: 'Chiudi le altre schede',

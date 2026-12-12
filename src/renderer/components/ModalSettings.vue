@@ -228,6 +228,22 @@
                                        />
                                     </div>
                                  </div>
+                                 <div class="form-group column col-12 mb-0">
+                                    <div class="col-5 col-sm-12">
+                                       <label class="form-label">
+                                          {{ t('application.dataTypeColors') }}
+                                       </label>
+                                    </div>
+                                    <div class="col-3 col-sm-12">
+                                       <label class="form-switch d-inline-block" @click.prevent="changeDataTypeColors(!dataTypeColors)">
+                                          <input type="checkbox" :checked="dataTypeColors">
+                                          <i class="form-icon" />
+                                       </label>
+                                    </div>
+                                    <div class="col-4 col-sm-12 px-2 p-vcentered">
+                                       <small class="d-block text-gray settings-hint">{{ t('application.dataTypeColorsHint') }}</small>
+                                    </div>
+                                 </div>
                               </div>
                            </form>
                         </div>
@@ -369,6 +385,7 @@ const {
    defaultCopyType: selectedCopyType,
    notificationsTimeout,
    keepErrorNotifications,
+   dataTypeColors,
    restoreTabs
 } = storeToRefs(settingsStore);
 
@@ -380,7 +397,8 @@ const {
    changeRestoreTabs,
    updateNotificationsTimeout,
    changeKeepErrorNotifications,
-   changeDefaultCopyType
+   changeDefaultCopyType,
+   changeDataTypeColors
 } = settingsStore;
 const {
    hideSettingModal: closeModal,
