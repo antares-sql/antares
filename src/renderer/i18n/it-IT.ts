@@ -487,6 +487,7 @@ export const itIT = {
       reload: 'Ricarica',
       queryEditor: 'Editor query',
       queryDone: '{rows} righe, {duration} s',
+      queryFailed: 'La query non è riuscita',
       queryDoneAffected: '{affected} righe modificate, {duration} s',
       saveOptions: 'Opzioni di salvataggio',
       noteOptions: 'Opzioni nota',

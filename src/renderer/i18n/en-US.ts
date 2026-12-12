@@ -500,6 +500,7 @@ export const enUS = {
       reload: 'Reload',
       queryEditor: 'Query editor',
       queryDone: '{rows} rows, {duration} s',
+      queryFailed: 'The query failed',
       queryDoneAffected: '{affected} affected rows, {duration} s',
       saveOptions: 'Save options',
       noteOptions: 'Note options',

@@ -369,9 +369,10 @@
             </div>
          </div>
       </div>
-      <WorkspaceTabQueryEmptyState v-if="!results.length && !isQuering" :customizations="workspace.customizations" />
+      <WorkspaceTabQueryEmptyState v-if="!results.length && !queryError && !isQuering" :customizations="workspace.customizations" />
       <div class="workspace-query-results p-relative column col-12">
          <BaseLoader v-if="isQuering" />
+         <WorkspaceTabQueryError v-if="queryError && !isQuering" :message="queryError" />
          <WorkspaceTabResultsBar
             v-if="results.length && !isQuering"
             :disabled="!hasResults"
@@ -472,6 +473,7 @@ import ModalAiRunConfirm from '@/components/ModalAiRunConfirm.vue';
 import ModalHistory from '@/components/ModalHistory.vue';
 import QueryEditor from '@/components/QueryEditor.vue';
 import WorkspaceTabQueryEmptyState from '@/components/WorkspaceTabQueryEmptyState.vue';
+import WorkspaceTabQueryError from '@/components/WorkspaceTabQueryError.vue';
 import WorkspaceTabQueryTable from '@/components/WorkspaceTabQueryTable.vue';
 import WorkspaceTabResultsBar from '@/components/WorkspaceTabResultsBar.vue';
 import { useFilters } from '@/composables/useFilters';
@@ -597,6 +599,7 @@ const selectedSchema = ref(null);
 const resultsCount = ref(0);
 const durationsCount = ref(0);
 const affectedCount = ref(null);
+const queryError = ref<string>(null);
 const editorHeight = ref(200);
 const isQuerySaved = ref(false);
 const isHistoryOpen = ref(false);
@@ -767,11 +770,14 @@ const runQuery = async (query: string, { rerun = false, sort }: { rerun?: boolea
       }
       else {
          recordAiRun({ status: 'error', affectedRows: null, rows: 0, error: String(response), sql: params.query, at: Date.now() });
-         addNotification({ status: 'error', message: response });
+         queryError.value = String(response);
+         // The panel shows it; a toast only when the tab is not in sight (it failed while the user was elsewhere)
+         if (!props.isVisible) addNotification({ status: 'error', message: queryError.value });
       }
    }
    catch (err) {
-      addNotification({ status: 'error', message: err.stack });
+      queryError.value = err.stack;
+      if (!props.isVisible) addNotification({ status: 'error', message: queryError.value });
    }
 
    isQuering.value = false;
@@ -823,6 +829,7 @@ const clearTabData = () => {
    resultsCount.value = 0;
    durationsCount.value = 0;
    affectedCount.value = null;
+   queryError.value = null;
 };
 
 const resize = (e: MouseEvent) => {
