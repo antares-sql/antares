@@ -14,6 +14,7 @@ import { Extension, Prec } from '@codemirror/state';
 import { keymap } from '@codemirror/view';
 
 import { yieldingToAppShortcuts } from '../keymap';
+import { resolveTableAlias } from './aliases';
 import { SqlDialectDefinition } from './dialects';
 
 /** Kind of a completion: also selects its icon (`cm-completionIcon-<type>`) */
@@ -29,8 +30,8 @@ export interface SqlCompletionProvider {
    getEntities: () => SqlEntity[];
    /** Columns of the tables named in the query, offered with the other elements */
    getQueryColumns: (query: string) => Promise<string[]>;
-   /** Columns of a table, when its name is followed by a dot; null if it's not a table */
-   getTableColumns: (table: string) => Promise<string[] | null>;
+   /** Columns of a table (of the current schema if not given), when its name or alias is followed by a dot; null if it's not a table */
+   getTableColumns: (table: string, schema?: string) => Promise<string[] | null>;
 }
 
 export interface SqlCompletionOptions {
@@ -44,12 +45,14 @@ const afterDot = /([\w$]+)\.([\w$]*)$/;
 /** Boost of schema elements over keywords and words of the document (Ace score 1000) */
 const entityBoost = 50;
 
-/** `table.` → only the columns of that table */
+/** `table.` or `alias.` → only the columns of that table */
 const tableColumnsSource = (provider: SqlCompletionProvider): CompletionSource => async (context: CompletionContext) => {
    const match = context.matchBefore(afterDot);
    if (!match) return null;
-   const [, table, partial] = afterDot.exec(match.text);
-   const columns = await provider.getTableColumns(table);
+   const [, name, partial] = afterDot.exec(match.text);
+   // An alias of the statement hides a table with the same name, as in SQL
+   const target = resolveTableAlias(context.state.doc.toString(), context.pos, name) ?? { table: name };
+   const columns = await provider.getTableColumns(target.table, target.schema);
    if (!columns?.length) return null;
 
    return {

@@ -128,23 +128,27 @@ watch(() => [props.schema, props.workspace?.structure], () => {
    columnsCache = new Map();
 });
 
-const fetchColumns = (table: string): Promise<string[]> => {
-   if (!columnsCache.has(table)) {
-      const request = Tables.getTableColumns({ uid: props.workspace.uid, schema: props.schema, table } as { schema: string; table: string })
+const fetchColumns = (table: string, schema = props.schema): Promise<string[]> => {
+   const key = `${schema}\u0000${table}`;
+   if (!columnsCache.has(key)) {
+      const request = Tables.getTableColumns({ uid: props.workspace.uid, schema, table } as { schema: string; table: string })
          .then(({ status, response }) => status === 'success' ? (response as { name: string }[]).map(field => field.name) : [])
          .catch(() => [] as string[]);
-      columnsCache.set(table, request);
+      columnsCache.set(key, request);
       request.then(columns => {
-         if (!columns.length) columnsCache.delete(table);
+         if (!columns.length) columnsCache.delete(key);
       });
    }
-   return columnsCache.get(table);
+   return columnsCache.get(key);
 };
 
 const completionProvider: SqlCompletionProvider = {
    getEntities: () => entities.value,
-   getTableColumns: async (table: string) => {
-      if (!props.workspace || !tableNames.value.has(table)) return null;
+   getTableColumns: async (table: string, schema?: string) => {
+      if (!props.workspace) return null;
+      // A schema written in the query is asked directly: the tables of other schemas load only when expanded
+      if (schema && schema !== props.schema) return fetchColumns(table, schema);
+      if (!tableNames.value.has(table)) return null;
       return fetchColumns(table);
    },
    getQueryColumns: async (query: string) => {
