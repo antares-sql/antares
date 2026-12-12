@@ -1,5 +1,6 @@
 import { ServerVariablesResult } from 'common/interfaces/antares';
 
+import { ErrorHints, errorMessage, lastNamePart } from '../../core/errorLocation';
 import { variablesResult, variableText } from '../../core/serverVariables';
 
 /**
@@ -195,4 +196,14 @@ export function mapSQLitePragmas (values: Record<string, unknown>): ServerVariab
          .filter(([, value]) => value !== undefined)
          .map(([name, value]) => ({ name, value: variableText(value) ?? '' }))
    );
+}
+
+/** Where a statement failed: SQLite tells only the token of syntax errors or the name of a missing object */
+export function sqliteErrorHints (err: unknown): ErrorHints | null {
+   const message = errorMessage(err);
+   const syntax = /near "([^"]+)": syntax error/.exec(message);
+   if (syntax) return { token: syntax[1] };
+
+   const missing = /no such (?:column|table|function): (\S+)/.exec(message);
+   return missing ? { token: lastNamePart(missing[1]) } : null;
 }

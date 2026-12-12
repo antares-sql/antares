@@ -28,8 +28,11 @@ const nearestOccurrence = (doc: string, text: string, cursor: number): number | 
    return best;
 };
 
-/** Where statement N of a script that failed is in the editor, without the comments before it; null if the text changed since */
-export const statementRange = ({ doc, executed, index, client, cursor = 0 }: StatementRangeParams): { from: number; to: number } | null => {
+/**
+ * Where statement N of a script that failed is in the editor: from/to without the comments before it, start where
+ * the text the engine received begins (its error positions count from there). Null if the text changed since.
+ */
+export const statementRange = ({ doc, executed, index, client, cursor = 0 }: StatementRangeParams): { from: number; to: number; start: number } | null => {
    if (!executed.trim()) return null;
 
    const offset = nearestOccurrence(doc, executed, cursor);
@@ -46,5 +49,5 @@ export const statementRange = ({ doc, executed, index, client, cursor = 0 }: Sta
       segment.type !== 'comment' && /\S/.test(statement.slice(segment.start, segment.end)));
    const leading = firstCode ? firstCode.start + (statement.slice(firstCode.start).length - statement.slice(firstCode.start).trimStart().length) : 0;
 
-   return { from: offset + start + leading, to: offset + start + statement.length };
+   return { from: offset + start + leading, to: offset + start + statement.length, start: offset + start };
 };

@@ -1,5 +1,6 @@
 import { ServerVariable, ServerVariablesResult } from 'common/interfaces/antares';
 
+import { ErrorHints, errorMessage, lastNamePart } from '../../core/errorLocation';
 import { variablesResult } from '../../core/serverVariables';
 
 /**
@@ -440,4 +441,18 @@ export function mergeMySQLVariables (global: ShowVariablesRow[], session: ShowVa
    });
 
    return variablesResult(['name', 'value', 'sessionValue'], rows);
+}
+
+/**
+ * Where a statement failed: syntax errors give the line and the text from the error on (near '...' at line N),
+ * other errors at most the name of a missing object
+ */
+export function mysqlErrorHints (err: unknown): ErrorHints | null {
+   const message = errorMessage(err);
+   const syntax = /near '([\s\S]*)' at line (\d+)$/.exec(message);
+   if (syntax) return { line: Number(syntax[2]), near: syntax[1] };
+
+   const missing = /^(?:Unknown column '([^']+)'|Table '([^']+)' doesn't exist|FUNCTION (\S+) does not exist)/.exec(message);
+   const name = missing && (missing[1] ?? missing[2] ?? missing[3]);
+   return name ? { token: lastNamePart(name) } : null;
 }

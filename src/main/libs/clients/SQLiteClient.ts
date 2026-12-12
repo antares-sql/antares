@@ -9,7 +9,7 @@ import { failedStatement } from '../db/core/scriptError';
 import { SQLiteConnections, SQLiteParams } from '../db/engines/sqlite/SQLiteConnections';
 import { SQLiteDdl } from '../db/engines/sqlite/SQLiteDdl';
 import { SQLiteDialect } from '../db/engines/sqlite/SQLiteDialect';
-import { findAutoIncrementColumn, mapSQLitePragmas, normalizeIntegers, parseGeneratedColumns, parseIndexWhere, parseTrigger, parseViewSelect, VARIABLE_PRAGMAS } from '../db/engines/sqlite/SQLiteParsers';
+import { findAutoIncrementColumn, mapSQLitePragmas, normalizeIntegers, parseGeneratedColumns, parseIndexWhere, parseTrigger, parseViewSelect, sqliteErrorHints, VARIABLE_PRAGMAS } from '../db/engines/sqlite/SQLiteParsers';
 import { BaseClient } from './BaseClient';
 
 export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfigCapability {
@@ -673,7 +673,7 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
                   keys: keysArr
                });
             })();
-         }).catch(failedStatement(query, statementIndex, statementCount, resultsArr));
+         }).catch(failedStatement(query, statementIndex, statementCount, resultsArr, { client: 'sqlite', hints: sqliteErrorHints }));
 
          resultsArr.push({ rows, report, fields, keys, duration, ...(truncated ? { truncated } : {}) });
       }

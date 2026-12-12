@@ -1,6 +1,7 @@
 import { ServerVariablesResult } from 'common/interfaces/antares';
 import { scanSql } from 'common/libs/sqlScanner';
 
+import { ErrorHints, errorMessage, lastNamePart } from '../../core/errorLocation';
 import { variablesResult, variableText } from '../../core/serverVariables';
 
 /**
@@ -147,4 +148,16 @@ export function mapSqlServerConfigurations (rows: ConfigurationRow[]): ServerVar
          description: variableText(row.description)
       }))
    );
+}
+
+/**
+ * Where a batch failed: SQL Server gives the line (not the one of a called procedure), and the message often
+ * quotes the name or the token it is about
+ */
+export function sqlServerErrorHints (err: unknown): ErrorHints | null {
+   const { lineNumber, procName } = (err ?? {}) as { lineNumber?: number; procName?: string };
+   if (!lineNumber || procName) return null;
+
+   const quoted = /(?:near|name) '([^']+)'/.exec(errorMessage(err));
+   return quoted ? { line: lineNumber, token: lastNamePart(quoted[1]) } : { line: lineNumber };
 }

@@ -13,7 +13,7 @@ import { maskSecrets } from '../db/core/users';
 import { PostgreSQLConnections, PostgreSQLParams } from '../db/engines/postgresql/PostgreSQLConnections';
 import { PostgreSQLDdl } from '../db/engines/postgresql/PostgreSQLDdl';
 import { PostgreSQLDialect } from '../db/engines/postgresql/PostgreSQLDialect';
-import { mapPgSettings, parseFunctionDefinition, PgSettingRow } from '../db/engines/postgresql/PostgreSQLParsers';
+import { mapPgSettings, parseFunctionDefinition, pgErrorHints, PgSettingRow } from '../db/engines/postgresql/PostgreSQLParsers';
 import { PostgreSQLTypes, typeKinds } from '../db/engines/postgresql/PostgreSQLTypes';
 import { databasePrivileges, PostgreSQLUsers, schemaPrivileges } from '../db/engines/postgresql/PostgreSQLUsers';
 import { BaseClient } from './BaseClient';
@@ -1662,7 +1662,7 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
                   reject(err);
                }
             })();
-         }).catch(failedStatement(query, statementIndex, statementCount, resultsArr));
+         }).catch(failedStatement(query, statementIndex, statementCount, resultsArr, { client: 'pg', hints: pgErrorHints }));
 
          resultsArr.push({ rows, report, fields, keys, duration, ...(truncated ? { truncated } : {}) });
       }

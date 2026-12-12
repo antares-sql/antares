@@ -378,6 +378,7 @@
             :statement-index="scriptError?.statementIndex"
             :statement-count="scriptError?.statementCount"
             :statement="scriptError?.statement"
+            :error-range="scriptError?.errorRange"
             :can-locate="!!failedRange"
             @locate="showFailedStatement"
          />
@@ -792,7 +793,8 @@ const showResults = (list: QueryResult[]) => {
 
 /** The failed statement of the last script in the editor: null once that text is edited away */
 const failedRange = computed(() => {
-   if (!scriptError.value || scriptError.value.statementCount < 2) return null;
+   // A single statement is worth finding only when the engine tells where in it the error is
+   if (!scriptError.value || (scriptError.value.statementCount < 2 && !scriptError.value.errorRange)) return null;
    return statementRange({
       doc: query.value,
       executed: scriptError.value.executed,
@@ -802,9 +804,15 @@ const failedRange = computed(() => {
    });
 });
 
+/** Selects the part where the engine says the statement failed, or the whole statement */
 const showFailedStatement = () => {
-   if (failedRange.value)
-      queryEditor.value.selectRange?.(failedRange.value.from, failedRange.value.to);
+   if (!failedRange.value) return;
+   const { from, to, start } = failedRange.value;
+   const error = scriptError.value.errorRange;
+   if (error)
+      queryEditor.value.selectRange?.(start + error.from, start + error.to);
+   else
+      queryEditor.value.selectRange?.(from, to);
 };
 
 /** Sort of a column header: the last query runs again sorted by that column, or as written when the sort is removed */

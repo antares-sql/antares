@@ -9,7 +9,7 @@ import { maskSecrets } from '../db/core/users';
 import { SQLServerConnections, SQLServerParams } from '../db/engines/sqlserver/SQLServerConnections';
 import { SQLServerDdl } from '../db/engines/sqlserver/SQLServerDdl';
 import { SQLServerDialect } from '../db/engines/sqlserver/SQLServerDialect';
-import { ConfigurationRow, mapSqlServerConfigurations, moduleBody, parseVersion, referentialAction, returnsClause, typeLength, unwrapDefault } from '../db/engines/sqlserver/SQLServerParsers';
+import { ConfigurationRow, mapSqlServerConfigurations, moduleBody, parseVersion, referentialAction, returnsClause, sqlServerErrorHints, typeLength, unwrapDefault } from '../db/engines/sqlserver/SQLServerParsers';
 import { databasePrivileges, DatabaseUsers, SQLServerUsers } from '../db/engines/sqlserver/SQLServerUsers';
 import { convertRow, typeName } from '../db/engines/sqlserver/SQLServerValues';
 import { BaseClient } from './BaseClient';
@@ -1076,7 +1076,7 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
             const res = (await (args.maxRows
                ? this._batchLimited(request, batch, args.maxRows, truncatedSets)
                : request.batch(batch)
-            ).catch(failedStatement(batch, statementIndex, statementCount, resultsArr))) as unknown as sql.IResult<unknown[]> & { columns?: sql.IColumnMetadata[][] };
+            ).catch(failedStatement(batch, statementIndex, statementCount, resultsArr, { client: 'mssql', hints: sqlServerErrorHints }))) as unknown as sql.IResult<unknown[]> & { columns?: sql.IColumnMetadata[][] };
             const duration = Date.now() - timeStart;
 
             if (!res.recordsets?.length) {

@@ -660,4 +660,6 @@ export interface ScriptErrorContext {
    statement: string;
    /** Results of the statements run before it */
    results: QueryResult[];
+   /** Part of the statement where the engine says it failed, when it tells */
+   errorRange?: { from: number; to: number };
 }

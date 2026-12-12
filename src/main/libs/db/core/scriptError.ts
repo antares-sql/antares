@@ -1,4 +1,6 @@
-import { QueryResult, ScriptErrorContext } from 'common/interfaces/antares';
+import { ClientCode, QueryResult, ScriptErrorContext } from 'common/interfaces/antares';
+
+import { ErrorHints, locateError } from './errorLocation';
 
 const CONTEXT = Symbol('scriptErrorContext');
 
@@ -21,11 +23,24 @@ export const withScriptContext = (err: unknown, context: ScriptErrorContext): ob
 export const scriptContextOf = (err: unknown): ScriptErrorContext | null =>
    (typeof err === 'object' && err !== null && (err as ErrorWithContext)[CONTEXT]) || null;
 
+/** How an engine reads where a statement failed from its errors */
+export interface ErrorLocator {
+   client: ClientCode;
+   hints: (err: unknown) => ErrorHints | null;
+}
+
 /**
  * For the `.catch` of the statement `index` (from 1) of `count` run by raw: rethrows its error with the script
- * context, a copy of the results so far
+ * context, a copy of the results so far and, with a locator, the part of the statement where it failed
  */
-export const failedStatement = (statement: string, index: number, count: number, results: QueryResult[]) =>
+export const failedStatement = (statement: string, index: number, count: number, results: QueryResult[], locator?: ErrorLocator) =>
    (err: unknown): never => {
-      throw withScriptContext(err, { statementIndex: index, statementCount: count, statement, results: [...results] });
+      const errorRange = locator ? locateError(statement, locator.hints(err), locator.client) : null;
+      throw withScriptContext(err, {
+         statementIndex: index,
+         statementCount: count,
+         statement,
+         results: [...results],
+         ...(errorRange ? { errorRange } : {})
+      });
    };

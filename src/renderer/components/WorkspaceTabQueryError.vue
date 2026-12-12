@@ -34,13 +34,13 @@
          </button>
       </div>
       <!-- In a script, the statement that stopped it: the ones before it ran, their results are below -->
-      <pre v-if="isScript" class="query-error-statement code-frame-font">{{ statement }}</pre>
+      <pre v-if="isScript" class="query-error-statement code-frame-font">{{ statementParts.before }}<mark v-if="statementParts.marked" class="query-error-mark">{{ statementParts.marked }}</mark>{{ statementParts.after }}</pre>
       <pre class="query-error-message code-frame-font">{{ shownMessage }}</pre>
    </div>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, PropType, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
@@ -52,6 +52,8 @@ const props = defineProps({
    statementIndex: { type: Number, default: null },
    statementCount: { type: Number, default: null },
    statement: { type: String, default: null },
+   /** Part of the statement where the engine says it failed */
+   errorRange: { type: Object as PropType<{ from: number; to: number }>, default: null },
    /** The failed statement can still be found in the editor */
    canLocate: { type: Boolean, default: false }
 });
@@ -61,6 +63,14 @@ const emit = defineEmits<{ locate: [] }>();
 const { t } = useI18n();
 
 const isScript = computed(() => props.statementCount > 1 && !!props.statement);
+
+/** The statement split around the part the error is about, marked in it */
+const statementParts = computed(() => {
+   const text = props.statement ?? '';
+   const range = props.errorRange;
+   if (!range || range.from >= range.to) return { before: text, marked: '', after: '' };
+   return { before: text.slice(0, range.from), marked: text.slice(range.from, range.to), after: text.slice(range.to) };
+});
 
 const title = computed(() => isScript.value
    ? t('application.queryFailedAt', { index: props.statementIndex, count: props.statementCount })
@@ -123,6 +133,14 @@ const copy = () => {
   user-select: text;
   max-height: 6.5em;
   overflow: auto;
+}
+
+.query-error-mark {
+  padding: 0;
+  color: inherit;
+  background: color-mix(in srgb, $error-color 25%, transparent);
+  text-decoration: underline wavy $error-color;
+  text-underline-offset: 3px;
 }
 
 .query-error-message {

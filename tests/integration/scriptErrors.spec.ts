@@ -46,6 +46,33 @@ for (const engine of getTestEngines()) {
          expect(String(error)).toMatch(/it_missing_table/i);
       });
 
+      const failure = async (sql: string) => {
+         try {
+            await client.raw(sql, { schema: engine.schema });
+         }
+         catch (err) {
+            return scriptContextOf(err);
+         }
+         throw new Error('the statement did not fail');
+      };
+      const marked = (context: ReturnType<typeof scriptContextOf>) =>
+         context.errorRange ? context.statement.slice(context.errorRange.from, context.errorRange.to) : null;
+
+      it('tells where in the statement a missing column is', async () => {
+         const from = engine.name === 'firebird' ? '\nFROM RDB$DATABASE' : '';
+         const context = await failure(script([select(1), `SELECT\n  1 AS a,\n  nope_col${from}`]));
+         expect(context.statementIndex).toBe(2);
+         expect(marked(context)).toBe('nope_col');
+      });
+
+      it('tells where in the statement a syntax error is', async () => {
+         const context = await failure('SELECT 1 AS a\nFROMM it_missing_table');
+         // Engines stop at different tokens: the mark is on the second line
+         const { from } = context.errorRange;
+         expect(from).toBeGreaterThanOrEqual(context.statement.indexOf('\n'));
+         expect(marked(context)).toMatch(/^(FROMM|it_missing_table)$/);
+      });
+
       it('runs a script again after a failed one', async () => {
          const result = await client.raw(select(5), { schema: engine.schema });
          expect(result.rows).toHaveLength(1);

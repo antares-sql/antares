@@ -1,5 +1,6 @@
 import { ServerVariablesResult } from 'common/interfaces/antares';
 
+import { ErrorHints } from '../../core/errorLocation';
 import { variablesResult, variableText } from '../../core/serverVariables';
 
 /**
@@ -60,4 +61,10 @@ export function mapPgSettings (rows: PgSettingRow[]): ServerVariablesResult {
          description: variableText(row.short_desc)
       }))
    );
+}
+
+/** Where a statement failed: PostgreSQL gives the position of the error, from 1 */
+export function pgErrorHints (err: unknown): ErrorHints | null {
+   const position = Number((err as { position?: string })?.position);
+   return position > 0 ? { offset: position - 1 } : null;
 }

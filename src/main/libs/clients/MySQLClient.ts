@@ -11,7 +11,7 @@ import { maskSecrets } from '../db/core/users';
 import { MySQLConnection, MySQLConnections, MySQLParams } from '../db/engines/mysql/MySQLConnections';
 import { MySQLDdl } from '../db/engines/mysql/MySQLDdl';
 import { MariaDBDialect, MySQLDialect } from '../db/engines/mysql/MySQLDialect';
-import { ColumnRow, mapColumn, mergeMySQLVariables, parameterLength, parseCreateTableColumns, parseEvent, parseReturnType, parseRoutine, parseTrigger, parseViewAlgorithm, ShowVariablesRow, vectorToText } from '../db/engines/mysql/MySQLParsers';
+import { ColumnRow, mapColumn, mergeMySQLVariables, mysqlErrorHints, parameterLength, parseCreateTableColumns, parseEvent, parseReturnType, parseRoutine, parseTrigger, parseViewAlgorithm, ShowVariablesRow, vectorToText } from '../db/engines/mysql/MySQLParsers';
 import { MySQLUsers } from '../db/engines/mysql/MySQLUsers';
 import { BaseClient } from './BaseClient';
 EncodingToCharset.utf8mb3 = 192; // To fix https://github.com/sidorares/node-mysql2/issues/1398 until not included in mysql2
@@ -1406,7 +1406,7 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
                   keys: keysArr
                };
             };
-         }).catch(failedStatement(query, statementIndex, statementCount, resultsArr));
+         }).catch(failedStatement(query, statementIndex, statementCount, resultsArr, { client: this._client, hints: mysqlErrorHints }));
 
          resultsArr.push(...resultSets);
       }

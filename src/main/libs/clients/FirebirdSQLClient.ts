@@ -11,7 +11,7 @@ import { maskSecrets, trimmed } from '../db/core/users';
 import { FirebirdConnections } from '../db/engines/firebird/FirebirdConnections';
 import { FirebirdDdl } from '../db/engines/firebird/FirebirdDdl';
 import { FirebirdDialect } from '../db/engines/firebird/FirebirdDialect';
-import { ConfigRow, mapFirebirdConfig, mapFirebirdDatabaseInfo } from '../db/engines/firebird/FirebirdParsers';
+import { ConfigRow, firebirdErrorHints, mapFirebirdConfig, mapFirebirdDatabaseInfo } from '../db/engines/firebird/FirebirdParsers';
 import { FirebirdUsers } from '../db/engines/firebird/FirebirdUsers';
 import { BaseClient } from './BaseClient';
 
@@ -1128,7 +1128,7 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
                   keys: keysArr
                });
             })();
-         }).catch(failedStatement(query, statementIndex, statementCount, resultsArr));
+         }).catch(failedStatement(query, statementIndex, statementCount, resultsArr, { client: 'firebird', hints: firebirdErrorHints }));
 
          resultsArr.push({ rows, report, fields, keys, duration, ...(truncated ? { truncated } : {}) });
       }

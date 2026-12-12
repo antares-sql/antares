@@ -1,5 +1,6 @@
 import { ServerVariablesResult } from 'common/interfaces/antares';
 
+import { ErrorHints, errorMessage } from '../../core/errorLocation';
 import { variablesResult, variableText } from '../../core/serverVariables';
 
 /**
@@ -37,4 +38,10 @@ export function mapFirebirdDatabaseInfo (row: Record<string, unknown>): ServerVa
             value: value instanceof Date ? value.toISOString() : variableText(value)
          }))
    );
+}
+
+/** Where a statement failed: Firebird writes line and column in the message */
+export function firebirdErrorHints (err: unknown): ErrorHints | null {
+   const position = /line (\d+), column (\d+)/i.exec(errorMessage(err));
+   return position ? { line: Number(position[1]), column: Number(position[2]) } : null;
 }
