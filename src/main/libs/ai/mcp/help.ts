@@ -187,7 +187,7 @@ function featuresHelp (engine: { client: ClientCode; version: string } | null) {
 
 const OVERVIEW = [
    'Antares SQL is a free, open source (GPL-3.0) SQL client for MySQL, MariaDB, PostgreSQL, SQLite, Firebird SQL and SQL Server.',
-   'Window: the left bar holds the saved connections (in folders). The database explorer lists schemas and their tables, views, triggers, routines, functions and schedulers: right-click an element for its actions.',
+   'Window: the left bar holds the saved connections (in folders); its arrow button widens it over the explorer to show their full names. The database explorer lists schemas and their tables, views, triggers, routines, functions and schedulers: right-click an element for its actions.',
    'Tabs: query tabs (SQL editor and results), data tabs (browse, filter and edit rows) and tabs to edit the structure of elements. Tabs can be split into two groups side by side.',
    'The console at the bottom logs the queries Antares runs. The command palette in the title bar searches connections, tables and commands. Notes keep SQL snippets.',
    'This chat is the AI panel: you read the structure and write SQL in tabs, the user runs it.'

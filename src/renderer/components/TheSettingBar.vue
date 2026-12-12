@@ -1,5 +1,10 @@
 <template>
-   <nav id="settingbar" :aria-label="t('application.mainNavigation')">
+   <nav
+      id="settingbar"
+      ref="settingbar"
+      :class="{ 'is-expanded': isExpanded }"
+      :aria-label="t('application.mainNavigation')"
+   >
       <div
          ref="sidebarConnections"
          class="settingbar-top-elements"
@@ -26,11 +31,12 @@
                v-tooltip="{
                   strategy: 'fixed',
                   placement: 'right',
-                  content: t('connection.allConnections')
+                  content: t('connection.allConnections'),
+                  disabled: isExpanded
                }"
                v-button="t('connection.allConnections')"
                class="settingbar-element btn btn-link"
-               @click="emit('show-connections-modal')"
+               @click="emit('show-connections-modal'); collapse()"
             >
                <div class="settingbar-element-icon-wrapper">
                   <BaseIcon
@@ -39,12 +45,36 @@
                      :size="24"
                   />
                </div>
+               <span class="settingbar-element-label">{{ t('connection.allConnections') }}</span>
+            </li>
+            <li
+               ref="expandToggle"
+               v-tooltip="{
+                  strategy: 'fixed',
+                  placement: 'right',
+                  content: t('connection.expandConnections'),
+                  disabled: isExpanded
+               }"
+               v-button="isExpanded ? t('connection.collapseConnections') : t('connection.expandConnections')"
+               class="settingbar-element settingbar-expand-toggle btn btn-link"
+               :aria-expanded="isExpanded"
+               @click="toggleExpanded"
+            >
+               <div class="settingbar-element-icon-wrapper">
+                  <BaseIcon
+                     icon-name="chevron-right"
+                     class="settingbar-element-icon"
+                     :size="24"
+                  />
+               </div>
+               <span class="settingbar-element-label">{{ t('connection.collapseConnections') }}</span>
             </li>
             <li
                v-tooltip="{
                   strategy: 'fixed',
                   placement: 'right',
-                  content: t('connection.addConnection')
+                  content: t('connection.addConnection'),
+                  disabled: isExpanded
                }"
                v-button="t('connection.addConnection')"
                class="settingbar-element btn btn-link"
@@ -59,6 +89,7 @@
                      :size="24"
                   />
                </div>
+               <span class="settingbar-element-label">{{ t('connection.addConnection') }}</span>
             </li>
          </ul>
       </div>
@@ -69,27 +100,32 @@
                v-tooltip="{
                   strategy: 'fixed',
                   placement: 'right',
-                  content: t('application.note', 2)
+                  content: t('application.note', 2),
+                  disabled: isExpanded
                }"
                v-button="t('application.note', 2)"
                class="settingbar-element btn btn-link"
-               @click="showScratchpad()"
+               @click="showScratchpad(); collapse()"
             >
-               <BaseIcon
-                  icon-name="notebook"
-                  class="settingbar-element-icon"
-                  :size="24"
-               />
+               <div class="settingbar-element-icon-wrapper">
+                  <BaseIcon
+                     icon-name="notebook"
+                     class="settingbar-element-icon"
+                     :size="24"
+                  />
+               </div>
+               <span class="settingbar-element-label">{{ t('application.note', 2) }}</span>
             </li>
             <li
                v-tooltip="{
                   strategy: 'fixed',
                   placement: 'right',
-                  content: t('application.settings')
+                  content: t('application.settings'),
+                  disabled: isExpanded
                }"
                v-button="t('application.settings')"
                class="settingbar-element btn btn-link"
-               @click="showSettingModal('general')"
+               @click="showSettingModal('general'); collapse()"
             >
                <div class="settingbar-element-icon-wrapper">
                   <div
@@ -102,6 +138,7 @@
                      />
                   </div>
                </div>
+               <span class="settingbar-element-label">{{ t('application.settings') }}</span>
             </li>
          </ul>
       </div>
@@ -109,7 +146,7 @@
 </template>
 
 <script setup lang="ts">
-import { useElementBounding } from '@vueuse/core';
+import { useElementBounding, useEventListener } from '@vueuse/core';
 import { hideAllPoppers } from 'floating-vue';
 import { storeToRefs } from 'pinia';
 import { computed, provide, Ref, ref, watch } from 'vue';
@@ -118,6 +155,7 @@ import { useI18n } from 'vue-i18n';
 import BaseIcon from '@/components/BaseIcon.vue';
 import SettingBarConnections from '@/components/SettingBarConnections.vue';
 import SettingBarContext from '@/components/SettingBarContext.vue';
+import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { useApplicationStore } from '@/stores/application';
 import { SidebarElement, useConnectionsStore } from '@/stores/connections';
 import { useWorkspacesStore } from '@/stores/workspaces';
@@ -178,6 +216,40 @@ watch(selectedWorkspace, (newVal, oldVal) => {
    }
 });
 
+// Expanded bar: drawn over the explorer with the full names of the connections, icons stay where they are.
+// It's a quick look: it closes when a connection is chosen, on a click outside the bar and with Esc
+const settingbar = ref<HTMLElement>(null);
+const expandToggle = ref<HTMLElement>(null);
+const isExpanded = ref(false);
+provide('settingbarExpanded', isExpanded);
+
+const collapse = () => {
+   isExpanded.value = false;
+};
+
+const toggleExpanded = () => {
+   hideAllPoppers();
+   isExpanded.value = !isExpanded.value;
+};
+
+watch(selectedWorkspace, collapse);
+
+useEventListener(document, 'pointerdown', (e: PointerEvent) => {
+   if (isExpanded.value && !settingbar.value?.contains(e.target as Node))
+      collapse();
+}, { capture: true });
+
+useEventListener(window, 'keydown', (e: KeyboardEvent) => {
+   if (!isExpanded.value || e.key !== 'Escape') return;
+   // A modal or a context menu handles its own Esc: close the bar only when the focus is in it or nowhere
+   const active = document.activeElement;
+   if (active && active !== document.body && !settingbar.value?.contains(active)) return;
+   if (document.querySelector('.context .context-container')) return;
+   collapse();
+   if (isKeyboardModality() && settingbar.value?.contains(active))
+      expandToggle.value?.focus();
+});
+
 // At startup, open the folder holding the selected connection (once: later the user decides which folders are open).
 // The selection resolves when the workspaces are loaded, so wait for the first real one
 const revealedFolder = ref<string>(null);
@@ -201,9 +273,156 @@ if (!connectionsArr.value.length)
    display: flex;
    flex-direction: column;
    //  justify-content: space-between;
-   align-items: center;
+   align-items: stretch; // groups anchored to the left edge: they must not move when the bar expands
+   flex-shrink: 0;
    padding: 0;
    z-index: 9;
+
+   // Expanded, the bar grows over the explorer: the negative margin keeps its place in the layout unchanged.
+   // The width changes at once, so every element is already where it ends up, and the reveal is animated by
+   // clipping: icons can't move, not even during the animation. In the expanded bar each element keeps the
+   // width it has in the narrow one by subtracting $settingbar-expansion from its own (also when the
+   // connections scroll and their scrollbar takes some pixels)
+   &.is-expanded {
+      width: $settingbar-expanded-width;
+      margin-right: -$settingbar-expansion;
+      box-shadow: 4px 0 16px 0 var(--shadow-color);
+      animation: settingbar-reveal 0.2s ease-out;
+
+      .settingbar-elements {
+         width: $settingbar-expanded-width;
+      }
+
+      .settingbar-elements .settingbar-element {
+         justify-content: flex-start;
+
+         .settingbar-element-icon-wrapper {
+            flex: 0 0 calc(100% - #{$settingbar-expansion} - 3px); // 3px: the selection mark before it
+         }
+      }
+
+      .settingbar-element-name {
+         opacity: 0;
+      }
+
+      .settingbar-element-label {
+         opacity: 1;
+         transform: none;
+      }
+
+      .settingbar-expand-toggle .settingbar-element-icon {
+         transform: rotate(180deg);
+      }
+
+      .folder-element-name {
+         opacity: 0;
+      }
+
+      // Folders: the closed one keeps its size (its label is on the right), the open one widens
+      // with its icons anchored to the column they have in the narrow bar
+      .folder-container:not(.opened) {
+         width: calc(100% - #{$settingbar-expansion});
+         flex: none;
+      }
+
+      // Centered in the narrow column as in the narrow bar (icons are 36px)
+      .folder-container.opened {
+         .folder-element {
+            justify-content: flex-start;
+
+            .folder-element-icon {
+               margin: 0 0 0 calc((100% - #{$settingbar-expansion} - 36px) / 2);
+            }
+         }
+
+         .folder-icon {
+            justify-content: flex-start;
+            padding-left: calc((100% - #{$settingbar-expansion} - 36px) / 2);
+         }
+      }
+   }
+
+   @keyframes settingbar-reveal {
+      from { clip-path: inset(0 $settingbar-expansion 0 0); }
+      to { clip-path: inset(0 -2rem 0 0); } // room for the shadow
+   }
+
+   :root[data-reduced-motion] &.is-expanded {
+      animation: none;
+   }
+
+   // RTL: postcss-rtlcss mirrors margins and positions, not clip paths and rotations
+   :root[dir="rtl"] &.is-expanded {
+      animation-name: settingbar-reveal-rtl;
+   }
+
+   @keyframes settingbar-reveal-rtl {
+      from { clip-path: inset(0 0 0 $settingbar-expansion); }
+      to { clip-path: inset(0 0 0 -2rem); }
+   }
+
+   :root[dir="rtl"] & .settingbar-expand-toggle .settingbar-element-icon {
+      transform: rotate(180deg);
+   }
+
+   :root[dir="rtl"] &.is-expanded .settingbar-expand-toggle .settingbar-element-icon {
+      transform: none;
+   }
+
+   // Labels inside a folder: their box starts after the folder and container paddings
+   .settingbar-element-label.settingbar-element-label--nested {
+      left: calc(#{$settingbar-width} - 0.2rem - 4px);
+   }
+
+   // Next to the icon of a connection in a folder (the name under it is hidden)
+   .settingbar-element-label.settingbar-element-label--icon {
+      bottom: auto;
+      height: 36px;
+   }
+
+   // Next to the icon of a top-level connection, which shares its cell with the name under it
+   .settingbar-element-label.settingbar-element-label--named {
+      bottom: 0.57rem;
+   }
+
+   // Full name on the right of the icon, shown only when the bar is expanded
+   .settingbar-element-label {
+      position: absolute;
+      left: $settingbar-width;
+      right: 0.5rem;
+      top: 0;
+      bottom: 0;
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      overflow: hidden;
+      white-space: nowrap;
+      text-align: left;
+      font-size: 0.75rem;
+      color: var(--settingbar-text);
+      opacity: 0;
+      transform: translateX(-0.4rem);
+      transition: opacity 0.15s 0.05s, transform 0.2s 0.03s;
+      pointer-events: none;
+
+      .settingbar-element-label-text {
+         overflow: hidden;
+         text-overflow: ellipsis;
+      }
+
+      .settingbar-element-count {
+         flex-shrink: 0;
+         font-size: 0.65rem;
+         line-height: 1rem;
+         padding: 0 0.35rem;
+         border-radius: 0.5rem;
+         background: color-mix(in srgb, var(--settingbar-text) 18%, transparent);
+      }
+   }
+
+   .settingbar-expand-toggle .settingbar-element-icon {
+      transition: transform 0.2s;
+   }
 
    .settingbar-top-elements {
       overflow-x: hidden;
@@ -223,7 +442,7 @@ if (!connectionsArr.value.length)
    .settingbar-elements {
       list-style: none;
       text-align: center;
-      width: $settingbar-width;
+      width: $settingbar-width; // fixed: the scrollbar of the connections overlaps it without shrinking it
       padding: 0;
       margin: 0;
 
@@ -309,6 +528,7 @@ if (!connectionsArr.value.length)
                line-height: 1.1;
                color: color-mix(in srgb, var(--settingbar-text) 80%, transparent);
                text-align: center;
+               transition: opacity 0.12s;
             }
          }
       }

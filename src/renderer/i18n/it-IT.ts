@@ -137,6 +137,8 @@ export const itIT = {
       readOnlyMode: 'Modalità sola lettura',
       untrustedConnection: 'Connessione non affidabile',
       allConnections: 'Tutte le connessioni',
+      expandConnections: 'Mostra i nomi delle connessioni',
+      collapseConnections: 'Nascondi i nomi delle connessioni',
       searchForConnections: 'Cerca una connessione',
       keepAliveInterval: 'Intervallo keep alive',
       singleConnection: 'Connessione singola',

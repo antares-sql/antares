@@ -5,7 +5,7 @@
          strategy: 'fixed',
          placement: 'right',
          content: folder.name,
-         disabled: isOpen || !folder.name
+         disabled: isOpen || !folder.name || isExpanded
       }"
       class="settingbar-element folder btn btn-link p-1"
       :class="[{ 'selected-inside': hasSelectedInside && !isOpen }]"
@@ -54,6 +54,9 @@
                   icon-name="folder"
                   :size="36"
                />
+               <span class="settingbar-element-label settingbar-element-label--nested">
+                  <span class="settingbar-element-label-text">{{ folder.name || t('general.folder') }}</span>
+               </span>
             </div>
          </template>
          <!-- A connection dragged from the sidebar is added as its element: not rendered until replaced on change -->
@@ -64,7 +67,8 @@
                v-tooltip="{
                   strategy: 'fixed',
                   placement: 'right',
-                  content: getConnectionName(element)
+                  content: getConnectionName(element),
+                  disabled: isExpanded
                }"
                v-button="getConnectionOrderByUid(element)?.name || getConnectionName(element)"
                class="folder-element"
@@ -86,6 +90,9 @@
                   />
                </div>
                <small v-if="isOpen" class="folder-element-name">{{ getConnectionOrderByUid(element)?.name || getConnectionName(element) }}</small>
+               <span v-if="isOpen" class="settingbar-element-label settingbar-element-label--nested settingbar-element-label--icon">
+                  <span class="settingbar-element-label-text">{{ getConnectionOrderByUid(element)?.name || getConnectionName(element) }}</span>
+               </span>
             </div>
          </template>
       </Draggable>
@@ -99,6 +106,15 @@
          @dragleave="emit('uncovered')"
          @change="addIntoFolder"
       />
+      <!-- Expanded bar: the folder overlay covers the name too, so it opens the folder like the tile -->
+      <span
+         v-if="!isOpen"
+         class="settingbar-element-label"
+         aria-hidden="true"
+      >
+         <span class="settingbar-element-label-text">{{ folder.name || t('general.folder') }}</span>
+         <span class="settingbar-element-count">{{ localList.length }}</span>
+      </span>
    </div>
 </template>
 <script setup lang="ts">
@@ -128,6 +144,7 @@ const { getWorkspace } = workspacesStore;
 const { getConnectionOrderByUid, getConnectionName, addToFolder, updateFolderConnections } = connectionsStore;
 
 const foldersOpened = JSON.parse(localStorage.getItem('opened-folders')) || [];
+const isExpanded = inject<Ref<boolean>>('settingbarExpanded', ref(false));
 
 const props = defineProps({
    folder: {

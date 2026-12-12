@@ -38,6 +38,8 @@ $border-width: var(--border-width); // Spectre uses it in calc() only
 $border-width-lg: var(--border-width-lg);
 $titlebar-height: 1.5rem;
 $settingbar-width: 3.5rem;
+$settingbar-expanded-width: 17.5rem; // over the explorer at its default width ($explorebar-width)
+$settingbar-expansion: $settingbar-expanded-width - $settingbar-width;
 $explorebar-width: 14rem;
 $footer-height: 1.5rem;
 

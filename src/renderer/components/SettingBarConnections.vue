@@ -24,7 +24,8 @@
                v-tooltip="{
                   strategy: 'fixed',
                   placement: 'right',
-                  content: getConnectionName(element.uid)
+                  content: getConnectionName(element.uid),
+                  disabled: isExpanded
                }"
                v-button="element.name || getConnectionName(element.uid)"
                class="settingbar-element btn btn-link"
@@ -44,12 +45,16 @@
                   @dragleave="coveredElement = false"
                   @change="createFolder"
                />
-               <BaseIcon
+               <div
                   v-if="coveredElement === element.uid && draggedElement !== coveredElement"
-                  class="settingbar-element-icon"
-                  icon-name="folder+plus"
-                  :size="36"
-               />
+                  class="settingbar-element-icon-wrapper"
+               >
+                  <BaseIcon
+                     class="settingbar-element-icon"
+                     icon-name="folder+plus"
+                     :size="36"
+                  />
+               </div>
                <template v-else>
                   <div class="settingbar-element-icon-wrapper">
                      <div
@@ -65,6 +70,9 @@
                      </div>
                      <small class="settingbar-element-name">{{ element.name || getConnectionName(element.uid) }}</small>
                   </div>
+                  <span class="settingbar-element-label settingbar-element-label--named">
+                     <span class="settingbar-element-label-text">{{ element.name || getConnectionName(element.uid) }}</span>
+                  </span>
                </template>
             </div>
             <SettingBarConnectionsFolder
@@ -88,7 +96,7 @@
 <script setup lang="ts">
 import customizations from 'common/customizations';
 import { storeToRefs } from 'pinia';
-import { computed, PropType, Ref, ref, watch } from 'vue';
+import { computed, inject, PropType, Ref, ref, watch } from 'vue';
 import * as Draggable from 'vuedraggable';
 
 import BaseIcon from '@/components/BaseIcon.vue';
@@ -105,6 +113,8 @@ const { getFolders: folders } = storeToRefs(connectionsStore);
 
 const { getWorkspace, selectWorkspace } = workspacesStore;
 const { getConnectionName, addFolder } = connectionsStore;
+
+const isExpanded = inject<Ref<boolean>>('settingbarExpanded', ref(false));
 
 const props = defineProps({
    modelValue: {

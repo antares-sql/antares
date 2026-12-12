@@ -146,6 +146,8 @@ export const enUS = {
       connectionSuccessfullyMade: 'Connection successfully made!',
       readOnlyMode: 'Read-only mode',
       allConnections: 'All connections',
+      expandConnections: 'Show connection names',
+      collapseConnections: 'Hide connection names',
       searchForConnections: 'Search for connections',
       noConnectionsFound: 'No connections found',
       readOnly: 'Read-only',
