@@ -523,6 +523,7 @@ if (!connectionsArr.value.length)
 
       .settingbar-element-count {
          flex-shrink: 0;
+         margin-left: auto;
          font-size: 0.65rem;
          line-height: 1rem;
          padding: 0 0.35rem;
