@@ -49,18 +49,22 @@
                   @dblclick="openDataTab({schema: database.name, table})"
                   @contextmenu.prevent="showTableContext($event, table)"
                >
-                  <a class="table-name">
+                  <a class="table-name" :class="{ 'ai-hidden': isHiddenFromAi(table.name) }">
                      <div v-if="checkLoadingStatus(table.name, 'table')" class="icon loading mr-1" />
                      <BaseIcon
                         v-else
                         class="table-icon mr-1"
-                        :icon-name="isHiddenFromAi(table.name) ? 'table+ban' : 'table'"
-                        :title="isHiddenFromAi(table.name) ? t('ai.hiddenFromAgent') : null"
+                        icon-name="table"
                         :size="18"
                         :style="`min-width: 18px`"
                      />
                      <span v-html="highlightElement(table.name)" />
-                     <span v-if="isHiddenFromAi(table.name)" class="text-assistive">{{ t('ai.hiddenFromAgent') }}</span>
+                     <template v-if="isHiddenFromAi(table.name)">
+                        <span class="ai-hidden-icon" :title="t('ai.hiddenFromAgent')">
+                           <BaseIcon icon-name="chat+off" :size="14" />
+                        </span>
+                        <span class="text-assistive">{{ t('ai.hiddenFromAgent') }}</span>
+                     </template>
                   </a>
                   <div
                      v-if="table.type === 'table' && table.size !== false && !isNaN(table.size)"
@@ -107,18 +111,22 @@
                            @dblclick="openDataTab({schema: database.name, table: view})"
                            @contextmenu.prevent="showTableContext($event, view)"
                         >
-                           <a class="table-name">
+                           <a class="table-name" :class="{ 'ai-hidden': isHiddenFromAi(view.name) }">
                               <div v-if="checkLoadingStatus(view.name, 'table')" class="icon loading mr-1" />
                               <BaseIcon
                                  v-else
                                  class="table-icon mr-1"
-                                 :icon-name="isHiddenFromAi(view.name) ? 'view+ban' : 'view'"
-                                 :title="isHiddenFromAi(view.name) ? t('ai.hiddenFromAgent') : null"
+                                 icon-name="view"
                                  :size="18"
                                  :style="`min-width: 18px`"
                               />
                               <span v-html="highlightElement(view.name)" />
-                              <span v-if="isHiddenFromAi(view.name)" class="text-assistive">{{ t('ai.hiddenFromAgent') }}</span>
+                              <template v-if="isHiddenFromAi(view.name)">
+                                 <span class="ai-hidden-icon" :title="t('ai.hiddenFromAgent')">
+                                    <BaseIcon icon-name="chat+off" :size="14" />
+                                 </span>
+                                 <span class="text-assistive">{{ t('ai.hiddenFromAgent') }}</span>
+                              </template>
                            </a>
                         </li>
                      </ul>
@@ -161,18 +169,22 @@
                            @dblclick="openDataTab({schema: database.name, table: view})"
                            @contextmenu.prevent="showTableContext($event, view)"
                         >
-                           <a class="table-name">
+                           <a class="table-name" :class="{ 'ai-hidden': isHiddenFromAi(view.name) }">
                               <div v-if="checkLoadingStatus(view.name, 'table')" class="icon loading mr-1" />
                               <BaseIcon
                                  v-else
                                  class="table-icon mr-1"
-                                 :icon-name="isHiddenFromAi(view.name) ? 'view+ban' : 'view'"
-                                 :title="isHiddenFromAi(view.name) ? t('ai.hiddenFromAgent') : null"
+                                 icon-name="view"
                                  :size="18"
                                  :style="`min-width: 18px`"
                               />
                               <span v-html="highlightElement(view.name)" />
-                              <span v-if="isHiddenFromAi(view.name)" class="text-assistive">{{ t('ai.hiddenFromAgent') }}</span>
+                              <template v-if="isHiddenFromAi(view.name)">
+                                 <span class="ai-hidden-icon" :title="t('ai.hiddenFromAgent')">
+                                    <BaseIcon icon-name="chat+off" :size="14" />
+                                 </span>
+                                 <span class="text-assistive">{{ t('ai.hiddenFromAgent') }}</span>
+                              </template>
                            </a>
                         </li>
                      </ul>
@@ -834,6 +846,21 @@ defineExpose({ selectSchema, schemaAccordion });
         height: 0.6rem;
         width: 0.6rem;
       }
+    }
+  }
+
+  // Hidden from the AI agent: quieter name, crossed out AI mark after it
+  a.table-name.ai-hidden {
+    > span:not(.text-assistive, .ai-hidden-icon),
+    .table-icon {
+      opacity: 0.5;
+    }
+
+    .ai-hidden-icon {
+      display: flex;
+      flex-shrink: 0;
+      margin-left: 0.3rem;
+      opacity: 0.6;
     }
   }
 
