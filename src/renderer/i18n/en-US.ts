@@ -749,6 +749,7 @@ export const enUS = {
       loadingTables: 'Loading tables…',
       hideFromAgent: 'Hide from the AI agent',
       showToAgent: 'Show to the AI agent',
+      hiddenFromAgent: 'Hidden from the AI agent',
       togglePanel: 'Toggle AI chat',
       chat: 'AI chat',
       newChat: 'New chat',

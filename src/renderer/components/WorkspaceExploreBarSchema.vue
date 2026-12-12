@@ -54,11 +54,13 @@
                      <BaseIcon
                         v-else
                         class="table-icon mr-1"
-                        :icon-name="table.type === 'view' ? 'view' : 'table'"
+                        :icon-name="isHiddenFromAi(table.name) ? 'table+ban' : 'table'"
+                        :title="isHiddenFromAi(table.name) ? t('ai.hiddenFromAgent') : null"
                         :size="18"
                         :style="`min-width: 18px`"
                      />
                      <span v-html="highlightElement(table.name)" />
+                     <span v-if="isHiddenFromAi(table.name)" class="text-assistive">{{ t('ai.hiddenFromAgent') }}</span>
                   </a>
                   <div
                      v-if="table.type === 'table' && table.size !== false && !isNaN(table.size)"
@@ -110,11 +112,13 @@
                               <BaseIcon
                                  v-else
                                  class="table-icon mr-1"
-                                 icon-name="view"
+                                 :icon-name="isHiddenFromAi(view.name) ? 'view+ban' : 'view'"
+                                 :title="isHiddenFromAi(view.name) ? t('ai.hiddenFromAgent') : null"
                                  :size="18"
                                  :style="`min-width: 18px`"
                               />
                               <span v-html="highlightElement(view.name)" />
+                              <span v-if="isHiddenFromAi(view.name)" class="text-assistive">{{ t('ai.hiddenFromAgent') }}</span>
                            </a>
                         </li>
                      </ul>
@@ -162,11 +166,13 @@
                               <BaseIcon
                                  v-else
                                  class="table-icon mr-1"
-                                 icon-name="view"
+                                 :icon-name="isHiddenFromAi(view.name) ? 'view+ban' : 'view'"
+                                 :title="isHiddenFromAi(view.name) ? t('ai.hiddenFromAgent') : null"
                                  :size="18"
                                  :style="`min-width: 18px`"
                               />
                               <span v-html="highlightElement(view.name)" />
+                              <span v-if="isHiddenFromAi(view.name)" class="text-assistive">{{ t('ai.hiddenFromAgent') }}</span>
                            </a>
                         </li>
                      </ul>
@@ -506,12 +512,17 @@
 
 <script setup lang="ts">
 import { EventInfos, FunctionInfos, RoutineInfos, TableInfos, TriggerFunctionInfos, TriggerInfos, UserTypeInfos, UserTypeKind } from 'common/interfaces/antares';
+import { isTableExcluded, resolveAiPolicy } from 'common/libs/aiPolicy';
 import { formatBytes } from 'common/libs/formatBytes';
+import { storeToRefs } from 'pinia';
 import { computed, Prop, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
+import { isAiAllowed } from '@/libs/ai/agentSettings';
 import { elementMatches, highlightElementName, highlightSchemaName, parseExplorebarSearch, schemaNameMatches } from '@/libs/explorebarSearch';
+import { useConnectionsStore } from '@/stores/connections';
+import { useSettingsStore } from '@/stores/settings';
 import { Breadcrumb, useWorkspacesStore, WorkspaceStructure } from '@/stores/workspaces';
 
 const { t } = useI18n();
@@ -539,6 +550,18 @@ const {
    newTab,
    refreshSchema
 } = workspacesStore;
+
+const { aiEnabled } = storeToRefs(useSettingsStore());
+const { getConnectionByUid } = useConnectionsStore();
+
+// Tables hidden from the AI agent are marked only while the agent can see this connection
+const aiPolicy = computed(() => {
+   const ai = getConnectionByUid(props.connection.uid)?.ai;
+   return aiEnabled.value && isAiAllowed(ai) ? resolveAiPolicy(ai) : null;
+});
+
+const isHiddenFromAi = (name: string) =>
+   !!aiPolicy.value && isTableExcluded(aiPolicy.value, props.database.name, name);
 
 const schemaAccordion: Ref<HTMLDetailsElement> = ref(null);
 const isLoading = ref(false);
