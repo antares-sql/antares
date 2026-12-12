@@ -862,6 +862,7 @@ import Connection from '@/ipc-api/Connection';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { aiTabState } from '@/libs/ai/tabActionsDeps';
 import { getTabGroupsRatio } from '@/libs/resizePanels';
+import { revealTab } from '@/libs/revealTab';
 import { activeGroup, groupTabs, isSplit, isSplitLayout, shownTab, TabGroup, tabGroup } from '@/libs/tabGroups';
 import { useAiChatStore } from '@/stores/aiChat';
 import { useConsoleStore } from '@/stores/console';
@@ -1159,6 +1160,19 @@ const hasTools = computed(() => {
       workspace.value.customizations.usersManagement ||
       workspace.value.customizations.variables;
    }
+});
+
+// The tab shown by each bar stays in sight: one opened in the middle of the bar (a table) or chosen from the
+// keyboard or the command palette can be hidden by the scroll of the bar
+// (read only once the workspace is open and selected: before, it doesn't exist yet)
+watch(() => isSelected.value && workspace.value?.connectionStatus === 'connected' ? shownTabs.value.join() : null, shown => {
+   if (!shown) return;
+   nextTick(() => {
+      shownTabs.value.forEach((uid, group) => {
+         const bar = tabWraps[group as TabGroup]?.$el;
+         if (bar && uid) revealTab(bar, uid);
+      });
+   });
 });
 
 watch(queryTabs, (newVal, oldVal) => {
