@@ -598,6 +598,7 @@ if (!connectionsArr.value.length)
 
          &::before {
             content: "";
+            flex-shrink: 0; // as wide in the narrow bar as in the expanded one, or the icon moves when it expands
             height: 0;
             width: 3px;
             transition: height 0.2s;
