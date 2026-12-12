@@ -45,7 +45,12 @@
       </div>
       <div
          v-if="props.selectedRow"
-         class="context-element"
+         class="context-separator"
+         role="separator"
+      />
+      <div
+         v-if="props.selectedRow"
+         class="context-element is-danger"
          @click="killProcess"
       >
          <span class="d-flex">

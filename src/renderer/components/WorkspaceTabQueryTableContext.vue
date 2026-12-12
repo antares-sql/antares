@@ -111,6 +111,11 @@
          </div>
       </div>
       <div
+         v-if="hasRowActions"
+         class="context-separator"
+         role="separator"
+      />
+      <div
          v-if="selectedRows.length === 1 && selectedCell.isEditable && mode === 'table'"
          class="context-element"
          @click="duplicateRow"
@@ -181,7 +186,12 @@
       </div>
       <div
          v-if="selectedCell.isEditable"
-         class="context-element"
+         class="context-separator"
+         role="separator"
+      />
+      <div
+         v-if="selectedCell.isEditable"
+         class="context-element is-danger"
          @click="showConfirmModal"
       >
          <span class="d-flex">
@@ -314,6 +324,16 @@ const foreignKey = computed(() => {
    if (fieldName && fieldName.includes('.'))
       fieldName = fieldName.split('.').pop();
    return props.keyUsage.find(key => key.field === fieldName) || null;
+});
+
+/** Duplicate, fill, set NULL, go to the foreign key: the group of row actions, when one of them fits */
+const hasRowActions = computed(() => {
+   const { selectedRows, selectedCell, mode } = props;
+   if (selectedRows.length !== 1) return false;
+   const editable = selectedCell.isEditable;
+   return (editable && mode === 'table') ||
+      (editable && !selectedCell.isGenerated) ||
+      (!!foreignKey.value && selectedCell.value !== null);
 });
 
 const showConfirmModal = () => {

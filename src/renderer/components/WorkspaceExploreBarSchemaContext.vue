@@ -134,6 +134,7 @@
                :size="18"
             /> {{ t('database.schemaDiagram') }}</span>
       </div>
+      <div class="context-separator" role="separator" />
       <div class="context-element" @click="copyName(selectedSchema)">
          <span class="d-flex">
             <BaseIcon
@@ -168,6 +169,11 @@
       </div>
       <div
          v-if="workspace.customizations.schemaEdit && !connection.readonly"
+         class="context-separator"
+         role="separator"
+      />
+      <div
+         v-if="workspace.customizations.schemaEdit && !connection.readonly"
          class="context-element"
          @click="showEditModal"
       >
@@ -180,7 +186,12 @@
       </div>
       <div
          v-if="workspace.customizations.schemaDrop && !connection.readonly"
-         class="context-element"
+         class="context-separator"
+         role="separator"
+      />
+      <div
+         v-if="workspace.customizations.schemaDrop && !connection.readonly"
+         class="context-element is-danger"
          @click="showDeleteModal"
       >
          <span class="d-flex">

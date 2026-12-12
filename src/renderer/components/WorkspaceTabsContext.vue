@@ -30,6 +30,11 @@
       </div>
 
       <div
+         v-if="props.aiAccess !== null && (props.isSplit || props.canSplit)"
+         class="context-separator"
+         role="separator"
+      />
+      <div
          v-if="props.aiAccess !== null"
          class="context-element"
          @click.stop="toggleAiAccess"
@@ -42,6 +47,11 @@
             /> {{ props.aiAccess ? t('ai.revokeAccess') : t('ai.allowAccess') }}</span>
       </div>
 
+      <div
+         v-if="props.isSplit || props.canSplit || props.aiAccess !== null"
+         class="context-separator"
+         role="separator"
+      />
       <div class="context-element" @click.stop="closeAllTabs">
          <span class="d-flex">
             <BaseIcon

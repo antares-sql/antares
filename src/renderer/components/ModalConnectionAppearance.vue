@@ -132,10 +132,10 @@
          :context-event="contextEvent"
          @close-context="isContext = false"
       >
-         <div class="context-element" @click="removeIconHandler">
+         <div class="context-element is-danger" @click="removeIconHandler">
             <span class="d-flex">
                <BaseIcon
-                  class="text-light mt-1 mr-1"
+                  class="mt-1 mr-1"
                   icon-name="trash"
                   :size="18"
                /> {{ t('general.delete') }}</span>

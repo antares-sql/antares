@@ -55,6 +55,11 @@
             /> {{ t('general.disable') }}
          </span>
       </div>
+      <div
+         v-if="hasRunActions"
+         class="context-separator"
+         role="separator"
+      />
       <div class="context-element" @click="copyName(selectedMisc.name)">
          <span class="d-flex">
             <BaseIcon
@@ -63,18 +68,17 @@
                :size="18"
             /> {{ t('general.copyName') }}</span>
       </div>
-      <div
-         v-if="!connection.readonly"
-         class="context-element"
-         @click="showDeleteModal"
-      >
-         <span class="d-flex">
-            <BaseIcon
-               class="mt-1 mr-1"
-               icon-name="table+minus"
-               :size="18"
-            /> {{ t('general.delete') }}</span>
-      </div>
+      <template v-if="!connection.readonly">
+         <div class="context-separator" role="separator" />
+         <div class="context-element is-danger" @click="showDeleteModal">
+            <span class="d-flex">
+               <BaseIcon
+                  class="mt-1 mr-1"
+                  icon-name="table+minus"
+                  :size="18"
+               /> {{ t('general.delete') }}</span>
+         </div>
+      </template>
       <ConfirmModal
          v-if="isDeleteModal"
          @confirm="deleteMisc"
@@ -163,6 +167,11 @@ const customizations = computed(() => {
    return getWorkspace(selectedWorkspace.value).customizations;
 });
 const connection = computed(() => getConnectionByUid(selectedWorkspace.value));
+
+/** Run, enable or disable: the first group of the menu, when the element has one */
+const hasRunActions = computed(() => ['procedure', 'routine', 'function'].includes(props.selectedMisc.type) ||
+   (!connection.value?.readonly && (props.selectedMisc.type === 'scheduler' ||
+   (props.selectedMisc.type === 'trigger' && customizations.value?.triggerEnableDisable))));
 
 const deleteMessage = computed(() => {
    switch (props.selectedMisc.type) {

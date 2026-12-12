@@ -208,8 +208,9 @@ A new feature is added in one of these places, not in a new global menu. If an a
 ### Context menus
 
 - Use [BaseContextMenu.vue](src/renderer/components/BaseContextMenu.vue). It positions itself and flips near window edges.
-- Each item: `div.context-element` → `span.d-flex` → `BaseIcon` (18px, `class="text-light mt-1 mr-1"`) + label. Nested menus use `.context-submenu`.
-- Order: open/edit actions → copy/export → structural actions → destructive actions last (delete/drop/truncate), separated if needed.
+- Each item: `div.context-element` → `span.d-flex` → `BaseIcon` (18px, `class="mt-1 mr-1"`) + label. Nested menus use `.context-submenu`.
+- Order: open/edit actions → copy/export → structural actions → destructive actions last (delete/drop/truncate/kill).
+- Groups are divided by `div.context-separator` (`role="separator"`), shown only between groups that have visible items. Destructive items get `.is-danger` (error color) and always follow a separator.
 - Hide items the engine does not support (customizations flag). Do not show them disabled.
 
 ### Empty, loading and error states

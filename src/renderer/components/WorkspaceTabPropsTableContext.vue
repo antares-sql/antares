@@ -63,6 +63,7 @@
             </div>
          </div>
       </div>
+      <div class="context-separator" role="separator" />
       <div class="context-element" @click="duplicateField">
          <span class="d-flex">
             <BaseIcon
@@ -71,7 +72,8 @@
                :size="18"
             /> {{ t('general.duplicate') }}</span>
       </div>
-      <div class="context-element" @click="deleteField">
+      <div class="context-separator" role="separator" />
+      <div class="context-element is-danger" @click="deleteField">
          <span class="d-flex">
             <BaseIcon
                class="mt-1 mr-1"
