@@ -170,7 +170,7 @@ const completionProvider: SqlCompletionProvider = {
       if (!props.workspace) return [];
       const words = new Set(query.replaceAll(/[.'"`]/g, ' ').split(/\s+/).filter(Boolean));
       const tables = [...tableNames.value].filter(table => words.has(table));
-      const columns = await Promise.all(tables.map(fetchColumns));
+      const columns = await Promise.all(tables.map(table => fetchColumns(table)));
       return [...new Set(columns.flat())];
    }
 };
