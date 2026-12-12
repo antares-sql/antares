@@ -32,6 +32,8 @@ export interface SqlCompletionProvider {
    getQueryColumns: (query: string) => Promise<string[]>;
    /** Columns of a table (of the current schema if not given), when its name or alias is followed by a dot; null if it's not a table */
    getTableColumns: (table: string, schema?: string) => Promise<string[] | null>;
+   /** Tables, views and routines of a schema, when its name is followed by a dot; null if it's not a schema */
+   getSchemaElements: (schema: string) => Promise<SqlEntity[] | null>;
 }
 
 export interface SqlCompletionOptions {
@@ -41,25 +43,35 @@ export interface SqlCompletionOptions {
 }
 
 const identifier = /^[\w$]*$/;
-const afterDot = /([\w$]+)\.([\w$]*)$/;
+/** `name.partial`, or `schema.table.partial` */
+const afterDot = /(?:([\w$]+)\.)?([\w$]+)\.([\w$]*)$/;
 /** Boost of schema elements over keywords and words of the document (Ace score 1000) */
 const entityBoost = 50;
 
-/** `table.` or `alias.` → only the columns of that table */
-const tableColumnsSource = (provider: SqlCompletionProvider): CompletionSource => async (context: CompletionContext) => {
+const columnOption = (column: string): Completion => ({ label: column, type: 'column', detail: 'column', boost: entityBoost });
+
+/**
+ * After a dot: `alias.` or `table.` → the columns of that table, `schema.` → the elements of that schema,
+ * `schema.table.` → the columns of that table
+ */
+export const afterDotSource = (provider: SqlCompletionProvider): CompletionSource => async (context: CompletionContext) => {
    const match = context.matchBefore(afterDot);
    if (!match) return null;
-   const [, name, partial] = afterDot.exec(match.text);
-   // An alias of the statement hides a table with the same name, as in SQL
+   const [, qualifier, name, partial] = afterDot.exec(match.text);
+   const result = (options: Completion[] | undefined): CompletionResult | null => options?.length
+      ? { from: context.pos - partial.length, options, validFor: identifier }
+      : null;
+
+   if (qualifier)
+      return result((await provider.getTableColumns(name, qualifier))?.map(columnOption));
+
+   // An alias of the statement hides a table with the same name, as in SQL; a table hides a schema
    const target = resolveTableAlias(context.state.doc.toString(), context.pos, name) ?? { table: name };
    const columns = await provider.getTableColumns(target.table, target.schema);
-   if (!columns?.length) return null;
+   if (columns?.length) return result(columns.map(columnOption));
 
-   return {
-      from: context.pos - partial.length,
-      options: columns.map(column => ({ label: column, type: 'column', detail: 'column', boost: entityBoost })),
-      validFor: identifier
-   };
+   const elements = await provider.getSchemaElements(name);
+   return result(elements?.map(entity => ({ label: entity.name, type: entity.type, detail: entity.type, boost: entityBoost })));
 };
 
 /** Sources that never answer right after `something.` */
@@ -135,7 +147,7 @@ export const sqlCompletion = ({ definition, provider, activateOnTyping }: SqlCom
       activateOnTyping,
       icons: true,
       override: [
-         tableColumnsSource(provider),
+         afterDotSource(provider),
          notAfterDot(wordsSource(definition, provider)),
          notAfterDot(snippetsSource(definition))
       ]

@@ -44,9 +44,10 @@ import { buildEditorTheme, buildFontTheme } from '@/libs/editor/themes';
 import { EditorApi } from '@/libs/editorApi';
 import { useSettingsStore } from '@/stores/settings';
 import { useThemesStore } from '@/stores/themes';
-import { Workspace } from '@/stores/workspaces';
+import { useWorkspacesStore, Workspace } from '@/stores/workspaces';
 
 const settingsStore = useSettingsStore();
+const { ensureSchemaLoaded } = useWorkspacesStore();
 
 const { editorTheme } = storeToRefs(useThemesStore());
 
@@ -119,6 +120,13 @@ const entities = computed<SqlEntity[]>(() => {
    return list;
 });
 
+/** What can follow `schema.` in a query: tables, views and routines (triggers and events are not referenced) */
+const schemaElements = (schema: Workspace['structure'][number]): SqlEntity[] => [
+   ...schema.tables.map(table => ({ name: table.name, type: (table.type || 'table') as SqlEntity['type'] })),
+   ...schema.procedures.map(procedure => ({ name: `${procedure.name}()`, type: 'routine' as const })),
+   ...schema.functions.map(func => ({ name: `${func.name}()`, type: 'function' as const }))
+];
+
 const tableNames = computed(() => new Set(schemaStructure.value.flatMap(schema => schema.tables.map(table => table.name as string))));
 
 /** Columns per table of the current schema, until the structure or the schema change */
@@ -150,6 +158,13 @@ const completionProvider: SqlCompletionProvider = {
       if (schema && schema !== props.schema) return fetchColumns(table, schema);
       if (!tableNames.value.has(table)) return null;
       return fetchColumns(table);
+   },
+   getSchemaElements: async (schema: string) => {
+      if (!props.workspace?.structure.some(s => s.name === schema)) return null;
+      // The explorer loads the elements of a schema only when it is opened
+      await ensureSchemaLoaded({ uid: props.workspace.uid, schema });
+      const loaded = props.workspace.structure.find(s => s.name === schema);
+      return loaded ? schemaElements(loaded) : null;
    },
    getQueryColumns: async (query: string) => {
       if (!props.workspace) return [];
