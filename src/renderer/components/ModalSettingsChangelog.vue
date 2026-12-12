@@ -20,6 +20,7 @@ import { ref } from 'vue';
 
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseLoader from '@/components/BaseLoader.vue';
+import { stripCommitRefs } from '@/libs/changelog';
 import { sanitizeHtml } from '@/libs/sanitize';
 import { useApplicationStore } from '@/stores/application';
 
@@ -53,7 +54,7 @@ const getChangelog = async () => {
             return `<a class="changelog-link" href="${escapeAttr(href ?? '')}" title="${escapeAttr(title || '')}" target="_blank">${text}</a>`;
          },
          listitem (text: string) {
-            return `<li>${text.replace(/ *\([^)]*\) */g, '')}</li>`;
+            return `<li>${stripCommitRefs(text)}</li>`;
          }
       };
 
