@@ -408,9 +408,9 @@ if (!connectionsArr.value.length)
       justify-content: center;
       border: none;
       border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
-      // The accent of the connection: visible on every theme and unlike the chevrons of the explorer tree
-      background: var(--primary-color);
-      color: var(--primary-color-text);
+      // The accent of the connection, muted like the background of an open folder (opaque: it lies over the explorer)
+      background: color-mix(in srgb, var(--primary-color) 28%, var(--bg-settingbar));
+      color: var(--settingbar-text);
       box-shadow: 2px 0 6px 0 var(--shadow-color);
       cursor: pointer;
       opacity: 0;
@@ -427,7 +427,7 @@ if (!connectionsArr.value.length)
       }
 
       &:hover {
-         background: $primary-color-light;
+         background: color-mix(in srgb, var(--primary-color) 45%, var(--bg-settingbar));
       }
 
       &:focus-visible {
