@@ -277,6 +277,13 @@ onBeforeUnmount(() => {
       position: absolute;
       pointer-events: initial;
 
+      // Between groups of actions
+      .context-separator {
+         height: var(--border-width);
+         margin: 0.1rem 0.4rem;
+         background: var(--context-border);
+      }
+
       .context-element {
          display: flex;
          align-items: center;
@@ -297,6 +304,11 @@ onBeforeUnmount(() => {
             position: absolute;
             min-width: 100px;
             background: var(--context-bg);
+         }
+
+         // Destructive actions (empty, delete): in the error color, after a separator
+         &.is-danger {
+            color: $error-color;
          }
 
          &:hover,

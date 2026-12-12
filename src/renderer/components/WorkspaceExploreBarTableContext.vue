@@ -3,18 +3,30 @@
       :context-event="contextEvent"
       @close-context="closeContext"
    >
+      <!-- Open -->
+      <div class="context-element" @click="openDataTab">
+         <span class="d-flex">
+            <BaseIcon
+               class="mt-1 mr-1"
+               icon-name="table"
+               :size="18"
+            /> {{ t('database.openData') }}</span>
+      </div>
       <div
-         v-if="selectedTable && selectedTable.type === 'table' && customizations.tableSettings"
+         v-if="editAction"
          class="context-element"
-         @click="openTableSettingTab"
+         @click="editAction.open"
       >
          <span class="d-flex">
             <BaseIcon
                class="mt-1 mr-1"
                icon-name="table+cog"
                :size="18"
-            /> {{ t('application.settings') }}</span>
+            /> {{ editAction.label }}</span>
       </div>
+
+      <!-- Copy and export -->
+      <div class="context-separator" role="separator" />
       <div class="context-element" @click="copyName(selectedTable.name)">
          <span class="d-flex">
             <BaseIcon
@@ -24,7 +36,19 @@
             /> {{ t('general.copyName') }}</span>
       </div>
       <div
-         v-if="selectedTable && selectedTable.type === 'table' && customizations.schemaExport"
+         v-if="isTable && customizations.tableDdl"
+         class="context-element"
+         @click="copyDdl"
+      >
+         <span class="d-flex">
+            <BaseIcon
+               class="mt-1 mr-1"
+               icon-name="code"
+               :size="18"
+            /> {{ t('database.copyDdl') }}</span>
+      </div>
+      <div
+         v-if="isTable && customizations.schemaExport"
          class="context-element"
          @click="showTableExportModal"
       >
@@ -35,78 +59,56 @@
                :size="18"
             /> {{ t('database.exportTable') }}</span>
       </div>
-      <div
-         v-if="selectedTable && selectedTable.type === 'view' && customizations.viewSettings"
-         class="context-element"
-         @click="openViewSettingTab"
-      >
-         <span class="d-flex">
-            <BaseIcon
-               class="mt-1 mr-1"
-               icon-name="table+cog"
-               :size="18"
-            /> {{ t('application.settings') }}</span>
-      </div>
-      <div
-         v-if="selectedTable && selectedTable.type === 'materializedView' && customizations.materializedViewSettings"
-         class="context-element"
-         @click="openMaterializedViewSettingTab"
-      >
-         <span class="d-flex">
-            <BaseIcon
-               class="mt-1 mr-1"
-               icon-name="table+cog"
-               :size="18"
-            /> {{ t('application.settings') }}</span>
-      </div>
-      <div
-         v-if="aiAllowed"
-         class="context-element"
-         @click="toggleAiVisibility"
-      >
-         <span class="d-flex">
-            <BaseIcon
-               class="mt-1 mr-1"
-               icon-name="chat+spark"
-               :size="18"
-            /> {{ hiddenFromAi ? t('ai.showToAgent') : t('ai.hideFromAgent') }}</span>
-      </div>
-      <div
-         v-if="selectedTable && selectedTable.type === 'table' && customizations.tableDuplicate && !connection.readonly"
-         class="context-element"
-         @click="duplicateTable"
-      >
-         <span class="d-flex">
-            <BaseIcon
-               class="mt-1 mr-1"
-               icon-name="tables"
-               :size="18"
-            /> {{ t('database.duplicateTable') }}</span>
-      </div>
-      <div
-         v-if="selectedTable && selectedTable.type === 'table' && !connection.readonly"
-         class="context-element"
-         @click="showEmptyModal"
-      >
-         <span class="d-flex">
-            <BaseIcon
-               class="mt-1 mr-1"
-               icon-name="table+off"
-               :size="18"
-            /> {{ t('database.emptyTable') }}</span>
-      </div>
-      <div
-         v-if="!connection.readonly"
-         class="context-element"
-         @click="showDeleteModal"
-      >
-         <span class="d-flex">
-            <BaseIcon
-               class="mt-1 mr-1"
-               icon-name="table+minus"
-               :size="18"
-            /> {{ t('database.deleteTable') }}</span>
-      </div>
+
+      <!-- AI agent -->
+      <template v-if="aiAllowed">
+         <div class="context-separator" role="separator" />
+         <div class="context-element" @click="toggleAiVisibility">
+            <span class="d-flex">
+               <BaseIcon
+                  class="mt-1 mr-1"
+                  icon-name="chat+spark"
+                  :size="18"
+               /> {{ hiddenFromAi ? t('ai.showToAgent') : t('ai.hideFromAgent') }}</span>
+         </div>
+      </template>
+
+      <template v-if="!connection.readonly">
+         <template v-if="isTable && customizations.tableDuplicate">
+            <div class="context-separator" role="separator" />
+            <div class="context-element" @click="duplicateTable">
+               <span class="d-flex">
+                  <BaseIcon
+                     class="mt-1 mr-1"
+                     icon-name="tables"
+                     :size="18"
+                  /> {{ t('database.duplicateTable') }}</span>
+            </div>
+         </template>
+
+         <!-- Destructive, set apart and in the error color -->
+         <div class="context-separator" role="separator" />
+         <div
+            v-if="isTable"
+            class="context-element is-danger"
+            @click="showEmptyModal"
+         >
+            <span class="d-flex">
+               <BaseIcon
+                  class="mt-1 mr-1"
+                  icon-name="table+off"
+                  :size="18"
+               /> {{ t('database.emptyTable') }}</span>
+         </div>
+         <div class="context-element is-danger" @click="showDeleteModal">
+            <span class="d-flex">
+               <BaseIcon
+                  class="mt-1 mr-1"
+                  icon-name="table+minus"
+                  :size="18"
+               /> {{ isTable ? t('database.deleteTable') : t('database.deleteView') }}</span>
+         </div>
+      </template>
 
       <ConfirmModal
          v-if="isEmptyModal"
@@ -208,6 +210,51 @@ const forceTruncate = ref(false);
 const workspace = computed(() => getWorkspace(selectedWorkspace.value));
 const customizations = computed(() => workspace.value && workspace.value.customizations ? workspace.value.customizations : null);
 const connection = computed(() => getConnectionByUid(selectedWorkspace.value));
+
+const isTable = computed(() => props.selectedTable?.type === 'table');
+
+/** "Edit table" / "Edit view": the tab with its structure or definition, if the engine has one */
+const editAction = computed(() => {
+   const type = props.selectedTable?.type;
+   if (type === 'table' && customizations.value?.tableSettings)
+      return { label: t('database.editTable'), open: openTableSettingTab };
+   if (type === 'view' && customizations.value?.viewSettings)
+      return { label: t('database.editView'), open: openViewSettingTab };
+   if (type === 'materializedView' && customizations.value?.materializedViewSettings)
+      return { label: t('database.editView'), open: openMaterializedViewSettingTab };
+   return null;
+});
+
+const openDataTab = () => {
+   newTab({
+      uid: selectedWorkspace.value,
+      elementName: props.selectedTable.name,
+      schema: props.selectedSchema,
+      type: 'data',
+      elementType: props.selectedTable.type
+   });
+
+   changeBreadcrumbs({ schema: props.selectedSchema, [props.selectedTable.type]: props.selectedTable.name });
+   closeContext();
+};
+
+const copyDdl = async () => {
+   const { selectedSchema: schema, selectedTable: { name: table } } = props;
+   closeContext();
+
+   try {
+      const { status, response } = await Tables.getTableDll({ uid: selectedWorkspace.value, schema, table });
+      if (status === 'success') {
+         copyText(response);
+         addNotification({ status: 'success', message: t('general.copiedToClipboard') });
+      }
+      else
+         addNotification({ status: 'error', message: response });
+   }
+   catch (err) {
+      addNotification({ status: 'error', message: err.stack });
+   }
+};
 
 /* Tables hidden from the AI agent: the same list as in the connection form */
 const aiAllowed = computed(() => aiEnabled.value && !!props.selectedTable && isAiAllowed(connection.value?.ai));
