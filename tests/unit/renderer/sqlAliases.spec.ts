@@ -54,3 +54,43 @@ describe('resolveTableAlias', () => {
       expect(resolve('SELECT film.| FROM film', 'film')).toBeNull();
    });
 });
+
+describe('resolveTableAlias with subqueries and CTEs', () => {
+   it('gives the columns of the select list of a subquery', () => {
+      expect(resolve('SELECT s.| FROM (SELECT film_id, title AS name, count(*) total, f.rating FROM film f) s', 's'))
+         .toEqual({ columns: ['film_id', 'name', 'total', 'rating'], expand: [] });
+   });
+
+   it('skips expressions without a name and DISTINCT', () => {
+      expect(resolve('SELECT s.| FROM (SELECT DISTINCT a + b, title FROM film) AS s', 's'))
+         .toEqual({ columns: ['title'], expand: [] });
+   });
+
+   it('expands * and table.* into the tables of the subquery', () => {
+      expect(resolve('SELECT s.| FROM (SELECT * FROM film f) AS s', 's')).toEqual({ columns: [], expand: [{ table: 'film' }] });
+      expect(resolve('SELECT s.| FROM (SELECT f.*, a.first_name FROM film f JOIN actor a ON true) s', 's'))
+         .toEqual({ columns: ['first_name'], expand: [{ table: 'film' }] });
+   });
+
+   it('expands * into a nested subquery', () => {
+      expect(resolve('SELECT s.| FROM (SELECT * FROM (SELECT title FROM film) i) s', 's'))
+         .toEqual({ columns: [], expand: [{ columns: ['title'], expand: [] }] });
+   });
+
+   it('gives the columns of a CTE, by its name or by an alias', () => {
+      const sql = 'WITH recent AS (SELECT film_id, title FROM film)\nSELECT |, r.title FROM recent r';
+      const recent = { columns: ['film_id', 'title'], expand: [] as unknown[] };
+      expect(resolve(sql.replace('|', 'r.|'), 'r')).toEqual(recent);
+      expect(resolve(sql.replace('|', 'recent.|'), 'recent')).toEqual(recent);
+   });
+
+   it('reads RECURSIVE, column lists and more CTEs in a row', () => {
+      const sql = 'WITH RECURSIVE a(x, y) AS (SELECT 1, 2), b AS (SELECT title FROM film) SELECT |, b.title FROM a, b';
+      expect(resolve(sql, 'a')).toEqual({ columns: ['x', 'y'], expand: [] });
+      expect(resolve(sql, 'b')).toEqual({ columns: ['title'], expand: [] });
+   });
+
+   it('lets a CTE hide a table with the same name', () => {
+      expect(resolve('WITH film AS (SELECT 1 AS one) SELECT f.| FROM film f', 'f')).toEqual({ columns: ['one'], expand: [] });
+   });
+});

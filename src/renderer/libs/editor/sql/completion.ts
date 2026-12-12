@@ -14,7 +14,7 @@ import { Extension, Prec } from '@codemirror/state';
 import { keymap } from '@codemirror/view';
 
 import { yieldingToAppShortcuts } from '../keymap';
-import { resolveTableAlias } from './aliases';
+import { AliasTarget, resolveTableAlias } from './aliases';
 import { completionScope } from './clause';
 import { SqlDialectDefinition } from './dialects';
 
@@ -51,6 +51,13 @@ const entityBoost = 50;
 
 const columnOption = (column: string): Completion => ({ label: column, type: 'column', detail: 'column', boost: entityBoost });
 
+/** Columns of a table, or of a subquery or CTE: its named columns, then those its `*` brings in */
+const targetColumns = async (provider: SqlCompletionProvider, target: AliasTarget): Promise<string[] | null> => {
+   if (!('columns' in target)) return provider.getTableColumns(target.table, target.schema);
+   const expanded = await Promise.all(target.expand.map(inner => targetColumns(provider, inner)));
+   return [...new Set([...target.columns, ...expanded.flatMap(columns => columns ?? [])])];
+};
+
 /**
  * After a dot: `alias.` or `table.` → the columns of that table, `schema.` → the elements of that schema,
  * `schema.table.` → the columns of that table
@@ -68,7 +75,7 @@ export const afterDotSource = (provider: SqlCompletionProvider): CompletionSourc
 
    // An alias of the statement hides a table with the same name, as in SQL; a table hides a schema
    const target = resolveTableAlias(context.state.doc.toString(), context.pos, name) ?? { table: name };
-   const columns = await provider.getTableColumns(target.table, target.schema);
+   const columns = await targetColumns(provider, target);
    if (columns?.length) return result(columns.map(columnOption));
 
    const elements = await provider.getSchemaElements(name);

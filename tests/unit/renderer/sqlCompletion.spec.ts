@@ -58,6 +58,15 @@ describe('afterDotSource', () => {
       expect((await complete('SELECT a.| FROM pagila.actor a'))?.labels).toEqual(['actor_id:column', 'first_name:column']);
    });
 
+   it('offers the columns of a subquery, with those its * brings in', async () => {
+      expect((await complete('SELECT s.| FROM (SELECT 1 AS n, a.* FROM pagila.actor a) s'))?.labels)
+         .toEqual(['n:column', 'actor_id:column', 'first_name:column']);
+   });
+
+   it('offers the columns of a CTE', async () => {
+      expect((await complete('WITH r AS (SELECT title, 1 AS n FROM film) SELECT r.| FROM r'))?.labels).toEqual(['title:column', 'n:column']);
+   });
+
    it('offers nothing after a name that is neither a table, an alias nor a schema', async () => {
       expect(await complete('SELECT x.| FROM film')).toBeNull();
    });
