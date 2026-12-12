@@ -663,6 +663,7 @@ export const enUS = {
    commandPalette: { // Search box in the titlebar (commands, connections, tabs, tables...)
       placeholder: 'Search…',
       noResults: 'No results',
+      refreshStructure: 'Refresh structure',
       resultsCount: 'No results | {n} result | {n} results',
       groups: {
          recent: 'Recently used',

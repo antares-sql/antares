@@ -59,6 +59,15 @@ export interface PaletteContext {
       tabs: PaletteTab[];
       /** Loaded schemas only */
       structure: { name: string; tables: { name: string; type: string }[] }[];
+      /** Tools of the workspace tools menu the engine has (customizations) */
+      tools: { usersManagement: boolean; processesList: boolean; variables: boolean };
+      readonly: boolean;
+      /** Schema selected in the explorer (breadcrumbs), null when none is */
+      schema: string | null;
+      /** Explorer features the engine has (customizations) */
+      explorer: { schemas: boolean; schemaExport: boolean; schemaImport: boolean };
+      /** Element types the engine can create (customizations <element>Add), see CREATABLE_ELEMENTS */
+      creatable: string[];
    };
    notes: ConnectionNote[];
    /** The settings modal hides its update tab */
@@ -137,6 +146,42 @@ const COMMAND_ICONS: Record<string, string> = {
    setZoomReset: 'zoom-in'
 };
 
+/**
+ * Tools of the workspace tools menu (the console is the toggle-console command): events emitted by the palette only,
+ * handled by the selected Workspace.vue
+ */
+const TOOL_COMMANDS: { event: string; tool: keyof Selected['tools']; i18n: string; icon: string }[] = [
+   { event: 'open-users-management', tool: 'usersManagement', i18n: 'database.manageUsers', icon: 'users' },
+   { event: 'open-processes-list', tool: 'processesList', i18n: 'database.processesList', icon: 'chip' },
+   { event: 'open-variables', tool: 'variables', i18n: 'database.variables', icon: 'shapes' }
+];
+
+/**
+ * Actions of the database explorer on the selected connection and on its current schema: events emitted by the palette
+ * only, handled by the selected WorkspaceExploreBar.vue
+ */
+const EXPLORER_COMMANDS: { event: string; i18n: string; icon: string; onSchema?: boolean; available?: (s: Selected) => boolean }[] = [
+   { event: 'refresh-structure', i18n: 'commandPalette.refreshStructure', icon: 'refresh' },
+   { event: 'disconnect-workspace', i18n: 'connection.disconnect', icon: 'power' },
+   { event: 'create-new-schema', i18n: 'database.createNewSchema', icon: 'database+plus', available: s => s.explorer.schemas },
+   { event: 'open-schema-diagram', i18n: 'database.schemaDiagram', icon: 'diagram', onSchema: true },
+   { event: 'export-schema', i18n: 'database.exportSchema', icon: 'database+up', onSchema: true, available: s => s.explorer.schemaExport },
+   { event: 'import-schema', i18n: 'database.importSchema', icon: 'database+down', onSchema: true, available: s => s.explorer.schemaImport && !s.readonly }
+];
+
+/** Elements created from the explorer schema menu, in its order: type of the new tab, label, icon (the explorer tree glyph with the plus badge: one badge per icon, so trigger functions get the function one, as in the tab bar), customization flag */
+export const CREATABLE_ELEMENTS: { element: string; i18n: string; icon: string; flag: string }[] = [
+   { element: 'table', i18n: 'database.newTable', icon: 'table+plus', flag: 'tableAdd' },
+   { element: 'view', i18n: 'database.newView', icon: 'view+plus', flag: 'viewAdd' },
+   { element: 'materialized-view', i18n: 'database.newMaterializedView', icon: 'view+plus', flag: 'materializedViewAdd' },
+   { element: 'trigger', i18n: 'database.newTrigger', icon: 'trigger-function+plus', flag: 'triggerAdd' },
+   { element: 'routine', i18n: 'database.newRoutine', icon: 'routine+plus', flag: 'routineAdd' },
+   { element: 'function', i18n: 'database.newFunction', icon: 'function+plus', flag: 'functionAdd' },
+   { element: 'trigger-function', i18n: 'database.newTriggerFunction', icon: 'function+plus', flag: 'triggerFunctionAdd' },
+   { element: 'scheduler', i18n: 'database.newScheduler', icon: 'scheduler+plus', flag: 'schedulerAdd' },
+   { element: 'user-type', i18n: 'database.newUserType', icon: 'shapes+plus', flag: 'userTypeAdd' }
+];
+
 const SCRATCHPAD_TAGS: ScratchpadTag[] = ['all', 'note', 'todo', 'query'];
 
 const firstLine = (text = '') => text.split('\n').map(line => line.trim()).find(Boolean) || '';
@@ -165,6 +210,54 @@ const commandItems = (ctx: PaletteContext): PaletteItem[] => {
             action: { type: 'event' as const, event, isFunction: FUNCTION_EVENTS.includes(event as FunctionEvent) }
          };
       });
+};
+
+const toolItems = (ctx: PaletteContext): PaletteItem[] => {
+   const selected = ctx.selected;
+   if (!selected?.connected) return [];
+
+   return TOOL_COMMANDS
+      .filter(({ tool }) => selected.tools[tool])
+      .map(({ event, i18n, icon }) => ({
+         id: `command:${event}`,
+         group: 'commands' as const,
+         icon,
+         label: ctx.t(i18n),
+         action: { type: 'event' as const, event, isFunction: false }
+      }));
+};
+
+const explorerItems = (ctx: PaletteContext): PaletteItem[] => {
+   const selected = ctx.selected;
+   if (!selected?.connected) return [];
+
+   return EXPLORER_COMMANDS
+      .filter(({ onSchema, available }) => (!onSchema || !!selected.schema) && (!available || available(selected)))
+      .map(({ event, i18n, icon, onSchema }) => ({
+         id: `command:${event}`,
+         group: 'commands' as const,
+         icon,
+         label: ctx.t(i18n),
+         detail: onSchema ? selected.schema : undefined,
+         action: { type: 'event' as const, event, isFunction: false }
+      }));
+};
+
+/** New element tabs in the current schema (events create-element-<type>, handled by WorkspaceExploreBar.vue) */
+const createItems = (ctx: PaletteContext): PaletteItem[] => {
+   const selected = ctx.selected;
+   if (!selected?.connected || !selected.schema || selected.readonly) return [];
+
+   return CREATABLE_ELEMENTS
+      .filter(({ element }) => selected.creatable.includes(element))
+      .map(({ element, i18n, icon }) => ({
+         id: `command:create-element-${element}`,
+         group: 'commands' as const,
+         icon,
+         label: ctx.t(i18n),
+         detail: selected.schema,
+         action: { type: 'event' as const, event: `create-element-${element}`, isFunction: false }
+      }));
 };
 
 const connectionItems = (ctx: PaletteContext): PaletteItem[] => [
@@ -250,6 +343,9 @@ const scratchpadItems = (ctx: PaletteContext): PaletteItem[] => SCRATCHPAD_TAGS.
 
 export const buildItems = (ctx: PaletteContext): PaletteItem[] => [
    ...commandItems(ctx),
+   ...toolItems(ctx),
+   ...explorerItems(ctx),
+   ...createItems(ctx),
    ...connectionItems(ctx),
    ...tabItems(ctx),
    ...tableItems(ctx),

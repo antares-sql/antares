@@ -108,6 +108,12 @@
          @close="hideNewDBModal"
          @reload="refresh"
       />
+      <ModalImportSchema
+         v-if="importSchemaName"
+         ref="importModalRef"
+         :selected-schema="importSchemaName"
+         @close="importSchemaName = ''"
+      />
       <DatabaseContext
          v-if="isDatabaseContext"
          :selected-schema="selectedSchema"
@@ -123,6 +129,7 @@
          @open-create-scheduler-tab="openCreateElementTab('scheduler')"
          @open-create-user-type-tab="openCreateElementTab('user-type')"
          @open-schema-diagram-tab="openSchemaDiagramTab"
+         @import-schema="importSchema(selectedSchema)"
          @reload="refresh"
       />
       <TableContext
@@ -164,12 +171,14 @@
 
 <script setup lang="ts">
 import { ConnectionParams } from 'common/interfaces/antares';
+import { ipcRenderer } from 'electron';
 import { storeToRefs } from 'pinia';
-import { Component, computed, nextTick, onMounted, Prop, Ref, ref, watch } from 'vue';
+import { Component, computed, nextTick, onBeforeUnmount, onMounted, Prop, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
+import ModalImportSchema from '@/components/ModalImportSchema.vue';
 import ModalNewSchema from '@/components/ModalNewSchema.vue';
 import MiscContext from '@/components/WorkspaceExploreBarMiscContext.vue';
 import MiscFolderContext from '@/components/WorkspaceExploreBarMiscFolderContext.vue';
@@ -177,15 +186,18 @@ import WorkspaceExploreBarSchema from '@/components/WorkspaceExploreBarSchema.vu
 import DatabaseContext from '@/components/WorkspaceExploreBarSchemaContext.vue';
 import TableContext from '@/components/WorkspaceExploreBarTableContext.vue';
 import { useTreeNavigation } from '@/composables/useTreeNavigation';
+import Application from '@/ipc-api/Application';
 import Databases from '@/ipc-api/Databases';
 import Tables from '@/ipc-api/Tables';
 import Views from '@/ipc-api/Views';
 import { announce } from '@/libs/a11y/announce';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
+import { CREATABLE_ELEMENTS } from '@/libs/commandPalette/items';
 import { isSchemaVisible, parseExplorebarSearch } from '@/libs/explorebarSearch';
 import { getExplorebarWidth } from '@/libs/resizePanels';
 import { useConnectionsStore } from '@/stores/connections';
 import { useNotificationsStore } from '@/stores/notifications';
+import { useSchemaExportStore } from '@/stores/schemaExport';
 import { useSettingsStore } from '@/stores/settings';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
@@ -198,6 +210,7 @@ const props = defineProps({
 
 const { getConnectionName } = useConnectionsStore();
 const { addNotification } = useNotificationsStore();
+const { showExportModal } = useSchemaExportStore();
 const settingsStore = useSettingsStore();
 const workspacesStore = useWorkspacesStore();
 
@@ -226,6 +239,9 @@ const databases: Ref<string[]> = ref([]);
 const schema: Ref<Component & { selectSchema: (name: string) => void; $refs: {schemaAccordion: HTMLDetailsElement} }[]> = ref(null);
 const isRefreshing = ref(false);
 const isNewDBModal = ref(false);
+const importModalRef: Ref<Component & { startImport: (file: string) => void }> = ref(null);
+/** Schema being imported, empty while the import modal is closed */
+const importSchemaName = ref('');
 const localWidth = ref(null);
 const explorebarWidthInterval = ref(null);
 const searchTermInterval = ref(null);
@@ -373,30 +389,64 @@ const hideNewDBModal = () => {
    isNewDBModal.value = false;
 };
 
-const openCreateElementTab = (element: string) => {
+const openCreateElementTab = (element: string, schema = selectedSchema.value) => {
    closeDatabaseContext();
    closeMiscFolderContext();
 
    newTab({
       uid: workspace.value.uid,
-      schema: selectedSchema.value,
+      schema,
       elementName: '',
       elementType: element,
       type: `new-${element}`
    });
 };
 
-const openSchemaDiagramTab = () => {
+const openSchemaDiagramTab = (schema = selectedSchema.value) => {
    closeDatabaseContext();
 
    newTab({
       uid: workspace.value.uid,
-      schema: selectedSchema.value,
-      elementName: selectedSchema.value,
+      schema,
+      elementName: schema,
       elementType: 'schema',
       type: 'schema-diagram'
    });
 };
+
+const importSchema = async (schema: string) => {
+   const result = await Application.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'SQL', extensions: ['sql'] }] });
+   if (result && !result.canceled) {
+      importSchemaName.value = schema;
+      await nextTick();
+      importModalRef.value.startImport(result.filePaths[0]);
+   }
+};
+
+/** Schema the command palette acts on: the one selected in the explorer */
+const currentSchema = () => workspace.value.breadcrumbs.schema;
+
+// Emitted by the command palette, handled by the selected workspace only
+const paletteListeners: [string, () => void][] = [
+   ['refresh-structure', () => refresh()],
+   ['disconnect-workspace', () => disconnectWorkspace(props.connection.uid)],
+   ['create-new-schema', showNewDBModal],
+   ['open-schema-diagram', () => currentSchema() && openSchemaDiagramTab(currentSchema())],
+   ['export-schema', () => currentSchema() && showExportModal(currentSchema())],
+   ['import-schema', () => currentSchema() && importSchema(currentSchema())],
+   ...CREATABLE_ELEMENTS.map(({ element }): [string, () => void] =>
+      [`create-element-${element}`, () => currentSchema() && openCreateElementTab(element, currentSchema())])
+];
+
+const togglePaletteListeners = (enabled: boolean) => {
+   for (const [event, listener] of paletteListeners) {
+      ipcRenderer.removeListener(event, listener);
+      if (enabled) ipcRenderer.on(event, listener);
+   }
+};
+
+watch(() => props.isSelected, togglePaletteListeners, { immediate: true });
+onBeforeUnmount(() => togglePaletteListeners(false));
 
 const openSchemaContext = (payload: { schema: string; event: PointerEvent }) => {
    selectedSchema.value = payload.schema;

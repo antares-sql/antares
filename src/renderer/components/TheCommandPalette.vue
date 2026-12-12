@@ -89,7 +89,7 @@ import TheCommandPaletteRow from '@/components/TheCommandPaletteRow.vue';
 import { useFocusTrap } from '@/composables/useFocusTrap';
 import Application from '@/ipc-api/Application';
 import { announce } from '@/libs/a11y/announce';
-import { buildItems, PaletteAction, PaletteContext } from '@/libs/commandPalette/items';
+import { buildItems, CREATABLE_ELEMENTS, PaletteAction, PaletteContext } from '@/libs/commandPalette/items';
 import { buildResults, flattenSections, PaletteRow, VIRTUAL_SCROLL_THRESHOLD } from '@/libs/commandPalette/results';
 import { recordUse } from '@/libs/commandPalette/usage';
 import { loadUsage, saveUsage } from '@/libs/commandPalette/usageStore';
@@ -159,7 +159,22 @@ const context = computed((): PaletteContext => {
             })),
             structure: workspace.structure
                .filter(schema => workspace.loadedSchemas.has(schema.name))
-               .map(schema => ({ name: schema.name, tables: schema.tables.map(table => ({ name: table.name, type: table.type })) }))
+               .map(schema => ({ name: schema.name, tables: schema.tables.map(table => ({ name: table.name, type: table.type })) })),
+            tools: {
+               usersManagement: !!workspace.customizations?.usersManagement,
+               processesList: !!workspace.customizations?.processesList,
+               variables: !!workspace.customizations?.variables
+            },
+            readonly: !!connectionsStore.getConnectionByUid(workspace.uid)?.readonly,
+            schema: workspace.breadcrumbs?.schema || null,
+            explorer: {
+               schemas: !!workspace.customizations?.schemas,
+               schemaExport: !!workspace.customizations?.schemaExport,
+               schemaImport: !!workspace.customizations?.schemaImport
+            },
+            creatable: CREATABLE_ELEMENTS
+               .filter(({ flag }) => !!workspace.customizations?.[flag as keyof typeof workspace.customizations])
+               .map(({ element }) => element)
          }
          : null,
       notes: connectionNotes.value,

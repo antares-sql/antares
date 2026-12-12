@@ -29,7 +29,12 @@ const ctx = (fields: Partial<PaletteContext> = {}): PaletteContext => ({
       connected: true,
       selectedTabType: 'query',
       tabs: [{ uid: 't1', type: 'query', index: 1, content: 'SELECT *\nFROM actor' }],
-      structure: [{ name: 'public', tables: [{ name: 'actor', type: 'table' }, { name: 'actor_info', type: 'view' }] }]
+      structure: [{ name: 'public', tables: [{ name: 'actor', type: 'table' }, { name: 'actor_info', type: 'view' }] }],
+      tools: { usersManagement: true, processesList: true, variables: false },
+      readonly: false,
+      schema: 'public',
+      explorer: { schemas: true, schemaExport: true, schemaImport: true },
+      creatable: ['table', 'view', 'trigger-function']
    },
    notes: [],
    updatesDisabled: false,
@@ -68,6 +73,48 @@ describe('command palette items', () => {
       expect(commandsWith({ selectedTabType: 'table-props' })).toContain('save-content');
       expect(commandsWith({ selectedTabType: 'temp-routine-props' })).toContain('save-content');
       expect(commandsWith({ selectedTabType: 'new-view' })).toContain('save-content');
+   });
+
+   it('tools only when connected and available on the engine', () => {
+      const connected = commandsWith({});
+      expect(connected).toEqual(expect.arrayContaining(['open-users-management', 'open-processes-list']));
+      expect(connected).not.toContain('open-variables');
+
+      const disconnected = commandsWith({ connected: false });
+      expect(disconnected).not.toContain('open-users-management');
+      expect(disconnected).not.toContain('open-processes-list');
+      expect(commandsWith({}, false)).not.toContain('open-users-management');
+   });
+
+   it('explorer actions on the connection and on the current schema', () => {
+      const all = commandsWith({});
+      expect(all).toEqual(expect.arrayContaining(['refresh-structure', 'disconnect-workspace', 'create-new-schema', 'open-schema-diagram', 'export-schema', 'import-schema']));
+
+      const noSchema = commandsWith({ schema: null });
+      expect(noSchema).toEqual(expect.arrayContaining(['refresh-structure', 'disconnect-workspace', 'create-new-schema']));
+      expect(noSchema).not.toContain('open-schema-diagram');
+      expect(noSchema).not.toContain('export-schema');
+
+      expect(commandsWith({ readonly: true })).not.toContain('import-schema');
+      const limited = commandsWith({ explorer: { schemas: false, schemaExport: false, schemaImport: false } });
+      expect(limited).not.toContain('create-new-schema');
+      expect(limited).not.toContain('export-schema');
+      expect(limited).not.toContain('import-schema');
+      expect(commandsWith({ connected: false })).not.toContain('refresh-structure');
+
+      const diagram = buildItems(ctx()).find(item => item.id === 'command:open-schema-diagram');
+      expect(diagram.detail).toBe('public');
+   });
+
+   it('new elements in the current schema, only those the engine can create', () => {
+      const all = commandsWith({});
+      expect(all).toEqual(expect.arrayContaining(['create-element-table', 'create-element-view', 'create-element-trigger-function']));
+      expect(all).not.toContain('create-element-scheduler');
+      expect(buildItems(ctx()).find(item => item.id === 'command:create-element-table').detail).toBe('public');
+
+      expect(commandsWith({ schema: null })).not.toContain('create-element-table');
+      expect(commandsWith({ readonly: true })).not.toContain('create-element-table');
+      expect(commandsWith({ connected: false })).not.toContain('create-element-table');
    });
 
    it('tab bar commands follow the open tabs', () => {

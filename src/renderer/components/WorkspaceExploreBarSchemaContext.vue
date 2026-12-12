@@ -24,7 +24,7 @@
                <span class="d-flex">
                   <BaseIcon
                      class="mt-1 mr-1"
-                     icon-name="table"
+                     icon-name="table+plus"
                      :size="18"
                   /> {{ t('database.table') }}</span>
             </div>
@@ -36,7 +36,7 @@
                <span class="d-flex">
                   <BaseIcon
                      class="mt-1 mr-1"
-                     icon-name="view"
+                     icon-name="view+plus"
                      :size="18"
                   /> {{ t('database.view') }}</span>
             </div>
@@ -48,7 +48,7 @@
                <span class="d-flex">
                   <BaseIcon
                      class="mt-1 mr-1"
-                     icon-name="view"
+                     icon-name="view+plus"
                      :size="18"
                   /> {{ t('database.materializedView') }}</span>
             </div>
@@ -60,7 +60,7 @@
                <span class="d-flex">
                   <BaseIcon
                      class="mt-1 mr-1"
-                     icon-name="table+cog"
+                     icon-name="trigger-function+plus"
                      :size="18"
                   /> {{ t('database.trigger', 1) }}</span>
             </div>
@@ -72,7 +72,7 @@
                <span class="d-flex">
                   <BaseIcon
                      class="mt-1 mr-1"
-                     icon-name="routine"
+                     icon-name="routine+plus"
                      :size="18"
                   /> {{ t('database.storedRoutine', 1) }}</span>
             </div>
@@ -84,7 +84,7 @@
                <span class="d-flex">
                   <BaseIcon
                      class="mt-1 mr-1"
-                     icon-name="function"
+                     icon-name="function+plus"
                      :size="18"
                   /> {{ t('database.function', 1) }}</span>
             </div>
@@ -96,7 +96,7 @@
                <span class="d-flex">
                   <BaseIcon
                      class="mt-1 mr-1"
-                     icon-name="trigger-function"
+                     icon-name="function+plus"
                      :size="18"
                   /> {{ t('database.triggerFunction', 1) }}</span>
             </div>
@@ -108,7 +108,7 @@
                <span class="d-flex">
                   <BaseIcon
                      class="mt-1 mr-1"
-                     icon-name="scheduler"
+                     icon-name="scheduler+plus"
                      :size="18"
                   /> {{ t('database.scheduler', 1) }}</span>
             </div>
@@ -157,7 +157,7 @@
       <div
          v-if="workspace.customizations.schemaImport && !connection.readonly"
          class="context-element"
-         @click="initImport"
+         @click="importSchema"
       >
          <span class="d-flex">
             <BaseIcon
@@ -217,26 +217,18 @@
          :selected-schema="selectedSchema"
          @close="hideEditModal"
       />
-      <ModalImportSchema
-         v-if="isImportSchemaModal"
-         ref="importModalRef"
-         :selected-schema="selectedSchema"
-         @close="hideImportSchemaModal"
-      />
    </BaseContextMenu>
 </template>
 
 <script setup lang="ts">
 import { storeToRefs } from 'pinia';
-import { Component, computed, nextTick, Ref, ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ConfirmModal from '@/components/BaseConfirmModal.vue';
 import BaseContextMenu from '@/components/BaseContextMenu.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import ModalEditSchema from '@/components/ModalEditSchema.vue';
-import ModalImportSchema from '@/components/ModalImportSchema.vue';
-import Application from '@/ipc-api/Application';
 import Schema from '@/ipc-api/Schema';
 import { copyText } from '@/libs/copyText';
 import { useConnectionsStore } from '@/stores/connections';
@@ -262,6 +254,7 @@ const emit = defineEmits([
    'open-create-scheduler-tab',
    'open-create-user-type-tab',
    'open-schema-diagram-tab',
+   'import-schema',
    'close-context',
    'reload'
 ]);
@@ -280,10 +273,8 @@ const {
    changeBreadcrumbs
 } = workspacesStore;
 
-const importModalRef: Ref<Component & {startImport: (file: string) => void}> = ref(null);
 const isDeleteModal = ref(false);
 const isEditModal = ref(false);
-const isImportSchemaModal = ref(false);
 
 const workspace = computed(() => getWorkspace(selectedWorkspace.value));
 const connection = computed(() => getConnectionByUid(selectedWorkspace.value));
@@ -351,23 +342,10 @@ const showExportSchemaModal = () => {
    closeContext();
 };
 
-const showImportSchemaModal = () => {
-   isImportSchemaModal.value = true;
-};
-
-const hideImportSchemaModal = () => {
-   isImportSchemaModal.value = false;
+/** The import modal is in the explorer bar, which also opens it from the command palette */
+const importSchema = () => {
+   emit('import-schema');
    closeContext();
-};
-
-const initImport = async () => {
-   const result = await Application.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'SQL', extensions: ['sql'] }] });
-   if (result && !result.canceled) {
-      const file = result.filePaths[0];
-      showImportSchemaModal();
-      await nextTick();
-      importModalRef.value.startImport(file);
-   }
 };
 
 const closeContext = () => {

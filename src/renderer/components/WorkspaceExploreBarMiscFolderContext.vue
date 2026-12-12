@@ -11,7 +11,7 @@
          <span class="d-flex">
             <BaseIcon
                class="mt-1 mr-1"
-               icon-name="table+cog"
+               icon-name="view+plus"
                :size="18"
             /> {{ t('database.createNewView') }}</span>
       </div>
@@ -23,7 +23,7 @@
          <span class="d-flex">
             <BaseIcon
                class="mt-1 mr-1"
-               icon-name="table+cog"
+               icon-name="view+plus"
                :size="18"
             /> {{ t('database.createNewMaterializedView') }}</span>
       </div>
@@ -35,7 +35,7 @@
          <span class="d-flex">
             <BaseIcon
                class="mt-1 mr-1"
-               icon-name="table+cog"
+               icon-name="trigger-function+plus"
                :size="18"
             /> {{ t('database.createNewTrigger') }}</span>
       </div>
@@ -47,7 +47,7 @@
          <span class="d-flex">
             <BaseIcon
                class="mt-1 mr-1"
-               icon-name="routine"
+               icon-name="routine+plus"
                :size="18"
             /> {{ t('database.createNewRoutine') }}</span>
       </div>
@@ -59,7 +59,7 @@
          <span class="d-flex">
             <BaseIcon
                class="mt-1 mr-1"
-               icon-name="function"
+               icon-name="function+plus"
                :size="18"
             /> {{ t('database.createNewFunction') }}</span>
       </div>
@@ -71,7 +71,7 @@
          <span class="d-flex">
             <BaseIcon
                class="mt-1 mr-1"
-               icon-name="trigger-function"
+               icon-name="function+plus"
                :size="18"
             /> {{ t('database.createNewFunction') }}</span>
       </div>
@@ -83,7 +83,7 @@
          <span class="d-flex">
             <BaseIcon
                class="mt-1 mr-1"
-               icon-name="scheduler"
+               icon-name="scheduler+plus"
                :size="18"
             /> {{ t('database.createNewScheduler') }}</span>
       </div>

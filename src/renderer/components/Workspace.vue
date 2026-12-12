@@ -886,8 +886,14 @@ const elementIcons: Record<string, string> = {
    userType: 'shapes'
 };
 
-/** Icon of a database element with a badge (e.g. `plus` for new, `cog` for settings) */
-const elementIcon = (elementType: string, badge: string) => `${elementIcons[elementType] ?? 'table'}+${badge}`;
+/**
+ * Icon of a database element with a badge (e.g. `plus` for new, `cog` for settings).
+ * New element tabs have kebab-case types (`trigger-function`), the others camelCase (`triggerFunction`)
+ */
+const elementIcon = (elementType: string, badge: string) => {
+   const type = elementType?.replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase());
+   return `${elementIcons[type] ?? 'table'}+${badge}`;
+};
 
 const { cutText } = useFilters();
 const workspacesStore = useWorkspacesStore();
@@ -1363,6 +1369,10 @@ const tabShortcutListeners: [string, () => void][] = [
    ['close-tab', onCloseTab],
    ['next-tab', () => selectNextTab({ uid: props.connection.uid })],
    ['prev-tab', () => selectPrevTab({ uid: props.connection.uid })],
+   // Emitted by the command palette
+   ['open-users-management', showUsersModal],
+   ['open-processes-list', showProcessesModal],
+   ['open-variables', showVariablesModal],
    ...Array.from({ length: 9 }, (_, i): [string, () => void] => [`select-tab-${i + 1}`, () => {
       const tabs = getActiveGroupTabs(props.connection.uid);
       if (tabs[i])
