@@ -417,8 +417,8 @@ if (!connectionsArr.value.length)
       pointer-events: none;
       // It lingers a moment after the pointer leaves the bar, so it can still be reached from a little farther away
       transition:
-         opacity 0.12s 0.3s,
-         pointer-events 0s 0.3s allow-discrete,
+         opacity 0.18s ease-in 0.12s, // gone 0.3s after the pointer left, wait included
+         pointer-events 0s 0.25s allow-discrete, // clickable until it is almost gone
          background-color 0.25s, // also when the accent changes with the connection
          color 0.25s;
 
@@ -441,6 +441,7 @@ if (!connectionsArr.value.length)
       opacity: 1;
       pointer-events: auto;
       transition-delay: 0.15s, 0.15s, 0s, 0s; // only the appearance waits, not the color
+      transition-duration: 0.12s, 0s, 0.25s, 0.25s; // and it appears quickly
    }
 
    // Expanded: an open folder (tinted with its color in both states) gets a stripe in its color, its name as a heading
