@@ -166,6 +166,7 @@ changeAccentColor();
     bottom: 0;
     left: 0;
     right: 0;
+    transition: background-color 0.25s, color 0.25s;
 
     .footer-elements {
       list-style: none;

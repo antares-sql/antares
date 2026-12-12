@@ -8,13 +8,6 @@
       <!-- Tab on the right edge, shown on hover (and on keyboard focus): widens the bar to show the full names -->
       <button
          ref="expandToggle"
-         v-tooltip="{
-            strategy: 'fixed',
-            placement: 'right',
-            popperClass: 'settingbar-tooltip',
-            content: t('connection.expandConnections'),
-            disabled: isExpanded
-         }"
          type="button"
          class="settingbar-expand-tab"
          :style="{ top: `${sidebarConnectionsHeight / 2}px` }"
