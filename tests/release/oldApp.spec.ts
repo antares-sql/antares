@@ -7,7 +7,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-import { launchOld, previousVersions } from './helpers/oldApp';
+import { killOldApps, launchOld, previousVersions } from './helpers/oldApp';
 
 const versions = previousVersions();
 
@@ -24,6 +24,7 @@ for (const previous of versions) {
       });
 
       test.afterAll(() => {
+         killOldApps();
          fs.rmSync(profileDir, { recursive: true, force: true });
       });
 

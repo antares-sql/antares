@@ -36,7 +36,7 @@
     "test:packaged": "cross-env NODE_ENV=production npm run compile && electron-builder --dir --publish never && npm run test:packaged-dry",
     "test:packaged-dry": "xvfb-maybe -- playwright test tests/packaged",
     "test:release": "npm run test:packaged && npm run test:release-dry",
-    "test:release-dry": "node scripts/releaseCheck/previousVersions.js && xvfb-maybe -- playwright test tests/release",
+    "test:release-dry": "node scripts/releaseCheck/previousVersions.js && xvfb-maybe -- playwright test tests/release --workers=1",
     "lint": "eslint . --ext .js,.ts,.vue && stylelint \"./src/**/*.{css,scss,sass,vue}\"",
     "lint:fix": "eslint . --ext .js,.ts,.vue --fix && stylelint \"./src/**/*.{css,scss,sass,vue}\" --fix",
     "contributors:add": "all-contributors add",

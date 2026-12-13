@@ -24,7 +24,7 @@ Read the unreleased part of `CHANGELOG.md` too. Keep the list: step 4 walks thro
 and the last tag:
 
 ```bash
-git diff <tag>..HEAD -- src/renderer/stores src/renderer/libs src/main | grep -nE "^\+.*(migrat|\.delete\(|clearInvalidConfig|new Store\(|localStorage)"
+git diff <tag>..HEAD -- src/renderer/stores src/renderer/libs src/main src/common | grep -nE "^\+.*(migrat|\.delete\(|clearInvalidConfig|new Store\(|localStorage)"
 ```
 
 Every migration or change of a persisted format must have a case in `tests/release/upgrade.spec.ts`
@@ -54,12 +54,19 @@ Classify every failure before going on:
 - **Environment/flaky**: rerun once; if it passes, mention it.
 
 Any failure in `upgrade.spec.ts` is **blocking**: never classify it as known.
+
+**Skipped upgrade tests** are not a pass. They skip when the previous release lacks a feature (detected from its
+stores, e.g. no global "show table size" in a version that already has it per connection). List every skipped test of
+`upgrade.spec.ts` with its reason and check it against that version's changelog: a skip because a store action was
+renamed hides an unchecked migration. Report them under "not verified" unless the feature really doesn't exist there.
 Upgraded profiles stay in `%TEMP%/antares-release/<variant>/profile` (with `snapshot.json`, what the old version had).
 
 ## 4. Exploratory pass
 
-Use the **run-app** skill on the packaged build: `ANTARES_PACKAGED_APP` is the exe the tests use
-(`build/win-unpacked/Antares.exe`); appDriver runs `dist/`, which is the same code just compiled.
+Use the **run-app** skill. appDriver runs the compiled `dist/` with the development Electron, not the packaged exe:
+the same code, but packaging problems (asar paths, native modules, workers) are covered only by the automated
+packaged tests of step 3. To look at the packaged app itself, start `build/win-unpacked/Antares.exe` with
+`--user-data-dir=<temp dir> --remote-debugging-port=9339` and the appDriver commands work on it (except `start`/`stop`).
 
 - Every feature and fix from step 1, one by one: does it work, does it look right?
 - Screenshots (and **Read every PNG**): start screen, a connected workspace, query results, settings, light and

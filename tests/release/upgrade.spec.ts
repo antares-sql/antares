@@ -16,7 +16,7 @@ import { ElectronApplication, Page } from 'playwright';
 
 import { connectFromUi, invoke, launchPackaged, withStores } from '../helpers/electronApp';
 import { omit, pickKeys } from './helpers/expectations';
-import { launchOld, previousVersions } from './helpers/oldApp';
+import { killOldApps, launchOld, previousVersions } from './helpers/oldApp';
 import { readPlainStores, SEED_UIDS, SEED_VALUES, seedProfile, Snapshot, Variant, variantsFor } from './helpers/seeds';
 
 type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -91,6 +91,7 @@ for (const previous of versions) {
          let state: NewState;
 
          test.beforeAll(async () => {
+            test.setTimeout(300000);
             snapshot = await seedWithPrevious(previous, variant, profileDir);
             if (variant === 'stable-default-theme') // Untouched copy for the lost key tests
                fs.cpSync(profileDir, path.join(ROOT, variant, 'pristine'), { recursive: true });
@@ -100,6 +101,7 @@ for (const previous of versions) {
          });
 
          test.afterAll(async () => {
+            killOldApps(); // only if the seed was aborted
             await app?.close();
          });
 
@@ -191,6 +193,44 @@ for (const previous of versions) {
             }
          });
 
+         test('the new build loads the data, not only keeps the files', async () => {
+            // Loaded by the stores: a format the new build can't read would be dropped at the next write
+            const loaded = await withStores(page, (stores, uids) => {
+               const settings = stores.get('settings');
+               const workspaces = stores.get('workspaces');
+               const tabsOf = (uid: string) => (workspaces.getWorkspace(uid)?.tabs ?? []).map((t: { content: string }) => t.content);
+               return JSON.parse(JSON.stringify({
+                  settings: {
+                     locale: settings.locale,
+                     dataTabLimit: settings.dataTabLimit,
+                     editorFontSize: settings.editorFontSize,
+                     lineWrap: settings.lineWrap,
+                     restoreTabs: settings.restoreTabs
+                  },
+                  aiAgents: (settings.aiAgents ?? []).map((a: { id: string }) => a.id),
+                  tabs: { mysql: tabsOf(uids.mysql), sqlite: tabsOf(uids.sqlite) },
+                  notes: stores.get('scratchpad').connectionNotes.map((n: { note: string }) => n.note),
+                  history: (stores.get('history').history[uids.mysql] ?? []).map((h: { sql: string }) => h.sql),
+                  themes: stores.has('themes') ? stores.get('themes').allThemes.map((t: { id: string }) => t.id) : []
+               }));
+            }, SEED_UIDS);
+
+            expect.soft(loaded.settings).toEqual({
+               locale: SEED_VALUES.locale,
+               dataTabLimit: SEED_VALUES.pageSize,
+               editorFontSize: SEED_VALUES.editorFontSize,
+               lineWrap: true,
+               restoreTabs: true
+            });
+            expect.soft(loaded.tabs.mysql, 'restored MySQL tab').toContain(`SELECT '${SEED_VALUES.marker}' AS marker`);
+            expect.soft(loaded.tabs.sqlite, 'restored SQLite tab').toContain('SELECT COUNT(*) AS fruits FROM fruits');
+            expect.soft(loaded.notes).toContain(SEED_VALUES.note);
+            expect.soft(loaded.history).toContain(`SELECT '${SEED_VALUES.marker}' AS marker`);
+            if (snapshot.features.themes) expect.soft(loaded.themes).toContain(SEED_VALUES.theme.id);
+            if (variant === 'stable-editor-theme' && snapshot.features.editorThemeSetting) expect.soft(loaded.themes).toContain('dark-monokai');
+            if (snapshot.features.ai) expect.soft(loaded.aiAgents).toContain(SEED_VALUES.agent.id);
+         });
+
          test('rewrites both key copies', async () => {
             const [local, session] = await page.evaluate(() => [
                localStorage.getItem('key'),
@@ -206,6 +246,12 @@ for (const previous of versions) {
             const again = await readNewState(page, profileDir);
 
             expectSameData(again, snapshot);
+            // After a whole session of the new build (tabs restored, notes and history loaded) every store is still there
+            for (const name of Object.keys(snapshot.files)) {
+               if (name === 'settings' || name === 'shortcuts') continue; // compared above / customized record only
+               const reference = name === 'themes' ? { installed: snapshot.files.themes.installed } : snapshot.files[name];
+               expect.soft(pickKeys(again.files[name], reference), `${name} after a session`).toEqual(reference);
+            }
             const ids = (again.files.themes?.installed ?? []).map((t: Json) => t.id);
             expect(new Set(ids).size, 'duplicated installed themes').toBe(ids.length);
             expect(again.files.settings.application_theme).toBe(state.files.settings.application_theme);

@@ -33,6 +33,9 @@ export interface OldApp {
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
+/** Old apps of this worker still running: killed by killOldApps() when a test is aborted (timeout) mid-way */
+const running = new Set<ChildProcess>();
+
 /** Previous releases with a portable build on this machine; empty off Windows or before the download script ran */
 export function previousVersions (): PreviousVersion[] {
    if (!fs.existsSync(PREVIOUS_FILE)) return [];
@@ -64,6 +67,12 @@ function killTree (child: ChildProcess) {
    catch {}
 }
 
+/** Kills the old apps left running by an aborted test, so that the next run finds its ports free */
+export function killOldApps (): void {
+   for (const child of running) killTree(child);
+   running.clear();
+}
+
 /** Launches a previous release on `profileDir`; resolves once its main window has rendered */
 export async function launchOld (previous: PreviousVersion, profileDir: string): Promise<OldApp> {
    const port = PORT_BASE + (previous.label === 'stable' ? 0 : 1);
@@ -76,8 +85,10 @@ export async function launchOld (previous: PreviousVersion, profileDir: string):
       stdio: ['ignore', logFile, logFile]
    });
    let exited = false;
+   running.add(child);
    child.once('exit', () => {
       exited = true;
+      running.delete(child);
    });
 
    let browser: Browser;
@@ -94,6 +105,12 @@ export async function launchOld (previous: PreviousVersion, profileDir: string):
       }
       if (!page) throw new Error(`Main window of Antares ${previous.version} not found`);
       await page.waitForLoadState('load');
+
+      // Seeding writes to the profile: never let it reach the user's real one
+      const userData = await page.evaluate(() => require('@electron/remote').app.getPath('userData'));
+      if (path.resolve(userData).toLowerCase() !== path.resolve(profileDir).toLowerCase())
+         throw new Error(`Antares ${previous.version} ignored --user-data-dir: it uses ${userData}`);
+
       await page.locator('#wrapper').waitFor({ state: 'visible', timeout: 60000 });
 
       const quit = async () => {
