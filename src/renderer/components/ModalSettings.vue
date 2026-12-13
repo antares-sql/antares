@@ -303,7 +303,20 @@
 
                      <div v-show="selectedTab === 'about'" class="panel-body py-4">
                         <div class="text-center">
-                           <img :src="appLogo" width="128">
+                           <button
+                              class="about-logo"
+                              :class="{'about-logo--shake': logoShaking}"
+                              :aria-label="appName"
+                              @click="onLogoClick"
+                              @animationend="logoShaking = false"
+                           >
+                              <img
+                                 :src="appLogo"
+                                 width="128"
+                                 alt=""
+                              >
+                           </button>
+                           <ModalSettingsAboutExtra v-if="showExtra" @close="showExtra = false" />
                            <h4>{{ appName }}</h4>
                            <p class="mb-2">
                               {{ t('general.version') }} {{ appVersion }}<br>
@@ -365,7 +378,7 @@
 <script setup lang="ts">
 import { shell } from 'electron';
 import { storeToRefs } from 'pinia';
-import { computed, onBeforeUnmount, Ref, ref } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, Ref, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
@@ -439,6 +452,27 @@ const queryHistorySizes = computed(() => [0, 100, 1000, 5000].map(value => ({
 })));
 const contributors = process.env.APP_CONTRIBUTORS;
 const appLogo = require('../images/logo.svg');
+
+const ModalSettingsAboutExtra = defineAsyncComponent(() => import('@/components/ModalSettingsAboutExtra.vue'));
+const showExtra = ref(false);
+const logoShaking = ref(false);
+let logoClicks = 0;
+let lastLogoClick = 0;
+
+const onLogoClick = async () => {
+   if (showExtra.value) return;
+   logoShaking.value = false;
+   await nextTick();
+   logoShaking.value = true;
+
+   const now = Date.now();
+   logoClicks = now - lastLogoClick <= 1000 ? logoClicks + 1 : 1;
+   lastLogoClick = now;
+   if (logoClicks >= 7) {
+      logoClicks = 0;
+      showExtra.value = true;
+   }
+};
 
 const localLocale: Ref<AvailableLocale> = ref(null);
 const defaultCopyType: Ref<string> = ref(null);
@@ -559,6 +593,22 @@ onBeforeUnmount(() => {
     }
   }
 
+  .about-logo {
+    display: inline-block;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: default;
+
+    img {
+      display: block;
+    }
+
+    &--shake {
+      animation: about-logo-shake 0.3s ease-in-out;
+    }
+  }
+
   // Sections on the left, the selected one on the right
   .settings-layout {
     display: flex;
@@ -609,5 +659,16 @@ onBeforeUnmount(() => {
       overflow: auto;
     }
   }
+}
+
+@keyframes about-logo-shake {
+  20% { transform: translateX(-4px) rotate(-3deg); }
+  40% { transform: translateX(4px) rotate(3deg); }
+  60% { transform: translateX(-3px) rotate(-2deg); }
+  80% { transform: translateX(2px) rotate(1deg); }
+}
+
+:root[data-reduced-motion] #settings .about-logo--shake {
+  animation: none;
 }
 </style>
