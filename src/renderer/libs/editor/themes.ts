@@ -232,6 +232,6 @@ export const buildFontTheme = (size: FontSize): Extension => EditorView.theme({
       fontSize: editorFontSizeCss(size)
    },
    '.cm-scroller': {
-      fontFamily: '\'Monaco\', \'Menlo\', \'Ubuntu Mono\', \'Consolas\', \'Source Code Pro\', \'source-code-pro\', monospace'
+      fontFamily: 'var(--editor-font-family)'
    }
 });

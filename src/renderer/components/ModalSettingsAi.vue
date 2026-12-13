@@ -371,7 +371,7 @@ const toggleEnabled = () => {
   }
 
   .ai-agent-command {
-    font-family: monospace;
+    font-family: var(--editor-font-family);
     font-size: 0.65rem;
     color: var(--text-muted);
   }

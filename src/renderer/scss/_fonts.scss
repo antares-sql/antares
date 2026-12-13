@@ -63,3 +63,44 @@
 html[data-ui-font] body {
   font-family: var(--ui-font-family);
 }
+
+// Source Code Pro (Adobe, SIL OFL 1.1, hinted TTF builds of the official release 2.042R-u/1.062R-i):
+// the code font, bundled for the same reason. Regular and bold, upright and italic (the styles of
+// the editor themes). Every monospace text uses it through --editor-font-family.
+
+@font-face {
+  font-family: "Source Code Pro";
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url("../fonts/source-code-pro/SourceCodePro-Regular.ttf.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Source Code Pro";
+  font-style: italic;
+  font-weight: 400;
+  font-display: block;
+  src: url("../fonts/source-code-pro/SourceCodePro-It.ttf.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Source Code Pro";
+  font-style: normal;
+  font-weight: 700;
+  font-display: block;
+  src: url("../fonts/source-code-pro/SourceCodePro-Bold.ttf.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Source Code Pro";
+  font-style: italic;
+  font-weight: 700;
+  font-display: block;
+  src: url("../fonts/source-code-pro/SourceCodePro-BoldIt.ttf.woff2") format("woff2");
+}
+
+// Code editors, highlighted SQL, code previews, debug console
+:root {
+  --editor-font-family: "Source Code Pro", "Cascadia Mono", Consolas, Menlo, "DejaVu Sans Mono", monospace;
+}

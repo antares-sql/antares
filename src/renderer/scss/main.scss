@@ -588,7 +588,7 @@ option:checked {
  * as in the editor: containers can set it to the editor's one with var(--syntax-foreground).
  */
 code.sql {
-  font-family: monospace;
+  font-family: var(--editor-font-family);
 }
 
 @each $token in (keyword, operator, type, builtin, number, atom, string, regexp, comment, variable, property, punctuation, meta, invalid) {
@@ -602,7 +602,7 @@ code.sql {
 /*
  * Code shown or written outside the query editor looks like it (history and notes previews, note editors):
  * editor colors (--syntax-*) inside the theme border. .code-frame-font adds the editor font
- * (--editor-font-size set by App.vue, same families as libs/editor/themes buildFontTheme).
+ * (--editor-font-size set by App.vue, --editor-font-family in _fonts.scss).
  */
 .code-frame {
   border: 1px solid var(--border);
@@ -613,7 +613,7 @@ code.sql {
 }
 
 .code-frame-font {
-  font-family: "Monaco", "Menlo", "Ubuntu Mono", "Consolas", "Source Code Pro", "source-code-pro", monospace;
+  font-family: var(--editor-font-family);
   font-size: var(--editor-font-size, 14px);
   line-height: 1.4;
 }

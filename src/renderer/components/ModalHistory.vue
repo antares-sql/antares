@@ -499,7 +499,7 @@ onBeforeUnmount(() => {
 }
 
 .history-sql {
-  font-family: monospace;
+  font-family: var(--editor-font-family);
   font-size: 0.7rem;
   color: var(--syntax-foreground, var(--text));
 }

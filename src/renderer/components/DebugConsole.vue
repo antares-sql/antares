@@ -501,7 +501,7 @@ onMounted(() => {
       min-height: 0;
       overflow: auto;
       padding: 2px 0 4px;
-      font-family: "SF Mono", "Cascadia Mono", Consolas, "Roboto Mono", Menlo, monospace;
+      font-family: var(--editor-font-family);
       font-size: 0.7rem;
       line-height: 1.5;
 
