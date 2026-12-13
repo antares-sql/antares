@@ -40,6 +40,8 @@ export const useSettingsStore = defineStore('settings', {
       dataTabLimit: settingsStore.get('data_tab_limit', 1000) as number,
       /** Values of the data grids colored by their data type (strings, numbers, dates...) */
       dataTypeColors: settingsStore.get('data_type_colors', true) as boolean,
+      /** Results grids show the number of each row in a first column */
+      showRowNumbers: settingsStore.get('show_row_numbers', false) as boolean,
       /** Rows kept of each result of the query tabs (0 = all): a whole huge result exceeds the memory of the app */
       queryResultsLimit: settingsStore.get('query_results_limit', 100000) as number,
       /** Queries kept in the history of each connection (0 = history off): lowering it trims a connection at its next query */
@@ -90,6 +92,10 @@ export const useSettingsStore = defineStore('settings', {
       changeDataTypeColors (enabled: boolean) {
          this.dataTypeColors = enabled;
          settingsStore.set('data_type_colors', this.dataTypeColors);
+      },
+      changeShowRowNumbers (enabled: boolean) {
+         this.showRowNumbers = enabled;
+         settingsStore.set('show_row_numbers', this.showRowNumbers);
       },
       changeQueryResultsLimit (limit: number) {
          this.queryResultsLimit = limit;

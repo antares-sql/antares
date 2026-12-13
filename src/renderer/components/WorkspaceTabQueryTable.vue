@@ -63,10 +63,18 @@
          role="grid"
          :aria-label="t('general.results')"
          :aria-rowcount="sortedResults.length + 1"
-         :aria-colcount="visibleFieldsCount"
+         :aria-colcount="visibleFieldsCount + (showRowNumbers ? 1 : 0)"
       >
          <div class="thead">
             <div class="tr" role="row">
+               <div
+                  v-if="showRowNumbers"
+                  class="th row-number"
+                  role="columnheader"
+                  :aria-label="t('application.rowNumber')"
+               >
+                  <div>#</div>
+               </div>
                <div
                   v-for="(field, index) in filteredFields"
                   v-show="!hiddenSet.has(field.name)"
@@ -152,6 +160,7 @@
                   :key="row._antares_id"
                   :item-height="rowHeight"
                   :row="row"
+                  :row-number="showRowNumbers ? rowNumberOffset + rowIndexes.get(row._antares_id) + 1 : null"
                   :fields="fieldsObj"
                   :hidden-keys="hiddenKeys"
                   :key-usage="keyUsage"
@@ -357,7 +366,7 @@ const workspacesStore = useWorkspacesStore();
 const { getWorkspace, newTab } = workspacesStore;
 const { addNotification } = useNotificationsStore();
 
-const { /* dataTabLimit: pageSize, */ defaultCopyType, dataTypeColors } = storeToRefs(settingsStore);
+const { dataTabLimit, defaultCopyType, dataTypeColors, showRowNumbers } = storeToRefs(settingsStore);
 
 const props = defineProps({
    results: Array as Prop<QueryResult[]>,
@@ -442,6 +451,19 @@ const isSortable = computed(() => {
 // const isHardSort = computed(() => {
 //    return props.mode === 'table' && localResults.value.length === pageSize.value;
 // });
+
+/** Position of each row in the grid, by _antares_id: computed only while row numbers are shown */
+const rowIndexes = computed(() => {
+   const indexes = new Map<string, number>();
+   if (showRowNumbers.value)
+      sortedResults.value.forEach((row: any, index) => indexes.set(row._antares_id, index));
+   return indexes;
+});
+
+/** Rows of the previous pages: table data counts on from page to page */
+const rowNumberOffset = computed(() => props.mode === 'table' && props.page > 1
+   ? (props.page - 1) * dataTabLimit.value
+   : 0);
 
 const sortedResults = computed(() => {
    // if (currentSort.value[resultsetIndex.value] && !isHardSort.value) {

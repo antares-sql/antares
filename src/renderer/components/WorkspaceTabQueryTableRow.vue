@@ -6,6 +6,14 @@
       :style="{height: itemHeight+'px'}"
    >
       <div
+         v-if="rowNumber !== null"
+         class="td row-number"
+         role="rowheader"
+         @click="selectRow($event, null)"
+      >
+         {{ rowNumber }}
+      </div>
+      <div
          v-for="(col, cKey) in row"
          v-show="cKey !== '_antares_id' && !hiddenKeys.has(cKey as string)"
          :key="cKey"
@@ -277,6 +285,8 @@ const props = defineProps({
    elementType: { type: String, default: 'table' },
    selected: { type: Boolean, default: false },
    selectedCell: { type: String, default: null },
+   /** Number shown in the first column, null without row numbers */
+   rowNumber: { type: Number, default: null },
    /** Keys of the hidden columns */
    hiddenKeys: { type: Set as Prop<Set<string>>, default: () => new Set() }
 });
@@ -736,6 +746,36 @@ onBeforeUnmount(() => {
 
 .textarea-editor {
   height: 50vh !important;
+}
+
+// Row numbers: a first column styled as the header, kept in view when scrolling sideways
+.workspace-query-results .table {
+  .th.row-number,
+  .td.row-number {
+    position: sticky;
+    left: 0;
+    min-width: 1.6rem;
+    max-width: none;
+    background-color: var(--grid-header-bg);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .th.row-number {
+    z-index: 2;
+  }
+
+  .td.row-number {
+    z-index: 1;
+    padding: 0 0.3rem;
+    color: var(--text-muted);
+    cursor: default;
+  }
+
+  .tr.selected .td.row-number {
+    color: var(--primary-color);
+    font-weight: 700;
+  }
 }
 
 .editor-field-info {

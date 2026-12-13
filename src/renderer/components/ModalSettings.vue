@@ -228,6 +228,22 @@
                                        />
                                     </div>
                                  </div>
+                                 <div class="form-group column col-12">
+                                    <div class="col-5 col-sm-12">
+                                       <label class="form-label">
+                                          {{ t('application.showRowNumbers') }}
+                                       </label>
+                                    </div>
+                                    <div class="col-3 col-sm-12">
+                                       <label class="form-switch d-inline-block" @click.prevent="changeShowRowNumbers(!showRowNumbers)">
+                                          <input type="checkbox" :checked="showRowNumbers">
+                                          <i class="form-icon" />
+                                       </label>
+                                    </div>
+                                    <div class="col-4 col-sm-12 px-2 p-vcentered">
+                                       <small class="d-block text-gray settings-hint">{{ t('application.showRowNumbersHint') }}</small>
+                                    </div>
+                                 </div>
                                  <div class="form-group column col-12 mb-0">
                                     <div class="col-5 col-sm-12">
                                        <label class="form-label">
@@ -386,6 +402,7 @@ const {
    notificationsTimeout,
    keepErrorNotifications,
    dataTypeColors,
+   showRowNumbers,
    restoreTabs
 } = storeToRefs(settingsStore);
 
@@ -398,7 +415,8 @@ const {
    updateNotificationsTimeout,
    changeKeepErrorNotifications,
    changeDefaultCopyType,
-   changeDataTypeColors
+   changeDataTypeColors,
+   changeShowRowNumbers
 } = settingsStore;
 const {
    hideSettingModal: closeModal,
