@@ -552,6 +552,8 @@ export const enUS = {
       retry: 'Retry',
       wrapLongLines: 'Wrap long lines',
       autoCloseBrackets: 'Close brackets and quotes',
+      defaultCommitMode: 'Default commit mode',
+      defaultCommitModeHint: 'Used by new query tabs',
       indentation: 'Indentation',
       indentSpaces: '{count} spaces',
       indentTab: 'Tab',

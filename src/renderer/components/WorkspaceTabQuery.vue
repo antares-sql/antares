@@ -577,7 +577,7 @@ const { showScratchpad } = useApplicationStore();
 const { addNote } = useScratchpadStore();
 
 const { consoleHeight } = storeToRefs(useConsoleStore());
-const { executeSelected, queryResultsLimit } = storeToRefs(useSettingsStore());
+const { executeSelected, queryResultsLimit, defaultAutocommit } = storeToRefs(useSettingsStore());
 
 /** Column of the result (1-based position) to sort a query by */
 interface QuerySort {
@@ -605,7 +605,7 @@ const lastQuery = ref('');
 const lastSavedQuery = ref('');
 const isCancelling = ref(false);
 const showCancel = ref(false);
-const autocommit = ref(true);
+const autocommit = ref(defaultAutocommit.value);
 const results = ref([]);
 const selectedSchema = ref(null);
 const resultsCount = ref(0);

@@ -47,6 +47,8 @@ export const useSettingsStore = defineStore('settings', {
       autoComplete: settingsStore.get('auto_complete', true) as boolean,
       lineWrap: settingsStore.get('line_wrap', true) as boolean,
       executeSelected: settingsStore.get('execute_selected', true) as boolean,
+      /** Commit mode of new query tabs: auto commit, or manual commit (each tab can still switch) */
+      defaultAutocommit: settingsStore.get('default_autocommit', true) as boolean,
       /** Code editors close brackets and quotes as they are typed */
       autoCloseBrackets: settingsStore.get('auto_close_brackets', true) as boolean,
       /** Case of the keywords, functions and data types written by "format query" */
@@ -132,6 +134,10 @@ export const useSettingsStore = defineStore('settings', {
       changeExecuteSelected (val: boolean) {
          this.executeSelected = val;
          settingsStore.set('execute_selected', this.executeSelected);
+      },
+      changeDefaultAutocommit (val: boolean) {
+         this.defaultAutocommit = val;
+         settingsStore.set('default_autocommit', this.defaultAutocommit);
       },
       changeAutoCloseBrackets (val: boolean) {
          this.autoCloseBrackets = val;

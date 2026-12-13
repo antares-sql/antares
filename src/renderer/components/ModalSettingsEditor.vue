@@ -44,6 +44,26 @@
                   </label>
                </div>
             </div>
+            <div class="form-group column col-12">
+               <div class="col-5 col-sm-12">
+                  <label class="form-label">
+                     {{ t('application.defaultCommitMode') }}
+                  </label>
+               </div>
+               <div class="col-3 col-sm-12">
+                  <BaseSelect
+                     :model-value="defaultAutocommit"
+                     class="form-select"
+                     :options="commitModes"
+                     option-track-by="code"
+                     option-label="name"
+                     @update:model-value="changeDefaultAutocommit"
+                  />
+               </div>
+               <div class="col-4 col-sm-12 px-2 p-vcentered">
+                  <small class="d-block text-gray settings-hint">{{ t('application.defaultCommitModeHint') }}</small>
+               </div>
+            </div>
             <div class="form-group column col-12 mb-0">
                <div class="col-5 col-sm-12">
                   <label class="form-label">
@@ -114,6 +134,7 @@ const {
    autoComplete,
    lineWrap,
    executeSelected,
+   defaultAutocommit,
    autoCloseBrackets,
    editorIndentation,
    formatKeywordCase
@@ -122,6 +143,7 @@ const {
    changeAutoComplete,
    changeLineWrap,
    changeExecuteSelected,
+   changeDefaultAutocommit,
    changeAutoCloseBrackets,
    changeEditorIndentation,
    changeFormatKeywordCase
@@ -131,6 +153,11 @@ const indentations = computed<{ code: Indentation; name: string }[]>(() => [
    { code: '2', name: t('application.indentSpaces', { count: 2 }) },
    { code: '4', name: t('application.indentSpaces', { count: 4 }) },
    { code: 'tab', name: t('application.indentTab') }
+]);
+
+const commitModes = computed<{ code: boolean; name: string }[]>(() => [
+   { code: true, name: t('database.autoCommit') },
+   { code: false, name: t('database.manualCommit') }
 ]);
 
 const keywordCases = computed<{ code: KeywordCase; name: string }[]>(() => [
