@@ -58,6 +58,8 @@ tests/
   fixtures/introspection/ Recorded rows + expected outputs, replayed offline by clients/introspection.spec.ts
   helpers/                rawRecorder (record/replay raw()), offlineClient
   packaged/               Packaged-app smoke tests
+  release/                Release check on the packaged app: upgrade from the last published stable/beta
+                          (portable builds driven over CDP, data seeded by the old app) + per-engine e2e
 docker/                   Test DBs (MySQL, MariaDB, PostgreSQL, Firebird, SQL Server) + SSH server, non-standard
                           ports; docker-compose.legacy.yml = oldest supported versions (local only)
 packaging/aur/antares-sql-bin/  AUR PKGBUILD (repackages the .deb), published by .github/workflows/aur-publish.yml
@@ -101,6 +103,8 @@ npm run test:fixtures:record # re-record introspection fixtures after changing a
 npm run test:e2e             # compile + playwright
 npm run test:packaged        # compile + electron-builder --dir + playwright on the packaged app (externals, workers);
                              # test:packaged-dry reuses build/
+npm run test:release         # test:packaged + tests/release (needs test DBs, Windows for the upgrade part,
+                             # gh CLI); test:release-dry reuses build/. Before a release: .claude/skills/release-check
 node scripts/appDriver.js start --build   # drive the compiled app like a user (isolated profile; see .claude/skills/run-app)
                              # seed, open "Docker PostgreSQL", click, type, F5, ss; a11y: walk [n] [--shift], focus, ax-audit
 npx tsc --noEmit -p .        # type check .ts only (.vue checked only by the Vue VS Code extension)
