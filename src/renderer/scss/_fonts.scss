@@ -1,12 +1,17 @@
 // Source Sans 3 (Adobe, SIL OFL 1.1, hinted TTF builds of the official release 3.052R):
 // bundled so the UI looks the same on every OS. Latin, Greek, Cyrillic and Vietnamese;
 // CJK, Arabic and Hebrew fall back to the system fonts of $base-font-family.
+// The ascent override lowers the glyphs in the line box (same total height) so the optical
+// center of the text matches the center of the icons beside it, as with Segoe UI.
 
 @font-face {
   font-family: "Source Sans 3";
   font-style: normal;
   font-weight: 300;
   font-display: block;
+  ascent-override: 103%;
+  descent-override: 29.6%;
+  line-gap-override: 0%;
   src: url("../fonts/source-sans-3/SourceSans3-Light.ttf.woff2") format("woff2");
 }
 
@@ -15,6 +20,9 @@
   font-style: normal;
   font-weight: 400;
   font-display: block;
+  ascent-override: 103%;
+  descent-override: 29.6%;
+  line-gap-override: 0%;
   src: url("../fonts/source-sans-3/SourceSans3-Regular.ttf.woff2") format("woff2");
 }
 
@@ -23,6 +31,9 @@
   font-style: normal;
   font-weight: 500;
   font-display: block;
+  ascent-override: 103%;
+  descent-override: 29.6%;
+  line-gap-override: 0%;
   src: url("../fonts/source-sans-3/SourceSans3-Medium.ttf.woff2") format("woff2");
 }
 
@@ -31,6 +42,9 @@
   font-style: normal;
   font-weight: 600;
   font-display: block;
+  ascent-override: 103%;
+  descent-override: 29.6%;
+  line-gap-override: 0%;
   src: url("../fonts/source-sans-3/SourceSans3-Semibold.ttf.woff2") format("woff2");
 }
 
@@ -39,5 +53,8 @@
   font-style: normal;
   font-weight: 700;
   font-display: block;
+  ascent-override: 103%;
+  descent-override: 29.6%;
+  line-gap-override: 0%;
   src: url("../fonts/source-sans-3/SourceSans3-Bold.ttf.woff2") format("woff2");
 }
