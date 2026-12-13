@@ -52,6 +52,15 @@
          class="context-separator"
          role="separator"
       />
+      <div class="context-element" @click.stop="closeTab">
+         <span class="d-flex">
+            <BaseIcon
+               class="mt-1 mr-1"
+               icon-name="x"
+               :size="18"
+            /> {{ t('application.closeTab') }}</span>
+      </div>
+
       <div class="context-element" @click.stop="closeAllTabs">
          <span class="d-flex">
             <BaseIcon
@@ -115,6 +124,7 @@ const emit = defineEmits([
    'close-context',
    'move-to-group',
    'join-groups',
+   'close-tab',
    'close-all-tabs',
    'close-other-tabs',
    'close-to-left',
@@ -143,6 +153,11 @@ const moveToGroup = () => {
 
 const joinGroups = () => {
    emit('join-groups');
+   closeContext();
+};
+
+const closeTab = () => {
+   emit('close-tab');
    closeContext();
 };
 

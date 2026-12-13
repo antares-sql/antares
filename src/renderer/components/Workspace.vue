@@ -11,6 +11,7 @@
          @toggle-ai-access="setTabAccess({ uid: connection.uid, tab: selectedContextTab.uid, access: !aiTabState(selectedContextTab)?.access })"
          @move-to-group="moveContextTab"
          @join-groups="joinTabGroups({ uid: connection.uid })"
+         @close-tab="closeTab(selectedContextTab)"
          @close-all-tabs="closeAllTabs"
          @close-other-tabs="closeOtherTabs"
          @close-to-left="closeTabsToLeft"
