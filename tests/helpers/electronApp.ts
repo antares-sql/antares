@@ -70,3 +70,13 @@ export function rendererStore (page: Page, name: string, options: Record<string,
       return JSON.parse(JSON.stringify(new (Store.default ?? Store)({ name, ...options }).store));
    }, { name, options });
 }
+
+/** Closes the open modals (e.g. the changelog shown at the first start of a version) with Escape, as a user does */
+export async function closeModals (page: Page): Promise<void> {
+   for (let i = 0; i < 5; i++) {
+      if (!await page.locator('.modal.active >> visible=true').count()) return;
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(400);
+   }
+   if (await page.locator('.modal.active >> visible=true').count()) throw new Error('A modal is still open after pressing Escape');
+}
