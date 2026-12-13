@@ -80,3 +80,20 @@ export async function closeModals (page: Page): Promise<void> {
    }
    if (await page.locator('.modal.active >> visible=true').count()) throw new Error('A modal is still open after pressing Escape');
 }
+
+/** Selects the connection's workspace and presses Connect, as a user does; resolves once connected */
+export async function connectFromUi (page: Page, uid: string): Promise<void> {
+   await closeModals(page);
+   await withStores(page, (stores, uid) => stores.get('workspaces').selectWorkspace(uid), uid);
+   await page.locator('#connection-connect >> visible=true').first().click({ timeout: 20000 });
+   let status: string;
+   for (let i = 0; i < 120; i++) {
+      status = await withStores(page, (stores, uid) => stores.get('workspaces').getWorkspace(uid)?.connectionStatus, uid);
+      if (status === 'connected' || status === 'failed') break;
+      // First connection to an SSH server (versions with known hosts): trust it, as the user would
+      const trust = page.locator('.modal.active:has(.ssh-host-key) .modal-footer .btn-primary >> visible=true');
+      if (await trust.count()) await trust.first().click();
+      await page.waitForTimeout(500);
+   }
+   if (status !== 'connected') throw new Error(`Connection ${uid}: ${status}`);
+}

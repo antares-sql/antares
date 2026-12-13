@@ -9,7 +9,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { Page } from 'playwright';
 
-import { closeModals, invoke, withStores } from '../../helpers/electronApp';
+import { connectFromUi as connect, invoke, withStores } from '../../helpers/electronApp';
 
 export type Variant = 'stable-editor-theme' | 'stable-default-theme' | 'beta';
 
@@ -20,10 +20,28 @@ export function variantsFor (label: 'stable' | 'beta'): Variant[] {
 
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
+/** Features of a previous release, detected from its stores and window rather than from its version number */
+export interface Features {
+   /** "Show table size" is a global setting (later moved to each MySQL/MariaDB connection) */
+   globalShowTableSize: boolean;
+   /** The editor theme is a separate setting (later part of the app theme) */
+   editorThemeSetting: boolean;
+   /** Installable themes */
+   themes: boolean;
+   /** AI agents and saved chats */
+   ai: boolean;
+   /** Command palette in the title bar */
+   palette: boolean;
+   /** SQL Server connections */
+   sqlserver: boolean;
+}
+
 /** What the previous release holds, read back from it: the reference the new build is compared against */
 export interface Snapshot {
    version: string;
    variant: Variant;
+   /** What the previous release has, detected in it: decides which data is seeded and which checks apply */
+   features: Features;
    /** Decrypted by the old app */
    connections: Json[];
    connectionsOrder: Json[];
@@ -63,7 +81,7 @@ export const PLAIN_STORES = ['settings', 'shortcuts', 'history', 'notes', 'tabs'
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 /** The docker test connections under release-check uids, plus a SQLite one on `sqliteFile` */
-function seedConnections (variant: Variant, sqliteFile: string): Json[] {
+function seedConnections (features: Features, sqliteFile: string): Json[] {
    const debug = getDebugConnections().filter(c => !c.uid.includes('LEGACY'));
    const byClient = (client: string, ssh: boolean) => debug.find(c => c.client === client && !!c.ssh === ssh && !c.databasePath);
    const pick = (uid: string, conn: Json, name: string) => conn ? { ...conn, uid, name } : null;
@@ -74,26 +92,41 @@ function seedConnections (variant: Variant, sqliteFile: string): Json[] {
       pick(SEED_UIDS.pg, byClient('pg', false), 'RC PostgreSQL'),
       pick(SEED_UIDS.pgSsh, byClient('pg', true), 'RC PostgreSQL SSH'),
       pick(SEED_UIDS.firebird, byClient('firebird', false), 'RC Firebird'),
-      ...(variant === 'beta' ? [pick(SEED_UIDS.sqlserver, byClient('mssql', false), 'RC SQL Server')] : []),
-      { ...byClient('mysql', false), uid: SEED_UIDS.sqlite, name: 'RC SQLite', client: 'sqlite', databasePath: sqliteFile, host: '', port: null, user: '', password: '', database: undefined }
+      ...(features.sqlserver ? [pick(SEED_UIDS.sqlserver, byClient('mssql', false), 'RC SQL Server')] : []),
+      { ...byClient('mysql', false), uid: SEED_UIDS.sqlite, name: 'RC SQLite', client: 'sqlite', databasePath: sqliteFile, host: '', port: null as number, user: '', password: '', database: undefined as string }
    ];
    const missing = list.findIndex(c => !c);
    if (missing >= 0) throw new Error(`Test connection #${missing} not found in getDebugConnections()`);
-   return list.map(c => JSON.parse(JSON.stringify(c)));
+   return list.map(c => {
+      const conn = JSON.parse(JSON.stringify(c));
+      // Per connection option of newer versions: a release with the global setting never wrote it
+      if (features.globalShowTableSize) delete conn.showTableSize;
+      return conn;
+   });
 }
 
-/** Selects the workspace and presses Connect, as a user does; waits until connected */
-async function connect (page: Page, uid: string) {
-   await closeModals(page);
-   await withStores(page, (stores, uid) => stores.get('workspaces').selectWorkspace(uid), uid);
-   await page.locator('#connection-connect >> visible=true').first().click({ timeout: 20000 });
-   let status: string;
-   for (let i = 0; i < 120; i++) {
-      status = await withStores(page, (stores, uid) => stores.get('workspaces').getWorkspace(uid)?.connectionStatus, uid);
-      if (status === 'connected' || status === 'failed') break;
-      await sleep(500);
-   }
-   if (status !== 'connected') throw new Error(`Connection ${uid} of the old app: ${status}`);
+async function detectFeatures (page: Page): Promise<Features> {
+   return page.evaluate(() => {
+      const stores = (document.querySelector('#app') as any).__vue_app__.config.globalProperties.$pinia._s; // eslint-disable-line @typescript-eslint/no-explicit-any
+      const settings = stores.get('settings');
+      let sqlserver = false;
+      try {
+         // The renderer bundle has no client list: the main bundle does if the engine exists
+         const fs = require('fs');
+         const path = require('path');
+         const main = path.join(require('@electron/remote').app.getAppPath(), 'dist', 'main.js');
+         sqlserver = /\bmssql\b/.test(fs.readFileSync(main, 'utf-8'));
+      }
+      catch {}
+      return {
+         globalShowTableSize: typeof settings.changeShowTableSize === 'function',
+         editorThemeSetting: typeof settings.changeEditorTheme === 'function',
+         themes: stores.has('themes'),
+         ai: typeof settings.saveAiAgents === 'function',
+         palette: !!document.querySelector('.titlebar-search-text'),
+         sqlserver
+      };
+   });
 }
 
 /** Opens a query tab that runs `query` on its own: the old app saves it in the history and in the restored tabs */
@@ -114,9 +147,10 @@ async function runQueryTab (page: Page, uid: string, query: string) {
  * Seeds the profile of the running old app. Returns the connections as the old app decrypts them;
  * the plain stores are read with readPlainStores() once the app has quit.
  */
-export async function seedProfile (page: Page, variant: Variant, sqliteFile: string): Promise<Pick<Snapshot, 'connections' | 'connectionsOrder'>> {
+export async function seedProfile (page: Page, variant: Variant, sqliteFile: string): Promise<Pick<Snapshot, 'features' | 'connections' | 'connectionsOrder'>> {
    fs.writeFileSync(sqliteFile, ''); // The SQLite client opens existing files only; an empty file is an empty database
-   const connections = seedConnections(variant, sqliteFile);
+   const features = await detectFeatures(page);
+   const connections = seedConnections(features, sqliteFile);
 
    // Connections, a colored folder with two of them
    await withStores(page, (stores, { connections, folder }) => {
@@ -128,19 +162,19 @@ export async function seedProfile (page: Page, variant: Variant, sqliteFile: str
    }, { connections, folder: { members: [SEED_UIDS.mysql, SEED_UIDS.maria], name: SEED_VALUES.folderName, color: SEED_VALUES.folderColor } });
 
    // Settings different from the defaults
-   await withStores(page, (stores, { variant, values }) => {
+   await withStores(page, (stores, { variant, features, values }) => {
       const settings = stores.get('settings');
       settings.changeLocale(values.locale);
       settings.changePageSize(values.pageSize);
       settings.changeEditorFontSize(values.editorFontSize);
       settings.changeRestoreTabs(true);
       settings.changeLineWrap(true);
-      if (variant !== 'beta') {
-         settings.changeShowTableSize(true);
+      if (features.globalShowTableSize) settings.changeShowTableSize(true);
+      if (features.editorThemeSetting) {
          settings.changeApplicationTheme('dark');
          settings.changeEditorTheme(variant === 'stable-editor-theme' ? 'monokai' : 'twilight');
       }
-   }, { variant, values: SEED_VALUES });
+   }, { variant, features, values: SEED_VALUES });
 
    // A custom shortcut, saved by the main process as the settings modal does
    const shortcuts = await withStores(page, stores => JSON.parse(JSON.stringify(stores.get('settings').shortcuts)));
@@ -168,39 +202,49 @@ export async function seedProfile (page: Page, variant: Variant, sqliteFile: str
       stores.get('scratchpad').addNote({ uid: 'N:RCNOTE', cUid: uid, isArchived: false, type: 'note', note: text, date: new Date() });
    }, { uid: SEED_UIDS.mysql, text: SEED_VALUES.note });
 
-   if (variant === 'beta') {
+   if (features.themes) {
       await withStores(page, (stores, values) => {
          stores.get('themes').installTheme(values.theme);
+         stores.get('settings').changeApplicationTheme(values.theme.id);
+      }, SEED_VALUES);
+   }
+   if (features.ai) {
+      await withStores(page, (stores, values) => {
          const settings = stores.get('settings');
-         settings.changeApplicationTheme(values.theme.id);
          settings.saveAiAgents([values.agent]);
          settings.changeAiAgent(values.agent.id);
          settings.changeAiSaveChats(true);
       }, SEED_VALUES);
+   }
 
-      // No store action writes these two: the old app's electron-store, in its own format (chatHistory.ts, usageStore.ts)
-      await page.evaluate(({ values, uid }) => {
+   // No store action writes these two: the old app's electron-store, in its own format (chatHistory.ts, usageStore.ts)
+   if (features.ai || features.palette) {
+      await page.evaluate(({ values, uid, features }) => {
          const Store = require('electron-store');
          const StoreClass = Store.default ?? Store;
          const now = Date.now();
-         new StoreClass({ name: 'ai-chats' }).set('chats', [{
-            id: 'rc-chat',
-            connectionUid: uid,
-            agentId: values.agent.id,
-            agentName: values.agent.name,
-            title: 'Release check chat',
-            createdAt: now,
-            updatedAt: now,
-            items: [{ id: 1, kind: 'user', text: 'Release check chat' }]
-         }]);
-         new StoreClass({ name: 'command-palette' }).set('usage', { [values.paletteItem]: { count: 3, lastUsed: now } });
-      }, { values: SEED_VALUES, uid: SEED_UIDS.mysql });
+         if (features.ai) {
+            new StoreClass({ name: 'ai-chats' }).set('chats', [{
+               id: 'rc-chat',
+               connectionUid: uid,
+               agentId: values.agent.id,
+               agentName: values.agent.name,
+               title: 'Release check chat',
+               createdAt: now,
+               updatedAt: now,
+               items: [{ id: 1, kind: 'user', text: 'Release check chat' }]
+            }]);
+         }
+         if (features.palette)
+            new StoreClass({ name: 'command-palette' }).set('usage', { [values.paletteItem]: { count: 3, lastUsed: now } });
+      }, { values: SEED_VALUES, uid: SEED_UIDS.mysql, features });
    }
 
-   return withStores(page, stores => {
+   const stored = await withStores(page, stores => {
       const store = stores.get('connections');
       return JSON.parse(JSON.stringify({ connections: store.connections, connectionsOrder: store.connectionsOrder }));
    });
+   return { features, ...stored };
 }
 
 /** The plain electron-store files of a profile, as they are on disk (missing files are skipped) */
