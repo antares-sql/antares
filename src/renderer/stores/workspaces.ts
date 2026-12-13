@@ -26,6 +26,7 @@ import { i18n } from '@/i18n';
 import Connection from '@/ipc-api/Connection';
 import Schema from '@/ipc-api/Schema';
 import Users from '@/ipc-api/Users';
+import { restoreTabs } from '@/libs/restoredTabs';
 import {
    activeGroup,
    moveToGroup,
@@ -283,7 +284,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
                         });
                      }
 
-                     const cachedTabs: WorkspaceTab[] = settingsStore.restoreTabs ? normalizeGroups(persistentStore.get(connection.uid, []) as WorkspaceTab[]) : [];
+                     const cachedTabs: WorkspaceTab[] = settingsStore.restoreTabs ? restoreTabs(persistentStore.get(connection.uid, []) as WorkspaceTab[]) : [];
 
                      if (cachedTabs.length) {
                         tabIndex[connection.uid] = cachedTabs.reduce((acc: number, curr) => {
