@@ -125,7 +125,7 @@ VS Code debugging: run `npm run debug`, then the **Electron: All** compound in [
 - **SQL snapshots** ([`__snapshots__`](tests/unit/clients/__snapshots__)) pin each client's SQL. Changes must be intentional: `npm run test:unit -- -u`, justified in the PR.
 - **Themes**: validated JSON (`common/themes/theme.ts`: metadata, `appearance` dark/light, UI color and shape tokens, editor colors + syntax, folder palette `accent`). Built-in `dark`/`light` tokens in `src/renderer/scss/themes/*.scss`; imported themes stored in `themes.json` (electron-store) and applied by `stores/themes.ts` as CSS variables on `#wrapper`, over the built-in of the same appearance. Active id: setting `application_theme`. Gallery: antares-sql/themes.
 - **Code editors** (CodeMirror 6): `QueryEditor.vue` (SQL, schema-aware completion) and `BaseTextEditor.vue` share `src/renderer/libs/editor/` (setup, themes, keymap, search widget, `sql/` dialects + completion). Never wrap an `EditorView` in a Vue `ref`. Editor colors are theme data (`EditorThemeDefinition` in `common/themes/editorTheme.ts`), no separate setting. Key bindings go through `yieldingToAppShortcuts()` (Electron runs a menu accelerator only if the page didn't handle the key).
-- **CI**: [test.yml](.github/workflows/test.yml) runs on PRs and `develop`, and gates beta/stable releases.
+- **CI**: [test.yml](.github/workflows/test.yml) runs on PRs and `develop`, and gates beta/stable releases. Integration tests (docker DBs, heavy) skip pushes to `develop`: they run on PRs, releases and manual dispatch.
 
 ## Conventions
 

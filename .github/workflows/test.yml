@@ -46,14 +46,28 @@ jobs:
       - name: Run unit tests
         run: npm run test:unit
 
+  # Heavy (six docker images) and exposed to registry rate limits: runs on pull requests,
+  # releases (workflow_call) and manual dispatch, not on every push to develop
   integration:
-    name: Integration tests (MySQL, MariaDB, PostgreSQL, SQLite, Firebird)
+    name: Integration tests (MySQL, MariaDB, PostgreSQL, SQLite, Firebird, SQL Server)
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     steps:
       - name: Check out Git repository
         uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
+
+      # Registries (Docker Hub, lscr.io, mcr.microsoft.com) sometimes rate limit or reset
+      # the connection: retry the pull so a release isn't blocked by a transient error
+      - name: Pull test database images
+        run: |
+          for attempt in 1 2 3 4; do
+            docker compose -f docker/docker-compose.yml pull && exit 0
+            echo "Pull failed (attempt $attempt), retrying in $((attempt * 30))s"
+            sleep $((attempt * 30))
+          done
+          exit 1
 
       - name: Start test databases
         run: npm run test:db:up
