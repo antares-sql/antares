@@ -56,9 +56,9 @@ import TheSettingBar from '@/components/TheSettingBar.vue';
 import { localeDirection } from '@/i18n/supported-locales';
 import { installTabRequests } from '@/libs/ai/tabActionsDeps';
 import { editorFontSizeCss } from '@/libs/editor/themes';
+import { applyEditorFont, applyUiFont } from '@/libs/fonts';
 import { applyReduceMotion } from '@/libs/reducedMotion';
 import { titleBarOverlayColors } from '@/libs/themes/titleBarColors';
-import { applyUiFont } from '@/libs/uiFont';
 import { useApplicationStore } from '@/stores/application';
 import { useConnectionsStore } from '@/stores/connections';
 import { useNotificationsStore } from '@/stores/notifications';
@@ -92,7 +92,7 @@ const {
    commandPalette
 } = storeToRefs(applicationStore);
 const { connections } = storeToRefs(connectionsStore);
-const { disableBlur, reduceMotion, uiFontSize, uiFont, uiFontCustom, editorFontSize, locale } = storeToRefs(settingsStore);
+const { disableBlur, reduceMotion, uiFontSize, uiFont, uiFontCustom, editorFont, editorFontCustom, editorFontSize, locale } = storeToRefs(settingsStore);
 const themesStore = useThemesStore();
 const { activeTheme, appearance, cssVariables, syntaxVariables } = storeToRefs(themesStore);
 /** Theme colors, plus the code editor font size for code shown outside the editor (.code-frame) */
@@ -142,6 +142,7 @@ watch(locale, (value) => {
 watch(activeTheme, syncTitleBar);
 watch(reduceMotion, applyReduceMotion, { immediate: true });
 watch([uiFont, uiFontCustom], ([mode, family]) => applyUiFont(mode, family), { immediate: true });
+watch([editorFont, editorFontCustom], ([mode, family]) => applyEditorFont(mode, family), { immediate: true });
 watch(uiFontSize, () => {
    applyUiFontSize();
    syncTitleBar();

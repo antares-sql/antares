@@ -546,7 +546,7 @@ export const enUS = {
       interfaceFontSize: 'Interface',
       linkTextSizes: 'Link interface and code editor text sizes',
       font: 'Font',
-      interfaceFont: 'Interface font',
+      interfaceFont: 'Interface',
       defaultFont: 'Default ({font})',
       systemFont: 'System font',
       customFont: 'Custom',
