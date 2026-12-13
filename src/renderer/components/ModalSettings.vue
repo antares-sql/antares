@@ -583,8 +583,10 @@ onBeforeUnmount(() => {
   }
 
   // Short explanation on the right of a setting
+  // Same size as the invite to contribute translations, so a hint does not make its row taller
   .settings-hint {
-    line-height: 1.2;
+    line-height: 1.1;
+    font-size: 70%;
   }
 
   .settings-nav-dot {
