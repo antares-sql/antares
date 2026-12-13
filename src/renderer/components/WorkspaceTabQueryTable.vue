@@ -325,6 +325,7 @@ import { QueryForeign, QueryResult, TableField } from 'common/interfaces/antares
 import { TableUpdateParams } from 'common/interfaces/tableApis';
 import { dateTimePattern, formatDateTime, isValidDateTime } from 'common/libs/dates';
 import { fakeValue as generateFakeValue } from 'common/libs/fakerCustom';
+import { plainNumber } from 'common/libs/plainNumber';
 import { escapeAndQuote, jsonToSqlInsert } from 'common/libs/sqlUtils';
 import { uidGen } from 'common/libs/uidGen';
 import * as json2php from 'json2php';
@@ -791,7 +792,7 @@ const copyCell = () => {
    let valueToCopy = row[cellName];
    if (typeof valueToCopy === 'object')
       valueToCopy = JSON.stringify(valueToCopy);
-   copyText(valueToCopy);
+   copyText(plainNumber(valueToCopy));
 };
 
 const copyRow = (format: string) => {
@@ -835,7 +836,7 @@ const copyRow = (format: string) => {
          csv.push(Object.keys(contentToCopy[0]).join(';'));
 
       for (const row of contentToCopy)
-         csv.push(Object.values(row).map(col => typeof col === 'string' ? `"${col}"` : col).join(';'));
+         csv.push(Object.values(row).map(col => typeof col === 'string' ? `"${col}"` : plainNumber(col)).join(';'));
 
       copyText(csv.join('\n'));
    }
@@ -844,7 +845,7 @@ const copyRow = (format: string) => {
       if (!Array.isArray(contentToCopy)) contentToCopy = [contentToCopy];
 
       for (const row of contentToCopy)
-         arrayContent.push(Object.values(row));
+         arrayContent.push(Object.values(row).map(plainNumber));
 
       const htmlContent = createHtmlTable(arrayContent);
       const htmlBlob = new Blob([htmlContent.outerHTML], { type: 'text/html' });

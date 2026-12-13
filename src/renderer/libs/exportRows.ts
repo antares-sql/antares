@@ -1,5 +1,6 @@
 import { ClientCode } from 'common/interfaces/antares';
 import { formatDateTime } from 'common/libs/dates';
+import { plainNumber } from 'common/libs/plainNumber';
 import { jsonToSqlInsert } from 'common/libs/sqlUtils';
 import * as json2php from 'json2php';
 
@@ -53,7 +54,7 @@ const markdownCell = (col: unknown): string => {
    else if (col instanceof Buffer) value = col.toString('base64');
    else if (col instanceof Uint8Array) value = Buffer.from(col).toString('base64');
    else if (typeof col === 'object') value = JSON.stringify(col);
-   else value = String(col);
+   else value = String(plainNumber(col));
 
    return value
       .replaceAll('|', '\\|')
@@ -113,7 +114,7 @@ export const formatRows = (args: ExportRowsArgs): string => {
                if (col instanceof Date) return `${sd}${formatDateTime(col, 'YYYY-MM-DD HH:mm:ss')}${sd}`;
                if (col instanceof Buffer) return col.toString('base64');
                if (col instanceof Uint8Array) return Buffer.from(col).toString('base64');
-               return col;
+               return plainNumber(col);
             }).join(csvOptions.fieldDelimiter));
          }
 
