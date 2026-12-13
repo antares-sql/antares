@@ -86,7 +86,7 @@
                         :class="{'badge': element.isChanged, 'ai-tab': element.ai}"
                      >
                         <BaseIcon
-                           class="mt-1 mr-1"
+                           class="mr-1"
                            :icon-name="element.ai ? 'chat+spark' : element.filePath ? 'file+code' : 'code'"
                            :size="18"
                         />
@@ -109,7 +109,7 @@
                         @dblclick="openAsPermanentTab(element)"
                      >
                         <BaseIcon
-                           class="mt-1 mr-1"
+                           class="mr-1"
                            :icon-name="['view', 'materializedView'].includes(element.elementType) ? 'view' : 'table'"
                            :size="18"
                         />
@@ -127,7 +127,7 @@
 
                      <a v-else-if="element.type === 'data'" class="tab-link">
                         <BaseIcon
-                           class="mt-1 mr-1"
+                           class="mr-1"
                            :icon-name="['view', 'materializedView'].includes(element.elementType) ? 'view' : 'table'"
                            :size="18"
                         />
