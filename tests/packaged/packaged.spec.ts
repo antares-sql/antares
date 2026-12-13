@@ -12,27 +12,9 @@ import { expect, test } from '@playwright/test';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { _electron as electron, ElectronApplication, Page } from 'playwright';
+import { ElectronApplication, Page } from 'playwright';
 
-declare const require: (id: string) => any; // eslint-disable-line @typescript-eslint/no-explicit-any
-
-const ROOT = path.resolve(__dirname, '..', '..');
-
-/** Executable produced by `electron-builder --dir` for the current platform */
-function findPackagedApp (): string {
-   if (process.env.ANTARES_PACKAGED_APP) return process.env.ANTARES_PACKAGED_APP;
-
-   const build = path.join(ROOT, 'build');
-   const candidates = {
-      win32: ['win-unpacked/Antares.exe', 'win-arm64-unpacked/Antares.exe'],
-      linux: ['linux-unpacked/antares', 'linux-arm64-unpacked/antares'],
-      darwin: ['mac-arm64/Antares.app/Contents/MacOS/Antares', 'mac/Antares.app/Contents/MacOS/Antares']
-   }[process.platform as 'win32' | 'linux' | 'darwin'] ?? [];
-
-   const found = candidates.map(c => path.join(build, c)).find(c => fs.existsSync(c));
-   if (!found) throw new Error(`Packaged app not found in ${build}: run "npm run test:packaged"`);
-   return found;
-}
+import { invoke as invokeIn, launchPackaged } from '../helpers/electronApp';
 
 let tmpDir: string;
 let electronApp: ElectronApplication;
@@ -40,15 +22,7 @@ let appWindow: Page;
 
 test.beforeAll(async () => {
    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'antares-packaged-'));
-
-   electronApp = await electron.launch({
-      executablePath: findPackagedApp(),
-      // Own profile: no stored connections and no conflict with the single instance lock of an open Antares
-      args: [`--user-data-dir=${path.join(tmpDir, 'profile')}`, ...(process.platform === 'linux' ? ['--no-sandbox'] : [])],
-      env: Object.fromEntries(Object.entries(process.env).filter(([key]) => key !== 'ELECTRON_RUN_AS_NODE'))
-   });
-   appWindow = await electronApp.firstWindow();
-   await appWindow.waitForLoadState('load');
+   ({ app: electronApp, page: appWindow } = await launchPackaged(path.join(tmpDir, 'profile')));
 });
 
 test.afterAll(async () => {
@@ -132,9 +106,7 @@ test('external modules of the bundles resolve', async () => {
 
 /** Calls an IPC handler from the renderer, as the ipc-api classes do */
 function invoke (channel: string, params: unknown) {
-   return appWindow.evaluate(async ({ channel, params }) => {
-      return require('electron').ipcRenderer.invoke(channel, params);
-   }, { channel, params });
+   return invokeIn(appWindow, channel, params);
 }
 
 test.describe('SQLite import and export (worker threads)', () => {
