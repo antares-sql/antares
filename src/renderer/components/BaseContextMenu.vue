@@ -237,7 +237,8 @@ onBeforeUnmount(() => {
 <style lang="scss">
 .context {
    display: flex;
-   font-size: 16px;
+   font-size: 0.7rem; // Same size as the explorer tree
+   line-height: 1rem;
    z-index: 400;
    justify-content: center;
    align-items: center;
@@ -250,11 +251,11 @@ onBeforeUnmount(() => {
    bottom: 0;
 
    &:not(.bottom) .context-submenu {
-      top: -0.2rem;
+      top: calc(-0.15rem - var(--border-width));
    }
 
    &.bottom .context-submenu {
-      bottom: -0.2rem;
+      bottom: calc(-0.15rem - var(--border-width));
    }
 
    &:not(.right) .context-submenu {
@@ -268,7 +269,7 @@ onBeforeUnmount(() => {
    .context-container {
       min-width: 100px;
       z-index: 10;
-      padding: 0;
+      padding: 0.15rem 0;
       background: var(--context-bg);
       border-radius: $border-radius;
       border: var(--border-width) solid var(--context-border);
@@ -287,13 +288,26 @@ onBeforeUnmount(() => {
       .context-element {
          display: flex;
          align-items: center;
-         margin: 0.2rem;
-         padding: 0.1rem 0.3rem;
+         margin: 0 0.2rem;
+         padding: 0.15rem 0.4rem;
          border-radius: $border-radius;
          cursor: pointer;
          justify-content: space-between;
          position: relative;
          white-space: nowrap;
+
+         > .d-flex {
+            align-items: center;
+         }
+
+         // Icons at 16px whatever size the item asks for, centered on the label
+         // (`!important` beats the `mt-1` utility the items put on them)
+         .antares-icon {
+            width: 0.8rem;
+            height: 0.8rem;
+            margin-top: 0 !important;
+            flex-shrink: 0;
+         }
 
          .context-submenu {
             border-radius: $border-radius;
@@ -303,6 +317,7 @@ onBeforeUnmount(() => {
             transition: opacity 0.2s;
             position: absolute;
             min-width: 100px;
+            padding: 0.15rem 0;
             background: var(--context-bg);
          }
 
