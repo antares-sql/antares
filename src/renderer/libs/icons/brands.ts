@@ -24,6 +24,17 @@ const logos: Record<string, string> = {
    sqlserver: '<path d="M10.3 2C10.8 3.3 11.2 4.5 11.6 5.5C14.9 6 18.3 7 20.8 10.1C18.3 10.3 15.7 11.2 13.5 11.8C14 15 13.5 18.7 11.8 22C8.7 21.7 5.5 20.8 3.7 19.7C2.5 19 2.5 17.7 3.7 16.7C5.3 15 8.2 13.3 8.8 10.3C9 9 8.7 7.8 7.8 6.7C7 5.8 6.2 5.2 6 4.3C6.5 3.5 8.7 2.5 10.3 2Z"/><path class="t" d="M6.1 4.7C9.5 4.8 12.8 5.3 15.8 6.7C17.8 7.7 19.8 8.8 20.8 10.1C17 10.7 13.7 11.5 10.3 12.8C7.8 13.8 5.7 15.3 3.7 16.7C5.3 15 8.2 13.3 8.8 10.3C9 9 8.7 7.8 7.8 6.7C7 5.8 6.3 5.3 6.1 4.7Z"/><path d="M6.8 14.5C7 17 8.7 19 12.5 19.8"/>',
    // DuckDB: round badge with the duck head on the left and the bill on the right
    duckdb: '<circle cx="12" cy="12" r="9"/><circle class="t" cx="10" cy="12" r="4.2"/><rect class="d" x="15.2" y="10.8" width="4.3" height="2.4" rx="1.2"/>',
+   // Engines not supported yet, drawn in advance: traced over the original logos
+   // ClickHouse: four tall bars and the short one on the right, at mid height
+   clickhouse: '<path class="f" d="M2 3.11H4.22V20.89H2ZM6.44 3.11H8.67V20.89H6.44ZM10.89 3.11H13.11V20.89H10.89ZM15.33 3.11H17.56V20.89H15.33ZM19.78 10.33H22V13.67H19.78Z"/>',
+   // CockroachDB: the roach seen from above, antennae, tinted head and the line down the back
+   cockroachdb: '<path d="M4.13 2.75C7 2.17 9.75 2.75 12 4.17M19.88 2.75C17 2.17 14.25 2.75 12 4.17"/><path class="t" d="M12 4.17C9.92 5.67 9.67 9 12 12.17C14.33 9 14.08 5.67 12 4.17Z"/><path d="M12 4.17C7.17 7.67 6.08 16.17 12 21.42C17.92 16.17 16.83 7.67 12 4.17ZM12 12.17V21.42"/>',
+   // TiDB: hexagon with the T and the i cut out
+   tidb: '<path class="f" fill-rule="evenodd" d="M12 2L3.34 7V17L12 22L20.66 17V7ZM9.11 17V10.33L6.23 12V8.67L12 5.33L14.88 7L12 8.67V18.67ZM14.89 17V10.34L17.77 8.67V15.33Z"/>',
+   // libSQL: the geometric feather, angular vane with two notches on each side and the quill across it
+   libsql: '<path class="f" d="M11.55 2.93L19.46 3.4L21.08 11.3L12.25 20.1L7.13 18.83L4.34 16.4L3.18 12.46Z"/><path d="M5.74 9.67L6.57 11.86M8.67 6.65L9.55 8.98M14.57 14.32L17.36 15.11M12.02 16.88L14.57 17.72"/><path class="d" d="M4.58 21.02L14.35 10.46A0.95 0.95 0 0 0 12.95 9.17L3.18 19.73A0.95 0.95 0 0 0 4.58 21.02Z"/>',
+   // YugabyteDB: the Y in two pieces, the left block and the right arm bending down into the stem
+   yugabytedb: '<path class="f" d="M2 2.75H8.56V11.27H4.3Q2 11.27 2 8.98Z"/><path class="f" d="M15.11 2.75H22V8.16Q22 9.14 21.34 9.8L15.77 15.37Q15.11 16.03 15.11 17.01V21.27H8.56V16.03Q8.56 15.05 9.21 14.39L14.46 9.14Q15.11 8.49 15.11 7.5Z"/>',
 
    /* ---------- AI agents: outline only, no tint (they show at 16px in selects) ---------- */
    // Claude: starburst of rounded rays of different lengths, thicker than the outline so it reads as the solid mark
