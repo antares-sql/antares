@@ -227,6 +227,9 @@
                                           @change="changeDefaultCopyType(defaultCopyType)"
                                        />
                                     </div>
+                                    <div class="col-4 col-sm-12 px-2 p-vcentered">
+                                       <small class="d-block text-gray settings-hint">{{ t('application.defaultCopyTypeHint') }}</small>
+                                    </div>
                                  </div>
                                  <div class="form-group column col-12">
                                     <div class="col-5 col-sm-12">
