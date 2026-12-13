@@ -20,7 +20,7 @@
          </div>
       </div>
       <div
-         class="td p-0"
+         class="td td-keys p-0"
          role="cell"
          tabindex="0"
       >
@@ -803,6 +803,11 @@ onMounted(() => {
     left: 0;
     font-size: 22px;
   }
+}
+
+// Icons only: on the row baseline they would sit above the text, centered they follow the row
+.td-keys {
+  vertical-align: middle;
 }
 
 .table-column-title {

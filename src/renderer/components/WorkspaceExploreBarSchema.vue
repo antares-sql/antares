@@ -806,6 +806,11 @@ defineExpose({ selectSchema, schemaAccordion });
     top: 0;
     z-index: 2;
 
+    // An even height: with an odd one the icon lands on half a pixel and the label looks raised
+    > div {
+      line-height: 1rem;
+    }
+
     .schema-size {
       visibility: hidden;
       width: 22.5px;
