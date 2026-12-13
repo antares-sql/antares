@@ -26,7 +26,14 @@ const contextContent: Ref<HTMLDivElement> = ref(null);
 const contextSize: Ref<{height: number; width: number; subHeight?: number; subWidth?: number}> = ref(null);
 const isBottom: Ref<boolean> = ref(false);
 const isRight: Ref<boolean> = ref(false);
-const props = defineProps<{ contextEvent: MouseEvent }>();
+const props = defineProps<{
+   contextEvent: MouseEvent;
+   /**
+    * Opened with the mouse, the focus stays on the element the menu was opened on (e.g. a field, whose selection
+    * is hidden when it loses the focus): the arrow keys move it into the menu, any other key closes the menu
+    */
+   keepFocus?: boolean;
+}>();
 const emit = defineEmits(['close-context']);
 const isRtl = document.documentElement.dir === 'rtl';
 
@@ -125,7 +132,8 @@ const moveFocus = (step: 1 | -1 | 'first' | 'last') => {
    let next: HTMLElement;
    if (step === 'first') next = items[0];
    else if (step === 'last') next = items[items.length - 1];
-   else next = items[(index + step + items.length) % items.length] || items[0];
+   else if (index === -1) next = step === 1 ? items[0] : items[items.length - 1]; // Focus still out of the menu
+   else next = items[(index + step + items.length) % items.length];
    focusItem(next);
 };
 
@@ -133,10 +141,17 @@ const onKey = (e: KeyboardEvent) => {
    // A dialog opened from a menu item (e.g. a delete confirmation) is a child of the menu: its keys are its own,
    // closing the menu would close the dialog too
    const target = e.target as HTMLElement;
-   if (!contextContent.value?.contains(target) && target.closest?.('.modal')) return;
-   e.stopPropagation();
+   if (!contextContent.value?.contains(target) && target !== previousFocus && target.closest?.('.modal')) return;
    const active = document.activeElement as HTMLElement;
    const isItem = contextContent.value?.contains(active) && active.classList.contains('context-element');
+
+   // Focus kept on the element the menu was opened on (keepFocus): only the menu keys are the menu's
+   if (!contextContent.value?.contains(active) && !['Escape', 'ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) {
+      if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) close();
+      return;
+   }
+
+   e.stopPropagation();
    const isRtl = getComputedStyle(contextContent.value).direction === 'rtl';
    const forward = isRtl ? 'ArrowLeft' : 'ArrowRight';
    const backward = isRtl ? 'ArrowRight' : 'ArrowLeft';
@@ -191,7 +206,8 @@ const onKey = (e: KeyboardEvent) => {
    }
 };
 
-window.addEventListener('keydown', onKey);
+// Capture phase: the menu handles its keys before the window listeners of the views below it (e.g. Esc of a dialog)
+window.addEventListener('keydown', onKey, true);
 
 onMounted(() => {
    if (contextContent.value) {
@@ -216,12 +232,12 @@ onMounted(() => {
          if (item.classList.contains('disabled')) item.setAttribute('aria-disabled', 'true');
       }
 
-      moveFocus('first');
+      if (!props.keepFocus || isKeyboardModality()) moveFocus('first');
    }
 });
 
 onBeforeUnmount(() => {
-   window.removeEventListener('keydown', onKey);
+   window.removeEventListener('keydown', onKey, true);
    if (!isKeyboardModality()) return;
    if (previousFocus?.isConnected && contextContent.value?.contains(document.activeElement))
       previousFocus.focus();

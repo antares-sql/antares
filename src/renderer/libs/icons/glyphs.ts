@@ -40,6 +40,8 @@ export const glyphs: Record<string, string> = {
    note: '<rect class="t" x="4" y="3" width="16" height="18" rx="2.5"/><path d="M8 8h8M8 12h8M8 16h4"/>',
    notebook: '<path class="f" d="M9 3H7.5A2.5 2.5 0 0 0 5 5.5v13A2.5 2.5 0 0 0 7.5 21H9z"/><rect x="5" y="3" width="15" height="18" rx="2.5"/><path d="M9 3v18M3 7.5h3.5M3 12h3.5M3 16.5h3.5"/>',
    copy: '<path d="M8 8V5.5A2.5 2.5 0 0 1 10.5 3h8A2.5 2.5 0 0 1 21 5.5v8a2.5 2.5 0 0 1-2.5 2.5H16"/><rect class="f" x="3" y="8" width="13" height="13" rx="2.5"/>',
+   scissors: '<circle class="t" cx="6.5" cy="6.5" r="3"/><circle class="t" cx="6.5" cy="17.5" r="3"/><path d="M8.7 8.7L20 20M8.7 15.3L20 4"/>',
+   clipboard: '<path d="M8.5 4.5H7A2.5 2.5 0 0 0 4.5 7v11.5A2.5 2.5 0 0 0 7 21h10a2.5 2.5 0 0 0 2.5-2.5V7A2.5 2.5 0 0 0 17 4.5h-1.5"/><rect class="f" x="8.5" y="2.5" width="7" height="4" rx="1.5"/><path d="M9 12h6M9 16h4"/>',
    box: '<path class="f" d="M12 2.8l8 4.5-8 4.5-8-4.5z"/><path d="M12 2.8l8 4.5v9.4l-8 4.5-8-4.5V7.3zM12 11.8v9.4"/>',
    tab: '<path class="f" d="M3 9.5V7a3 3 0 0 1 3-3h5v5.5z"/><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M11 4v5.5H21"/>',
    save: '<path d="M6 3h10.4a1.6 1.6 0 0 1 1.13.47l3 3A1.6 1.6 0 0 1 21 7.6V18a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3z"/><path d="M8 3v3.5a1 1 0 0 0 1 1h5.5a1 1 0 0 0 1-1V3"/><path class="f" d="M7 21v-5a1.5 1.5 0 0 1 1.5-1.5h7A1.5 1.5 0 0 1 17 16v5z"/>',

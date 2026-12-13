@@ -34,16 +34,22 @@
          @close="hideExportModal"
       />
       <ModalSshHostKey />
+      <InputContextMenu
+         v-if="inputContext"
+         :context-event="inputContext.event"
+         :target="inputContext.target"
+         @close-context="inputContext = null"
+      />
    </div>
 </template>
 
 <script setup lang="ts">
-import { getCurrentWindow, Menu } from '@electron/remote';
 import { ipcRenderer } from 'electron';
 import { storeToRefs } from 'pinia';
 import { computed, defineAsyncComponent, nextTick, onMounted, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import InputContextMenu from '@/components/InputContextMenu.vue';
 import ModalExportSchema from '@/components/ModalExportSchema.vue';
 import ModalSshHostKey from '@/components/ModalSshHostKey.vue';
 import TheSettingBar from '@/components/TheSettingBar.vue';
@@ -105,6 +111,8 @@ const { isExportModal: isExportSchemaModal } = storeToRefs(schemaExportStore);
 const consoleStore = useConsoleStore();
 
 const isAllConnectionsModal: Ref<boolean> = ref(false);
+/** Cut/copy/paste menu of the input, textarea or contenteditable the user right clicked */
+const inputContext: Ref<{ event: MouseEvent; target: HTMLElement }> = ref(null);
 
 const wrapper: Ref<HTMLDivElement> = ref(null);
 
@@ -189,45 +197,20 @@ onMounted(() => {
    ipcRenderer.send('check-for-updates');
    checkVersionUpdate();
 
-   const InputMenu = Menu.buildFromTemplate([
-      {
-         label: t('general.cut'),
-         role: 'cut'
-      },
-      {
-         label: t('general.copy'),
-         role: 'copy'
-      },
-      {
-         label: t('general.paste'),
-         role: 'paste'
-      },
-      {
-         type: 'separator'
-      },
-      {
-         label: t('general.selectAll'),
-         role: 'selectAll'
-      }
-   ]);
-
    document.body.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       e.stopPropagation();
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      let node: any = e.target;
+      const node = e.target as HTMLElement;
+      if (node.closest?.('.editor-query')) return; // The query editor has its own menu
 
-      while (node) {
-         if (node.nodeName.match(/^(input|textarea)$/i) || node.isContentEditable) {
-            if (!node.closest?.('.editor-query')) { // The query editor has its own menu
-               InputMenu.popup({ window: getCurrentWindow() });
-               console.log(node.parentNode.className);
-               break;
-            }
-         }
-         node = node.parentNode;
+      let target: HTMLElement = node.closest?.('input, textarea');
+      if (!target && node.isContentEditable) {
+         target = node;
+         while (target.parentElement?.isContentEditable) target = target.parentElement;
       }
+
+      if (target) inputContext.value = { event: e, target };
    });
 
    document.addEventListener('keydown', e => {

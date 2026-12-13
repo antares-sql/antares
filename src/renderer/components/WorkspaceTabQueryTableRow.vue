@@ -604,6 +604,9 @@ const openContext = (event: MouseEvent, payload: {
    length: number | false;
    value?: unknown;
 }) => {
+   // The cell being edited gets the cut/copy/paste menu of its field (App.vue), which keeps it in edit mode
+   if (editingField.value === payload.orgField) return;
+
    payload.field = props.fields[payload.orgField].name;// Ensures field name only
    payload.isEditable = isEditable.value;
    payload.isGenerated = !!props.fields[payload.orgField].generated;

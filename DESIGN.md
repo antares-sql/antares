@@ -246,7 +246,7 @@ Connection state uses the badge classes `badge-connected` (success), `badge-conn
 
 ### Layering (z-index)
 
-Use the existing levels instead of a new number: `1–2` sticky grid headers / local stacking, `9–10` panels and resizers, `99` floating editors, `400` context menus, `401` select dropdowns, `999+` modals/notifications.
+Use the existing levels instead of a new number: `1–2` sticky grid headers / local stacking, `9–10` panels and resizers, `99` floating editors, `400` context menus, `401` select dropdowns, `999+` modals/notifications, `1000` the cut/copy/paste menu of fields (`InputContextMenu`, also opened inside dialogs).
 If you need a new layer, check these first.
 
 ## Interaction and accessibility
