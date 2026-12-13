@@ -110,6 +110,8 @@ export const glyphs: Record<string, string> = {
    'window-restore': '<path d="M8 8V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2"/><rect x="4" y="8" width="12" height="12" rx="2"/>',
 
    /* ---------- editor, search and values ---------- */
+   // Text cursor (I-beam), left of center: a badge doesn't cut it
+   'text-cursor': '<path d="M10 5v14M6.5 4q3.5 0 3.5 2.5Q10 4 13.5 4M6.5 20q3.5 0 3.5-2.5Q10 20 13.5 20"/>',
    code: '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14"/>',
    braces: '<path d="M8 4H7a2 2 0 0 0-2 2v4l-2 2 2 2v4a2 2 0 0 0 2 2h1M16 4h1a2 2 0 0 1 2 2v4l2 2-2 2v4a2 2 0 0 1-2 2h-1"/>',
    terminal: '<rect class="t" x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9.5l3 2.5-3 2.5M12.5 15h4"/>',

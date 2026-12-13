@@ -444,11 +444,25 @@
          @select-query="selectQuery"
          @close="isHistoryOpen = false"
       />
+      <WorkspaceTabQueryEditorContext
+         v-if="editorContext"
+         :context-event="editorContext.event"
+         :target="editorContext.target"
+         :has-selection="editorContext.hasSelection"
+         :has-query-at-cursor="editorContext.hasQueryAtCursor"
+         @run="runQuery(query, { exact: true })"
+         @run-selection="runQuery(queryEditor.getSelectedText(), { exact: true })"
+         @run-at-cursor="runQueryAtCursor({ exact: true })"
+         @clear="clear"
+         @save-file="saveFile"
+         @save-file-as="saveFileAs"
+         @open-file="openFile"
+         @close-context="editorContext = null"
+      />
    </div>
 </template>
 
 <script setup lang="ts">
-import { getCurrentWindow, Menu } from '@electron/remote';
 import { AiTabState } from 'common/interfaces/ai';
 import { ClientCode, ConnectionParams, QueryResult, ScriptErrorContext } from 'common/interfaces/antares';
 import { sortedQuery } from 'common/libs/sortedQuery';
@@ -466,6 +480,7 @@ import BaseToolbarOverflow from '@/components/BaseToolbarOverflow.vue';
 import ModalAiRunConfirm from '@/components/ModalAiRunConfirm.vue';
 import ModalHistory from '@/components/ModalHistory.vue';
 import QueryEditor from '@/components/QueryEditor.vue';
+import WorkspaceTabQueryEditorContext from '@/components/WorkspaceTabQueryEditorContext.vue';
 import WorkspaceTabQueryEmptyState from '@/components/WorkspaceTabQueryEmptyState.vue';
 import WorkspaceTabQueryError from '@/components/WorkspaceTabQueryError.vue';
 import WorkspaceTabQueryTable from '@/components/WorkspaceTabQueryTable.vue';
@@ -580,6 +595,8 @@ const {
 
 const queryEditor: Ref<Component & EditorApi & { $el: HTMLElement }> = ref(null);
 const queryAreaFooter: Ref<HTMLDivElement> = ref(null);
+/** Menu of the query editor: its actions plus cut/copy/paste */
+const editorContext: Ref<{ event: MouseEvent; target: HTMLElement; hasSelection: boolean; hasQueryAtCursor: boolean }> = ref(null);
 const resizer: Ref<HTMLDivElement> = ref(null);
 const queryName = ref('');
 const query = ref('');
@@ -710,12 +727,14 @@ watch(isChanged, (val) => {
 
 /**
  * Runs a query of the editor, or (`rerun`) the last one again sorted by a column of its result: the result
- * can be limited to the first rows, so it's sorted by the database (not saved in the history)
+ * can be limited to the first rows, so it's sorted by the database (not saved in the history).
+ * `exact`: runs `query` even when the "execute selected query" setting would run the selection instead
+ * (the editor menu has an entry for each of them)
  */
-const runQuery = async (query: string, { rerun = false, sort }: { rerun?: boolean; sort?: QuerySort } = {}) => {
+const runQuery = async (query: string, { rerun = false, sort, exact = false }: { rerun?: boolean; sort?: QuerySort; exact?: boolean } = {}) => {
    if (!query || isQuering.value || aiConfirm.value) return;
 
-   if (executeSelected.value && !rerun) {
+   if (executeSelected.value && !rerun && !exact) {
       const selectedQuery = queryEditor.value.getSelectedText();
       if (selectedQuery) query = selectedQuery;
    }
@@ -1003,13 +1022,17 @@ const reloadListener = () => {
       runQuery(query.value);
 };
 
+const runQueryAtCursor = ({ exact = false } = {}) => {
+   const queryAtCursor = getCurrentQueryAtCursor();
+   if (queryAtCursor)
+      runQuery(queryAtCursor, { exact });
+};
+
 const runQueryAtCursorListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
    if (!props.isActive || hasModalOpen) return;
 
-   const queryAtCursor = getCurrentQueryAtCursor();
-   if (queryAtCursor)
-      runQuery(queryAtCursor);
+   runQueryAtCursor();
 };
 
 const formatListener = () => {
@@ -1145,65 +1168,18 @@ onMounted(() => {
    if (props.tab.filePath)
       loadFileContent(props.tab.filePath);
 
-   queryEditor.value.$el.addEventListener('contextmenu', (e) => {
-      const InputMenu = Menu.buildFromTemplate([
-         {
-            label: t('general.run'),
-            click: () => runQuery(query.value)
-         },
-         {
-            label: t('general.clear'),
-            click: () => clear()
-         },
-         {
-            type: 'separator'
-         },
-         {
-            label: t('application.saveFile'),
-            click: () => saveFile()
-         },
-         {
-            label: t('application.saveFileAs'),
-            click: () => saveFileAs()
-         },
-         {
-            label: t('application.openFile'),
-            click: () => openFile()
-         },
-         {
-            type: 'separator'
-         },
-         {
-            label: t('general.cut'),
-            role: 'cut'
-         },
-         {
-            label: t('general.copy'),
-            role: 'copy'
-         },
-         {
-            label: t('general.paste'),
-            role: 'paste'
-         },
-         {
-            type: 'separator'
-         },
-         {
-            label: t('general.selectAll'),
-            role: 'selectAll'
-         }
-      ]);
-      e.preventDefault();
+   queryEditor.value.$el.addEventListener('contextmenu', (e: MouseEvent) => {
+      const target = (e.target as HTMLElement).closest<HTMLElement>('.cm-content');
+      if (!target) return; // Gutters and panels: the menu of the app (App.vue) or none
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      let node: any = e.target;
-      while (node) {
-         if (node.nodeName.match(/^(input|textarea)$/i) || node.isContentEditable) {
-            InputMenu.popup({ window: getCurrentWindow() });
-            break;
-         }
-         node = node.parentNode;
-      }
+      e.preventDefault();
+      e.stopPropagation(); // Not the plain cut/copy/paste menu of App.vue
+      editorContext.value = {
+         event: e,
+         target,
+         hasSelection: !!queryEditor.value.getSelectedText(),
+         hasQueryAtCursor: !!getCurrentQueryAtCursor()
+      };
    });
 });
 

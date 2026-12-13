@@ -572,6 +572,7 @@ export const itIT = {
       openScratchpad: 'Apri lo scratchpad',
       runOrReload: 'Esegui o ricarica',
       runQueryAtCursor: 'Esegui la query al cursore',
+      runSelectedQuery: 'Esegui la query selezionata',
       openFilter: 'Apri il filtro',
       nextResultsPage: 'Prossima pagina risultati',
       previousResultsPage: 'Pagina risultati precedente',

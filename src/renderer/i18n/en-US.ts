@@ -602,6 +602,7 @@ export const enUS = {
       openCommandPaletteCommands: 'Show all commands',
       runOrReload: 'Run or reload',
       runQueryAtCursor: 'Run query at cursor',
+      runSelectedQuery: 'Run selected query',
       openFilter: 'Open filter',
       nextResultsPage: 'Next results page',
       previousResultsPage: 'Previous results page',
