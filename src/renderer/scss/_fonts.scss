@@ -58,3 +58,8 @@
   line-gap-override: 0%;
   src: url("../fonts/source-sans-3/SourceSans3-Bold.ttf.woff2") format("woff2");
 }
+
+// Interface font setting (libs/uiFont.ts): the system font or an installed one in place of the bundled font
+html[data-ui-font] body {
+  font-family: var(--ui-font-family);
+}

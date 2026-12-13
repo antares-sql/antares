@@ -8,6 +8,7 @@ import { Indentation, isIndentation } from '@/libs/editor/indentation';
 import { isKeywordCase, KeywordCase } from '@/libs/editor/sql/formatSql';
 import { FontSize, fontSizeScales, isFontSize } from '@/libs/fontSizes';
 import { isReduceMotion, ReduceMotion } from '@/libs/reducedMotion';
+import { isUiFont, UiFont } from '@/libs/uiFont';
 
 export { editorFontSizes, uiFontSizes } from '@/libs/fontSizes';
 
@@ -24,6 +25,7 @@ const storedEditorFontSize = settingsStore.get('editor_font_size', 'medium') as 
 const storedKeywordCase = settingsStore.get('format_keyword_case', 'upper') as string;
 const storedIndentation = settingsStore.get('editor_indentation', '4') as string;
 const storedReduceMotion = settingsStore.get('reduce_motion', 'system') as string;
+const storedUiFont = settingsStore.get('ui_font', 'default') as string;
 /** Id of the active theme: a built-in one ('dark', 'light') or an installed one (see stores/themes) */
 export type ApplicationTheme = string;
 
@@ -62,6 +64,10 @@ export const useSettingsStore = defineStore('settings', {
       uiFontSize: (isFontSize(storedUiFontSize) ? storedUiFontSize : 'medium') as UiFontSize,
       /** Interface and editor text sizes move together. Never saved yet: linked if they are the same */
       fontSizesLinked: settingsStore.get('font_sizes_linked', storedUiFontSize === storedEditorFontSize) as boolean,
+      /** Interface font: the bundled one, the system one, or uiFontCustom (see libs/uiFont) */
+      uiFont: (isUiFont(storedUiFont) ? storedUiFont : 'default') as UiFont,
+      /** Family of the custom interface font, kept while another font is chosen */
+      uiFontCustom: settingsStore.get('ui_font_custom', '') as string,
       restoreTabs: settingsStore.get('restore_tabs', true) as boolean,
       disableBlur: settingsStore.get('disable_blur', false) as boolean,
       /** Reduced motion: like the system, or always / never (see libs/reducedMotion) */
@@ -189,6 +195,14 @@ export const useSettingsStore = defineStore('settings', {
          this.fontSizesLinked = val;
          settingsStore.set('font_sizes_linked', val);
          if (val) this.changeUiFontSize(this.uiFontSize);
+      },
+      changeUiFont (val: UiFont) {
+         this.uiFont = isUiFont(val) ? val : 'default';
+         settingsStore.set('ui_font', this.uiFont);
+      },
+      changeUiFontCustom (family: string) {
+         this.uiFontCustom = (family ?? '').trim();
+         settingsStore.set('ui_font_custom', this.uiFontCustom);
       },
       changeRestoreTabs (val: boolean) {
          this.restoreTabs = val;

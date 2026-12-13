@@ -58,6 +58,7 @@ import { installTabRequests } from '@/libs/ai/tabActionsDeps';
 import { editorFontSizeCss } from '@/libs/editor/themes';
 import { applyReduceMotion } from '@/libs/reducedMotion';
 import { titleBarOverlayColors } from '@/libs/themes/titleBarColors';
+import { applyUiFont } from '@/libs/uiFont';
 import { useApplicationStore } from '@/stores/application';
 import { useConnectionsStore } from '@/stores/connections';
 import { useNotificationsStore } from '@/stores/notifications';
@@ -91,7 +92,7 @@ const {
    commandPalette
 } = storeToRefs(applicationStore);
 const { connections } = storeToRefs(connectionsStore);
-const { disableBlur, reduceMotion, uiFontSize, editorFontSize, locale } = storeToRefs(settingsStore);
+const { disableBlur, reduceMotion, uiFontSize, uiFont, uiFontCustom, editorFontSize, locale } = storeToRefs(settingsStore);
 const themesStore = useThemesStore();
 const { activeTheme, appearance, cssVariables, syntaxVariables } = storeToRefs(themesStore);
 /** Theme colors, plus the code editor font size for code shown outside the editor (.code-frame) */
@@ -140,6 +141,7 @@ watch(locale, (value) => {
 
 watch(activeTheme, syncTitleBar);
 watch(reduceMotion, applyReduceMotion, { immediate: true });
+watch([uiFont, uiFontCustom], ([mode, family]) => applyUiFont(mode, family), { immediate: true });
 watch(uiFontSize, () => {
    applyUiFontSize();
    syncTitleBar();

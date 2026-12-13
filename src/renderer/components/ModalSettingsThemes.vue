@@ -75,7 +75,66 @@
          </div>
       </div>
 
-      <div class="columns mt-2">
+      <form class="form-horizontal columns mt-2" @submit.prevent>
+         <div class="column col-12 h6 text-uppercase mb-1">
+            {{ t('application.font') }}
+         </div>
+         <div class="column col-12 columns">
+            <div class="form-group column col-12" :class="{'mb-0': uiFont !== 'custom'}">
+               <div class="col-5 col-sm-12">
+                  <label class="form-label">
+                     {{ t('application.interfaceFont') }}
+                  </label>
+               </div>
+               <div class="col-4 col-sm-12">
+                  <BaseSelect
+                     :model-value="uiFont"
+                     class="form-select"
+                     :options="uiFontModes"
+                     option-track-by="code"
+                     option-label="name"
+                     @update:model-value="selectUiFont"
+                  />
+               </div>
+            </div>
+            <div v-if="uiFont === 'custom'" class="form-group column col-12 mb-0">
+               <div class="col-5 col-sm-12">
+                  <label class="form-label">
+                     {{ t('application.fontFamily') }}
+                  </label>
+               </div>
+               <div class="col-4 col-sm-12">
+                  <!-- Fonts installed on the system, each shown in itself; a text field when they can't be listed -->
+                  <BaseSelect
+                     v-if="localFontsState !== 'unavailable'"
+                     :model-value="uiFontCustom"
+                     class="form-select"
+                     :options="localFontOptions"
+                     :loading="localFontsState === 'loading'"
+                     :placeholder="t('application.chooseInstalledFont')"
+                     searchable
+                     @open="loadLocalFonts"
+                     @update:model-value="changeUiFontCustom"
+                  >
+                     <template #option="{ option }">
+                        <span :style="{ fontFamily: quoteFontFamily(option.label) }">{{ option.label }}</span>
+                     </template>
+                  </BaseSelect>
+                  <input
+                     v-else
+                     class="form-input"
+                     type="text"
+                     :value="uiFontCustom"
+                     :placeholder="t('application.installedFontName')"
+                     spellcheck="false"
+                     @change="changeUiFontCustom(($event.target as HTMLInputElement).value)"
+                  >
+               </div>
+            </div>
+         </div>
+      </form>
+
+      <div class="columns mt-4">
          <div class="column col-12 h6 text-uppercase mb-2">
             {{ t('application.textSize') }}
          </div>
@@ -209,7 +268,7 @@
 <script setup lang="ts">
 import { AntaresTheme } from 'common/themes/theme';
 import { storeToRefs } from 'pinia';
-import { computed, Ref, ref } from 'vue';
+import { computed, onMounted, Ref, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ConfirmModal from '@/components/BaseConfirmModal.vue';
@@ -220,6 +279,7 @@ import ModalThemeGallery from '@/components/ModalThemeGallery.vue';
 import ThemePreview from '@/components/ThemePreview.vue';
 import { fontSizeScales } from '@/libs/fontSizes';
 import { ReduceMotion } from '@/libs/reducedMotion';
+import { listLocalFontFamilies, quoteFontFamily, UiFont } from '@/libs/uiFont';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useSettingsStore } from '@/stores/settings';
 import { useThemesStore } from '@/stores/themes';
@@ -244,7 +304,7 @@ const themesStore = useThemesStore();
 const workspacesStore = useWorkspacesStore();
 const { addNotification } = useNotificationsStore();
 
-const { editorFontSize, uiFontSize, fontSizesLinked, reduceMotion, disableBlur } = storeToRefs(settingsStore);
+const { editorFontSize, uiFontSize, fontSizesLinked, reduceMotion, disableBlur, uiFont, uiFontCustom } = storeToRefs(settingsStore);
 const { allThemes, activeTheme } = storeToRefs(themesStore);
 const { getSelected: selectedWorkspace } = storeToRefs(workspacesStore);
 const {
@@ -253,7 +313,9 @@ const {
    changeUiFontSize,
    changeFontSizesLinked,
    changeReduceMotion,
-   changeDisableBlur
+   changeDisableBlur,
+   changeUiFont,
+   changeUiFontCustom
 } = settingsStore;
 const { isBuiltin, removeTheme } = themesStore;
 
@@ -267,6 +329,43 @@ const reduceMotionModes = computed<{ code: ReduceMotion; name: string }[]>(() =>
    { code: 'always', name: t('application.always') },
    { code: 'never', name: t('application.never') }
 ]);
+
+const uiFontModes = computed<{ code: UiFont; name: string }[]>(() => [
+   { code: 'default', name: t('application.defaultFont', { font: 'Source Sans 3' }) },
+   { code: 'system', name: t('application.systemFont') },
+   { code: 'custom', name: t('application.customFont') }
+]);
+
+/** Installed font families, listed once per modal: 'unavailable' when the system refuses the list */
+const localFonts = ref<string[]>([]);
+const localFontsState = ref<'idle' | 'loading' | 'ready' | 'unavailable'>('idle');
+
+const localFontOptions = computed(() => {
+   const families = localFonts.value.includes(uiFontCustom.value) || !uiFontCustom.value
+      ? localFonts.value
+      : [uiFontCustom.value, ...localFonts.value];
+   return families.map(family => ({ value: family, label: family }));
+});
+
+const loadLocalFonts = async () => {
+   if (localFontsState.value !== 'idle') return;
+   localFontsState.value = 'loading';
+   const families = await listLocalFontFamilies();
+   if (families?.length) {
+      localFonts.value = families;
+      localFontsState.value = 'ready';
+   }
+   else localFontsState.value = 'unavailable';
+};
+
+const selectUiFont = (mode: UiFont) => {
+   changeUiFont(mode);
+   if (mode === 'custom') loadLocalFonts();
+};
+
+onMounted(() => {
+   if (uiFont.value === 'custom') loadLocalFonts();
+});
 
 const importTheme = async () => {
    const result = await themesStore.importThemeFromFile();
