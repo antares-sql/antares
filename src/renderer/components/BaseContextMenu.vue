@@ -4,7 +4,7 @@
          class="context-overlay"
          aria-hidden="true"
          @click="close"
-         @contextmenu="close"
+         @contextmenu.prevent.stop="reopenAt"
       />
       <div
          ref="contextContent"
@@ -18,7 +18,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, Ref, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, Ref, ref } from 'vue';
 
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
 
@@ -103,6 +103,35 @@ const position = computed(() => {
 
 const close = () => {
    emit('close-context');
+};
+
+/**
+ * Right click outside the menu: closes it and, once it is gone, passes the click to the element under the
+ * pointer, which opens its own menu there (as in native menus) instead of needing a second click
+ */
+const reopenAt = (event: MouseEvent) => {
+   const { clientX, clientY, screenX, screenY, shiftKey, ctrlKey, altKey, metaKey } = event;
+   close();
+   nextTick(() => {
+      const target = document.elementFromPoint(clientX, clientY);
+      if (!target || target.closest('.context')) return; // Menu still open, or another one under the pointer
+      target.dispatchEvent(new MouseEvent('contextmenu', {
+         bubbles: true,
+         cancelable: true,
+         composed: true,
+         view: window,
+         button: 2,
+         buttons: 2,
+         clientX,
+         clientY,
+         screenX,
+         screenY,
+         shiftKey,
+         ctrlKey,
+         altKey,
+         metaKey
+      }));
+   });
 };
 
 // Element focused before the menu opened: it gets the focus back on close
