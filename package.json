@@ -26,7 +26,7 @@
     "test:integration:legacy": "cross-env ANTARES_TEST_PROFILE=legacy node scripts/vitest.js run --project integration",
     "test:fixtures:record": "cross-env ANTARES_RECORD_FIXTURES=1 node scripts/vitest.js run --project integration tests/integration/introspection.record.spec.ts",
     "build:linux:docker": "docker compose -f docker/linux-build/compose.yml run --rm --build builder",
-    "test:db:up": "docker compose -f docker/docker-compose.yml up -d --wait",
+    "test:db:up": "docker compose -f docker/docker-compose.yml up -d --wait && node scripts/sampleDatabases.js --if-missing",
     "test:db:samples": "node scripts/sampleDatabases.js",
     "test:db:down": "docker compose -f docker/docker-compose.yml down -v",
     "test:db:legacy:up": "docker compose -f docker/docker-compose.legacy.yml up -d --wait",

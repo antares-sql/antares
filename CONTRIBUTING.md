@@ -115,8 +115,8 @@ Tests run inside Electron's Node runtime, so always use the npm scripts instead 
 
 ```console
 npm test                     # unit tests, no database needed
-npm run test:db:up           # start the test databases with Docker
-npm run test:db:samples      # optional: load sample databases (sakila, pagila, ...)
+npm run test:db:up           # start the test databases with Docker, with sample databases (sakila, pagila, ...)
+npm run test:db:samples      # reset the sample databases
 npm run test:integration     # integration tests against the test databases
 npm run test:db:down         # stop and remove the test databases
 npm run test:e2e             # Playwright against the compiled app

@@ -57,6 +57,9 @@ jobs:
 
       - name: Start test databases
         run: npm run test:db:up
+        env:
+          # Sample databases are for development: integration tests don't need them
+          ANTARES_TEST_NO_SAMPLES: 1
 
       - name: Install Node.js
         uses: actions/setup-node@v4

@@ -12,6 +12,9 @@
  *
  * Running it again resets the samples to their original content.
  * Usage: npm run test:db:samples [-- mysql maria pg firebird sqlserver sqlite]
+ *
+ * --if-missing (run by `npm run test:db:up`): loads only the engines whose samples are not there yet,
+ * so running containers keep their changes. ANTARES_TEST_NO_SAMPLES=1 turns it off (CI).
  */
 const fs = require('fs');
 const path = require('path');
@@ -41,6 +44,7 @@ const dockerEngines = {
       command: ['mysql', '-uroot', '--default-character-set=utf8mb4'],
       env: { MYSQL_PWD: 'antares' },
       reset: mysqlReset,
+      samples: ['classicmodels', 'sakila', 'world_x'],
       dumps: mysqlDumps
    },
    maria: {
@@ -48,6 +52,7 @@ const dockerEngines = {
       command: ['mariadb', '-uroot', '--default-character-set=utf8mb4'],
       env: { MYSQL_PWD: 'antares' },
       reset: mysqlReset,
+      samples: ['classicmodels', 'sakila'],
       dumps: mysqlDumps.filter(dump => !dump.includes('world_x'))
    },
    pg: {
@@ -55,6 +60,7 @@ const dockerEngines = {
       command: ['psql', '-U', 'postgres', '-d', 'antares_test', '-q', '-v', 'ON_ERROR_STOP=1'],
       env: {},
       reset: 'DROP SCHEMA IF EXISTS chinook, netflix, pagila CASCADE;',
+      samples: ['chinook', 'netflix', 'pagila'],
       dumps: [
          'docker/pg/init-sql/01-chinook.sql',
          'docker/pg/init-sql/02-netflix.sql',
@@ -132,6 +138,17 @@ function execSql (engine, input, isFile) {
    }
 }
 
+/** Runs `sql` with the engine CLI and returns its output */
+function querySql (engine, sql) {
+   const envArgs = Object.entries(engine.env).flatMap(([key, value]) => ['-e', `${key}=${value}`]);
+   const res = compose(['exec', '-T', ...envArgs, engine.service, ...engine.command], {
+      input: sql,
+      stdio: ['pipe', 'pipe', 'pipe']
+   });
+   if (res.status !== 0) throw new Error(res.stderr || `exit code ${res.status}`);
+   return res.stdout;
+}
+
 function loadDocker (name, engine) {
    console.log(`Loading samples into ${name}...`);
    execSql(engine, engine.reset, false);
@@ -164,16 +181,39 @@ function loadFirebird () {
    console.log(`Firebird sample ready: ${database} (debug connection "Docker Firebird samples")`);
 }
 
+function sqlcmd (args) {
+   const { service, password } = sqlserverSample;
+   const res = compose(['exec', '-T', service, '/opt/mssql-tools18/bin/sqlcmd', '-C', '-b', '-S', 'localhost', '-U', 'sa', '-P', password, '-f', '65001', ...args], {
+      stdio: ['ignore', 'pipe', 'pipe']
+   });
+   if (res.status !== 0) throw new Error(res.stderr || res.stdout || `exit code ${res.status}`);
+   return res.stdout;
+}
+
+/** Whether all the samples of an engine are already there (--if-missing) */
+function hasSamples (name) {
+   const engine = dockerEngines[name];
+   if (engine) {
+      const sql = name === 'pg'
+         ? 'SELECT nspname FROM pg_namespace;'
+         : 'SELECT schema_name FROM information_schema.schemata;';
+      const found = querySql(engine, sql).split(/\r?\n/).map(line => line.trim());
+      return engine.samples.every(sample => found.includes(sample));
+   }
+   if (name === 'firebird')
+      return compose(['exec', '-T', firebirdSample.service, 'test', '-f', firebirdSample.database], { stdio: 'ignore' }).status === 0;
+   if (name === 'sqlserver') {
+      const found = sqlcmd(['-h', '-1', '-W', '-Q', 'SET NOCOUNT ON; SELECT name FROM sys.databases']).split(/\r?\n/).map(line => line.trim());
+      return sqlserverSample.databases.every(db => found.includes(db));
+   }
+   if (name === 'sqlite')
+      return sqliteFiles.every(file => fs.existsSync(path.join(SQLITE_DIR, path.basename(file))));
+   return false;
+}
+
 function loadSqlServer () {
    console.log('Loading samples into sqlserver...');
-   const { service, password } = sqlserverSample;
-   const sqlcmd = args => {
-      const res = compose(['exec', '-T', service, '/opt/mssql-tools18/bin/sqlcmd', '-C', '-b', '-S', 'localhost', '-U', 'sa', '-P', password, '-f', '65001', ...args], {
-         stdio: ['ignore', 'pipe', 'pipe']
-      });
-      if (res.status !== 0) throw new Error(res.stderr || res.stdout || `exit code ${res.status}`);
-      return res.stdout;
-   };
+   const { service } = sqlserverSample;
    const run = (args, label) => {
       const res = compose(args, { stdio: ['ignore', 'ignore', 'pipe'] });
       if (res.status !== 0) throw new Error(`${label}: ${res.stderr || `exit code ${res.status}`}`);
@@ -226,10 +266,17 @@ function copySqlite () {
 
 async function main () {
    const all = [...Object.keys(dockerEngines), 'firebird', 'sqlserver', 'sqlite'];
-   const requested = process.argv.slice(2);
+   const args = process.argv.slice(2);
+   const ifMissing = args.includes('--if-missing');
+   const requested = args.filter(arg => arg !== '--if-missing');
    const unknown = requested.filter(e => !all.includes(e));
    if (unknown.length) throw new Error(`Unknown engines: ${unknown.join(', ')} (available: ${all.join(', ')})`);
-   const selected = requested.length ? requested : all;
+   let selected = requested.length ? requested : all;
+
+   if (ifMissing && process.env.ANTARES_TEST_NO_SAMPLES) {
+      console.log('Sample databases skipped (ANTARES_TEST_NO_SAMPLES)');
+      return;
+   }
 
    const docker = selected.filter(e => dockerEngines[e]);
    /** Engines with a loader of their own: name → [service, loader, files to download] */
@@ -239,17 +286,27 @@ async function main () {
    };
    const customSelected = Object.keys(custom).filter(name => selected.includes(name));
    const running = docker.length || customSelected.length ? runningServices() : [];
-   const toLoad = docker.filter(name => {
+   let toLoad = docker.filter(name => {
       if (running.includes(dockerEngines[name].service)) return true;
       console.warn(`Skipping ${name}: service "${dockerEngines[name].service}" is not running (npm run test:db:up)`);
       return false;
    });
 
-   const customToLoad = customSelected.filter(name => {
+   let customToLoad = customSelected.filter(name => {
       if (running.includes(custom[name][0])) return true;
       console.warn(`Skipping ${name}: service "${custom[name][0]}" is not running (npm run test:db:up)`);
       return false;
    });
+
+   if (ifMissing) {
+      const present = [...toLoad, ...customToLoad, 'sqlite'].filter(name => selected.includes(name) && hasSamples(name));
+      if (present.length)
+         console.log(`Samples already loaded: ${present.join(', ')} (npm run test:db:samples resets them)`);
+      toLoad = toLoad.filter(name => !present.includes(name));
+      customToLoad = customToLoad.filter(name => !present.includes(name));
+      selected = selected.filter(name => !present.includes(name));
+      if (!toLoad.length && !customToLoad.length && !selected.includes('sqlite')) return;
+   }
 
    const files = new Set(toLoad.flatMap(name => dockerEngines[name].dumps));
    customToLoad.forEach(name => custom[name][2].forEach(f => files.add(f)));
