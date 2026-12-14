@@ -17,6 +17,19 @@ describe('formatQuery', () => {
          .toBe('select count(ID), cast(X as varchar(10)) from T where A is null');
    });
 
+   it('cases function names written without parentheses', () => {
+      expect(oneLine(formatQuery('select a from t where a is null and b is not null', 'mysql', upper)))
+         .toBe('SELECT a FROM t WHERE a IS NULL AND b IS NOT NULL');
+      expect(oneLine(formatQuery('select cast(b as nvarchar(max)), max(c) from t', 'transactsql', upper)))
+         .toBe('SELECT CAST(b AS NVARCHAR(MAX)), MAX(c) FROM t');
+      expect(oneLine(formatQuery('CREATE TABLE T (D TIMESTAMP DEFAULT CURRENT_TIMESTAMP)', 'sql', { ...upper, keywordCase: 'lower' })))
+         .toBe('create table T (D timestamp default current_timestamp)');
+   });
+
+   it('leaves column names after a dot alone', () => {
+      expect(oneLine(formatQuery('select t.count, t.left from t', 'mysql', upper))).toBe('SELECT t.count, t.left FROM t');
+   });
+
    it('keeps them as written', () => {
       expect(oneLine(formatQuery('Select a From t', 'sql', { ...upper, keywordCase: 'preserve' }))).toBe('Select a From t');
    });
