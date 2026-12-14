@@ -198,7 +198,7 @@
     "leaflet": "~1.9.4",
     "marked": "~18.4.1",
     "mssql": "~12.8.3",
-    "mysql2": "~3.9.7",
+    "mysql2": "~3.22.0",
     "node-firebird": "~2.21.0",
     "pg": "~8.23.1",
     "pg-copy-streams": "~7.0.0",
