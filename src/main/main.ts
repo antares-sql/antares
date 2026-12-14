@@ -1,7 +1,7 @@
 import * as remoteMain from '@electron/remote/main';
 import { app, BrowserWindow, ipcMain, nativeImage, safeStorage } from 'electron';
 import * as log from 'electron-log/main';
-import * as Store from 'electron-store';
+import Store from 'electron-store';
 import * as windowStateKeeper from 'electron-window-state';
 import * as path from 'path';
 
@@ -11,7 +11,19 @@ import { OsMenu, ShortcutRegister } from './libs/ShortcutRegister';
 Store.initRenderer();
 log.errorHandler.startCatching();
 const settingsStore = new Store({ name: 'settings' });
-const appTheme = settingsStore.get('application_theme');
+
+/** Colors of the Windows title bar overlay: sent by the renderer from the active theme, saved for the next start */
+type TitleBarOverlayColors = { color: string; symbolColor: string; height?: number };
+const isOverlayHeight = (value: unknown) => typeof value === 'number' && value >= 20 && value <= 60;
+const isHexColor = (value: unknown) => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
+const getTitleBarOverlayColors = (): TitleBarOverlayColors => {
+   const saved = settingsStore.get('titlebar_overlay') as TitleBarOverlayColors;
+   if (isHexColor(saved?.color) && isHexColor(saved?.symbolColor))
+      return { color: saved.color, symbolColor: saved.symbolColor, height: isOverlayHeight(saved.height) ? saved.height : 30 };
+   return settingsStore.get('application_theme') === 'light'
+      ? { color: '#fdfdfd', symbolColor: '#000000', height: 30 }
+      : { color: '#3f3f3f', symbolColor: '#ffffff', height: 30 };
+};
 const isDevelopment = process.env.NODE_ENV !== 'production';
 const isMacOS = process.platform === 'darwin';
 const isLinux = process.platform === 'linux';
@@ -25,7 +37,7 @@ let mainWindow: BrowserWindow;
 let mainWindowState: windowStateKeeper.State;
 
 async function createMainWindow () {
-   const icon = require('../renderer/images/logo-64.png');
+   const icon: string = require('../renderer/images/logo-64.png');
    const window = new BrowserWindow({
       width: mainWindowState.width,
       height: mainWindowState.height,
@@ -35,7 +47,7 @@ async function createMainWindow () {
       minHeight: 550,
       show: !isWindows,
       title: 'Antares SQL',
-      icon: nativeImage.createFromDataURL(icon.default),
+      icon: nativeImage.createFromDataURL(icon),
       webPreferences: {
          nodeIntegration: true,
          contextIsolation: false,
@@ -45,13 +57,7 @@ async function createMainWindow () {
       autoHideMenuBar: true,
       frame: !isLinux,
       titleBarStyle: 'hidden',
-      titleBarOverlay: isWindows
-         ? {
-            color: appTheme === 'dark' ? '#3f3f3f' : '#fff',
-            symbolColor: appTheme === 'dark' ? '#fff' : '#000',
-            height: 30
-         }
-         : false,
+      titleBarOverlay: isWindows ? getTitleBarOverlayColors() : false,
       trafficLightPosition: isMacOS ? { x: 10, y: 8 } : undefined,
       backgroundColor: '#1d1d1d'
    });
@@ -63,7 +69,7 @@ async function createMainWindow () {
 
    try {
       if (isDevelopment)
-         await window.loadURL('http://localhost:9080');
+         await window.loadURL(`http://localhost:${process.env.ANTARES_DEV_PORT || 9080}`);
       else {
          const indexPath = path.resolve(__dirname, 'index.html');
          await window.loadFile(indexPath);
@@ -72,6 +78,9 @@ async function createMainWindow () {
    catch (err) {
       console.log(err);
    }
+
+   // Zoom shortcuts change the interface text size: drop any page zoom left by older versions
+   window.webContents.setZoomLevel(0);
 
    window.on('closed', () => {
       window.removeListener('moved', saveWindowState);
@@ -86,14 +95,11 @@ require('@electron/remote/main').initialize();
 // Initialize ipcHandlers
 ipcHandlers();
 
-ipcMain.on('refresh-theme-settings', () => {
-   const appTheme = settingsStore.get('application_theme');
-   if (isWindows && mainWindow) {
-      mainWindow.setTitleBarOverlay({
-         color: appTheme === 'dark' ? '#3f3f3f' : '#fff',
-         symbolColor: appTheme === 'dark' ? '#fff' : '#000'
-      });
-   }
+ipcMain.on('refresh-theme-settings', (_, colors: TitleBarOverlayColors) => {
+   if (!isHexColor(colors?.color) || !isHexColor(colors?.symbolColor)) return;
+   const overlay = { color: colors.color, symbolColor: colors.symbolColor, height: isOverlayHeight(colors.height) ? colors.height : 30 };
+   settingsStore.set('titlebar_overlay', overlay);
+   if (isWindows && mainWindow) mainWindow.setTitleBarOverlay(overlay);
 });
 
 ipcMain.on('change-window-title', (_, title: string) => {
@@ -131,23 +137,8 @@ app.on('ready', async () => {
    // if (isDevelopment && !isWindows)
    //    mainWindow.webContents.openDevTools();
 
-   process.on('uncaughtException', error => {
-      if (error instanceof AggregateError) {
-         for (const e of error.errors)
-            mainWindow.webContents.send('unhandled-exception', e);
-      }
-      else
-         mainWindow.webContents.send('unhandled-exception', error);
-   });
-
-   process.on('unhandledRejection', error => {
-      if (error instanceof AggregateError) {
-         for (const e of error.errors)
-            mainWindow.webContents.send('unhandled-exception', e);
-      }
-      else
-         mainWindow.webContents.send('unhandled-exception', error);
-   });
+   process.on('uncaughtException', reportUnhandled);
+   process.on('unhandledRejection', reportUnhandled);
 });
 
 app.on('browser-window-created', (event, window) => {
@@ -161,9 +152,9 @@ app.on('browser-window-created', (event, window) => {
       e.preventDefault();
    });
 
-   window.webContents.on('did-create-window', (w) => { // Close new windows
-      w.close();
-   });
+   // No new windows: they would get Node integration like this one. Denied before they exist
+   // (links meant for the browser are opened with shell.openExternal by the renderer)
+   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
 });
 
 function createAppMenu () {
@@ -176,11 +167,11 @@ function createAppMenu () {
                { type: 'separator' },
                {
                   label: 'Check for Updates...',
-                  click: (_menuItem, win) => win.webContents.send('open-updates-preferences')
+                  click: (_menuItem, win) => (win as BrowserWindow).webContents.send('open-updates-preferences')
                },
                {
                   label: 'Preferences',
-                  click: (_menuItem, win) => win.webContents.send('toggle-preferences'),
+                  click: (_menuItem, win) => (win as BrowserWindow).webContents.send('toggle-preferences'),
                   accelerator: 'CmdOrCtrl+,'
                },
                { type: 'separator' },
@@ -201,6 +192,26 @@ function createAppMenu () {
 
    const shortCutRegister = ShortcutRegister.getInstance({ mainWindow, menuTemplate, mode: 'local' });
    shortCutRegister.init();
+}
+
+/**
+ * Shows an error nobody caught in the renderer. It must never throw: an exception inside the
+ * uncaughtException handler would crash main (no window on macOS, window closing, error not cloneable)
+ */
+function reportUnhandled (error: unknown) {
+   const errors = error instanceof AggregateError ? error.errors : [error];
+   for (const e of errors) {
+      try {
+         if (mainWindow && !mainWindow.isDestroyed())
+            mainWindow.webContents.send('unhandled-exception', e);
+      }
+      catch (_) {
+         try {
+            mainWindow.webContents.send('unhandled-exception', { message: String((e as Error)?.message ?? e) });
+         }
+         catch (__) {}
+      }
+   }
 }
 
 function saveWindowState () {

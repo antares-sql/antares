@@ -1,5 +1,3 @@
-import { UsableLocale } from '@faker-js/faker';
-
 export interface TableUpdateParams {
    uid: string;
    schema: string;
@@ -9,6 +7,10 @@ export interface TableUpdateParams {
    content: number | string | boolean | Date | Blob | null;
    type: string;
    field: string;
+   /** Key of the edited column in the result rows (e.g. `t.name` when the query uses a table alias) */
+   key?: string;
+   // eslint-disable-next-line @typescript-eslint/no-explicit-any
+   row?: Record<string, any>;
 }
 
 export interface TableDeleteParams {
@@ -26,9 +28,16 @@ export type TableFilterOperator = '=' | '!=' | '>' | '<' | '>=' | '<=' | 'IN' | 
 export interface TableFilterClausole {
    active: boolean;
    field: string;
-   op:TableFilterOperator;
-   value: '';
-   value2: '';
+   op: TableFilterOperator;
+   value: string;
+   value2: string;
+}
+
+/** Filters of a table data tab: conditions built in the UI, or a WHERE written by hand */
+export interface TableFilterState {
+   mode: 'builder' | 'raw';
+   rows: TableFilterClausole[];
+   raw: string;
 }
 
 export interface InsertRowsParams {
@@ -46,5 +55,5 @@ export interface InsertRowsParams {
    }>;
    repeat: number;
    fields: Record<string, string>;
-   locale: UsableLocale;
+   locale: string; // key of allFakers in @faker-js/faker
 }

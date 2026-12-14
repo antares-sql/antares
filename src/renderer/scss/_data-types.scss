@@ -23,6 +23,8 @@
     "character_varying": $string-color,
     "cidr": $string-color,
     "inet": $string-color,
+    "inet4": $string-color,
+    "inet6": $string-color,
     "macaddr": $string-color,
     "macaddr8": $string-color,
     "uuid": $string-color,
@@ -106,4 +108,9 @@
   &::after {
     content: "NULL";
   }
+}
+
+// Setting "Colors by data type" off: values in the text color (NULL keeps its own)
+.no-type-colors .cell-content[class*="type-"]:not(.is-null) {
+  color: inherit;
 }

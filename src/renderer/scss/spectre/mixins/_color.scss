@@ -1,0 +1,40 @@
+@use "sass:color";
+@use "sass:meta";
+
+// HSL lightness that works on both old (< 1.79, no color.channel) and new Sass (color.lightness deprecated).
+// Antares: once the project is on Sass >= 1.79, replace it with color.channel($color, "lightness", $space: hsl)
+@function hsl-lightness($color) {
+  @if meta.function-exists("channel", "color") {
+    @return meta.call(meta.get-function("channel", $module: "color"), $color, "lightness", $space: hsl);
+  }
+  @return meta.call(meta.get-function("lightness", $module: "color"), $color);
+}
+
+// Background color utility mixin
+@mixin bg-color-variant($name: ".bg-primary", $color: $primary-color) {
+  #{$name} {
+    background: $color !important;
+
+    // Antares: a theme token (var(--success), ...) can't be measured at build time: status colors are dark enough
+    @if (meta.type-of($color) != color or hsl-lightness($color) < 60) {
+      color: $light-color;
+    }
+  }
+}
+
+// Text color utility mixin
+@mixin text-color-variant($name: ".text-primary", $color: $primary-color) {
+  #{$name} {
+    color: $color !important;
+  }
+
+  a#{$name} {
+    &:focus,
+    &:hover {
+      color: adjust-lightness($color, -5%);
+    }
+    &:visited {
+      color: adjust-lightness($color, 5%);
+    }
+  }
+}

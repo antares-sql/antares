@@ -10,29 +10,34 @@
       >
          <span class="d-flex">
             <BaseIcon
-               class="text-light mt-1 mr-1"
-               icon-name="mdiPower"
+               class="mt-1 mr-1"
+               icon-name="power"
                :size="18"
             /> {{ t('connection.disconnect') }}</span>
       </div>
+      <div
+         v-if="isConnected"
+         class="context-separator"
+         role="separator"
+      />
       <div v-if="!contextConnection.isFolder" class="context-element">
          <span class="d-flex">
             <BaseIcon
-               class="text-light mt-1 mr-1"
-               icon-name="mdiFolderMove"
+               class="mt-1 mr-1"
+               icon-name="folder+arrow"
                :size="18"
             /> {{ t('general.moveTo') }}</span>
          <BaseIcon
-            class="text-light ml-1"
-            icon-name="mdiChevronRight"
+            class="ml-1"
+            icon-name="chevron-right"
             :size="18"
          />
          <div class="context-submenu">
             <div class="context-element" @click.stop="moveToFolder(null)">
                <span class="d-flex">
                   <BaseIcon
-                     class="text-light mt-1 mr-1"
-                     icon-name="mdiFolderPlus"
+                     class="mt-1 mr-1"
+                     icon-name="folder+plus"
                      :size="18"
                   /> {{ t('application.newFolder') }}</span>
             </div>
@@ -42,15 +47,22 @@
                class="context-element"
                @click.stop="moveToFolder(folder.uid)"
             >
-               <span class="d-flex">
+               <span class="p-vcentered">
                   <BaseIcon
-                     class="text-light mt-1 mr-1"
-                     icon-name="mdiFolder"
+                     class="mr-1"
+                     icon-name="folder"
                      :size="18"
-                     :style="`color: ${folder.color}!important`"
-                  /> {{ folder.name || t('general.folder') }}</span>
+                     :style="`color: ${resolveFolderColor(folder.color)}!important`"
+                  />
+                  <span>{{ folder.name || t('general.folder') }}</span>
+               </span>
             </div>
 
+            <div
+               v-if="isInFolder"
+               class="context-separator"
+               role="separator"
+            />
             <div
                v-if="isInFolder"
                class="context-element"
@@ -58,8 +70,8 @@
             >
                <span class="d-flex">
                   <BaseIcon
-                     class="text-light mt-1 mr-1"
-                     icon-name="mdiFolderOff"
+                     class="mt-1 mr-1"
+                     icon-name="folder+off"
                      :size="18"
                   /> {{ t('application.outOfFolder') }}</span>
             </div>
@@ -68,8 +80,8 @@
       <div class="context-element" @click.stop="showAppearanceModal">
          <span class="d-flex">
             <BaseIcon
-               class="text-light mt-1 mr-1"
-               icon-name="mdiBrushVariant"
+               class="mt-1 mr-1"
+               icon-name="brush"
                :size="18"
             /> {{ t('application.appearance') }}</span>
       </div>
@@ -80,16 +92,17 @@
       >
          <span class="d-flex">
             <BaseIcon
-               class="text-light mt-1 mr-1"
-               icon-name="mdiContentDuplicate"
+               class="mt-1 mr-1"
+               icon-name="copy+plus"
                :size="18"
             /> {{ t('general.duplicate') }}</span>
       </div>
-      <div class="context-element" @click="showConfirmModal">
+      <div class="context-separator" role="separator" />
+      <div class="context-element is-danger" @click="showConfirmModal">
          <span class="d-flex">
             <BaseIcon
-               class="text-light mt-1 mr-1"
-               icon-name="mdiDelete"
+               class="mt-1 mr-1"
+               icon-name="trash"
                :size="18"
             /> {{ t('general.delete') }}</span>
       </div>
@@ -102,8 +115,8 @@
          <template #header>
             <div class="d-flex">
                <BaseIcon
-                  class="text-light mr-1"
-                  :icon-name="contextConnection.isFolder ? 'mdiFolderRemove' : 'mdiServerRemove'"
+                  class="mr-1"
+                  :icon-name="contextConnection.isFolder ? 'folder+minus' : 'server+minus'"
                   :size="24"
                /> {{ t(contextConnection.isFolder ? 'application.deleteFolder' : 'connection.deleteConnection') }}
             </div>
@@ -139,6 +152,7 @@ import BaseIcon from '@/components/BaseIcon.vue';
 import ModalConnectionAppearance from '@/components/ModalConnectionAppearance.vue';
 import ModalFolderAppearance from '@/components/ModalFolderAppearance.vue';
 import { SidebarElement, useConnectionsStore } from '@/stores/connections';
+import { useThemesStore } from '@/stores/themes';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
@@ -156,6 +170,7 @@ const {
 } = connectionsStore;
 
 const { getFolders: folders } = storeToRefs(connectionsStore);
+const { resolveFolderColor } = storeToRefs(useThemesStore());
 
 const workspacesStore = useWorkspacesStore();
 

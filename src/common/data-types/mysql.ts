@@ -279,6 +279,20 @@ export default [
       ]
    },
    {
+      group: 'vector',
+      types: [
+         {
+            // Length = dimensions. MariaDB has it since 11.7 (common/data-types/mariadb.ts)
+            name: 'VECTOR',
+            length: true,
+            collation: false,
+            unsigned: false,
+            zerofill: false,
+            minVersion: '9.0'
+         }
+      ]
+   },
+   {
       group: 'other',
       types: [
          {

@@ -1,0 +1,78 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`client capabilities > firebird capabilities 1`] = `
+[
+  "databases",
+  "dbConfig",
+  "routines",
+  "users",
+]
+`;
+
+exports[`client capabilities > maria capabilities 1`] = `
+[
+  "schemas",
+  "databaseCollation",
+  "dbConfig",
+  "cancelQueries",
+  "tableCheck",
+  "tableDdl",
+  "routines",
+  "functions",
+  "schedulers",
+  "users",
+]
+`;
+
+exports[`client capabilities > mssql capabilities 1`] = `
+[
+  "schemas",
+  "databases",
+  "dbConfig",
+  "cancelQueries",
+  "tableCheck",
+  "tableDdl",
+  "triggerToggle",
+  "routines",
+  "functions",
+  "users",
+]
+`;
+
+exports[`client capabilities > mysql capabilities 1`] = `
+[
+  "schemas",
+  "databaseCollation",
+  "dbConfig",
+  "cancelQueries",
+  "tableCheck",
+  "tableDdl",
+  "routines",
+  "functions",
+  "schedulers",
+  "users",
+]
+`;
+
+exports[`client capabilities > pg capabilities 1`] = `
+[
+  "schemas",
+  "databases",
+  "dbConfig",
+  "cancelQueries",
+  "tableDdl",
+  "materializedViews",
+  "triggerToggle",
+  "routines",
+  "functions",
+  "triggerFunctions",
+  "users",
+  "userTypes",
+]
+`;
+
+exports[`client capabilities > sqlite capabilities 1`] = `
+[
+  "dbConfig",
+]
+`;

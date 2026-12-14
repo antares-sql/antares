@@ -1,5 +1,5 @@
 <template>
-   <div v-show="isSelected" class="workspace-query-tab column col-12 columns col-gapless">
+   <div v-show="isVisible" class="workspace-query-tab column col-12 columns col-gapless">
       <div class="workspace-query-runner column col-12">
          <div class="workspace-query-runner-footer">
             <div class="workspace-query-buttons">
@@ -11,7 +11,7 @@
                >
                   <BaseIcon
                      class="mr-1"
-                     icon-name="mdiContentSave"
+                     icon-name="save"
                      :size="24"
                   />
                   <span>{{ t('general.save') }}</span>
@@ -19,22 +19,22 @@
                <button
                   :disabled="!isChanged"
                   class="btn btn-link btn-sm mr-0"
-                  :title="t('database.clearChanges')"
+                  :title="t('database.discardChanges')"
                   @click="clearChanges"
                >
                   <BaseIcon
                      class="mr-1"
-                     icon-name="mdiDeleteSweep"
+                     icon-name="restore"
                      :size="24"
                   />
-                  <span>{{ t('general.clear') }}</span>
+                  <span>{{ t('general.restore') }}</span>
                </button>
             </div>
             <div class="workspace-query-info">
                <div class="d-flex" :title="t('database.schema')">
                   <BaseIcon
                      class="mt-1 mr-1"
-                     icon-name="mdiDatabase"
+                     icon-name="database"
                      :size="18"
                   /><b>{{ schema }}</b>
                </div>
@@ -98,9 +98,11 @@
          <BaseLoader v-if="isLoading" />
          <label class="form-label ml-2">{{ t('database.functionBody') }}</label>
          <QueryEditor
-            v-show="isSelected"
+            v-show="isVisible"
             ref="queryEditor"
             v-model="localFunction.sql"
+            bordered
+            formattable
             :workspace="workspace"
             :schema="schema"
             :height="editorHeight"
@@ -110,18 +112,17 @@
 </template>
 
 <script setup lang="ts">
-import { Ace } from 'ace-builds';
 import { ipcRenderer } from 'electron';
-import { storeToRefs } from 'pinia';
-import { Component, computed, onBeforeUnmount, onMounted, onUnmounted, Ref, ref, watch } from 'vue';
+import { Component, computed, onBeforeUnmount, onMounted, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseLoader from '@/components/BaseLoader.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import QueryEditor from '@/components/QueryEditor.vue';
+import { useFillHeight } from '@/composables/useFillHeight';
 import Functions from '@/ipc-api/Functions';
-import { useConsoleStore } from '@/stores/console';
+import { EditorApi } from '@/libs/editorApi';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
@@ -131,13 +132,15 @@ const props = defineProps({
    tabUid: String,
    connection: Object,
    tab: Object,
-   isSelected: Boolean,
+   /** The tab is shown (its group shows it and the workspace is selected) */
+   isVisible: Boolean,
+   /** The tab is the one in use: it gets shortcuts, saving and breadcrumbs */
+   isActive: Boolean,
    schema: String
 });
 
 const { addNotification } = useNotificationsStore();
 const workspacesStore = useWorkspacesStore();
-const { consoleHeight } = storeToRefs(useConsoleStore());
 
 const {
    getWorkspace,
@@ -148,7 +151,7 @@ const {
    removeTab
 } = workspacesStore;
 
-const queryEditor: Ref<Component & {editor: Ace.Editor; $el: HTMLElement}> = ref(null);
+const queryEditor: Ref<Component & EditorApi & { $el: HTMLElement }> = ref(null);
 const firstInput: Ref<HTMLInputElement> = ref(null);
 const isLoading = ref(false);
 const isSaving = ref(false);
@@ -206,25 +209,17 @@ const saveChanges = async () => {
 
 const clearChanges = () => {
    localFunction.value = JSON.parse(JSON.stringify(originalFunction.value));
-   queryEditor.value.editor.session.setValue(localFunction.value.sql);
+   queryEditor.value.setValue(localFunction.value.sql);
 };
 
-const resizeQueryEditor = () => {
-   if (queryEditor.value) {
-      let sizeToSubtract = 0;
-      const footer = document.getElementById('footer');
-      if (footer) sizeToSubtract += footer.offsetHeight;
-      sizeToSubtract += consoleHeight.value;
-
-      const size = window.innerHeight - queryEditor.value.$el.getBoundingClientRect().top - sizeToSubtract;
-      editorHeight.value = size;
-      queryEditor.value.editor.resize();
-   }
-};
+const { refresh: resizeQueryEditor } = useFillHeight(queryEditor, height => {
+   editorHeight.value = height;
+   queryEditor.value?.resize();
+});
 
 const saveContentListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
-   if (props.isSelected && !hasModalOpen && isChanged.value)
+   if (props.isActive && !hasModalOpen && isChanged.value)
       saveChanges();
 };
 
@@ -234,16 +229,12 @@ originalFunction.value = {
    name: ''
 };
 
-watch(() => props.isSelected, (val) => {
+watch(() => props.isActive, (val) => {
    if (val) changeBreadcrumbs({ schema: props.schema });
 });
 
 watch(isChanged, (val) => {
    setUnsavedChanges({ uid: props.connection.uid, tUid: props.tabUid, isChanged: val });
-});
-
-watch(consoleHeight, () => {
-   resizeQueryEditor();
 });
 
 localFunction.value = JSON.parse(JSON.stringify(originalFunction.value));
@@ -253,7 +244,7 @@ setTimeout(() => {
 }, 50);
 
 onMounted(() => {
-   if (props.isSelected)
+   if (props.isActive)
       changeBreadcrumbs({ schema: props.schema });
 
    ipcRenderer.on('save-content', saveContentListener);
@@ -261,12 +252,6 @@ onMounted(() => {
    setTimeout(() => {
       firstInput.value.focus();
    }, 100);
-
-   window.addEventListener('resize', resizeQueryEditor);
-});
-
-onUnmounted(() => {
-   window.removeEventListener('resize', resizeQueryEditor);
 });
 
 onBeforeUnmount(() => {

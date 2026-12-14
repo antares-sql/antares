@@ -8,9 +8,11 @@ export const customizations: Customizations = {
    defaultPort: 3050,
    defaultUser: 'SYSDBA',
    defaultDatabase: null,
+   minSupportedVersion: '3.0',
    dataTypes: firebirdTypes,
    indexTypes: [
       'PRIMARY',
+      'INDEX',
       // 'CHECK',
       'UNIQUE'
    ],
@@ -32,8 +34,7 @@ export const customizations: Customizations = {
    cancelQueries: false,
    // Tools
    processesList: false,
-   usersManagement: false,
-   variables: false,
+   usersManagement: true,
    // Structure
    schemas: false,
    tables: true,
@@ -41,6 +42,8 @@ export const customizations: Customizations = {
    triggers: true,
    routines: true,
    functions: false,
+   schemaExport: true,
+   schemaImport: true,
    // Settings
    elementsWrapper: '"',
    stringsWrapper: '\'',
@@ -59,5 +62,15 @@ export const customizations: Customizations = {
    parametersLength: true,
    indexes: true,
    foreigns: true,
-   nullable: true
+   nullable: true,
+   procedureCall: 'EXECUTE PROCEDURE "{name}"({params})',
+   connectionIcon: 'brand:firebird',
+   sqlDialect: 'firebird',
+   // COMPUTED BY columns
+   generatedColumns: true,
+   generatedStorages: ['VIRTUAL'],
+   versionOverrides: [
+      // CREATE INDEX ... WHERE
+      { minVersion: '5.0', customizations: { partialIndexes: true } }
+   ]
 };

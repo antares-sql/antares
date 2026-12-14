@@ -1,5 +1,5 @@
 <template>
-   <div v-show="isSelected" class="workspace-query-tab column col-12 columns col-gapless">
+   <div v-show="isVisible" class="workspace-query-tab column col-12 columns col-gapless">
       <div class="workspace-query-runner column col-12">
          <div class="workspace-query-runner-footer">
             <div class="workspace-query-buttons">
@@ -11,7 +11,7 @@
                >
                   <BaseIcon
                      class="mr-1"
-                     icon-name="mdiContentSave"
+                     icon-name="save"
                      :size="24"
                   />
                   <span>{{ t('general.save') }}</span>
@@ -19,22 +19,22 @@
                <button
                   :disabled="!isChanged"
                   class="btn btn-link btn-sm mr-0"
-                  :title="t('database.clearChanges')"
+                  :title="t('database.discardChanges')"
                   @click="clearChanges"
                >
                   <BaseIcon
                      class="mr-1"
-                     icon-name="mdiDeleteSweep"
+                     icon-name="restore"
                      :size="24"
                   />
-                  <span>{{ t('general.clear') }}</span>
+                  <span>{{ t('general.restore') }}</span>
                </button>
             </div>
             <div class="workspace-query-info">
                <div class="d-flex" :title="t('database.schema')">
                   <BaseIcon
                      class="mt-1 mr-1"
-                     icon-name="mdiDatabase"
+                     icon-name="database"
                      :size="18"
                   /><b>{{ schema }}</b>
                </div>
@@ -73,6 +73,7 @@
                      <BaseSelect
                         v-model="localTrigger.table"
                         :options="schemaTables"
+                        :loading="isLoadingSchemaTables"
                         option-label="name"
                         option-track-by="name"
                         class="form-select"
@@ -85,7 +86,7 @@
                      <div class="input-group">
                         <BaseSelect
                            v-model="localTrigger.activation"
-                           :options="['BEFORE', 'AFTER']"
+                           :options="customizations.triggerActivations"
                            class="form-select"
                         />
                         <BaseSelect
@@ -114,9 +115,11 @@
          <BaseLoader v-if="isLoading" />
          <label class="form-label ml-2">{{ t('database.triggerStatement') }}</label>
          <QueryEditor
-            v-show="isSelected"
+            v-show="isVisible"
             ref="queryEditor"
             v-model="localTrigger.sql"
+            bordered
+            formattable
             :workspace="workspace"
             :schema="schema"
             :height="editorHeight"
@@ -126,18 +129,18 @@
 </template>
 
 <script setup lang="ts">
-import { Ace } from 'ace-builds';
 import { ipcRenderer } from 'electron';
-import { storeToRefs } from 'pinia';
-import { Component, computed, onBeforeUnmount, onMounted, onUnmounted, Ref, ref, watch } from 'vue';
+import { Component, computed, onBeforeUnmount, onMounted, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseLoader from '@/components/BaseLoader.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import QueryEditor from '@/components/QueryEditor.vue';
+import { useFillHeight } from '@/composables/useFillHeight';
+import { useSchemaTables } from '@/composables/useSchemaTables';
 import Triggers from '@/ipc-api/Triggers';
-import { useConsoleStore } from '@/stores/console';
+import { EditorApi } from '@/libs/editorApi';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
@@ -147,13 +150,15 @@ const props = defineProps({
    tabUid: String,
    connection: Object,
    tab: Object,
-   isSelected: Boolean,
+   /** The tab is shown (its group shows it and the workspace is selected) */
+   isVisible: Boolean,
+   /** The tab is the one in use: it gets shortcuts, saving and breadcrumbs */
+   isActive: Boolean,
    schema: String
 });
 
 const { addNotification } = useNotificationsStore();
 const workspacesStore = useWorkspacesStore();
-const { consoleHeight } = storeToRefs(useConsoleStore());
 
 const {
    getWorkspace,
@@ -164,7 +169,7 @@ const {
    removeTab
 } = workspacesStore;
 
-const queryEditor: Ref<Component & {editor: Ace.Editor; $el: HTMLElement}> = ref(null);
+const queryEditor: Ref<Component & EditorApi & { $el: HTMLElement }> = ref(null);
 const firstInput: Ref<HTMLInputElement> = ref(null);
 const isLoading = ref(false);
 const isSaving = ref(false);
@@ -189,13 +194,7 @@ const isDefinerInUsers = computed(() => {
    return originalTrigger.value ? workspace.value.users.some(user => originalTrigger.value.definer === `\`${user.name}\`@\`${user.host}\``) : true;
 });
 
-const schemaTables = computed(() => {
-   const schemaTables = workspace.value.structure
-      .filter(schema => schema.name === props.schema)
-      .map(schema => schema.tables);
-
-   return schemaTables.length ? schemaTables[0].filter(table => table.type === 'table') : [];
-});
+const { tables: schemaTables, isLoading: isLoadingSchemaTables } = useSchemaTables(() => props.connection.uid, () => props.schema);
 
 const users = computed(() => {
    const users = [{ value: '' }, ...workspace.value.users];
@@ -256,7 +255,7 @@ const saveChanges = async () => {
 
 const clearChanges = () => {
    localTrigger.value = JSON.parse(JSON.stringify(originalTrigger.value));
-   queryEditor.value.editor.session.setValue(localTrigger.value.sql);
+   queryEditor.value.setValue(localTrigger.value.sql);
 
    Object.keys(localEvents.value).forEach((event: 'INSERT' | 'UPDATE' | 'DELETE') => {
       localEvents.value[event] = false;
@@ -269,29 +268,23 @@ const clearChanges = () => {
    }
 };
 
-const resizeQueryEditor = () => {
-   if (queryEditor.value) {
-      let sizeToSubtract = 0;
-      const footer = document.getElementById('footer');
-      if (footer) sizeToSubtract += footer.offsetHeight;
-      sizeToSubtract += consoleHeight.value;
-
-      const size = window.innerHeight - queryEditor.value.$el.getBoundingClientRect().top - sizeToSubtract;
-      editorHeight.value = size;
-      queryEditor.value.editor.resize();
-   }
-};
+const { refresh: resizeQueryEditor } = useFillHeight(queryEditor, height => {
+   editorHeight.value = height;
+   queryEditor.value?.resize();
+});
 
 const saveContentListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
-   if (props.isSelected && !hasModalOpen && isChanged.value)
+   if (props.isActive && !hasModalOpen && isChanged.value)
       saveChanges();
 };
 
-watch(() => props.isSelected, (val) => {
-   if (val) {
-      changeBreadcrumbs({ schema: props.schema });
+watch(() => props.isActive, (val) => {
+   if (val) changeBreadcrumbs({ schema: props.schema });
+});
 
+watch(() => props.isVisible, (val) => {
+   if (val) {
       setTimeout(() => {
          resizeQueryEditor();
       }, 50);
@@ -306,23 +299,27 @@ originalTrigger.value = {
    sql: customizations.value.triggerSql,
    definer: '',
    table: schemaTables.value.length ? schemaTables.value[0].name : null,
-   activation: 'BEFORE',
+   activation: customizations.value.triggerActivations[0],
    event: customizations.value.triggerMultipleEvents ? ['INSERT'] : 'INSERT',
    name: ''
 };
 
-watch(consoleHeight, () => {
-   resizeQueryEditor();
-});
-
 localTrigger.value = JSON.parse(JSON.stringify(originalTrigger.value));
+
+// The tables of the schema may arrive later (schema not opened in the explorer yet): preselect the first one then
+watch(schemaTables, tables => {
+   if (tables.length && !originalTrigger.value.table) {
+      originalTrigger.value.table = tables[0].name;
+      if (!localTrigger.value.table) localTrigger.value.table = tables[0].name;
+   }
+});
 
 setTimeout(() => {
    resizeQueryEditor();
 }, 50);
 
 onMounted(() => {
-   if (props.isSelected)
+   if (props.isActive)
       changeBreadcrumbs({ schema: props.schema });
 
    ipcRenderer.on('save-content', saveContentListener);
@@ -330,12 +327,6 @@ onMounted(() => {
    setTimeout(() => {
       firstInput.value.focus();
    }, 100);
-
-   window.addEventListener('resize', resizeQueryEditor);
-});
-
-onUnmounted(() => {
-   window.removeEventListener('resize', resizeQueryEditor);
 });
 
 onBeforeUnmount(() => {

@@ -2,16 +2,32 @@ export const TEXT = [
    'CHAR',
    'VARCHAR',
    'CHARACTER',
-   'CHARACTER VARYING'
+   'CHARACTER VARYING',
+   'NCHAR',
+   'NVARCHAR',
+   'SYSNAME'
 ];
 
 export const LONG_TEXT = [
    'TEXT',
+   'TINYTEXT',
    'MEDIUMTEXT',
    'LONGTEXT',
+   'CLOB',
+   'BLOB-TEXT',
+   'NTEXT',
+   'VARCHAR(MAX)',
+   'NVARCHAR(MAX)'
+];
+
+/**
+ * Text with its own syntax (MySQL/SQLite JSON, PostgreSQL JSON/JSONB/XML): edited in the editor modal
+ * like LONG_TEXT, but not filled with random text by faker nor used as a label of foreign keys
+ */
+export const STRUCTURED_TEXT = [
    'JSON',
-   'VARBINARY',
-   'BLOB-TEXT'
+   'JSONB',
+   'XML'
 ];
 
 export const ARRAY = [
@@ -46,7 +62,8 @@ export const FLOAT = [
    'DOUBLE',
    'REAL',
    'DOUBLE PRECISION',
-   'MONEY'
+   'MONEY',
+   'SMALLMONEY'
 ];
 
 export const IS_BIGINT = [
@@ -71,13 +88,17 @@ export const DATETIME = [
    'DATETIME',
    'TIMESTAMP',
    'TIMESTAMP WITHOUT TIME ZONE',
-   'TIMESTAMP WITH TIME ZONE'
+   'TIMESTAMP WITH TIME ZONE',
+   'DATETIME2',
+   'SMALLDATETIME',
+   'DATETIMEOFFSET'
 ];
 
 // Used to check datetime fields only
 export const HAS_TIMEZONE = [
    'TIMESTAMP WITH TIME ZONE',
-   'TIME WITH TIME ZONE'
+   'TIME WITH TIME ZONE',
+   'DATETIMEOFFSET'
 ];
 
 export const BLOB = [
@@ -87,7 +108,10 @@ export const BLOB = [
    'LONGBLOB',
    'LONG_BLOB',
    'BYTEA',
-   'CHAR-BINARY'
+   'CHAR-BINARY',
+   'VARBINARY',
+   'VARBINARY(MAX)',
+   'IMAGE'
 ];
 
 export const BIT = [
@@ -99,8 +123,12 @@ export const BINARY = [
    'BINARY'
 ];
 
+/** Arrays of floats (MySQL 9, MariaDB 11.7, SQL Server 2025), edited as their text: [1,2.5,3] */
+export const VECTOR = ['VECTOR'];
+
 export const UUID = [
-   'UUID'
+   'UUID',
+   'UNIQUEIDENTIFIER'
 ];
 
 export const SPATIAL = [

@@ -1,47 +1,120 @@
+import { AiAgentConfig } from 'common/interfaces/ai';
 import { ShortcutRecord } from 'common/shortcuts';
-import { ipcRenderer } from 'electron';
-import * as Store from 'electron-store';
+import Store from 'electron-store';
 import { defineStore } from 'pinia';
 
 import { AvailableLocale, i18n } from '@/i18n';
+import { Indentation, isIndentation } from '@/libs/editor/indentation';
+import { isKeywordCase, KeywordCase } from '@/libs/editor/sql/formatSql';
+import { FontMode, isFontMode } from '@/libs/fonts';
+import { FontSize, fontSizeScales, isFontSize } from '@/libs/fontSizes';
+import { isReduceMotion, ReduceMotion } from '@/libs/reducedMotion';
+
+export { editorFontSizes, uiFontSizes } from '@/libs/fontSizes';
 
 const settingsStore = new Store({ name: 'settings' });
 const shortcutsStore = new Store({ name: 'shortcuts' });
 const isDarkTheme = window.matchMedia('(prefers-color-scheme: dark)');
 const defaultAppTheme = isDarkTheme.matches ? 'dark' : 'light';
-const defaultEditorTheme = isDarkTheme.matches ? 'twilight' : 'sqlserver';
 
-export type EditorFontSize = 'xsmall' | 'small' | 'medium' | 'large' | 'xlarge' | 'xxlarge';
-export type ApplicationTheme = 'light' | 'dark';
+export type UiFontSize = FontSize;
+export type EditorFontSize = FontSize;
+
+const storedUiFontSize = settingsStore.get('ui_font_size', 'medium') as string;
+const storedEditorFontSize = settingsStore.get('editor_font_size', 'medium') as string;
+const storedKeywordCase = settingsStore.get('format_keyword_case', 'upper') as string;
+const storedIndentation = settingsStore.get('editor_indentation', '4') as string;
+const storedReduceMotion = settingsStore.get('reduce_motion', 'system') as string;
+const storedUiFont = settingsStore.get('ui_font', 'default') as string;
+const storedEditorFont = settingsStore.get('editor_font', 'default') as string;
+/** Id of the active theme: a built-in one ('dark', 'light') or an installed one (see stores/themes) */
+export type ApplicationTheme = string;
 
 export const useSettingsStore = defineStore('settings', {
    state: () => ({
       locale: settingsStore.get('locale', 'en-US') as AvailableLocale,
       allowPrerelease: settingsStore.get('allow_prerelease', false) as boolean,
       explorebarSize: settingsStore.get('explorebar_size', null) as number,
+      /** Split tab groups: share of the width taken by the left group */
+      tabGroupsRatio: settingsStore.get('tab_groups_ratio', 0.5) as number,
       notificationsTimeout: settingsStore.get('notifications_timeout', 5) as number,
-      showTableSize: settingsStore.get('show_table_size', false) as boolean,
+      /** Error notifications stay until the user closes them, the others still close after the timeout */
+      keepErrorNotifications: settingsStore.get('keep_error_notifications', false) as boolean,
       dataTabLimit: settingsStore.get('data_tab_limit', 1000) as number,
+      /** Values of the data grids colored by their data type (strings, numbers, dates...) */
+      dataTypeColors: settingsStore.get('data_type_colors', true) as boolean,
+      /** Results grids show the number of each row in a first column */
+      showRowNumbers: settingsStore.get('show_row_numbers', false) as boolean,
+      /** Rows kept of each result of the query tabs (0 = all): a whole huge result exceeds the memory of the app */
+      queryResultsLimit: settingsStore.get('query_results_limit', 100000) as number,
+      /** Queries kept in the history of each connection (0 = history off): lowering it trims a connection at its next query */
+      queryHistorySize: settingsStore.get('query_history_size', 1000) as number,
       autoComplete: settingsStore.get('auto_complete', true) as boolean,
       lineWrap: settingsStore.get('line_wrap', true) as boolean,
       executeSelected: settingsStore.get('execute_selected', true) as boolean,
+      /** Commit mode of new query tabs: auto commit, or manual commit (each tab can still switch) */
+      defaultAutocommit: settingsStore.get('default_autocommit', true) as boolean,
+      /** Code editors close brackets and quotes as they are typed */
+      autoCloseBrackets: settingsStore.get('auto_close_brackets', true) as boolean,
+      /** Case of the keywords, functions and data types written by "format query" */
+      formatKeywordCase: (isKeywordCase(storedKeywordCase) ? storedKeywordCase : 'upper') as KeywordCase,
+      /** Indentation of the code editors and of "format query" */
+      editorIndentation: (isIndentation(storedIndentation) ? storedIndentation : '4') as Indentation,
       applicationTheme: settingsStore.get('application_theme', defaultAppTheme) as ApplicationTheme,
-      editorTheme: settingsStore.get('editor_theme', defaultEditorTheme) as string,
-      editorFontSize: settingsStore.get('editor_font_size', 'medium') as EditorFontSize,
+      editorFontSize: (isFontSize(storedEditorFontSize) ? storedEditorFontSize : 'medium') as EditorFontSize,
+      uiFontSize: (isFontSize(storedUiFontSize) ? storedUiFontSize : 'medium') as UiFontSize,
+      /** Interface and editor text sizes move together. Never saved yet: linked if they are the same */
+      fontSizesLinked: settingsStore.get('font_sizes_linked', storedUiFontSize === storedEditorFontSize) as boolean,
+      /** Interface font: the bundled one, the system one, or uiFontCustom (see libs/fonts) */
+      uiFont: (isFontMode(storedUiFont) ? storedUiFont : 'default') as FontMode,
+      /** Family of the custom interface font, kept while another font is chosen */
+      uiFontCustom: settingsStore.get('ui_font_custom', '') as string,
+      /** Code editor font: the bundled one, the system one, or editorFontCustom (see libs/fonts) */
+      editorFont: (isFontMode(storedEditorFont) ? storedEditorFont : 'default') as FontMode,
+      /** Family of the custom code editor font, kept while another font is chosen */
+      editorFontCustom: settingsStore.get('editor_font_custom', '') as string,
       restoreTabs: settingsStore.get('restore_tabs', true) as boolean,
       disableBlur: settingsStore.get('disable_blur', false) as boolean,
+      /** Reduced motion: like the system, or always / never (see libs/reducedMotion) */
+      reduceMotion: (isReduceMotion(storedReduceMotion) ? storedReduceMotion : 'system') as ReduceMotion,
       shortcuts: shortcutsStore.get('shortcuts', []) as ShortcutRecord[],
-      defaultCopyType: settingsStore.get('default_copy_type', 'cell') as string
+      defaultCopyType: settingsStore.get('default_copy_type', 'cell') as string,
+      /** AI agents (opt-in): main reads `ai_enabled` too, at every prompt */
+      // On by default: agents and connections still need to be set up before anything is sent
+      aiEnabled: settingsStore.get('ai_enabled', true) as boolean,
+      aiAgents: settingsStore.get('ai_agents', []) as AiAgentConfig[],
+      aiAgentId: settingsStore.get('ai_agent', null) as string | null,
+      aiPanelOpen: settingsStore.get('ai_panel_open', false) as boolean,
+      aiPanelSize: settingsStore.get('ai_panel_size', 380) as number,
+      aiSaveChats: settingsStore.get('ai_save_chats', true) as boolean,
+      /** Folder of the last schema export, proposed by the next one */
+      exportDirectory: settingsStore.get('export_directory', null) as string | null
    }),
    actions: {
       changeLocale (locale: AvailableLocale) {
          this.locale = locale;
-         i18n.global.locale = locale;
+         i18n.global.locale.value = locale;
          settingsStore.set('locale', this.locale);
       },
       changePageSize (limit: number) {
          this.dataTabLimit = limit;
          settingsStore.set('data_tab_limit', this.dataTabLimit);
+      },
+      changeDataTypeColors (enabled: boolean) {
+         this.dataTypeColors = enabled;
+         settingsStore.set('data_type_colors', this.dataTypeColors);
+      },
+      changeShowRowNumbers (enabled: boolean) {
+         this.showRowNumbers = enabled;
+         settingsStore.set('show_row_numbers', this.showRowNumbers);
+      },
+      changeQueryResultsLimit (limit: number) {
+         this.queryResultsLimit = limit;
+         settingsStore.set('query_results_limit', this.queryResultsLimit);
+      },
+      changeQueryHistorySize (size: number) {
+         this.queryHistorySize = size;
+         settingsStore.set('query_history_size', this.queryHistorySize);
       },
       changeAllowPrerelease (allow: boolean) {
          this.allowPrerelease = allow;
@@ -51,13 +124,21 @@ export const useSettingsStore = defineStore('settings', {
          this.notificationsTimeout = timeout;
          settingsStore.set('notifications_timeout', this.notificationsTimeout);
       },
-      changeShowTableSize (show: boolean) {
-         this.showTableSize = show;
-         settingsStore.set('show_table_size', this.showTableSize);
+      changeKeepErrorNotifications (val: boolean) {
+         this.keepErrorNotifications = val;
+         settingsStore.set('keep_error_notifications', this.keepErrorNotifications);
+      },
+      changeExportDirectory (dir: string) {
+         this.exportDirectory = dir;
+         settingsStore.set('export_directory', dir);
       },
       changeExplorebarSize (size: number) {
          this.explorebarSize = size;
          settingsStore.set('explorebar_size', this.explorebarSize);
+      },
+      changeTabGroupsRatio (ratio: number) {
+         this.tabGroupsRatio = ratio;
+         settingsStore.set('tab_groups_ratio', this.tabGroupsRatio);
       },
       changeAutoComplete (val: boolean) {
          this.autoComplete = val;
@@ -71,22 +152,103 @@ export const useSettingsStore = defineStore('settings', {
          this.executeSelected = val;
          settingsStore.set('execute_selected', this.executeSelected);
       },
+      changeDefaultAutocommit (val: boolean) {
+         this.defaultAutocommit = val;
+         settingsStore.set('default_autocommit', this.defaultAutocommit);
+      },
+      changeAutoCloseBrackets (val: boolean) {
+         this.autoCloseBrackets = val;
+         settingsStore.set('auto_close_brackets', this.autoCloseBrackets);
+      },
+      changeFormatKeywordCase (val: KeywordCase) {
+         this.formatKeywordCase = isKeywordCase(val) ? val : 'upper';
+         settingsStore.set('format_keyword_case', this.formatKeywordCase);
+      },
+      changeEditorIndentation (val: Indentation) {
+         this.editorIndentation = isIndentation(val) ? val : '4';
+         settingsStore.set('editor_indentation', this.editorIndentation);
+      },
       changeApplicationTheme (theme: string) {
          this.applicationTheme = theme;
          settingsStore.set('application_theme', this.applicationTheme);
-         ipcRenderer.send('refresh-theme-settings');
       },
-      changeEditorTheme (theme: string) {
-         this.editorTheme = theme;
-         settingsStore.set('editor_theme', this.editorTheme);
+      /** Sets the interface text size, and the editor one when the sizes are linked */
+      changeUiFontSize (size: UiFontSize) {
+         this.uiFontSize = isFontSize(size) ? size : 'medium';
+         settingsStore.set('ui_font_size', this.uiFontSize);
+         if (this.fontSizesLinked && this.editorFontSize !== this.uiFontSize) {
+            this.editorFontSize = this.uiFontSize;
+            settingsStore.set('editor_font_size', this.editorFontSize);
+         }
       },
+      /** Moves the interface text size (and the editor one, if linked) one step up (1) or down (-1), or back to the default (0) */
+      stepUiFontSize (direction: -1 | 0 | 1) {
+         if (direction === 0) return this.changeUiFontSize('medium');
+         const sizes = Object.keys(fontSizeScales) as UiFontSize[];
+         const index = Math.max(0, sizes.indexOf(this.uiFontSize));
+         const next = sizes[Math.min(sizes.length - 1, Math.max(0, index + direction))];
+         if (next !== this.uiFontSize) this.changeUiFontSize(next);
+      },
+      /** Sets the editor text size, and the interface one when the sizes are linked */
       changeEditorFontSize (size: EditorFontSize) {
-         this.editorFontSize = size;
+         if (this.fontSizesLinked) return this.changeUiFontSize(size);
+         this.editorFontSize = isFontSize(size) ? size : 'medium';
          settingsStore.set('editor_font_size', this.editorFontSize);
+      },
+      /** Linking the text sizes brings the editor to the interface size */
+      changeFontSizesLinked (val: boolean) {
+         this.fontSizesLinked = val;
+         settingsStore.set('font_sizes_linked', val);
+         if (val) this.changeUiFontSize(this.uiFontSize);
+      },
+      changeUiFont (val: FontMode) {
+         this.uiFont = isFontMode(val) ? val : 'default';
+         settingsStore.set('ui_font', this.uiFont);
+      },
+      changeUiFontCustom (family: string) {
+         this.uiFontCustom = (family ?? '').trim();
+         settingsStore.set('ui_font_custom', this.uiFontCustom);
+      },
+      changeEditorFont (val: FontMode) {
+         this.editorFont = isFontMode(val) ? val : 'default';
+         settingsStore.set('editor_font', this.editorFont);
+      },
+      changeEditorFontCustom (family: string) {
+         this.editorFontCustom = (family ?? '').trim();
+         settingsStore.set('editor_font_custom', this.editorFontCustom);
       },
       changeRestoreTabs (val: boolean) {
          this.restoreTabs = val;
          settingsStore.set('restore_tabs', this.restoreTabs);
+      },
+      changeAiEnabled (val: boolean) {
+         this.aiEnabled = val;
+         settingsStore.set('ai_enabled', this.aiEnabled);
+      },
+      saveAiAgents (agents: AiAgentConfig[]) {
+         this.aiAgents = agents;
+         settingsStore.set('ai_agents', JSON.parse(JSON.stringify(agents)));
+         if (this.aiAgentId && !agents.some(a => a.id === this.aiAgentId)) this.changeAiAgent(null);
+      },
+      changeAiAgent (id: string | null) {
+         this.aiAgentId = id;
+         settingsStore.set('ai_agent', id);
+      },
+      changeAiPanelOpen (val: boolean) {
+         this.aiPanelOpen = val;
+         settingsStore.set('ai_panel_open', val);
+      },
+      changeAiSaveChats (val: boolean) {
+         this.aiSaveChats = val;
+         settingsStore.set('ai_save_chats', val);
+      },
+      changeAiPanelSize (px: number) {
+         this.aiPanelSize = px;
+         settingsStore.set('ai_panel_size', px);
+      },
+      changeReduceMotion (val: ReduceMotion) {
+         this.reduceMotion = isReduceMotion(val) ? val : 'system';
+         settingsStore.set('reduce_motion', this.reduceMotion);
       },
       changeDisableBlur (val: boolean) {
          this.disableBlur = val;

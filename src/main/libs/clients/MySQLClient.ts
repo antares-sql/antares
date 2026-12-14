@@ -1,23 +1,29 @@
-import SSH2Promise = require('@fabio286/ssh2-promise');
-import SSHConfig from '@fabio286/ssh2-promise/lib/sshConfig';
-import dataTypes from 'common/data-types/mysql';
+import { detectClient } from 'common/customizations/resolve';
 import * as antares from 'common/interfaces/antares';
 import { removeComments } from 'common/libs/sqlUtils';
 import * as mysql from 'mysql2/promise';
 
-import * as EncodingToCharset from '../../../../node_modules/mysql2/lib/constants/encoding_charset.js';
+import EncodingToCharset = require('../../../../node_modules/mysql2/lib/constants/encoding_charset.js');
+import { CancelQueriesCapability, DatabaseClient, DatabaseCollationCapability, DbConfigCapability, FunctionsCapability, RoutinesCapability, SchedulersCapability, SchemasCapability, TableCheckCapability, TableDdlCapability, UsersCapability } from '../db/core/contracts';
+import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
+import { failedStatement } from '../db/core/scriptError';
+import { maskSecrets } from '../db/core/users';
+import { MySQLConnection, MySQLConnections, MySQLParams } from '../db/engines/mysql/MySQLConnections';
+import { MySQLDdl } from '../db/engines/mysql/MySQLDdl';
+import { MariaDBDialect, MySQLDialect } from '../db/engines/mysql/MySQLDialect';
+import { ColumnRow, mapColumn, mergeMySQLVariables, mysqlErrorHints, parameterLength, parseCreateTableColumns, parseEvent, parseReturnType, parseRoutine, parseTrigger, parseViewAlgorithm, ShowVariablesRow, vectorToText } from '../db/engines/mysql/MySQLParsers';
+import { MySQLUsers } from '../db/engines/mysql/MySQLUsers';
 import { BaseClient } from './BaseClient';
 EncodingToCharset.utf8mb3 = 192; // To fix https://github.com/sidorares/node-mysql2/issues/1398 until not included in mysql2
 
-export class MySQLClient extends BaseClient {
+export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCapability, DatabaseCollationCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, RoutinesCapability, FunctionsCapability, SchedulersCapability, UsersCapability {
+   protected readonly _ddl = new MySQLDdl();
+   // Not readonly: they follow the server when it turns out to be the other engine (_onServerVersion)
+   protected _dialect = this._client === 'maria' ? new MariaDBDialect() : new MySQLDialect();
+   private _users = new MySQLUsers(this._dialect, this._client === 'maria');
    private _schema?: string;
-   private _runningConnections: Map<string, number>;
-   private _connectionsToCommit: Map<string, mysql.Connection | mysql.PoolConnection>;
-   private _keepaliveTimer: NodeJS.Timer;
-   private _keepaliveMs: number;
-   private sqlMode?: string[];
-   _connection?: mysql.Connection | mysql.Pool;
-   _params: mysql.ConnectionOptions & {schema: string; ssl?: mysql.SslOptions; ssh?: SSHConfig; readonly: boolean};
+   private readonly _connections: MySQLConnections;
+   _params: MySQLParams;
 
    private types: Record<number, string> = {
       0: 'DECIMAL',
@@ -40,6 +46,7 @@ export class MySQLClient extends BaseClient {
       17: 'TIMESTAMP2',
       18: 'DATETIME2',
       19: 'TIME2',
+      242: 'VECTOR', // MySQL 9 (MariaDB sends vectors as VARBINARY: recognized by the column details)
       245: 'JSON',
       246: 'NEWDECIMAL',
       247: 'ENUM',
@@ -57,13 +64,7 @@ export class MySQLClient extends BaseClient {
       super(args);
 
       this._schema = null;
-      this._runningConnections = new Map();
-      this._connectionsToCommit = new Map();
-      this._keepaliveMs = 10*60*1000;
-   }
-
-   private get isPool () {
-      return 'getConnection' in this._connection;
+      this._connections = new MySQLConnections(this._params, this._poolSize);
    }
 
    private _getType (field: mysql.FieldPacket & { columnType?: number; columnLength?: number }) {
@@ -86,7 +87,7 @@ export class MySQLClient extends BaseClient {
       if (name === 'BLOB') {
          switch (length) {
             case 765:
-               name = 'TYNITEXT';
+               name = 'TINYTEXT';
                break;
             case 196605:
                name = 'TEXT';
@@ -115,108 +116,25 @@ export class MySQLClient extends BaseClient {
    }
 
    getTypeInfo (type: string): antares.TypeInformations {
-      return dataTypes
-         .reduce((acc, group) => [...acc, ...group.types], [])
-         .filter((_type) => _type.name === type.toUpperCase())[0];
+      return this._ddl.getTypeInfo(type);
    }
 
-   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-   protected _reducer (acc: string[], curr: any) {
-      const type = typeof curr;
+   /** A MySQL connection can point to MariaDB and vice versa: the server decides the dialect */
+   protected _onServerVersion (version: antares.ServerVersion) {
+      const client = detectClient(this._client, version);
+      if (client === this._client) return;
 
-      switch (type) {
-         case 'number':
-         case 'string':
-            return [...acc, curr];
-         case 'object':
-            if (Array.isArray(curr))
-               return [...acc, ...curr];
-            else {
-               const clausoles = [];
-               for (const key in curr)
-                  clausoles.push(`\`${key}\` ${curr[key]}`);
-
-               return clausoles;
-            }
-      }
+      this._client = client;
+      this._dialect = client === 'maria' ? new MariaDBDialect() : new MySQLDialect();
+      this._users = new MySQLUsers(this._dialect, client === 'maria');
    }
 
-   async getDbConfig (): Promise<mysql.ConnectionOptions> {
-      const dbConfig = {
-         host: this._params.host,
-         port: this._params.port,
-         user: this._params.user,
-         password: this._params.password,
-         database: undefined as string | undefined,
-         ssl: null as mysql.SslOptions,
-         supportBigNumbers: true,
-         bigNumberStrings: true
-      };
-
-      if (this._params.schema?.length) dbConfig.database = this._params.schema;
-
-      if (this._params.ssl) dbConfig.ssl = this._params.ssl;
-
-      if (this._params.ssh) {
-         try {
-            if (this._params.ssh.password === '') delete this._params.ssh.password;
-            if (this._params.ssh.passphrase === '') delete this._params.ssh.passphrase;
-
-            this._ssh = new SSH2Promise({
-               ...this._params.ssh,
-               reconnect: true,
-               reconnectTries: 3,
-               debug: process.env.NODE_ENV !== 'production' ? (s) => console.log(s) : null
-            });
-
-            const tunnel = await this._ssh.addTunnel({
-               remoteAddr: this._params.host,
-               remotePort: this._params.port
-            });
-
-            dbConfig.host = undefined;
-            dbConfig.port = tunnel.localPort;
-         }
-         catch (err) {
-            if (this._ssh) {
-               this._ssh.closeTunnel();
-               this._ssh.close();
-            }
-            throw err;
-         }
-      }
-
-      return dbConfig;
+   getDbConfig () {
+      return this._connections.getDbConfig();
    }
 
-   async connect () {
-      if (!this._poolSize)
-         this._connection = await this.getSingleConnection();
-      else
-         this._connection = await this.getConnectionPool();
-
-      // ANSI_QUOTES check
-      const [response] = await this._connection.query<mysql.RowDataPacket[]>('SHOW GLOBAL VARIABLES LIKE \'%sql_mode%\'');
-      this.sqlMode = response[0]?.Value?.split(',');
-      const hasAnsiQuotes = this.sqlMode.includes('ANSI') || this.sqlMode.includes('ANSI_QUOTES');
-
-      if (hasAnsiQuotes)
-         await this._connection.query(`SET SESSION sql_mode = '${this.sqlMode.filter((m: string) => !['ANSI', 'ANSI_QUOTES'].includes(m)).join(',')}'`);
-
-      if (this._params.readonly)
-         await this._connection.query('SET SESSION TRANSACTION READ ONLY');
-
-      if (this._poolSize) {
-         const hasAnsiQuotes = this.sqlMode.includes('ANSI') || this.sqlMode.includes('ANSI_QUOTES');
-
-         this._connection.on('connection', conn => {
-            if (this._params.readonly)
-               conn.query('SET SESSION TRANSACTION READ ONLY');
-
-            if (hasAnsiQuotes)
-               conn.query(`SET SESSION sql_mode = '${this.sqlMode.filter((m: string) => !['ANSI', 'ANSI_QUOTES'].includes(m)).join(',')}'`);
-         });
-      }
+   connect () {
+      return this._connections.connect();
    }
 
    ping () {
@@ -224,99 +142,20 @@ export class MySQLClient extends BaseClient {
    }
 
    destroy () {
-      this._connection.end();
-      clearInterval(this._keepaliveTimer);
-      this._keepaliveTimer = undefined;
-      if (this._ssh) {
-         this._ssh.closeTunnel();
-         this._ssh.close();
-      }
+      this._connections.destroy();
    }
 
-   async getSingleConnection () {
-      const dbConfig = await this.getDbConfig();
-      const connection = await mysql.createConnection({
-         ...dbConfig,
-         dateStrings: true
-         // typeCast: (field, next) => {
-         //    if (field.type === 'DATETIME')
-         //       return field.string();
-         //    else
-         //       return next();
-         // }
-      });
-
-      return connection;
+   getSingleConnection () {
+      return this._connections.createConnection();
    }
 
-   async getConnectionPool () {
-      const dbConfig = await this.getDbConfig();
-      const connection = mysql.createPool({
-         ...dbConfig,
-         connectionLimit: this._poolSize,
-         enableKeepAlive: true,
-         dateStrings: true
-         // typeCast: (field, next) => {
-         //    if (field.type === 'DATETIME')
-         //       return field.string();
-         //    else
-         //       return next();
-         // }
-      });
-
-      this._keepaliveTimer = setInterval(async () => {
-         await this.keepAlive();
-      }, this._keepaliveMs);
-
-      return connection;
+   getConnectionPool () {
+      return this._connections.createPool();
    }
 
-   async getConnection (args?: antares.QueryParams, retry?: boolean): Promise<mysql.Pool | mysql.PoolConnection | mysql.Connection> {
-      let connection;
-
-      try {
-         if (args && !args.autocommit && args.tabUid) { // autocommit OFF
-            if (this._connectionsToCommit.has(args.tabUid))
-               connection = this._connectionsToCommit.get(args.tabUid);
-            else {
-               connection = await this.getSingleConnection();
-               await connection.query('SET SESSION autocommit=0');
-               this._connectionsToCommit.set(args.tabUid, connection);
-            }
-         }
-         else// autocommit ON
-            connection = this.isPool ? await (this._connection as mysql.Pool).getConnection() : this._connection;
-
-         if (args && args.tabUid && this.isPool) {
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            this._runningConnections.set(args.tabUid, (connection as any).connection.connectionId);
-         }
-
-         if (args && args.schema)
-            await connection.query(`USE \`${args.schema}\``);
-
-         return connection;
-      }
-      catch (error) {
-         if (error.code === 'ECONNRESET' && !retry) {
-            this.destroy();
-            await this.connect();
-            return this.getConnection(args, true);
-         }
-         else if (error instanceof AggregateError)
-            throw new Error(error.errors.reduce((acc, curr) => acc +' | '+ curr.message, ''));
-         else
-            throw new Error(error.message);
-      }
-   }
-
-   private async keepAlive () {
-      try {
-         const connection = await (this._connection as mysql.Pool).getConnection();
-         await connection.ping();
-         connection.release();
-      }
-      catch (_) {}
+   /** Connection for a query (used by the exporter to stream rows: release it when done) */
+   async getConnection (args?: antares.QueryParams) {
+      return (await this._connections.acquire(args)).connection;
    }
 
    use (schema: string) {
@@ -367,37 +206,37 @@ export class MySQLClient extends BaseClient {
       let schedulers: any[] = [];
       /* eslint-enable @typescript-eslint/no-explicit-any */
 
-      try {
-         const { rows: functionRows } = await this.raw('SHOW FUNCTION STATUS');
-         const { rows: procedureRows } = await this.raw('SHOW PROCEDURE STATUS');
-         functions = functionRows;
-         procedures = procedureRows;
-      }
-      catch (err) {
-         this._logger({ content: err.sqlMessage, cUid: this._cUid, level: 'error' });
-      }
+      // Only the routines/events of the requested schemas
+      const schemaList = [...schemas].map(schema => this._dialect.quoteString(schema)).join(', ');
 
-      try { // Avoid exception with event_scheduler DISABLED with MariaDB 10
-         const { rows } = await this.raw('SELECT *, EVENT_SCHEMA AS `Db`, EVENT_NAME AS `Name` FROM information_schema.`EVENTS`');
-         schedulers = rows;
-      }
-      catch (err) {
-         console.log(err);
+      if (schemaList) {
+         try {
+            const { rows: functionRows } = await this.raw(`SHOW FUNCTION STATUS WHERE \`Db\` IN (${schemaList})`);
+            const { rows: procedureRows } = await this.raw(`SHOW PROCEDURE STATUS WHERE \`Db\` IN (${schemaList})`);
+            functions = functionRows;
+            procedures = procedureRows;
+         }
+         catch (err) {
+            this._logger({ content: err.sqlMessage, cUid: this._cUid, level: 'error' });
+         }
+
+         try { // Avoid exception with event_scheduler DISABLED with MariaDB 10
+            const { rows } = await this.raw(`SELECT *, EVENT_SCHEMA AS \`Db\`, EVENT_NAME AS \`Name\` FROM information_schema.\`EVENTS\` WHERE EVENT_SCHEMA IN (${schemaList})`);
+            schedulers = rows;
+         }
+         catch (err) {
+            console.log(err);
+         }
       }
 
       const tablesArr: ShowTableResult[] = [];
       const triggersArr: ShowTriggersResult[] = [];
       let schemaSize = 0;
 
-      const Store = require('electron-store');
-
-      Store.initRenderer();
-      const settingsStore = new Store({ name: 'settings' });
+      const showTableSize = !!this._params.showTableSize;
 
       for (const db of filteredDatabases) {
          if (!schemas.has(db.Database)) continue;
-
-         const showTableSize = settingsStore.get('show_table_size', false);
 
          if (showTableSize) {
             let { rows: tables } = await this.raw<antares.QueryResult<ShowTableResult>>(`
@@ -564,26 +403,6 @@ export class MySQLClient extends BaseClient {
    }
 
    async getTableColumns ({ schema, table }: { schema: string; table: string }) {
-      interface TableColumnsResult {
-         COLUMN_TYPE: string;
-         NUMERIC_PRECISION: number;
-         COLUMN_NAME: string;
-         COLUMN_DEFAULT: string;
-         COLUMN_KEY: string;
-         DATA_TYPE: string;
-         TABLE_SCHEMA: string;
-         TABLE_NAME: string;
-         NUMERIC_SCALE: number;
-         DATETIME_PRECISION: number;
-         CHARACTER_MAXIMUM_LENGTH: number;
-         IS_NULLABLE: string;
-         ORDINAL_POSITION: number;
-         CHARACTER_SET_NAME: string;
-         COLLATION_NAME: string;
-         EXTRA: string;
-         COLUMN_COMMENT: string;
-      }
-
       interface CreateTableResult {
          'Create Table'?: string;
          Table: string;
@@ -595,7 +414,7 @@ export class MySQLClient extends BaseClient {
          .from('COLUMNS')
          .where({ TABLE_SCHEMA: `= '${schema}'`, TABLE_NAME: `= '${table}'` })
          .orderBy({ ORDINAL_POSITION: 'ASC' })
-         .run<TableColumnsResult>();
+         .run<ColumnRow>();
 
       let fields: CreateTableResult[] = [];
       try {
@@ -604,129 +423,52 @@ export class MySQLClient extends BaseClient {
       }
       catch (_) {}
 
-      const remappedFields = fields.map(row => {
-         if (!row['Create Table']) return false;
+      const createColumns = parseCreateTableColumns(fields[0]?.['Create Table']);
 
-         let n = 0;
-         return row['Create Table']
-            .split('')
-            .reduce((acc: string, curr: string) => {
-               if (curr === ')') n--;
-               if (n !== 0) acc += curr;
-               if (curr === '(') n++;
-               return acc;
-            }, '')
-            .replaceAll('\n', '')
-            .split(/,\s?(?![^(]*\))/)
-            .map((f: string) => {
-               try {
-                  const fieldArr = f.trim().split(' ');
-                  const nameAndType = fieldArr.slice(0, 2);
-                  if (nameAndType[0].charAt(0) !== '`') return null;
-
-                  const details = fieldArr.slice(2).join(' ');
-                  let defaultValue = null;
-                  if (details.includes('DEFAULT'))
-                     defaultValue = details.match(/(?<=DEFAULT ).*?$/gs)[0].split(' COMMENT')[0];
-                  const typeAndLength = nameAndType[1].replace(')', '').split('(');
-
-                  return {
-                     name: nameAndType[0].replaceAll('`', ''),
-                     type: typeAndLength[0].toUpperCase(),
-                     length: typeAndLength[1] ? typeAndLength[1] : null,
-                     default: defaultValue
-                  };
-               }
-               catch (err) {
-                  return null;
-               }
-            })
-            .filter(Boolean)
-            .reduce((acc: Record<string, { name: string; type: string; length: string; default: string}>, curr) => {
-               acc[curr.name] = curr;
-               return acc;
-            }, {});
-      })[0];
-
-      return rows.map((field) => {
-         const numLengthMatch = field.COLUMN_TYPE.match(/int\(([^)]+)\)/);
-         const numLength = numLengthMatch ? +numLengthMatch.pop() : field.NUMERIC_PRECISION || null;
-         const enumValues = /(enum|set)/.test(field.COLUMN_TYPE)
-            ? field.COLUMN_TYPE.match(/\(([^)]+)\)/)[0].slice(1, -1)
-            : null;
-
-         const defaultValue = (remappedFields && remappedFields[field.COLUMN_NAME])
-            ? remappedFields[field.COLUMN_NAME].default
-            : field.COLUMN_DEFAULT;
-
-         return {
-            name: field.COLUMN_NAME,
-            key: field.COLUMN_KEY.toLowerCase(),
-            type: (remappedFields && remappedFields[field.COLUMN_NAME])
-               ? remappedFields[field.COLUMN_NAME].type
-               : field.DATA_TYPE.toUpperCase(),
-            schema: field.TABLE_SCHEMA,
-            table: field.TABLE_NAME,
-            numPrecision: field.NUMERIC_PRECISION,
-            numScale: Number(field.NUMERIC_SCALE),
-            numLength,
-            enumValues,
-            datePrecision: field.DATETIME_PRECISION,
-            charLength: field.CHARACTER_MAXIMUM_LENGTH,
-            nullable: field.IS_NULLABLE.includes('YES'),
-            unsigned: field.COLUMN_TYPE.includes('unsigned'),
-            zerofill: field.COLUMN_TYPE.includes('zerofill'),
-            order: field.ORDINAL_POSITION,
-            default: defaultValue,
-            charset: field.CHARACTER_SET_NAME,
-            collation: field.COLLATION_NAME,
-            autoIncrement: field.EXTRA.includes('auto_increment'),
-            generated: ['VIRTUAL GENERATED', 'VIRTUAL STORED'].includes(field.EXTRA),
-            onUpdate: field.EXTRA.toLowerCase().includes('on update')
-               ? field.EXTRA.substr(field.EXTRA.indexOf('on update') + 9, field.EXTRA.length).trim()
-               : '',
-            comment: field.COLUMN_COMMENT
-         };
-      });
+      return rows.map(field => mapColumn(field, createColumns));
    }
 
    async getTableApproximateCount ({ schema, table }: { schema: string; table: string }): Promise<number> {
       const { rows } = await this.raw(`SELECT table_rows "count" FROM information_schema.tables WHERE table_name = "${table}" AND table_schema = "${schema}"`);
 
-      return rows.length ? rows[0].count : 0;
+      // BIGINT UNSIGNED: the driver returns it as a string
+      return rows.length ? Number(rows[0].count) || 0 : 0;
    }
 
    async getTableChecks ({ schema, table }: { schema: string; table: string }): Promise<antares.TableCheck[] | false> {
-      const { rows: checkTableExists } = await this.raw('SELECT table_name FROM information_schema.tables WHERE table_schema = "information_schema" AND table_name = "CHECK_CONSTRAINTS"');
+      // No CHECK_CONSTRAINTS (MySQL < 8.0.16, MariaDB < 10.2): checks not supported
+      const { rows: checkColumns } = await this.raw<antares.QueryResult<{ name: string }>>(`
+         SELECT COLUMN_NAME AS name
+         FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = 'information_schema' AND TABLE_NAME = 'CHECK_CONSTRAINTS'
+      `);
 
-      if (!checkTableExists.length)// check if CHECK_CONSTRAINTS table exists
+      if (!checkColumns.length)
          return false;
 
-      const { rows } = await this.raw(`
-            SELECT 
-               CONSTRAINT_NAME as name, 
-               CHECK_CLAUSE as clausole 
-            FROM information_schema.CHECK_CONSTRAINTS 
-            WHERE CONSTRAINT_SCHEMA = "${schema}" 
-            AND CONSTRAINT_NAME IN (
-               SELECT
-                  CONSTRAINT_NAME
-               FROM
-                  information_schema.TABLE_CONSTRAINTS
-               WHERE
-                  TABLE_SCHEMA = "${schema}"
-                  AND TABLE_NAME = "${table}"
-                  AND CONSTRAINT_TYPE = 'CHECK'
-            )
+      const schemaLiteral = this._dialect.quoteString(schema);
+      const tableLiteral = this._dialect.quoteString(table);
+
+      // MariaDB check names are unique only in their table: CHECK_CONSTRAINTS has a TABLE_NAME column.
+      // MySQL ones are unique in the schema and the table comes from TABLE_CONSTRAINTS
+      const hasColumn = (name: string) => checkColumns.some(row => row.name.toUpperCase() === name);
+      // MariaDB 10.5.10+: column-level checks (e.g. json_valid of JSON columns) belong to the column definition
+      const tableLevel = hasColumn('LEVEL') ? ' AND LEVEL = \'Table\'' : '';
+      const { rows } = await this.raw(hasColumn('TABLE_NAME')
+         ? `
+            SELECT CONSTRAINT_NAME AS name, CHECK_CLAUSE AS clause
+            FROM information_schema.CHECK_CONSTRAINTS
+            WHERE CONSTRAINT_SCHEMA = ${schemaLiteral} AND TABLE_NAME = ${tableLiteral}${tableLevel}
+         `
+         : `
+            SELECT cc.CONSTRAINT_NAME AS name, cc.CHECK_CLAUSE AS clause
+            FROM information_schema.CHECK_CONSTRAINTS cc
+            JOIN information_schema.TABLE_CONSTRAINTS tc
+               ON tc.CONSTRAINT_SCHEMA = cc.CONSTRAINT_SCHEMA AND tc.CONSTRAINT_NAME = cc.CONSTRAINT_NAME
+            WHERE tc.TABLE_SCHEMA = ${schemaLiteral} AND tc.TABLE_NAME = ${tableLiteral} AND tc.CONSTRAINT_TYPE = 'CHECK'
          `);
 
-      if (rows.length) {
-         return rows.map(row => ({
-            name: row.name,
-            clause: row.clausole
-         }));
-      }
-      return [];
+      return rows.map(row => ({ name: row.name, clause: row.clause }));
    }
 
    async getTableOptions ({ schema, table }: { schema: string; table: string }) {
@@ -877,16 +619,156 @@ export class MySQLClient extends BaseClient {
       });
    }
 
+   /** Connected account, who it can manage and which grant tables it can read */
+   private async _usersContext () {
+      const { rows: [{ account }] } = await this.raw('SELECT CURRENT_USER() AS account');
+      const at = (account as string).lastIndexOf('@');
+      const currentUser: antares.UserIdentity = { name: account.slice(0, at), host: account.slice(at + 1) };
+
+      const grantee = `'${currentUser.name}'@'${currentUser.host}'`;
+      const { rows: privileges } = await this.raw(`SELECT PRIVILEGE_TYPE FROM information_schema.USER_PRIVILEGES WHERE GRANTEE = ${this._dialect.quoteString(grantee)}`);
+      const canManage = privileges.some(row => row.PRIVILEGE_TYPE === 'CREATE USER');
+
+      const canRead = await this.raw('SELECT 1 FROM `mysql`.`user` LIMIT 1').then(() => true, () => false);
+
+      // MariaDB 10.4+: account_locked is in the JSON of mysql.global_priv, not in the mysql.user view
+      const hasGlobalPriv = canRead && this._client === 'maria'
+         ? await this.raw('SELECT 1 FROM `mysql`.`global_priv` LIMIT 1').then(() => true, () => false)
+         : false;
+
+      return { currentUser, canManage, canRead, hasGlobalPriv };
+   }
+
+   private async _grantTableColumns (table: 'user' | 'db'): Promise<string[]> {
+      const { rows } = await this.raw(`SELECT COLUMN_NAME AS name FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = 'mysql' AND TABLE_NAME = '${table}' ORDER BY ORDINAL_POSITION`);
+      return rows.map(row => row.name);
+   }
+
+   private async _lockedAccounts (): Promise<Map<string, boolean>> {
+      const { rows } = await this.raw('SELECT `User` AS name, `Host` AS host, JSON_VALUE(`Priv`, \'$.account_locked\') AS locked FROM `mysql`.`global_priv`');
+      return new Map(rows.map(row => [`${row.name}@${row.host}`, String(row.locked) === '1' || String(row.locked) === 'true']));
+   }
+
+   async getUsersManagementInfo (): Promise<antares.UsersManagementInfo> {
+      const { currentUser, canManage, canRead, hasGlobalPriv } = await this._usersContext();
+      const attributes: antares.UserAttributeDefinition[] = [];
+      let globalPrivileges: string[] = [];
+      const scopes: antares.UserPrivilegeScope[] = [];
+
+      if (canRead) {
+         const userColumns = await this._grantTableColumns('user');
+         const dbColumns = await this._grantTableColumns('db');
+
+         if (userColumns.includes('account_locked') || hasGlobalPriv)
+            attributes.push({ name: 'accountLocked', type: 'boolean', group: 'account', default: false });
+         if (userColumns.includes('plugin'))
+            attributes.push({ name: 'plugin', type: 'text', group: 'account', readonly: true });
+
+         const limits: [string, string][] = [
+            ['maxQueriesPerHour', 'max_questions'],
+            ['maxUpdatesPerHour', 'max_updates'],
+            ['maxConnectionsPerHour', 'max_connections'],
+            ['maxUserConnections', 'max_user_connections']
+         ];
+         for (const [name, column] of limits) {
+            if (userColumns.includes(column))
+               attributes.push({ name, type: 'number', group: 'limits', default: 0, min: 0 });
+         }
+
+         globalPrivileges = this._users.privilegesFromColumns(userColumns);
+
+         const { rows: databases } = await this.raw('SHOW DATABASES');
+         scopes.push({
+            name: 'database',
+            objects: databases.map(row => row.Database),
+            privileges: this._users.privilegesFromColumns(dbColumns)
+         });
+      }
+
+      return {
+         currentUser,
+         canManage,
+         hasHost: true,
+         canRename: true,
+         passwordRequired: false,
+         attributes,
+         globalPrivileges,
+         scopes,
+         roles: null
+      };
+   }
+
+   async getUsersList (): Promise<antares.UserAccount[]> {
+      const { currentUser, canManage, canRead, hasGlobalPriv } = await this._usersContext();
+
+      if (!canRead) // Only the own account is visible
+         return [{ ...currentUser, editable: true }];
+
+      const { rows } = await this.raw('SELECT * FROM `mysql`.`user` ORDER BY `User`, `Host`');
+      const locked = hasGlobalPriv ? await this._lockedAccounts() : null;
+
+      return rows
+         .filter(row => row.is_role !== 'Y') // MariaDB roles
+         .map(row => ({
+            name: row.User,
+            host: row.Host,
+            editable: canManage || (row.User === currentUser.name && row.Host === currentUser.host),
+            disabled: locked ? !!locked.get(`${row.User}@${row.Host}`) : row.account_locked === 'Y'
+         }));
+   }
+
+   async getUserDetails (user: antares.UserIdentity): Promise<antares.UserDetails> {
+      const { canRead, hasGlobalPriv } = await this._usersContext();
+      const details: antares.UserDetails = { name: user.name, host: user.host, attributes: {}, globalPrivileges: [], privileges: {}, roles: [] };
+
+      if (!canRead) return details;
+
+      const where = `WHERE \`User\` = ${this._dialect.quoteString(user.name)} AND \`Host\` = ${this._dialect.quoteString(user.host)}`;
+      const { rows: [row] } = await this.raw(`SELECT * FROM \`mysql\`.\`user\` ${where}`);
+      if (!row) throw new Error(`User ${user.name}@${user.host} not found`);
+
+      const locked = hasGlobalPriv ? (await this._lockedAccounts()).get(`${user.name}@${user.host}`) ?? false : undefined;
+      const { rows: databases } = await this.raw(`SELECT * FROM \`mysql\`.\`db\` ${where}`);
+
+      return {
+         ...details,
+         attributes: this._users.attributesOfRow(row, locked),
+         globalPrivileges: this._users.privilegesOfRow(row),
+         privileges: {
+            database: databases.reduce((acc, db) => ({ ...acc, [db.Db]: this._users.privilegesOfRow(db) }), {})
+         }
+      };
+   }
+
+   /** Runs users management statements one by one (DDL autocommits), with passwords masked in the logs */
+   private async _runUserStatements (statements: string[], password?: string) {
+      const secrets = password ? [this._dialect.quoteString(password)] : [];
+      for (const sql of statements)
+         await this.raw(sql, { split: false, logContent: maskSecrets(sql, secrets) });
+   }
+
+   async createUser (params: antares.SaveUserParams) {
+      await this._runUserStatements(this._users.createUser(params), params.password);
+   }
+
+   async alterUser (params: antares.SaveUserParams) {
+      await this._runUserStatements(this._users.alterUser(params), params.password);
+   }
+
+   async dropUser (user: antares.UserIdentity) {
+      await this._runUserStatements(this._users.dropUser(user));
+   }
+
    async createSchema (params: { name: string; collation: string }) {
-      return await this.raw(`CREATE DATABASE \`${params.name}\` COLLATE ${params.collation}`);
+      return await this.raw(this._ddl.createSchema(params));
    }
 
    async alterSchema (params: { name: string; collation: string }) {
-      return await this.raw(`ALTER DATABASE \`${params.name}\` COLLATE ${params.collation}`);
+      return await this.raw(this._ddl.alterSchema(params));
    }
 
    async dropSchema (params: { database: string }) {
-      return await this.raw(`DROP DATABASE \`${params.database}\``);
+      return await this.raw(this._ddl.dropSchema(params));
    }
 
    async getDatabaseCollation (params: { database: string }) {
@@ -900,242 +782,23 @@ export class MySQLClient extends BaseClient {
    }
 
    async createTable (params: antares.CreateTableParams) {
-      const {
-         schema,
-         fields,
-         foreigns,
-         indexes,
-         checks,
-         options
-      } = params;
-      const newColumns: string[] = [];
-      const newIndexes: string[] = [];
-      const newForeigns: string[] = [];
-      const newChecks: string[] = [];
-
-      let sql = `CREATE TABLE \`${schema}\`.\`${options.name}\``;
-
-      // ADD FIELDS
-      fields.forEach(field => {
-         const typeInfo = this.getTypeInfo(field.type);
-         const length = typeInfo.length ? field.enumValues || field.numLength || field.charLength || field.datePrecision : false;
-
-         newColumns.push(`\`${field.name}\` 
-            ${field.type.toUpperCase()}${length ? `(${length}${field.numScale ? `,${field.numScale}` : ''})` : ''} 
-            ${field.unsigned ? 'UNSIGNED' : ''} 
-            ${field.zerofill ? 'ZEROFILL' : ''}
-            ${field.nullable ? 'NULL' : 'NOT NULL'}
-            ${field.autoIncrement ? 'AUTO_INCREMENT' : ''}
-            ${field.default !== null ? `DEFAULT ${field.default || '\'\''}` : ''}
-            ${field.comment ? `COMMENT '${field.comment}'` : ''}
-            ${field.collation ? `COLLATE ${field.collation}` : ''}
-            ${field.onUpdate ? `ON UPDATE ${field.onUpdate}` : ''}`);
-      });
-
-      // ADD INDEX
-      indexes.forEach(index => {
-         const fields = index.fields.map(field => `\`${field}\``).join(',');
-         let type = index.type;
-
-         if (type === 'PRIMARY')
-            newIndexes.push(`PRIMARY KEY (${fields})`);
-         else {
-            if (type === 'UNIQUE')
-               type = 'UNIQUE INDEX';
-
-            newIndexes.push(`${type} \`${index.name}\` (${fields})`);
-         }
-      });
-
-      // ADD FOREIGN KEYS
-      foreigns.forEach(foreign => {
-         newForeigns.push(`CONSTRAINT \`${foreign.constraintName}\` FOREIGN KEY (\`${foreign.field}\`) REFERENCES \`${foreign.refTable}\` (\`${foreign.refField}\`) ON UPDATE ${foreign.onUpdate} ON DELETE ${foreign.onDelete}`);
-      });
-
-      // ADD TABLE CHECKS
-      checks.forEach(check => {
-         if (!check.clause.trim().length) return;
-         newChecks.push(`${check.name ? `CONSTRAINT \`${check.name}\` ` : ''}CHECK (${check.clause})`);
-      });
-
-      sql = `${sql} (${[...newColumns, ...newIndexes, ...newForeigns, ...newChecks].join(', ')}) COMMENT='${options.comment}', COLLATE='${options.collation}', ENGINE=${options.engine}`;
-
-      return await this.raw(sql);
+      return await this.raw(this._ddl.createTable(params));
    }
 
    async alterTable (params: antares.AlterTableParams) {
-      const {
-         table,
-         schema,
-         additions,
-         deletions,
-         changes,
-         indexChanges,
-         foreignChanges,
-         checkChanges,
-         options
-      } = params;
-
-      const sql = `ALTER TABLE \`${schema}\`.\`${table}\` `;
-      const alterColumnsAdd: string[] = [];
-      const alterColumnsChange: string[] = [];
-      const alterColumnsDrop: string[] = [];
-      const alterQueryes: string[] = [];
-
-      // OPTIONS
-      if ('comment' in options) alterColumnsChange.push(`COMMENT='${options.comment}'`);
-      if ('engine' in options) alterColumnsChange.push(`ENGINE=${options.engine}`);
-      if ('autoIncrement' in options) alterColumnsChange.push(`AUTO_INCREMENT=${+options.autoIncrement}`);
-      if ('collation' in options) alterColumnsChange.push(`COLLATE='${options.collation}'`);
-
-      // ADD FIELDS
-      additions.forEach(addition => {
-         const typeInfo = this.getTypeInfo(addition.type);
-         const length = typeInfo.length ? addition.enumValues || addition.numLength || addition.charLength || addition.datePrecision : false;
-
-         alterColumnsAdd.push(`ADD COLUMN \`${addition.name}\` 
-            ${addition.type.toUpperCase()}${length ? `(${length}${addition.numScale ? `,${addition.numScale}` : ''})` : ''} 
-            ${addition.unsigned ? 'UNSIGNED' : ''} 
-            ${addition.zerofill ? 'ZEROFILL' : ''}
-            ${addition.nullable ? 'NULL' : 'NOT NULL'}
-            ${addition.autoIncrement ? 'AUTO_INCREMENT' : ''}
-            ${addition.default !== null ? `DEFAULT ${addition.default || '\'\''}` : ''}
-            ${addition.comment ? `COMMENT '${addition.comment}'` : ''}
-            ${addition.collation ? `COLLATE ${addition.collation}` : ''}
-            ${addition.onUpdate ? `ON UPDATE ${addition.onUpdate}` : ''}
-            ${addition.after ? `AFTER \`${addition.after}\`` : 'FIRST'}`);
-      });
-
-      // ADD INDEX
-      indexChanges.additions.forEach(addition => {
-         const fields = addition.fields.map(field => `\`${field}\``).join(',');
-         let type = addition.type;
-
-         if (type === 'PRIMARY')
-            alterColumnsAdd.push(`ADD PRIMARY KEY (${fields})`);
-         else {
-            if (type === 'UNIQUE')
-               type = 'UNIQUE INDEX';
-
-            alterColumnsAdd.push(`ADD ${type} \`${addition.name}\` (${fields})`);
-         }
-      });
-
-      // ADD FOREIGN KEYS
-      foreignChanges.additions.forEach(addition => {
-         alterColumnsAdd.push(`ADD CONSTRAINT \`${addition.constraintName}\` FOREIGN KEY (\`${addition.field}\`) REFERENCES \`${addition.refTable}\` (\`${addition.refField}\`) ON UPDATE ${addition.onUpdate} ON DELETE ${addition.onDelete}`);
-      });
-
-      // ADD TABLE CHECKS
-      checkChanges.additions.forEach(addition => {
-         if (!addition.clause.trim().length) return;
-         alterColumnsAdd.push(`ADD ${addition.name ? `CONSTRAINT \`${addition.name}\` ` : ''}CHECK (${addition.clause})`);
-      });
-
-      // CHANGE FIELDS
-      changes.forEach(change => {
-         const typeInfo = this.getTypeInfo(change.type);
-         const length = typeInfo.length ? change.enumValues || change.numLength || change.charLength || change.datePrecision : false;
-
-         alterColumnsChange.push(`CHANGE COLUMN \`${change.orgName}\` \`${change.name}\` 
-            ${change.type.toUpperCase()}${length ? `(${length}${change.numScale ? `,${change.numScale}` : ''})` : ''} 
-            ${change.unsigned ? 'UNSIGNED' : ''} 
-            ${change.zerofill ? 'ZEROFILL' : ''}
-            ${change.nullable ? 'NULL' : 'NOT NULL'}
-            ${change.autoIncrement ? 'AUTO_INCREMENT' : ''}
-            ${change.collation ? `COLLATE ${change.collation}` : ''}
-            ${change.default !== null ? `DEFAULT ${change.default || '\'\''}` : ''}
-            ${change.comment ? `COMMENT '${change.comment}'` : ''}
-            ${change.onUpdate ? `ON UPDATE ${change.onUpdate}` : ''}
-            ${change.after ? `AFTER \`${change.after}\`` : 'FIRST'}`);
-      });
-
-      // CHANGE INDEX
-      indexChanges.changes.forEach(change => {
-         if (change.oldType === 'PRIMARY')
-            alterColumnsChange.push('DROP PRIMARY KEY');
-         else
-            alterColumnsChange.push(`DROP INDEX \`${change.oldName}\``);
-
-         const fields = change.fields.map(field => `\`${field}\``).join(',');
-         let type = change.type;
-
-         if (type === 'PRIMARY')
-            alterColumnsChange.push(`ADD PRIMARY KEY (${fields})`);
-         else {
-            if (type === 'UNIQUE')
-               type = 'UNIQUE INDEX';
-
-            alterColumnsChange.push(`ADD ${type} \`${change.name}\` (${fields})`);
-         }
-      });
-
-      // CHANGE FOREIGN KEYS
-      foreignChanges.changes.forEach(change => {
-         alterColumnsChange.push(`DROP FOREIGN KEY \`${change.oldName}\``);
-         alterColumnsChange.push(`ADD CONSTRAINT \`${change.constraintName}\` FOREIGN KEY (\`${change.field}\`) REFERENCES \`${change.refTable}\` (\`${change.refField}\`) ON UPDATE ${change.onUpdate} ON DELETE ${change.onDelete}`);
-      });
-
-      // CHANGE CHECK TABLE
-      checkChanges.changes.forEach(change => {
-         if (!change.clause.trim().length) return;
-         alterQueryes.push(`${sql} DROP CONSTRAINT \`${change.name}\``);
-         alterQueryes.push(`${sql} ADD ${change.name ? `CONSTRAINT \`${change.name}\` ` : ''}CHECK (${change.clause})`);
-      });
-
-      // DROP FIELDS
-      deletions.forEach(deletion => {
-         alterColumnsDrop.push(`DROP COLUMN \`${deletion.name}\``);
-      });
-
-      // DROP INDEX
-      indexChanges.deletions.forEach(deletion => {
-         if (deletion.type === 'PRIMARY')
-            alterColumnsDrop.push('DROP PRIMARY KEY');
-         else
-            alterColumnsDrop.push(`DROP INDEX \`${deletion.name}\``);
-      });
-
-      // DROP FOREIGN KEYS
-      foreignChanges.deletions.forEach(deletion => {
-         alterColumnsDrop.push(`DROP FOREIGN KEY \`${deletion.constraintName}\``);
-      });
-
-      // DROP CHECK TABLE
-      checkChanges.deletions.forEach(deletion => {
-         alterQueryes.push(`${sql} DROP CONSTRAINT \`${deletion.name}\``);
-      });
-
-      if (alterColumnsAdd.length) alterQueryes.push(sql+alterColumnsAdd.join(', '));
-      if (alterColumnsChange.length) alterQueryes.push(sql+alterColumnsChange.join(', '));
-      if (alterColumnsDrop.length) alterQueryes.push(sql+alterColumnsDrop.join(', '));
-
-      // RENAME
-      if (options.name) alterQueryes.push(`RENAME TABLE \`${schema}\`.\`${table}\` TO \`${schema}\`.\`${options.name}\``);
-
-      return await this.raw(alterQueryes.join(';'));
+      return await this.raw(this._ddl.alterTable(params));
    }
 
    async duplicateTable (params: { schema: string; table: string }) {
-      const sql = `CREATE TABLE \`${params.schema}\`.\`${params.table}_copy\` LIKE \`${params.schema}\`.\`${params.table}\``;
-      return await this.raw(sql);
+      return await this.raw(this._ddl.duplicateTable(params));
    }
 
    async truncateTable (params: { schema: string; table: string; force: boolean }) {
-      let sql = `TRUNCATE TABLE \`${params.schema}\`.\`${params.table}\`;`;
-      if (params.force) {
-         sql = `
-            SET @OLD_FOREIGN_KEY_CHECKS=@@FOREIGN_KEY_CHECKS, FOREIGN_KEY_CHECKS=0;
-            ${sql}
-            SET FOREIGN_KEY_CHECKS=IFNULL(@OLD_FOREIGN_KEY_CHECKS, 1);
-         `;
-      }
-      return await this.raw(sql);
+      return await this.raw(this._ddl.truncateTable(params));
    }
 
    async dropTable (params: { schema: string; table: string }) {
-      const sql = `DROP TABLE \`${params.schema}\`.\`${params.table}\``;
-      return await this.raw(sql);
+      return await this.raw(this._ddl.dropTable(params));
    }
 
    async getViewInformations ({ schema, view }: { schema: string; view: string }) {
@@ -1148,7 +811,7 @@ export class MySQLClient extends BaseClient {
        `);
 
       return {
-         algorithm: algorithm[0]['Create View'].match(/(?<=CREATE ALGORITHM=).*?(?=\s)/gs)[0],
+         algorithm: parseViewAlgorithm(algorithm[0]['Create View']),
          definer: viewInfo[0].DEFINER.split('@').map((str: string) => `\`${str}\``).join('@'),
          security: viewInfo[0].SECURITY_TYPE,
          updateOption: viewInfo[0].CHECK_OPTION === 'NONE' ? '' : viewInfo[0].CHECK_OPTION,
@@ -1158,48 +821,26 @@ export class MySQLClient extends BaseClient {
    }
 
    async dropView (params: { schema: string; view: string }) {
-      const sql = `DROP VIEW \`${params.schema}\`.\`${params.view}\``;
-      return await this.raw(sql);
+      return await this.raw(this._ddl.dropView(params));
    }
 
-   async alterView ({ view }: { view: antares.AlterViewParams }) {
-      let sql = `
-         USE \`${view.schema}\`; 
-         ALTER ALGORITHM = ${view.algorithm}${view.definer ? ` DEFINER=${view.definer}` : ''} 
-         SQL SECURITY ${view.security} 
-         VIEW \`${view.schema}\`.\`${view.oldName}\` AS ${view.sql} ${view.updateOption ? `WITH ${view.updateOption} CHECK OPTION` : ''}
-      `;
-
-      if (view.name !== view.oldName)
-         sql += `; RENAME TABLE \`${view.schema}\`.\`${view.oldName}\` TO \`${view.schema}\`.\`${view.name}\``;
-
-      return await this.raw(sql);
+   async alterView (params: { view: antares.AlterViewParams }) {
+      return await this.raw(this._ddl.alterView(params));
    }
 
    async createView (params: antares.CreateViewParams) {
-      const sql = `CREATE ALGORITHM = ${params.algorithm} ${params.definer ? `DEFINER=${params.definer} ` : ''}SQL SECURITY ${params.security} VIEW \`${params.schema}\`.\`${params.name}\` AS ${params.sql} ${params.updateOption ? `WITH ${params.updateOption} CHECK OPTION` : ''}`;
-      return await this.raw(sql);
+      return await this.raw(this._ddl.createView(params));
    }
 
    async getTriggerInformations ({ schema, trigger }: { schema: string; trigger: string }) {
       const sql = `SHOW CREATE TRIGGER \`${schema}\`.\`${trigger}\``;
       const results = await this.raw(sql);
 
-      return results.rows.map(row => {
-         return {
-            definer: row['SQL Original Statement'].match(/(?<=DEFINER=).*?(?=\s)/gs)[0],
-            sql: row['SQL Original Statement'].match(/(BEGIN|begin)(.*)(END|end)/gs)[0],
-            name: row.Trigger,
-            table: row['SQL Original Statement'].match(/(?<=ON `).*?(?=`)/gs)[0],
-            activation: row['SQL Original Statement'].match(/(BEFORE|AFTER)/gs)[0],
-            event: row['SQL Original Statement'].match(/(INSERT|UPDATE|DELETE)/gs)[0]
-         };
-      })[0];
+      return results.rows.map(row => parseTrigger(row['SQL Original Statement'], row.Trigger))[0];
    }
 
    async dropTrigger (params: { schema: string; trigger: string }) {
-      const sql = `DROP TRIGGER \`${params.schema}\`.\`${params.trigger}\``;
-      return await this.raw(sql);
+      return await this.raw(this._ddl.dropTrigger(params));
    }
 
    async alterTrigger ({ trigger } : {trigger: antares.AlterTriggerParams}) {
@@ -1218,8 +859,7 @@ export class MySQLClient extends BaseClient {
    }
 
    async createTrigger (params: antares.CreateTriggerParams) {
-      const sql = `CREATE ${params.definer ? `DEFINER=${params.definer} ` : ''}TRIGGER \`${params.schema}\`.\`${params.name}\` ${params.activation} ${params.event} ON \`${params.table}\` FOR EACH ROW ${params.sql}`;
-      return await this.raw(sql, { split: false });
+      return await this.raw(this._ddl.createTrigger(params), { split: false });
    }
 
    async getRoutineInformations ({ schema, routine }: { schema: string; routine: string }) {
@@ -1232,6 +872,7 @@ export class MySQLClient extends BaseClient {
          PARAMETER_NAME: string;
          DATA_TYPE: string;
          NUMERIC_PRECISION: string;
+         NUMERIC_SCALE: string;
          DATETIME_PRECISION: string;
          CHARACTER_MAXIMUM_LENGTH: string;
          PARAMETER_MODE: string;
@@ -1242,9 +883,9 @@ export class MySQLClient extends BaseClient {
       return results.rows.map(async row => {
          if (!row['Create Procedure']) {
             return {
-               definer: null,
+               definer: null as string,
                sql: '',
-               parameters: [],
+               parameters: [] as antares.FunctionParam[],
                name: row.Procedure,
                comment: '',
                security: 'DEFINER',
@@ -1266,35 +907,28 @@ export class MySQLClient extends BaseClient {
             return {
                name: row.PARAMETER_NAME,
                type: row.DATA_TYPE.toUpperCase(),
-               length: row.NUMERIC_PRECISION || row.DATETIME_PRECISION || row.CHARACTER_MAXIMUM_LENGTH || '',
+               length: parameterLength(row),
                context: row.PARAMETER_MODE
             };
          });
 
-         let dataAccess = 'CONTAINS SQL';
-         if (row['Create Procedure'].includes('NO SQL'))
-            dataAccess = 'NO SQL';
-         if (row['Create Procedure'].includes('READS SQL DATA'))
-            dataAccess = 'READS SQL DATA';
-         if (row['Create Procedure'].includes('MODIFIES SQL DATA'))
-            dataAccess = 'MODIFIES SQL DATA';
+         const { definer, sql: body, comment, security, deterministic, dataAccess } = parseRoutine(row['Create Procedure']);
 
          return {
-            definer: row['Create Procedure'].match(/(?<=DEFINER=).*?(?=\s)/gs)[0],
-            sql: row['Create Procedure'].match(/(BEGIN|begin)(.*)(END|end)/gs)[0],
+            definer,
+            sql: body,
             parameters: parameters || [],
             name: row.Procedure,
-            comment: row['Create Procedure'].match(/(?<=COMMENT ').*?(?=')/gs) ? row['Create Procedure'].match(/(?<=COMMENT ').*?(?=')/gs)[0] : '',
-            security: row['Create Procedure'].includes('SQL SECURITY INVOKER') ? 'INVOKER' : 'DEFINER',
-            deterministic: row['Create Procedure'].includes('DETERMINISTIC'),
+            comment,
+            security,
+            deterministic,
             dataAccess
          };
       })[0];
    }
 
    async dropRoutine (params: { schema: string; routine: string }) {
-      const sql = `DROP PROCEDURE \`${params.schema}\`.\`${params.routine}\``;
-      return await this.raw(sql);
+      return await this.raw(this._ddl.dropRoutine(params));
    }
 
    async alterRoutine ({ routine }: {routine: antares.AlterRoutineParams}) {
@@ -1313,22 +947,7 @@ export class MySQLClient extends BaseClient {
    }
 
    async createRoutine (params: antares.CreateRoutineParams) {
-      const parameters = 'parameters' in params
-         ? params.parameters.reduce((acc: string[], curr) => {
-            acc.push(`${curr.context} \`${curr.name}\` ${curr.type}${curr.length ? `(${curr.length})` : ''}`);
-            return acc;
-         }, []).join(',')
-         : '';
-
-      const sql = `CREATE ${params.definer ? `DEFINER=${params.definer} ` : ''}PROCEDURE \`${params.schema}\`.\`${params.name}\`(${parameters})
-         LANGUAGE SQL
-         ${params.deterministic ? 'DETERMINISTIC' : 'NOT DETERMINISTIC'}
-         ${params.dataAccess}
-         SQL SECURITY ${params.security}
-         COMMENT '${params.comment}'
-         ${params.sql}`;
-
-      return await this.raw(sql, { split: false });
+      return await this.raw(this._ddl.createRoutine(params), { split: false });
    }
 
    async getFunctionInformations ({ schema, func }: { schema: string; func: string }) {
@@ -1341,6 +960,7 @@ export class MySQLClient extends BaseClient {
          PARAMETER_NAME: string;
          DATA_TYPE: string;
          NUMERIC_PRECISION: string;
+         NUMERIC_SCALE: string;
          DATETIME_PRECISION: string;
          CHARACTER_MAXIMUM_LENGTH: string;
          PARAMETER_MODE: string;
@@ -1351,16 +971,16 @@ export class MySQLClient extends BaseClient {
       return results.rows.map(async row => {
          if (!row['Create Function']) {
             return {
-               definer: null,
+               definer: null as string,
                sql: '',
-               parameters: [],
+               parameters: [] as antares.FunctionParam[],
                name: row.Function,
                comment: '',
                security: 'DEFINER',
                deterministic: false,
                dataAccess: 'CONTAINS SQL',
                returns: 'INT',
-               returnsLength: null
+               returnsLength: null as number
             };
          }
 
@@ -1377,39 +997,29 @@ export class MySQLClient extends BaseClient {
             return {
                name: row.PARAMETER_NAME,
                type: row.DATA_TYPE.toUpperCase(),
-               length: row.NUMERIC_PRECISION || row.DATETIME_PRECISION || row.CHARACTER_MAXIMUM_LENGTH || '',
+               length: parameterLength(row),
                context: row.PARAMETER_MODE
             };
          });
 
-         let dataAccess = 'CONTAINS SQL';
-         if (row['Create Function'].includes('NO SQL'))
-            dataAccess = 'NO SQL';
-         if (row['Create Function'].includes('READS SQL DATA'))
-            dataAccess = 'READS SQL DATA';
-         if (row['Create Function'].includes('MODIFIES SQL DATA'))
-            dataAccess = 'MODIFIES SQL DATA';
-
-         const output = row['Create Function'].match(/(?<=RETURNS ).*?(?=\s)/gs).length ? row['Create Function'].match(/(?<=RETURNS ).*?(?=\s)/gs)[0].replace(')', '').split('(') : ['', null];
+         const { definer, sql: body, comment, security, deterministic, dataAccess, returns } = parseRoutine(row['Create Function']);
 
          return {
-            definer: row['Create Function'].match(/(?<=DEFINER=).*?(?=\s)/gs)[0],
-            sql: row['Create Function'].match(/(BEGIN|begin)(.*)(END|end)/gs)[0],
+            definer,
+            sql: body,
             parameters: parameters || [],
             name: row.Function,
-            comment: row['Create Function'].match(/(?<=COMMENT ').*?(?=')/gs) ? row['Create Function'].match(/(?<=COMMENT ').*?(?=')/gs)[0] : '',
-            security: row['Create Function'].includes('SQL SECURITY INVOKER') ? 'INVOKER' : 'DEFINER',
-            deterministic: row['Create Function'].includes('DETERMINISTIC'),
+            comment,
+            security,
+            deterministic,
             dataAccess,
-            returns: output[0].toUpperCase(),
-            returnsLength: +output[1]
+            ...parseReturnType(returns)
          };
       })[0];
    }
 
    async dropFunction (params: { schema: string; func: string }) {
-      const sql = `DROP FUNCTION \`${params.schema}\`.\`${params.func}\``;
-      return await this.raw(sql);
+      return await this.raw(this._ddl.dropFunction(params));
    }
 
    async alterFunction ({ func }: { func: antares.AlterFunctionParams }) {
@@ -1428,24 +1038,7 @@ export class MySQLClient extends BaseClient {
    }
 
    async createFunction (params: antares.CreateFunctionParams) {
-      const parameters = 'parameters' in params
-         ? params.parameters.reduce((acc: string[], curr) => {
-            acc.push(`\`${curr.name}\` ${curr.type}${curr.length ? `(${curr.length})` : ''}`);
-            return acc;
-         }, []).join(',')
-         : '';
-
-      const body = params.returns ? params.sql : 'BEGIN\n  RETURN 0;\nEND';
-
-      const sql = `CREATE ${params.definer ? `DEFINER=${params.definer} ` : ''}FUNCTION \`${params.schema}\`.\`${params.name}\`(${parameters}) RETURNS ${params.returns || 'SMALLINT'}${params.returnsLength ? `(${params.returnsLength})` : ''}
-         LANGUAGE SQL
-         ${params.deterministic ? 'DETERMINISTIC' : 'NOT DETERMINISTIC'}
-         ${params.dataAccess}
-         SQL SECURITY ${params.security}
-         COMMENT '${params.comment}'
-         ${body}`;
-
-      return await this.raw(sql, { split: false });
+      return await this.raw(this._ddl.createFunction(params), { split: false });
    }
 
    async getEventInformations ({ schema, scheduler }: { schema: string; scheduler: string }) {
@@ -1456,84 +1049,37 @@ export class MySQLClient extends BaseClient {
 
       const results = await this.raw<antares.QueryResult<CreateFunctionResult>>(`SHOW CREATE EVENT \`${schema}\`.\`${scheduler}\``);
 
-      return results.rows.map(row => {
-         const schedule = row['Create Event'];
-         const execution = schedule.includes('EVERY') ? 'EVERY' : 'ONCE';
-         const every = execution === 'EVERY' ? row['Create Event'].match(/(?<=EVERY )(\s*([^\s]+)){0,2}/gs)[0].replaceAll('\'', '').split(' ') : [];
-         const starts = execution === 'EVERY' && schedule.includes('STARTS') ? schedule.match(/(?<=STARTS ').*?(?='\s)/gs)[0] : '';
-         const ends = execution === 'EVERY' && schedule.includes('ENDS') ? schedule.match(/(?<=ENDS ').*?(?='\s)/gs)[0] : '';
-         const at = execution === 'ONCE' && schedule.includes('AT') ? schedule.match(/(?<=AT ').*?(?='\s)/gs)[0] : '';
-
-         return {
-            definer: row['Create Event'].match(/(?<=DEFINER=).*?(?=\s)/gs)[0],
-            sql: row['Create Event'].match(/(?<=DO )(.*)/gs)[0],
-            name: row.Event,
-            comment: row['Create Event'].match(/(?<=COMMENT ').*?(?=')/gs) ? row['Create Event'].match(/(?<=COMMENT ').*?(?=')/gs)[0] : '',
-            state: row['Create Event'].includes('ENABLE') ? 'ENABLE' : row['Create Event'].includes('DISABLE ON SLAVE') ? 'DISABLE ON SLAVE' : 'DISABLE',
-            preserve: row['Create Event'].includes('ON COMPLETION PRESERVE'),
-            execution,
-            every,
-            starts,
-            ends,
-            at
-         };
-      })[0];
+      return results.rows.map(row => parseEvent(row['Create Event'], row.Event))[0];
    }
 
    async dropEvent (params: { schema: string; scheduler: string }) {
-      const sql = `DROP EVENT \`${params.schema}\`.\`${params.scheduler}\``;
-      return await this.raw(sql);
+      return await this.raw(this._ddl.dropEvent(params));
    }
 
-   async alterEvent ({ scheduler }: { scheduler: antares.AlterEventParams }) {
-      if (scheduler.execution === 'EVERY' && scheduler.every[0].includes('-'))
-         scheduler.every[0] = `'${scheduler.every[0]}'`;
-
-      const sql = `ALTER ${scheduler.definer ? ` DEFINER=${scheduler.definer}` : ''} EVENT \`${scheduler.schema}\`.\`${scheduler.oldName}\` 
-      ON SCHEDULE
-         ${scheduler.execution === 'EVERY'
-      ? `EVERY ${scheduler.every.join(' ')}${scheduler.starts ? ` STARTS '${scheduler.starts}'` : ''}${scheduler.ends ? ` ENDS '${scheduler.ends}'` : ''}`
-      : `AT '${scheduler.at}'`}
-      ON COMPLETION${!scheduler.preserve ? ' NOT' : ''} PRESERVE
-      ${scheduler.name !== scheduler.oldName ? `RENAME TO \`${scheduler.schema}\`.\`${scheduler.name}\`` : ''}
-      ${scheduler.state}
-      COMMENT '${scheduler.comment}'
-      DO ${scheduler.sql}`;
-
-      return await this.raw(sql, { split: false });
+   async alterEvent (params: { scheduler: antares.AlterEventParams }) {
+      return await this.raw(this._ddl.alterEvent(params), { split: false });
    }
 
    async createEvent (params: antares.CreateEventParams) {
-      const sql = `CREATE ${params.definer ? ` DEFINER=${params.definer}` : ''} EVENT \`${params.schema}\`.\`${params.name}\` 
-      ON SCHEDULE
-         ${params.execution === 'EVERY'
-      ? `EVERY ${params.every.join(' ')}${params.starts ? ` STARTS '${params.starts}'` : ''}${params.ends ? ` ENDS '${params.ends}'` : ''}`
-      : `AT '${params.at}'`}
-      ON COMPLETION${!params.preserve ? ' NOT' : ''} PRESERVE
-      ${params.state}
-      COMMENT '${params.comment}'
-      DO ${params.sql}`;
-
-      return await this.raw(sql, { split: false });
+      return await this.raw(this._ddl.createEvent(params), { split: false });
    }
 
-   async enableEvent ({ schema, scheduler }: { schema: string; scheduler: string }) {
-      const sql = `ALTER EVENT \`${schema}\`.\`${scheduler}\` ENABLE`;
-      return await this.raw(sql, { split: false });
+   async enableEvent (params: { schema: string; scheduler: string }) {
+      return await this.raw(this._ddl.enableEvent(params), { split: false });
    }
 
-   async disableEvent ({ schema, scheduler }: { schema: string; scheduler: string }) {
-      const sql = `ALTER EVENT \`${schema}\`.\`${scheduler}\` DISABLE`;
-      return await this.raw(sql, { split: false });
+   async disableEvent (params: { schema: string; scheduler: string }) {
+      return await this.raw(this._ddl.disableEvent(params), { split: false });
    }
 
    async getCollations () {
       interface ShowCollationResult {
-         Charset: string;
+         // MariaDB 10.10+ lists charset-independent collations (uca1400_*) with NULL Charset, Id and Default
+         Charset: string | null;
          Collation: string;
-         Compiled: string;
-         Default: string;
-         Id: number;
+         Compiled: string | null;
+         Default: string | null;
+         Id: number | null;
          Sortlen: number;
       }
 
@@ -1543,41 +1089,25 @@ export class MySQLClient extends BaseClient {
          return {
             charset: row.Charset,
             collation: row.Collation,
-            compiled: row.Compiled.includes('Yes'),
-            default: row.Default.includes('Yes'),
+            compiled: !!row.Compiled?.includes('Yes'),
+            default: !!row.Default?.includes('Yes'),
             id: row.Id,
             sortLen: row.Sortlen
          };
       });
    }
 
+   /** Global variables, with the session value of a pooled connection where it differs */
    async getVariables () {
-      interface ShowVariablesResult {
-         // eslint-disable-next-line camelcase
-         Variable_name: string;
-         Value: string;
-      }
+      const { rows: global } = await this.raw<antares.QueryResult<ShowVariablesRow>>('SHOW GLOBAL VARIABLES');
+      const { rows: session } = await this.raw<antares.QueryResult<ShowVariablesRow>>('SHOW SESSION VARIABLES');
 
-      const { rows } = await this.raw<antares.QueryResult<ShowVariablesResult>>('SHOW VARIABLES');
-
-      return rows.map(row => {
-         return {
-            name: row.Variable_name,
-            value: row.Value
-         };
-      });
+      return mergeMySQLVariables(global, session);
    }
 
-   async getVariable (variable: string, level?: 'global' | 'session') {
-      const sql = `SHOW${level ? ' ' + level.toUpperCase() : ''} VARIABLES LIKE '%${variable}%'`;
-      const { rows } = await this.raw(sql);
-
-      if (rows.length) {
-         return {
-            name: rows[0].Variable_name,
-            value: rows[0].Value
-         };
-      }
+   async getDefaultCollation (): Promise<string | null> {
+      const { rows } = await this.raw<antares.QueryResult<{ collation: string }>>('SELECT @@collation_server AS collation');
+      return rows[0]?.collation ?? null;
    }
 
    async getEngines () {
@@ -1613,6 +1143,8 @@ export class MySQLClient extends BaseClient {
          switch (curr.Variable_name) {
             case 'version':
                acc.number = curr.Value.split('-')[0];
+               // Always "x.y.z-MariaDB..." on MariaDB, while version_comment depends on the distribution
+               if (/mariadb/i.test(curr.Value)) acc.flavor = 'maria';
                break;
             case 'version_comment':
                acc.name = curr.Value.replace('(GPL)', '');
@@ -1630,6 +1162,8 @@ export class MySQLClient extends BaseClient {
          name: string;
          arch: string;
          os: string;
+         /** 'maria' when the server is MariaDB, undefined otherwise (MySQL or a fork) */
+         flavor?: 'maria';
       };
    }
 
@@ -1662,90 +1196,65 @@ export class MySQLClient extends BaseClient {
    }
 
    async killProcess (id: number) {
-      return await this.raw(`KILL ${id}`);
+      return await this.raw(this._ddl.killProcess(id));
    }
 
    async killTabQuery (tabUid: string) {
-      const id = this._runningConnections.get(tabUid);
+      const id = this._connections.runningId(tabUid);
       if (id)
          return await this.killProcess(id);
    }
 
    async commitTab (tabUid: string) {
-      const connection = this._connectionsToCommit.get(tabUid);
-      if (connection)
-         await connection.query('COMMIT');
+      await this._connections.commitTab(tabUid);
    }
 
    async rollbackTab (tabUid: string) {
-      const connection = this._connectionsToCommit.get(tabUid);
-      if (connection)
-         await connection.query('ROLLBACK');
+      await this._connections.rollbackTab(tabUid);
    }
 
    destroyConnectionToCommit (tabUid: string) {
-      const connection = this._connectionsToCommit.get(tabUid);
-      if (connection) {
-         (connection as mysql.Connection).destroy();
-         this._connectionsToCommit.delete(tabUid);
-      }
+      this._connections.closeTab(tabUid);
    }
 
-   getSQL () {
-      // SELECT
-      const selectArray = this._query.select.reduce(this._reducer, []);
-      let selectRaw = '';
+   /**
+    * query() of the promise API keeping at most `maxRows` rows of each result set (`truncatedRows` gets the cut ones).
+    * The rows beyond are read and discarded: stopping the query would close the connection, and its session
+    */
+   private _queryLimited (connection: MySQLConnection, options: mysql.QueryOptions, maxRows: number, truncatedRows: WeakSet<unknown[]>) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const core = ('pool' in connection ? connection.pool : (connection as any).connection) as any;
 
-      if (selectArray.length)
-         selectRaw = selectArray.length ? `SELECT ${selectArray.join(', ')} ` : 'SELECT * ';
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      return new Promise<[any, mysql.FieldPacket[]]>((resolve, reject) => {
+         // One set per 'fields' event: rows, or the OK packet of a statement without rows (undefined fields)
+         const sets: { fields?: mysql.FieldPacket[]; rows: unknown[]; header?: unknown }[] = [];
 
-      // FROM
-      let fromRaw = '';
-
-      if (!this._query.update.length && !Object.keys(this._query.insert).length && !!this._query.from)
-         fromRaw = 'FROM';
-      else if (Object.keys(this._query.insert).length)
-         fromRaw = 'INTO';
-
-      fromRaw += this._query.from ? ` ${this._query.schema ? `\`${this._query.schema}\`.` : ''}\`${this._query.from}\` ` : '';
-
-      // WHERE
-      const whereArray = this._query.where.reduce(this._reducer, []);
-      const whereRaw = whereArray.length ? `WHERE ${whereArray.join(' AND ')} ` : '';
-
-      // UPDATE
-      const updateArray = this._query.update.reduce(this._reducer, []);
-      const updateRaw = updateArray.length ? `SET ${updateArray.join(', ')} ` : '';
-
-      // INSERT
-      let insertRaw = '';
-
-      if (this._query.insert.length) {
-         const fieldsList = Object.keys(this._query.insert[0]).map(col => '`' + col + '`');
-         const rowsList = this._query.insert.map(el => `(${Object.values(el).join(', ')})`);
-
-         insertRaw = `(${fieldsList.join(', ')}) VALUES ${rowsList.join(', ')} `;
-      }
-
-      // GROUP BY
-      const groupByArray = this._query.groupBy.reduce(this._reducer, []);
-      const groupByRaw = groupByArray.length ? `GROUP BY ${groupByArray.join(', ')} ` : '';
-
-      // ORDER BY
-      const orderByArray = this._query.orderBy.reduce(this._reducer, []);
-      const orderByRaw = orderByArray.length ? `ORDER BY ${orderByArray.join(', ')} ` : '';
-
-      // LIMIT
-      const limitRaw = this._query.limit ? `LIMIT ${this._query.limit} ` : '';
-
-      // OFFSET
-      const offsetRaw = this._query.offset ? `OFFSET ${this._query.offset} ` : '';
-
-      return `${selectRaw}${updateRaw ? 'UPDATE' : ''}${insertRaw ? 'INSERT ' : ''}${this._query.delete ? 'DELETE ' : ''}${fromRaw}${updateRaw}${whereRaw}${groupByRaw}${orderByRaw}${limitRaw}${offsetRaw}${insertRaw}`;
+         core.query(options)
+            .on('error', reject)
+            .on('fields', (fields?: mysql.FieldPacket[]) => {
+               sets.push({ fields, rows: [] });
+            })
+            .on('result', (row: unknown) => {
+               const set = sets[sets.length - 1];
+               if (!set.fields)
+                  set.header = row;
+               else if (set.rows.length < maxRows)
+                  set.rows.push(row);
+               else
+                  truncatedRows.add(set.rows);
+            })
+            .on('end', () => {
+               // The shape of the promise API: a single set, or arrays of sets (procedures)
+               const response = sets.map(set => set.fields ? set.rows : set.header);
+               const fields = sets.map(set => set.fields);
+               resolve(sets.length === 1 ? [response[0], fields[0]] : [response, fields as unknown as mysql.FieldPacket[]]);
+            });
+      });
    }
 
    async raw<T = antares.QueryResult> (sql: string, args?: antares.QueryParams) {
-      this._logger({ cUid: this._cUid, content: sql, level: 'query' });
+      this._logger({ cUid: this._cUid, content: args?.logContent ?? sql, level: 'query' });
 
       args = {
          nest: false,
@@ -1757,32 +1266,77 @@ export class MySQLClient extends BaseClient {
       };
 
       if (!args.comments)
-         sql = removeComments(sql);
+         sql = removeComments(sql, 'mysql');
 
-      const nestTables = args.nest ? '.' : false;
       const resultsArr: antares.QueryResult[] = [];
       let paramsArr = [];
       const queries = args.split
          ? this._querySplitter(sql, 'mysql')
          : [sql];
 
-      const connection = await this.getConnection(args);
+      const lease = await this._connections.acquire(args);
+      const connection = lease.connection;
+
+      // Statements of the script, to tell where it stopped if one fails
+      const statementCount = queries.filter(statement => statement).length;
+      let statementIndex = 0;
 
       for (const query of queries) {
          if (!query) continue;
+         statementIndex++;
          const timeStart = new Date();
          let timeStop: Date;
-         let keysArr: antares.QueryForeign[] = [];
 
          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-         const { rows, report, fields, keys, duration }: any = await new Promise((resolve, reject) => {
-            connection.query({ sql: query, nestTables }).then(async ([response, fields]) => {
+         const resultSets = await new Promise<any[]>((resolve, reject) => {
+            // Nested results are read as arrays: object rows would lose columns with the same name
+            const queryOptions = { sql: query, rowsAsArray: args.nest };
+            const truncatedRows = new WeakSet<unknown[]>();
+            (args.maxRows
+               ? this._queryLimited(connection, queryOptions, args.maxRows, truncatedRows)
+               : connection.query(queryOptions)
+            ).then(async ([response, fields]) => {
                timeStop = new Date();
-               const queryResult = response;
-               const fieldsArr = fields ? Array.isArray(fields[0]) ? fields[0] : fields : false;// Some times fields are nested in an array
+               // Procedures (CALL) return an array of result sets, each with its fields, plus a final OK packet
+               const isMultiResult = Array.isArray(fields?.[0]);
+               // eslint-disable-next-line @typescript-eslint/no-explicit-any
+               const sets: [any, mysql.FieldPacket[] | false][] = isMultiResult
+                  ? (fields as unknown as mysql.FieldPacket[][])
+                     .map((setFields, i): [unknown, mysql.FieldPacket[]] => [(response as unknown[])[i], setFields])
+                     .filter(([, setFields]) => Array.isArray(setFields))
+                  : [[response, fields || false]];
+
+               try {
+                  const results = [];
+                  for (const [setResponse, setFields] of sets) {
+                     const result = await toResult(setResponse, setFields);
+                     results.push(truncatedRows.has(setResponse) ? { ...result, truncated: true } : result);
+                  }
+                  resolve(results);
+               }
+               catch (err) {
+                  lease.release();
+                  reject(err);
+               }
+            }).catch((err) => {
+               lease.release();
+               reject(err);
+            });
+
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const toResult = async (response: any, fieldsArr: mysql.FieldPacket[] | false) => {
+               let queryResult = response;
+               let aliases: string[] = [];
+               let keysArr: antares.QueryForeign[] = [];
+
+               if (args.nest && Array.isArray(response) && fieldsArr) {
+                  const prefixes = fieldsArr.map(field => `${field.table}.`);
+                  aliases = uniqueColumnNames(fieldsArr.map(field => field.name), prefixes);
+                  queryResult = arrayRowsToObjects(response as unknown[][], aliases.map((alias, i) => `${prefixes[i]}${alias}`));
+               }
 
                let remappedFields = fieldsArr
-                  ? fieldsArr.map(field => {
+                  ? fieldsArr.map((field, i) => {
                      if (!field || Array.isArray(field))
                         return undefined;
 
@@ -1790,7 +1344,7 @@ export class MySQLClient extends BaseClient {
 
                      return {
                         name: field.orgName,
-                        alias: field.name,
+                        alias: aliases[i] ?? field.name,
                         orgName: field.orgName,
                         schema: args.schema || (field as mysql.FieldPacket & {schema: string}).schema,
                         table: field.table,
@@ -1817,67 +1371,47 @@ export class MySQLClient extends BaseClient {
                      for (const paramObj of paramsArr) {
                         if (!paramObj.table || !paramObj.schema) continue;
 
-                        try { // Column details
-                           const response = await this.getTableColumns(paramObj);
-                           remappedFields = remappedFields.map(field => {
-                              const detailedField = response.find(f => f.name === field.name);
-                              if (detailedField && field.orgTable === paramObj.table && field.schema === paramObj.schema)
-                                 field = { ...field, ...detailedField };
-                              return field;
-                           });
-                        }
-                        catch (err) {
-                           if (this.isPool && args.autocommit) {
-                              (connection as mysql.PoolConnection).release();
-                              this._runningConnections.delete(args.tabUid);
-                           }
-                           reject(err);
-                        }
+                        // Column details
+                        const columns = await this.getTableColumns(paramObj);
+                        remappedFields = remappedFields.map(field => {
+                           const detailedField = columns.find(f => f.name === field.name);
+                           if (detailedField && field.orgTable === paramObj.table && field.schema === paramObj.schema)
+                              field = { ...field, ...detailedField };
+                           return field;
+                        });
 
-                        try { // Key usage (foreign keys)
-                           const response = await this.getKeyUsage(paramObj);
-                           keysArr = keysArr ? [...keysArr, ...response] : response;
-                        }
-                        catch (err) {
-                           if (this.isPool && args.autocommit) {
-                              (connection as mysql.PoolConnection).release();
-                              this._runningConnections.delete(args.tabUid);
-                           }
-                           reject(err);
-                        }
+                        // Key usage (foreign keys)
+                        const keyUsage = await this.getKeyUsage(paramObj);
+                        keysArr = keysArr ? [...keysArr, ...keyUsage] : keyUsage;
                      }
                   }
                }
 
-               resolve({
+               // VECTOR values arrive as float32 bytes: shown and edited as their text
+               const vectorKeys = remappedFields
+                  .filter(field => field.type === 'VECTOR')
+                  .map(field => args.nest ? `${field.table}.${field.alias}` : field.alias);
+               if (vectorKeys.length && Array.isArray(queryResult)) {
+                  for (const row of queryResult) {
+                     for (const key of vectorKeys)
+                        if (Buffer.isBuffer(row?.[key])) row[key] = vectorToText(row[key]);
+                  }
+               }
+
+               return {
                   duration: timeStop.getTime() - timeStart.getTime(),
                   rows: Array.isArray(queryResult) ? queryResult.some(el => Array.isArray(el)) ? queryResult[0] : queryResult : false,
                   report: !Array.isArray(queryResult) ? queryResult : false,
                   fields: remappedFields,
                   keys: keysArr
-               });
-            }).catch((err) => {
-               if (this.isPool && args.autocommit) {
-                  (connection as mysql.PoolConnection).release();
-                  this._runningConnections.delete(args.tabUid);
-               }
-               reject(err);
-            });
-         });
+               };
+            };
+         }).catch(failedStatement(query, statementIndex, statementCount, resultsArr, { client: this._client, hints: mysqlErrorHints }));
 
-         resultsArr.push({
-            rows,
-            report,
-            fields,
-            keys,
-            duration
-         });
+         resultsArr.push(...resultSets);
       }
 
-      if (this.isPool && args.autocommit) {
-         (connection as mysql.PoolConnection).release();
-         this._runningConnections.delete(args.tabUid);
-      }
+      lease.release();
 
       const result = resultsArr.length === 1 ? resultsArr[0] : resultsArr;
 

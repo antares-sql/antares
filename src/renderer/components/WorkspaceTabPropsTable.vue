@@ -1,5 +1,5 @@
 <template>
-   <div v-show="isSelected" class="workspace-query-tab column col-12 columns col-gapless">
+   <div v-show="isVisible" class="workspace-query-tab column col-12 columns col-gapless">
       <div class="workspace-query-runner column col-12">
          <div class="workspace-query-runner-footer">
             <div class="workspace-query-buttons">
@@ -11,7 +11,7 @@
                >
                   <BaseIcon
                      class="mr-1"
-                     icon-name="mdiContentSave"
+                     icon-name="save"
                      :size="24"
                   />
                   <span>{{ t('general.save') }}</span>
@@ -19,95 +19,95 @@
                <button
                   :disabled="!isChanged || isSaving"
                   class="btn btn-link btn-sm mr-0"
-                  :title="t('database.clearChanges')"
+                  :title="t('database.discardChanges')"
                   @click="clearChanges"
                >
                   <BaseIcon
                      class="mr-1"
-                     icon-name="mdiDeleteSweep"
+                     icon-name="restore"
                      :size="24"
                   />
-                  <span>{{ t('general.clear') }}</span>
+                  <span>{{ t('general.restore') }}</span>
                </button>
 
                <div class="divider-vert py-3" />
+               <BaseToolbarOverflow>
+                  <button
+                     :disabled="isSaving"
+                     class="btn btn-dark btn-sm"
+                     :title="t('database.addNewField')"
+                     @click="addField"
+                  >
+                     <BaseIcon
+                        class="mr-1"
+                        icon-name="list+plus"
+                        :size="24"
+                     />
+                     <span>{{ t('general.add') }}</span>
+                  </button>
+                  <button
+                     :disabled="isSaving"
+                     class="btn btn-dark btn-sm"
+                     :title="t('database.manageIndexes')"
+                     @click="showIntdexesModal"
+                  >
+                     <BaseIcon
+                        class="mr-1"
+                        icon-name="key"
+                        :size="24"
+                     />
+                     <span>{{ t('database.indexes') }}</span>
+                  </button>
+                  <button
+                     class="btn btn-dark btn-sm mr-0"
+                     :disabled="isSaving"
+                     :title="t('database.manageForeignKeys')"
+                     @click="showForeignModal"
+                  >
+                     <BaseIcon
+                        class="mr-1"
+                        icon-name="key+arrow"
+                        :size="24"
+                     />
+                     <span>{{ t('database.foreignKeys') }}</span>
+                  </button>
+                  <button
+                     v-if="workspace.customizations.tableCheck && originalTableChecks !== false"
+                     class="btn btn-dark btn-sm ml-2 mr-0"
+                     :disabled="isSaving"
+                     :title="t('database.manageTableChecks')"
+                     @click="showTableChecksModal"
+                  >
+                     <BaseIcon
+                        class="mr-1"
+                        icon-name="table+check"
+                        :size="24"
+                     />
+                     <span>{{ t('database.tableChecks') }}</span>
+                  </button>
 
-               <button
-                  :disabled="isSaving"
-                  class="btn btn-dark btn-sm"
-                  :title="t('database.addNewField')"
-                  @click="addField"
-               >
-                  <BaseIcon
-                     class="mr-1"
-                     icon-name="mdiPlaylistPlus"
-                     :size="24"
-                  />
-                  <span>{{ t('general.add') }}</span>
-               </button>
-               <button
-                  :disabled="isSaving"
-                  class="btn btn-dark btn-sm"
-                  :title="t('database.manageIndexes')"
-                  @click="showIntdexesModal"
-               >
-                  <BaseIcon
-                     class="mr-1"
-                     icon-name="mdiKey"
-                     :rotate="45"
-                     :size="24"
-                  />
-                  <span>{{ t('database.indexes') }}</span>
-               </button>
-               <button
-                  class="btn btn-dark btn-sm mr-0"
-                  :disabled="isSaving"
-                  :title="t('database.manageForeignKeys')"
-                  @click="showForeignModal"
-               >
-                  <BaseIcon
-                     class="mr-1"
-                     icon-name="mdiKeyLink"
-                     :size="24"
-                  />
-                  <span>{{ t('database.foreignKeys') }}</span>
-               </button>
-               <button
-                  v-if="workspace.customizations.tableCheck && originalTableChecks !== false"
-                  class="btn btn-dark btn-sm ml-2 mr-0"
-                  :disabled="isSaving"
-                  :title="t('database.manageTableChecks')"
-                  @click="showTableChecksModal"
-               >
-                  <BaseIcon
-                     class="mr-1"
-                     icon-name="mdiTableCheck"
-                     :size="24"
-                  />
-                  <span>{{ t('database.tableChecks') }}</span>
-               </button>
+                  <div class="divider-vert py-3" />
 
-               <div class="divider-vert py-3" />
-
-               <button
-                  v-if="workspace.customizations.tableDdl"
-                  class="btn btn-dark btn-sm"
-                  :disabled="isSaving"
-                  @click="showDdlModal"
-               >
-                  <BaseIcon
-                     class="mr-1"
-                     icon-name="mdiCodeTags"
-                     :size="24"
-                  />
-                  <span>{{ t('database.ddl') }}</span>
-               </button>
+                  <button
+                     v-if="workspace.customizations.tableDdl"
+                     class="btn btn-dark btn-sm"
+                     :disabled="isSaving"
+                     @click="showDdlModal"
+                  >
+                     <BaseIcon
+                        class="mr-1"
+                        icon-name="code"
+                        :size="24"
+                     />
+                     <span>{{ t('database.ddl') }}</span>
+                  </button>
+               </BaseToolbarOverflow>
             </div>
             <div class="workspace-query-info">
                <div class="d-flex" :title="t('database.schema')">
                   <BaseIcon
                      class="mt-1 mr-1"
-                     icon-name="mdiDatabase"
+                     icon-name="database"
                      :size="18"
                   /><b>{{ schema }}</b>
                </div>
@@ -137,7 +137,7 @@
                </div>
             </div>
 
-            <div v-if="workspace.customizations.autoIncrement" class="column col-auto">
+            <div v-if="workspace.customizations.autoIncrement && localOptions.autoIncrement !== undefined" class="column col-auto">
                <div class="form-group">
                   <label class="form-label">
                      {{ t('database.autoIncrement') }}
@@ -206,6 +206,7 @@
       <WorkspaceTabPropsTableIndexesModal
          v-if="isIndexesModal"
          :local-indexes="localIndexes"
+         :saved-indexes="originalIndexes"
          :table="table"
          :fields="localFields"
          :index-types="workspace.indexTypes"
@@ -216,10 +217,12 @@
       <WorkspaceTabPropsTableForeignModal
          v-if="isForeignModal"
          :local-key-usage="localKeyUsage"
+         :saved-key-usage="originalKeyUsage"
          :connection="connection"
          :table="table"
          :schema="schema"
          :schema-tables="schemaTables"
+         :schema-tables-loading="isLoadingSchemaTables"
          :fields="localFields"
          :workspace="workspace"
          @hide="hideForeignModal"
@@ -235,6 +238,7 @@
       <WorkspaceTabPropsTableChecksModal
          v-if="isTableChecksModal"
          :local-checks="localTableChecks || []"
+         :saved-checks="originalTableChecks || []"
          :table="table"
          :workspace="workspace"
          @hide="hideTableChecksModal"
@@ -245,23 +249,24 @@
 
 <script setup lang="ts">
 import { AlterTableParams, TableCheck, TableField, TableForeign, TableIndex, TableInfos, TableOptions } from 'common/interfaces/antares';
+import { diffTableFields } from 'common/libs/tableDiff';
 import { uidGen } from 'common/libs/uidGen';
 import { ipcRenderer } from 'electron';
-import { storeToRefs } from 'pinia';
 import { Component, computed, onBeforeUnmount, onMounted, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseLoader from '@/components/BaseLoader.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
+import BaseToolbarOverflow from '@/components/BaseToolbarOverflow.vue';
 import WorkspaceTabPropsTableChecksModal from '@/components/WorkspaceTabPropsTableChecksModal.vue';
 import WorkspaceTabPropsTableDdlModal from '@/components/WorkspaceTabPropsTableDdlModal.vue';
 import WorkspaceTabPropsTableFields from '@/components/WorkspaceTabPropsTableFields.vue';
 import WorkspaceTabPropsTableForeignModal from '@/components/WorkspaceTabPropsTableForeignModal.vue';
 import WorkspaceTabPropsTableIndexesModal from '@/components/WorkspaceTabPropsTableIndexesModal.vue';
+import { useSchemaTables } from '@/composables/useSchemaTables';
 import Tables from '@/ipc-api/Tables';
 import { useNotificationsStore } from '@/stores/notifications';
-import { useSettingsStore } from '@/stores/settings';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
@@ -269,21 +274,19 @@ const { t } = useI18n();
 const props = defineProps({
    tabUid: String,
    connection: Object,
-   isSelected: Boolean,
+   /** The tab is shown (its group shows it and the workspace is selected) */
+   isVisible: Boolean,
+   /** The tab is the one in use: it gets shortcuts, saving and breadcrumbs */
+   isActive: Boolean,
    table: String,
    schema: String
 });
 
 const { addNotification } = useNotificationsStore();
 const workspacesStore = useWorkspacesStore();
-const settingsStore = useSettingsStore();
-
-const { getSelected: selectedWorkspace } = storeToRefs(workspacesStore);
-const { showTableSize } = settingsStore;
 
 const {
    getWorkspace,
-   getDatabaseVariable,
    refreshStructure,
    renameTabs,
    changeBreadcrumbs,
@@ -306,7 +309,7 @@ const localKeyUsage: Ref<TableForeign[]> = ref([]);
 const originalIndexes: Ref<TableIndex[]> = ref([]);
 const localIndexes: Ref<TableIndex[]> = ref([]);
 const originalTableChecks: Ref<TableCheck[] | false> = ref([]);
-const localTableChecks: Ref<TableCheck[] | false> = ref(false);
+const localTableChecks: Ref<TableCheck[] | false> = ref([]);
 const tableOptions: Ref<TableOptions> = ref(null);
 const localOptions: Ref<TableOptions> = ref({} as TableOptions);
 const lastTable = ref(null);
@@ -318,17 +321,11 @@ const workspace = computed(() => {
 
 const defaultCollation = computed(() => {
    if (workspace.value.customizations.collations)
-      return getDatabaseVariable(selectedWorkspace.value, 'collation_server')?.value || '';
+      return workspace.value.defaultCollation || '';
    return '';
 });
 
-const schemaTables = computed(() => {
-   const schemaTables = workspace.value.structure
-      .filter(schema => schema.name === props.schema)
-      .map(schema => schema.tables);
-
-   return schemaTables.length ? schemaTables[0].filter(table => table.type === 'table') : [];
-});
+const { tables: schemaTables, isLoading: isLoadingSchemaTables } = useSchemaTables(() => props.connection.uid, () => props.schema);
 
 const isChanged = computed(() => {
    return JSON.stringify(originalFields.value) !== JSON.stringify(localFields.value) ||
@@ -341,7 +338,7 @@ const isChanged = computed(() => {
 const getTableOptions = async (params: {uid: string; schema: string; table: string}) => {
    const db = workspace.value.structure.find(db => db.name === props.schema);
 
-   if (db && db.tables.length && props.table && showTableSize)
+   if (db && db.tables.length && props.table && props.connection.showTableSize) // structure already has the full table options
       tableOptions.value = db.tables.find(table => table.name === props.table);
    else {
       const { status, response } = await Tables.getTableOptions(params);
@@ -369,7 +366,7 @@ const getFieldsData = async () => {
 
    try {
       await getTableOptions(params);
-      localOptions.value = JSON.parse(JSON.stringify(tableOptions.value));
+      localOptions.value = JSON.parse(JSON.stringify(tableOptions.value ?? {}));
    }
    catch (err) {
       console.error(err);
@@ -426,7 +423,8 @@ const getFieldsData = async () => {
                comment: indexesObj[index][0].comment,
                indexType: indexesObj[index][0].indexType,
                indexComment: indexesObj[index][0].indexComment,
-               cardinality: indexesObj[index][0].cardinality
+               cardinality: indexesObj[index][0].cardinality,
+               where: indexesObj[index][0].where
             };
          });
 
@@ -492,30 +490,8 @@ const saveChanges = async () => {
    if (isSaving.value) return;
    isSaving.value = true;
 
-   // FIELDS
-   const originalIDs = originalFields.value.reduce((acc, curr) => [...acc, curr._antares_id], []);
-   const localIDs = localFields.value.reduce((acc, curr) => [...acc, curr._antares_id], []);
-
-   // Fields Additions
-   const additions = localFields.value.filter(field => !originalIDs.includes(field._antares_id)).map(field => {
-      const lI = localFields.value.findIndex(localField => localField._antares_id === field._antares_id);
-      const after = lI > 0 ? localFields.value[lI - 1].name : false;
-      return { ...field, after };
-   });
-
-   // Fields Deletions
-   const deletions = originalFields.value.filter(field => !localIDs.includes(field._antares_id));
-
-   // Fields Changes
-   const changes: TableField[] & {after: string | boolean; orgName: string}[] = [];
-   localFields.value.forEach((field, i) => {
-      const originalField = originalFields.value.find(oField => oField._antares_id === field._antares_id);
-      if (!originalField) return;
-      const after = i > 0 ? localFields.value[i - 1].name : false;
-      const orgName = originalField.name;
-
-      changes.push({ ...field, after, orgName });
-   });
+   // FIELDS (only added, removed, modified or moved columns)
+   const { additions, changes, deletions } = diffTableFields(originalFields.value, localFields.value);
 
    // OPTIONS
    const options = Object.keys(localOptions.value).reduce((acc: {[key:string]: TableInfos}, option: keyof TableInfos) => {
@@ -545,7 +521,8 @@ const saveChanges = async () => {
             indexChanges.changes.push({
                ...localIndexes.value[lI],
                oldName: originalIndex.name,
-               oldType: originalIndex.type
+               oldType: originalIndex.type,
+               oldWhere: originalIndex.where
             });
          }
       }
@@ -583,37 +560,6 @@ const saveChanges = async () => {
    foreignChanges.deletions = originalKeyUsage.value.filter(foreign => !localForeignIDs.includes(foreign._antares_id));
 
    // CHECKS
-   if (originalTableChecks.value !== false && localTableChecks.value !== false) {
-      const checkChanges = {
-         additions: [] as TableCheck[],
-         changes: [] as TableCheck[],
-         deletions: [] as TableCheck[]
-      };
-      const originalCheckIDs = originalTableChecks.value.reduce((acc, curr) => [...acc, curr._antares_id], []);
-      const localCheckIDs = localTableChecks.value.reduce((acc, curr) => [...acc, curr._antares_id], []);
-
-      // Check Additions
-      checkChanges.additions = localTableChecks.value.filter(check => !originalCheckIDs.includes(check._antares_id));
-
-      // Check Changes
-      originalTableChecks.value.forEach(originalCheck => {
-         const lI = Array.isArray(localTableChecks.value)
-            ? localTableChecks.value.findIndex(localCheck => localCheck._antares_id === originalCheck._antares_id)
-            : -1;
-         if (Array.isArray(localTableChecks.value) && JSON.stringify(originalCheck) !== JSON.stringify(localTableChecks.value[lI])) {
-            if (localTableChecks.value[lI]) {
-               checkChanges.changes.push({
-                  ...localTableChecks.value[lI]
-               });
-            }
-         }
-      });
-
-      // Check Deletions
-      checkChanges.deletions = originalTableChecks.value.filter(check => !localCheckIDs.includes(check._antares_id));
-   }
-
-   // CHECKS
    const checkChanges = {
       additions: [] as TableCheck[],
       changes: [] as TableCheck[],
@@ -635,7 +581,8 @@ const saveChanges = async () => {
          if (Array.isArray(localTableChecks.value) && JSON.stringify(originalCheck) !== JSON.stringify(localTableChecks.value[lI])) {
             if (localTableChecks.value[lI]) {
                checkChanges.changes.push({
-                  ...localTableChecks.value[lI]
+                  ...localTableChecks.value[lI],
+                  oldName: originalCheck.name
                });
             }
          }
@@ -703,7 +650,7 @@ const clearChanges = () => {
    localIndexes.value = JSON.parse(JSON.stringify(originalIndexes.value));
    localKeyUsage.value = JSON.parse(JSON.stringify(originalKeyUsage.value));
    localTableChecks.value = JSON.parse(JSON.stringify(originalTableChecks.value));
-   localOptions.value = JSON.parse(JSON.stringify(tableOptions.value));
+   localOptions.value = JSON.parse(JSON.stringify(tableOptions.value ?? {}));
    newFieldsCounter.value = 0;
 };
 
@@ -848,28 +795,30 @@ const checksUpdate = (checks: TableCheck[]) => {
 
 const saveContentListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
-   if (props.isSelected && !hasModalOpen && isChanged.value)
+   if (props.isActive && !hasModalOpen && isChanged.value)
       saveChanges();
 };
 
 watch(() => props.schema, () => {
-   if (props.isSelected) {
+   if (props.isVisible) {
       getFieldsData();
       lastTable.value = props.table;
    }
 });
 
 watch(() => props.table, () => {
-   if (props.isSelected) {
+   if (props.isVisible) {
       getFieldsData();
       lastTable.value = props.table;
    }
 });
 
-watch(() => props.isSelected, (val) => {
-   if (val) {
-      changeBreadcrumbs({ schema: props.schema, table: props.table });
+watch(() => props.isActive, (val) => {
+   if (val) changeBreadcrumbs({ schema: props.schema, table: props.table });
+});
 
+watch(() => props.isVisible, (val) => {
+   if (val) {
       if (lastTable.value !== props.table)
          getFieldsData();
    }

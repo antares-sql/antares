@@ -3,238 +3,253 @@
       :confirm-text="t('general.confirm')"
       size="medium"
       class="options-modal"
+      :close-on-confirm="false"
       @confirm="confirmForeignsChange"
-      @hide="$emit('hide')"
+      @hide="requestHide"
    >
       <template #header>
          <div class="d-flex">
             <BaseIcon
                class="mr-1"
-               icon-name="mdiKeyLink"
+               icon-name="key+arrow"
                :size="24"
             />
             <span class="cut-text">{{ t('database.foreignKeys') }} "{{ table }}"</span>
          </div>
       </template>
-      <template #body>
-         <div class="columns col-gapless">
-            <div class="column col-5">
-               <div class="panel" :style="{ height: modalInnerHeight + 'px'}">
-                  <div class="panel-header pt-0 pl-0">
-                     <div class="d-flex">
-                        <button class="btn btn-dark btn-sm d-flex" @click="addForeign">
-                           <BaseIcon
-                              class="mr-1"
-                              icon-name="mdiLinkPlus"
-                              :size="24"
-                           />
-                           <span>{{ t('general.add') }}</span>
-                        </button>
-                        <button
-                           class="btn btn-dark btn-sm d-flex ml-2 mr-0"
-                           :title="t('database.clearChanges')"
-                           :disabled="!isChanged"
-                           @click.prevent="clearChanges"
-                        >
-                           <BaseIcon
-                              class="mr-1"
-                              icon-name="mdiDeleteSweep"
-                              :size="24"
-                           />
-                           <span>{{ t('general.clear') }}</span>
-                        </button>
-                     </div>
-                  </div>
-                  <div ref="indexesPanel" class="panel-body p-0 pr-1">
-                     <div
-                        v-for="foreign in foreignProxy"
-                        :key="foreign._antares_id"
-                        class="tile tile-centered c-hand mb-1 p-1"
-                        :class="{'selected-element': selectedForeignID === foreign._antares_id}"
-                        @click="selectForeign($event, foreign._antares_id)"
-                     >
-                        <div class="tile-icon">
-                           <div>
-                              <BaseIcon
-                                 class="mr-1 mt-1"
-                                 icon-name="mdiKeyLink"
-                                 :size="24"
-                              />
-                           </div>
-                        </div>
-                        <div class="tile-content">
-                           <div class="tile-title">
-                              {{ foreign.constraintName }}
-                           </div>
-                           <small class="tile-subtitle text-gray d-flex">
-                              <BaseIcon
-                                 class="mt-1 mr-1"
-                                 icon-name="mdiLinkVariant"
-                                 :size="18"
-                              />
-                              <div class="fk-details-wrapper">
-                                 <span v-if="foreign.table !== ''" class="fk-details">
-                                    <BaseIcon
-                                       class="mr-1"
-                                       icon-name="mdiTable"
-                                       :size="14"
-                                       :style="'min-width:14px'"
-                                    />
-                                    <span>{{ foreign.table }}.{{ foreign.field }}</span>
-                                 </span>
-                                 <span v-if="foreign.refTable !== ''" class="fk-details">
-                                    <BaseIcon
-                                       class="mr-1"
-                                       icon-name="mdiTable"
-                                       :size="14"
-                                       :style="'min-width:14px'"
-                                    />
-                                    <span>{{ foreign.refTable }}.{{ foreign.refField }}</span>
-                                 </span>
-                              </div>
-                           </small>
-                        </div>
-                        <div class="tile-action">
-                           <button
-                              class="btn btn-link remove-field p-0 mr-2"
-                              :title="t('general.delete')"
-                              @click.prevent="removeIndex(foreign._antares_id)"
-                           >
-                              <BaseIcon
-                                 icon-name="mdiClose"
-                                 :size="18"
-                                 class="mt-2"
-                              />
-                           </button>
-                        </div>
-                     </div>
-                  </div>
-               </div>
-            </div>
-
-            <div class="column col-7 pl-2 editor-col">
-               <form
-                  v-if="selectedForeignObj"
-                  :style="{ height: modalInnerHeight + 'px'}"
-                  class="form-horizontal"
-               >
-                  <div class="form-group">
-                     <label class="form-label col-3">
-                        {{ t('general.name') }}
-                     </label>
-                     <div class="column">
-                        <input
-                           v-model="selectedForeignObj.constraintName"
-                           class="form-input"
-                           type="text"
-                        >
-                     </div>
-                  </div>
-                  <div class="form-group mb-4">
-                     <label class="form-label col-3">
-                        {{ t('database.field', 1) }}
-                     </label>
-                     <div class="fields-list column pt-1">
-                        <label
-                           v-for="(field, i) in fields"
-                           :key="`${field.name}-${i}`"
-                           class="form-checkbox m-0"
-                           @click.prevent="toggleField(field.name)"
-                        >
-                           <input type="checkbox" :checked="selectedForeignObj.field === field.name">
-                           <i class="form-icon" /> {{ field.name }}
-                        </label>
-                     </div>
-                  </div>
-                  <div class="form-group">
-                     <label class="form-label col-3">
-                        {{ t('database.referenceTable') }}
-                     </label>
-                     <div class="column">
-                        <BaseSelect
-                           v-model="selectedForeignObj.refTable"
-                           :options="schemaTables"
-                           option-label="name"
-                           option-track-by="name"
-                           class="form-select"
-                           @change="reloadRefFields"
-                        />
-                     </div>
-                  </div>
-                  <div class="form-group mb-4">
-                     <label class="form-label col-3">
-                        {{ t('database.referenceField') }}
-                     </label>
-                     <div class="fields-list column pt-1">
-                        <label
-                           v-for="(field, i) in refFields[selectedForeignID]"
-                           :key="`${field.name}-${i}`"
-                           class="form-checkbox m-0"
-                           @click.prevent="toggleRefField(field.name)"
-                        >
-                           <input type="checkbox" :checked="selectedForeignObj.refField === field.name && selectedForeignObj.refTable === field.table">
-                           <i class="form-icon" /> {{ field.name }}
-                        </label>
-                     </div>
-                  </div>
-                  <div class="form-group">
-                     <label class="form-label col-3">
-                        {{ t('database.onUpdate') }}
-                     </label>
-                     <div class="column">
-                        <BaseSelect
-                           v-model="selectedForeignObj.onUpdate"
-                           :options="foreignActions"
-                           class="form-select"
-                        />
-                     </div>
-                  </div>
-                  <div class="form-group">
-                     <label class="form-label col-3">
-                        {{ t('database.onDelete') }}
-                     </label>
-                     <div class="column">
-                        <BaseSelect
-                           v-model="selectedForeignObj.onDelete"
-                           :options="foreignActions"
-                           class="form-select"
-                        />
-                     </div>
-                  </div>
-               </form>
-
-               <div v-if="!foreignProxy.length" class="empty">
-                  <div class="empty-icon">
+      <template #sidebar>
+         <div class="d-flex mb-2">
+            <button class="btn btn-dark btn-sm p-vcentered" @click="addForeign">
+               <BaseIcon
+                  class="mr-1"
+                  icon-name="link+plus"
+                  :size="24"
+               />
+               <span>{{ t('general.add') }}</span>
+            </button>
+            <button
+               class="btn btn-dark btn-sm p-vcentered ml-2 mr-0"
+               :title="t('database.discardChanges')"
+               :disabled="!isUnsaved"
+               @click.prevent="clearChanges"
+            >
+               <BaseIcon
+                  class="mr-1"
+                  icon-name="restore"
+                  :size="24"
+               />
+               <span>{{ t('general.restore') }}</span>
+            </button>
+         </div>
+         <div
+            ref="indexesPanel"
+            v-listbox="t('database.foreignKeys')"
+            class="modal-sidebar-list pr-1"
+         >
+            <div
+               v-for="foreign in foreignProxy"
+               :key="foreign._antares_id"
+               class="tile tile-centered side-item c-hand mb-1 py-1 px-2"
+               :class="{'selected-element': selectedForeignID === foreign._antares_id}"
+               role="option"
+               :aria-selected="selectedForeignID === foreign._antares_id"
+               @click="selectForeign($event, foreign._antares_id)"
+            >
+               <div class="tile-icon">
+                  <div
+                     :class="{ 'badge': isItemChanged(foreign) }"
+                     :title="isItemChanged(foreign) ? t('application.unsavedChanges') : null"
+                  >
                      <BaseIcon
-                        class="mr-1"
-                        icon-name="mdiKeyLink"
-                        :size="48"
+                        icon-name="key+arrow"
+                        :size="18"
                      />
                   </div>
-                  <p class="empty-title h5">
-                     {{ t('database.thereAreNoForeign') }}
-                  </p>
-                  <div class="empty-action">
-                     <button class="btn btn-primary" @click="addForeign">
-                        {{ t('database.createNewForeign') }}
-                     </button>
+               </div>
+               <div class="tile-content">
+                  <div class="tile-title">
+                     {{ foreign.constraintName }}
                   </div>
+                  <small v-if="hasProblem(foreign)" class="tile-subtitle text-error">{{ t('database.incomplete') }}</small>
+                  <small v-else class="tile-subtitle text-gray d-flex">
+                     <BaseIcon
+                        class="mt-1 mr-1"
+                        icon-name="link"
+                        :size="18"
+                     />
+                     <div class="fk-details-wrapper">
+                        <span v-if="foreign.table !== ''" class="fk-details">
+                           <BaseIcon
+                              class="mr-1"
+                              icon-name="table"
+                              :size="14"
+                              :style="'min-width:14px'"
+                           />
+                           <span>{{ foreign.table }}.{{ foreign.field }}</span>
+                        </span>
+                        <span v-if="foreign.refTable !== ''" class="fk-details">
+                           <BaseIcon
+                              class="mr-1"
+                              icon-name="table"
+                              :size="14"
+                              :style="'min-width:14px'"
+                           />
+                           <span>{{ foreign.refTable }}.{{ foreign.refField }}</span>
+                        </span>
+                     </div>
+                  </small>
+               </div>
+               <div class="tile-action">
+                  <button
+                     class="btn btn-link btn-action btn-sm remove-field mr-2"
+                     tabindex="-1"
+                     aria-hidden="true"
+                     data-option-delete
+                     :title="t('general.delete')"
+                     @click.prevent="removeIndex(foreign._antares_id)"
+                  >
+                     <BaseIcon
+                        icon-name="x"
+                        :size="18"
+                     />
+                  </button>
                </div>
             </div>
          </div>
+      </template>
+      <template #body>
+         <form
+            v-if="selectedForeignObj"
+         >
+            <div class="form-group">
+               <label class="form-label">
+                  {{ t('general.name') }}
+               </label>
+               <input
+                  v-model="selectedForeignObj.constraintName"
+                  class="form-input"
+                  type="text"
+               >
+            </div>
+            <div class="form-group" :class="{'has-error': hasProblem(selectedForeignObj, 'field')}">
+               <label class="form-label">
+                  {{ t('database.field', 1) }}
+               </label>
+               <p v-if="hasProblem(selectedForeignObj, 'field')" class="form-input-hint mt-0 mb-1">
+                  {{ t('database.selectAField') }}
+               </p>
+               <div class="fields-list">
+                  <label
+                     v-for="(field, i) in fields"
+                     :key="`${field.name}-${i}`"
+                     class="form-checkbox m-0"
+                     @click.prevent="toggleField(field.name)"
+                  >
+                     <input type="checkbox" :checked="selectedForeignObj.field === field.name">
+                     <i class="form-icon" /> {{ field.name }}
+                  </label>
+               </div>
+            </div>
+            <div class="form-group" :class="{'has-error': hasProblem(selectedForeignObj, 'refTable')}">
+               <label class="form-label">
+                  {{ t('database.referenceTable') }}
+               </label>
+               <BaseSelect
+                  v-model="selectedForeignObj.refTable"
+                  :options="schemaTables"
+                  :loading="schemaTablesLoading"
+                  option-label="name"
+                  option-track-by="name"
+                  class="form-select"
+                  @change="reloadRefFields"
+               />
+               <p v-if="hasProblem(selectedForeignObj, 'refTable')" class="form-input-hint">
+                  {{ t('database.selectReferenceTable') }}
+               </p>
+            </div>
+            <div class="form-group" :class="{'has-error': hasProblem(selectedForeignObj, 'refField')}">
+               <label class="form-label">
+                  {{ t('database.referenceField') }}
+               </label>
+               <p v-if="hasProblem(selectedForeignObj, 'refField')" class="form-input-hint mt-0 mb-1">
+                  {{ t('database.selectReferenceField') }}
+               </p>
+               <div class="fields-list">
+                  <label
+                     v-for="(field, i) in refFields[selectedForeignID]"
+                     :key="`${field.name}-${i}`"
+                     class="form-checkbox m-0"
+                     @click.prevent="toggleRefField(field.name)"
+                  >
+                     <input type="checkbox" :checked="selectedForeignObj.refField === field.name && selectedForeignObj.refTable === field.table">
+                     <i class="form-icon" /> {{ field.name }}
+                  </label>
+               </div>
+            </div>
+            <div class="form-group">
+               <label class="form-label">
+                  {{ t('database.onUpdate') }}
+               </label>
+               <BaseSelect
+                  v-model="selectedForeignObj.onUpdate"
+                  :options="foreignActions"
+                  class="form-select"
+               />
+            </div>
+            <div class="form-group">
+               <label class="form-label">
+                  {{ t('database.onDelete') }}
+               </label>
+               <BaseSelect
+                  v-model="selectedForeignObj.onDelete"
+                  :options="foreignActions"
+                  class="form-select"
+               />
+            </div>
+         </form>
+
+         <div v-if="!foreignProxy.length" class="empty">
+            <div class="empty-icon">
+               <BaseIcon
+                  class="mr-1"
+                  icon-name="key+arrow"
+                  :size="48"
+               />
+            </div>
+            <p class="empty-title h5">
+               {{ t('database.thereAreNoForeign') }}
+            </p>
+            <div class="empty-action">
+               <button class="btn btn-primary" @click="addForeign">
+                  {{ t('database.createNewForeign') }}
+               </button>
+            </div>
+         </div>
+         <p class="text-assistive" role="alert">
+            {{ alertText }}
+         </p>
+         <ModalDiscardChanges
+            v-if="isDiscardModal"
+            :message="t('application.discardUnsavedWindowChanges')"
+            @confirm="emit('hide')"
+            @close="isDiscardModal = false"
+         />
       </template>
    </ConfirmModal>
 </template>
 
 <script setup lang="ts">
-import { TableField } from 'common/interfaces/antares';
+import { TableField, TableForeign } from 'common/interfaces/antares';
 import { uidGen } from 'common/libs/uidGen';
-import { computed, onMounted, onUnmounted, Prop, Ref, ref } from 'vue';
+import { computed, onMounted, Prop, Ref, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ConfirmModal from '@/components/BaseConfirmModal.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
+import ModalDiscardChanges from '@/components/ModalDiscardChanges.vue';
+import { useConfirmValidation } from '@/composables/useConfirmValidation';
+import { useUnconfirmedChanges } from '@/composables/useUnconfirmedChanges';
 import Tables from '@/ipc-api/Tables';
 import { useNotificationsStore } from '@/stores/notifications';
 
@@ -242,10 +257,14 @@ const { t } = useI18n();
 
 const props = defineProps({
    localKeyUsage: Array,
+   /** Of the saved table: Restore goes back to it */
+   savedKeyUsage: { type: Array, default: () => [] },
    connection: Object,
    table: String,
    schema: String,
    schemaTables: Array,
+   /** The tables of the schema are being loaded */
+   schemaTablesLoading: Boolean,
    fields: Array as Prop<TableField[]>,
    workspace: Object
 });
@@ -255,23 +274,38 @@ const emit = defineEmits(['foreigns-update', 'hide']);
 const { addNotification } = useNotificationsStore();
 
 const indexesPanel: Ref<HTMLDivElement> = ref(null);
-const foreignProxy = ref([]);
+const foreignProxy: Ref<TableForeign[]> = ref([]);
 const selectedForeignID = ref('');
-const modalInnerHeight = ref(400);
 const refFields = ref({} as Record<string, TableField[]>);
 
+const { hasProblem, firstIncomplete, alertText } = useConfirmValidation(
+   foreignProxy,
+   foreign => [
+      !foreign.field && 'field',
+      !foreign.refTable && 'refTable',
+      !foreign.refField && 'refField'
+   ].filter(Boolean) as string[],
+   () => t('database.completeHighlightedFields')
+);
 const foreignActions = computed(() => props.workspace.customizations.foreignActions);
 const selectedForeignObj = computed(() => foreignProxy.value.find(foreign => foreign._antares_id === selectedForeignID.value));
-const isChanged = computed(() => JSON.stringify(props.localKeyUsage) !== JSON.stringify(foreignProxy.value));
+const { isUnsaved, isDiscardModal, isItemChanged, markConfirmed, requestHide } =
+   useUnconfirmedChanges(() => props.localKeyUsage as TableForeign[], foreignProxy, () => emit('hide'), () => props.savedKeyUsage as TableForeign[]);
 
 const confirmForeignsChange = () => {
-   foreignProxy.value = foreignProxy.value.filter(foreign =>
-      foreign.field &&
-      foreign.refField &&
-      foreign.table &&
-      foreign.refTable
-   );
+   // An incomplete foreign key is not dropped silently: the modal stays open on it
+   const incomplete = firstIncomplete();
+   if (incomplete) {
+      if (selectedForeignID.value !== incomplete._antares_id) {
+         selectedForeignID.value = incomplete._antares_id;
+         getRefFields();
+      }
+      return;
+   }
+
+   markConfirmed();
    emit('foreigns-update', foreignProxy.value);
+   requestHide();
 };
 
 const selectForeign = (event: MouseEvent, id: string) => {
@@ -280,12 +314,6 @@ const selectForeign = (event: MouseEvent, id: string) => {
       selectedForeignID.value = id;
       getRefFields();
    }
-};
-
-const getModalInnerHeight = () => {
-   const modalBody = document.querySelector('.modal-body');
-   if (modalBody)
-      modalInnerHeight.value = modalBody.clientHeight - (parseFloat(getComputedStyle(modalBody).paddingTop) + parseFloat(getComputedStyle(modalBody).paddingBottom));
 };
 
 const addForeign = () => {
@@ -319,7 +347,7 @@ const removeIndex = (id: string) => {
 };
 
 const clearChanges = () => {
-   foreignProxy.value = JSON.parse(JSON.stringify(props.localKeyUsage));
+   foreignProxy.value = JSON.parse(JSON.stringify(props.savedKeyUsage));
    if (!foreignProxy.value.some(foreign => foreign._antares_id === selectedForeignID.value))
       resetSelectedID();
 };
@@ -384,23 +412,11 @@ onMounted(() => {
 
    if (selectedForeignObj.value)
       getRefFields();
-
-   getModalInnerHeight();
-   window.addEventListener('resize', getModalInnerHeight);
-});
-
-onUnmounted(() => {
-   window.removeEventListener('resize', getModalInnerHeight);
 });
 </script>
 
 <style lang="scss" scoped>
 .tile {
-  border-radius: $border-radius;
-  opacity: 0.5;
-  transition: background 0.2s;
-  transition: opacity 0.2s;
-
   .tile-action {
     opacity: 0;
     transition: opacity 0.2s;
@@ -411,15 +427,15 @@ onUnmounted(() => {
       opacity: 1;
     }
   }
-
-  &.selected-element {
-    opacity: 1;
-  }
 }
 
 .fields-list {
-  max-height: 90px;
+  max-height: 120px;
   overflow: auto;
+}
+
+.tile-action {
+  align-self: center;
 }
 
 .remove-field svg {

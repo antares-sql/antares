@@ -10,8 +10,8 @@
       >
          <span class="d-flex">
             <BaseIcon
-               class="text-light mt-1 mr-1"
-               icon-name="mdiPlay"
+               class="mt-1 mr-1"
+               icon-name="play"
                :size="18"
             /> {{ t('general.run') }}</span>
       </div>
@@ -22,15 +22,15 @@
       >
          <span v-if="!selectedMisc.enabled" class="d-flex">
             <BaseIcon
-               class="text-light mt-1 mr-1"
-               icon-name="mdiPlay"
+               class="mt-1 mr-1"
+               icon-name="play"
                :size="18"
             /> {{ t('general.enable') }}
          </span>
          <span v-else class="d-flex">
             <BaseIcon
-               class="text-light mt-1 mr-1"
-               icon-name="mdiPause"
+               class="mt-1 mr-1"
+               icon-name="pause"
                :size="18"
             /> {{ t('general.disable') }}
          </span>
@@ -42,39 +42,43 @@
       >
          <span v-if="!selectedMisc.enabled" class="d-flex">
             <BaseIcon
-               class="text-light mt-1 mr-1"
-               icon-name="mdiPlay"
+               class="mt-1 mr-1"
+               icon-name="play"
                :size="18"
             /> {{ t('general.enable') }}
          </span>
          <span v-else class="d-flex">
             <BaseIcon
-               class="text-light mt-1 mr-1"
-               icon-name="mdiPause"
+               class="mt-1 mr-1"
+               icon-name="pause"
                :size="18"
             /> {{ t('general.disable') }}
          </span>
       </div>
+      <div
+         v-if="hasRunActions"
+         class="context-separator"
+         role="separator"
+      />
       <div class="context-element" @click="copyName(selectedMisc.name)">
          <span class="d-flex">
             <BaseIcon
-               class="text-light mt-1 mr-1"
-               icon-name="mdiContentCopy"
+               class="mt-1 mr-1"
+               icon-name="copy"
                :size="18"
             /> {{ t('general.copyName') }}</span>
       </div>
-      <div
-         v-if="!connection.readonly"
-         class="context-element"
-         @click="showDeleteModal"
-      >
-         <span class="d-flex">
-            <BaseIcon
-               class="text-light mt-1 mr-1"
-               icon-name="mdiTableRemove"
-               :size="18"
-            /> {{ t('general.delete') }}</span>
-      </div>
+      <template v-if="!connection.readonly">
+         <div class="context-separator" role="separator" />
+         <div class="context-element is-danger" @click="showDeleteModal">
+            <span class="d-flex">
+               <BaseIcon
+                  class="mt-1 mr-1"
+                  icon-name="table+minus"
+                  :size="18"
+               /> {{ t('general.delete') }}</span>
+         </div>
+      </template>
       <ConfirmModal
          v-if="isDeleteModal"
          @confirm="deleteMisc"
@@ -83,8 +87,8 @@
          <template #header>
             <div class="d-flex">
                <BaseIcon
-                  class="text-light mr-1"
-                  icon-name="mdiDelete"
+                  class="mr-1"
+                  icon-name="trash"
                   :size="24"
                />
                <span class="cut-text">{{ deleteMessage }}</span>
@@ -108,6 +112,7 @@
 
 <script setup lang="ts">
 import { EventInfos, FunctionInfos, IpcResponse, RoutineInfos, TriggerInfos } from 'common/interfaces/antares';
+import { buildFunctionCall, buildProcedureCall } from 'common/libs/routineCalls';
 import { storeToRefs } from 'pinia';
 import { computed, Prop, Ref, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -120,6 +125,7 @@ import Functions from '@/ipc-api/Functions';
 import Routines from '@/ipc-api/Routines';
 import Schedulers from '@/ipc-api/Schedulers';
 import Triggers from '@/ipc-api/Triggers';
+import UserTypes from '@/ipc-api/UserTypes';
 import { copyText } from '@/libs/copyText';
 import { useConnectionsStore } from '@/stores/connections';
 import { useNotificationsStore } from '@/stores/notifications';
@@ -162,6 +168,11 @@ const customizations = computed(() => {
 });
 const connection = computed(() => getConnectionByUid(selectedWorkspace.value));
 
+/** Run, enable or disable: the first group of the menu, when the element has one */
+const hasRunActions = computed(() => ['procedure', 'routine', 'function'].includes(props.selectedMisc.type) ||
+   (!connection.value?.readonly && (props.selectedMisc.type === 'scheduler' ||
+   (props.selectedMisc.type === 'trigger' && customizations.value?.triggerEnableDisable))));
+
 const deleteMessage = computed(() => {
    switch (props.selectedMisc.type) {
       case 'trigger':
@@ -174,6 +185,8 @@ const deleteMessage = computed(() => {
          return t('database.deleteFunction');
       case 'scheduler':
          return t('database.deleteScheduler');
+      case 'userType':
+         return t('database.deleteUserType');
       default:
          return '';
    }
@@ -238,6 +251,13 @@ const deleteMisc = async () => {
                uid: selectedWorkspace.value,
                schema: props.selectedSchema,
                scheduler: props.selectedMisc.name
+            });
+            break;
+         case 'userType':
+            res = await UserTypes.dropUserType({
+               uid: selectedWorkspace.value,
+               schema: props.selectedSchema,
+               userType: props.selectedMisc.name
             });
             break;
       }
@@ -305,22 +325,7 @@ const runRoutineCheck = async () => {
 const runRoutine = (params?: string[]) => {
    if (!params) params = [];
 
-   let sql;
-   switch (workspace.value.client) { // TODO: move in a better place
-      case 'maria':
-      case 'mysql':
-      case 'pg':
-         sql = `CALL ${localElement.value.name}(${params.join(',')})`;
-         break;
-      case 'firebird':
-         sql = `EXECUTE PROCEDURE "${localElement.value.name}"(${params.join(',')})`;
-         break;
-      // case 'mssql':
-      //    sql = `EXEC ${localElement.value.name} ${params.join(',')}`;
-      //    break;
-      default:
-         sql = `CALL \`${localElement.value.name}\`(${params.join(',')})`;
-   }
+   const sql = buildProcedureCall(workspace.value.client, localElement.value.name, params, props.selectedSchema);
 
    newTab({
       uid: workspace.value.uid,
@@ -359,21 +364,7 @@ const runFunctionCheck = async () => {
 const runFunction = (params?: string[]) => {
    if (!params) params = [];
 
-   let sql;
-   switch (workspace.value.client) { // TODO: move in a better place
-      case 'maria':
-      case 'mysql':
-         sql = `SELECT \`${localElement.value.name}\` (${params.join(',')})`;
-         break;
-      case 'pg':
-         sql = `SELECT ${localElement.value.name}(${params.join(',')})`;
-         break;
-      // case 'mssql':
-      //    sql = `SELECT ${localElement.value.name} ${params.join(',')}`;
-      //    break;
-      default:
-         sql = `SELECT \`${localElement.value.name}\` (${params.join(',')})`;
-   }
+   const sql = buildFunctionCall(workspace.value.client, localElement.value.name, params, props.selectedSchema);
 
    newTab({
       uid: workspace.value.uid,

@@ -1,6 +1,12 @@
 <template>
-   <div id="wrapper" :class="[`theme-${applicationTheme}`, !disableBlur || 'no-blur']">
+   <div
+      id="wrapper"
+      ref="wrapper"
+      :class="[`theme-${appearance}`, !disableBlur || 'no-blur']"
+      :style="themeVariables"
+   >
       <TheTitleBar />
+      <TheCommandPalette v-if="commandPalette.open" />
       <div id="window-content">
          <TheSettingBar @show-connections-modal="isAllConnectionsModal = true" />
          <div id="main-content" class="container">
@@ -16,7 +22,6 @@
             <TheNotificationsBoard />
             <TheScratchpad v-if="isScratchpad" />
             <ModalSettings v-if="isSettingModal" />
-            <BaseTextEditor class="d-none" value="" />
          </div>
       </div>
       <ModalAllConnections
@@ -28,22 +33,38 @@
          v-if="isExportSchemaModal"
          @close="hideExportModal"
       />
+      <ModalSshHostKey />
+      <InputContextMenu
+         v-if="inputContext"
+         :context-event="inputContext.event"
+         :target="inputContext.target"
+         @close-context="inputContext = null"
+      />
    </div>
 </template>
 
 <script setup lang="ts">
-import { getCurrentWindow, Menu } from '@electron/remote';
 import { ipcRenderer } from 'electron';
 import { storeToRefs } from 'pinia';
-import { defineAsyncComponent, onMounted, Ref, ref } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onMounted, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import InputContextMenu from '@/components/InputContextMenu.vue';
 import ModalExportSchema from '@/components/ModalExportSchema.vue';
+import ModalSshHostKey from '@/components/ModalSshHostKey.vue';
 import TheSettingBar from '@/components/TheSettingBar.vue';
+import { localeDirection } from '@/i18n/supported-locales';
+import { installTabRequests } from '@/libs/ai/tabActionsDeps';
+import { editorFontSizeCss } from '@/libs/editor/themes';
+import { applyEditorFont, applyUiFont } from '@/libs/fonts';
+import { applyReduceMotion } from '@/libs/reducedMotion';
+import { titleBarOverlayColors } from '@/libs/themes/titleBarColors';
 import { useApplicationStore } from '@/stores/application';
 import { useConnectionsStore } from '@/stores/connections';
+import { useNotificationsStore } from '@/stores/notifications';
 import { useSchemaExportStore } from '@/stores/schemaExport';
-import { useSettingsStore } from '@/stores/settings';
+import { uiFontSizes, useSettingsStore } from '@/stores/settings';
+import { useThemesStore } from '@/stores/themes';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 import { useConsoleStore } from './stores/console';
@@ -58,7 +79,7 @@ const WorkspaceAddConnectionPanel = defineAsyncComponent(() => import(/* webpack
 const ModalSettings = defineAsyncComponent(() => import(/* webpackChunkName: "ModalSettings" */'@/components/ModalSettings.vue'));
 const ModalAllConnections = defineAsyncComponent(() => import(/* webpackChunkName: "ModalAllConnections" */'@/components/ModalAllConnections.vue'));
 const TheScratchpad = defineAsyncComponent(() => import(/* webpackChunkName: "TheScratchpad" */'@/components/TheScratchpad.vue'));
-const BaseTextEditor = defineAsyncComponent(() => import(/* webpackChunkName: "BaseTextEditor" */'@/components/BaseTextEditor.vue'));
+const TheCommandPalette = defineAsyncComponent(() => import(/* webpackChunkName: "TheCommandPalette" */'@/components/TheCommandPalette.vue'));
 
 const applicationStore = useApplicationStore();
 const connectionsStore = useConnectionsStore();
@@ -67,14 +88,22 @@ const workspacesStore = useWorkspacesStore();
 
 const {
    isSettingModal,
-   isScratchpad
+   isScratchpad,
+   commandPalette
 } = storeToRefs(applicationStore);
 const { connections } = storeToRefs(connectionsStore);
-const { applicationTheme, disableBlur } = storeToRefs(settingsStore);
+const { disableBlur, reduceMotion, uiFontSize, uiFont, uiFontCustom, editorFont, editorFontCustom, editorFontSize, locale } = storeToRefs(settingsStore);
+const themesStore = useThemesStore();
+const { activeTheme, appearance, cssVariables, syntaxVariables } = storeToRefs(themesStore);
+/** Theme colors, plus the code editor font size for code shown outside the editor (.code-frame) */
+const themeVariables = computed(() => ({
+   ...cssVariables.value,
+   ...syntaxVariables.value,
+   '--editor-font-size': editorFontSizeCss(editorFontSize.value)
+}));
 const { getSelected: selectedWorkspace } = storeToRefs(workspacesStore);
 
 const { checkVersionUpdate } = applicationStore;
-const { changeApplicationTheme } = settingsStore;
 
 const schemaExportStore = useSchemaExportStore();
 const { hideExportModal } = schemaExportStore;
@@ -83,14 +112,54 @@ const { isExportModal: isExportSchemaModal } = storeToRefs(schemaExportStore);
 const consoleStore = useConsoleStore();
 
 const isAllConnectionsModal: Ref<boolean> = ref(false);
+/** Cut/copy/paste menu of the input, textarea or contenteditable the user right clicked */
+const inputContext: Ref<{ event: MouseEvent; target: HTMLElement }> = ref(null);
 
-document.addEventListener('DOMContentLoaded', () => {
-   setTimeout(() => {
-      changeApplicationTheme(applicationTheme.value);// Forces persistentStore to save on file and mail process
-   }, 1000);
+const wrapper: Ref<HTMLDivElement> = ref(null);
+
+/** Interface font size: the root font size, everything sized in rem follows it */
+const applyUiFontSize = () => {
+   document.documentElement.style.fontSize = `${uiFontSizes[uiFontSize.value] ?? uiFontSizes.medium}px`;
+};
+applyUiFontSize();
+
+/** The native window controls (Windows title bar overlay) follow the theme title bar, color and height */
+const syncTitleBar = async () => {
+   await nextTick();
+   if (!wrapper.value) return;
+   ipcRenderer.send('refresh-theme-settings', {
+      ...titleBarOverlayColors(wrapper.value),
+      height: Math.round(1.5 * (uiFontSizes[uiFontSize.value] ?? uiFontSizes.medium)) // $titlebar-height: 1.5rem
+   });
+};
+
+// Language of the document (screen reader pronunciation, hyphenation) and text direction (RTL languages)
+watch(locale, (value) => {
+   document.documentElement.lang = value;
+   document.documentElement.dir = localeDirection(value);
+}, { immediate: true });
+
+watch(activeTheme, syncTitleBar);
+watch(reduceMotion, applyReduceMotion, { immediate: true });
+watch([uiFont, uiFontCustom], ([mode, family]) => applyUiFont(mode, family), { immediate: true });
+watch([editorFont, editorFontCustom], ([mode, family]) => applyEditorFont(mode, family), { immediate: true });
+watch(uiFontSize, () => {
+   applyUiFontSize();
+   syncTitleBar();
 });
+onMounted(syncTitleBar);
 
 onMounted(() => {
+   const { storageError } = connectionsStore;
+   if (storageError) {
+      useNotificationsStore().addNotification({
+         status: 'error',
+         message: storageError.reason === 'readOnly'
+            ? t('connection.savedConnectionsReadOnly')
+            : t('connection.savedConnectionsReset', { path: storageError.backupPath })
+      });
+   }
+
    ipcRenderer.on('open-all-connections', () => {
       isAllConnectionsModal.value = true;
    });
@@ -99,8 +168,29 @@ onMounted(() => {
       isScratchpad.value = true;
    });
 
+   installTabRequests();
+
+   ipcRenderer.on('toggle-ai-panel', () => {
+      const settings = useSettingsStore();
+      const connected = workspacesStore.getWorkspace(workspacesStore.getSelected)?.connectionStatus === 'connected';
+      if (settings.aiEnabled && connected) settings.changeAiPanelOpen(!settings.aiPanelOpen);
+   });
+
+   ipcRenderer.on('open-command-palette', () => {
+      applicationStore.showCommandPalette();
+   });
+
+   ipcRenderer.on('open-command-palette-commands', () => {
+      applicationStore.showCommandPalette('> ');
+   });
+
+   // Like the settings button: always on General, not on the tab chosen last by another path
    ipcRenderer.on('open-settings', () => {
-      isSettingModal.value = true;
+      applicationStore.showSettingModal('general');
+   });
+
+   ipcRenderer.on('change-ui-font-size', (_, direction: -1 | 0 | 1) => {
+      settingsStore.stepUiFontSize(direction);
    });
 
    ipcRenderer.on('create-connection', () => {
@@ -110,45 +200,20 @@ onMounted(() => {
    ipcRenderer.send('check-for-updates');
    checkVersionUpdate();
 
-   const InputMenu = Menu.buildFromTemplate([
-      {
-         label: t('general.cut'),
-         role: 'cut'
-      },
-      {
-         label: t('general.copy'),
-         role: 'copy'
-      },
-      {
-         label: t('general.paste'),
-         role: 'paste'
-      },
-      {
-         type: 'separator'
-      },
-      {
-         label: t('general.selectAll'),
-         role: 'selectAll'
-      }
-   ]);
-
    document.body.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       e.stopPropagation();
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      let node: any = e.target;
+      const node = e.target as HTMLElement;
+      if (node.closest?.('.editor-query')) return; // The query editor has its own menu
 
-      while (node) {
-         if (node.nodeName.match(/^(input|textarea)$/i) || node.isContentEditable) {
-            if (!node.parentNode.className.split(' ').includes('editor-query')) {
-               InputMenu.popup({ window: getCurrentWindow() });
-               console.log(node.parentNode.className);
-               break;
-            }
-         }
-         node = node.parentNode;
+      let target: HTMLElement = node.closest?.('input, textarea');
+      if (!target && node.isContentEditable) {
+         target = node;
+         while (target.parentElement?.isContentEditable) target = target.parentElement;
       }
+
+      if (target) inputContext.value = { event: e, target };
    });
 
    document.addEventListener('keydown', e => {

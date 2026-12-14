@@ -1,4 +1,5 @@
-import customizations from 'common/customizations';
+import { detectClient, isUnsupportedVersion, resolveCustomizations } from 'common/customizations/resolve';
+import { AiTabState } from 'common/interfaces/ai';
 import {
    ClientCode,
    CollationInfos,
@@ -6,22 +7,48 @@ import {
    EventInfos,
    FunctionInfos,
    RoutineInfos,
+   ServerVersion,
    TableInfos,
    TriggerFunctionInfos,
    TriggerInfos,
-   TypesGroup
+   TypesGroup,
+   UserTypeInfos
 } from 'common/interfaces/antares';
 import { Customizations } from 'common/interfaces/customizations';
+import { TableFilterState } from 'common/interfaces/tableApis';
+import { pgTypeIdentifier } from 'common/libs/pgIdentifiers';
 import { uidGen } from 'common/libs/uidGen';
-import * as Store from 'electron-store';
+import { featuresVersion } from 'common/libs/versionUtils';
+import Store from 'electron-store';
 import { defineStore } from 'pinia';
 
+import { i18n } from '@/i18n';
 import Connection from '@/ipc-api/Connection';
 import Schema from '@/ipc-api/Schema';
 import Users from '@/ipc-api/Users';
+import { restoreTabs } from '@/libs/restoredTabs';
+import {
+   activeGroup,
+   moveToGroup,
+   normalizeGroups,
+   selectInGroups,
+   selectionAfterClose,
+   TabGroup,
+   tabGroup
+} from '@/libs/tabGroups';
 import { useConnectionsStore } from '@/stores/connections';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useSettingsStore } from '@/stores/settings';
+
+/** Schemas being loaded by ensureSchemaLoaded, by `uid\0schema` */
+const schemaLoads = new Map<string, Promise<void>>();
+
+export interface WorkspaceTabTableState {
+   filters?: TableFilterState;
+   /** WHERE clauses of `filters`, built when they were applied */
+   where?: string[];
+   hiddenColumns?: string[];
+}
 
 export interface WorkspaceTab {
    uid: string;
@@ -38,6 +65,12 @@ export interface WorkspaceTab {
    content?: string;
    autorun?: boolean;
    filePath?: string;
+   /** Table data tabs: filters and hidden columns, restored with the tab */
+   tableState?: WorkspaceTabTableState;
+   /** Split editor: 1 for the tabs of the right group */
+   group?: TabGroup;
+   /** Query tab written by the AI agent (§9 of the AI spec) */
+   ai?: AiTabState;
 }
 
 export interface WorkspaceStructure {
@@ -48,6 +81,7 @@ export interface WorkspaceStructure {
    tables: TableInfos[];
    triggers: TriggerInfos[];
    triggerFunctions: TriggerFunctionInfos[];
+   userTypes?: UserTypeInfos[];
    size: number;
 }
 
@@ -60,7 +94,9 @@ export interface Breadcrumb {
    table?: string;
    trigger?: string;
    triggerFunction?: string;
+   userType?: string;
    view?: string;
+   materializedView?: string;
 }
 
 export interface Workspace {
@@ -68,11 +104,15 @@ export interface Workspace {
    client?: ClientCode;
    database?: string;
    connectionStatus: 'connected' | 'connecting' | 'disconnected' | 'failed';
+   /** The active tab: with split groups the one of the active group */
    selectedTab: string;
+   /** Split editor: the tab the other group was showing */
+   inactiveGroupTab?: string;
    searchTerm: string;
    tabs: WorkspaceTab[];
    structure: WorkspaceStructure[];
-   variables: { name: string; value: string }[];
+   /** Default collation of new schemas, tables and columns (engines with collations) */
+   defaultCollation: string | null;
    collations: CollationInfos[];
    users: { host: string; name: string; password?: string }[];
    breadcrumbs: Breadcrumb;
@@ -81,12 +121,7 @@ export interface Workspace {
    dataTypes?: { [key: string]: TypesGroup[] };
    indexTypes?: string[];
    customizations?: Customizations;
-   version?: {
-      number: string;
-      name: string;
-      arch: string;
-      os: string;
-   };
+   version?: ServerVersion;
    engines?: Record<string, string | boolean | number>[];
 }
 
@@ -104,7 +139,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
          if (state.selectedWorkspace) return state.selectedWorkspace;
          const connectionsStore = useConnectionsStore();
          if (connectionsStore.lastConnections.length) {
-            return connectionsStore.lastConnections.sort((a, b) => {
+            return [...connectionsStore.lastConnections].sort((a, b) => {
                if (a.time < b.time) return 1;
                else if (a.time > b.time) return -1;
                return 0;
@@ -115,9 +150,6 @@ export const useWorkspacesStore = defineStore('workspaces', {
       },
       getWorkspace: state => (uid: string) => {
          return state.workspaces.find(workspace => workspace.uid === uid);
-      },
-      getDatabaseVariable: state => (uid: string, name: string) => {
-         return state.workspaces.find(workspace => workspace.uid === uid).variables.find(variable => variable.name === name);
       },
       getWorkspaceTab (state) {
          return (tUid: string): WorkspaceTab => {
@@ -138,6 +170,24 @@ export const useWorkspacesStore = defineStore('workspaces', {
       },
       getSearchTerm: state => (uid: string) => {
          return state.workspaces.find(workspace => workspace.uid === uid).searchTerm;
+      },
+      /** Data types of the engine plus the user-defined types of the loaded schemas, as written in the tables of `schema` */
+      getDataTypes: state => (uid: string, schema: string): TypesGroup[] => {
+         const workspace = state.workspaces.find(workspace => workspace.uid === uid);
+         const dataTypes = (workspace.dataTypes || []) as unknown as TypesGroup[];
+         const userTypes = workspace.structure
+            .flatMap(_schema => (_schema.userTypes || []).map(type => pgTypeIdentifier(_schema.name, type.name, schema)))
+            .sort((a, b) => Number(a.includes('.')) - Number(b.includes('.')) || a.localeCompare(b));
+
+         if (!userTypes.length) return dataTypes;
+
+         return [
+            ...dataTypes,
+            {
+               group: 'user-defined',
+               types: userTypes.map(name => ({ name, length: false, scale: false, collation: false, unsigned: false, zerofill: false }))
+            }
+         ];
       }
    },
    actions: {
@@ -154,7 +204,9 @@ export const useWorkspacesStore = defineStore('workspaces', {
                structure: [] as WorkspaceStructure[],
                breadcrumbs: {},
                loadedSchemas: new Set(),
-               database: connection.database,
+               // When switching database the workspace stays 'connected' and its tabs mounted: change the database
+               // (which mounts the tabs of the new one) only once the new client exists in main, see below
+               database: args?.mode === 'switch' ? workspace.database : connection.database,
                connectionStatus: args?.mode === 'switch' ? 'connected' : 'connecting'
             }
             : workspace);
@@ -199,48 +251,40 @@ export const useWorkspacesStore = defineStore('workspaces', {
                   else if (status === 'abort')
                      return reject(new Error('Connection aborted by user'));
                   else {
-                     let clientCustomizations: Customizations;
                      connectionsStore.updateLastConnection(connection.uid);
 
-                     switch (connection.client) {
-                        case 'mysql':
-                        case 'maria':
-                           clientCustomizations = customizations.mysql;
-                           break;
-                        case 'pg':
-                           clientCustomizations = customizations.pg;
-                           break;
-                        case 'sqlite':
-                           clientCustomizations = customizations.sqlite;
-                           break;
-                        case 'firebird':
-                           clientCustomizations = customizations.firebird;
-                           break;
-                     }
+                     const { status: versionStatus, response: versionResponse } = await Schema.getVersion(connection.uid);
+                     let version: Workspace['version'] = null;
+
+                     if (versionStatus === 'error')
+                        notificationsStore.addNotification({ status: versionStatus, message: versionResponse });
+                     else
+                        version = versionResponse;
+
+                     // A MySQL connection can point to MariaDB and vice versa: the server decides
+                     const client = detectClient(connection.client, version);
+
+                     if (client !== connection.client)
+                        connectionsStore.editConnection({ ...connection, client });
+
+                     // Unknown version: base customizations, without versioned overrides and types
+                     const serverFeaturesVersion = featuresVersion(version);
+                     const clientCustomizations = resolveCustomizations(client, serverFeaturesVersion);
                      const dataTypes = clientCustomizations.dataTypes;
                      const indexTypes = clientCustomizations.indexTypes;
 
-                     const { status, response: version } = await Schema.getVersion(connection.uid);
-
-                     if (status === 'error')
-                        notificationsStore.addNotification({ status, message: version });
-
-                     // Check if Maria or MySQL
-                     const isMySQL = version.name.includes('MySQL');
-                     const isMaria = version.name.includes('Maria');
-
-                     if (isMySQL && connection.client !== 'mysql') {
-                        const connProxy = Object.assign({}, connection);
-                        connProxy.client = 'mysql';
-                        connectionsStore.editConnection(connProxy);
-                     }
-                     else if (isMaria && connection.client === 'mysql') {
-                        const connProxy = Object.assign({}, connection);
-                        connProxy.client = 'maria';
-                        connectionsStore.editConnection(connProxy);
+                     if (isUnsupportedVersion(clientCustomizations, serverFeaturesVersion)) {
+                        notificationsStore.addNotification({
+                           status: 'warning',
+                           message: i18n.global.t('connection.unsupportedServerVersion', {
+                              name: version.name,
+                              version: version.number,
+                              minVersion: clientCustomizations.minSupportedVersion
+                           })
+                        });
                      }
 
-                     const cachedTabs: WorkspaceTab[] = settingsStore.restoreTabs ? persistentStore.get(connection.uid, []) as WorkspaceTab[] : [];
+                     const cachedTabs: WorkspaceTab[] = settingsStore.restoreTabs ? restoreTabs(persistentStore.get(connection.uid, []) as WorkspaceTab[]) : [];
 
                      if (cachedTabs.length) {
                         tabIndex[connection.uid] = cachedTabs.reduce((acc: number, curr) => {
@@ -258,21 +302,23 @@ export const useWorkspacesStore = defineStore('workspaces', {
                      this.workspaces = (this.workspaces as Workspace[]).map(workspace => workspace.uid === connection.uid
                         ? {
                            ...workspace,
-                           client: connection.client,
+                           client,
                            dataTypes,
                            indexTypes,
                            customizations: clientCustomizations,
+                           database: connection.database,
                            structure: response,
                            connectionStatus: 'connected',
                            tabs: cachedTabs,
                            selectedTab,
+                           inactiveGroupTab: null as string,
                            version
                         }
                         : workspace);
 
                      args?.signal?.removeEventListener('abort', abortHandler);
                      this.refreshCollations(connection.uid);
-                     this.refreshVariables(connection.uid);
+                     this.refreshDefaultCollation(connection.uid);
                      this.refreshEngines(connection.uid);
                      this.refreshUsers(connection.uid);
                      resolve(true);
@@ -305,13 +351,16 @@ export const useWorkspacesStore = defineStore('workspaces', {
             notificationsStore.addNotification({ status: 'error', message: err.stack });
          }
       },
-      async refreshSchema ({ uid, schema }: {uid: string; schema: string}) {
+      /** Reloads the elements of a schema: resolves to false if they couldn't be read */
+      async refreshSchema ({ uid, schema }: {uid: string; schema: string}): Promise<boolean> {
          const notificationsStore = useNotificationsStore();
 
          try {
             const { status, response } = await Schema.getStructure({ uid, schemas: new Set([schema]) });
-            if (status === 'error')
+            if (status === 'error') {
                notificationsStore.addNotification({ status, message: response });
+               return false;
+            }
             else {
                const schemaElements = (response as WorkspaceStructure[]).find(_schema => _schema.name === schema);
                this.workspaces = (this.workspaces as Workspace[]).map(workspace => {
@@ -325,11 +374,32 @@ export const useWorkspacesStore = defineStore('workspaces', {
                   }
                   return workspace;
                });
+               return true;
             }
          }
          catch (err) {
             notificationsStore.addNotification({ status: 'error', message: err.stack });
+            return false;
          }
+      },
+      /**
+       * Loads the elements of a schema unless they are already known (the explorer loads a schema only when it is
+       * opened): a view that lists the tables of a schema calls it first. Concurrent calls share the same request.
+       */
+      ensureSchemaLoaded ({ uid, schema }: {uid: string; schema: string}): Promise<void> {
+         const workspace = (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid);
+         if (!workspace || !schema || workspace.loadedSchemas.has(schema)) return Promise.resolve();
+
+         const key = `${uid}\u0000${schema}`;
+         if (!schemaLoads.has(key)) {
+            schemaLoads.set(key, this.refreshSchema({ uid, schema })
+               .then((loaded: boolean) => {
+                  if (loaded) (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid)?.loadedSchemas.add(schema);
+               })
+               .finally(() => schemaLoads.delete(key)));
+         }
+
+         return schemaLoads.get(key);
       },
       async refreshCollations (uid: string) {
          const notificationsStore = useNotificationsStore();
@@ -351,18 +421,18 @@ export const useWorkspacesStore = defineStore('workspaces', {
             notificationsStore.addNotification({ status: 'error', message: err.stack });
          }
       },
-      async refreshVariables (uid: string) {
+      async refreshDefaultCollation (uid: string) {
          const notificationsStore = useNotificationsStore();
 
          try {
-            const { status, response } = await Schema.getVariables(uid);
+            const { status, response } = await Schema.getDefaultCollation(uid);
             if (status === 'error')
-               notificationsStore.addNotification({ status, message: response });
+               notificationsStore.addNotification({ status, message: String(response) });
             else {
                this.workspaces = (this.workspaces as Workspace[]).map(workspace => workspace.uid === uid
                   ? {
                      ...workspace,
-                     variables: response
+                     defaultCollation: response
                   }
                   : workspace);
             }
@@ -419,6 +489,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
                structure: [] as WorkspaceStructure[],
                breadcrumbs: {},
                loadedSchemas: new Set(),
+               searchTerm: '',
                connectionStatus: 'disconnected'
             }
             : workspace);
@@ -437,7 +508,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
             searchTerm: '',
             tabs: [],
             structure: [],
-            variables: [],
+            defaultCollation: null,
             collations: [],
             users: [],
             breadcrumbs: {},
@@ -457,10 +528,12 @@ export const useWorkspacesStore = defineStore('workspaces', {
             table: null,
             trigger: null,
             triggerFunction: null,
+            userType: null,
             routine: null,
             function: null,
             scheduler: null,
             view: null,
+            materializedView: null,
             query: null
          };
 
@@ -499,8 +572,8 @@ export const useWorkspacesStore = defineStore('workspaces', {
             return workspace;
          });
       },
-      setSearchTerm (term: string) {
-         this.workspaces = (this.workspaces as Workspace[]).map(workspace => workspace.uid === this.getSelected
+      setSearchTerm (term: string, uid: string = this.getSelected) {
+         this.workspaces = (this.workspaces as Workspace[]).map(workspace => workspace.uid === uid
             ? {
                ...workspace,
                searchTerm: term
@@ -535,6 +608,9 @@ export const useWorkspacesStore = defineStore('workspaces', {
 
          this.workspaces = (this.workspaces as Workspace[]).map(workspace => {
             if (workspace.uid === uid) {
+               // New tabs open in the group of the active tab
+               if (activeGroup(workspace.tabs, workspace.selectedTab) === 1) newTab.group = 1;
+
                return {
                   ...workspace,
                   tabs: [...workspace.tabs, newTab]
@@ -546,16 +622,20 @@ export const useWorkspacesStore = defineStore('workspaces', {
 
          persistentStore.set(uid, (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid).tabs);
       },
-      _replaceTab ({ uid, tab: tUid, type, schema, content, elementName, elementType, filePath }: WorkspaceTab) {
+      _replaceTab ({ uid, tab: tUid, type, database, schema, content, elementName, elementType, filePath }: WorkspaceTab) {
          this.workspaces = (this.workspaces as Workspace[]).map(workspace => {
             if (workspace.uid === uid) {
                return {
                   ...workspace,
                   tabs: workspace.tabs.map(tab => {
                      if (tab.uid === tUid) {
+                        // Filters and hidden columns belong to the element shown: a temp tab reused for another one starts clean
+                        const isSameElement = tab.elementName === elementName && tab.schema === schema;
                         return {
                            ...tab,
+                           ...(isSameElement ? {} : { tableState: undefined }),
                            type,
+                           ...(database !== undefined ? { database } : {}),
                            schema,
                            content,
                            elementName,
@@ -587,6 +667,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
             case 'new-function':
             case 'new-routine':
             case 'new-scheduler':
+            case 'new-user-type':
                tabUid = uidGen('T');
                this._addTab({
                   uid,
@@ -606,7 +687,8 @@ export const useWorkspacesStore = defineStore('workspaces', {
             case 'temp-trigger-function-props':
             case 'temp-function-props':
             case 'temp-routine-props':
-            case 'temp-scheduler-props': {
+            case 'temp-scheduler-props':
+            case 'temp-user-type-props': {
                const existentTab = workspaceTabs
                   ? workspaceTabs.tabs.find(tab =>
                      tab.schema === schema &&
@@ -620,7 +702,15 @@ export const useWorkspacesStore = defineStore('workspaces', {
                   tabUid = existentTab.uid;
                }
                else {
-                  const tempTabs = workspaceTabs ? workspaceTabs.tabs.filter(tab => tab.type.includes('temp-')) : false;
+                  // Only the temp tab of the current database: the ones of the other databases are hidden, and
+                  // reusing one would load this element in a tab bound to another database.
+                  // With split groups each group has its own temp tab: the active group's one is reused
+                  const group = workspaceTabs ? activeGroup(workspaceTabs.tabs, workspaceTabs.selectedTab) : 0;
+                  const tempTabs = workspaceTabs
+                     ? workspaceTabs.tabs.filter(tab => tab.type.includes('temp-') &&
+                        tabGroup(tab) === group &&
+                        (!workspaceTabs.customizations?.database || tab.database === workspaceTabs.database))
+                     : false;
 
                   if (tempTabs && tempTabs.length) { // if temp tab already opened
                      for (const tab of tempTabs) {
@@ -689,7 +779,9 @@ export const useWorkspacesStore = defineStore('workspaces', {
             case 'trigger-function-props':
             case 'function-props':
             case 'routine-props':
-            case 'scheduler-props': {
+            case 'scheduler-props':
+            case 'user-type-props':
+            case 'schema-diagram': {
                const existentTab = workspaceTabs
                   ? workspaceTabs.tabs.find(tab =>
                      tab.schema === schema &&
@@ -745,21 +837,66 @@ export const useWorkspacesStore = defineStore('workspaces', {
 
          this.selectTab({ uid, tab: tabUid });
       },
-      checkSelectedTabExists (uid: string) {
+      /** After closing tabs: selects another one if the active tab is gone (`closedGroup`: the group it was in) */
+      checkSelectedTabExists (uid: string, closedGroup: TabGroup = 0) {
          const workspace = (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid);
          const isSelectedExistent = workspace
             ? workspace.tabs.some(tab => tab.uid === workspace.selectedTab)
             : false;
 
          if (!isSelectedExistent && workspace.tabs.length) {
-            if (workspace.customizations.database) {
-               const databaseTabs = workspace.tabs.filter(tab => tab.type === 'query' || tab.database === workspace.database);
-               if (databaseTabs.length)
-                  this.selectTab({ uid, tab: databaseTabs[databaseTabs.length - 1].uid });
-            }
-            else
-               this.selectTab({ uid, tab: workspace.tabs[workspace.tabs.length - 1].uid });
+            const tabs = workspace.customizations?.database
+               ? workspace.tabs.filter(tab => tab.type === 'query' || tab.database === workspace.database)
+               : workspace.tabs;
+            const next = selectionAfterClose(tabs, workspace, closedGroup);
+            if (next) this.selectTab({ uid, tab: next });
          }
+      },
+      updateTabTableState ({ uid, tab: tUid, tableState }: { uid: string; tab: string; tableState: WorkspaceTabTableState }) {
+         this.workspaces = (this.workspaces as Workspace[]).map(workspace => workspace.uid === uid
+            ? {
+               ...workspace,
+               tabs: workspace.tabs.map(tab => tab.uid === tUid ? { ...tab, tableState } : tab)
+            }
+            : workspace);
+
+         persistentStore.set(uid, (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid).tabs);
+      },
+      /** Opens a query tab written by the AI agent and selects it */
+      newAiQueryTab ({ uid, content, ai }: { uid: string; content: string; ai: AiTabState }): string {
+         const tabUid = uidGen('T');
+         const workspace = (this.workspaces as Workspace[]).find(w => w.uid === uid);
+         this._addTab({ uid, tab: tabUid, content, type: 'query', database: workspace?.database, schema: workspace?.breadcrumbs?.schema });
+         this.setTabAi({ uid, tab: tabUid, ai });
+         this.selectTab({ uid, tab: tabUid });
+         return tabUid;
+      },
+      /** Merges `ai` into the AI state of a tab */
+      setTabAi ({ uid, tab: tUid, ai }: { uid: string; tab: string; ai: Partial<AiTabState> }) {
+         this.workspaces = (this.workspaces as Workspace[]).map(workspace => workspace.uid === uid
+            ? {
+               ...workspace,
+               tabs: workspace.tabs.map(tab => tab.uid === tUid ? { ...tab, ai: { ...tab.ai, ...ai } as AiTabState } : tab)
+            }
+            : workspace);
+
+         persistentStore.set(uid, (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid).tabs);
+      },
+      /** Gives the AI agent access to a query tab, or revokes it: the tab then is an ordinary query tab again */
+      setTabAccess ({ uid, tab: tUid, access }: { uid: string; tab: string; access: boolean }) {
+         if (access) {
+            this.setTabAi({ uid, tab: tUid, ai: { access } });
+            return;
+         }
+         this.workspaces = (this.workspaces as Workspace[]).map(workspace => workspace.uid === uid
+            ? {
+               ...workspace,
+               // `undefined` is not saved: the stored tab has no AI state left
+               tabs: workspace.tabs.map(tab => tab.uid === tUid ? { ...tab, ai: undefined } : tab)
+            }
+            : workspace);
+
+         persistentStore.set(uid, (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid).tabs);
       },
       updateTabContent ({ uid, tab, type, schema, content, elementName, filePath }: WorkspaceTab) {
          this._replaceTab({ uid, tab, type, schema, content, elementName, filePath });
@@ -788,11 +925,13 @@ export const useWorkspacesStore = defineStore('workspaces', {
          persistentStore.set(uid, (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid).tabs);
       },
       removeTab ({ uid, tab: tUid }: {uid: string; tab: string}) {
+         let closedGroup: TabGroup = 0;
          this.workspaces = (this.workspaces as Workspace[]).map(workspace => {
             if (workspace.uid === uid) {
+               closedGroup = tabGroup(workspace.tabs.find(tab => tab.uid === tUid));
                return {
                   ...workspace,
-                  tabs: workspace.tabs.filter(tab => tab.uid !== tUid)
+                  tabs: normalizeGroups(workspace.tabs.filter(tab => tab.uid !== tUid))
                };
             }
             else
@@ -800,7 +939,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
          });
 
          persistentStore.set(uid, (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid).tabs);
-         this.checkSelectedTabExists(uid);
+         this.checkSelectedTabExists(uid, closedGroup);
       },
       removeTabs ({ uid, schema, elementName, elementType }: WorkspaceTab) { // Multiple tabs based on schema and element name
          if (elementType === 'procedure') elementType = 'routine'; // TODO: pass directly "routine"
@@ -809,11 +948,11 @@ export const useWorkspacesStore = defineStore('workspaces', {
             if (workspace.uid === uid) {
                return {
                   ...workspace,
-                  tabs: workspace.tabs.filter(tab =>
+                  tabs: normalizeGroups(workspace.tabs.filter(tab =>
                      tab.schema !== schema ||
                      tab.elementName !== elementName ||
                      tab.elementType !== elementType
-                  )
+                  ))
                };
             }
             else
@@ -825,33 +964,89 @@ export const useWorkspacesStore = defineStore('workspaces', {
       },
       selectTab ({ uid, tab }: {uid: string; tab: string}) {
          this.workspaces = (this.workspaces as Workspace[]).map(workspace => workspace.uid === uid
-            ? { ...workspace, selectedTab: tab }
+            ? { ...workspace, ...selectInGroups(workspace.tabs, workspace, tab) }
             : workspace
          );
       },
+      /** Tabs of the active group, the ones next/previous tab and tab N shortcuts cycle through */
+      getActiveGroupTabs (uid: string): WorkspaceTab[] {
+         const workspace = (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid);
+         const group = activeGroup(workspace.tabs, workspace.selectedTab);
+         return workspace.tabs.filter(tab => tabGroup(tab) === group);
+      },
       selectNextTab ({ uid }: {uid: string }) {
          const workspace = (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid);
+         const tabs: WorkspaceTab[] = this.getActiveGroupTabs(uid);
+         if (!tabs.length) return;
 
-         let newIndex = workspace.tabs.findIndex(tab => tab.selected || tab.uid === workspace.selectedTab) + 1;
+         let newIndex = tabs.findIndex(tab => tab.selected || tab.uid === workspace.selectedTab) + 1;
 
-         if (newIndex > workspace.tabs.length -1)
+         if (newIndex > tabs.length -1)
             newIndex = 0;
 
-         this.selectTab({ uid, tab: workspace.tabs[newIndex].uid });
+         this.selectTab({ uid, tab: tabs[newIndex].uid });
       },
       selectPrevTab ({ uid }: {uid: string }) {
          const workspace = (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid);
+         const tabs: WorkspaceTab[] = this.getActiveGroupTabs(uid);
+         if (!tabs.length) return;
 
-         let newIndex = workspace.tabs.findIndex(tab => tab.selected || tab.uid === workspace.selectedTab) - 1;
+         let newIndex = tabs.findIndex(tab => tab.selected || tab.uid === workspace.selectedTab) - 1;
 
          if (newIndex < 0)
-            newIndex = workspace.tabs.length -1;
+            newIndex = tabs.length -1;
 
-         this.selectTab({ uid, tab: workspace.tabs[newIndex].uid });
+         this.selectTab({ uid, tab: tabs[newIndex].uid });
       },
       updateTabs ({ uid, tabs }: {uid: string; tabs: WorkspaceTab[]}) {
          this.workspaces = (this.workspaces as Workspace[]).map(workspace => workspace.uid === uid
             ? { ...workspace, tabs }
+            : workspace
+         );
+         persistentStore.set(uid, (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid).tabs);
+      },
+      /**
+       * New order of a group's tab bar (drag and drop). A tab dropped there from the other group
+       * moves to this group and becomes the active tab
+       */
+      updateGroupTabs ({ uid, group, tabs }: {uid: string; group: TabGroup; tabs: WorkspaceTab[]}) {
+         const workspace = (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid);
+         const listed = new Set(tabs.map(tab => tab.uid));
+         const current = new Map(workspace.tabs.map(tab => [tab.uid, tab]));
+         const arrived = tabs.find(tab => tabGroup(current.get(tab.uid)) !== group);
+
+         // Tabs keep their current data: the list only gives the order
+         const ordered = tabs.filter(tab => current.has(tab.uid)).map(tab => {
+            const { group: _old, ...rest } = current.get(tab.uid); // eslint-disable-line @typescript-eslint/no-unused-vars
+            return group === 1 ? { ...rest, group } : rest;
+         });
+         const others = workspace.tabs.filter(tab => !listed.has(tab.uid));
+         const nextTabs = normalizeGroups([...ordered, ...others]);
+         const selection = arrived // Same selection rules of a move from the context menu
+            ? moveToGroup(workspace.tabs, workspace, arrived.uid, group).selection
+            : { selectedTab: workspace.selectedTab, inactiveGroupTab: workspace.inactiveGroupTab };
+
+         this.workspaces = (this.workspaces as Workspace[]).map(workspace => workspace.uid === uid
+            ? { ...workspace, tabs: nextTabs, ...selection }
+            : workspace
+         );
+         persistentStore.set(uid, nextTabs);
+      },
+      /** Moves a tab to the other group (splitting the workspace if it was not) and activates it */
+      moveTabToGroup ({ uid, tab, group }: {uid: string; tab: string; group: TabGroup}) {
+         const workspace = (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid);
+         const moved = moveToGroup(workspace.tabs, workspace, tab, group);
+
+         this.workspaces = (this.workspaces as Workspace[]).map(workspace => workspace.uid === uid
+            ? { ...workspace, tabs: moved.tabs, ...moved.selection }
+            : workspace
+         );
+         persistentStore.set(uid, moved.tabs);
+      },
+      /** Closes the split: all the tabs in a single group */
+      joinTabGroups ({ uid }: {uid: string}) {
+         this.workspaces = (this.workspaces as Workspace[]).map(workspace => workspace.uid === uid
+            ? { ...workspace, tabs: workspace.tabs.map(({ group, ...tab }) => tab), inactiveGroupTab: null as string } // eslint-disable-line @typescript-eslint/no-unused-vars
             : workspace
          );
          persistentStore.set(uid, (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid).tabs);

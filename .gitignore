@@ -8,3 +8,13 @@ thumbs.db
 NOTES.md
 *.txt
 *.heapsnapshot
+docker/samples
+
+test-results
+
+# Real AI agent probe output (tests/integration/aiRealAgent.spec.ts)
+tests/integration/__probe__/
+
+# Superpowers brainstorming mockups, specs and plans (local only)
+.superpowers/
+docs/superpowers/

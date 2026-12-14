@@ -7,24 +7,39 @@ $bg-color-light-dark: #3f3f3f;
 $bg-color-gray: #272727;
 $bg-color-light-gray: #f1f1f1;
 $light-color: #fdfdfd;
-$primary-color: #e36929;
-$success-color: #32b643;
-$error-color: #de3b28;
-$warning-color: #e0a40c;
+// Accent: runtime token, follows the connection folder color (set by TheFooter.vue).
+// Shades use relative colors (same HSL steps as Spectre's build-time ones), so they follow it too.
+$primary-color: var(--primary-color);
+$primary-color-dark: unquote("hsl(from var(--primary-color) h s calc(l - 3))");
+$primary-color-light: unquote("hsl(from var(--primary-color) h s calc(l + 3))");
+$secondary-color: unquote("hsl(from var(--primary-color) h s calc(l + 37.5))");
+$secondary-color-dark: unquote("hsl(from var(--primary-color) h s calc(l + 34.5))");
+$secondary-color-light: unquote("hsl(from var(--primary-color) h s calc(l + 40.5))");
+$link-color: var(--primary-color);
+$link-color-dark: unquote("hsl(from var(--primary-color) h s calc(l - 10))");
+$link-color-light: unquote("hsl(from var(--primary-color) h s calc(l + 10))");
+$success-color: var(--success); // theme tokens: values in themes/*-theme.scss
+$error-color: var(--error);
+$warning-color: var(--warning);
 
-$string-color: seagreen;
-$number-color: cornflowerblue;
-$date-color: coral;
-$bit-color: lightskyblue;
-$blob-color: darkorchid;
-$array-color: yellowgreen;
-$enum-color: goldenrod;
-$unknown-color: gray;
+// Column data type colors: theme tokens, values in themes/*-theme.scss
+$string-color: var(--type-string);
+$number-color: var(--type-number);
+$date-color: var(--type-date);
+$bit-color: var(--type-bit);
+$blob-color: var(--type-blob);
+$array-color: var(--type-array);
+$enum-color: var(--type-enum);
+$unknown-color: var(--type-unknown);
 
 /* Sizes */
-$border-radius: 0.3rem;
+$border-radius: var(--radius); // token in themes/_shape-tokens.scss
+$border-width: var(--border-width); // Spectre uses it in calc() only
+$border-width-lg: var(--border-width-lg);
 $titlebar-height: 1.5rem;
 $settingbar-width: 3.5rem;
+$settingbar-expanded-width: 15.5rem; // over most of the explorer at its default width ($explorebar-width)
+$settingbar-expansion: $settingbar-expanded-width - $settingbar-width;
 $explorebar-width: 14rem;
 $footer-height: 1.5rem;
 

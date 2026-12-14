@@ -10,7 +10,7 @@
          <div class="d-flex">
             <BaseIcon
                class="mr-1"
-               icon-name="mdiDotsHorizontal"
+               icon-name="dots"
                :size="24"
             />
             <span class="cut-text">{{ t('database.parameters') }} "{{ routine }}"</span>
@@ -25,39 +25,45 @@
                         <button class="btn btn-dark btn-sm d-flex" @click="addParameter">
                            <BaseIcon
                               class="mr-1"
-                              icon-name="mdiPlus"
+                              icon-name="plus"
                               :size="24"
                            />
                            <span>{{ t('general.add') }}</span>
                         </button>
                         <button
                            class="btn btn-dark btn-sm d-flex ml-2 mr-0"
-                           :title="t('database.clearChanges')"
+                           :title="t('database.discardChanges')"
                            :disabled="!isChanged"
                            @click.prevent="clearChanges"
                         >
                            <BaseIcon
                               class="mr-1"
-                              icon-name="mdiDeleteSweep"
+                              icon-name="restore"
                               :size="24"
                            />
-                           <span>{{ t('general.clear') }}</span>
+                           <span>{{ t('general.restore') }}</span>
                         </button>
                      </div>
                   </div>
-                  <div ref="parametersPanel" class="panel-body p-0 pr-1">
+                  <div
+                     ref="parametersPanel"
+                     v-listbox="t('database.parameters')"
+                     class="panel-body p-0 pr-1"
+                  >
                      <div
                         v-for="param in parametersProxy"
                         :key="param._antares_id"
                         class="tile tile-centered c-hand mb-1 p-1"
                         :class="{'selected-element': selectedParam === param._antares_id}"
+                        role="option"
+                        :aria-selected="selectedParam === param._antares_id"
                         @click="selectParameter($event, param._antares_id)"
                      >
                         <div class="tile-icon">
                            <div>
                               <BaseIcon
                                  class="mt-2"
-                                 icon-name="mdiHexagon"
+                                 icon-name="parameter"
                                  :class="typeClass(param.type)"
                                  :size="24"
                               />
@@ -71,14 +77,16 @@
                         </div>
                         <div class="tile-action">
                            <button
-                              class="btn btn-link remove-field p-0 mr-2"
+                              class="btn btn-link btn-action btn-sm remove-field mr-2"
+                              tabindex="-1"
+                              aria-hidden="true"
+                              data-option-delete
                               :title="t('general.delete')"
                               @click.prevent="removeParameter(param._antares_id)"
                            >
                               <BaseIcon
-                                 icon-name="mdiClose"
+                                 icon-name="x"
                                  :size="18"
-                                 class="mt-2"
                               />
                            </button>
                         </div>
@@ -129,8 +137,7 @@
                         <input
                            v-model="selectedParamObj.length"
                            class="form-input"
-                           type="number"
-                           min="0"
+                           type="text"
                         >
                      </div>
                   </div>
@@ -158,7 +165,7 @@
                   <div class="empty-icon">
                      <BaseIcon
                         class="mr-1"
-                        icon-name="mdiDotsHorizontal"
+                        icon-name="dots"
                         :size="48"
                      />
                   </div>
@@ -319,6 +326,10 @@ onUnmounted(() => {
 .fields-list {
   max-height: 300px;
   overflow: auto;
+}
+
+.tile-action {
+  align-self: center;
 }
 
 .remove-field svg {

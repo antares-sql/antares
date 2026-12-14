@@ -1,0 +1,126 @@
+name: Tests
+
+on:
+  pull_request:
+    branches: [develop, master, beta]
+  push:
+    branches: [develop]
+  workflow_dispatch: {}
+  # Called by the release workflows (build.yml, build-beta.yml) as a gate before building
+  workflow_call:
+    inputs:
+      ref:
+        description: Git ref to test (defaults to the triggering ref)
+        type: string
+        required: false
+        default: ''
+
+concurrency:
+  group: tests-${{ github.workflow }}-${{ inputs.ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  unit:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # better-sqlite3 ships N-API prebuilds, no Electron rebuild needed;
+      # tests run inside Electron in Node mode (scripts/vitest.js)
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type check
+        run: npx tsc --noEmit -p .
+
+      - name: Run unit tests
+        run: npm run test:unit
+
+  # Heavy (six docker images) and exposed to registry rate limits: runs on pull requests,
+  # releases (workflow_call) and manual dispatch, not on every push to develop
+  integration:
+    name: Integration tests (MySQL, MariaDB, PostgreSQL, SQLite, Firebird, SQL Server)
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      # Registries (Docker Hub, lscr.io, mcr.microsoft.com) sometimes rate limit or reset
+      # the connection: retry the pull so a release isn't blocked by a transient error
+      - name: Pull test database images
+        run: |
+          for attempt in 1 2 3 4; do
+            docker compose -f docker/docker-compose.yml pull && exit 0
+            echo "Pull failed (attempt $attempt), retrying in $((attempt * 30))s"
+            sleep $((attempt * 30))
+          done
+          exit 1
+
+      - name: Start test databases
+        run: npm run test:db:up
+        env:
+          # Sample databases are for development: integration tests don't need them
+          ANTARES_TEST_NO_SAMPLES: 1
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run integration tests
+        run: npm run test:integration
+
+      - name: Database logs
+        if: failure()
+        run: docker compose -f docker/docker-compose.yml logs --tail 200
+
+      - name: Stop test databases
+        if: always()
+        run: npm run test:db:down
+
+  packaged:
+    name: Packaged app smoke tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # compile + electron-builder --dir (unpacked app, no installers) + Playwright against it
+      - name: Run packaged app tests
+        run: npm run test:packaged
+
+      - name: Upload Playwright traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: packaged-test-results
+          path: test-results/
+          retention-days: 7

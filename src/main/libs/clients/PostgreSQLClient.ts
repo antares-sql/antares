@@ -1,12 +1,21 @@
-import SSH2Promise = require('@fabio286/ssh2-promise');
-import SSHConfig from '@fabio286/ssh2-promise/lib/sshConfig';
-import dataTypes from 'common/data-types/postgresql';
 import * as antares from 'common/interfaces/antares';
+import { pgTypeIdentifier } from 'common/libs/pgIdentifiers';
 import { removeComments } from 'common/libs/sqlUtils';
+import { pgVersionFromNum } from 'common/libs/versionUtils';
 import * as pg from 'pg';
+import QueryStream = require('pg-query-stream');
 import * as pgAst from 'pgsql-ast-parser';
-import { ConnectionOptions } from 'tls';
 
+import { CancelQueriesCapability, DatabaseClient, DatabasesCapability, DbConfigCapability, FunctionsCapability, MaterializedViewsCapability, RoutinesCapability, SchemasCapability, TableDdlCapability, TriggerFunctionsCapability, TriggerToggleCapability, UsersCapability, UserTypesCapability } from '../db/core/contracts';
+import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
+import { failedStatement } from '../db/core/scriptError';
+import { maskSecrets } from '../db/core/users';
+import { PostgreSQLConnections, PostgreSQLParams } from '../db/engines/postgresql/PostgreSQLConnections';
+import { PostgreSQLDdl } from '../db/engines/postgresql/PostgreSQLDdl';
+import { PostgreSQLDialect } from '../db/engines/postgresql/PostgreSQLDialect';
+import { mapPgSettings, parseFunctionDefinition, pgErrorHints, PgSettingRow } from '../db/engines/postgresql/PostgreSQLParsers';
+import { PostgreSQLTypes, typeKinds } from '../db/engines/postgresql/PostgreSQLTypes';
+import { databasePrivileges, PostgreSQLUsers, schemaPrivileges } from '../db/engines/postgresql/PostgreSQLUsers';
 import { BaseClient } from './BaseClient';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -82,13 +91,16 @@ type builtinsTypes =
    'JSONB' |
    'REGNAMESPACE' |
    'REGROLE';
-export class PostgreSQLClient extends BaseClient {
+/** Statements returning rows, read through a cursor when their rows are limited (other commands run as usual) */
+const READS_ROWS = /^\s*(?:\(\s*)*(?:SELECT|WITH|VALUES|TABLE|SHOW|EXPLAIN)\b/i;
+
+export class PostgreSQLClient extends BaseClient implements DatabaseClient, SchemasCapability, DatabasesCapability, DbConfigCapability, CancelQueriesCapability, TableDdlCapability, MaterializedViewsCapability, TriggerToggleCapability, RoutinesCapability, FunctionsCapability, TriggerFunctionsCapability, UsersCapability, UserTypesCapability {
+   protected readonly _ddl = new PostgreSQLDdl();
+   protected readonly _dialect = new PostgreSQLDialect();
+   private readonly _users = new PostgreSQLUsers();
+   private readonly _types = new PostgreSQLTypes();
    private _schema?: string;
-   private _runningConnections: Map<string, number>;
-   private _connectionsToCommit: Map<string, pg.Client | pg.PoolClient>;
-   private _keepaliveTimer: NodeJS.Timer;
-   private _keepaliveMs: number;
-   protected _connection?: pg.Client | pg.Pool;
+   private readonly _connections: PostgreSQLConnections;
    private types: Record<string, string> = {};
    private _arrayTypes: Record<string, string> = {
       _int2: 'SMALLINT',
@@ -100,15 +112,13 @@ export class PostgreSQLClient extends BaseClient {
       _varchar: 'CHARACTER VARYING'
    }
 
-   _params: pg.ClientConfig & {schema: string; ssl?: ConnectionOptions; ssh?: SSHConfig; readonly: boolean};
+   _params: PostgreSQLParams;
 
    constructor (args: antares.ClientParams) {
       super(args);
 
       this._schema = null;
-      this._runningConnections = new Map();
-      this._connectionsToCommit = new Map();
-      this._keepaliveMs = 10*60*1000;
+      this._connections = new PostgreSQLConnections(this._params, this._poolSize);
 
       for (const key in pg.types.builtins) {
          const builtinKey = key as builtinsTypes;
@@ -116,31 +126,8 @@ export class PostgreSQLClient extends BaseClient {
       }
    }
 
-   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-   _reducer (acc: string[], curr: any) {
-      const type = typeof curr;
-
-      switch (type) {
-         case 'number':
-         case 'string':
-            return [...acc, curr];
-         case 'object':
-            if (Array.isArray(curr))
-               return [...acc, ...curr];
-            else {
-               const clausoles = [];
-               for (const key in curr)
-                  clausoles.push(`"${key}" ${curr[key]}`);
-
-               return clausoles;
-            }
-      }
-   }
-
    getTypeInfo (type: string): antares.TypeInformations {
-      return dataTypes
-         .reduce((acc, group) => [...acc, ...group.types], [])
-         .filter(_type => _type.name === type.toUpperCase())[0];
+      return this._ddl.getTypeInfo(type);
    }
 
    _getArrayType (type: string) {
@@ -149,102 +136,21 @@ export class PostgreSQLClient extends BaseClient {
       return type.replace('_', '');
    }
 
-   async getDbConfig () {
-      this._params.application_name = 'Antares SQL';
-
-      const dbConfig = {
-         host: this._params.host,
-         port: this._params.port,
-         user: this._params.user,
-         connectionString: this._params.connectionString,
-         database: 'postgres' as string,
-         password: this._params.password,
-         ssl: null as ConnectionOptions
-      };
-
-      if (this._params.database?.length) dbConfig.database = this._params.database;
-
-      if (this._params.ssl) dbConfig.ssl = this._params.ssl;
-
-      if (this._params.ssh) {
-         try {
-            this._ssh = new SSH2Promise({
-               ...this._params.ssh,
-               reconnect: true,
-               reconnectTries: 3,
-               debug: process.env.NODE_ENV !== 'production' ? (s) => console.log(s) : null
-            });
-
-            const tunnel = await this._ssh.addTunnel({
-               remoteAddr: this._params.host,
-               remotePort: this._params.port
-            });
-
-            dbConfig.host = undefined;
-            dbConfig.port = tunnel.localPort;
-         }
-         catch (err) {
-            if (this._ssh) {
-               this._ssh.close();
-               this._ssh.closeTunnel();
-            }
-            throw err;
-         }
-      }
-
-      return dbConfig;
+   getDbConfig () {
+      return this._connections.getDbConfig();
    }
 
-   /**
-    * @memberof PostgreSQLClient
-    */
-   async connect () {
-      if (!this._poolSize)
-         this._connection = await this.getConnection();
-      else
-         this._connection = await this.getConnectionPool();
+   connect () {
+      return this._connections.connect();
    }
 
-   async getConnection () {
-      const dbConfig = await this.getDbConfig();
-      const client = new pg.Client(dbConfig);
-      await client.connect();
-      const connection = client;
-
-      if (this._params.readonly)
-         await connection.query('SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY');
-
-      connection.on('error', err => { // Intercepts errors and converts to rejections
-         Promise.reject(err);
-      });
-
-      return connection;
+   /** A new standalone client (used by the exporter to stream rows: end it when done) */
+   getConnection () {
+      return this._connections.createConnection();
    }
 
-   async getConnectionPool () {
-      const dbConfig = await this.getDbConfig();
-      const pool = new pg.Pool({
-         ...dbConfig,
-         max: this._poolSize,
-         idleTimeoutMillis: 0
-      });
-      const connection = pool;
-
-      if (this._params.readonly) {
-         connection.on('connect', conn => {
-            conn.query('SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY');
-         });
-      }
-
-      this._keepaliveTimer = setInterval(async () => {
-         await this.keepAlive();
-      }, this._keepaliveMs);
-
-      connection.on('error', err => { // Intercepts errors and converts to rejections
-         Promise.reject(err);
-      });
-
-      return connection;
+   getConnectionPool () {
+      return this._connections.createPool();
    }
 
    ping () {
@@ -252,22 +158,7 @@ export class PostgreSQLClient extends BaseClient {
    }
 
    destroy () {
-      this._connection.end();
-      clearInterval(this._keepaliveTimer);
-      this._keepaliveTimer = undefined;
-      if (this._ssh) {
-         this._ssh.close();
-         this._ssh.closeTunnel();
-      }
-   }
-
-   private async keepAlive () {
-      try {
-         const connection = await this._connection.connect() as pg.PoolClient;
-         await connection.query('SELECT 1+1');
-         connection.release();
-      }
-      catch (_) {}
+      this._connections.destroy();
    }
 
    use (schema: string, connection?: pg.Client | pg.PoolClient) {
@@ -321,8 +212,27 @@ export class PostgreSQLClient extends BaseClient {
       /* eslint-enable camelcase */
 
       const { rows: databases } = await this.raw<antares.QueryResult<{ database: string}>>('SELECT schema_name AS database FROM information_schema.schemata ORDER BY schema_name');
-      const { rows: functions } = await this.raw('SELECT * FROM information_schema.routines WHERE routine_type = \'FUNCTION\'');
-      const { rows: procedures } = await this.raw('SELECT * FROM information_schema.routines WHERE routine_type = \'PROCEDURE\'');
+      // Only the routines of the requested schemas (pg_catalog alone has thousands)
+      const schemaList = [...schemas].map(schema => this._dialect.quoteString(schema)).join(', ');
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      type RoutineRow = Record<string, any>;
+      const { rows: routines } = schemaList
+         ? await this.raw<antares.QueryResult<RoutineRow>>(`SELECT * FROM information_schema.routines WHERE routine_type IN ('FUNCTION', 'PROCEDURE') AND routine_schema IN (${schemaList})`)
+         : { rows: [] as RoutineRow[] };
+      const functions = routines.filter(routine => routine.routine_type === 'FUNCTION');
+      const procedures = routines.filter(routine => routine.routine_type === 'PROCEDURE');
+      // User-defined types: enums, domains, ranges and composite types (not the row types of tables), without the ones of extensions
+      const { rows: userTypes } = schemaList
+         ? await this.raw<antares.QueryResult<{ nspname: string; typname: string; typtype: string }>>(`
+            SELECT n.nspname, t.typname, t.typtype
+            FROM pg_type t
+            JOIN pg_namespace n ON n.oid = t.typnamespace
+            WHERE n.nspname IN (${schemaList})
+            AND (t.typtype IN ('e', 'd', 'r') OR (t.typtype = 'c' AND EXISTS (SELECT 1 FROM pg_class c WHERE c.oid = t.typrelid AND c.relkind = 'c')))
+            AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_type'::regclass AND d.objid = t.oid AND d.deptype = 'e')
+            ORDER BY t.typname
+         `)
+         : { rows: [] as { nspname: string; typname: string; typtype: string }[] };
 
       const tablesArr: ShowTableResult[] = [];
       const triggersArr: ShowTriggersResult[] = [];
@@ -467,7 +377,10 @@ export class PostgreSQLClient extends BaseClient {
                procedures: remappedProcedures,
                triggers: remappedTriggers,
                triggerFunctions: remappedTriggerFunctions,
-               schedulers: [] as null[]
+               schedulers: [] as null[],
+               userTypes: userTypes
+                  .filter(type => type.nspname === db.database)
+                  .map(type => ({ name: type.typname, kind: typeKinds[type.typtype] }))
             };
          }
          else {
@@ -479,7 +392,8 @@ export class PostgreSQLClient extends BaseClient {
                procedures: [],
                triggers: [],
                triggerFunctions: [],
-               schedulers: []
+               schedulers: [],
+               userTypes: []
             };
          }
       });
@@ -490,6 +404,10 @@ export class PostgreSQLClient extends BaseClient {
       interface TableColumnsResult {
          data_type: string;
          udt_name: string;
+         udt_schema: string;
+         domain_name: string;
+         domain_schema: string;
+         enum_values: string;
          column_name: string;
          table_schema: string;
          table_name: string;
@@ -503,6 +421,9 @@ export class PostgreSQLClient extends BaseClient {
          character_set_name: string;
          collation_name: string;
          column_comment: string;
+         /** PostgreSQL 12+ */
+         generation_expression?: string;
+         attgenerated: string | null;
       }
       /* eslint-enable camelcase */
 
@@ -516,7 +437,18 @@ export class PostgreSQLClient extends BaseClient {
             AND pg_table_is_visible(pgc.oid)
             AND attr.attnum = des.objsubid
          )
-         SELECT cols.*, comments.comment AS column_comment
+         SELECT cols.*, comments.comment AS column_comment,
+            (SELECT string_agg(quote_literal(e.enumlabel), ',' ORDER BY e.enumsortorder)
+               FROM pg_enum e
+               JOIN pg_type et ON et.oid = e.enumtypid
+               JOIN pg_namespace en ON en.oid = et.typnamespace
+               WHERE cols.data_type = 'USER-DEFINED' AND et.typname = cols.udt_name AND en.nspname = cols.udt_schema
+            ) AS enum_values,
+            -- 's' stored, 'v' virtual (PostgreSQL 18): pg_attribute.attgenerated exists from PostgreSQL 12
+            (SELECT to_jsonb(a) ->> 'attgenerated' FROM pg_attribute a
+               WHERE a.attrelid = (quote_ident(cols.table_schema) || '.' || quote_ident(cols.table_name))::regclass
+               AND a.attname = cols.column_name
+            ) AS attgenerated
          FROM "information_schema"."columns" AS cols
          LEFT JOIN comments ON comments.column = cols.column_name AND comments.relname = cols.table_name
          WHERE cols.table_schema = '${schema}'
@@ -525,16 +457,22 @@ export class PostgreSQLClient extends BaseClient {
       `);
 
       return rows.map(field => {
-         let type = field.data_type;
+         let type = field.data_type.toUpperCase();
          const isArray = type === 'ARRAY';
 
-         if (isArray && arrayRemap)
-            type = this._getArrayType(field.udt_name);
+         if (field.domain_name) // information_schema reports the base type of domains
+            type = pgTypeIdentifier(field.domain_schema, field.domain_name, field.table_schema);
+         else if (isArray && arrayRemap)
+            type = this._getArrayType(field.udt_name).toUpperCase();
+         else if (type === 'USER-DEFINED') // Enums, domains, extension types: the real name, usable in ALTER COLUMN ... TYPE
+            type = pgTypeIdentifier(field.udt_schema, field.udt_name, field.table_schema);
 
          return {
             name: field.column_name,
             key: null as null,
-            type: type.toUpperCase(),
+            type,
+            /** Labels of enum columns, quoted and comma separated like the MySQL ENUM ones */
+            enumValues: field.enum_values || undefined,
             isArray,
             schema: field.table_schema,
             table: field.table_name,
@@ -551,15 +489,24 @@ export class PostgreSQLClient extends BaseClient {
             collation: field.collation_name,
             autoIncrement: false,
             onUpdate: null as null,
-            comment: field.column_comment
+            comment: field.column_comment,
+            ...field.attgenerated
+               ? { generated: field.generation_expression, generatedStorage: field.attgenerated === 'v' ? 'VIRTUAL' as const : 'STORED' as const }
+               : {}
          };
       });
    }
 
-   async getTableApproximateCount ({ table }: { table: string }): Promise<number> {
-      const { rows } = await this.raw(`SELECT reltuples AS count FROM pg_class WHERE relname = '${table}'`);
+   async getTableApproximateCount ({ schema, table }: { schema: string; table: string }): Promise<number> {
+      const { rows } = await this.raw(`
+         SELECT c.reltuples AS count
+         FROM pg_class c
+         JOIN pg_namespace n ON n.oid = c.relnamespace
+         WHERE c.relname = ${this.dialect.quoteString(table)} AND n.nspname = ${this.dialect.quoteString(schema)}
+      `);
 
-      return rows.length ? rows[0].count : 0;
+      // reltuples is -1 for tables never vacuumed or analyzed (PostgreSQL 14+): no estimate
+      return rows.length ? Math.max(Number(rows[0].count), 0) : 0;
    }
 
    async getTableOptions ({ schema, table }: { schema: string; table: string }) {
@@ -607,6 +554,7 @@ export class PostgreSQLClient extends BaseClient {
          constraint_name: string;
          column_name: string;
          constraint_type: string;
+         index_where: string | null;
       }
       /* eslint-enable camelcase */
 
@@ -617,22 +565,25 @@ export class PostgreSQLClient extends BaseClient {
          SELECT pg_index.indexrelid, pg_class.oid
          FROM pg_index, pg_class
          WHERE pg_class.relname = '${table}' AND pg_class.oid = pg_index.indrelid), ndx_cols AS (
-         SELECT pg_class.relname, UNNEST(i.indkey) AS col_ndx, CASE i.indisprimary WHEN TRUE THEN 'PRIMARY' ELSE CASE i.indisunique WHEN TRUE THEN 'UNIQUE' ELSE 'INDEX' END END AS CONSTRAINT_TYPE, pg_class.oid
+         SELECT pg_class.relname, k.col_ndx, k.col_pos, CASE i.indisprimary WHEN TRUE THEN 'PRIMARY' ELSE CASE i.indisunique WHEN TRUE THEN 'UNIQUE' ELSE 'INDEX' END END AS CONSTRAINT_TYPE, pg_get_expr(i.indpred, i.indrelid) AS INDEX_WHERE, pg_class.oid
          FROM pg_class
          JOIN pg_index i ON (pg_class.oid = i.indexrelid)
          JOIN ndx_list ON (pg_class.oid = ndx_list.indexrelid)
+         CROSS JOIN LATERAL UNNEST(i.indkey) WITH ORDINALITY AS k(col_ndx, col_pos)
          WHERE pg_table_is_visible(pg_class.oid))
-         SELECT ndx_cols.relname AS CONSTRAINT_NAME, ndx_cols.CONSTRAINT_TYPE, a.attname AS COLUMN_NAME
+         SELECT ndx_cols.relname AS CONSTRAINT_NAME, ndx_cols.CONSTRAINT_TYPE, a.attname AS COLUMN_NAME, ndx_cols.INDEX_WHERE
          FROM pg_attribute a
          JOIN ndx_cols ON (a.attnum = ndx_cols.col_ndx)
          JOIN ndx_list ON (ndx_list.oid = a.attrelid AND ndx_list.indexrelid = ndx_cols.oid)
+         ORDER BY ndx_cols.relname, ndx_cols.col_pos
       `);
 
       return rows.map(row => {
          return {
             name: row.constraint_name,
             column: row.column_name,
-            type: row.constraint_type
+            type: row.constraint_type,
+            ...(row.index_where ? { where: row.index_where } : {})
          };
       });
    }
@@ -723,11 +674,12 @@ export class PostgreSQLClient extends BaseClient {
             }
 
             return acc;
-         }, [] as { name: string; column: string; type: string}[]);
+         }, [] as { name: string; column: string; type: string; where?: string }[]);
 
       for (const column of rows) {
          let fieldType = column.data_type;
-         if (fieldType === 'USER-DEFINED') fieldType = `"${schema}".${column.udt_name}`;
+         if (column.domain_name) fieldType = this._types.qualified(column.domain_schema, column.domain_name);
+         else if (fieldType === 'USER-DEFINED') fieldType = this._types.qualified(column.udt_schema, column.udt_name);
          else if (fieldType === 'ARRAY') {
             if (Object.keys(arrayTypes).includes(fieldType))
                fieldType = arrayTypes[column.udt_name] + '[]';
@@ -737,7 +689,7 @@ export class PostgreSQLClient extends BaseClient {
 
          const columnArr = [
             `"${column.column_name}"`,
-            `${fieldType}${column.character_maximum_length ? `(${column.character_maximum_length})` : ''}`
+            `${fieldType}${column.character_maximum_length && !column.domain_name ? `(${column.character_maximum_length})` : ''}`
          ];
 
          if (column.column_default) {
@@ -785,7 +737,7 @@ export class PostgreSQLClient extends BaseClient {
 
       for (const index of remappedIndexes) {
          if (index.type !== 'PRIMARY')
-            createSql += `CREATE ${index.type}${index.type === 'UNIQUE' ? ' INDEX' : ''} "${index.name}" ON "${schema}"."${table}" (${index.column});\n`;
+            createSql += `CREATE ${index.type}${index.type === 'UNIQUE' ? ' INDEX' : ''} "${index.name}" ON "${schema}"."${table}" (${index.column})${index.where ? ` WHERE ${index.where}` : ''};\n`;
       }
 
       return createSql;
@@ -863,8 +815,213 @@ export class PostgreSQLClient extends BaseClient {
       });
    }
 
+   /** Connected role and server version: they decide which roles and attributes it can manage */
+   private async _usersContext () {
+      const { rows: [current] } = await this.raw('SELECT r.*, current_setting(\'server_version_num\')::int AS version FROM pg_roles r WHERE r.rolname = current_user');
+      const version = Number(current.version);
+      const isSuper = !!current.rolsuper;
+
+      return {
+         current,
+         version,
+         isSuper,
+         canManage: isSuper || !!current.rolcreaterole,
+         // PostgreSQL 16+: CREATEROLE roles grant only the attributes they have, and alter only roles they administer
+         canGrant: (column: string) => isSuper || (version >= 160000 && !!current[column])
+      };
+   }
+
+   async getUsersManagementInfo (): Promise<antares.UsersManagementInfo> {
+      const { current, version, canManage, canGrant } = await this._usersContext();
+      const canGrantCreateDb = canGrant('rolcreatedb') || (canManage && version < 160000);
+
+      const attributes: antares.UserAttributeDefinition[] = [
+         { name: 'canLogin', type: 'boolean', group: 'account', default: true },
+         { name: 'superuser', type: 'boolean', group: 'account', default: false, disabled: !canGrant('rolsuper') },
+         { name: 'createDb', type: 'boolean', group: 'account', default: false, disabled: !canGrantCreateDb },
+         { name: 'createRole', type: 'boolean', group: 'account', default: false, disabled: !canManage },
+         { name: 'inherit', type: 'boolean', group: 'account', default: true },
+         { name: 'replication', type: 'boolean', group: 'account', default: false, disabled: !canGrant('rolreplication') }
+      ];
+      if ('rolbypassrls' in current) // 9.5+
+         attributes.push({ name: 'bypassRls', type: 'boolean', group: 'account', default: false, disabled: !canGrant('rolbypassrls') });
+      attributes.push(
+         { name: 'connectionLimit', type: 'number', group: 'limits', default: -1, min: -1 },
+         { name: 'validUntil', type: 'datetime', group: 'limits', default: null }
+      );
+
+      const { rows: databases } = await this.raw('SELECT datname FROM pg_database WHERE NOT datistemplate ORDER BY datname');
+      const { rows: schemas } = await this.raw('SELECT nspname FROM pg_namespace WHERE nspname NOT LIKE \'pg\\_%\' AND nspname <> \'information_schema\' ORDER BY nspname');
+      const { rows: roles } = await this.raw('SELECT rolname FROM pg_roles ORDER BY rolname');
+
+      return {
+         currentUser: { name: current.rolname },
+         canManage,
+         hasHost: false,
+         canRename: true,
+         passwordRequired: false,
+         attributes,
+         globalPrivileges: [],
+         scopes: [
+            { name: 'database', objects: databases.map(row => row.datname), privileges: databasePrivileges },
+            { name: 'schema', objects: schemas.map(row => row.nspname), privileges: schemaPrivileges }
+         ],
+         roles: roles.map(row => row.rolname)
+      };
+   }
+
+   async getUsersList (): Promise<antares.UserAccount[]> {
+      const { current, version, isSuper, canManage } = await this._usersContext();
+      const isAdmin = version >= 160000 ? 'pg_has_role(current_user, r.oid, \'MEMBER WITH ADMIN OPTION\')' : 'false';
+      const { rows } = await this.raw(`SELECT r.rolname, r.rolcanlogin, r.rolsuper, ${isAdmin} AS is_admin FROM pg_roles r WHERE r.rolname NOT LIKE 'pg\\_%' ORDER BY r.rolname`);
+
+      return rows.map(row => {
+         let editable = row.rolname === current.rolname;
+         if (isSuper) editable = true;
+         else if (canManage) editable = editable || (version >= 160000 ? !!row.is_admin : !row.rolsuper);
+
+         return { name: row.rolname, editable, disabled: !row.rolcanlogin };
+      });
+   }
+
+   async getUserDetails (user: antares.UserIdentity): Promise<antares.UserDetails> {
+      const name = this._dialect.quoteString(user.name);
+      const role = `(SELECT oid FROM pg_roles WHERE rolname = ${name})`;
+
+      const { rows: [row] } = await this.raw(`
+         SELECT r.*, CASE WHEN r.rolvaliduntil IS NULL OR r.rolvaliduntil = 'infinity' THEN NULL
+            ELSE to_char(r.rolvaliduntil, 'YYYY-MM-DD HH24:MI:SS') END AS valid_until
+         FROM pg_roles r WHERE r.rolname = ${name}`);
+      if (!row) throw new Error(`Role ${user.name} not found`);
+
+      const { rows: databases } = await this.raw(`SELECT d.datname AS object, a.privilege_type AS privilege FROM pg_database d, aclexplode(d.datacl) a WHERE a.grantee = ${role} ORDER BY 1, 2`);
+      const { rows: schemas } = await this.raw(`SELECT n.nspname AS object, a.privilege_type AS privilege FROM pg_namespace n, aclexplode(n.nspacl) a WHERE a.grantee = ${role} ORDER BY 1, 2`);
+      const { rows: roles } = await this.raw(`SELECT b.rolname FROM pg_auth_members m JOIN pg_roles b ON b.oid = m.roleid WHERE m.member = ${role} ORDER BY 1`);
+
+      const byObject = (rows: { object: string; privilege: string }[]) => rows.reduce<Record<string, string[]>>((acc, { object, privilege }) => ({
+         ...acc,
+         [object]: [...(acc[object] ?? []), privilege]
+      }), {});
+
+      return {
+         name: row.rolname,
+         attributes: this._users.attributesOfRow(row),
+         globalPrivileges: [],
+         privileges: { database: byObject(databases), schema: byObject(schemas) },
+         roles: roles.map(r => r.rolname)
+      };
+   }
+
+   /**
+    * Runs statements as one multi-statement query: PostgreSQL applies all of them or none.
+    * `separately`: one query per statement, for statements refused inside a transaction block
+    */
+   private async _runStatements (statements: string[], { password, schema, separately }: { password?: string; schema?: string; separately?: boolean } = {}) {
+      if (!statements.length) return;
+
+      const sql = statements.join(';\n');
+      const secrets = password ? [this._dialect.quoteString(password)] : [];
+      this._logger({ cUid: this._cUid, content: maskSecrets(sql, secrets), level: 'query' });
+
+      const lease = await this._connections.acquire();
+      try {
+         if (schema) await this.use(schema, lease.connection);
+         for (const query of separately ? statements : [sql])
+            await lease.connection.query(query);
+      }
+      finally {
+         lease.release();
+      }
+   }
+
+   async createUser (params: antares.SaveUserParams) {
+      await this._runStatements(this._users.createUser(params), { password: params.password });
+   }
+
+   async alterUser (params: antares.SaveUserParams) {
+      await this._runStatements(this._users.alterUser(params), { password: params.password });
+   }
+
+   async dropUser (user: antares.UserIdentity) {
+      await this._runStatements(this._users.dropUser(await this.getUserDetails(user)));
+   }
+
+   private async _getUserTypeRow (schema: string, userType: string, searchPath = schema) {
+      const { rows: [row] } = await this.raw(`
+         SELECT t.oid, t.typname, t.typtype, t.typnotnull, t.typdefault,
+            format_type(t.typbasetype, t.typtypmod) AS base_type,
+            (SELECT format_type(r.rngsubtype, NULL) FROM pg_range r WHERE r.rngtypid = t.oid) AS subtype,
+            obj_description(t.oid, 'pg_type') AS comment
+         FROM pg_type t
+         JOIN pg_namespace n ON n.oid = t.typnamespace
+         WHERE n.nspname = ${this._dialect.quoteString(schema)} AND t.typname = ${this._dialect.quoteString(userType)}
+      `, { schema: searchPath });
+
+      if (!row || !typeKinds[row.typtype]) throw new Error(`Type ${schema}.${userType} not found`);
+      return row;
+   }
+
+   /**
+    * Types are read with the search path of their schema: format_type() does not qualify the types of that schema.
+    * `qualifyTypes` qualifies them all (SQL dumps run with an empty search path).
+    */
+   async getUserTypeInformations ({ schema, userType, qualifyTypes = false }: { schema: string; userType: string; qualifyTypes?: boolean }): Promise<antares.UserTypeDetails> {
+      const searchPath = qualifyTypes ? 'pg_catalog' : schema;
+      const row = await this._getUserTypeRow(schema, userType, searchPath);
+      const kind = typeKinds[row.typtype];
+      const details: antares.UserTypeDetails = {
+         schema,
+         name: row.typname,
+         kind,
+         comment: row.comment || '',
+         values: [],
+         attributes: [],
+         baseType: kind === 'domain' ? row.base_type : kind === 'range' ? row.subtype : '',
+         notNull: kind === 'domain' ? !!row.typnotnull : false,
+         default: kind === 'domain' ? row.typdefault || '' : '',
+         checks: []
+      };
+
+      if (kind === 'enum') {
+         const { rows } = await this.raw(`SELECT enumlabel FROM pg_enum WHERE enumtypid = ${row.oid} ORDER BY enumsortorder`);
+         details.values = rows.map(r => ({ name: r.enumlabel, oldName: r.enumlabel }));
+      }
+      else if (kind === 'composite') {
+         const { rows } = await this.raw(`
+            SELECT a.attname, format_type(a.atttypid, a.atttypmod) AS type
+            FROM pg_attribute a
+            JOIN pg_type t ON t.typrelid = a.attrelid
+            WHERE t.oid = ${row.oid} AND a.attnum > 0 AND NOT a.attisdropped
+            ORDER BY a.attnum
+         `, { schema: searchPath });
+         details.attributes = rows.map(r => ({ name: r.attname, type: r.type, oldName: r.attname }));
+      }
+      else if (kind === 'domain') {
+         const { rows } = await this.raw(`SELECT conname, pg_get_constraintdef(oid) AS definition FROM pg_constraint WHERE contypid = ${row.oid} AND contype = 'c' ORDER BY conname`);
+         details.checks = rows.map(r => ({ name: r.conname, clause: this._types.checkClause(r.definition), oldName: r.conname }));
+      }
+
+      return details;
+   }
+
+   async createUserType (params: antares.UserTypeDetails) {
+      await this._runStatements(this._types.createType(params), { schema: params.schema });
+   }
+
+   async alterUserType (params: antares.AlterUserTypeParams) {
+      const statements = this._types.alterType(params);
+      // Before PostgreSQL 12 ALTER TYPE ... ADD VALUE can not run inside a transaction block
+      const separately = !this.isServerVersionInRange({ minVersion: '12' }) && statements.some(sql => / ADD VALUE /.test(sql));
+      await this._runStatements(statements, { schema: params.original.schema, separately });
+   }
+
+   async dropUserType ({ schema, userType }: { schema: string; userType: string }) {
+      const row = await this._getUserTypeRow(schema, userType);
+      await this._runStatements([this._types.dropType({ schema, name: row.typname, kind: typeKinds[row.typtype] })]);
+   }
+
    async createSchema (params: {name: string}) {
-      return await this.raw(`CREATE SCHEMA "${params.name}"`);
+      return await this.raw(this._ddl.createSchema(params));
    }
 
    // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -873,230 +1030,28 @@ export class PostgreSQLClient extends BaseClient {
    }
 
    async dropSchema (params: { database: string }) {
-      return await this.raw(`DROP SCHEMA "${params.database}" CASCADE`);
+      return await this.raw(this._ddl.dropSchema(params));
    }
 
+   // The search path of the connection running the DDL is the table schema: user-defined types of that schema are not qualified
    async createTable (params: antares.CreateTableParams) {
-      const {
-         schema,
-         fields,
-         foreigns,
-         indexes,
-         options
-      } = params;
-      const newColumns: string[] = [];
-      const newIndexes: string[] = [];
-      const manageIndexes: string[] = [];
-      const newForeigns: string[] = [];
-      const modifyComment: string[] = [];
-
-      let sql = `CREATE TABLE "${schema}"."${options.name}"`;
-
-      // ADD FIELDS
-      fields.forEach(field => {
-         const typeInfo = this.getTypeInfo(field.type);
-         const length = typeInfo.length ? field.enumValues || field.numLength || field.charLength || field.datePrecision : false;
-
-         newColumns.push(`"${field.name}" 
-            ${field.type.toUpperCase()}${length ? `(${length}${field.numScale !== null ? `,${field.numScale}` : ''})` : ''} 
-            ${field.unsigned ? 'UNSIGNED' : ''} 
-            ${field.zerofill ? 'ZEROFILL' : ''}
-            ${field.nullable ? 'NULL' : 'NOT NULL'}
-            ${field.default !== null ? `DEFAULT ${field.default || '\'\''}` : ''}
-            ${field.onUpdate ? `ON UPDATE ${field.onUpdate}` : ''}`);
-         if (field.comment != null)
-            modifyComment.push(`COMMENT ON COLUMN "${schema}"."${options.name}"."${field.name}" IS '${field.comment}'`);
-      });
-
-      // ADD INDEX
-      indexes.forEach(index => {
-         const fields = index.fields.map(field => `${field}`).join(',');
-         const type = index.type;
-
-         if (type === 'PRIMARY')
-            newIndexes.push(`PRIMARY KEY (${fields})`);
-         else if (type === 'UNIQUE')
-            newIndexes.push(`CONSTRAINT "${index.name}" UNIQUE (${fields})`);
-         else
-            manageIndexes.push(`CREATE INDEX "${index.name}" ON "${schema}"."${options.name}" (${fields})`);
-      });
-
-      // ADD FOREIGN KEYS
-      foreigns.forEach(foreign => {
-         newForeigns.push(`CONSTRAINT "${foreign.constraintName}" FOREIGN KEY ("${foreign.field}") REFERENCES "${schema}"."${foreign.refTable}" ("${foreign.refField}") ON UPDATE ${foreign.onUpdate} ON DELETE ${foreign.onDelete}`);
-      });
-
-      sql = `${sql} (${[...newColumns, ...newIndexes, ...newForeigns].join(', ')}); `;
-      if (manageIndexes.length) sql = `${sql} ${manageIndexes.join(';')}; `;
-      // TABLE COMMENT
-      if (options.comment != null) sql = `${sql} COMMENT ON TABLE "${schema}"."${options.name}" IS '${options.comment}'; `;
-      // FIELDS COMMENT
-      if (modifyComment.length) sql = `${sql} ${modifyComment.join(';')}; `;
-
-      return await this.raw(sql);
+      return await this.raw(this._ddl.createTable(params), { schema: params.schema });
    }
 
    async alterTable (params: antares.AlterTableParams) {
-      const {
-         table,
-         schema,
-         additions,
-         deletions,
-         changes,
-         indexChanges,
-         foreignChanges,
-         options
-      } = params;
-
-      if (schema !== 'public')
-         await this.use(schema);
-
-      let sql = '';
-      const alterColumns: string[] = [];
-      const renameColumns: string[] = [];
-      const createSequences: string[] = [];
-      const manageIndexes: string[] = [];
-      const modifyComment: string[] = [];
-
-      // ADD FIELDS
-      additions.forEach(addition => {
-         const typeInfo = this.getTypeInfo(addition.type);
-         const length = typeInfo.length ? addition.numLength || addition.charLength || addition.datePrecision : false;
-
-         alterColumns.push(`ADD COLUMN "${addition.name}" 
-            ${addition.type.toUpperCase()}${length ? `(${length}${addition.numScale !== null ? `,${addition.numScale}` : ''})` : ''}${addition.isArray ? '[]' : ''} 
-            ${addition.unsigned ? 'UNSIGNED' : ''} 
-            ${addition.zerofill ? 'ZEROFILL' : ''}
-            ${addition.nullable ? 'NULL' : 'NOT NULL'}
-            ${addition.default !== null ? `DEFAULT ${addition.default || '\'\''}` : ''}
-            ${addition.onUpdate ? `ON UPDATE ${addition.onUpdate}` : ''}`);
-         if (addition.comment != null)
-            modifyComment.push(`COMMENT ON COLUMN "${schema}"."${table}"."${addition.name}" IS '${addition.comment}'`);
-      });
-
-      // ADD INDEX
-      indexChanges.additions.forEach(addition => {
-         const fields = addition.fields.map(field => `"${field}"`).join(',');
-         const type = addition.type;
-
-         if (type === 'PRIMARY')
-            alterColumns.push(`ADD PRIMARY KEY (${fields})`);
-         else if (type === 'UNIQUE')
-            alterColumns.push(`ADD CONSTRAINT "${addition.name}" UNIQUE (${fields})`);
-         else
-            manageIndexes.push(`CREATE INDEX "${addition.name}" ON "${schema}"."${table}" (${fields})`);
-      });
-
-      // ADD FOREIGN KEYS
-      foreignChanges.additions.forEach(addition => {
-         alterColumns.push(`ADD CONSTRAINT "${addition.constraintName}" FOREIGN KEY ("${addition.field}") REFERENCES "${schema}"."${addition.refTable}" (${addition.refField}) ON UPDATE ${addition.onUpdate} ON DELETE ${addition.onDelete}`);
-      });
-
-      // CHANGE FIELDS
-      changes.forEach(change => {
-         const typeInfo = this.getTypeInfo(change.type);
-         const length = typeInfo.length ? change.numLength || change.charLength || change.datePrecision : false;
-         let localType;
-
-         switch (change.type) {
-            case 'SERIAL':
-               localType = 'integer';
-               break;
-            case 'SMALLSERIAL':
-               localType = 'smallint';
-               break;
-            case 'BIGSERIAL':
-               localType = 'bigint';
-               break;
-            default:
-               localType = change.type.toLowerCase();
-         }
-
-         alterColumns.push(`ALTER COLUMN "${change.name}" TYPE ${localType}${length ? `(${length}${change.numScale ? `,${change.numScale}` : ''})` : ''}${change.isArray ? '[]' : ''} USING "${change.name}"::${localType}`);
-         alterColumns.push(`ALTER COLUMN "${change.name}" ${change.nullable ? 'DROP NOT NULL' : 'SET NOT NULL'}`);
-         alterColumns.push(`ALTER COLUMN "${change.name}" ${change.default !== null ? `SET DEFAULT ${change.default || '\'\''}` : 'DROP DEFAULT'}`);
-
-         if (['SERIAL', 'SMALLSERIAL', 'BIGSERIAL'].includes(change.type)) {
-            const sequenceName = `${table}_${change.name}_seq`.replace(' ', '_');
-            createSequences.push(`CREATE SEQUENCE IF NOT EXISTS ${sequenceName} OWNED BY "${table}"."${change.name}"`);
-            alterColumns.push(`ALTER COLUMN "${change.name}" SET DEFAULT nextval('${sequenceName}')`);
-         }
-
-         if (change.orgName !== change.name)
-            renameColumns.push(`ALTER TABLE "${schema}"."${table}" RENAME COLUMN "${change.orgName}" TO "${change.name}"`);
-         if (change.comment != null)
-            modifyComment.push(`COMMENT ON COLUMN "${schema}"."${table}"."${change.name}" IS '${change.comment}'`);
-      });
-
-      // CHANGE INDEX
-      indexChanges.changes.forEach(change => {
-         if (['PRIMARY', 'UNIQUE'].includes(change.oldType))
-            alterColumns.push(`DROP CONSTRAINT ${change.oldName}`);
-         else
-            manageIndexes.push(`DROP INDEX ${change.oldName}`);
-
-         const fields = change.fields.map(field => `"${field}"`).join(',');
-         const type = change.type;
-
-         if (type === 'PRIMARY')
-            alterColumns.push(`ADD PRIMARY KEY (${fields})`);
-         else if (type === 'UNIQUE')
-            alterColumns.push(`ADD CONSTRAINT "${change.name}" UNIQUE (${fields})`);
-         else
-            manageIndexes.push(`CREATE INDEX "${change.name}" ON "${schema}"."${table}" (${fields})`);
-      });
-
-      // CHANGE FOREIGN KEYS
-      foreignChanges.changes.forEach(change => {
-         alterColumns.push(`DROP CONSTRAINT "${change.oldName}"`);
-         alterColumns.push(`ADD CONSTRAINT "${change.constraintName}" FOREIGN KEY (${change.field}) REFERENCES "${schema}"."${change.refTable}" ("${change.refField}") ON UPDATE ${change.onUpdate} ON DELETE ${change.onDelete}`);
-      });
-
-      // DROP FIELDS
-      deletions.forEach(deletion => {
-         alterColumns.push(`DROP COLUMN "${deletion.name}"`);
-      });
-
-      // DROP INDEX
-      indexChanges.deletions.forEach(deletion => {
-         if (['PRIMARY', 'UNIQUE'].includes(deletion.type))
-            alterColumns.push(`DROP CONSTRAINT "${deletion.name}"`);
-         else
-            manageIndexes.push(`DROP INDEX "${deletion.name}"`);
-      });
-
-      // DROP FOREIGN KEYS
-      foreignChanges.deletions.forEach(deletion => {
-         alterColumns.push(`DROP CONSTRAINT "${deletion.constraintName}"`);
-      });
-
-      if (alterColumns.length) sql += `ALTER TABLE "${schema}"."${table}" ${alterColumns.join(', ')}; `;
-      if (createSequences.length) sql = `${createSequences.join(';')}; ${sql}`;
-      if (manageIndexes.length) sql = `${manageIndexes.join(';')}; ${sql}`;
-      // TABLE COMMENT
-      if (options.comment != null) sql = `${sql} COMMENT ON TABLE "${schema}"."${table}" IS '${options.comment}'; `;
-      // FIELDS COMMENT
-      if (modifyComment.length) sql = `${sql} ${modifyComment.join(';')}; `;
-      if (options.name) sql += `ALTER TABLE "${schema}"."${table}" RENAME TO "${options.name}"; `;
-      // RENAME
-      if (renameColumns.length) sql = `${renameColumns.join(';')}; ${sql}`;
-
-      return await this.raw(sql);
+      return await this.raw(this._ddl.alterTable(params), { schema: params.schema });
    }
 
    async duplicateTable (params: { schema: string; table: string }) {
-      const sql = `CREATE TABLE "${params.schema}"."${params.table}_copy" (LIKE "${params.schema}"."${params.table}" INCLUDING ALL)`;
-      return await this.raw(sql);
+      return await this.raw(this._ddl.duplicateTable(params));
    }
 
    async truncateTable (params: { schema: string; table: string }) {
-      const sql = `TRUNCATE TABLE "${params.schema}"."${params.table}"`;
-      return await this.raw(sql);
+      return await this.raw(this._ddl.truncateTable(params));
    }
 
    async dropTable (params: { schema: string; table: string }) {
-      const sql = `DROP TABLE "${params.schema}"."${params.table}"`;
-      return await this.raw(sql);
+      return await this.raw(this._ddl.dropTable(params));
    }
 
    async getViewInformations ({ schema, view }: { schema: string; view: string }) {
@@ -1132,41 +1087,34 @@ export class PostgreSQLClient extends BaseClient {
    }
 
    async dropView (params: { schema: string; view: string }) {
-      const sql = `DROP VIEW "${params.schema}"."${params.view}"`;
-      return await this.raw(sql);
+      return await this.raw(this._ddl.dropView(params));
    }
 
    async dropMaterializedView (params: { schema: string; view: string }) {
-      const sql = `DROP MATERIALIZED VIEW "${params.schema}"."${params.view}"`;
-      return await this.raw(sql);
+      return await this.raw(this._ddl.dropMaterializedView(params));
    }
 
-   async alterView ({ view }: { view: antares.AlterViewParams }) {
-      let sql = `CREATE OR REPLACE VIEW "${view.schema}"."${view.oldName}" AS ${view.sql}`;
-
-      if (view.name !== view.oldName)
-         sql += `; ALTER VIEW "${view.schema}"."${view.oldName}" RENAME TO "${view.name}"`;
-
-      return await this.raw(sql);
+   async alterView (params: { view: antares.AlterViewParams }) {
+      return await this.raw(this._ddl.alterView(params));
    }
 
    async alterMaterializedView ({ view }: { view: antares.AlterViewParams }) {
-      let sql = `CREATE OR REPLACE MATERIALIZED VIEW "${view.schema}"."${view.oldName}" AS ${view.sql}`;
+      // PostgreSQL can't replace the query of a materialized view: validate the new definition
+      // on a temporary copy, then drop and recreate it (same approach as alterTrigger/alterRoutine)
+      const tempName = `Antares_${view.name}_tmp`;
 
-      if (view.name !== view.oldName)
-         sql += `; ALTER VIEW "${view.schema}"."${view.oldName}" RENAME TO "${view.name}"`;
-
-      return await this.raw(sql);
+      await this.createMaterializedView({ ...view, name: tempName });
+      await this.dropMaterializedView({ schema: view.schema, view: tempName });
+      await this.dropMaterializedView({ schema: view.schema, view: view.oldName });
+      return await this.createMaterializedView(view);
    }
 
    async createView (params: antares.CreateViewParams) {
-      const sql = `CREATE VIEW "${params.schema}"."${params.name}" AS ${params.sql}`;
-      return await this.raw(sql);
+      return await this.raw(this._ddl.createView(params));
    }
 
    async createMaterializedView (params: antares.CreateViewParams) {
-      const sql = `CREATE MATERIALIZED VIEW "${params.schema}"."${params.name}" AS ${params.sql}`;
-      return await this.raw(sql);
+      return await this.raw(this._ddl.createMaterializedView(params));
    }
 
    async getTriggerInformations ({ schema, trigger }: { schema: string; trigger: string }) {
@@ -1208,9 +1156,7 @@ export class PostgreSQLClient extends BaseClient {
    }
 
    async dropTrigger (params: { schema: string; trigger: string }) {
-      const triggerParts = params.trigger.split('.');
-      const sql = `DROP TRIGGER "${triggerParts[1]}" ON "${params.schema}"."${triggerParts[0]}"`;
-      return await this.raw(sql);
+      return await this.raw(this._ddl.dropTrigger(params));
    }
 
    async alterTrigger ({ trigger } : {trigger: antares.AlterTriggerParams}) {
@@ -1229,25 +1175,19 @@ export class PostgreSQLClient extends BaseClient {
    }
 
    async createTrigger (params: antares.CreateTriggerParams) {
-      const eventsString = Array.isArray(params.event) ? params.event.join(' OR ') : params.event;
-      const sql = `CREATE TRIGGER "${params.name}" ${params.activation} ${eventsString} ON "${params.schema}"."${params.table}" FOR EACH ROW ${params.sql}`;
-      return await this.raw(sql, { split: false });
+      return await this.raw(this._ddl.createTrigger(params), { split: false });
    }
 
-   async enableTrigger ({ schema, trigger }: { schema: string; trigger: string }) {
-      const [table, triggerName] = trigger.split('.');
-      const sql = `ALTER TABLE "${schema}"."${table}" ENABLE TRIGGER "${triggerName}"`;
-      return await this.raw(sql, { split: false });
+   async enableTrigger (params: { schema: string; trigger: string }) {
+      return await this.raw(this._ddl.enableTrigger(params), { split: false });
    }
 
-   async disableTrigger ({ schema, trigger }: { schema: string; trigger: string }) {
-      const [table, triggerName] = trigger.split('.');
-      const sql = `ALTER TABLE "${schema}"."${table}" DISABLE TRIGGER "${triggerName}"`;
-      return await this.raw(sql, { split: false });
+   async disableTrigger (params: { schema: string; trigger: string }) {
+      return await this.raw(this._ddl.disableTrigger(params), { split: false });
    }
 
    async getRoutineInformations ({ schema, routine }: { schema: string; routine: string }) {
-      const sql = `SELECT pg_get_functiondef((SELECT oid FROM pg_proc WHERE proname = '${routine}'));`;
+      const sql = `SELECT pg_get_functiondef((SELECT p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE p.proname = ${this.dialect.quoteString(routine)} AND n.nspname = ${this.dialect.quoteString(schema)} LIMIT 1));`;
       const results = await this.raw(sql);
 
       return results.rows.map(async row => {
@@ -1279,7 +1219,7 @@ export class PostgreSQLClient extends BaseClient {
             AND proc.routine_type = 'PROCEDURE'
             AND proc.routine_name = '${routine}'
             AND proc.specific_schema = '${schema}'
-            AND args.data_type != NULL
+            AND args.data_type IS NOT NULL
          ORDER BY procedure_schema,
             specific_name,
             procedure_name,
@@ -1299,21 +1239,18 @@ export class PostgreSQLClient extends BaseClient {
 
          return {
             definer: '',
-            sql: row.pg_get_functiondef.match(/(\$(.*)\$)(.*)(\$(.*)\$)/gs)[0],
             parameters: parameters || [],
             name: routine,
             comment: '',
-            security: row.pg_get_functiondef.includes('SECURITY DEFINER') ? 'DEFINER' : 'INVOKER',
             deterministic: null as null,
             dataAccess: null as null,
-            language: row.pg_get_functiondef.match(/(?<=LANGUAGE )(.*)(?<=[\S+\n\r\s])/gm)[0]
+            ...parseFunctionDefinition(row.pg_get_functiondef)
          };
       })[0];
    }
 
    async dropRoutine (params: { schema: string; routine: string }) {
-      const sql = `DROP PROCEDURE "${params.schema}"."${params.routine}"`;
-      return await this.raw(sql);
+      return await this.raw(this._ddl.dropRoutine(params));
    }
 
    async alterRoutine ({ routine }: {routine: antares.AlterRoutineParams}) {
@@ -1332,22 +1269,9 @@ export class PostgreSQLClient extends BaseClient {
    }
 
    async createRoutine (routine: antares.CreateRoutineParams) {
-      const parameters = 'parameters' in routine
-         ? routine.parameters.reduce((acc, curr) => {
-            acc.push(`${curr.context} ${curr.name} ${curr.type}`);
-            return acc;
-         }, []).join(',')
-         : '';
-
       if (routine.schema !== 'public')
          await this.use(routine.schema);
-
-      const sql = `CREATE PROCEDURE "${routine.schema}"."${routine.name}"(${parameters})
-         LANGUAGE ${routine.language}
-         SECURITY ${routine.security}
-         AS ${routine.sql}`;
-
-      return await this.raw(sql, { split: false });
+      return await this.raw(this._ddl.createRoutine(routine), { split: false });
    }
 
    async getFunctionInformations ({ schema, func }: { schema: string; func: string }) {
@@ -1363,7 +1287,7 @@ export class PostgreSQLClient extends BaseClient {
       }
       /* eslint-enable camelcase */
 
-      const sql = `SELECT pg_get_functiondef((SELECT oid FROM pg_proc WHERE proname = '${func}'));`;
+      const sql = `SELECT pg_get_functiondef((SELECT p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE p.proname = ${this.dialect.quoteString(func)} AND n.nspname = ${this.dialect.quoteString(schema)} LIMIT 1));`;
       const results = await this.raw<antares.QueryResult<CreateFunctionResult>>(sql);
 
       return results.rows.map(async row => {
@@ -1414,22 +1338,18 @@ export class PostgreSQLClient extends BaseClient {
 
          return {
             definer: '',
-            sql: row.pg_get_functiondef.match(/(\$(.*)\$)(.*)(\$(.*)\$)/gs)[0],
             parameters: parameters || [],
             name: func,
             comment: '',
-            security: row.pg_get_functiondef.includes('SECURITY DEFINER') ? 'DEFINER' : 'INVOKER',
             deterministic: null as null,
             dataAccess: null as null,
-            language: row.pg_get_functiondef.match(/(?<=LANGUAGE )(.*)(?<=[\S+\n\r\s])/gm)[0],
-            returns: row.pg_get_functiondef.match(/(?<=RETURNS )(.*)(?<=[\S+\n\r\s])/gm)[0].replace('SETOF ', '').toUpperCase()
+            ...parseFunctionDefinition(row.pg_get_functiondef)
          };
       })[0];
    }
 
    async dropFunction (params: { schema: string; func: string }) {
-      const sql = `DROP FUNCTION "${params.schema}"."${params.func}"`;
-      return await this.raw(sql);
+      return await this.raw(this._ddl.dropFunction(params));
    }
 
    /**
@@ -1454,70 +1374,32 @@ export class PostgreSQLClient extends BaseClient {
    }
 
    async createFunction (func: antares.CreateFunctionParams) {
-      const parameters = 'parameters' in func
-         ? func.parameters.reduce((acc, curr) => {
-            acc.push(`${curr.context} ${curr.name || ''} ${curr.type}`);
-            return acc;
-         }, []).join(',')
-         : '';
-
       if (func.schema !== 'public')
          await this.use(func.schema);
-
-      const body = func.returns ? func.sql : '$function$\n$function$';
-
-      const sql = `CREATE FUNCTION "${func.schema}"."${func.name}" (${parameters})
-         RETURNS ${func.returns || 'void'}
-         LANGUAGE ${func.language}
-         SECURITY ${func.security}
-         AS ${body}`;
-
-      return await this.raw(sql, { split: false });
+      return await this.raw(this._ddl.createFunction(func), { split: false });
    }
 
-   async alterTriggerFunction ({ func }: { func: antares.CreateFunctionParams}) {
-      if (func.schema !== 'public')
-         await this.use(func.schema);
-
-      const body = func.returns ? func.sql : '$function$\n$function$';
-
-      const sql = `CREATE OR REPLACE FUNCTION "${func.schema}"."${func.name}" ()
-         RETURNS TRIGGER
-         LANGUAGE ${func.language}
-         AS ${body}`;
-
-      return await this.raw(sql, { split: false });
+   async alterTriggerFunction (params: { func: antares.CreateFunctionParams}) {
+      if (params.func.schema !== 'public')
+         await this.use(params.func.schema);
+      return await this.raw(this._ddl.alterTriggerFunction(params), { split: false });
    }
 
    async createTriggerFunction (func: antares.CreateFunctionParams) {
       if (func.schema !== 'public')
          await this.use(func.schema);
-
-      const body = func.returns ? func.sql : '$function$\r\nBEGIN\r\n\r\nEND\r\n$function$';
-
-      const sql = `CREATE FUNCTION "${func.schema}"."${func.name}" ()
-         RETURNS TRIGGER
-         LANGUAGE ${func.language}
-         AS ${body}`;
-
-      return await this.raw(sql, { split: false });
+      return await this.raw(this._ddl.createTriggerFunction(func), { split: false });
    }
 
    async getVariables () {
-      interface ShowVariablesResult {
-         name: string;
-         setting: string;
-      }
+      const { rows } = await this.raw<antares.QueryResult<PgSettingRow>>(
+         'SELECT name, setting, unit, category, short_desc, source, boot_val, context FROM pg_catalog.pg_settings ORDER BY name'
+      );
+      return mapPgSettings(rows);
+   }
 
-      const sql = 'SHOW ALL';
-      const results = await this.raw<antares.QueryResult<ShowVariablesResult>>(sql);
-
-      return results.rows.map(row => {
-         return {
-            name: row.name,
-            value: row.setting
-         };
-      });
+   async getDefaultCollation (): Promise<string | null> {
+      return null;
    }
 
    async getEngines () {
@@ -1530,12 +1412,13 @@ export class PostgreSQLClient extends BaseClient {
    }
 
    async getVersion () {
-      const sql = 'SELECT version()';
+      // server_version_num is reliable, version() can be customized (forks, beta builds)
+      const sql = 'SELECT version(), current_setting(\'server_version_num\') AS num';
       const { rows } = await this.raw(sql);
       const infos = rows[0].version.split(',');
 
       return {
-         number: infos[0].split(' ')[1],
+         number: pgVersionFromNum(rows[0].num) || infos[0].split(' ')[1],
          name: infos[0].split(' ')[0],
          arch: infos[1],
          os: infos[2]
@@ -1562,94 +1445,52 @@ export class PostgreSQLClient extends BaseClient {
    }
 
    async killProcess (id: number) {
-      return await this.raw(`SELECT pg_terminate_backend(${id})`);
+      return await this.raw(this._ddl.killProcess(id));
    }
 
    async killTabQuery (tabUid: string) {
-      const id = this._runningConnections.get(tabUid);
+      const id = this._connections.runningId(tabUid);
       if (id)
          return await this.raw(`SELECT pg_cancel_backend(${id})`);
    }
 
    async commitTab (tabUid: string) {
-      const connection = this._connectionsToCommit.get(tabUid);
-      if (connection) {
-         await connection.query('COMMIT');
-         return this.destroyConnectionToCommit(tabUid);
-      }
+      await this._connections.commitTab(tabUid);
    }
 
    async rollbackTab (tabUid: string) {
-      const connection = this._connectionsToCommit.get(tabUid);
-      if (connection) {
-         await connection.query('ROLLBACK');
-         return this.destroyConnectionToCommit(tabUid);
-      }
+      await this._connections.rollbackTab(tabUid);
    }
 
    destroyConnectionToCommit (tabUid: string) {
-      const connection = this._connectionsToCommit.get(tabUid);
-      if (connection) {
-         (connection as pg.Client).end();
-         this._connectionsToCommit.delete(tabUid);
-      }
+      this._connections.closeTab(tabUid);
    }
 
-   getSQL () {
-      // SELECT
-      const selectArray = this._query.select.reduce(this._reducer, []);
-      let selectRaw = '';
+   /**
+    * Rows of a statement up to `maxRows`, read through a cursor: the rows beyond are never sent by the server.
+    * Breaking the loop destroys the stream, which closes the cursor
+    */
+   private async _readRows (connection: pg.Client | pg.PoolClient, text: string, nest: boolean, maxRows: number) {
+      const stream = connection.query(new QueryStream(text, [], {
+         rowMode: nest ? 'array' : undefined,
+         batchSize: Math.min(maxRows + 1, 1000)
+      }));
+      const rows: unknown[] = [];
+      let truncated = false;
 
-      if (selectArray.length)
-         selectRaw = selectArray.length ? `SELECT ${selectArray.join(', ')} ` : 'SELECT * ';
-
-      // FROM
-      let fromRaw = '';
-
-      if (!this._query.update.length && !Object.keys(this._query.insert).length && !!this._query.from)
-         fromRaw = 'FROM';
-      else if (Object.keys(this._query.insert).length)
-         fromRaw = 'INTO';
-
-      fromRaw += this._query.from ? ` ${this._query.schema ? `"${this._query.schema}".` : ''}"${this._query.from}" ` : '';
-
-      // WHERE
-      const whereArray = this._query.where.reduce(this._reducer, []);
-      const whereRaw = whereArray.length ? `WHERE ${whereArray.join(' AND ')} ` : '';
-
-      // UPDATE
-      const updateArray = this._query.update.reduce(this._reducer, []);
-      const updateRaw = updateArray.length ? `SET ${updateArray.join(', ')} ` : '';
-
-      // INSERT
-      let insertRaw = '';
-
-      if (this._query.insert.length) {
-         const fieldsList = Object.keys(this._query.insert[0]).map(f => `"${f}"`);
-         const rowsList = this._query.insert.map(el => `(${Object.values(el).join(', ')})`);
-
-         insertRaw = `(${fieldsList.join(', ')}) VALUES ${rowsList.join(', ')} `;
+      for await (const row of stream) {
+         if (rows.length === maxRows) {
+            truncated = true;
+            break;
+         }
+         rows.push(row);
       }
 
-      // GROUP BY
-      const groupByArray = this._query.groupBy.reduce(this._reducer, []);
-      const groupByRaw = groupByArray.length ? `GROUP BY ${groupByArray.join(', ')} ` : '';
-
-      // ORDER BY
-      const orderByArray = this._query.orderBy.reduce(this._reducer, []);
-      const orderByRaw = orderByArray.length ? `ORDER BY ${orderByArray.join(', ')} ` : '';
-
-      // LIMIT
-      const limitRaw = selectArray.length && this._query.limit ? `LIMIT ${this._query.limit} ` : '';
-
-      // OFFSET
-      const offsetRaw = selectArray.length && this._query.offset ? `OFFSET ${this._query.offset} ` : '';
-
-      return `${selectRaw}${updateRaw ? 'UPDATE' : ''}${insertRaw ? 'INSERT ' : ''}${this._query.delete ? 'DELETE ' : ''}${fromRaw}${updateRaw}${whereRaw}${groupByRaw}${orderByRaw}${limitRaw}${offsetRaw}${insertRaw}`;
+      return { rows, fields: (stream._result?.fields ?? []) as pg.FieldDef[], truncated };
    }
 
    async raw<T = antares.QueryResult> (sql: string, args?: antares.QueryParams) {
-      this._logger({ cUid: this._cUid, content: sql, level: 'query' });
+      this._logger({ cUid: this._cUid, content: args?.logContent ?? sql, level: 'query' });
 
       args = {
          nest: false,
@@ -1661,7 +1502,7 @@ export class PostgreSQLClient extends BaseClient {
       };
 
       if (!args.comments)
-         sql = removeComments(sql);
+         sql = removeComments(sql, 'pg');
 
       const resultsArr: antares.QueryResult[] = [];
       let paramsArr = [];
@@ -1669,40 +1510,38 @@ export class PostgreSQLClient extends BaseClient {
          ? this._querySplitter(sql, 'pg')
          : [sql];
 
-      let connection: pg.Client | pg.PoolClient;
-      const isPool = this._connection instanceof pg.Pool;
-
-      if (!args.autocommit && args.tabUid) { // autocommit OFF
-         if (this._connectionsToCommit.has(args.tabUid))
-            connection = this._connectionsToCommit.get(args.tabUid);
-         else {
-            connection = await this.getConnection();
-            await connection.query('START TRANSACTION');
-            this._connectionsToCommit.set(args.tabUid, connection);
-         }
-      }
-      else { // autocommit ON
-         connection = isPool ? await this._connection.connect() as pg.PoolClient : this._connection as pg.Client;
-      }
-
-      if (args.tabUid && isPool)
-         this._runningConnections.set(args.tabUid, (connection as pg.PoolClient & { processID: number }).processID);
+      const lease = await this._connections.acquire(args);
+      const connection = lease.connection;
 
       if (args.schema)
          await this.use(args.schema, connection);
 
+      // Statements of the script, to tell where it stopped if one fails
+      const statementCount = queries.filter(statement => statement).length;
+      let statementIndex = 0;
+
       for (const query of queries) {
          if (!query) continue;
+         statementIndex++;
 
          const timeStart = new Date();
          let timeStop: Date;
          let keysArr: antares.QueryForeign[] = [];
+         let truncated = false;
 
          // eslint-disable-next-line @typescript-eslint/no-explicit-any
          const { rows, report, fields, keys, duration }: any = await new Promise((resolve, reject) => {
             (async () => {
                try {
-                  const res = await connection.query({ rowMode: args.nest ? 'array' : null, text: query });
+                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                  let res: { rows: any[]; fields: pg.FieldDef[] };
+                  if (args.maxRows && READS_ROWS.test(query)) {
+                     const limited = await this._readRows(connection, query, args.nest, args.maxRows);
+                     res = limited;
+                     truncated = limited.truncated;
+                  }
+                  else
+                     res = await connection.query({ rowMode: args.nest ? 'array' : null, text: query });
 
                   timeStop = new Date();
 
@@ -1717,24 +1556,21 @@ export class PostgreSQLClient extends BaseClient {
                   const { rows, fields } = res;
                   let queryResult;
                   let tablesInfo: { table: string; schema: string }[];
+                  let aliases: string[] = [];
 
                   if (args.nest) {
                      const tablesID = [...new Set(fields.map(field => field.tableID))].toString();
                      tablesInfo = await this.getTableByIDs(tablesID);
 
-                     queryResult = rows.map(row => {
-                        return row.reduce((acc, curr, i) => {
-                           const table = tablesInfo[fields[i].tableID] ? tablesInfo[fields[i].tableID].table : '';
-                           acc[`${table ? `${table}.` : ''}${fields[i].name}`] = curr;
-                           return acc;
-                        }, {});
-                     });
+                     const prefixes = fields.map(field => tablesInfo[field.tableID] ? `${tablesInfo[field.tableID].table}.` : '');
+                     aliases = uniqueColumnNames(fields.map(field => field.name), prefixes);
+                     queryResult = arrayRowsToObjects(rows, aliases.map((alias, i) => `${prefixes[i]}${alias}`));
                   }
                   else
                      queryResult = rows;
 
                   let remappedFields = fields
-                     ? fields.map(field => {
+                     ? fields.map((field, i) => {
                         if (!field || Array.isArray(field))
                            return undefined;
 
@@ -1749,7 +1585,7 @@ export class PostgreSQLClient extends BaseClient {
                         return {
                            ...field,
                            name: field.name,
-                           alias: field.name,
+                           alias: aliases[i] ?? field.name,
                            schema,
                            table,
                            // TODO: pick ast.from index if multiple
@@ -1797,10 +1633,7 @@ export class PostgreSQLClient extends BaseClient {
                               });
                            }
                            catch (err) {
-                              if (isPool && args.autocommit) {
-                                 (connection as pg.PoolClient).release();
-                                 this._runningConnections.delete(args.tabUid);
-                              }
+                              lease.release();
                               reject(err);
                            }
 
@@ -1809,10 +1642,7 @@ export class PostgreSQLClient extends BaseClient {
                               keysArr = keysArr ? [...keysArr, ...response] : response;
                            }
                            catch (err) {
-                              if (isPool && args.autocommit) {
-                                 (connection as pg.PoolClient).release();
-                                 this._runningConnections.delete(args.tabUid);
-                              }
+                              lease.release();
                               reject(err);
                            }
                         }
@@ -1828,22 +1658,16 @@ export class PostgreSQLClient extends BaseClient {
                   });
                }
                catch (err) {
-                  if (isPool && args.autocommit) {
-                     (connection as pg.PoolClient).release();
-                     this._runningConnections.delete(args.tabUid);
-                  }
+                  lease.release();
                   reject(err);
                }
             })();
-         });
+         }).catch(failedStatement(query, statementIndex, statementCount, resultsArr, { client: 'pg', hints: pgErrorHints }));
 
-         resultsArr.push({ rows, report, fields, keys, duration });
+         resultsArr.push({ rows, report, fields, keys, duration, ...(truncated ? { truncated } : {}) });
       }
 
-      if (isPool && args.autocommit) {
-         (connection as pg.PoolClient).release();
-         this._runningConnections.delete(args.tabUid);
-      }
+      lease.release();
 
       const result = resultsArr.length === 1 ? resultsArr[0] : resultsArr;
 

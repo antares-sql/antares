@@ -1,5 +1,5 @@
 <template>
-   <div v-show="isSelected" class="workspace-query-tab column col-12 columns col-gapless">
+   <div v-show="isVisible" class="workspace-query-tab column col-12 columns col-gapless">
       <div class="workspace-query-runner column col-12">
          <div class="workspace-query-runner-footer">
             <div class="workspace-query-buttons">
@@ -11,7 +11,7 @@
                >
                   <BaseIcon
                      class="mr-1"
-                     icon-name="mdiContentSave"
+                     icon-name="save"
                      :size="24"
                   />
                   <span>{{ t('general.save') }}</span>
@@ -19,79 +19,79 @@
                <button
                   :disabled="!isChanged || isSaving"
                   class="btn btn-link btn-sm mr-0"
-                  :title="t('database.clearChanges')"
+                  :title="t('database.discardChanges')"
                   @click="clearChanges"
                >
                   <BaseIcon
                      class="mr-1"
-                     icon-name="mdiDeleteSweep"
+                     icon-name="restore"
                      :size="24"
                   />
-                  <span>{{ t('general.clear') }}</span>
+                  <span>{{ t('general.restore') }}</span>
                </button>
 
                <div class="divider-vert py-3" />
-
-               <button
-                  :disabled="isSaving"
-                  class="btn btn-dark btn-sm"
-                  :title="t('database.addNewField')"
-                  @click="addField"
-               >
-                  <BaseIcon
-                     class="mr-1"
-                     icon-name="mdiPlaylistPlus"
-                     :size="24"
-                  />
-                  <span>{{ t('general.add') }}</span>
-               </button>
-               <button
-                  :disabled="isSaving || !localFields.length"
-                  class="btn btn-dark btn-sm"
-                  :title="t('database.manageIndexes')"
-                  @click="showIntdexesModal"
-               >
-                  <BaseIcon
-                     class="mr-1"
-                     icon-name="mdiKey"
-                     :rotate="45"
-                     :size="24"
-                  />
-                  <span>{{ t('database.indexes') }}</span>
-               </button>
-               <button
-                  class="btn btn-dark btn-sm"
-                  :disabled="isSaving || !localFields.length"
-                  :title="t('database.manageForeignKeys')"
-                  @click="showForeignModal"
-               >
-                  <BaseIcon
-                     class="mr-1"
-                     icon-name="mdiKeyLink"
-                     :size="24"
-                  />
-                  <span>{{ t('database.foreignKeys') }}</span>
-               </button>
-               <button
-                  v-if="workspace.customizations.tableCheck"
-                  class="btn btn-dark btn-sm ml-2 mr-0"
-                  :disabled="isSaving || !localFields.length"
-                  :title="t('database.manageTableChecks')"
-                  @click="showTableChecksModal"
-               >
-                  <BaseIcon
-                     class="mr-1"
-                     icon-name="mdiTableCheck"
-                     :size="24"
-                  />
-                  <span>{{ t('database.tableChecks') }}</span>
-               </button>
+               <BaseToolbarOverflow>
+                  <button
+                     :disabled="isSaving"
+                     class="btn btn-dark btn-sm"
+                     :title="t('database.addNewField')"
+                     @click="addField"
+                  >
+                     <BaseIcon
+                        class="mr-1"
+                        icon-name="list+plus"
+                        :size="24"
+                     />
+                     <span>{{ t('general.add') }}</span>
+                  </button>
+                  <button
+                     :disabled="isSaving || !localFields.length"
+                     class="btn btn-dark btn-sm"
+                     :title="t('database.manageIndexes')"
+                     @click="showIntdexesModal"
+                  >
+                     <BaseIcon
+                        class="mr-1"
+                        icon-name="key"
+                        :size="24"
+                     />
+                     <span>{{ t('database.indexes') }}</span>
+                  </button>
+                  <button
+                     class="btn btn-dark btn-sm"
+                     :disabled="isSaving || !localFields.length"
+                     :title="t('database.manageForeignKeys')"
+                     @click="showForeignModal"
+                  >
+                     <BaseIcon
+                        class="mr-1"
+                        icon-name="key+arrow"
+                        :size="24"
+                     />
+                     <span>{{ t('database.foreignKeys') }}</span>
+                  </button>
+                  <button
+                     v-if="workspace.customizations.tableCheck"
+                     class="btn btn-dark btn-sm ml-2 mr-0"
+                     :disabled="isSaving || !localFields.length"
+                     :title="t('database.manageTableChecks')"
+                     @click="showTableChecksModal"
+                  >
+                     <BaseIcon
+                        class="mr-1"
+                        icon-name="table+check"
+                        :size="24"
+                     />
+                     <span>{{ t('database.tableChecks') }}</span>
+                  </button>
+               </BaseToolbarOverflow>
             </div>
             <div class="workspace-query-info">
                <div class="d-flex" :title="t('database.schema')">
                   <BaseIcon
                      class="mt-1 mr-1"
-                     icon-name="mdiDatabase"
+                     icon-name="database"
                      :size="18"
                   /><b>{{ schema }}</b>
                </div>
@@ -178,6 +178,7 @@
       <WorkspaceTabPropsTableIndexesModal
          v-if="isIndexesModal"
          :local-indexes="localIndexes"
+         :saved-indexes="originalIndexes"
          table="new"
          :fields="localFields"
          :index-types="workspace.indexTypes"
@@ -188,10 +189,12 @@
       <WorkspaceTabPropsTableForeignModal
          v-if="isForeignModal"
          :local-key-usage="localKeyUsage"
+         :saved-key-usage="originalKeyUsage"
          :connection="connection"
          table="new"
          :schema="schema"
          :schema-tables="schemaTables"
+         :schema-tables-loading="isLoadingSchemaTables"
          :fields="localFields"
          :workspace="workspace"
          @hide="hideForeignModal"
@@ -200,6 +203,7 @@
       <WorkspaceTabPropsTableChecksModal
          v-if="isTableChecksModal"
          :local-checks="localTableChecks"
+         :saved-checks="originalTableChecks"
          table="new"
          :workspace="workspace"
          @hide="hideTableChecksModal"
@@ -212,18 +216,19 @@
 import { ConnectionParams, TableCheck, TableField, TableForeign, TableIndex, TableOptions } from 'common/interfaces/antares';
 import { uidGen } from 'common/libs/uidGen';
 import { ipcRenderer } from 'electron';
-import { storeToRefs } from 'pinia';
 import { Component, computed, onBeforeUnmount, onMounted, Prop, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseLoader from '@/components/BaseLoader.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
+import BaseToolbarOverflow from '@/components/BaseToolbarOverflow.vue';
 import WorkspaceTabNewTableEmptyState from '@/components/WorkspaceTabNewTableEmptyState.vue';
 import WorkspaceTabPropsTableChecksModal from '@/components/WorkspaceTabPropsTableChecksModal.vue';
 import WorkspaceTabPropsTableFields from '@/components/WorkspaceTabPropsTableFields.vue';
 import WorkspaceTabPropsTableForeignModal from '@/components/WorkspaceTabPropsTableForeignModal.vue';
 import WorkspaceTabPropsTableIndexesModal from '@/components/WorkspaceTabPropsTableIndexesModal.vue';
+import { useSchemaTables } from '@/composables/useSchemaTables';
 import Tables from '@/ipc-api/Tables';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore } from '@/stores/workspaces';
@@ -234,18 +239,18 @@ const props = defineProps({
    tabUid: String,
    connection: Object as Prop<ConnectionParams>,
    tab: Object,
-   isSelected: Boolean,
+   /** The tab is shown (its group shows it and the workspace is selected) */
+   isVisible: Boolean,
+   /** The tab is the one in use: it gets shortcuts, saving and breadcrumbs */
+   isActive: Boolean,
    schema: String
 });
 
 const { addNotification } = useNotificationsStore();
 const workspacesStore = useWorkspacesStore();
 
-const { getSelected: selectedWorkspace } = storeToRefs(workspacesStore);
-
 const {
    getWorkspace,
-   getDatabaseVariable,
    refreshStructure,
    setUnsavedChanges,
    newTab,
@@ -279,7 +284,7 @@ const workspace = computed(() => {
 
 const defaultCollation = computed(() => {
    if (workspace.value.customizations.collations)
-      return getDatabaseVariable(selectedWorkspace.value, 'collation_server')?.value || '';
+      return workspace.value.defaultCollation || '';
    return '';
 });
 
@@ -289,13 +294,7 @@ const defaultEngine = computed(() => {
    return '';
 });
 
-const schemaTables = computed(() => {
-   const schemaTables = workspace.value.structure
-      .filter(schema => schema.name === props.schema)
-      .map(schema => schema.tables);
-
-   return schemaTables.length ? schemaTables[0].filter(table => table.type === 'table') : [];
-});
+const { tables: schemaTables, isLoading: isLoadingSchemaTables } = useSchemaTables(() => props.connection.uid, () => props.schema);
 
 const isChanged = computed(() => {
    return JSON.stringify(originalFields.value) !== JSON.stringify(localFields.value) ||
@@ -494,11 +493,11 @@ const checksUpdate = (checks: TableCheck[]) => {
 
 const saveContentListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
-   if (props.isSelected && !hasModalOpen && isChanged.value)
+   if (props.isActive && !hasModalOpen && isChanged.value)
       saveChanges();
 };
 
-watch(() => props.isSelected, (val) => {
+watch(() => props.isActive, (val) => {
    if (val) changeBreadcrumbs({ schema: props.schema });
 });
 
@@ -517,7 +516,7 @@ tableOptions.value = {
 localOptions.value = JSON.parse(JSON.stringify(tableOptions.value));
 
 onMounted(() => {
-   if (props.isSelected)
+   if (props.isActive)
       changeBreadcrumbs({ schema: props.schema });
 
    ipcRenderer.on('save-content', saveContentListener);

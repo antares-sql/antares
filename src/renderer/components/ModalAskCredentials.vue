@@ -1,19 +1,23 @@
 <template>
    <Teleport to="#window-content">
       <div class="modal active modal-sm">
-         <a class="modal-overlay" />
+         <a class="modal-overlay" aria-hidden="true" />
          <div ref="trapRef" class="modal-container p-0">
             <div class="modal-header pl-2">
                <div class="modal-title h6">
                   <div class="d-flex">
                      <BaseIcon
-                        icon-name="mdiKeyVariant"
+                        icon-name="key"
                         class="mr-1"
                         :size="24"
                      /> {{ t('connection.credentials') }}
                   </div>
                </div>
-               <a class="btn btn-clear c-hand" @click.stop="closeModal" />
+               <a
+                  v-button="t('general.close')"
+                  class="btn btn-clear c-hand"
+                  @click.stop="closeModal"
+               />
             </div>
             <div class="modal-body pb-0">
                <div class="content">

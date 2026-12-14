@@ -1,5 +1,5 @@
 import * as importer from 'common/interfaces/importer';
-import * as EventEmitter from 'events';
+import { EventEmitter } from 'events';
 import * as fs from 'fs';
 
 export class BaseImporter extends EventEmitter {
@@ -37,6 +37,11 @@ export class BaseImporter extends EventEmitter {
          this._fileHandler.close();
          this.emit('end');
       }
+   }
+
+   /** On cancel the import stops by itself and ends (otherwise the worker thread is terminated) */
+   get stopsOnCancel () {
+      return false;
    }
 
    get isCancelled () {

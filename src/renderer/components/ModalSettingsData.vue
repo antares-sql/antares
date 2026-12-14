@@ -13,7 +13,7 @@
                @click="isExportModal=true"
             >
                <BaseIcon
-                  icon-name="mdiTrayArrowUp"
+                  icon-name="upload"
                   class="mr-2"
                   :size="24"
                />
@@ -35,11 +35,33 @@
                @click="isImportModal=true"
             >
                <BaseIcon
-                  icon-name="mdiTrayArrowDown"
+                  icon-name="download"
                   class="mr-2"
                   :size="24"
                />
                <span>{{ t('application.importData') }}</span>
+            </button>
+         </div>
+      </div>
+
+      <div v-if="isDevelopment" class="columns mt-4 mb-2">
+         <div class="column col-12 h6 text-uppercase mb-2 mt-4">
+            {{ t('application.debugConnections') }}
+         </div>
+         <div class="column col-12">
+            {{ t('application.debugConnectionsExplanation') }}
+         </div>
+         <div class="column col-12 text-right">
+            <button
+               class="btn btn-dark d-inline-flex ml-auto"
+               @click="applyDebug"
+            >
+               <BaseIcon
+                  icon-name="brand:docker"
+                  class="mr-2"
+                  :size="24"
+               />
+               <span>{{ t('application.applyDebugConnections') }}</span>
             </button>
          </div>
       </div>
@@ -60,10 +82,21 @@ import { useI18n } from 'vue-i18n';
 import BaseIcon from '@/components/BaseIcon.vue';
 import ModalSettingsDataExport from '@/components/ModalSettingsDataExport.vue';
 import ModalSettingsDataImport from '@/components/ModalSettingsDataImport.vue';
+import { useConnectionsStore } from '@/stores/connections';
+import { useNotificationsStore } from '@/stores/notifications';
 
 const { t } = useI18n();
 
 const isExportModal = ref(false);
 const isImportModal = ref(false);
+const isDevelopment = process.env.NODE_ENV === 'development';
+
+const applyDebug = () => {
+   useConnectionsStore().applyDebugConnections();
+   useNotificationsStore().addNotification({
+      status: 'success',
+      message: t('application.debugConnectionsApplied')
+   });
+};
 
 </script>

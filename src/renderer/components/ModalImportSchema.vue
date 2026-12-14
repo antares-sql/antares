@@ -1,20 +1,28 @@
 <template>
    <Teleport to="#window-content">
       <div class="modal active">
-         <a class="modal-overlay" @click.stop="closeModal" />
-         <div class="modal-container p-0">
+         <a
+            class="modal-overlay"
+            aria-hidden="true"
+            @click.stop="closeModal"
+         />
+         <div ref="trapRef" class="modal-container p-0">
             <div class="modal-header pl-2">
                <div class="modal-title h6">
                   <div class="d-flex">
                      <BaseIcon
-                        icon-name="mdiDatabaseImport"
+                        icon-name="database+down"
                         class="mr-1"
                         :size="24"
                      />
                      <span class="cut-text">{{ t('database.importSchema') }}</span>
                   </div>
                </div>
-               <a class="btn btn-clear c-hand" @click.stop="closeModal" />
+               <a
+                  v-button="t('general.close')"
+                  class="btn btn-clear c-hand"
+                  @click.stop="closeModal"
+               />
             </div>
             <div class="modal-body pb-0">
                {{ sqlFile }}
@@ -55,19 +63,22 @@
 
 <script setup lang="ts">
 import { ImportState } from 'common/interfaces/importer';
+import { formatDateTime } from 'common/libs/dates';
 import { ipcRenderer, IpcRendererEvent } from 'electron';
-import * as moment from 'moment';
 import { storeToRefs } from 'pinia';
 import { computed, onBeforeUnmount, Ref, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
+import { useFocusTrap } from '@/composables/useFocusTrap';
 import Schema from '@/ipc-api/Schema';
 import { useConsoleStore } from '@/stores/console';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
+// No autofocus: these dialogs had none before getting the focus trap
+const { trapRef } = useFocusTrap({ disableAutofocus: true });
 
 const { addNotification } = useNotificationsStore();
 const workspacesStore = useWorkspacesStore();
@@ -94,7 +105,7 @@ const currentWorkspace = computed(() => getWorkspace(selectedWorkspace.value));
 
 const formattedQueryErrors = computed(() => {
    return queryErrors.value.map(err =>
-      `Time: ${moment(err.time).format('HH:mm:ss.S')} (${err.time})\nError: ${err.message}`
+      `Time: ${formatDateTime(err.time, 'HH:mm:ss.S')} (${err.time})\nError: ${err.message}`
    ).join('\n\n');
 });
 

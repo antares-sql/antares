@@ -1,6 +1,7 @@
-import { ShortcutRecord, shortcuts } from 'common/shortcuts';
+import { mergeDefaultShortcuts } from 'common/libs/mergeDefaultShortcuts';
+import { FUNCTION_EVENTS, FunctionEvent, ShortcutRecord, shortcuts } from 'common/shortcuts';
 import { BrowserWindow, globalShortcut, Menu, MenuItem, MenuItemConstructorOptions } from 'electron';
-import * as Store from 'electron-store';
+import Store from 'electron-store';
 
 const shortcutsStore = new Store({ name: 'shortcuts' });
 const isDevelopment = process.env.NODE_ENV !== 'production';
@@ -23,7 +24,13 @@ export class ShortcutRegister {
       this._mainWindow = args.mainWindow;
       this._menuTemplate = args.menuTemplate || {};
       this._mode = args.mode;
-      this.shortcuts = shortcutsStore.get('shortcuts', defaultShortcuts) as ShortcutRecord[];
+      const { shortcuts, knownEvents } = mergeDefaultShortcuts(
+         shortcutsStore.get('shortcuts') as ShortcutRecord[] | undefined,
+         defaultShortcuts,
+         shortcutsStore.get('known_events') as string[] | undefined
+      );
+      shortcutsStore.set('known_events', knownEvents);
+      this.shortcuts = shortcuts;
    }
 
    public static getInstance (args?: { mainWindow?: BrowserWindow; menuTemplate?: OsMenu; mode?: ShortcutMode }) {
@@ -81,14 +88,7 @@ export class ShortcutRegister {
                      accelerator: key,
                      visible: isMenuVisible,
                      click: () => {
-                        if (shortcut.isFunction) {
-                           if (shortcut.event in this) {
-                              type exporterMethods = 'setFullScreen' | 'setZoomIn' | 'setZoomOut' | 'setZoomReset';
-                              this[shortcut.event as exporterMethods]();
-                           }
-                        }
-                        else
-                           this._mainWindow.webContents.send(shortcut.event);
+                        this.runEvent(shortcut.event, shortcut.isFunction);
 
                         if (isDevelopment) console.log('LOCAL EVENT:', shortcut);
                      }
@@ -129,22 +129,31 @@ export class ShortcutRegister {
       }
    }
 
+   /** Runs a shortcut event: functions of the main process, or events sent to the renderer */
+   runEvent (event: string, isFunction = FUNCTION_EVENTS.includes(event as FunctionEvent)) {
+      if (isFunction) {
+         if (FUNCTION_EVENTS.includes(event as FunctionEvent))
+            this[event as FunctionEvent]();
+      }
+      else
+         this._mainWindow.webContents.send(event);
+   }
+
    setFullScreen () {
       this._mainWindow.setFullScreen(!this._mainWindow.isFullScreen());
    }
 
+   /** Zoom shortcuts change the interface text size setting (owned by the renderer) */
    setZoomIn () {
-      const currentZoom = this._mainWindow.webContents.getZoomLevel();
-      this._mainWindow.webContents.setZoomLevel(currentZoom + 1);
+      this._mainWindow.webContents.send('change-ui-font-size', 1);
    }
 
    setZoomOut () {
-      const currentZoom = this._mainWindow.webContents.getZoomLevel();
-      this._mainWindow.webContents.setZoomLevel(currentZoom - 1);
+      this._mainWindow.webContents.send('change-ui-font-size', -1);
    }
 
    setZoomReset () {
-      this._mainWindow.webContents.setZoomLevel(0);
+      this._mainWindow.webContents.send('change-ui-font-size', 0);
    }
 
    reload () {

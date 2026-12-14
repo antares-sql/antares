@@ -28,7 +28,8 @@
                <div :title="t('database.createNewSchema')">
                   <BaseIcon
                      v-if="customizations.schemas"
-                     icon-name="mdiDatabasePlus"
+                     v-button="t('database.createNewSchema')"
+                     icon-name="database+plus"
                      :size="18"
                      class="c-hand mr-2"
                      @click="showNewDBModal"
@@ -36,7 +37,8 @@
                </div>
                <div :title="t('general.refresh')">
                   <BaseIcon
-                     icon-name="mdiRefresh"
+                     v-button="t('general.refresh')"
+                     icon-name="refresh"
                      :size="18"
                      class="c-hand mr-2"
                      :class="{'rotate':isRefreshing}"
@@ -45,7 +47,8 @@
                </div>
                <div :title="t('connection.disconnect')">
                   <BaseIcon
-                     icon-name="mdiPower"
+                     v-button="t('connection.disconnect')"
+                     icon-name="power"
                      :size="18"
                      class="c-hand"
                      @click="disconnectWorkspace(connection.uid)"
@@ -54,44 +57,45 @@
             </span>
          </div>
          <div class="workspace-explorebar-search">
-            <div v-if="workspace.connectionStatus === 'connected'" class="input-group has-icon-right">
-               <div
-                  class="input-group-addon px-1 py-0 p-vcentered c-hand"
-                  :title="t('application.switchSearchMethod')"
-                  @click="toggleSearchMethod"
-               >
-                  <BaseIcon :icon-name="searchMethod === 'elements' ? 'mdiShape' : 'mdiDatabase'" :size="18" />
-               </div>
+            <div v-if="workspace.connectionStatus === 'connected'" class="has-icon-right">
                <input
                   ref="searchInput"
                   v-model="searchTerm"
                   class="form-input input-sm"
                   type="text"
-                  :placeholder="searchMethod === 'elements' ? t('database.searchForElements') : t('database.searchForSchemas')"
+                  :aria-label="t('database.searchSchemasAndElements')"
+                  :placeholder="t('database.searchSchemasAndElements')"
+                  :title="t('database.searchSchemasAndElementsHint')"
                >
                <BaseIcon
                   v-if="!searchTerm"
                   class="form-icon"
-                  icon-name="mdiMagnify"
+                  icon-name="search"
                   :size="18"
                />
                <BaseIcon
                   v-else
+                  v-button="t('general.clear')"
                   class="form-icon c-hand pr-1"
-                  icon-name="mdiBackspace"
+                  icon-name="backspace"
                   :size="18"
                   @click="searchTerm = ''"
                />
             </div>
          </div>
-         <div class="workspace-explorebar-body" @click="explorebar.focus()">
+         <div
+            ref="explorebarBody"
+            class="workspace-explorebar-body"
+            :aria-label="t('application.databaseExplorer')"
+            role="tree"
+            @click="focusExplorebar"
+         >
             <WorkspaceExploreBarSchema
                v-for="db of filteredSchemas"
                :key="db.name"
                ref="schema"
                :database="db"
                :connection="connection"
-               :search-method="searchMethod"
                @show-schema-context="openSchemaContext"
                @show-table-context="openTableContext"
                @show-misc-context="openMiscContext"
@@ -103,6 +107,12 @@
          v-if="isNewDBModal"
          @close="hideNewDBModal"
          @reload="refresh"
+      />
+      <ModalImportSchema
+         v-if="importSchemaName"
+         ref="importModalRef"
+         :selected-schema="importSchemaName"
+         @close="importSchemaName = ''"
       />
       <DatabaseContext
          v-if="isDatabaseContext"
@@ -117,6 +127,9 @@
          @open-create-function-tab="openCreateElementTab('function')"
          @open-create-trigger-function-tab="openCreateElementTab('trigger-function')"
          @open-create-scheduler-tab="openCreateElementTab('scheduler')"
+         @open-create-user-type-tab="openCreateElementTab('user-type')"
+         @open-schema-diagram-tab="openSchemaDiagramTab"
+         @import-schema="importSchema(selectedSchema)"
          @reload="refresh"
       />
       <TableContext
@@ -143,12 +156,13 @@
          :selected-schema="selectedSchema"
          :context-event="miscContextEvent"
          @open-create-view-tab="openCreateElementTab('view')"
-         @open-create-materializedView-tab="openCreateElementTab('materialized-view')"
+         @open-create-materialized-view-tab="openCreateElementTab('materialized-view')"
          @open-create-trigger-tab="openCreateElementTab('trigger')"
          @open-create-trigger-function-tab="openCreateElementTab('trigger-function')"
          @open-create-routine-tab="openCreateElementTab('routine')"
          @open-create-function-tab="openCreateElementTab('function')"
          @open-create-scheduler-tab="openCreateElementTab('scheduler')"
+         @open-create-user-type-tab="openCreateElementTab('user-type')"
          @close-context="closeMiscFolderContext"
          @reload="refresh"
       />
@@ -157,23 +171,33 @@
 
 <script setup lang="ts">
 import { ConnectionParams } from 'common/interfaces/antares';
+import { ipcRenderer } from 'electron';
 import { storeToRefs } from 'pinia';
-import { Component, computed, onMounted, Prop, Ref, ref, watch } from 'vue';
+import { Component, computed, nextTick, onBeforeUnmount, onMounted, Prop, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
+import ModalImportSchema from '@/components/ModalImportSchema.vue';
 import ModalNewSchema from '@/components/ModalNewSchema.vue';
 import MiscContext from '@/components/WorkspaceExploreBarMiscContext.vue';
 import MiscFolderContext from '@/components/WorkspaceExploreBarMiscFolderContext.vue';
 import WorkspaceExploreBarSchema from '@/components/WorkspaceExploreBarSchema.vue';
 import DatabaseContext from '@/components/WorkspaceExploreBarSchemaContext.vue';
 import TableContext from '@/components/WorkspaceExploreBarTableContext.vue';
+import { useTreeNavigation } from '@/composables/useTreeNavigation';
+import Application from '@/ipc-api/Application';
 import Databases from '@/ipc-api/Databases';
 import Tables from '@/ipc-api/Tables';
 import Views from '@/ipc-api/Views';
+import { announce } from '@/libs/a11y/announce';
+import { isKeyboardModality } from '@/libs/a11y/inputModality';
+import { CREATABLE_ELEMENTS } from '@/libs/commandPalette/items';
+import { isSchemaVisible, parseExplorebarSearch } from '@/libs/explorebarSearch';
+import { getExplorebarWidth } from '@/libs/resizePanels';
 import { useConnectionsStore } from '@/stores/connections';
 import { useNotificationsStore } from '@/stores/notifications';
+import { useSchemaExportStore } from '@/stores/schemaExport';
 import { useSettingsStore } from '@/stores/settings';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
@@ -186,6 +210,7 @@ const props = defineProps({
 
 const { getConnectionName } = useConnectionsStore();
 const { addNotification } = useNotificationsStore();
+const { showExportModal } = useSchemaExportStore();
 const settingsStore = useSettingsStore();
 const workspacesStore = useWorkspacesStore();
 
@@ -207,11 +232,16 @@ const {
 
 const searchInput: Ref<HTMLInputElement> = ref(null);
 const explorebar: Ref<HTMLInputElement> = ref(null);
+const explorebarBody: Ref<HTMLDivElement> = ref(null);
+useTreeNavigation(explorebarBody, { selectedSelector: '[data-tree-item].selected', label: t('application.databaseExplorer') });
 const resizer: Ref<HTMLInputElement> = ref(null);
 const databases: Ref<string[]> = ref([]);
 const schema: Ref<Component & { selectSchema: (name: string) => void; $refs: {schemaAccordion: HTMLDetailsElement} }[]> = ref(null);
 const isRefreshing = ref(false);
 const isNewDBModal = ref(false);
+const importModalRef: Ref<Component & { startImport: (file: string) => void }> = ref(null);
+/** Schema being imported, empty while the import modal is closed */
+const importSchemaName = ref('');
 const localWidth = ref(null);
 const explorebarWidthInterval = ref(null);
 const searchTermInterval = ref(null);
@@ -226,8 +256,8 @@ const selectedDatabase = ref(props.connection.database);
 const selectedSchema = ref('');
 const selectedTable = ref(null);
 const selectedMisc = ref(null);
-const searchTerm = ref('');
-const searchMethod: Ref<'elements' | 'schemas'> = ref('elements');
+// Kept in sync with the workspace filter, which outlives this component (e.g. disconnect and reconnect)
+const searchTerm = ref(getWorkspace(props.connection.uid)?.searchTerm || '');
 
 const workspace = computed(() => {
    return getWorkspace(props.connection.uid);
@@ -241,11 +271,13 @@ const customizations = computed(() => {
    return workspace.value.customizations;
 });
 
+// Same debounced term the schemas filter their elements with
 const filteredSchemas = computed(() => {
-   if (searchMethod.value === 'schemas')
-      return workspace.value.structure.filter(schema => schema.name.search(searchTerm.value) >= 0);
-   else
-      return workspace.value.structure;
+   const search = parseExplorebarSearch(workspace.value.searchTerm);
+   if (!search.term) return workspace.value.structure;
+
+   const loadedSchemas = workspace.value.loadedSchemas;
+   return workspace.value.structure.filter(schema => isSchemaVisible(search, schema, loadedSchemas.has(schema.name)));
 });
 
 watch(localWidth, (val: number) => {
@@ -264,7 +296,7 @@ watch(searchTerm, () => {
    clearTimeout(searchTermInterval.value);
 
    searchTermInterval.value = setTimeout(() => {
-      setSearchTerm(searchTerm.value);
+      setSearchTerm(searchTerm.value, props.connection.uid);
    }, 200);
 });
 
@@ -283,6 +315,13 @@ onMounted(async () => {
       window.addEventListener('mouseup', stopResize);
    });
 
+   if (props.isSelected) {
+      announce(t('application.connectedTo', { name: getConnectionName(props.connection.uid) }));
+      // The Connect button is gone: keyboard users go on from the explorer instead of the page body
+      if (isKeyboardModality() && (!document.activeElement || document.activeElement === document.body))
+         nextTick(() => explorebarBody.value?.focus());
+   }
+
    if (workspace.value.structure.length === 1) { // Auto-open if just one schema
       schema.value[0].selectSchema(workspace.value.structure[0].name);
       schema.value[0].$refs.schemaAccordion.open = true;
@@ -293,7 +332,7 @@ onMounted(async () => {
          const { status, response } = await Databases.getDatabases(props.connection.uid);
          if (status === 'success') {
             databases.value = response;
-            if (selectedDatabase.value === '') {
+            if (!selectedDatabase.value) { // '' or missing in connections saved without a database (#781)
                selectedDatabase.value = response[0];
                setDatabase(selectedDatabase.value);
             }
@@ -315,6 +354,12 @@ const refresh = async () => {
    }
 };
 
+// Keeps the type-to-search active after a click, without stealing the focus from the clicked tree item
+const focusExplorebar = (event: MouseEvent) => {
+   if (!(event.target as HTMLElement).closest('summary, [data-tree-item]'))
+      explorebar.value.focus();
+};
+
 const explorebarSearch = (event: KeyboardEvent) => {
    const isLetter = (event.key >= 'a' && event.key <= 'z');
    const isNumber = (event.key >= '0' && event.key <= '9');
@@ -324,7 +369,8 @@ const explorebarSearch = (event: KeyboardEvent) => {
 
 const resize = (e: MouseEvent) => {
    const el = explorebar.value;
-   let explorebarWidth = e.pageX - el.getBoundingClientRect().left;
+   const rtl = document.documentElement.dir === 'rtl';
+   let explorebarWidth = getExplorebarWidth(e.pageX, el.getBoundingClientRect(), rtl);
    if (explorebarWidth > 500) explorebarWidth = 500;
    if (explorebarWidth < 150) explorebarWidth = 150;
    localWidth.value = explorebarWidth;
@@ -332,6 +378,7 @@ const resize = (e: MouseEvent) => {
 
 const stopResize = () => {
    window.removeEventListener('mousemove', resize);
+   window.removeEventListener('mouseup', stopResize);
 };
 
 const showNewDBModal = () => {
@@ -342,18 +389,64 @@ const hideNewDBModal = () => {
    isNewDBModal.value = false;
 };
 
-const openCreateElementTab = (element: string) => {
+const openCreateElementTab = (element: string, schema = selectedSchema.value) => {
    closeDatabaseContext();
    closeMiscFolderContext();
 
    newTab({
       uid: workspace.value.uid,
-      schema: selectedSchema.value,
+      schema,
       elementName: '',
       elementType: element,
       type: `new-${element}`
    });
 };
+
+const openSchemaDiagramTab = (schema = selectedSchema.value) => {
+   closeDatabaseContext();
+
+   newTab({
+      uid: workspace.value.uid,
+      schema,
+      elementName: schema,
+      elementType: 'schema',
+      type: 'schema-diagram'
+   });
+};
+
+const importSchema = async (schema: string) => {
+   const result = await Application.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'SQL', extensions: ['sql'] }] });
+   if (result && !result.canceled) {
+      importSchemaName.value = schema;
+      await nextTick();
+      importModalRef.value.startImport(result.filePaths[0]);
+   }
+};
+
+/** Schema the command palette acts on: the one selected in the explorer */
+const currentSchema = () => workspace.value.breadcrumbs.schema;
+
+// Emitted by the command palette, handled by the selected workspace only
+const paletteListeners: [string, () => void][] = [
+   ['refresh-structure', () => refresh()],
+   ['disconnect-workspace', () => disconnectWorkspace(props.connection.uid)],
+   ['create-new-schema', showNewDBModal],
+   ['open-schema-diagram', () => currentSchema() && openSchemaDiagramTab(currentSchema())],
+   ['export-schema', () => currentSchema() && showExportModal(currentSchema())],
+   ['import-schema', () => currentSchema() && importSchema(currentSchema())],
+   ...CREATABLE_ELEMENTS.map(({ element }): [string, () => void] =>
+      [`create-element-${element}`, () => currentSchema() && openCreateElementTab(element, currentSchema())])
+];
+
+const togglePaletteListeners = (enabled: boolean) => {
+   for (const [event, listener] of paletteListeners) {
+      ipcRenderer.removeListener(event, listener);
+      if (enabled) ipcRenderer.on(event, listener);
+   }
+};
+
+watch(() => props.isSelected, togglePaletteListeners, { immediate: true });
+onBeforeUnmount(() => togglePaletteListeners(false));
 
 const openSchemaContext = (payload: { schema: string; event: PointerEvent }) => {
    selectedSchema.value = payload.schema;
@@ -482,16 +575,6 @@ const duplicateTable = async (payload: { schema: string; table: { name: string }
       type: 'table'
    });
 };
-
-const toggleSearchMethod = () => {
-   searchTerm.value = '';
-   setSearchTerm(searchTerm.value);
-
-   if (searchMethod.value === 'elements')
-      searchMethod.value = 'schemas';
-   else
-      searchMethod.value = 'elements';
-};
 </script>
 
 <style lang="scss">
@@ -600,7 +683,7 @@ const toggleSearchMethod = () => {
         .form-input {
           height: 1.2rem;
           padding-left: 0.2rem;
-          border-radius:0 $border-radius $border-radius 0;
+          border-radius: $border-radius;
 
           &:focus + .form-icon {
             opacity: 0.9;

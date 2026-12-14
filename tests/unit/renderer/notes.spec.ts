@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+
+import { noteTitle, renderNoteMarkdown } from '@/libs/notes';
+import type { ConnectionNote } from '@/stores/scratchpad';
+
+const note = (fields: Partial<ConnectionNote>): ConnectionNote => ({
+   uid: 'N:ABC',
+   cUid: null,
+   isArchived: false,
+   type: 'note',
+   note: '',
+   date: new Date(),
+   ...fields
+});
+
+describe('notes', () => {
+   it('a query is listed by its name', () => {
+      expect(noteTitle(note({ type: 'query', title: 'Top customers', note: 'SELECT 1' }))).toBe('Top customers');
+   });
+
+   it('without a name (or with the automatic one) the first line of the text is used', () => {
+      expect(noteTitle(note({ type: 'query', title: '', note: '\n  SELECT *\nFROM t' }))).toBe('SELECT *');
+      expect(noteTitle(note({ type: 'query', title: 'QUERY: N:ABC', note: 'SELECT 1' }))).toBe('SELECT 1');
+      expect(noteTitle(note({ type: 'note', title: 'NOTE: N:ABC', note: '# Release notes\nbody' }))).toBe('Release notes');
+      expect(noteTitle(note({ type: 'todo', title: 'TODO: N:ABC', note: '- [ ] Check the indexes' }))).toBe('Check the indexes');
+      expect(noteTitle(note({ uid: 'N:LEGACY', note: '> quoted **text**' }))).toBe('quoted text');
+   });
+
+   it('a note with only marks is listed as it is written', () => {
+      expect(noteTitle(note({ note: '---' }))).toBe('---');
+      expect(noteTitle(note({ note: '' }))).toBe('');
+   });
+
+   it('renders markdown as before: no link targets, list items without parentheses', () => {
+      const html = renderNoteMarkdown('# Title\n- item (detail)\n\n[site](https://example.com)', '');
+      expect(html).toContain('<h1');
+      expect(html).toContain('<li>item</li>');
+      expect(html).toContain('<a>site</a>');
+      expect(html).not.toContain('href');
+   });
+
+   it('escapes html and highlights the search term', () => {
+      const html = renderNoteMarkdown('use <b> tags', 'TAGS');
+      expect(html).toContain('&lt;b&gt;');
+      expect(html).toContain('<span class="text-primary text-bold">tags</span>');
+   });
+});

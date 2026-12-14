@@ -2,156 +2,14 @@
 /* eslint-disable no-useless-escape */
 import { lineString, point, polygon } from '@turf/helpers';
 import { BIT, BLOB, DATE, DATETIME, FLOAT, IS_MULTI_SPATIAL, NUMBER, SPATIAL, TEXT_SEARCH } from 'common/fieldTypes';
-import * as antares from 'common/interfaces/antares';
 import { ClientCode } from 'common/interfaces/antares';
-import * as moment from 'moment';
+import { dateTimePattern, formatDateTime, isValidDateTime } from 'common/libs/dates';
 
 import customizations from '../customizations';
 import { getArrayDepth } from './getArrayDepth';
 import hexToBinary, { HexChar } from './hexToBinary';
 
-/**
- * Splits a SQL string into multiple queries based on semicolons (;).
- * Handles BEGIN-END blocks, strings, comments, and PostgreSQL dollar-quoted tags.
- *
- * @param {string} sql - The SQL string to split.
- * @param {ClientCode} dbType - The database type (e.g., 'pg', 'mysql').
- * @returns {string[]} - An array of separated SQL queries.
- */
-export const querySplitter =(sql: string, dbType: ClientCode): string[] => {
-   const queries: string[] = [];
-   let currentQuery = '';
-   let insideBlock = false;
-   let insideString = false;
-   let stringDelimiter: string | null = null;
-   let insideDollarTag = false;
-   let dollarTagDelimiter: string | null = null;
-
-   // Regex patterns for BEGIN-END blocks, dollar tags in PostgreSQL, and semicolons
-   const beginRegex = /\bBEGIN\b/i;
-   const endRegex = /\bEND\b;/i;
-   const dollarTagRegex = /\$(\w+)?\$/; // Matches $tag$ or $$
-
-   // Split on semicolons, keeping semicolons attached to the lines
-   const lines = sql.split(/(?<=;)/);
-
-   for (let line of lines) {
-      line = line.trim();
-
-      if (!line) continue;
-
-      for (let i = 0; i < line.length; i++) {
-         const char = line[i];
-
-         // Handle string boundaries
-         if ((char === '\'' || char === '"') && (!insideString || char === stringDelimiter)) {
-            if (!insideString) {
-               insideString = true;
-               stringDelimiter = char;
-            }
-            else {
-               insideString = false;
-               stringDelimiter = null;
-            }
-         }
-
-         currentQuery += char;
-
-         if (dbType === 'pg') {
-         // Handle dollar-quoted blocks in PostgreSQL
-            if (!insideString && line.slice(i).match(dollarTagRegex)) {
-               const match = line.slice(i).match(dollarTagRegex);
-               if (match) {
-                  const tag = match[0];
-                  if (!insideDollarTag) {
-                     insideDollarTag = true;
-                     dollarTagDelimiter = tag;
-                     currentQuery += tag;
-                     i += tag.length - 1;
-                  }
-                  else if (dollarTagDelimiter === tag) {
-                     insideDollarTag = false;
-                     dollarTagDelimiter = null;
-                     currentQuery += tag;
-                     i += tag.length - 1;
-                  }
-               }
-            }
-         }
-
-         // Check BEGIN-END blocks
-         if (!insideString && !insideDollarTag) {
-            if (beginRegex.test(line))
-               insideBlock = true;
-
-            if (insideBlock && endRegex.test(line))
-               insideBlock = false;
-         }
-      }
-
-      // Append the query if we encounter a semicolon outside a BEGIN-END block, outside a string, and outside dollar tags
-      if (!insideBlock && !insideString && !insideDollarTag && /;\s*$/.test(line)) {
-         queries.push(currentQuery.trim());
-         currentQuery = '';
-      }
-   }
-
-   // Add any remaining query
-   if (currentQuery.trim())
-      queries.push(currentQuery.trim());
-
-   return queries;
-};
-
-/**
- * Removes all comments (both single-line and multi-line) from a SQL string.
- *
- * @param {string} sql - The SQL string to process.
- * @returns {string} - The SQL string without comments.
- */
-export const removeComments = (sql: string): string => {
-   let result = '';
-   let insideSingleLineComment = false;
-   let insideMultiLineComment = false;
-
-   for (let i = 0; i < sql.length; i++) {
-      const char = sql[i];
-      const nextChar = sql[i + 1] || '';
-
-      // Handle single-line comments (--)
-      if (!insideMultiLineComment && char === '-' && nextChar === '-')
-         insideSingleLineComment = true;
-
-      // Handle multi-line comments (/* */)
-      if (!insideSingleLineComment && char === '/' && nextChar === '*') {
-         insideMultiLineComment = true;
-         i++; // Skip the '*' character
-         continue;
-      }
-
-      if (insideMultiLineComment && char === '*' && nextChar === '/') {
-         insideMultiLineComment = false;
-         i++; // Skip the '/' character
-         continue;
-      }
-
-      // Skip characters inside comments
-      if (insideSingleLineComment) {
-         if (char === '\n')
-            insideSingleLineComment = false;
-
-         continue;
-      }
-
-      if (insideMultiLineComment)
-         continue;
-
-      // Append non-comment characters to the result
-      result += char;
-   }
-
-   return result;
-};
+export { querySplitter, removeComments } from './sqlScanner';
 
 /**
  * Escapes a string for safe use in SQL queries.
@@ -195,7 +53,13 @@ export const objectToGeoJSON = (val: any) => {
  * @returns {string} - The escaped and quoted string.
  */
 export const escapeAndQuote = (val: string, client: ClientCode) => {
-   const { stringsWrapper: sw } = customizations[client];
+   const { stringsWrapper: sw, stringsPrefix = '' } = customizations[client];
+
+   // Standard SQL (PostgreSQL with standard_conforming_strings, SQLite, Firebird, SQL Server):
+   // backslash is a literal character, quotes are escaped by doubling them
+   if (sw === '\'')
+      return `${stringsPrefix}'${val.replaceAll('\'', '\'\'')}'`;
+
    // eslint-disable-next-line no-control-regex
    const CHARS_TO_ESCAPE = sw === '"' ? /[\0\b\t\n\r\x1a"'\\]/g : /[\0\b\t\n\r\x1a'\\]/g;
    const CHARS_ESCAPE_MAP: Record<string, string> = {
@@ -247,18 +111,16 @@ export const valueToSqlString = (args: {
 
    if (val === null)
       parsedValue = 'NULL';
+   else if (typeof val === 'number' && [...DATE, ...DATETIME].includes(field.type))
+      parsedValue = String(val); // Numeric SQLite dates (Julian day, Unix time), not milliseconds
    else if (DATE.includes(field.type)) {
-      parsedValue = moment(val).isValid()
-         ? escapeAndQuote(moment(val).format('YYYY-MM-DD'), client)
+      parsedValue = isValidDateTime(val)
+         ? escapeAndQuote(formatDateTime(val, 'YYYY-MM-DD'), client)
          : val;
    }
    else if (DATETIME.includes(field.type)) {
-      let datePrecision = '';
-      for (let i = 0; i < field.datePrecision; i++)
-         datePrecision += i === 0 ? '.S' : 'S';
-
-      parsedValue = moment(val).isValid()
-         ? escapeAndQuote(moment(val).format(`YYYY-MM-DD HH:mm:ss${datePrecision}`), client)
+      parsedValue = isValidDateTime(val)
+         ? escapeAndQuote(formatDateTime(val, dateTimePattern(field.datePrecision)), client)
          : escapeAndQuote(val, client);
    }
    else if ('isArray' in field && field.isArray) {
@@ -280,6 +142,8 @@ export const valueToSqlString = (args: {
    }
    else if (TEXT_SEARCH.includes(field.type))
       parsedValue = `'${val.replaceAll('\'', '\'\'')}'`;
+   else if (BIT.includes(field.type) && (typeof val === 'number' || typeof val === 'boolean'))
+      parsedValue = String(Number(val)); // SQL Server BIT: 0/1
    else if (BIT.includes(field.type))
       parsedValue = `b'${hexToBinary(Buffer.from(new Uint8Array(Object.values(val))).toString('hex') as undefined as HexChar[])}'`;
    else if (BLOB.includes(field.type)) {
@@ -289,10 +153,7 @@ export const valueToSqlString = (args: {
       else
          buffer = val;
 
-      if (['mysql', 'maria'].includes(client))
-         parsedValue = `X'${buffer.toString('hex').toUpperCase()}'`;
-      else if (client === 'pg')
-         parsedValue = `decode('${buffer.toString('hex').toUpperCase()}', 'hex')`;
+      parsedValue = customizations[client].blobLiteral.replaceAll('{hex}', () => buffer.toString('hex').toUpperCase());
    }
    else if (NUMBER.includes(field.type))
       parsedValue = val;
@@ -377,28 +238,4 @@ export const jsonToSqlInsert = (args: {
       insertsString += insertStmt + ';';
 
    return insertsString;
-};
-
-/**
- * Formats a JSON value for use in an SQL WHERE clause.
- *
- * @param {object} jsonValue - The JSON value to format.
- * @param {ClientCode} clientType - The database type (e.g., 'pg', 'mysql').
- * @returns {string} - The formatted SQL WHERE clause.
- */
-export const formatJsonForSqlWhere = (jsonValue: object, clientType: antares.ClientCode) => {
-   const formattedValue = JSON.stringify(jsonValue);
-
-   switch (clientType) {
-      case 'mysql':
-         return ` = CAST('${formattedValue}' AS JSON)`;
-      case 'maria':
-         return ` = '${formattedValue}'`;
-      case 'pg':
-         return `::text = '${formattedValue}'`;
-      case 'firebird':
-      case 'sqlite':
-      default:
-         return ` = '${formattedValue}'`;
-   }
 };

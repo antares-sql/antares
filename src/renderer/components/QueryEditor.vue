@@ -1,423 +1,331 @@
 <template>
    <div class="editor-wrapper">
       <div
-         :id="`editor-${id}`"
+         ref="editorEl"
          class="editor"
-         :class="editorClasses"
+         :class="[editorClasses, { 'editor-bordered': bordered }]"
          :style="{height: `${height}px`}"
       />
+      <Teleport v-if="hasActions" :to="actionsEl">
+         <button
+            v-if="formattable"
+            type="button"
+            class="cm-editor-action"
+            :disabled="!props.modelValue || props.readOnly"
+            :title="t('general.format')"
+            :aria-label="t('general.format')"
+            @click="format()"
+         >
+            <BaseIcon icon-name="brush" :size="18" />
+         </button>
+         <slot name="actions" />
+      </Teleport>
    </div>
 </template>
 
 <script setup lang="ts">
-/* eslint-disable simple-import-sort/imports */
-import * as ace from 'ace-builds';
-import '../libs/ext-language_tools';
-import 'ace-builds/webpack-resolver';
-/* eslint-enable simple-import-sort/imports */
-
-import { uidGen } from 'common/libs/uidGen';
+import { Compartment, EditorState } from '@codemirror/state';
+import { EditorView } from '@codemirror/view';
 import { storeToRefs } from 'pinia';
-import { computed, onMounted, Prop, Ref, ref, toRef, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, Prop, Ref, ref, useSlots, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 
+import BaseIcon from '@/components/BaseIcon.vue';
 import Tables from '@/ipc-api/Tables';
-import { useApplicationStore } from '@/stores/application';
+import { actionsPanel } from '@/libs/editor/actionsPanel';
+import { breakpoints } from '@/libs/editor/breakpoints';
+import { flashLines as flashEditorLines, flashLinesExtension } from '@/libs/editor/flashLines';
+import { indentationExtension } from '@/libs/editor/indentation';
+import { autoCloseBracketsExtension, baseSetup } from '@/libs/editor/setup';
+import { sqlCompletion, SqlCompletionProvider, SqlEntity } from '@/libs/editor/sql/completion';
+import { getSqlDialect } from '@/libs/editor/sql/dialects';
+import { formatQuery } from '@/libs/editor/sql/formatSql';
+import { buildEditorTheme, buildFontTheme } from '@/libs/editor/themes';
+import { EditorApi } from '@/libs/editorApi';
 import { useSettingsStore } from '@/stores/settings';
-import { Workspace } from '@/stores/workspaces';
+import { useThemesStore } from '@/stores/themes';
+import { useWorkspacesStore, Workspace } from '@/stores/workspaces';
 
-const editor: Ref<ace.Ace.Editor> = ref(null);
-const applicationStore = useApplicationStore();
 const settingsStore = useSettingsStore();
+const { ensureSchemaLoaded } = useWorkspacesStore();
 
-const { setBaseCompleters } = applicationStore;
+const { editorTheme } = storeToRefs(useThemesStore());
 
-const { baseCompleter } = storeToRefs(applicationStore);
 const {
-   editorTheme,
    editorFontSize,
    autoComplete,
-   lineWrap
+   lineWrap,
+   formatKeywordCase,
+   editorIndentation,
+   autoCloseBrackets
 } = storeToRefs(settingsStore);
-
-const sizes = {
-   xsmall: '10px',
-   small: '12px',
-   medium: '14px',
-   large: '16px',
-   xlarge: '18px',
-   xxlarge: '20px'
-};
 
 const props = defineProps({
    modelValue: String,
    workspace: Object as Prop<Workspace>,
-   isSelected: Boolean,
    schema: { type: String, default: '' },
    autoFocus: { type: Boolean, default: false },
    readOnly: { type: Boolean, default: false },
    height: { type: Number, default: 200 },
-   editorClasses: { type: String, default: '' }
+   editorClasses: { type: String, default: '' },
+   /** Shows the "format" action in the editor */
+   formattable: { type: Boolean, default: false },
+   /** Thin top border, to tell the editor apart from a background of the same color */
+   bordered: { type: Boolean, default: false }
 });
 
 const emit = defineEmits(['update:modelValue']);
 
-const cursorPosition = ref(0);
-const lastTableFields = ref([]);
-const customCompleter = ref([]);
-const id = ref(uidGen());
-const lastSchema: Ref<string> = ref(null);
-const fields: Ref<{name: string; type: string}[]> = ref([]);
+const { t } = useI18n();
 
-const tables = computed(() => {
-   return props.workspace
-      ? props.workspace.structure.filter(schema => schema.name === props.schema)
-         .reduce((acc, curr) => {
-            acc.push(...curr.tables);
-            return acc;
-         }, []).map(table => {
-            return {
-               name: table.name as string,
-               type: table.type as string
-            };
-         })
-      : [];
-});
+const slots = useSlots();
+const hasActions = computed(() => props.formattable || !!slots.actions);
 
-const tablesInQuery = computed(() => {
-   if (!props.modelValue) return [];
-   const words = props.modelValue
-      .replaceAll(/[.'"`]/g, ' ')
-      .split(' ')
-      .filter(Boolean);
+/** Host of the actions (format + `actions` slot): CodeMirror places it as a top panel, stacked with the search widget */
+const actionsEl = document.createElement('div');
+actionsEl.className = 'cm-editor-actions';
 
-   const includedTables = tables.value.reduce((acc, curr) => {
-      acc.push(curr.name);
-      return acc;
-   }, [] as string[]).filter((t) => words.includes(t));
+const editorEl: Ref<HTMLDivElement> = ref(null);
+// Not reactive: a Vue proxy around the view breaks CodeMirror
+let view: EditorView = null;
 
-   return includedTables;
-});
+const theme = new Compartment();
+const fontSize = new Compartment();
+const wrap = new Compartment();
+const indent = new Compartment();
+const brackets = new Compartment();
+const readOnly = new Compartment();
+const completion = new Compartment();
 
-const triggers = computed(() => {
-   return props.workspace
-      ? props.workspace.structure.filter(schema => schema.name === props.schema)
-         .reduce((acc, curr) => {
-            acc.push(...curr.triggers);
-            return acc;
-         }, []).map(trigger => {
-            return {
-               name: trigger.name as string,
-               type: 'trigger'
-            };
-         })
-      : [];
-});
+const dialectDefinition = computed(() => getSqlDialect(props.workspace?.customizations?.sqlDialect ?? 'sql'));
 
-const procedures = computed(() => {
-   return props.workspace
-      ? props.workspace.structure.filter(schema => schema.name === props.schema)
-         .reduce((acc, curr) => {
-            acc.push(...curr.procedures);
-            return acc;
-         }, []).map(procedure => {
-            return {
-               name: `${procedure.name}()`,
-               type: 'routine'
-            };
-         })
-      : [];
-});
+const schemaStructure = computed(() => props.workspace
+   ? props.workspace.structure.filter(schema => schema.name === props.schema)
+   : []);
 
-const functions = computed(() => {
-   return props.workspace
-      ? props.workspace.structure.filter(schema => schema.name === props.schema)
-         .reduce((acc, curr) => {
-            acc.push(...curr.functions);
-            return acc;
-         }, []).map(func => {
-            return {
-               name: `${func.name}()`,
-               type: 'function'
-            };
-         })
-      : [];
-});
-
-const schedulers = computed(() => {
-   return props.workspace
-      ? props.workspace.structure.filter(schema => schema.name === props.schema)
-         .reduce((acc, curr) => {
-            acc.push(...curr.schedulers);
-            return acc;
-         }, []).map(scheduler => {
-            return {
-               name: scheduler.name as string,
-               type: 'scheduler'
-            };
-         })
-      : [];
-});
-
-const mode = computed(() => {
-   switch (props.workspace.client) {
-      case 'mysql':
-      case 'maria':
-         return 'mysql';
-      // case 'mssql':
-      //    return 'sqlserver';
-      case 'pg':
-         return 'pgsql';
-      default:
-         return 'sql';
+const entities = computed<SqlEntity[]>(() => {
+   const list: SqlEntity[] = [];
+   for (const schema of schemaStructure.value) {
+      for (const table of schema.tables)
+         list.push({ name: table.name, type: (table.type || 'table') as SqlEntity['type'] });
+      for (const trigger of schema.triggers)
+         list.push({ name: trigger.name, type: 'trigger' });
+      for (const procedure of schema.procedures)
+         list.push({ name: `${procedure.name}()`, type: 'routine' });
+      for (const func of schema.functions)
+         list.push({ name: `${func.name}()`, type: 'function' });
+      for (const scheduler of schema.schedulers)
+         list.push({ name: scheduler.name, type: 'scheduler' });
    }
+   return list;
 });
 
-const lastWord = computed(() => {
-   const charsBefore = props.modelValue.slice(0, cursorPosition.value);
-   const words = charsBefore.replaceAll('\n', ' ').split(' ').filter(Boolean);
-   return words.pop();
+/** What can follow `schema.` in a query: tables, views and routines (triggers and events are not referenced) */
+const schemaElements = (schema: Workspace['structure'][number]): SqlEntity[] => [
+   ...schema.tables.map(table => ({ name: table.name, type: (table.type || 'table') as SqlEntity['type'] })),
+   ...schema.procedures.map(procedure => ({ name: `${procedure.name}()`, type: 'routine' as const })),
+   ...schema.functions.map(func => ({ name: `${func.name}()`, type: 'function' as const }))
+];
+
+const tableNames = computed(() => new Set(schemaStructure.value.flatMap(schema => schema.tables.map(table => table.name as string))));
+
+/** Columns per table of the current schema, until the structure or the schema change */
+let columnsCache = new Map<string, Promise<string[]>>();
+
+watch(() => [props.schema, props.workspace?.structure], () => {
+   columnsCache = new Map();
 });
 
-const isLastWordATable = computed(() => /\w+\.\w*/gm.test(lastWord.value));
-
-const tableFieldsCompleter = computed(() => {
-   return {
-      getCompletions: (editor: never, session: never, pos: never, prefix: never, callback: (err: null, response: ace.Ace.Completion[]) => void) => {
-         const completions: ace.Ace.Completion[] = [];
-         lastTableFields.value.forEach(field => {
-            completions.push({
-               value: field,
-               meta: 'column',
-               score: 1000
-            });
-         });
-         callback(null, completions);
-      }
-   };
-});
-
-const setCustomCompleter = () => {
-   editor.value.completers.push({
-      getCompletions: (editor, session, pos, prefix, callback: (err: null, response: ace.Ace.Completion[]) => void) => {
-         const completions: ace.Ace.Completion[] = [];
-         [
-            ...tables.value,
-            ...triggers.value,
-            ...procedures.value,
-            ...functions.value,
-            ...schedulers.value,
-            ...fields.value
-         ].forEach(el => {
-            completions.push({
-               value: el.name,
-               meta: el.type,
-               score: 1000
-            });
-         });
-         callback(null, completions);
-      }
-   });
-
-   customCompleter.value = editor.value.completers;
+const fetchColumns = (table: string, schema = props.schema): Promise<string[]> => {
+   const key = `${schema}\u0000${table}`;
+   if (!columnsCache.has(key)) {
+      const request = Tables.getTableColumns({ uid: props.workspace.uid, schema, table } as { schema: string; table: string })
+         .then(({ status, response }) => status === 'success' ? (response as { name: string }[]).map(field => field.name) : [])
+         .catch(() => [] as string[]);
+      columnsCache.set(key, request);
+      request.then(columns => {
+         if (!columns.length) columnsCache.delete(key);
+      });
+   }
+   return columnsCache.get(key);
 };
 
-watch(() => props.modelValue, () => {
-   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-   cursorPosition.value = (editor.value.session as any).doc.positionToIndex(editor.value.getCursorPosition());
+const completionProvider: SqlCompletionProvider = {
+   getEntities: () => entities.value,
+   getTableColumns: async (table: string, schema?: string) => {
+      if (!props.workspace) return null;
+      // A schema written in the query is asked directly: the tables of other schemas load only when expanded
+      if (schema && schema !== props.schema) return fetchColumns(table, schema);
+      if (!tableNames.value.has(table)) return null;
+      return fetchColumns(table);
+   },
+   getSchemaElements: async (schema: string) => {
+      if (!props.workspace?.structure.some(s => s.name === schema)) return null;
+      // The explorer loads the elements of a schema only when it is opened
+      await ensureSchemaLoaded({ uid: props.workspace.uid, schema });
+      const loaded = props.workspace.structure.find(s => s.name === schema);
+      return loaded ? schemaElements(loaded) : null;
+   },
+   getQueryColumns: async (query: string) => {
+      if (!props.workspace) return [];
+      const words = new Set(query.replaceAll(/[.'"`]/g, ' ').split(/\s+/).filter(Boolean));
+      const tables = [...tableNames.value].filter(table => words.has(table));
+      const columns = await Promise.all(tables.map(table => fetchColumns(table)));
+      return [...new Set(columns.flat())];
+   }
+};
+
+const buildCompletion = () => sqlCompletion({
+   definition: dialectDefinition.value,
+   provider: completionProvider,
+   activateOnTyping: autoComplete.value
 });
 
-watch(() => tablesInQuery.value.length, () => {
-   const localFields: {name: string; type: string}[] = [];
-   tablesInQuery.value.forEach(async table => {
-      const params = {
-         uid: props.workspace.uid,
-         schema: props.schema,
-         table: table
-      };
-
-      const { response } = await Tables.getTableColumns(params);
-
-      response.forEach((field: { name: string }) => {
-         localFields.push({
-            name: field.name,
-            type: 'column'
-         });
-      });
-   });
-
-   fields.value = localFields;
-   setTimeout(() => {
-      setCustomCompleter();
-   }, 100);
+watch(() => props.modelValue, value => {
+   value = value ?? '';
+   if (view && value !== view.state.doc.toString())
+      setValue(value);
 });
 
 watch(editorTheme, () => {
-   if (editor.value)
-      editor.value.setTheme(`ace/theme/${editorTheme.value}`);
+   view?.dispatch({ effects: theme.reconfigure(buildEditorTheme(editorTheme.value)) });
 });
 
 watch(editorFontSize, () => {
-   if (editor.value) {
-      editor.value.setOptions({
-         fontSize: sizes[editorFontSize.value]
-      });
-   }
+   view?.dispatch({ effects: fontSize.reconfigure(buildFontTheme(editorFontSize.value)) });
 });
 
 watch(autoComplete, () => {
-   if (editor.value) {
-      editor.value.setOptions({
-         enableLiveAutocompletion: autoComplete.value
-      });
-   }
+   view?.dispatch({ effects: completion.reconfigure(buildCompletion()) });
 });
 
 watch(lineWrap, () => {
-   if (editor.value) {
-      editor.value.setOptions({
-         wrap: lineWrap.value
-      });
-   }
+   view?.dispatch({ effects: wrap.reconfigure(lineWrap.value ? EditorView.lineWrapping : []) });
 });
 
-watch(() => props.isSelected, () => {
-   if (props.isSelected) {
-      lastSchema.value = props.schema;
-      editor.value.resize();
-   }
+watch(editorIndentation, () => {
+   view?.dispatch({ effects: indent.reconfigure(indentationExtension(editorIndentation.value)) });
 });
 
-watch(() => props.height, () => {
-   setTimeout(() => {
-      editor.value.resize();
-   }, 20);
+watch(autoCloseBrackets, () => {
+   view?.dispatch({ effects: brackets.reconfigure(autoCloseBracketsExtension(autoCloseBrackets.value)) });
 });
 
-watch(lastSchema, () => {
-   if (editor.value) {
-      editor.value.completers = baseCompleter.value.map(el => Object.assign({}, el));
-      setCustomCompleter();
-   }
+watch(() => props.readOnly, () => {
+   view?.dispatch({ effects: readOnly.reconfigure(EditorState.readOnly.of(props.readOnly)) });
 });
-
-lastSchema.value = toRef(props, 'schema').value;
 
 onMounted(() => {
-   editor.value = ace.edit(`editor-${id.value}`, {
-      mode: `ace/mode/${mode.value}`,
-      theme: `ace/theme/${editorTheme.value}`,
-      value: props.modelValue,
-      fontSize: 14,
-      printMargin: false,
-      readOnly: props.readOnly
+   view = new EditorView({
+      parent: editorEl.value,
+      state: EditorState.create({
+         doc: props.modelValue ?? '',
+         extensions: [
+            breakpoints(),
+            flashLinesExtension,
+            baseSetup({ label: t('application.queryEditor') }),
+            hasActions.value ? actionsPanel(actionsEl) : [],
+            dialectDefinition.value.dialect,
+            completion.of(buildCompletion()),
+            theme.of(buildEditorTheme(editorTheme.value)),
+            fontSize.of(buildFontTheme(editorFontSize.value)),
+            wrap.of(lineWrap.value ? EditorView.lineWrapping : []),
+            indent.of(indentationExtension(editorIndentation.value)),
+            brackets.of(autoCloseBracketsExtension(autoCloseBrackets.value)),
+            readOnly.of(EditorState.readOnly.of(props.readOnly)),
+            EditorView.updateListener.of(update => {
+               if (update.docChanged)
+                  emit('update:modelValue', update.state.doc.toString());
+            })
+         ]
+      })
    });
-
-   editor.value.setOptions({
-      enableBasicAutocompletion: true,
-      wrap: lineWrap.value,
-      enableSnippets: true,
-      enableLiveAutocompletion: autoComplete.value,
-      fontSize: sizes[editorFontSize.value]
-   });
-
-   if (!baseCompleter.value.length)
-      setBaseCompleters(editor.value.completers.map(el => Object.assign({}, el)));
-
-   setCustomCompleter();
-
-   editor.value.commands.on('afterExec', (e: { args: string; command: { name: string } }) => {
-      if (['insertstring', 'backspace', 'del'].includes(e.command.name)) {
-         if (isLastWordATable.value || e.args === '.') {
-            if (e.args !== ' ') {
-               const table = tables.value.find(t => t.name === lastWord.value.split('.').pop().trim());
-
-               if (table) {
-                  const params = {
-                     uid: props.workspace.uid,
-                     schema: props.schema,
-                     table: table.name
-                  };
-
-                  Tables.getTableColumns(params).then(res => {
-                     if (res.response.length)
-                        lastTableFields.value = res.response.map((field: { name: string }) => field.name);
-                     editor.value.completers = [tableFieldsCompleter.value];
-                     editor.value.execCommand('startAutocomplete');
-                  }).catch(console.error);
-               }
-               else
-                  editor.value.completers = customCompleter.value;
-            }
-            else
-               editor.value.completers = customCompleter.value;
-         }
-         else
-            editor.value.completers = customCompleter.value;
-      }
-   });
-
-   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-   (editor.value.session as any).on('change', () => {
-      const content = editor.value.getValue();
-      emit('update:modelValue', content);
-   });
-
-   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-   (editor.value as any).on('guttermousedown', (e: any) => {
-      const target = e.domEvent.target;
-      if (target.className.indexOf('ace_gutter-cell') === -1)
-         return;
-      if (e.clientX > 25 + target.getBoundingClientRect().left)
-         return;
-
-      const row = e.getDocumentPosition().row;
-      const breakpoints = e.editor.session.getBreakpoints(row, 0);
-      if (typeof breakpoints[row] === typeof undefined)
-         e.editor.session.setBreakpoint(row);
-      else
-         e.editor.session.clearBreakpoint(row);
-      e.stop();
-   });
-
-   editor.value.commands.removeCommand('showSettingsMenu');
 
    if (props.autoFocus) {
       setTimeout(() => {
-         editor.value.focus();
-         editor.value.resize();
+         view?.focus();
       }, 20);
    }
-
-   setTimeout(() => {
-      editor.value.resize();
-   }, 20);
 });
 
-defineExpose({ editor });
+onBeforeUnmount(() => {
+   view?.destroy();
+   view = null;
+});
+
+const getValue = () => view ? view.state.doc.toString() : props.modelValue ?? '';
+
+const setValue = (value: string) => {
+   if (!view) return;
+   view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: value ?? '' } });
+};
+
+const getSelectedText = () => {
+   if (!view) return '';
+   const { from, to } = view.state.selection.main;
+   return view.state.sliceDoc(from, to);
+};
+
+const getCursorIndex = () => view ? view.state.selection.main.head : 0;
+
+const focus = () => view?.focus();
+
+/** Selects a part of the content, scrolled into sight, and focuses the editor */
+const selectRange = (from: number, to: number) => {
+   if (!view) return;
+   const length = view.state.doc.length;
+   view.dispatch({
+      selection: { anchor: Math.min(from, length), head: Math.min(to, length) },
+      effects: EditorView.scrollIntoView(Math.min(from, length), { y: 'center' })
+   });
+   view.focus();
+};
+
+const resize = () => view?.requestMeasure();
+
+const format = () => {
+   if (!view || props.readOnly) return;
+   const value = view.state.doc.toString();
+   if (!value) return;
+
+   try {
+      setValue(formatQuery(value, props.workspace?.customizations?.formatterLanguage, {
+         keywordCase: formatKeywordCase.value,
+         indent: editorIndentation.value
+      }));
+   }
+   catch { // The formatter can't parse some statements (e.g. procedural bodies of some engines): leave the text as is
+   }
+};
+
+const flashLines = (lines: number[]) => {
+   if (view) flashEditorLines(view, lines);
+};
+
+defineExpose<EditorApi>({
+   flashLines,
+   getValue,
+   setValue,
+   getSelectedText,
+   getCursorIndex,
+   selectRange,
+   focus,
+   resize,
+   format
+});
 </script>
 
 <style lang="scss">
 .editor-wrapper {
-  border-bottom: 1px solid #444;
-
   .editor {
     width: 100%;
-  }
-}
+    overflow: hidden;
 
-.ace_gutter-cell.ace_breakpoint {
-  &::before {
-    content: '';
-    position: absolute;
-    left: 0px;
-    top: 8px;
-    display: inline-block;
-    width: 0;
-    height: 0;
-    border-left: 8px solid transparent;
-    border-top: 8px solid transparent;
-    border-right: 8px solid var(--primary-color);
-    transform: rotate(-45deg);
+    // border-box: the border stays inside the height computed by the tab
+    &.editor-bordered {
+      box-sizing: border-box;
+      border-top: var(--border-width) solid var(--border);
+    }
   }
 }
 </style>

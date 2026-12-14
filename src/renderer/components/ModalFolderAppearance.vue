@@ -1,20 +1,28 @@
 <template>
    <Teleport to="#window-content">
       <div class="modal active">
-         <a class="modal-overlay" @click.stop="closeModal" />
+         <a
+            class="modal-overlay"
+            aria-hidden="true"
+            @click.stop="closeModal"
+         />
          <div ref="trapRef" class="modal-container p-0">
             <div class="modal-header pl-2">
                <div class="modal-title h6">
                   <div class="d-flex">
                      <BaseIcon
-                        icon-name="mdiFolderEdit"
+                        icon-name="folder+pencil"
                         class="mr-1"
                         :size="24"
                      />
                      <span class="cut-text">{{ t('application.editFolder') }}</span>
                   </div>
                </div>
-               <a class="btn btn-clear c-hand" @click.stop="closeModal" />
+               <a
+                  v-button="t('general.close')"
+                  class="btn btn-clear c-hand"
+                  @click.stop="closeModal"
+               />
             </div>
             <div class="modal-body pb-0">
                <div class="content">
@@ -38,18 +46,21 @@
                         <div class="col-3">
                            <label class="form-label">{{ t('application.color') }}</label>
                         </div>
-                        <div class="col-9 color-wrapper">
+                        <div v-radiogroup="t('application.color')" class="col-9 color-wrapper">
                            <div
-                              v-for="color in colorPalette"
+                              v-for="color in folderPalette"
                               :key="color.name"
                               class="color-box"
+                              role="radio"
+                              :aria-checked="localFolder.color?.toLowerCase() === color.hex.toLowerCase()"
+                              :aria-label="color.name"
                               :title="color.name"
-                              :style="`background-color: ${color.hex}`"
+                              :style="`background-color: ${color.color}; color: ${readableTextOn(color.color)}`"
                               @click="localFolder.color = color.hex"
                            >
                               <BaseIcon
-                                 v-if="localFolder.color === color.hex"
-                                 icon-name="mdiCheck"
+                                 v-if="localFolder.color?.toLowerCase() === color.hex.toLowerCase()"
+                                 icon-name="check"
                                  :size="16"
                               />
                            </div>
@@ -72,6 +83,8 @@
 </template>
 
 <script setup lang="ts">
+import { readableTextOn } from 'common/libs/colorContrast';
+import { storeToRefs } from 'pinia';
 import { onBeforeUnmount, PropType, Ref, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -79,6 +92,7 @@ import BaseIcon from '@/components/BaseIcon.vue';
 import { useFocusTrap } from '@/composables/useFocusTrap';
 import { unproxify } from '@/libs/unproxify';
 import { SidebarElement, useConnectionsStore } from '@/stores/connections';
+import { useThemesStore } from '@/stores/themes';
 
 const connectionsStore = useConnectionsStore();
 
@@ -95,25 +109,8 @@ const emit = defineEmits(['close']);
 
 const { updateConnectionOrder } = connectionsStore;
 
-const colorPalette = [
-   { name: 'default', hex: '#E36929' },
-   { name: 'grape-fruit', hex: '#ED5565' },
-   { name: 'rose', hex: '#E3242B' },
-   { name: 'fire', hex: '#FDA50F' },
-   { name: 'sunflower', hex: '#FFCE54' },
-   { name: 'moss', hex: '#8A985E' },
-   { name: 'grass', hex: '#6DCD05' },
-   { name: 'emerald', hex: '#038835' },
-   { name: 'mint', hex: '#48CFAD' },
-   { name: 'aqua', hex: '#4FC1E9' },
-   { name: 'royal-lblue', hex: '#4169E1' },
-   { name: 'blue-jeans', hex: '#5D9CEC' },
-   { name: 'stone', hex: '#59788E' },
-   { name: 'lavander', hex: '#AC92EC' },
-   { name: 'pink-rose', hex: '#EC87C0' },
-   { name: 'smoke', hex: '#BEBDB8' },
-   { name: 'slate', hex: '#757C88' }
-];
+// The folder stores the default hex of the slot; the theme decides the color shown
+const { folderPalette } = storeToRefs(useThemesStore());
 
 const { trapRef } = useFocusTrap();
 
@@ -132,6 +129,8 @@ const onKey =(e: KeyboardEvent) => {
    if (e.key === 'Escape')
       closeModal();
 };
+
+window.addEventListener('keydown', onKey);
 
 onBeforeUnmount(() => {
    window.removeEventListener('keydown', onKey);
@@ -152,7 +151,7 @@ onBeforeUnmount(() => {
      .color-box {
          height: 20px;
          width: 20px;
-         border-radius: 4px;
+         border-radius: calc(var(--radius) / 2);
          display: flex;
          align-items: center;
          justify-content: center;

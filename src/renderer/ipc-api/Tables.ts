@@ -24,7 +24,14 @@ export default class {
       return ipcRenderer.invoke('get-table-data', unproxify(params));
    }
 
-   static getTableApproximateCount (params: { uid: string; schema: string; table: string }): Promise<IpcResponse<number>> {
+   /** With `where`, counts the matching rows up to `limit` + 1; without, the (approximate) rows of the table */
+   static getTableApproximateCount (params: {
+      uid: string;
+      schema: string;
+      table: string;
+      where?: string[];
+      limit?: number;
+   }): Promise<IpcResponse<number>> {
       return ipcRenderer.invoke('get-table-count', unproxify(params));
    }
 

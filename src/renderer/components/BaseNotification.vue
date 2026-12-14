@@ -1,5 +1,9 @@
 <template>
-   <div class="toast mt-2" :class="notificationStatus.className">
+   <div
+      class="toast mt-2"
+      :class="notificationStatus.className"
+      :role="status === 'error' ? 'alert' : null"
+   >
       <span class="p-vcentered text-left" :class="{'expanded': isExpanded}">
          <BaseIcon
             :icon-name="notificationStatus.iconName"
@@ -10,19 +14,28 @@
       </span>
       <BaseIcon
          v-if="isExpandable"
-         :icon-name="isExpanded ? 'mdiChevronUp' : 'mdiChevronDown'"
+         v-button="isExpanded ? t('general.showLess') : t('general.showMore')"
+         :icon-name="isExpanded ? 'chevron-up' : 'chevron-down'"
          class=" c-hand expand-btn"
          :size="24"
+         :aria-expanded="isExpanded"
          @click="toggleExpand"
       />
-      <button class="btn btn-clear ml-2" @click="hideToast" />
+      <button
+         class="btn btn-clear ml-2"
+         :aria-label="t('general.close')"
+         @click="hideToast"
+      />
    </div>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
+
+const { t } = useI18n();
 
 const props = defineProps({
    message: {
@@ -43,19 +56,19 @@ const notificationStatus = computed(() => {
    switch (props.status) {
       case 'success':
          className = 'toast-success';
-         iconName = 'mdiCheck';
+         iconName = 'check';
          break;
       case 'error':
          className = 'toast-error';
-         iconName = 'mdiAlertRhombus';
+         iconName = 'alert-rhombus';
          break;
       case 'warning':
          className = 'toast-warning';
-         iconName = 'mdiAlert';
+         iconName = 'alert-triangle';
          break;
       case 'primary':
          className = 'toast-primary';
-         iconName = 'mdiInformationOutline';
+         iconName = 'info';
          break;
    }
 

@@ -1,0 +1,56 @@
+@use "sass:color";
+
+// Button variant mixin
+@mixin button-variant($color: $primary-color) {
+  background: $color;
+  border-color: adjust-lightness($color, -3%);
+  color: $light-color;
+  &:focus {
+    @include control-shadow($color);
+  }
+  &:focus,
+  &:hover {
+    background: adjust-lightness($color, -2%);
+    border-color: adjust-lightness($color, -5%);
+    color: $light-color;
+  }
+  &:active,
+  &.active {
+    background: adjust-lightness($color, -7%);
+    border-color: adjust-lightness($color, -10%);
+    color: $light-color;
+  }
+  &.loading {
+    &::after {
+      border-bottom-color: $light-color;
+      border-left-color: $light-color;
+    }
+  }
+}
+
+@mixin button-outline-variant($color: $primary-color) {
+  background: $light-color;
+  border-color: $color;
+  color: $color;
+  &:focus {
+    @include control-shadow($color);
+  }
+  &:focus,
+  &:hover {
+    background: adjust-lightness($color, 50%);
+    border-color: adjust-lightness($color, -2%);
+    color: $color;
+  }
+  &:active,
+  &.active {
+    background: $color;
+    border-color: adjust-lightness($color, -5%);
+    color: $light-color;
+  }
+  &.loading {
+    &::after {
+      border-bottom-color: $color;
+      border-left-color: $color;
+    }
+  }
+}

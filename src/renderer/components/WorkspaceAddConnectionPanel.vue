@@ -3,7 +3,7 @@
       <div class="connection-panel">
          <div class="panel">
             <div class="panel-nav">
-               <ul class="tab tab-block">
+               <ul v-tablist="t('connection.connection')" class="tab tab-block">
                   <li
                      class="tab-item c-hand"
                      :class="{'active': selectedTab === 'general'}"
@@ -26,6 +26,20 @@
                      @click="selectTab('ssh')"
                   >
                      <a class="tab-link">{{ t('connection.sshTunnel') }}</a>
+                  </li>
+                  <li
+                     v-if="aiEnabled"
+                     class="tab-item c-hand"
+                     :class="{'active': selectedTab === 'ai'}"
+                     @click="selectTab('ai')"
+                  >
+                     <a class="tab-link tab-link-icon">
+                        <BaseIcon
+                           icon-name="chat+spark"
+                           :size="16"
+                           class="mr-1"
+                        />{{ t('ai.connectionTab') }}
+                     </a>
                   </li>
                </ul>
             </div>
@@ -57,10 +71,21 @@
                                  option-track-by="slug"
                                  option-label="name"
                                  class="form-select"
-                              />
+                              >
+                                 <template #option="{ option }">
+                                    <span class="client-option">
+                                       <BaseIcon
+                                          :icon-name="customizations[option.value]?.connectionIcon"
+                                          :stroke-width="THIN_STROKE"
+                                          :size="18"
+                                       />
+                                       {{ option.label }}
+                                    </span>
+                                 </template>
+                              </BaseSelect>
                            </div>
                         </div>
-                        <div v-if="connection.client === 'pg'" class="form-group columns">
+                        <div v-if="clientCustomizations.connectionString" class="form-group columns">
                            <div class="column col-5 col-sm-12">
                               <label class="form-label cut-text">{{ t('connection.connectionString') }}</label>
                            </div>
@@ -125,9 +150,46 @@
                               >
                            </div>
                         </div>
-                        <div v-if="!clientCustomizations.fileConnection" class="form-group columns">
+                        <div v-if="authTypeOptions.length" class="form-group columns">
                            <div class="column col-5 col-sm-12">
-                              <label class="form-label cut-text">{{ t('connection.user') }}</label>
+                              <label class="form-label cut-text">{{ t('connection.authentication') }}</label>
+                           </div>
+                           <div class="column col-7 col-sm-12">
+                              <BaseSelect
+                                 :model-value="connection.authType || authTypeOptions[0].value"
+                                 :options="authTypeOptions"
+                                 class="form-select"
+                                 @update:model-value="connection.authType = $event"
+                              />
+                           </div>
+                        </div>
+                        <div v-if="authFieldsOf.domain" class="form-group columns">
+                           <div class="column col-5 col-sm-12">
+                              <label class="form-label cut-text">{{ t('connection.domain') }}</label>
+                           </div>
+                           <div class="column col-7 col-sm-12">
+                              <input
+                                 v-model="connection.domain"
+                                 class="form-input"
+                                 type="text"
+                              >
+                           </div>
+                        </div>
+                        <div v-if="authFieldsOf.tenantId" class="form-group columns">
+                           <div class="column col-5 col-sm-12">
+                              <label class="form-label cut-text">{{ t('connection.tenantId') }}</label>
+                           </div>
+                           <div class="column col-7 col-sm-12">
+                              <input
+                                 v-model="connection.tenantId"
+                                 class="form-input"
+                                 type="text"
+                              >
+                           </div>
+                        </div>
+                        <div v-if="!clientCustomizations.fileConnection && authFieldsOf.user" class="form-group columns">
+                           <div class="column col-5 col-sm-12">
+                              <label class="form-label cut-text">{{ t(authFieldsOf.user) }}</label>
                            </div>
                            <div class="column col-7 col-sm-12">
                               <input
@@ -138,9 +200,9 @@
                               >
                            </div>
                         </div>
-                        <div v-if="!clientCustomizations.fileConnection" class="form-group columns">
+                        <div v-if="!clientCustomizations.fileConnection && authFieldsOf.password" class="form-group columns">
                            <div class="column col-5 col-sm-12">
-                              <label class="form-label cut-text">{{ t('connection.password') }}</label>
+                              <label class="form-label cut-text">{{ t(authFieldsOf.password) }}</label>
                            </div>
                            <div class="column col-7 col-sm-12">
                               <input
@@ -172,7 +234,7 @@
                               </label>
                            </div>
                         </div>
-                        <div v-if="!clientCustomizations.fileConnection" class="form-group columns mb-0">
+                        <div v-if="!clientCustomizations.fileConnection && authFieldsOf.password" class="form-group columns mb-0">
                            <div class="column col-5 col-sm-12" />
                            <div class="column col-7 col-sm-12">
                               <label class="form-checkbox form-inline my-0">
@@ -188,10 +250,23 @@
                               </label>
                            </div>
                         </div>
+                        <div v-if="clientCustomizations.showTableSizeOption" class="form-group columns mb-0">
+                           <div class="column col-5 col-sm-12" />
+                           <div class="column col-7 col-sm-12">
+                              <label class="form-checkbox form-inline my-0" :title="t('connection.showTableSizeDescription')">
+                                 <input v-model="connection.showTableSize" type="checkbox"><i class="form-icon" /> {{ t('connection.showTableSize') }}
+                              </label>
+                           </div>
+                        </div>
                      </fieldset>
                   </form>
                </div>
             </div>
+            <WorkspaceConnectionAiSettings
+               v-if="selectedTab === 'ai'"
+               v-model="connection.ai"
+               :connection="connection"
+            />
             <div v-if="selectedTab === 'ssl'" class="panel-body py-0">
                <div>
                   <form class="form-horizontal">
@@ -396,7 +471,7 @@
                      :title="t('general.cancel')"
                      @click="abortConnection()"
                   >
-                     <BaseIcon icon-name="mdiWindowClose" :size="24" />
+                     <BaseIcon icon-name="x" :size="24" />
                      <span class="d-invisible pr-1">{{ t('connection.testConnection') }}</span>
                   </button>
                   <button
@@ -408,7 +483,7 @@
                      @click="startTest"
                   >
                      <BaseIcon
-                        icon-name="mdiLightningBolt"
+                        icon-name="bolt"
                         :size="24"
                         class="mr-1"
                      />
@@ -422,7 +497,7 @@
                   @click="saveConnection"
                >
                   <BaseIcon
-                     icon-name="mdiContentSave"
+                     icon-name="save"
                      :size="24"
                      class="mr-1"
                   />
@@ -443,7 +518,9 @@
 <script setup lang="ts">
 import customizations from 'common/customizations';
 import { ConnectionParams } from 'common/interfaces/antares';
+import { authFields, AuthType, authTypeLabels } from 'common/libs/connectionAuth';
 import { uidGen } from 'common/libs/uidGen';
+import { webUtils } from 'electron';
 import { storeToRefs } from 'pinia';
 import { computed, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -453,10 +530,13 @@ import BaseSelect from '@/components/BaseSelect.vue';
 import BaseUploadInput from '@/components/BaseUploadInput.vue';
 import DebugConsole from '@/components/DebugConsole.vue';
 import ModalAskCredentials from '@/components/ModalAskCredentials.vue';
+import WorkspaceConnectionAiSettings from '@/components/WorkspaceConnectionAiSettings.vue';
 import Connection from '@/ipc-api/Connection';
+import { THIN_STROKE } from '@/libs/icons';
 import { useConnectionsStore } from '@/stores/connections';
 import { useConsoleStore } from '@/stores/console';
 import { useNotificationsStore } from '@/stores/notifications';
+import { useSettingsStore } from '@/stores/settings';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
@@ -468,13 +548,16 @@ const { isConsoleOpen } = storeToRefs(useConsoleStore());
 
 const { connectWorkspace, selectWorkspace } = workspacesStore;
 
-const clients = [
+const clients = computed(() => [
    { name: 'MySQL', slug: 'mysql' },
    { name: 'MariaDB', slug: 'maria' },
    { name: 'PostgreSQL', slug: 'pg' },
    { name: 'SQLite', slug: 'sqlite' },
-   { name: 'Firebird SQL', slug: 'firebird' }
-];
+   { name: 'Firebird SQL', slug: 'firebird' },
+   { name: 'SQL Server', slug: 'mssql' }
+].map(client => customizations[client.slug as keyof typeof customizations].preview
+   ? { ...client, name: `${client.name} (${t('connection.preview')})` }
+   : client));
 
 const connection = ref({
    name: '',
@@ -487,6 +570,7 @@ const connection = ref({
    password: '',
    ask: false,
    readonly: false,
+   showTableSize: false,
    uid: uidGen('C'),
    ssl: false,
    cert: '',
@@ -515,6 +599,19 @@ const selectedTab = ref('general');
 
 const clientCustomizations = computed(() => {
    return customizations[connection.value.client];
+});
+
+const { aiEnabled } = storeToRefs(useSettingsStore());
+
+/** Authentication methods of the engine (none = user and password) */
+const authTypeOptions = computed(() => (clientCustomizations.value.authTypes ?? [])
+   .map((value: AuthType) => ({ value, label: t(authTypeLabels[value]) })));
+const authFieldsOf = computed(() => authFields(connection.value?.authType));
+
+// The default user of the engine (e.g. sa) is not a client id
+watch(() => connection.value?.authType, authType => {
+   if (authFields(authType).user !== 'connection.user' && connection.value.user === clientCustomizations.value.defaultUser)
+      connection.value.user = '';
 });
 
 const isBusy = computed(() => {
@@ -612,11 +709,11 @@ const toggleSsh = () => {
    connection.value.ssh = !connection.value.ssh;
 };
 
-const pathSelection = (event: Event & {target: {files: {path: string}[]}}, name: keyof ConnectionParams) => {
+const pathSelection = (event: Event & { target: HTMLInputElement }, name: keyof ConnectionParams) => {
    const { files } = event.target;
    if (!files.length) return;
 
-   (connection.value as unknown as Record<string, string>)[name] = files[0].path as string;
+   (connection.value as unknown as Record<string, string>)[name] = webUtils.getPathForFile(files[0]);
 };
 
 const pathClear = (name: keyof ConnectionParams) => {
@@ -631,6 +728,18 @@ setTimeout(() => {
 </script>
 
 <style lang="scss" scoped>
+.tab-link-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.client-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
 .connection-panel {
   margin-left: auto;
   margin-right: auto;

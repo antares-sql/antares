@@ -1,13 +1,25 @@
 <template>
    <div
       class="tr"
+      role="row"
+      :aria-selected="selected"
       :style="{height: itemHeight+'px'}"
    >
       <div
+         v-if="rowNumber !== null"
+         class="td row-number"
+         role="rowheader"
+         @click="selectRow($event, null)"
+      >
+         {{ rowNumber }}
+      </div>
+      <div
          v-for="(col, cKey) in row"
-         v-show="cKey !== '_antares_id'"
+         v-show="cKey !== '_antares_id' && !hiddenKeys.has(cKey as string)"
          :key="cKey"
          class="td p-0"
+         role="gridcell"
+         :aria-selected="selectedCell === cKey"
          :class="{selected: selectedCell === cKey}"
          @click="selectRow($event, cKey)"
 
@@ -15,7 +27,8 @@
             id: row._antares_id,
             orgField: cKey,
             type: fields[cKey].type,
-            length: fields[cKey].charLength || fields[cKey].length
+            length: fields[cKey].charLength || fields[cKey].length,
+            value: col
          })"
       >
          <template v-if="cKey !== '_antares_id'">
@@ -24,7 +37,7 @@
                class="cell-content"
                :class="`${isNull(col)} ${typeClass(fields[cKey].type)}`"
                @dblclick="editON(cKey)"
-            >{{ cutText(typeFormat(col, fields[cKey].type.toLowerCase(), fields[cKey].length) as string, 250) }}</span>
+            >{{ cutText(plainNumber(typeFormat(col, fields[cKey].type.toLowerCase(), fields[cKey].length)) as string, 250) }}</span>
             <ForeignKeySelect
                v-else-if="isForeignKey(cKey)"
                v-model="editingContent"
@@ -86,7 +99,7 @@
          <template #header>
             <div class="d-flex">
                <BaseIcon
-                  icon-name="mdiPlaylistEdit"
+                  icon-name="list+pencil"
                   class="mr-1"
                   :size="24"
                /> <span class="cut-text">{{ t('general.edit') }} "{{ editingField }}"</span>
@@ -138,7 +151,7 @@
          <template #header>
             <div class="d-flex">
                <BaseIcon
-                  icon-name="mdiMap"
+                  icon-name="map"
                   class="mr-1"
                   :size="24"
                /> <span class="cut-text">"{{ editingField }}"</span>
@@ -157,7 +170,7 @@
          <template #header>
             <div class="d-flex">
                <BaseIcon
-                  icon-name="mdiPlaylistEdit"
+                  icon-name="list+pencil"
                   class="mr-1"
                   :size="24"
                />
@@ -174,13 +187,13 @@
                         class="img-responsive p-centered bg-checkered"
                      >
                      <div v-else class="text-center">
-                        <BaseIcon icon-name="mdiFile" :size="36" />
+                        <BaseIcon icon-name="file" :size="36" />
                      </div>
                      <div class="editor-buttons mt-2">
                         <button class="btn btn-link btn-sm" @click="downloadFile">
                            <span>{{ t('general.download') }}</span>
                            <BaseIcon
-                              icon-name="mdiDownload"
+                              icon-name="download"
                               class="ml-1"
                               :size="24"
                            />
@@ -188,7 +201,7 @@
                         <button class="btn btn-link btn-sm" @click="prepareToDelete">
                            <span>{{ t('general.delete') }}</span>
                            <BaseIcon
-                              icon-name="mdiDeleteForever"
+                              icon-name="trash+x"
                               class="ml-1"
                               :size="24"
                            />
@@ -235,16 +248,19 @@ import {
    LONG_TEXT,
    NUMBER,
    SPATIAL,
+   STRUCTURED_TEXT,
    TEXT,
    TEXT_SEARCH,
    TIME } from 'common/fieldTypes';
 import { QueryForeign, TableField } from 'common/interfaces/antares';
 import { bufferToBase64 } from 'common/libs/bufferToBase64';
+import { dateTimePattern, formatDateTime, isValidDateTime } from 'common/libs/dates';
 import { formatBytes } from 'common/libs/formatBytes';
 import hexToBinary, { HexChar } from 'common/libs/hexToBinary';
 import { langDetector } from 'common/libs/langDetector';
 import { mimeFromHex } from 'common/libs/mimeFromHex';
-import * as moment from 'moment';
+import { plainNumber } from 'common/libs/plainNumber';
+import { webUtils } from 'electron';
 import { computed, nextTick, onBeforeUnmount, Prop, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -268,10 +284,14 @@ const props = defineProps({
    itemHeight: Number,
    elementType: { type: String, default: 'table' },
    selected: { type: Boolean, default: false },
-   selectedCell: { type: String, default: null }
+   selectedCell: { type: String, default: null },
+   /** Number shown in the first column, null without row numbers */
+   rowNumber: { type: Number, default: null },
+   /** Keys of the hidden columns */
+   hiddenKeys: { type: Set as Prop<Set<string>>, default: () => new Set() }
 });
 
-const emit = defineEmits(['update-field', 'select-row', 'contextmenu', 'start-editing', 'stop-editing']);
+const emit = defineEmits(['update-field', 'select-row', 'contextmenu', 'start-editing', 'stop-editing', 'ctrl-click-cell']);
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const isInlineEditor: Ref<any> = ref({});
@@ -304,11 +324,12 @@ const availableLanguages = ref([
 ]);
 
 const inputProps = computed(() => {
-   if ([...TEXT, ...LONG_TEXT].includes(editingType.value))
+   if ([...TEXT, ...LONG_TEXT, ...STRUCTURED_TEXT].includes(editingType.value))
       return { type: 'text', mask: false };
 
    if ([...NUMBER, ...FLOAT].includes(editingType.value)) {
-      if (IS_BIGINT.includes(editingType.value))
+      // Integers beyond 2^53 arrive as strings: a number input would round them
+      if (IS_BIGINT.includes(editingType.value) || typeof originalContent.value === 'string')
          return { type: 'text', mask: false };
       else
          return { type: 'number', mask: false };
@@ -412,6 +433,7 @@ const typeClass = (type: string) => {
 
 const editON = async (field: string) => {
    if (!isEditable.value || editingType.value === 'none') return;
+   if (props.fields[field]?.generated) return; // Computed by the database
 
    const content = props.row[field];
    const type = props.fields[field].type.toUpperCase();
@@ -423,7 +445,7 @@ const editON = async (field: string) => {
    editingField.value = field;
    editingLength.value = props.fields[field].length;
 
-   if ([...LONG_TEXT, ...ARRAY, ...TEXT_SEARCH].includes(type)) {
+   if ([...LONG_TEXT, ...STRUCTURED_TEXT, ...ARRAY, ...TEXT_SEARCH].includes(type)) {
       isTextareaEditor.value = true;
       editingContent.value = typeFormat(content, type);
       emit('start-editing', field);
@@ -505,12 +527,13 @@ const editOFF = () => {
       }
       else {
          if (!fileToUpload.value) return;
-         content = fileToUpload.value.file.path;
+         content = webUtils.getPathForFile(fileToUpload.value.file);
       }
    }
 
    emit('update-field', {
       field: props.fields[editingField.value].name,
+      key: editingField.value,
       type: editingType.value,
       content
    });
@@ -558,7 +581,21 @@ const prepareToDelete = () => {
    willBeDeleted.value = true;
 };
 
-const selectRow = (event: Event, field: string) => {
+const selectRow = (event: MouseEvent, field: string) => {
+   // Check for CTRL+Click on a foreign key column
+   if ((event.ctrlKey || event.metaKey) && isForeignKey(field)) {
+      const cellValue = props.row[field];
+      // Don't navigate if the value is NULL
+      if (cellValue !== null) {
+         event.preventDefault();
+         event.stopPropagation();
+         const keyUsageInfo = getKeyUsage(field);
+         if (keyUsageInfo) {
+            emit('ctrl-click-cell', { keyUsage: keyUsageInfo, value: cellValue });
+            return;
+         }
+      }
+   }
    emit('select-row', event, props.row, field);
 };
 
@@ -573,11 +610,17 @@ const openContext = (event: MouseEvent, payload: {
    field?: string;
    orgField: string;
    isEditable?: boolean;
+   isGenerated?: boolean;
    type: string;
    length: number | false;
+   value?: unknown;
 }) => {
+   // The cell being edited gets the cut/copy/paste menu of its field (App.vue), which keeps it in edit mode
+   if (editingField.value === payload.orgField) return;
+
    payload.field = props.fields[payload.orgField].name;// Ensures field name only
    payload.isEditable = isEditable.value;
+   payload.isGenerated = !!props.fields[payload.orgField].generated;
    emit('contextmenu', event, payload);
 };
 
@@ -602,18 +645,18 @@ const typeFormat = (val: string | number | Date | number[], type: string, precis
 
    type = type.toUpperCase();
 
+   // SQLite stores dates also as numbers (Julian day, Unix time): they are not milliseconds, show them as they are
+   if (typeof val === 'number' && [...DATE, ...DATETIME].includes(type))
+      return val;
+
    if (DATE.includes(type))
-      return moment(val).isValid() ? moment(val).format('YYYY-MM-DD') : val;
+      return isValidDateTime(val as Date | string) ? formatDateTime(val as Date | string, 'YYYY-MM-DD') : val;
 
    if (DATETIME.includes(type)) {
       if (typeof val === 'string')
          return val;
 
-      let datePrecision = '';
-      for (let i = 0; i < Number(precision); i++)
-         datePrecision += i === 0 ? '.S' : 'S';
-
-      return moment(val).isValid() ? moment(val).format(`YYYY-MM-DD HH:mm:ss${datePrecision}`) : val;
+      return isValidDateTime(val as Date) ? formatDateTime(val as Date, dateTimePattern(precision)) : val;
    }
 
    if (BLOB.includes(type)) {
@@ -655,8 +698,11 @@ watch(() => props.fields, () => {
 });
 
 watch(isTextareaEditor, (val) => {
-   if (val)
-      editorMode.value = langDetector(editingContent.value);
+   if (!val) return;
+   // The language of structured types is known even when the cell is empty
+   if (editingType.value === 'XML') editorMode.value = 'xml';
+   else if (STRUCTURED_TEXT.includes(editingType.value)) editorMode.value = 'json';
+   else editorMode.value = langDetector(editingContent.value);
 });
 
 watch(() => props.selected, (isSelected) => {
@@ -682,7 +728,7 @@ onBeforeUnmount(() => {
   line-height: 1;
   width: 100%;
   max-height: 21px;
-  border-radius: 3px;
+  border-radius: calc(var(--radius) / 2);
   font-size: 0.7rem;
   position: absolute;
   left: 0;
@@ -700,6 +746,36 @@ onBeforeUnmount(() => {
 
 .textarea-editor {
   height: 50vh !important;
+}
+
+// Row numbers: a first column styled as the header, kept in view when scrolling sideways
+.workspace-query-results .table {
+  .th.row-number,
+  .td.row-number {
+    position: sticky;
+    left: 0;
+    min-width: 1.6rem;
+    max-width: none;
+    background-color: var(--grid-header-bg);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .th.row-number {
+    z-index: 2;
+  }
+
+  .td.row-number {
+    z-index: 1;
+    padding: 0 0.3rem;
+    color: var(--text-muted);
+    cursor: default;
+  }
+
+  .tr.selected .td.row-number {
+    color: var(--primary-color);
+    font-weight: 700;
+  }
 }
 
 .editor-field-info {

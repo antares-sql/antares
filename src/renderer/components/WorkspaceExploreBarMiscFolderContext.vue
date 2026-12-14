@@ -10,8 +10,8 @@
       >
          <span class="d-flex">
             <BaseIcon
-               class="text-light mt-1 mr-1"
-               icon-name="mdiTableCog"
+               class="mt-1 mr-1"
+               icon-name="view+plus"
                :size="18"
             /> {{ t('database.createNewView') }}</span>
       </div>
@@ -22,8 +22,8 @@
       >
          <span class="d-flex">
             <BaseIcon
-               class="text-light mt-1 mr-1"
-               icon-name="mdiTableCog"
+               class="mt-1 mr-1"
+               icon-name="view+plus"
                :size="18"
             /> {{ t('database.createNewMaterializedView') }}</span>
       </div>
@@ -34,8 +34,8 @@
       >
          <span class="d-flex">
             <BaseIcon
-               class="text-light mt-1 mr-1"
-               icon-name="mdiTableCog"
+               class="mt-1 mr-1"
+               icon-name="trigger-function+plus"
                :size="18"
             /> {{ t('database.createNewTrigger') }}</span>
       </div>
@@ -46,8 +46,8 @@
       >
          <span class="d-flex">
             <BaseIcon
-               class="text-light mt-1 mr-1"
-               icon-name="mdiSyncCircle"
+               class="mt-1 mr-1"
+               icon-name="routine+plus"
                :size="18"
             /> {{ t('database.createNewRoutine') }}</span>
       </div>
@@ -58,8 +58,8 @@
       >
          <span class="d-flex">
             <BaseIcon
-               class="text-light mt-1 mr-1"
-               icon-name="mdiArrowRightBoldBox"
+               class="mt-1 mr-1"
+               icon-name="function+plus"
                :size="18"
             /> {{ t('database.createNewFunction') }}</span>
       </div>
@@ -70,8 +70,8 @@
       >
          <span class="d-flex">
             <BaseIcon
-               class="text-light mt-1 mr-1"
-               icon-name="mdiCogClockwise"
+               class="mt-1 mr-1"
+               icon-name="function+plus"
                :size="18"
             /> {{ t('database.createNewFunction') }}</span>
       </div>
@@ -82,10 +82,22 @@
       >
          <span class="d-flex">
             <BaseIcon
-               class="text-light mt-1 mr-1"
-               icon-name="mdiCalendarClock"
+               class="mt-1 mr-1"
+               icon-name="scheduler+plus"
                :size="18"
             /> {{ t('database.createNewScheduler') }}</span>
+      </div>
+      <div
+         v-if="props.selectedMisc === 'userType'"
+         class="context-element"
+         @click="emit('open-create-user-type-tab')"
+      >
+         <span class="d-flex">
+            <BaseIcon
+               class="mt-1 mr-1"
+               icon-name="shapes+plus"
+               :size="18"
+            /> {{ t('database.createNewUserType') }}</span>
       </div>
    </BaseContextMenu>
 </template>
@@ -112,6 +124,7 @@ const emit = defineEmits([
    'open-create-function-tab',
    'open-create-trigger-function-tab',
    'open-create-scheduler-tab',
+   'open-create-user-type-tab',
    'close-context'
 ]);
 

@@ -288,7 +288,8 @@ export default [
          {
             name: 'JSONPATH',
             length: false,
-            unsigned: false
+            unsigned: false,
+            minVersion: '12'
          }
       ]
    }

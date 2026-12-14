@@ -1,59 +1,44 @@
-import * as antares from 'common/interfaces/antares';
 import * as workers from 'common/interfaces/workers';
-import { dialog, ipcMain } from 'electron';
+import { app, dialog, ipcMain } from 'electron';
 import * as fs from 'fs';
 import { Worker } from 'worker_threads';
 
+import { DatabaseClient, requireCapability } from '../libs/db/core/contracts';
+import { getSchemaDiagram } from '../libs/db/core/schemaDiagram';
+import { scriptContextOf } from '../libs/db/core/scriptError';
 import { validateSender } from '../libs/misc/validateSender';
+import { createHandle, IpcMainLike } from './handle';
 
-export default (connections: Record<string, antares.Client>) => {
+/** Workers can't load `electron`: what they need from it comes from here */
+const getWorkerData = (): workers.WorkerData => ({ logsPath: app.getPath('logs') });
+
+export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = ipcMain) => {
+   const handle = createHandle(ipc);
+
    let exporter: Worker = null;
    let importer: Worker = null;
 
-   ipcMain.handle('create-schema', async (event, params) => {
-      if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
-
-      try {
-         await connections[params.uid].createSchema(params);
-
-         return { status: 'success' };
-      }
-      catch (err) {
-         return { status: 'error', response: err.toString() };
-      }
+   handle('create-schema', async (params) => {
+      await requireCapability(connections[params.uid], 'schemas').createSchema(params);
    });
 
-   ipcMain.handle('update-schema', async (event, params) => {
-      if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
-
-      try {
-         await connections[params.uid].alterSchema(params);
-
-         return { status: 'success' };
-      }
-      catch (err) {
-         return { status: 'error', response: err.toString() };
-      }
+   handle('update-schema', async (params) => {
+      await requireCapability(connections[params.uid], 'schemas').alterSchema(params);
    });
 
-   ipcMain.handle('delete-schema', async (event, params) => {
-      if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
-
-      try {
-         await connections[params.uid].dropSchema(params);
-
-         return { status: 'success' };
-      }
-      catch (err) {
-         return { status: 'error', response: err.toString() };
-      }
+   handle('delete-schema', async (params) => {
+      await requireCapability(connections[params.uid], 'schemas').dropSchema(params);
    });
 
-   ipcMain.handle('get-schema-collation', async (event, params) => {
+   handle('get-schema-diagram', async ({ uid, schema, tables }) => {
+      return await getSchemaDiagram(connections[uid], schema, tables);
+   });
+
+   ipc.handle('get-schema-collation', async (event, params) => {
       if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
 
       try {
-         const collation = await connections[params.uid].getDatabaseCollation(
+         const collation = await requireCapability(connections[params.uid], 'databaseCollation').getDatabaseCollation(
             params
          );
 
@@ -67,100 +52,56 @@ export default (connections: Record<string, antares.Client>) => {
       }
    });
 
-   ipcMain.handle('get-structure', async (event, params) => {
-      if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
+   handle('get-structure', async (params) => {
+      const structure: unknown = await connections[params.uid].getStructure(
+         params.schemas
+      );
 
-      try {
-         const structure: unknown = await connections[params.uid].getStructure(
-            params.schemas
-         );
-
-         return { status: 'success', response: structure };
-      }
-      catch (err) {
-         return { status: 'error', response: err.toString() };
-      }
+      return structure;
    });
 
-   ipcMain.handle('get-collations', async (event, uid) => {
-      if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
+   handle('get-collations', async (uid) => {
+      const result = await connections[uid].getCollations();
 
-      try {
-         const result = await connections[uid].getCollations();
-
-         return { status: 'success', response: result };
-      }
-      catch (err) {
-         return { status: 'error', response: err.toString() };
-      }
+      return result;
    });
 
-   ipcMain.handle('get-variables', async (event, uid) => {
-      if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
+   handle('get-variables', async (uid) => {
+      const result = await connections[uid].getVariables();
 
-      try {
-         const result = await connections[uid].getVariables();
-
-         return { status: 'success', response: result };
-      }
-      catch (err) {
-         return { status: 'error', response: err.toString() };
-      }
+      return result;
    });
 
-   ipcMain.handle('get-engines', async (event, uid) => {
-      if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
-
-      try {
-         const result: unknown = await connections[uid].getEngines();
-
-         return { status: 'success', response: result };
-      }
-      catch (err) {
-         return { status: 'error', response: err.toString() };
-      }
+   handle('get-default-collation', async (uid) => {
+      return await connections[uid].getDefaultCollation();
    });
 
-   ipcMain.handle('get-version', async (event, uid) => {
-      if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
+   handle('get-engines', async (uid) => {
+      const result: unknown = await connections[uid].getEngines();
 
-      try {
-         const result = await connections[uid].getVersion();
-
-         return { status: 'success', response: result };
-      }
-      catch (err) {
-         return { status: 'error', response: err.toString() };
-      }
+      return result;
    });
 
-   ipcMain.handle('get-processes', async (event, uid) => {
-      if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
+   handle('get-version', async (uid) => {
+      // Read on connect: queried again only if it failed then
+      const result = connections[uid].serverVersion ?? await connections[uid].loadServerVersion();
 
-      try {
-         const result = await connections[uid].getProcesses();
-
-         return { status: 'success', response: result };
-      }
-      catch (err) {
-         return { status: 'error', response: err.toString() };
-      }
+      return result;
    });
 
-   ipcMain.handle('kill-process', async (event, { uid, pid }) => {
-      if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
+   handle('get-processes', async (uid) => {
+      const result = await connections[uid].getProcesses();
 
-      try {
-         const result = await connections[uid].killProcess(pid);
-
-         return { status: 'success', response: result };
-      }
-      catch (err) {
-         return { status: 'error', response: err.toString() };
-      }
+      return result;
    });
 
-   ipcMain.handle('use-schema', async (event, { uid, schema }) => {
+   handle('kill-process', async ({ uid, pid }) => {
+      const result = await connections[uid].killProcess(pid);
+
+      return result;
+   });
+
+   ipc.handle('use-schema', async (event, { uid, schema }) => {
       if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
 
       if (!schema) return;
@@ -174,7 +115,7 @@ export default (connections: Record<string, antares.Client>) => {
       }
    });
 
-   ipcMain.handle('raw-query', async (event, { uid, query, schema, tabUid, autocommit }) => {
+   ipc.handle('raw-query', async (event, { uid, query, schema, tabUid, autocommit, maxRows }) => {
       if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
 
       if (!query) return;
@@ -186,62 +127,58 @@ export default (connections: Record<string, antares.Client>) => {
             comments: false,
             schema,
             tabUid,
-            autocommit
+            autocommit,
+            maxRows
          });
 
          return { status: 'success', response: result };
       }
       catch (err) {
-         return { status: 'error', response: err.toString() };
+         // A failed statement of a script: where it stopped and the results before it
+         return { status: 'error', response: err.toString(), script: scriptContextOf(err) ?? undefined };
       }
    });
 
-   ipcMain.handle('export', (event, { uid, type, tables, ...rest }) => {
+   ipc.handle('export', (event, { uid, type, tables, overwrite, ...rest }) => {
       if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
 
-      if (exporter !== null) {
-         exporter.terminate();
-         return;
-      }
+      if (exporter !== null)
+         return { status: 'error', response: 'An export is already running' };
 
       return new Promise((resolve/*, reject */) => {
          (async () => {
-            if (fs.existsSync(rest.outputFile)) { // If file exists ask for replace
-               const result = await dialog.showMessageBox({
-                  type: 'warning',
-                  message: `File ${rest.outputFile} already exists. Do you want to replace it?`,
-                  detail: 'A file with the same name already exists in the target folder. Replacing it will overwrite its current contents.',
-                  buttons: ['Cancel', 'Replace'],
-                  defaultId: 0,
-                  cancelId: 0
-               });
+            // Read before the worker exists: a failure here must not leave an export "running" forever
+            const config = await requireCapability(connections[uid], 'dbConfig').getDbConfig();
 
-               if (result.response !== 1) {
-                  resolve({
-                     type: 'error',
-                     response: 'Operation aborted'
-                  });
-                  return;
-               }
+            // The renderer asks the user (localized) before replacing a file: without that
+            // confirmation an existing file is never overwritten, the export ends as cancelled
+            if (overwrite !== true && fs.existsSync(rest.outputFile)) {
+               resolve({ status: 'success', response: { cancelled: true } });
+               return;
             }
 
             // Init exporter thread
             // eslint-disable-next-line @typescript-eslint/ban-ts-comment
             // @ts-ignore
-            exporter = new Worker(new URL('../workers/exporter', import.meta.url));
+            const worker: Worker = new Worker(new URL('../workers/exporter', import.meta.url), { workerData: getWorkerData() });
+            exporter = worker;
+            // Events of this worker must not touch a newer one started in the meantime
+            const release = () => {
+               if (exporter === worker) exporter = null;
+            };
 
-            exporter.postMessage({
+            worker.postMessage({
                type: 'init',
                client: {
                   name: type,
-                  config: await connections[uid].getDbConfig()
+                  config
                },
                tables,
                options: rest
             });
 
             // Exporter message listener
-            exporter.on('message', (message: workers.WorkerIpcMessage) => {
+            worker.on('message', (message: workers.WorkerIpcMessage) => {
                const { type, payload } = message;
 
                switch (type) {
@@ -249,34 +186,39 @@ export default (connections: Record<string, antares.Client>) => {
                      event.sender.send('export-progress', payload);
                      break;
                   case 'end':
-                     setTimeout(() => { // Ensures that writing thread has finished
-                        exporter?.terminate();
-                        exporter = null;
-                     }, 500);
+                     // The worker closes its connection and exits: terminate it only if it hangs
+                     release();
+                     setTimeout(() => worker.terminate(), 10000).unref();
                      resolve({ status: 'success', response: payload });
                      break;
-                  case 'cancel':
-                     exporter?.terminate();
-                     exporter = null;
-                     resolve({ status: 'error', response: 'Operation cancelled' });
+                  case 'cancel': // aborted by the user (abort-export)
+                     release();
+                     worker.terminate();
+                     resolve({ status: 'success', response: { cancelled: true } });
                      break;
                   case 'error':
-                     exporter?.terminate();
-                     exporter = null;
+                     release();
+                     worker.terminate();
                      resolve({ status: 'error', response: payload });
                      break;
                }
             });
 
-            exporter.on('close', code => {
-               exporter = null;
+            // An uncaught error or a crash (e.g. out of memory) of the thread: without these the UI waits forever
+            worker.on('error', err => {
+               release();
+               resolve({ status: 'error', response: err.toString() });
+            });
+
+            worker.on('exit', code => {
+               release();
                resolve({ status: 'error', response: `Operation ended with code: ${code}` });
             });
-         })();
+         })().catch(err => resolve({ status: 'error', response: String(err) }));
       });
    });
 
-   ipcMain.handle('abort-export', async (event) => {
+   ipc.handle('abort-export', async (event) => {
       if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
 
       let willAbort = false;
@@ -299,31 +241,34 @@ export default (connections: Record<string, antares.Client>) => {
       return { status: 'success', response: { willAbort } };
    });
 
-   ipcMain.handle('import-sql', async (event, options) => {
+   ipc.handle('import-sql', async (event, options) => {
       if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
 
-      if (importer !== null) {
-         importer.terminate();
-         return;
-      }
+      if (importer !== null)
+         return { status: 'error', response: 'An import is already running' };
 
       return new Promise((resolve/*, reject */) => {
          (async () => {
-            const dbConfig = await connections[options.uid].getDbConfig();
+            const dbConfig = await requireCapability(connections[options.uid], 'dbConfig').getDbConfig();
 
             // Init importer thread
             // eslint-disable-next-line @typescript-eslint/ban-ts-comment
             // @ts-ignore
-            importer = new Worker(new URL('../workers/importer', import.meta.url));
+            const worker: Worker = new Worker(new URL('../workers/importer', import.meta.url), { workerData: getWorkerData() });
+            importer = worker;
+            // Events of this worker must not touch a newer one started in the meantime
+            const release = () => {
+               if (importer === worker) importer = null;
+            };
 
-            importer.postMessage({
+            worker.postMessage({
                type: 'init',
                dbConfig,
                options
             });
 
             // Importer message listener
-            importer.on('message', (message: workers.WorkerIpcMessage) => {
+            worker.on('message', (message: workers.WorkerIpcMessage) => {
                const { type, payload } = message;
 
                switch (type) {
@@ -334,34 +279,39 @@ export default (connections: Record<string, antares.Client>) => {
                      event.sender.send('query-error', payload);
                      break;
                   case 'end':
-                     setTimeout(() => { // Ensures that writing process has finished
-                        importer?.terminate();
-                        importer = null;
-                     }, 2000);
+                     // The worker closes its connection and exits: terminate it only if it hangs
+                     release();
+                     setTimeout(() => worker.terminate(), 10000).unref();
                      resolve({ status: 'success', response: payload });
                      break;
-                  case 'cancel':
-                     importer.terminate();
-                     importer = null;
-                     resolve({ status: 'error', response: 'Operation cancelled' });
+                  case 'cancel': // aborted by the user (abort-import-sql)
+                     release();
+                     worker.terminate();
+                     resolve({ status: 'success', response: { cancelled: true } });
                      break;
                   case 'error':
-                     importer.terminate();
-                     importer = null;
+                     release();
+                     worker.terminate();
                      resolve({ status: 'error', response: payload });
                      break;
                }
             });
 
-            importer.on('close', code => {
-               importer = null;
+            // An uncaught error or a crash (e.g. out of memory) of the thread: without these the UI waits forever
+            worker.on('error', err => {
+               release();
+               resolve({ status: 'error', response: err.toString() });
+            });
+
+            worker.on('exit', code => {
+               release();
                resolve({ status: 'error', response: `Operation ended with code: ${code}` });
             });
-         })();
+         })().catch(err => resolve({ status: 'error', response: String(err) }));
       });
    });
 
-   ipcMain.handle('abort-import-sql', async (event) => {
+   ipc.handle('abort-import-sql', async (event) => {
       if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
 
       let willAbort = false;
@@ -384,13 +334,13 @@ export default (connections: Record<string, antares.Client>) => {
       return { status: 'success', response: { willAbort } };
    });
 
-   ipcMain.handle('kill-tab-query', async (event, { uid, tabUid }) => {
+   ipc.handle('kill-tab-query', async (event, { uid, tabUid }) => {
       if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
 
       if (!tabUid) return;
 
       try {
-         await connections[uid].killTabQuery(tabUid);
+         await requireCapability(connections[uid], 'cancelQueries').killTabQuery(tabUid);
          return { status: 'success' };
       }
       catch (err) {
@@ -398,7 +348,7 @@ export default (connections: Record<string, antares.Client>) => {
       }
    });
 
-   ipcMain.handle('commit-tab', async (event, { uid, tabUid }) => {
+   ipc.handle('commit-tab', async (event, { uid, tabUid }) => {
       if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
 
       if (!tabUid) return;
@@ -412,7 +362,7 @@ export default (connections: Record<string, antares.Client>) => {
       }
    });
 
-   ipcMain.handle('rollback-tab', async (event, { uid, tabUid }) => {
+   ipc.handle('rollback-tab', async (event, { uid, tabUid }) => {
       if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
 
       if (!tabUid) return;
@@ -426,7 +376,7 @@ export default (connections: Record<string, antares.Client>) => {
       }
    });
 
-   ipcMain.handle('destroy-connection-to-commit', async (event, { uid, tabUid }) => {
+   ipc.handle('destroy-connection-to-commit', async (event, { uid, tabUid }) => {
       if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
 
       if (!tabUid) return;

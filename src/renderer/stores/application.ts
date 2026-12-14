@@ -1,5 +1,4 @@
-import { Ace } from 'ace-builds';
-import * as Store from 'electron-store';
+import Store from 'electron-store';
 import { defineStore, storeToRefs } from 'pinia';
 
 import { useScratchpadStore } from './scratchpad';
@@ -16,13 +15,13 @@ export const useApplicationStore = defineStore('application', {
       isNewModal: false,
       isSettingModal: false,
       isScratchpad: false,
+      /** initialQuery: '> ' opens it on the commands only */
+      commandPalette: { open: false, initialQuery: '' },
       selectedSettingTab: 'general',
       updateStatus: 'noupdate' as UpdateStatus,
-      downloadProgress: 0,
-      baseCompleter: [] as Ace.Completer[] // Needed to reset ace editor, due global-only ace completer
+      downloadProgress: 0
    }),
    getters: {
-      getBaseCompleter: state => state.baseCompleter,
       getDownloadProgress: state => Number(state.downloadProgress.toFixed(1))
    },
    actions: {
@@ -35,9 +34,6 @@ export const useApplicationStore = defineStore('application', {
       },
       setLoadingStatus (payload: boolean) {
          this.isLoading = payload;
-      },
-      setBaseCompleters (payload: Ace.Completer[]) {
-         this.baseCompleter = payload;
       },
       // Modals
       showNewConnModal () {
@@ -61,6 +57,12 @@ export const useApplicationStore = defineStore('application', {
       },
       hideScratchpad () {
          this.isScratchpad = false;
+      },
+      showCommandPalette (initialQuery = '') {
+         this.commandPalette = { open: true, initialQuery };
+      },
+      hideCommandPalette () {
+         this.commandPalette = { open: false, initialQuery: '' };
       }
    }
 });

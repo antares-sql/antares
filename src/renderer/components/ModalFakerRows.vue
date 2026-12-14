@@ -1,20 +1,28 @@
 <template>
    <Teleport to="#window-content">
       <div class="modal active">
-         <a class="modal-overlay" @click.stop="closeModal" />
+         <a
+            class="modal-overlay"
+            aria-hidden="true"
+            @click.stop="closeModal"
+         />
          <div ref="trapRef" class="modal-container p-0">
             <div class="modal-header pl-2">
                <div class="modal-title h6">
                   <div class="d-flex">
                      <BaseIcon
-                        icon-name="mdiPlaylistPlus"
+                        icon-name="list+plus"
                         :size="24"
                         class="mr-1"
                      />
                      <span class="cut-text">{{ t('database.insertRow', 2) }}</span>
                   </div>
                </div>
-               <a class="btn btn-clear c-hand" @click.stop="closeModal" />
+               <a
+                  v-button="t('general.close')"
+                  class="btn btn-clear c-hand"
+                  @click.stop="closeModal"
+               />
             </div>
             <div class="modal-body pb-0">
                <div class="content">
@@ -68,7 +76,7 @@
                         :disabled="isInserting"
                      >
                      <span class="input-group-addon">
-                        <BaseIcon icon-name="mdiRepeat" :size="24" />
+                        <BaseIcon icon-name="repeat" :size="24" />
                      </span>
                   </div>
                   <div
@@ -102,9 +110,10 @@
 </template>
 
 <script setup lang="ts">
-import { BIT, BLOB, DATE, DATETIME, FLOAT, LONG_TEXT, NUMBER, TEXT, TIME } from 'common/fieldTypes';
+import { BIT, BLOB, DATE, DATETIME, FLOAT, LONG_TEXT, NUMBER, STRUCTURED_TEXT, TEXT, TIME } from 'common/fieldTypes';
 import { TableField, TableForeign } from 'common/interfaces/antares';
-import * as moment from 'moment';
+import { dateTimePattern, formatDateTime } from 'common/libs/dates';
+import { fakerLocales } from 'common/libs/fakerLocales';
 import { storeToRefs } from 'pinia';
 import { computed, onBeforeMount, onMounted, Prop, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -151,54 +160,7 @@ const fakerLocale = ref('en');
 const foreignKeys = computed(() => props.keyUsage.map(key => key.field));
 const hasFakes = computed(() => Object.keys(localRow.value).some(field => 'group' in localRow.value[field] && localRow.value[field].group !== 'manual'));
 
-const locales = [
-   { value: 'ar', label: 'Arabic' },
-   { value: 'az', label: 'Azerbaijani' },
-   { value: 'zh_CN', label: 'Chinese' },
-   { value: 'zh_TW', label: 'Chinese (Taiwan)' },
-   { value: 'cz', label: 'Czech' },
-   { value: 'nl', label: 'Dutch' },
-   { value: 'nl_BE', label: 'Dutch (Belgium)' },
-   { value: 'en', label: 'English' },
-   { value: 'en_AU_ocker', label: 'English (Australia Ocker)' },
-   { value: 'en_AU', label: 'English (Australia)' },
-   { value: 'en_BORK', label: 'English (Bork)' },
-   { value: 'en_CA', label: 'English (Canada)' },
-   { value: 'en_GB', label: 'English (Great Britain)' },
-   { value: 'en_IND', label: 'English (India)' },
-   { value: 'en_IE', label: 'English (Ireland)' },
-   { value: 'en_ZA', label: 'English (South Africa)' },
-   { value: 'en_US', label: 'English (United States)' },
-   { value: 'fa', label: 'Farsi' },
-   { value: 'fi', label: 'Finnish' },
-   { value: 'fr', label: 'French' },
-   { value: 'fr_CA', label: 'French (Canada)' },
-   { value: 'fr_CH', label: 'French (Switzerland)' },
-   { value: 'ge', label: 'Georgian' },
-   { value: 'de', label: 'German' },
-   { value: 'de_AT', label: 'German (Austria)' },
-   { value: 'de_CH', label: 'German (Switzerland)' },
-   { value: 'hr', label: 'Hrvatski' },
-   { value: 'id_ID', label: 'Indonesia' },
-   { value: 'it', label: 'Italian' },
-   { value: 'ja', label: 'Japanese' },
-   { value: 'ko', label: 'Korean' },
-   { value: 'nep', label: 'Nepalese' },
-   { value: 'nb_NO', label: 'Norwegian' },
-   { value: 'pl', label: 'Polish' },
-   { value: 'pt_BR', label: 'Portuguese (Brazil)' },
-   { value: 'pt_PT', label: 'Portuguese (Portugal)' },
-   { value: 'ro', label: 'Romanian' },
-   { value: 'ru', label: 'Russian' },
-   { value: 'sk', label: 'Slovakian' },
-   { value: 'es', label: 'Spanish' },
-   { value: 'es_MX', label: 'Spanish (Mexico)' },
-   { value: 'sv', label: 'Swedish' },
-   { value: 'tr', label: 'Turkish' },
-   { value: 'uk', label: 'Ukrainian' },
-   { value: 'vi', label: 'Vietnamese' }
-
-];
+const locales = fakerLocales;
 
 watch(nInserts, (val) => {
    if (!val || val < 1)
@@ -260,7 +222,7 @@ const closeModal = () => {
 };
 
 const fieldLength = (field: TableField) => {
-   if ([...BLOB, ...LONG_TEXT].includes(field.type)) return null;
+   if ([...BLOB, ...LONG_TEXT, ...STRUCTURED_TEXT].includes(field.type)) return null;
    else if (TEXT.includes(field.type)) return Number(field.charLength);
    return Number(field.length);
 };
@@ -281,14 +243,20 @@ const onKey = (e: KeyboardEvent) => {
 
 window.addEventListener('keydown', onKey);
 
+/**
+ * Focuses the value of the first field that can be edited: fields excluded by default
+ * (auto increment, "on update") are disabled and skipped. Looks only inside this dialog.
+ */
+const focusFirstField = () => {
+   const dialog = trapRef.value as HTMLElement;
+   if (!dialog) return;
+   const inputs = [...dialog.querySelectorAll<HTMLInputElement>('.modal-body .form-group .form-input')];
+   inputs.find(el => !el.disabled && !el.readOnly && el.offsetParent !== null)?.focus();
+};
+
 onMounted(() => {
-   setTimeout(() => {
-      const inputs = Array.from(document.querySelectorAll<HTMLInputElement>('.modal-container .form-input'));
-      if (inputs?.length) {
-         const firstEnabledInput = inputs.find((el) => !el.disabled);
-         firstEnabledInput?.focus();
-      }
-   }, 50);
+   // After the rows built below are rendered
+   setTimeout(focusFirstField, 50);
 
    const rowObj: Record<string, unknown> = {};
 
@@ -301,7 +269,7 @@ onMounted(() => {
          else {
             if ([...NUMBER, ...FLOAT].includes(field.type))
                fieldDefault = !field.default || Number.isNaN(+field.default.replaceAll('\'', '')) ? null : +field.default.replaceAll('\'', '');
-            else if ([...TEXT, ...LONG_TEXT].includes(field.type)) {
+            else if ([...TEXT, ...LONG_TEXT, ...STRUCTURED_TEXT].includes(field.type)) {
                fieldDefault = field.default
                   ? field.default.includes('\'')
                      ? field.default.split('\'')[1]
@@ -313,12 +281,9 @@ onMounted(() => {
             else if (BIT.includes(field.type))
                fieldDefault = field.default?.replaceAll('\'', '').replaceAll('b', '');
             else if (DATETIME.includes(field.type)) {
-               if (field.default && ['current_timestamp', 'now()'].some(term => field.default.toLowerCase().includes(term))) {
-                  let datePrecision = '';
-                  for (let i = 0; i < field.datePrecision; i++)
-                     datePrecision += i === 0 ? '.S' : 'S';
-                  fieldDefault = moment().format(`YYYY-MM-DD HH:mm:ss${datePrecision}`);
-               }
+               if (field.default && ['current_timestamp', 'now()'].some(term => field.default.toLowerCase().includes(term)))
+                  fieldDefault = formatDateTime(new Date(), dateTimePattern(field.datePrecision));
+
                else
                   fieldDefault = field.default;
             }
@@ -330,7 +295,7 @@ onMounted(() => {
 
          rowObj[field.name] = { value: fieldDefault };
 
-         if (field.autoIncrement || !!field.onUpdate)// Disable by default auto increment or "on update" fields
+         if (field.autoIncrement || !!field.onUpdate || !!field.generated) // Disable by default auto increment, "on update" and generated fields
             fieldsToExclude.value = [...fieldsToExclude.value, field.name];
       }
    }
@@ -339,10 +304,10 @@ onMounted(() => {
       for (const field of props.fields) {
          if (typeof props.rowToDuplicate[field.name] !== 'object')
             rowObj[field.name] = { value: props.rowToDuplicate[field.name] };
-         else if (field.type === 'JSON')
+         else if (STRUCTURED_TEXT.includes(field.type))
             rowObj[field.name] = { value: JSON.stringify(props.rowToDuplicate[field.name]) };
 
-         if (field.autoIncrement || !!field.onUpdate)// Disable by default auto increment or "on update" fields
+         if (field.autoIncrement || !!field.onUpdate || !!field.generated) // Disable by default auto increment, "on update" and generated fields
             fieldsToExclude.value = [...fieldsToExclude.value, field.name];
       }
    }

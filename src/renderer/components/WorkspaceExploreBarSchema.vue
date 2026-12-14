@@ -1,8 +1,10 @@
 <template>
    <details ref="schemaAccordion" class="accordion workspace-explorebar-database">
       <summary
+         tabindex="-1"
          class="accordion-header database-name"
-         :class="{'text-bold': breadcrumbs.schema === database.name}"
+         :class="{'text-bold': breadcrumbs.schema === database.name, 'search-pending': isSearchPending}"
+         :title="isSearchPending ? t('database.schemaNotLoadedForSearch') : undefined"
          @click="selectSchema(database.name)"
          @contextmenu.prevent="showSchemaContext($event, database.name)"
       >
@@ -10,16 +12,16 @@
          <BaseIcon
             v-else
             class="icon"
-            icon-name="mdiChevronRight"
+            icon-name="chevron-right"
             :size="18"
          />
          <BaseIcon
             class="database-icon mr-1"
-            icon-name="mdiDatabase"
+            icon-name="database"
             :size="18"
          />
          <div class="">
-            <span v-html="highlightWord(database.name, 'schemas')" />
+            <span v-html="highlightSchema(database.name)" />
             <div
                v-if="database.size"
                class="schema-size tooltip tooltip-left mr-1"
@@ -27,7 +29,7 @@
             >
                <BaseIcon
                   class="mr-2"
-                  icon-name="mdiInformationOutline"
+                  icon-name="info"
                   :size="18"
                />
             </div>
@@ -40,21 +42,29 @@
                   v-for="table of filteredTables"
                   :key="table.name"
                   class="menu-item"
+                  tabindex="-1"
+                  data-tree-item
                   :class="{'selected': breadcrumbs.schema === database.name && [breadcrumbs.table, breadcrumbs.view].includes(table.name)}"
                   @mousedown.left="selectTable({schema: database.name, table})"
                   @dblclick="openDataTab({schema: database.name, table})"
                   @contextmenu.prevent="showTableContext($event, table)"
                >
-                  <a class="table-name">
+                  <a class="table-name" :class="{ 'ai-hidden': isHiddenFromAi(table.name) }">
                      <div v-if="checkLoadingStatus(table.name, 'table')" class="icon loading mr-1" />
                      <BaseIcon
                         v-else
                         class="table-icon mr-1"
-                        :icon-name="table.type === 'view' ? 'mdiTableEye' : 'mdiTable'"
+                        icon-name="table"
                         :size="18"
                         :style="`min-width: 18px`"
                      />
-                     <span v-html="highlightWord(table.name)" />
+                     <span v-html="highlightElement(table.name)" />
+                     <template v-if="isHiddenFromAi(table.name)">
+                        <span class="ai-hidden-icon" :title="t('ai.hiddenFromAgent')">
+                           <BaseIcon icon-name="chat+off" :size="14" />
+                        </span>
+                        <span class="text-assistive">{{ t('ai.hiddenFromAgent') }}</span>
+                     </template>
                   </a>
                   <div
                      v-if="table.type === 'table' && table.size !== false && !isNaN(table.size)"
@@ -70,18 +80,19 @@
          <div v-if="filteredViews.length" class="database-misc">
             <details class="accordion">
                <summary
+                  tabindex="-1"
                   class="accordion-header misc-name"
-                  :class="{'text-bold': breadcrumbs.schema === database.name && breadcrumbs.trigger}"
+                  :class="{'text-bold': breadcrumbs.schema === database.name && breadcrumbs.view}"
                   @contextmenu.prevent="showMiscFolderContext($event, 'view')"
                >
                   <BaseIcon
                      class="misc-icon mr-1"
-                     icon-name="mdiFolderEye"
+                     icon-name="folder+eye"
                      :size="18"
                   />
                   <BaseIcon
                      class="misc-icon open-folder mr-1"
-                     icon-name="mdiFolderOpen"
+                     icon-name="folder-open"
                      :size="18"
                   />
                   {{ t('database.view', 2) }}
@@ -93,21 +104,29 @@
                            v-for="view of filteredViews"
                            :key="view.name"
                            class="menu-item"
+                           tabindex="-1"
+                           data-tree-item
                            :class="{'selected': breadcrumbs.schema === database.name && breadcrumbs.view === view.name}"
                            @mousedown.left="selectTable({schema: database.name, table: view})"
                            @dblclick="openDataTab({schema: database.name, table: view})"
                            @contextmenu.prevent="showTableContext($event, view)"
                         >
-                           <a class="table-name">
+                           <a class="table-name" :class="{ 'ai-hidden': isHiddenFromAi(view.name) }">
                               <div v-if="checkLoadingStatus(view.name, 'table')" class="icon loading mr-1" />
                               <BaseIcon
                                  v-else
                                  class="table-icon mr-1"
-                                 icon-name="mdiTableEye"
+                                 icon-name="view"
                                  :size="18"
                                  :style="`min-width: 18px`"
                               />
-                              <span v-html="highlightWord(view.name)" />
+                              <span v-html="highlightElement(view.name)" />
+                              <template v-if="isHiddenFromAi(view.name)">
+                                 <span class="ai-hidden-icon" :title="t('ai.hiddenFromAgent')">
+                                    <BaseIcon icon-name="chat+off" :size="14" />
+                                 </span>
+                                 <span class="text-assistive">{{ t('ai.hiddenFromAgent') }}</span>
+                              </template>
                            </a>
                         </li>
                      </ul>
@@ -119,18 +138,19 @@
          <div v-if="filteredMatViews.length && customizations.materializedViews" class="database-misc">
             <details class="accordion">
                <summary
+                  tabindex="-1"
                   class="accordion-header misc-name"
-                  :class="{'text-bold': breadcrumbs.schema === database.name && breadcrumbs.trigger}"
+                  :class="{'text-bold': breadcrumbs.schema === database.name && breadcrumbs.materializedView}"
                   @contextmenu.prevent="showMiscFolderContext($event, 'materializedView')"
                >
                   <BaseIcon
                      class="misc-icon mr-1"
-                     icon-name="mdiFolderEye"
+                     icon-name="folder+eye"
                      :size="18"
                   />
                   <BaseIcon
                      class="misc-icon open-folder mr-1"
-                     icon-name="mdiFolderOpen"
+                     icon-name="folder-open"
                      :size="18"
                   />
                   {{ t('database.materializedView', 2) }}
@@ -142,21 +162,29 @@
                            v-for="view of filteredMatViews"
                            :key="view.name"
                            class="menu-item"
-                           :class="{'selected': breadcrumbs.schema === database.name && breadcrumbs.view === view.name}"
+                           tabindex="-1"
+                           data-tree-item
+                           :class="{'selected': breadcrumbs.schema === database.name && breadcrumbs.materializedView === view.name}"
                            @mousedown.left="selectTable({schema: database.name, table: view})"
                            @dblclick="openDataTab({schema: database.name, table: view})"
                            @contextmenu.prevent="showTableContext($event, view)"
                         >
-                           <a class="table-name">
+                           <a class="table-name" :class="{ 'ai-hidden': isHiddenFromAi(view.name) }">
                               <div v-if="checkLoadingStatus(view.name, 'table')" class="icon loading mr-1" />
                               <BaseIcon
                                  v-else
                                  class="table-icon mr-1"
-                                 icon-name="mdiTableEye"
+                                 icon-name="view"
                                  :size="18"
                                  :style="`min-width: 18px`"
                               />
-                              <span v-html="highlightWord(view.name)" />
+                              <span v-html="highlightElement(view.name)" />
+                              <template v-if="isHiddenFromAi(view.name)">
+                                 <span class="ai-hidden-icon" :title="t('ai.hiddenFromAgent')">
+                                    <BaseIcon icon-name="chat+off" :size="14" />
+                                 </span>
+                                 <span class="text-assistive">{{ t('ai.hiddenFromAgent') }}</span>
+                              </template>
                            </a>
                         </li>
                      </ul>
@@ -168,18 +196,19 @@
          <div v-if="filteredTriggers.length && customizations.triggers" class="database-misc">
             <details class="accordion">
                <summary
+                  tabindex="-1"
                   class="accordion-header misc-name"
                   :class="{'text-bold': breadcrumbs.schema === database.name && breadcrumbs.trigger}"
                   @contextmenu.prevent="showMiscFolderContext($event, 'trigger')"
                >
                   <BaseIcon
                      class="misc-icon mr-1"
-                     icon-name="mdiFolderCog"
+                     icon-name="folder+bolt"
                      :size="18"
                   />
                   <BaseIcon
                      class="misc-icon open-folder mr-1"
-                     icon-name="mdiFolderOpen"
+                     icon-name="folder-open"
                      :size="18"
                   />
                   {{ t('database.trigger', 2) }}
@@ -191,6 +220,8 @@
                            v-for="trigger of filteredTriggers"
                            :key="trigger.name"
                            class="menu-item"
+                           tabindex="-1"
+                           data-tree-item
                            :class="{'selected': breadcrumbs.schema === database.name && breadcrumbs.trigger === trigger.name}"
                            @mousedown.left="selectMisc({schema: database.name, misc: trigger, type: 'trigger'})"
                            @dblclick="openMiscPermanentTab({schema: database.name, misc: trigger, type: 'trigger'})"
@@ -201,11 +232,11 @@
                               <BaseIcon
                                  v-else
                                  class="table-icon mr-1"
-                                 icon-name="mdiTableCog"
+                                 icon-name="trigger-function"
                                  :size="18"
                                  :style="`min-width: 18px`"
                               />
-                              <span v-html="highlightWord(trigger.name)" />
+                              <span v-html="highlightElement(trigger.name)" />
                            </a>
                            <div
                               v-if="trigger.enabled === false"
@@ -214,7 +245,7 @@
                            >
                               <BaseIcon
                                  class="table-icon mr-1"
-                                 icon-name="mdiPause"
+                                 icon-name="pause"
                                  :size="18"
                               />
                            </div>
@@ -228,18 +259,19 @@
          <div v-if="filteredProcedures.length && customizations.routines" class="database-misc">
             <details class="accordion">
                <summary
+                  tabindex="-1"
                   class="accordion-header misc-name"
                   :class="{'text-bold': breadcrumbs.schema === database.name && breadcrumbs.routine}"
                   @contextmenu.prevent="showMiscFolderContext($event, 'routine')"
                >
                   <BaseIcon
                      class="misc-icon mr-1"
-                     icon-name="mdiFolderSync"
+                     icon-name="folder+sync"
                      :size="18"
                   />
                   <BaseIcon
                      class="misc-icon open-folder mr-1"
-                     icon-name="mdiFolderOpen"
+                     icon-name="folder-open"
                      :size="18"
                   />
                   {{ t('database.storedRoutine', 2) }}
@@ -251,6 +283,8 @@
                            v-for="(routine, i) of filteredProcedures"
                            :key="`${routine.name}-${i}`"
                            class="menu-item"
+                           tabindex="-1"
+                           data-tree-item
                            :class="{'selected': breadcrumbs.schema === database.name && breadcrumbs.routine === routine.name}"
                            @mousedown.left="selectMisc({schema: database.name, misc: routine, type: 'routine'})"
                            @dblclick="openMiscPermanentTab({schema: database.name, misc: routine, type: 'routine'})"
@@ -259,11 +293,11 @@
                            <a class="table-name">
                               <BaseIcon
                                  class="table-icon mr-1"
-                                 icon-name="mdiSyncCircle"
+                                 icon-name="routine"
                                  :size="18"
                                  :style="`min-width: 18px`"
                               />
-                              <span v-html="highlightWord(routine.name)" />
+                              <span v-html="highlightElement(routine.name)" />
                            </a>
                         </li>
                      </ul>
@@ -275,19 +309,20 @@
          <div v-if="filteredTriggerFunctions.length && customizations.triggerFunctions" class="database-misc">
             <details class="accordion">
                <summary
+                  tabindex="-1"
                   class="accordion-header misc-name"
                   :class="{'text-bold': breadcrumbs.schema === database.name && breadcrumbs.triggerFunction}"
                   @contextmenu.prevent="showMiscFolderContext($event, 'triggerFunction')"
                >
                   <BaseIcon
                      class="misc-icon mr-1"
-                     icon-name="mdiFolderRefresh"
+                     icon-name="folder+arrow"
                      :size="18"
                      :style="`min-width: 18px`"
                   />
                   <BaseIcon
                      class="misc-icon open-folder mr-1"
-                     icon-name="mdiFolderOpen"
+                     icon-name="folder-open"
                      :size="18"
                   />
                   {{ t('database.triggerFunction', 2) }}
@@ -299,6 +334,8 @@
                            v-for="(func, i) of filteredTriggerFunctions"
                            :key="`${func.name}-${i}`"
                            class="menu-item"
+                           tabindex="-1"
+                           data-tree-item
                            :class="{'selected': breadcrumbs.schema === database.name && breadcrumbs.triggerFunction === func.name}"
                            @mousedown.left="selectMisc({schema: database.name, misc: func, type: 'triggerFunction'})"
                            @dblclick="openMiscPermanentTab({schema: database.name, misc: func, type: 'triggerFunction'})"
@@ -307,10 +344,10 @@
                            <a class="table-name">
                               <BaseIcon
                                  class="misc-icon mr-1"
-                                 icon-name="mdiCogClockwise"
+                                 icon-name="function+bolt"
                                  :size="18"
                               />
-                              <span v-html="highlightWord(func.name)" />
+                              <span v-html="highlightElement(func.name)" />
                            </a>
                         </li>
                      </ul>
@@ -322,18 +359,19 @@
          <div v-if="filteredFunctions.length && customizations.functions" class="database-misc">
             <details class="accordion">
                <summary
+                  tabindex="-1"
                   class="accordion-header misc-name"
                   :class="{'text-bold': breadcrumbs.schema === database.name && breadcrumbs.function}"
                   @contextmenu.prevent="showMiscFolderContext($event, 'function')"
                >
                   <BaseIcon
                      class="misc-icon mr-1"
-                     icon-name="mdiFolderMove"
+                     icon-name="folder+arrow"
                      :size="18"
                   />
                   <BaseIcon
                      class="misc-icon open-folder mr-1"
-                     icon-name="mdiFolderOpen"
+                     icon-name="folder-open"
                      :size="18"
                   />
                   {{ t('database.function', 2) }}
@@ -345,6 +383,8 @@
                            v-for="(func, i) of filteredFunctions"
                            :key="`${func.name}-${i}`"
                            class="menu-item"
+                           tabindex="-1"
+                           data-tree-item
                            :class="{'selected': breadcrumbs.schema === database.name && breadcrumbs.function === func.name}"
                            @mousedown.left="selectMisc({schema: database.name, misc: func, type: 'function'})"
                            @dblclick="openMiscPermanentTab({schema: database.name, misc: func, type: 'function'})"
@@ -353,11 +393,62 @@
                            <a class="table-name">
                               <BaseIcon
                                  class="misc-icon mr-1"
-                                 icon-name="mdiArrowRightBoldBox"
+                                 icon-name="function"
                                  :size="18"
                                  :style="`min-width: 18px`"
                               />
-                              <span v-html="highlightWord(func.name)" />
+                              <span v-html="highlightElement(func.name)" />
+                           </a>
+                        </li>
+                     </ul>
+                  </div>
+               </div>
+            </details>
+         </div>
+
+         <div v-if="filteredUserTypes.length && customizations.userTypes" class="database-misc">
+            <details class="accordion">
+               <summary
+                  tabindex="-1"
+                  class="accordion-header misc-name"
+                  :class="{'text-bold': breadcrumbs.schema === database.name && breadcrumbs.userType}"
+                  @contextmenu.prevent="showMiscFolderContext($event, 'userType')"
+               >
+                  <BaseIcon
+                     class="misc-icon mr-1"
+                     icon-name="folder+code"
+                     :size="18"
+                  />
+                  <BaseIcon
+                     class="misc-icon open-folder mr-1"
+                     icon-name="folder-open"
+                     :size="18"
+                  />
+                  {{ t('database.userType', 2) }}
+               </summary>
+               <div class="accordion-body">
+                  <div>
+                     <ul class="menu menu-nav pt-0">
+                        <li
+                           v-for="userType of filteredUserTypes"
+                           :key="userType.name"
+                           class="menu-item"
+                           tabindex="-1"
+                           data-tree-item
+                           :class="{'selected': breadcrumbs.schema === database.name && breadcrumbs.userType === userType.name}"
+                           :title="userType.kind.toUpperCase()"
+                           @mousedown.left="selectMisc({schema: database.name, misc: userType, type: 'userType'})"
+                           @dblclick="openMiscPermanentTab({schema: database.name, misc: userType, type: 'userType'})"
+                           @contextmenu.prevent="showMiscContext($event, {...userType, type: 'userType'})"
+                        >
+                           <a class="table-name">
+                              <BaseIcon
+                                 class="misc-icon mr-1"
+                                 :icon-name="userTypeIcons[userType.kind]"
+                                 :size="18"
+                                 :style="`min-width: 18px`"
+                              />
+                              <span v-html="highlightElement(userType.name)" />
                            </a>
                         </li>
                      </ul>
@@ -369,18 +460,19 @@
          <div v-if="filteredSchedulers.length && customizations.schedulers" class="database-misc">
             <details class="accordion">
                <summary
+                  tabindex="-1"
                   class="accordion-header misc-name"
                   :class="{'text-bold': breadcrumbs.schema === database.name && breadcrumbs.scheduler}"
                   @contextmenu.prevent="showMiscFolderContext($event, 'scheduler')"
                >
                   <BaseIcon
                      class="misc-icon mr-1"
-                     icon-name="mdiFolderClock"
+                     icon-name="folder+clock"
                      :size="18"
                   />
                   <BaseIcon
                      class="misc-icon open-folder mr-1"
-                     icon-name="mdiFolderOpen"
+                     icon-name="folder-open"
                      :size="18"
                   />
                   {{ t('database.scheduler', 2) }}
@@ -392,6 +484,8 @@
                            v-for="scheduler of filteredSchedulers"
                            :key="scheduler.name"
                            class="menu-item"
+                           tabindex="-1"
+                           data-tree-item
                            :class="{'selected': breadcrumbs.schema === database.name && breadcrumbs.scheduler === scheduler.name}"
                            @mousedown.left="selectMisc({schema: database.name, misc: scheduler, type: 'scheduler'})"
                            @dblclick="openMiscPermanentTab({schema: database.name, misc: scheduler, type: 'scheduler'})"
@@ -401,11 +495,11 @@
                               <div v-if="checkLoadingStatus(scheduler.name, 'scheduler')" class="icon loading mr-1" />
                               <BaseIcon
                                  class="misc-icon mr-1"
-                                 icon-name="mdiCalendarClock"
+                                 icon-name="scheduler"
                                  :size="18"
                                  :style="`min-width: 18px`"
                               />
-                              <span v-html="highlightWord(scheduler.name)" />
+                              <span v-html="highlightElement(scheduler.name)" />
                            </a>
                            <div
                               v-if="scheduler.enabled === false"
@@ -414,7 +508,7 @@
                            >
                               <BaseIcon
                                  class="misc-icon mr-1"
-                                 icon-name="mdiPause"
+                                 icon-name="pause"
                                  :size="18"
                               />
                            </div>
@@ -429,13 +523,17 @@
 </template>
 
 <script setup lang="ts">
-import { EventInfos, FunctionInfos, RoutineInfos, TableInfos, TriggerFunctionInfos, TriggerInfos } from 'common/interfaces/antares';
+import { EventInfos, FunctionInfos, RoutineInfos, TableInfos, TriggerFunctionInfos, TriggerInfos, UserTypeInfos, UserTypeKind } from 'common/interfaces/antares';
+import { isTableExcluded, resolveAiPolicy } from 'common/libs/aiPolicy';
 import { formatBytes } from 'common/libs/formatBytes';
 import { storeToRefs } from 'pinia';
 import { computed, Prop, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
+import { isAiAllowed } from '@/libs/ai/agentSettings';
+import { elementMatches, highlightElementName, highlightSchemaName, parseExplorebarSearch, schemaNameMatches } from '@/libs/explorebarSearch';
+import { useConnectionsStore } from '@/stores/connections';
 import { useSettingsStore } from '@/stores/settings';
 import { Breadcrumb, useWorkspacesStore, WorkspaceStructure } from '@/stores/workspaces';
 
@@ -443,8 +541,7 @@ const { t } = useI18n();
 
 const props = defineProps({
    database: Object as Prop<WorkspaceStructure>,
-   connection: Object,
-   searchMethod: String as Prop<'elements' | 'schemas'>
+   connection: Object
 });
 
 const emit = defineEmits([
@@ -454,10 +551,7 @@ const emit = defineEmits([
    'show-misc-folder-context'
 ]);
 
-const settingsStore = useSettingsStore();
 const workspacesStore = useWorkspacesStore();
-
-const { applicationTheme } = storeToRefs(settingsStore);
 
 const {
    getLoadedSchemas,
@@ -469,6 +563,18 @@ const {
    refreshSchema
 } = workspacesStore;
 
+const { aiEnabled } = storeToRefs(useSettingsStore());
+const { getConnectionByUid } = useConnectionsStore();
+
+// Tables hidden from the AI agent are marked only while the agent can see this connection
+const aiPolicy = computed(() => {
+   const ai = getConnectionByUid(props.connection.uid)?.ai;
+   return aiEnabled.value && isAiAllowed(ai) ? resolveAiPolicy(ai) : null;
+});
+
+const isHiddenFromAi = (name: string) =>
+   !!aiPolicy.value && isTableExcluded(aiPolicy.value, props.database.name, name);
+
 const schemaAccordion: Ref<HTMLDetailsElement> = ref(null);
 const isLoading = ref(false);
 
@@ -476,71 +582,42 @@ const searchTerm = computed(() => {
    return getSearchTerm(props.connection.uid);
 });
 
-const filteredTables = computed(() => {
-   if (props.searchMethod === 'elements') {
-      const searchTermLower = searchTerm.value.toLowerCase();
-      return props.database.tables.filter(table =>
-         table.name.toLowerCase().includes(searchTermLower) && table.type === 'table'
-      );
-   }
-   else
-      return props.database.tables;
-});
+const search = computed(() => parseExplorebarSearch(searchTerm.value));
 
-const filteredViews = computed(() => {
-   if (props.searchMethod === 'elements')
-      return props.database.tables.filter(table => table.name.search(searchTerm.value) >= 0 && table.type === 'view');
-   else
-      return props.database.tables.filter(table => table.type === 'view');
-});
+const matchesSearch = (name: string) => elementMatches(search.value, props.database.name, name);
 
-const filteredMatViews = computed(() => {
-   if (props.searchMethod === 'elements')
-      return props.database.tables.filter(table => table.name.search(searchTerm.value) >= 0 && table.type === 'materializedView');
-   else
-      return props.database.tables.filter(table => table.type === 'materializedView');
-});
+// Schema not loaded yet during a search that doesn't match its name: its elements are unknown
+const isSearchPending = computed(() =>
+   !!search.value.term && !loadedSchemas.value.has(props.database.name) && !schemaNameMatches(search.value, props.database.name));
 
-const filteredTriggers = computed(() => {
-   if (props.searchMethod === 'elements')
-      return props.database.triggers.filter(trigger => trigger.name.search(searchTerm.value) >= 0);
-   else
-      return props.database.triggers;
-});
+const filteredTables = computed(() =>
+   props.database.tables.filter(table => table.type === 'table' && matchesSearch(table.name)));
 
-const filteredProcedures = computed(() => {
-   if (props.searchMethod === 'elements')
-      return props.database.procedures.filter(procedure => procedure.name.search(searchTerm.value) >= 0);
-   else
-      return props.database.procedures;
-});
+const filteredViews = computed(() =>
+   props.database.tables.filter(table => table.type === 'view' && matchesSearch(table.name)));
 
-const filteredFunctions = computed(() => {
-   if (props.searchMethod === 'elements')
-      return props.database.functions.filter(func => func.name.search(searchTerm.value) >= 0);
-   else
-      return props.database.functions;
-});
+const filteredMatViews = computed(() =>
+   props.database.tables.filter(table => table.type === 'materializedView' && matchesSearch(table.name)));
 
-const filteredTriggerFunctions = computed(() => {
-   if (props.searchMethod === 'elements') {
-      return props.database.triggerFunctions
-         ? props.database.triggerFunctions.filter(func => func.name.search(searchTerm.value) >= 0)
-         : [];
-   }
-   else {
-      return props.database.triggerFunctions
-         ? props.database.triggerFunctions
-         : [];
-   }
-});
+const filteredTriggers = computed(() => props.database.triggers.filter(trigger => matchesSearch(trigger.name)));
 
-const filteredSchedulers = computed(() => {
-   if (props.searchMethod === 'elements')
-      return props.database.schedulers.filter(scheduler => scheduler.name.search(searchTerm.value) >= 0);
-   else
-      return props.database.schedulers;
-});
+const filteredProcedures = computed(() => props.database.procedures.filter(procedure => matchesSearch(procedure.name)));
+
+const filteredFunctions = computed(() => props.database.functions.filter(func => matchesSearch(func.name)));
+
+const filteredTriggerFunctions = computed(() =>
+   (props.database.triggerFunctions || []).filter(func => matchesSearch(func.name)));
+
+const filteredSchedulers = computed(() => props.database.schedulers.filter(scheduler => matchesSearch(scheduler.name)));
+
+const filteredUserTypes = computed(() => (props.database.userTypes || []).filter(userType => matchesSearch(userType.name)));
+
+const userTypeIcons: Record<UserTypeKind, string> = {
+   enum: 'list-bullets',
+   composite: 'braces',
+   domain: 'shield+check',
+   range: 'arrows-horizontal'
+};
 
 const workspace = computed(() => {
    return getWorkspace(props.connection.uid);
@@ -608,8 +685,11 @@ const selectTable = ({ schema, table }: { schema: string; table: TableInfos }) =
    setBreadcrumbs({ schema, [table.type]: table.name });
 };
 
-const selectMisc = ({ schema, misc, type }: { schema: string; misc: { name: string }; type: 'trigger' | 'triggerFunction' | 'function' | 'routine' | 'scheduler' }) => {
+type MiscType = 'trigger' | 'triggerFunction' | 'function' | 'routine' | 'scheduler' | 'userType';
+
+const selectMisc = ({ schema, misc, type }: { schema: string; misc: { name: string }; type: MiscType }) => {
    const miscTempTabs = {
+      userType: 'temp-user-type-props',
       trigger: 'temp-trigger-props',
       triggerFunction: 'temp-trigger-function-props',
       function: 'temp-function-props',
@@ -639,8 +719,9 @@ const openDataTab = ({ schema, table }: { schema: string; table: TableInfos }) =
    setBreadcrumbs({ schema, [table.type]: table.name });
 };
 
-const openMiscPermanentTab = ({ schema, misc, type }: { schema: string; misc: { name: string }; type: 'trigger' | 'triggerFunction' | 'function' | 'routine' | 'scheduler' }) => {
+const openMiscPermanentTab = ({ schema, misc, type }: { schema: string; misc: { name: string }; type: MiscType }) => {
    const miscTabs = {
+      userType: 'user-type-props',
       trigger: 'trigger-props',
       triggerFunction: 'trigger-function-props',
       function: 'function-props',
@@ -666,7 +747,7 @@ const showTableContext = (event: MouseEvent, table: TableInfos) => {
    emit('show-table-context', { event, schema: props.database.name, table });
 };
 
-const showMiscContext = (event: MouseEvent, misc: TriggerInfos | TriggerFunctionInfos | RoutineInfos | FunctionInfos | EventInfos) => {
+const showMiscContext = (event: MouseEvent, misc: TriggerInfos | TriggerFunctionInfos | RoutineInfos | FunctionInfos | EventInfos | UserTypeInfos) => {
    emit('show-misc-context', { event, schema: props.database.name, misc });
 };
 
@@ -676,27 +757,33 @@ const showMiscFolderContext = (event: MouseEvent, type: string) => {
 
 const piePercentage = (val: number) => {
    const perc = val / maxSize.value * 100;
-   if (applicationTheme.value === 'dark')
-      return { background: `conic-gradient(lime ${perc}%, white 0)` };
-   else
-      return { background: `conic-gradient(teal ${perc}%, silver 0)` };
+   return { background: `conic-gradient(var(--size-chart-fill) ${perc}%, var(--size-chart-track) 0)` };
 };
 
 const setBreadcrumbs = (payload: Breadcrumb) => {
-   if (breadcrumbs.value.schema === payload.schema && breadcrumbs.value.table === payload.table) return;
+   const nextBreadcrumbs: Breadcrumb = {
+      function: null,
+      routine: null,
+      query: null,
+      scheduler: null,
+      schema: null,
+      table: null,
+      trigger: null,
+      triggerFunction: null,
+      materializedView: null,
+      userType: null,
+      view: null,
+      ...payload
+   };
+   if ((Object.keys(nextBreadcrumbs) as (keyof Breadcrumb)[]).every(key => breadcrumbs.value[key] === nextBreadcrumbs[key]))
+      return;
+
    changeBreadcrumbs(payload);
 };
 
-const highlightWord = (string: string, type = 'elements') => {
-   string = string.replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+const highlightSchema = (name: string) => highlightSchemaName(search.value, name);
 
-   if (searchTerm.value && props.searchMethod === type) {
-      const regexp = new RegExp(`(${searchTerm.value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
-      return string.replace(regexp, '<span class="text-primary">$1</span>');
-   }
-   else
-      return string;
-};
+const highlightElement = (name: string) => highlightElementName(search.value, props.database.name, name);
 
 const checkLoadingStatus = (name: string, type: string) => {
    return workspace.value.loadingElements.some(el =>
@@ -719,9 +806,18 @@ defineExpose({ selectSchema, schemaAccordion });
     top: 0;
     z-index: 2;
 
+    // An even height: with an odd one the icon lands on half a pixel and the label looks raised
+    > div {
+      line-height: 1rem;
+    }
+
     .schema-size {
       visibility: hidden;
       width: 22.5px;
+    }
+
+    &.search-pending {
+      color: var(--text-muted);
     }
   }
 
@@ -755,6 +851,21 @@ defineExpose({ selectSchema, schemaAccordion });
         height: 0.6rem;
         width: 0.6rem;
       }
+    }
+  }
+
+  // Hidden from the AI agent: quieter name, crossed out AI mark after it
+  a.table-name.ai-hidden {
+    > span:not(.text-assistive, .ai-hidden-icon),
+    .table-icon {
+      opacity: 0.5;
+    }
+
+    .ai-hidden-icon {
+      display: flex;
+      flex-shrink: 0;
+      margin-left: 0.3rem;
+      opacity: 0.6;
     }
   }
 

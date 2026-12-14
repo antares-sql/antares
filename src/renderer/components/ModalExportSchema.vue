@@ -1,35 +1,45 @@
 <template>
    <Teleport to="#window-content">
       <div class="modal active">
-         <a class="modal-overlay" @click.stop="closeModal" />
+         <a
+            class="modal-overlay"
+            aria-hidden="true"
+            @click.stop="closeModal"
+         />
          <div ref="trapRef" class="modal-container p-0">
             <div class="modal-header pl-2">
                <div class="modal-title h6">
                   <div class="d-flex">
                      <BaseIcon
-                        icon-name="mdiDatabaseExport"
+                        icon-name="database+up"
                         class="mr-1"
                         :size="24"
                      />
                      <span class="cut-text">{{ t('database.exportSchema') }}</span>
                   </div>
                </div>
-               <a class="btn btn-clear c-hand" @click.stop="closeModal" />
+               <a
+                  v-button="t('general.close')"
+                  class="btn btn-clear c-hand"
+                  @click.stop="closeModal"
+               />
             </div>
             <div class="modal-body pb-0">
                <div class="container">
                   <div class="columns">
                      <div class="col-3">
-                        <label class="form-label">{{ t('general.directoryPath') }}</label>
+                        <label class="form-label">{{ t('general.filePath') }}</label>
                      </div>
                      <div class="col-9">
                         <fieldset class="input-group">
                            <input
-                              v-model="basePath"
+                              v-model="outputFile"
                               class="form-input"
                               type="text"
                               required
                               readonly
+                              :title="outputFile"
+                              :aria-label="t('general.filePath')"
                               @click.prevent="openPathDialog"
                            >
                            <button
@@ -47,28 +57,36 @@
                <div class="columns export-options">
                   <div class="column col-8 left">
                      <div class="columns mb-2 mt-1 p-vcentered">
-                        <div class="column col-auto input-group d-flex text-italic" :style="'flex-grow: 1'">
-                           <BaseIcon
-                              icon-name="mdiFileDocumentOutline"
-                              class="input-group-addon"
-                              :size="36"
-                           />
+                        <div class="column has-icon-right">
                            <input
-                              v-model="chosenFilename"
-                              class="form-input"
+                              v-model="searchTerm"
+                              class="form-input input-sm"
                               type="text"
-                              :placeholder="filename"
-                              :title="t('application.fileName')"
+                              :aria-label="t('database.searchTables')"
+                              :placeholder="t('database.searchTables')"
                            >
+                           <BaseIcon
+                              v-if="!searchTerm"
+                              icon-name="search"
+                              class="form-icon pr-2"
+                              :size="18"
+                           />
+                           <BaseIcon
+                              v-else
+                              v-button="t('general.clear')"
+                              icon-name="backspace"
+                              class="form-icon c-hand pr-2"
+                              :size="18"
+                              @click="searchTerm = ''"
+                           />
                         </div>
-
-                        <div class="column col-auto col-ml-auto ">
+                        <div class="column col-auto col-ml-auto">
                            <button
                               class="btn btn-dark btn-sm pt-1"
                               :title="t('general.refresh')"
                               @click="refresh"
                            >
-                              <BaseIcon icon-name="mdiRefresh" :size="15" />
+                              <BaseIcon icon-name="refresh" :size="15" />
                            </button>
                            <button
                               class="btn btn-dark btn-sm mx-1 pt-1"
@@ -76,7 +94,7 @@
                               :disabled="isRefreshing"
                               @click="uncheckAllTables"
                            >
-                              <BaseIcon icon-name="mdiCheckboxBlankOutline" :size="15" />
+                              <BaseIcon icon-name="checkbox" :size="15" />
                            </button>
                            <button
                               class="btn btn-dark btn-sm pt-1"
@@ -84,7 +102,7 @@
                               :disabled="isRefreshing"
                               @click="checkAllTables"
                            >
-                              <BaseIcon icon-name="mdiCheckboxMarkedOutline" :size="15" />
+                              <BaseIcon icon-name="checkbox-checked" :size="15" />
                            </button>
                         </div>
                      </div>
@@ -159,7 +177,7 @@
 
                            <div class="tbody">
                               <div
-                                 v-for="item in tables"
+                                 v-for="item in filteredTables"
                                  :key="item.table"
                                  class="tr"
                                  :class="{'selected': item.table === selectedTable}"
@@ -194,9 +212,16 @@
                               </div>
                            </div>
                         </div>
+                        <p
+                           v-if="searchTerm && !filteredTables.length"
+                           class="text-center text-gray mt-2"
+                           role="status"
+                        >
+                           {{ t('database.noMatchingTables') }}
+                        </p>
                      </div>
                   </div>
-                  <div class="column col-4">
+                  <div class="column col-4 right">
                      <h5 class="h5">
                         {{ t('general.options') }}
                      </h5>
@@ -229,6 +254,18 @@
                            </div>
                         </div>
                      </div>
+                     <div v-if="clientCustoms.exportCompatibility" class="mt-4">
+                        <label class="form-checkbox mb-0">
+                           <input
+                              v-model="options.compatibility"
+                              type="checkbox"
+                              aria-describedby="export-compatibility-hint"
+                           ><i class="form-icon" /> {{ t('database.compatibleExport') }}
+                        </label>
+                        <p id="export-compatibility-hint" class="form-input-hint mt-0">
+                           {{ t('database.compatibleExportHint') }}
+                        </p>
+                     </div>
 
                      <div class="h6 mb-2 mt-4">
                         {{ t('general.outputFormat') }}:
@@ -259,13 +296,19 @@
                   </div>
                </div>
                <div class="column col-auto px-0">
-                  <button class="btn btn-link mr-2" @click.stop="closeModal">
+                  <button
+                     class="btn mr-2"
+                     :class="isExported ? 'btn-primary' : 'btn-link'"
+                     @click.stop="closeModal"
+                  >
                      {{ t('general.close') }}
                   </button>
+                  <!-- Hidden after a completed export: a second click would overwrite the file -->
                   <button
+                     v-if="!isExported"
                      class="btn btn-primary mr-2"
                      :class="{'loading': isExporting}"
-                     :disabled="isExporting || isRefreshing"
+                     :disabled="isExporting || isRefreshing || !outputFile"
                      autofocus
                      @click.prevent="startExport"
                   >
@@ -275,6 +318,28 @@
             </div>
          </div>
       </div>
+      <ConfirmModal
+         v-if="isConfirmOverwrite"
+         :confirm-text="t('database.replaceFile')"
+         :disable-autofocus="true"
+         @confirm="confirmOverwrite"
+         @hide="isConfirmOverwrite = false"
+      >
+         <template #header>
+            <div class="d-flex">
+               <BaseIcon
+                  icon-name="alert-triangle"
+                  class="mr-1 text-warning"
+                  :size="24"
+               /> {{ t('database.replaceFile') }}
+            </div>
+         </template>
+         <template #body>
+            <p class="export-overwrite-file">
+               {{ t('database.exportFileExists', { file: outputFile }) }}
+            </p>
+         </template>
+      </ConfirmModal>
    </Teleport>
 </template>
 
@@ -282,20 +347,25 @@
 import { ClientCode, SchemaInfos } from 'common/interfaces/antares';
 import { Customizations } from 'common/interfaces/customizations';
 import { ExportOptions, ExportState } from 'common/interfaces/exporter';
+import { formatDateTime } from 'common/libs/dates';
 import { ipcRenderer, IpcRendererEvent } from 'electron';
-import * as moment from 'moment';
+import * as fs from 'fs';
+import * as path from 'path';
 import { storeToRefs } from 'pinia';
-import { computed, onBeforeUnmount, Ref, ref } from 'vue';
+import { computed, onBeforeUnmount, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import ConfirmModal from '@/components/BaseConfirmModal.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import { useFocusTrap } from '@/composables/useFocusTrap';
 import Application from '@/ipc-api/Application';
 import Schema from '@/ipc-api/Schema';
+import { replaceExportExtension } from '@/libs/exportPath';
 import { useConsoleStore } from '@/stores/console';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useSchemaExportStore } from '@/stores/schemaExport';
+import { useSettingsStore } from '@/stores/settings';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 const emit = defineEmits(['close']);
@@ -304,10 +374,12 @@ const { t } = useI18n();
 const { addNotification } = useNotificationsStore();
 const workspacesStore = useWorkspacesStore();
 const schemaExportStore = useSchemaExportStore();
+const settingsStore = useSettingsStore();
 
 const { getSelected: selectedWorkspace } = storeToRefs(workspacesStore);
 
-const { trapRef } = useFocusTrap();
+// No autofocus: the first control is the read-only path field, highlighted as focused also after a click
+const { trapRef } = useFocusTrap({ disableAutofocus: true });
 
 const {
    getWorkspace,
@@ -317,6 +389,8 @@ const {
 const { selectedTable, selectedSchema } = storeToRefs(schemaExportStore);
 
 const isExporting = ref(false);
+/** The export completed: only the close button is left */
+const isExported = ref(false);
 const isRefreshing = ref(false);
 const progressPercentage = ref(0);
 const progressStatus = ref('');
@@ -331,10 +405,12 @@ const options: Ref<Partial<ExportOptions>> = ref({
    includes: {} as Record<string, boolean>,
    outputFormat: 'sql' as 'sql' | 'sql.zip',
    sqlInsertAfter: 250,
-   sqlInsertDivider: 'bytes' as 'bytes' | 'rows'
+   sqlInsertDivider: 'bytes' as 'bytes' | 'rows',
+   // Off at every opening: a faithful dump is the default
+   compatibility: false
 });
-const basePath = ref('');
-const chosenFilename = ref('');
+/** Full path of the dump, with the extension of the output format */
+const outputFile = ref('');
 
 const currentWorkspace = computed(() => getWorkspace(selectedWorkspace.value));
 const clientCustoms: Ref<Customizations> = computed(() => currentWorkspace.value.customizations);
@@ -345,44 +421,63 @@ const schemaItems = computed(() => {
 
    return [];
 });
-const filename = computed(() => {
-   const date = moment().format('YYYY-MM-DD_HH-mm-ss');
-   return `${selectedTable.value || selectedSchema.value}_${date}`;
-});
-const dumpFilePath = computed(() => `${basePath.value}/${chosenFilename.value || filename.value}.${options.value.outputFormat}`);
-const includeStructureStatus = computed(() => {
-   if (tables.value.every(item => item.includeStructure)) return 1;
-   else if (tables.value.some(item => item.includeStructure)) return 2;
-   else return 0;
-});
-const includeContentStatus = computed(() => {
-   if (tables.value.every(item => item.includeContent)) return 1;
-   else if (tables.value.some(item => item.includeContent)) return 2;
-   else return 0;
-});
-const includeDropStatementStatus = computed(() => {
-   if (tables.value.every(item => item.includeDropStatement)) return 1;
-   else if (tables.value.some(item => item.includeDropStatement)) return 2;
-   else return 0;
-});
+type TableOption = 'includeStructure' | 'includeContent' | 'includeDropStatement';
 
-const startExport = async () => {
+const searchTerm = ref('');
+/** Tables whose name contains the search term (case insensitive): the header and the check buttons act on these */
+const filteredTables = computed(() => {
+   const term = searchTerm.value.trim().toLowerCase();
+   if (!term) return tables.value;
+   return tables.value.filter(item => item.table.toLowerCase().includes(term));
+});
+/** 1 = all the listed tables have the option, 2 = some, 0 = none */
+const optionStatus = (option: TableOption) => {
+   const listed = filteredTables.value;
+   if (listed.length && listed.every(item => item[option])) return 1;
+   else if (listed.some(item => item[option])) return 2;
+   else return 0;
+};
+const includeStructureStatus = computed(() => optionStatus('includeStructure'));
+const includeContentStatus = computed(() => optionStatus('includeContent'));
+const includeDropStatementStatus = computed(() => optionStatus('includeDropStatement'));
+
+const isConfirmOverwrite = ref(false);
+
+/** An existing file is replaced only once the user confirms it */
+const startExport = () => {
+   if (fs.existsSync(outputFile.value))
+      isConfirmOverwrite.value = true;
+   else
+      runExport(false);
+};
+
+const confirmOverwrite = () => {
+   isConfirmOverwrite.value = false;
+   runExport(true);
+};
+
+const runExport = async (overwrite: boolean) => {
    isExporting.value = true;
    const { uid, client } = currentWorkspace.value;
    const params = {
       uid,
       type: client,
       schema: selectedSchema.value,
-      outputFile: dumpFilePath.value,
+      outputFile: outputFile.value,
+      overwrite,
       tables: [...tables.value],
       ...options.value
-   } as ExportOptions & { uid: string; type: ClientCode };
+   } as ExportOptions & { uid: string; type: ClientCode; overwrite: boolean };
+
+   settingsStore.changeExportDirectory(path.dirname(outputFile.value));
 
    try {
       const { status, response } = await Schema.export(params);
 
-      if (status === 'success')
+      if (status === 'success') {
          progressStatus.value = response.cancelled ? t('general.aborted') : t('general.completed');
+         isExported.value = !response.cancelled;
+      }
       else {
          progressStatus.value = response;
          addNotification({ status: 'error', message: response });
@@ -436,29 +531,27 @@ const closeModal = async () => {
 
 const onKey = (e: KeyboardEvent) => {
    e.stopPropagation();
-   if (e.key === 'Escape')
+   // Escape over the replace confirmation closes only that one
+   if (e.key === 'Escape' && !isConfirmOverwrite.value)
       closeModal();
 };
 
+/** Sets options of the listed tables only (the search filter hides the others) */
+const setListedTables = (values: Partial<Record<TableOption, boolean>>) => {
+   for (const item of filteredTables.value)
+      Object.assign(item, values);
+};
+
 const checkAllTables = () => {
-   tables.value = tables.value.map(item => ({ ...item, includeStructure: true, includeContent: true, includeDropStatement: true }));
+   setListedTables({ includeStructure: true, includeContent: true, includeDropStatement: true });
 };
 
 const uncheckAllTables = () => {
-   tables.value = tables.value.map(item => ({ ...item, includeStructure: false, includeContent: false, includeDropStatement: false }));
+   setListedTables({ includeStructure: false, includeContent: false, includeDropStatement: false });
 };
 
-const toggleAllTablesOption = (option: 'includeStructure' | 'includeContent' |'includeDropStatement') => {
-   const options = {
-      includeStructure: includeStructureStatus.value,
-      includeContent: includeContentStatus.value,
-      includeDropStatement: includeDropStatementStatus.value
-   };
-
-   if (options[option] !== 1)
-      tables.value = tables.value.map(item => ({ ...item, [option]: true }));
-   else
-      tables.value = tables.value.map(item => ({ ...item, [option]: false }));
+const toggleAllTablesOption = (option: TableOption) => {
+   setListedTables({ [option]: optionStatus(option) !== 1 });
 };
 
 const refresh = async () => {
@@ -468,9 +561,23 @@ const refresh = async () => {
 };
 
 const openPathDialog = async () => {
-   const result = await Application.showOpenDialog({ properties: ['openDirectory'] });
-   if (result && !result.canceled)
-      basePath.value = result.filePaths[0];
+   const format = options.value.outputFormat;
+   const result = await Application.showSaveDialog({
+      defaultPath: outputFile.value,
+      filters: [{ name: format === 'sql.zip' ? 'ZIP' : 'SQL', extensions: [format === 'sql.zip' ? 'zip' : 'sql'] }]
+   });
+   if (result && !result.canceled && result.filePath)
+      outputFile.value = replaceExportExtension(result.filePath, format);
+};
+
+watch(() => options.value.outputFormat, format => {
+   if (outputFile.value) outputFile.value = replaceExportExtension(outputFile.value, format);
+});
+
+/** Folder of the last export if it still exists, otherwise Downloads */
+const defaultDirectory = async () => {
+   const dir = settingsStore.exportDirectory;
+   return dir && fs.existsSync(dir) ? dir : await Application.getDownloadPathDirectory();
 };
 
 (async () => {
@@ -497,7 +604,9 @@ const openPathDialog = async () => {
       }, 100);
    }
 
-   basePath.value = await Application.getDownloadPathDirectory();
+   const date = formatDateTime(new Date(), 'YYYY-MM-DD_HH-mm-ss');
+   const fileName = `${selectedTable.value || selectedSchema.value}_${date}.${options.value.outputFormat}`;
+   outputFile.value = path.join(await defaultDirectory(), fileName);
    tables.value = schemaItems.value.map(item => ({
       table: item.name,
       includeStructure: !selectedTable.value ? true : selectedTable.value === item.name,
@@ -524,14 +633,26 @@ onBeforeUnmount(() => {
 </script>
 
 <style lang="scss" scoped>
+.export-overwrite-file {
+  word-break: break-all;
+}
+
 .export-options {
   flex: 1;
   overflow: hidden;
+  // One line: the columns take the height of the body, not of their content
+  flex-wrap: nowrap;
 
   .left {
     display: flex;
     flex-direction: column;
     flex: 1;
+  }
+
+  // Options taller than the table list scroll instead of being cut
+  .right {
+    min-height: 0;
+    overflow-y: auto;
   }
 }
 

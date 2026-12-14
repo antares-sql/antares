@@ -1,38 +1,43 @@
 <template>
-   <div v-show="isSelected" class="workspace-query-tab column col-12 columns col-gapless no-outline p-0">
+   <div v-show="isVisible" class="workspace-query-tab column col-12 columns col-gapless no-outline p-0">
       <div class="workspace-query-runner column col-12">
          <div class="workspace-query-runner-footer">
             <div class="workspace-query-buttons">
-               <div class="dropdown">
+               <div class="dropdown p-vcentered">
                   <div class="btn-group">
                      <button
-                        class="btn btn-dark btn-sm mr-0 pr-1"
+                        class="btn btn-dark btn-sm mr-0 pr-1 p-vcentered"
                         :class="{'loading':isQuering}"
                         :title="`${t('general.refresh')}`"
                         @click="reloadTable"
                      >
                         <BaseIcon
                            v-if="!+autorefreshTimer"
-                           class="mr-1"
-                           icon-name="mdiRefresh"
+                           icon-name="refresh"
                            :size="24"
                         />
                         <BaseIcon
                            v-else
-                           class="mr-1"
-                           icon-name="mdiHistory"
+                           icon-name="history"
                            flip="horizontal"
                            :size="24"
                         />
                      </button>
-                     <div class="btn btn-dark btn-sm dropdown-toggle pl-0 pr-0" tabindex="0">
-                        <BaseIcon icon-name="mdiMenuDown" :size="24" />
+                     <div
+                        class="btn btn-dark btn-sm dropdown-toggle pl-0 pr-0 mr-0 p-vcentered"
+                        role="button"
+                        tabindex="0"
+                        aria-haspopup="true"
+                        :aria-label="t('general.autoRefresh')"
+                     >
+                        <BaseIcon icon-name="caret-down" :size="24" />
                      </div>
                      <div class="menu px-3">
                         <span>{{ t('general.autoRefresh') }}: <b>{{ +autorefreshTimer ? `${autorefreshTimer}s` : 'OFF' }}</b></span>
                         <input
                            v-model="autorefreshTimer"
                            class="slider no-border"
+                           :aria-label="t('general.autoRefresh')"
                            type="range"
                            min="0"
                            max="30"
@@ -42,157 +47,189 @@
                      </div>
                   </div>
                </div>
-               <div class="btn-group">
-                  <button
-                     class="btn btn-dark btn-sm mr-0"
-                     :disabled="isQuering || page === 1"
-                     :title="t('application.previousResultsPage')"
-                     @click="pageChange('prev')"
-                  >
-                     <BaseIcon icon-name="mdiSkipPrevious" :size="24" />
-                  </button>
-                  <div class="dropdown" :class="{'active': isPageMenu}">
-                     <div @click="openPageMenu">
-                        <div class="btn btn-dark btn-sm mr-0 no-radius dropdown-toggle text-bold px-3">
-                           {{ page }}
-                        </div>
-                        <div class="menu px-3">
-                           <span>{{ t('general.pageNumber') }}</span>
-                           <input
-                              ref="pageSelect"
-                              v-model="pageProxy"
-                              type="number"
-                              min="1"
-                              class="form-input"
-                              @blur="setPageNumber"
-                           >
-                        </div>
-                     </div>
-                  </div>
-                  <button
-                     class="btn btn-dark btn-sm mr-0"
-                     :disabled="isQuering || (results.length && results[0].rows.length < limit)"
-                     :title="t('application.nextResultsPage')"
-                     @click="pageChange('next')"
-                  >
-                     <BaseIcon icon-name="mdiSkipNext" :size="24" />
-                  </button>
-               </div>
-
                <div class="divider-vert py-3" />
-
-               <button
-                  class="btn btn-sm"
-                  :title="t('general.filter')"
-                  :disabled="isQuering"
-                  :class="{'btn-primary': isSearch, 'btn-dark': !isSearch}"
-                  @click="isSearch = !isSearch"
-               >
-                  <BaseIcon icon-name="mdiMagnify" :size="24" />
-               </button>
-               <button
-                  v-if="isTable && !connection.readonly"
-                  class="btn btn-dark btn-sm"
-                  :disabled="isQuering"
-                  @click="showFakerModal()"
-               >
-                  <BaseIcon
-                     icon-name="mdiPlaylistPlus"
-                     class="mr-1"
-                     :size="24"
-                  />
-                  <span>{{ t('database.insertRow', 2) }}</span>
-               </button>
-
-               <div class="dropdown table-dropdown">
+               <BaseToolbarOverflow>
                   <button
-                     :disabled="isQuering"
-                     class="btn btn-dark btn-sm dropdown-toggle mr-0 pr-0"
-                     tabindex="0"
+                     class="btn btn-sm workspace-table-filter-toggle"
+                     data-filter-toggle
+                     :title="t('general.filter')"
+                     :disabled="isQuering && !isFilterOpen"
+                     :class="{'btn-primary': isFilterOpen, 'btn-dark': !isFilterOpen}"
+                     aria-haspopup="dialog"
+                     :aria-expanded="isFilterOpen"
+                     :aria-controls="filterPopoverId"
+                     @click="toggleFilterPopover()"
                   >
                      <BaseIcon
-                        icon-name="mdiFileExport"
+                        icon-name="search"
                         class="mr-1"
                         :size="24"
                      />
-                     <span>{{ t('database.export') }}</span>
-                     <BaseIcon icon-name="mdiMenuDown" :size="24" />
+                     <span>{{ t('general.filter') }}</span>
+                     <template v-if="activeFilters">
+                        <span class="workspace-table-filter-badge" aria-hidden="true">{{ activeFilters }}</span>
+                        <span class="text-assistive">{{ t('database.activeFiltersCount', { n: activeFilters }, activeFilters) }}</span>
+                     </template>
                   </button>
-                  <ul class="menu text-left">
-                     <li class="menu-item">
-                        <a class="c-hand" @click="downloadTable('json')">JSON</a>
-                     </li>
-                     <li class="menu-item">
-                        <a class="c-hand" @click="downloadTable('csv')">CSV</a>
-                     </li>
-                     <li class="menu-item">
-                        <a class="c-hand" @click="downloadTable('php')">{{ t('application.phpArray') }}</a>
-                     </li>
-                     <li class="menu-item">
-                        <a class="c-hand" @click="downloadTable('sql')">SQL INSERT</a>
-                     </li>
-                  </ul>
+                  <button
+                     class="btn btn-sm workspace-table-filter-toggle"
+                     :title="t('database.columnsVisibility')"
+                     :disabled="(isQuering && !isColumnsOpen) || !knownFields.length"
+                     :class="{'btn-primary': isColumnsOpen, 'btn-dark': !isColumnsOpen}"
+                     aria-haspopup="dialog"
+                     :aria-expanded="isColumnsOpen"
+                     :aria-controls="columnsPopoverId"
+                     @click="toggleColumnsPopover()"
+                  >
+                     <BaseIcon
+                        icon-name="table+eye"
+                        class="mr-1"
+                        :size="24"
+                     />
+                     <span>{{ t('database.columns') }}</span>
+                     <template v-if="hiddenColumns.length">
+                        <span class="workspace-table-filter-badge" aria-hidden="true">{{ hiddenColumns.length }}</span>
+                        <span class="text-assistive">{{ t('database.hiddenColumnsCount', { n: hiddenColumns.length }, hiddenColumns.length) }}</span>
+                     </template>
+                  </button>
+                  <button
+                     v-if="isTable && !connection.readonly"
+                     class="btn btn-dark btn-sm"
+                     :disabled="isQuering"
+                     @click="showFakerModal()"
+                  >
+                     <BaseIcon
+                        icon-name="list+plus"
+                        class="mr-1"
+                        :size="24"
+                     />
+                     <span>{{ t('database.insertRow', 2) }}</span>
+                  </button>
+               </BaseToolbarOverflow>
+            </div>
+            <div class="workspace-query-info">
+               <div class="d-flex" :title="t('database.schema')">
+                  <BaseIcon
+                     class="mt-1 mr-1"
+                     icon-name="database"
+                     :size="18"
+                  /><b>{{ schema }}</b>
                </div>
-
-               <div class="divider-vert py-3" />
-
                <button
-                  class="btn btn-dark btn-sm"
+                  class="btn btn-dark btn-sm mr-0 ml-2"
                   :disabled="isQuering"
                   :title="t('application.settings')"
                   @click="openTableSettingTab()"
                >
-                  <BaseIcon icon-name="mdiCog" :size="24" />
-                  <!-- <span>{{ t('application.settings') }}</span> -->
+                  <BaseIcon icon-name="cog" :size="24" />
                </button>
-            </div>
-            <div class="workspace-query-info">
-               <div
-                  v-if="results.length"
-                  class="d-flex"
-                  :title="t('database.queryDuration')"
-               >
-                  <BaseIcon
-                     class="mr-1 mt-1"
-                     icon-name="mdiTimerSand"
-                     :rotate="180"
-                     :size="16"
-                  /> <b>{{ results[0].duration / 1000 }}s</b>
-               </div>
-               <div v-if="results.length && results[0].rows">
-                  {{ t('general.results') }}: <b>{{ localeString(results[0].rows.length) }}</b>
-               </div>
-               <div v-if="hasApproximately || (page > 1 && approximateCount)">
-                  {{ t('database.total') }}: <b
-                     :title="!customizations.tableRealCount ? t('database.approximately') : ''"
-                  >
-                     <span v-if="!customizations.tableRealCount">≈</span>
-                     {{ localeString(approximateCount) }}
-                  </b>
-               </div>
-               <div class="d-flex" :title="t('database.schema')">
-                  <BaseIcon
-                     class="mt-1 mr-1"
-                     icon-name="mdiDatabase"
-                     :size="18"
-                  /><b>{{ schema }}</b>
-               </div>
             </div>
          </div>
       </div>
-      <WorkspaceTabTableFilters
-         v-if="isSearch"
-         :fields="fields"
-         :is-quering="isQuering"
-         :conn-client="connection.client"
-         @filter="updateFilters"
-         @filter-change="onFilterChange"
+      <WorkspaceTabTableFilterChips
+         v-if="activeFilters || appliedFilters.rows.length"
+         :filters="appliedFilters"
+         :disabled="isQuering"
+         @edit="editFilter"
+         @toggle="toggleFilter"
+         @remove="removeFilter"
+         @clear="clearFilters"
       />
+      <div ref="popoverAnchor" class="workspace-table-filters-anchor column col-12">
+         <WorkspaceTabTableFilters
+            v-if="isFilterOpen"
+            :id="filterPopoverId"
+            ref="filterPopover"
+            v-model="draftFilters"
+            :fields="knownFields"
+            :is-quering="isQuering"
+            :conn-client="connection.client"
+            :workspace="workspace"
+            :schema="schema"
+            :focus-row="focusFilterRow"
+            @apply="applyDraftFilters"
+            @close="closeFilterPopover"
+         />
+         <WorkspaceTabTableColumns
+            v-if="isColumnsOpen"
+            :id="columnsPopoverId"
+            ref="columnsPopover"
+            v-model="hiddenColumns"
+            :fields="knownFields"
+            :left="columnsPopoverLeft"
+            @close="closeColumnsPopover"
+         />
+      </div>
       <div class="workspace-query-results p-relative column col-12">
          <BaseLoader v-if="isQuering" />
+         <WorkspaceTabResultsBar
+            :disabled="isQuering"
+            @copy="copyTable"
+            @export="downloadTable"
+         >
+            <div
+               v-if="results.length"
+               class="d-flex"
+               :title="t('database.queryDuration')"
+            >
+               <BaseIcon
+                  class="mr-1"
+                  icon-name="hourglass"
+                  :size="16"
+               /> <b>{{ results[0].duration / 1000 }}s</b>
+            </div>
+            <div v-if="results.length && results[0].rows">
+               {{ t('general.results') }}: <b>{{ localeString(results[0].rows.length) }}</b>
+            </div>
+            <div v-if="hasApproximately || (page > 1 && approximateCount)">
+               {{ t('database.total') }}: <b
+                  :title="!isExactCount ? t('database.approximately') : ''"
+               >
+                  <span v-if="isCountCapped">&gt;</span>
+                  <span v-else-if="!isExactCount">≈</span>
+                  {{ localeString(isCountCapped ? FILTERED_COUNT_LIMIT : approximateCount) }}
+               </b>
+            </div>
+            <div class="btn-group">
+               <button
+                  class="btn btn-dark btn-sm mr-0"
+                  :disabled="isQuering || page === 1"
+                  :title="t('application.previousResultsPage')"
+                  @click="pageChange('prev')"
+               >
+                  <BaseIcon icon-name="skip-previous" :size="24" />
+               </button>
+               <div class="dropdown" :class="{'active': isPageMenu}">
+                  <div v-button="t('general.pageNumber')" @click="openPageMenu">
+                     <div class="btn btn-dark btn-sm mr-0 no-radius dropdown-toggle text-bold px-3">
+                        {{ page }}
+                     </div>
+                     <div class="menu px-3">
+                        <span>{{ t('general.pageNumber') }}</span>
+                        <input
+                           ref="pageSelect"
+                           v-model="pageProxy"
+                           type="number"
+                           min="1"
+                           class="form-input"
+                           @blur="setPageNumber"
+                        >
+                     </div>
+                  </div>
+               </div>
+               <button
+                  class="btn btn-dark btn-sm mr-0"
+                  :disabled="isQuering || (results.length && results[0].rows.length < limit)"
+                  :title="t('application.nextResultsPage')"
+                  @click="pageChange('next')"
+               >
+                  <BaseIcon icon-name="skip-next" :size="24" />
+               </button>
+            </div>
+         </WorkspaceTabResultsBar>
          <div v-if="!isQuering && !results[0]?.rows.length" class="empty">
             <div class="empty-icon">
-               <BaseIcon icon-name="mdiIsland" :size="56" />
+               <BaseIcon icon-name="island" :size="56" />
             </div>
             <p class="h4 empty-subtitle">
                {{ t('database.noResultsPresent') }}
@@ -206,13 +243,17 @@
             :page="page"
             :tab-uid="tabUid"
             :conn-uid="connection.uid"
-            :is-selected="isSelected"
+            :is-visible="isVisible"
+            :is-active="isActive"
             mode="table"
+            :hidden-columns="hiddenColumns"
             :element-type="elementType"
             @update-field="updateField"
             @delete-selected="deleteSelected"
             @duplicate-row="showFakerModal"
             @hard-sort="hardSort"
+            @filter-by-value="filterByValue"
+            @update:hidden-columns="hiddenColumns = $event"
          />
       </div>
       <ModalFakerRows
@@ -231,7 +272,7 @@
 
 <script setup lang="ts">
 import { ConnectionParams } from 'common/interfaces/antares';
-import { TableFilterClausole } from 'common/interfaces/tableApis';
+import { TableFilterOperator, TableFilterState } from 'common/interfaces/tableApis';
 import { ipcRenderer } from 'electron';
 import { storeToRefs } from 'pinia';
 import { computed, nextTick, onBeforeUnmount, Prop, Ref, ref, watch } from 'vue';
@@ -239,23 +280,37 @@ import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseLoader from '@/components/BaseLoader.vue';
+import BaseToolbarOverflow from '@/components/BaseToolbarOverflow.vue';
 import ModalFakerRows from '@/components/ModalFakerRows.vue';
 import WorkspaceTabQueryTable from '@/components/WorkspaceTabQueryTable.vue';
+import WorkspaceTabResultsBar from '@/components/WorkspaceTabResultsBar.vue';
+import WorkspaceTabTableColumns from '@/components/WorkspaceTabTableColumns.vue';
+import WorkspaceTabTableFilterChips from '@/components/WorkspaceTabTableFilterChips.vue';
 import WorkspaceTabTableFilters from '@/components/WorkspaceTabTableFilters.vue';
+import { useAnchoredPopover } from '@/composables/useAnchoredPopover';
 import { useFilters } from '@/composables/useFilters';
 import { useResultTables } from '@/composables/useResultTables';
 import Tables from '@/ipc-api/Tables';
+import { ExportFormat } from '@/libs/exportRows';
+import { activeFiltersCount, cloneFilterState, emptyFilterState, filterStateToWhere, newFilterRow } from '@/libs/tableFilters';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useSettingsStore } from '@/stores/settings';
 import { useWorkspacesStore } from '@/stores/workspaces';
+
+/** Rows matching the filters are counted up to this number (then "> 100,000"), to bound the count on huge tables */
+const FILTERED_COUNT_LIMIT = 100000;
 
 const { localeString } = useFilters();
 
 const { t } = useI18n();
 
 const props = defineProps({
+   tabUid: String,
    connection: Object as Prop<ConnectionParams>,
-   isSelected: Boolean,
+   /** The tab is shown (its group shows it and the workspace is selected) */
+   isVisible: Boolean,
+   /** The tab is the one in use: it gets shortcuts, saving and breadcrumbs */
+   isActive: Boolean,
    table: String,
    schema: String,
    elementType: String
@@ -279,22 +334,38 @@ const workspacesStore = useWorkspacesStore();
 
 const { dataTabLimit: limit } = storeToRefs(settingsStore);
 
-const { changeBreadcrumbs, getWorkspace, newTab } = workspacesStore;
+const { changeBreadcrumbs, getWorkspace, newTab, updateTabTableState } = workspacesStore;
 
 const pageSelect: Ref<HTMLInputElement> = ref(null);
-const tabUid = ref('data');
 const isPageMenu = ref(false);
-const isSearch = ref(false);
+/** Filter editor popover */
+const filterPopup = useAnchoredPopover('table-filters');
+const { id: filterPopoverId, isOpen: isFilterOpen, popover: filterPopover } = filterPopup;
+const focusFilterRow: Ref<number> = ref(null);
+/** Column visibility popover, opened under its toggle */
+const columnsPopup = useAnchoredPopover('table-columns');
+const { id: columnsPopoverId, isOpen: isColumnsOpen, popover: columnsPopover } = columnsPopup;
+const columnsPopoverLeft = ref(0);
+const popoverAnchor: Ref<HTMLDivElement> = ref(null);
+/** Names of the hidden columns */
+const hiddenColumns: Ref<string[]> = ref([]);
+/** Filters the data is filtered by (chips), and the draft edited in the popover */
+const appliedFilters: Ref<TableFilterState> = ref(emptyFilterState());
+const draftFilters: Ref<TableFilterState> = ref(emptyFilterState());
 const results = ref([]);
 const lastTable = ref(null);
 const isFakerModal = ref(false);
 const autorefreshTimer = ref(0);
 const refreshInterval = ref(null);
 const sortParams = ref({} as { field: string; dir: 'asc' | 'desc'});
-const filters = ref([]);
+/** WHERE clauses of the applied filters */
+const filters: Ref<string[]> = ref([]);
 const page = ref(1);
 const pageProxy = ref(1);
 const approximateCount = ref(0);
+/** The total counts the rows matching the filters, not the rows of the table */
+const isFilteredCount = ref(false);
+let countRequest = 0;
 const rowToDuplicate = ref(null);
 
 const workspace = computed(() => {
@@ -313,12 +384,18 @@ const fields = computed(() => {
    return results.value.length ? results.value[0].fields : [];
 });
 
+/** Columns of the table for the filters: the last known ones while loading or after a failed query */
+const knownFields = ref([]);
+watch(fields, (val) => {
+   if (val?.length) knownFields.value = val;
+});
+
 const keyUsage = computed(() => {
    return results.value.length ? results.value[0].keys : [];
 });
 
 const getTableData = async () => {
-   if (!props.table || !props.isSelected || isQuering.value) return;
+   if (!props.table || !props.isVisible || isQuering.value) return;
    isQuering.value = true;
 
    // if table changes clear cached values
@@ -349,21 +426,47 @@ const getTableData = async () => {
       addNotification({ status: 'error', message: err.stack });
    }
 
-   if (results.value.length && results.value[0].rows.length === limit.value) {
-      try { // Table approximate count
-         const { status, response } = await Tables.getTableApproximateCount(params);
-
-         if (status === 'success')
-            approximateCount.value = response;
-         else
-            addNotification({ status: 'error', message: response as unknown as string });
-      }
-      catch (err) {
-         addNotification({ status: 'error', message: err.stack });
-      }
-   }
-
    isQuering.value = false;
+
+   if (results.value.length && results.value[0].rows.length === limit.value)
+      getTableCount(params);
+};
+
+/**
+ * Total rows of the table, or of the filters: with filters the rows are counted up to FILTERED_COUNT_LIMIT + 1.
+ * It doesn't hold the table: a count answered after the page or the filters changed is ignored
+ */
+const getTableCount = async (params: { uid: string; schema: string; table: string; where: string[] }) => {
+   const request = ++countRequest;
+
+   try {
+      const { status, response } = await Tables.getTableApproximateCount({
+         uid: params.uid,
+         schema: params.schema,
+         table: params.table,
+         where: params.where,
+         limit: FILTERED_COUNT_LIMIT
+      });
+      if (request !== countRequest) return;
+
+      if (status === 'success') {
+         approximateCount.value = response;
+         isFilteredCount.value = params.where.length > 0;
+      }
+      else
+         addNotification({ status: 'error', message: response as unknown as string });
+   }
+   catch (err) {
+      if (request === countRequest)
+         addNotification({ status: 'error', message: err.stack });
+   }
+};
+
+/** A new count for other filters (or another table): the old total is not theirs */
+const resetCount = () => {
+   countRequest++;
+   approximateCount.value = 0;
+   isFilteredCount.value = false;
 };
 
 const hardSort = (params: { field: string; dir: 'asc' | 'desc'}) => {
@@ -425,23 +528,27 @@ const setRefreshInterval = () => {
    }
 };
 
-const downloadTable = (format: 'csv' | 'json' | 'sql' | 'php') => {
+const downloadTable = (format: ExportFormat) => {
    queryTable.value.downloadTable(format, props.table);
 };
 
-const onFilterChange = (clausoles: TableFilterClausole[]) => {
-   resizeScroller();
-   if (clausoles.length === 0)
-      isSearch.value = false;
+const copyTable = (format: ExportFormat) => {
+   queryTable.value.copyTable(format, props.table);
 };
 
 const resizeScroller = () => {
    setTimeout(() => queryTable.value.refreshScroller(), 1);
 };
 
-const updateFilters = (clausoles: TableFilterClausole[]) => {
+const activeFilters = computed(() => activeFiltersCount(appliedFilters.value));
+
+const updateFilters = (clausoles: string[]) => {
    filters.value = clausoles;
    results.value = [];
+   page.value = 1;
+   pageProxy.value = 1;
+   resetCount();
+   resizeScroller();
 
    const permanentTabs = {
       table: 'data',
@@ -464,29 +571,122 @@ const updateFilters = (clausoles: TableFilterClausole[]) => {
    getTableData();
 };
 
+/** Filters the data by `state`: the popover draft follows the applied filters */
+const applyFilters = (state: TableFilterState) => {
+   const hasConditions = state.mode === 'raw' ? !!state.raw.trim() : state.rows.length > 0;
+   appliedFilters.value = hasConditions ? cloneFilterState(state) : emptyFilterState();
+   draftFilters.value = cloneFilterState(appliedFilters.value);
+   updateFilters(filterStateToWhere(appliedFilters.value, knownFields.value, props.connection.client));
+};
+
+const openFilterPopover = (focusRow: number = null) => {
+   columnsPopup.close();
+   focusFilterRow.value = focusRow;
+   filterPopup.open();
+};
+
+/** Closes the editor and keeps its draft */
+const closeFilterPopover = () => filterPopup.close();
+
+const toggleFilterPopover = () => {
+   if (isFilterOpen.value)
+      closeFilterPopover();
+   else
+      openFilterPopover();
+};
+
+const closeColumnsPopover = () => columnsPopup.close();
+
+const toggleColumnsPopover = () => {
+   if (isColumnsOpen.value) {
+      closeColumnsPopover();
+      return;
+   }
+
+   filterPopup.close();
+   const toggle = columnsPopup.toggleEl();
+   if (toggle && popoverAnchor.value) {
+      const anchorRect = popoverAnchor.value.getBoundingClientRect();
+      const popoverWidth = 320;
+      const left = toggle.getBoundingClientRect().left - anchorRect.left;
+      columnsPopoverLeft.value = Math.max(0, Math.min(left, anchorRect.width - popoverWidth));
+   }
+   columnsPopup.open();
+};
+
+const applyDraftFilters = () => {
+   applyFilters(draftFilters.value);
+   closeFilterPopover();
+};
+
+/** Edits a condition of the chips: the draft starts again from the applied filters */
+const editFilter = async (index: number | null) => {
+   if (isFilterOpen.value) {
+      closeFilterPopover();
+      await nextTick();
+   }
+   draftFilters.value = cloneFilterState(appliedFilters.value);
+   openFilterPopover(index ?? 0);
+};
+
+const toggleFilter = (index: number) => {
+   const state = cloneFilterState(appliedFilters.value);
+   state.rows[index].active = !state.rows[index].active;
+   applyFilters(state);
+};
+
+const removeFilter = (index: number) => {
+   const state = cloneFilterState(appliedFilters.value);
+   if (state.mode === 'raw')
+      applyFilters(emptyFilterState());
+   else {
+      state.rows.splice(index, 1);
+      applyFilters(state);
+   }
+};
+
+const clearFilters = () => {
+   applyFilters(emptyFilterState());
+};
+
+/** "Filter by value" of the cell context menu: adds the condition to the applied ones */
+const filterByValue = ({ field, op, value }: { field: string; op: TableFilterOperator; value: string }) => {
+   const state = cloneFilterState(appliedFilters.value);
+   if (state.mode === 'raw') {
+      state.mode = 'builder';
+      state.raw = '';
+      state.rows = [];
+   }
+   state.rows.push(newFilterRow(field, op, value ?? ''));
+   applyFilters(state);
+};
+
 const reloadListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
-   if (props.isSelected && !hasModalOpen)
+   if (props.isActive && !hasModalOpen)
       reloadTable();
 };
 
 const openFilterListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
-   if (props.isSelected && !hasModalOpen)
-      isSearch.value = !isSearch.value;
+   if (props.isActive && !hasModalOpen)
+      toggleFilterPopover();
 };
 
 const nextPageListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
-   if (props.isSelected && !hasModalOpen)
+   if (props.isActive && !hasModalOpen)
       pageChange('next');
 };
 
 const prevPageListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
-   if (props.isSelected && !hasModalOpen)
+   if (props.isActive && !hasModalOpen)
       pageChange('prev');
 };
+
+const isExactCount = computed(() => customizations.value.tableRealCount || isFilteredCount.value);
+const isCountCapped = computed(() => isFilteredCount.value && approximateCount.value > FILTERED_COUNT_LIMIT);
 
 const hasApproximately = computed(() => {
    return results.value.length &&
@@ -512,9 +712,9 @@ const openTableSettingTab = () => {
 };
 
 watch(() => props.schema, () => {
-   if (props.isSelected) {
+   if (props.isVisible) {
       page.value = 1;
-      approximateCount.value = 0;
+      resetCount();
       sortParams.value = {} as { field: string; dir: 'asc' | 'desc'};
       getTableData();
       lastTable.value = props.table;
@@ -523,11 +723,16 @@ watch(() => props.schema, () => {
 });
 
 watch(() => props.table, () => {
-   if (props.isSelected) {
+   if (props.isVisible) {
       page.value = 1;
       filters.value = [];
-      isSearch.value = false;
-      approximateCount.value = 0;
+      appliedFilters.value = emptyFilterState();
+      draftFilters.value = emptyFilterState();
+      knownFields.value = [];
+      hiddenColumns.value = [];
+      closeFilterPopover();
+      closeColumnsPopover();
+      resetCount();
       sortParams.value = {} as { field: string; dir: 'asc' | 'desc'};
       getTableData();
       lastTable.value = props.table;
@@ -542,22 +747,61 @@ watch(page, (val, oldVal) => {
    }
 });
 
-watch(() => props.isSelected, (val) => {
-   if (val) {
-      changeBreadcrumbs({ schema: props.schema, [props.elementType]: props.table });
-
-      if (lastTable.value !== props.table)
-         getTableData();
-   }
+watch(() => props.isActive, (val) => {
+   if (val) changeBreadcrumbs({ schema: props.schema, [props.elementType]: props.table });
 });
 
-watch(isSearch, (val) => {
-   if (filters.value.length > 0 && !val) {
-      filters.value = [];
+watch(() => props.isVisible, (val) => {
+   if (val && lastTable.value !== props.table)
       getTableData();
-   }
-   resizeScroller();
 });
+
+// The chips bar changes the height left to the results
+watch(activeFilters, () => resizeScroller());
+watch(() => props.isVisible, (val) => {
+   if (!val) {
+      closeFilterPopover();
+      closeColumnsPopover();
+   }
+});
+
+// Columns that are no longer in the table (dropped or renamed) are forgotten
+watch(knownFields, (val) => {
+   if (!val.length || !hiddenColumns.value.length) return;
+   const names = new Set(val.map(field => field.name));
+   const existing = hiddenColumns.value.filter(name => names.has(name));
+   if (existing.length !== hiddenColumns.value.length)
+      hiddenColumns.value = existing;
+});
+
+// Filters and hidden columns live in the tab: they come back when the tab is restored
+const restoreTableState = () => {
+   const saved = getWorkspace(props.connection.uid)?.tabs.find(tab => tab.uid === props.tabUid)?.tableState;
+   if (!saved) return;
+
+   if (saved.filters) {
+      appliedFilters.value = cloneFilterState(saved.filters);
+      draftFilters.value = cloneFilterState(saved.filters);
+   }
+   filters.value = [...(saved.where ?? [])];
+   hiddenColumns.value = [...(saved.hiddenColumns ?? [])];
+};
+
+const saveTableState = () => {
+   if (!props.tabUid) return;
+   updateTabTableState({
+      uid: props.connection.uid,
+      tab: props.tabUid,
+      tableState: {
+         filters: cloneFilterState(appliedFilters.value),
+         where: [...filters.value],
+         hiddenColumns: [...hiddenColumns.value]
+      }
+   });
+};
+
+restoreTableState();
+watch([appliedFilters, filters, hiddenColumns], saveTableState, { deep: true });
 
 getTableData();
 
@@ -574,3 +818,33 @@ onBeforeUnmount(() => {
    ipcRenderer.removeListener('prev-page', prevPageListener);
 });
 </script>
+
+<style lang="scss" scoped>
+.workspace-table-filter-toggle {
+  position: relative;
+}
+
+.workspace-table-filter-badge {
+  min-width: 1rem;
+  height: 1rem;
+  margin-left: 0.3rem;
+  padding: 0 0.2rem;
+  border-radius: $border-radius;
+  background: var(--primary-color);
+  color: var(--primary-color-text);
+  font-size: 0.6rem;
+  font-weight: bold;
+  line-height: 1rem;
+  text-align: center;
+}
+
+.btn-primary .workspace-table-filter-badge {
+  background: var(--primary-color-text);
+  color: var(--primary-color);
+}
+
+.workspace-table-filters-anchor {
+  position: relative;
+  height: 0;
+}
+</style>

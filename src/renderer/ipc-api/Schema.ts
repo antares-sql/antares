@@ -1,4 +1,4 @@
-import { ClientCode, IpcResponse/*, EventInfos, QueryResult, RoutineInfos, TableInfos, TriggerInfos */ } from 'common/interfaces/antares';
+import { ClientCode, IpcResponse, SchemaDiagram, ScriptErrorContext, ServerVariablesResult/*, EventInfos, QueryResult, RoutineInfos, TableInfos, TriggerInfos */ } from 'common/interfaces/antares';
 import { ExportOptions } from 'common/interfaces/exporter';
 import { ImportOptions } from 'common/interfaces/importer';
 import { ipcRenderer } from 'electron';
@@ -20,6 +20,10 @@ export default class {
 
    static deleteSchema (params: { uid: string; database: string }): Promise<IpcResponse> {
       return ipcRenderer.invoke('delete-schema', unproxify(params));
+   }
+
+   static getSchemaDiagram (params: { uid: string; schema: string; tables?: string[] }): Promise<IpcResponse<SchemaDiagram>> {
+      return ipcRenderer.invoke('get-schema-diagram', unproxify(params));
    }
 
    static getStructure (params: { uid: string; schemas: Set<string> }): Promise<IpcResponse/* <{
@@ -45,8 +49,12 @@ export default class {
       return ipcRenderer.invoke('get-collations', uid);
    }
 
-   static getVariables (uid: string): Promise<IpcResponse/* <{ name: string; value: string }[]> */> {
+   static getVariables (uid: string): Promise<IpcResponse<ServerVariablesResult>> {
       return ipcRenderer.invoke('get-variables', uid);
+   }
+
+   static getDefaultCollation (uid: string): Promise<IpcResponse<string | null>> {
+      return ipcRenderer.invoke('get-default-collation', uid);
    }
 
    static getEngines (uid: string): Promise<IpcResponse/* <{
@@ -107,11 +115,12 @@ export default class {
       return ipcRenderer.invoke('use-schema', unproxify(params));
    }
 
-   static rawQuery (params: { uid: string; query: string; schema: string; tabUid: string; autocommit?: boolean }): Promise<IpcResponse/* <QueryResult> */> {
+   static rawQuery (params: { uid: string; query: string; schema: string; tabUid: string; autocommit?: boolean; maxRows?: number }): Promise<IpcResponse/* <QueryResult> */ & { script?: ScriptErrorContext }> {
       return ipcRenderer.invoke('raw-query', unproxify(params));
    }
 
-   static export (params: ExportOptions & {uid: string; type: ClientCode}): Promise<IpcResponse> {
+   /** `overwrite`: the user confirmed replacing an existing output file */
+   static export (params: ExportOptions & {uid: string; type: ClientCode; overwrite?: boolean}): Promise<IpcResponse> {
       return ipcRenderer.invoke('export', unproxify(params));
    }
 

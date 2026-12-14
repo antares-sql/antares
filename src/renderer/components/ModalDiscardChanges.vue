@@ -8,7 +8,7 @@
       <template #header>
          <div class="d-flex">
             <BaseIcon
-               icon-name="mdiContentSaveAlert"
+               icon-name="save+alert"
                class="mr-1"
                :size="24"
             /> {{ t('application.unsavedChanges') }}
@@ -16,7 +16,7 @@
       </template>
       <template #body>
          <div>
-            {{ t('application.discardUnsavedChanges') }}
+            {{ message || t('application.discardUnsavedChanges') }}
          </div>
       </template>
    </ConfirmModal>
@@ -30,6 +30,11 @@ import ConfirmModal from '@/components/BaseConfirmModal.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 
 const { t } = useI18n();
+
+defineProps({
+   /** Body text; defaults to the one about closing a tab */
+   message: String
+});
 
 const emit = defineEmits(['confirm', 'close']);
 

@@ -1,14 +1,14 @@
 <template>
    <div
       id="footer"
-      :class="[lightColors.includes(accentColor) ? 'text-dark' : 'text-light']"
-      :style="`background-color: ${accentColor};`"
+      role="contentinfo"
+      :style="`background-color: ${accentColor}; color: var(--primary-color-text);`"
    >
       <div class="footer-left-elements">
          <ul class="footer-elements">
             <li class="footer-element">
                <BaseIcon
-                  icon-name="mdiServer"
+                  icon-name="server"
                   class="mr-1"
                   :size="18"
                />
@@ -16,7 +16,7 @@
             </li>
             <li v-if="connectionInfos && connectionInfos.readonly" class="footer-element">
                <BaseIcon
-                  icon-name="mdiLock"
+                  icon-name="lock"
                   class="mr-1"
                   :size="18"
                />
@@ -24,7 +24,7 @@
             </li>
             <li v-if="connectionInfos && connectionInfos.ssl" class="footer-element">
                <BaseIcon
-                  icon-name="mdiShieldKey"
+                  icon-name="shield+lock"
                   class="mr-1"
                   :size="18"
                />
@@ -32,7 +32,7 @@
             </li>
             <li v-if="connectionInfos && connectionInfos.ssh" class="footer-element">
                <BaseIcon
-                  icon-name="mdiConsoleNetwork"
+                  icon-name="terminal+lock"
                   class="mr-1"
                   :size="18"
                />
@@ -43,35 +43,47 @@
 
       <div class="footer-right-elements">
          <ul class="footer-elements">
-            <li class="footer-element footer-link" @click="toggleConsole()">
+            <li
+               v-button
+               class="footer-element footer-link"
+               @click="toggleConsole()"
+            >
                <BaseIcon
-                  icon-name="mdiConsoleLine"
+                  icon-name="terminal"
                   class="mr-1"
                   :size="18"
                />
                <small>{{ t('application.console') }}</small>
             </li>
-            <li class="footer-element footer-link" @click="openOutside('https://www.paypal.com/paypalme/fabiodistasio')">
+            <li
+               v-button
+               role="link"
+               class="footer-element footer-link"
+               @click="openOutside('https://www.paypal.com/paypalme/fabiodistasio')"
+            >
                <BaseIcon
-                  icon-name="mdiCoffee"
+                  icon-name="coffee"
                   class="mr-1"
                   :size="18"
                />
                <small>{{ t('general.donate') }}</small>
             </li>
             <li
+               v-button="t('application.reportABug')"
                class="footer-element footer-link"
                :title="t('application.reportABug')"
+               role="link"
                @click="openOutside('https://github.com/antares-sql/antares/issues')"
             >
-               <BaseIcon icon-name="mdiBug" :size="18" />
+               <BaseIcon icon-name="bug" :size="18" />
             </li>
             <li
+               v-button="t('application.about')"
                class="footer-element footer-link"
                :title="t('application.about')"
                @click="showSettingModal('about')"
             >
-               <BaseIcon icon-name="mdiInformationOutline" :size="18" />
+               <BaseIcon icon-name="info" :size="18" />
             </li>
          </ul>
       </div>
@@ -79,6 +91,7 @@
 </template>
 
 <script setup lang="ts">
+import { readableTextOn } from 'common/libs/colorContrast';
 import { shell } from 'electron';
 import { storeToRefs } from 'pinia';
 import { computed, ComputedRef, watch } from 'vue';
@@ -89,6 +102,7 @@ import { hexToRGBA } from '@/libs/hexToRgba';
 import { useApplicationStore } from '@/stores/application';
 import { useConnectionsStore } from '@/stores/connections';
 import { useConsoleStore } from '@/stores/console';
+import { useThemesStore } from '@/stores/themes';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
@@ -104,8 +118,6 @@ const applicationStore = useApplicationStore();
 const workspacesStore = useWorkspacesStore();
 const connectionsStore = useConnectionsStore();
 
-const lightColors = ['#FFCE54', '#FDA50F', '#BEBDB8', '#48CFAD'];
-
 const { getSelected: workspaceUid } = storeToRefs(workspacesStore);
 const { toggleConsole } = useConsoleStore();
 
@@ -114,11 +126,9 @@ const { getWorkspace } = workspacesStore;
 const { getConnectionFolder, getConnectionByUid } = connectionsStore;
 
 const workspace = computed(() => getWorkspace(workspaceUid.value));
-const accentColor = computed(() => {
-   if (getConnectionFolder(workspaceUid.value)?.color)
-      return getConnectionFolder(workspaceUid.value).color;
-   return '#E36929';
-});
+// The folder color (or the default accent) as remapped by the active theme
+const themesStore = useThemesStore();
+const accentColor = computed(() => themesStore.resolveFolderColor(getConnectionFolder(workspaceUid.value)?.color));
 const connectionInfos = computed(() => getConnectionByUid(workspaceUid.value));
 const version: ComputedRef<DatabaseInfos> = computed(() => {
    return getWorkspace(workspaceUid.value) ? workspace.value.version : null;
@@ -138,6 +148,8 @@ const openOutside = (link: string) => shell.openExternal(link);
 const changeAccentColor = () => {
    document.querySelector<HTMLBodyElement>(':root').style.setProperty('--primary-color', accentColor.value);
    document.querySelector<HTMLBodyElement>(':root').style.setProperty('--primary-color-shadow', hexToRGBA(accentColor.value, 0.2));
+   // Text on the accent: computed from the contrast, so every folder color stays readable
+   document.querySelector<HTMLBodyElement>(':root').style.setProperty('--primary-color-text', readableTextOn(accentColor.value));
 };
 
 changeAccentColor();
@@ -154,6 +166,7 @@ changeAccentColor();
     bottom: 0;
     left: 0;
     right: 0;
+    transition: background-color 0.25s, color 0.25s;
 
     .footer-elements {
       list-style: none;

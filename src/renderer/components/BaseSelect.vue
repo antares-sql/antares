@@ -1,15 +1,16 @@
 <template>
+   <!-- ARIA combobox pattern: the focused element (search input, or the root when not searchable) is the combobox -->
    <div
       ref="el"
       class="select"
-      :class="{'select--open': isOpen, 'select--disabled': disabled}"
-      role="combobox"
+      :class="{'select--open': isOpen, 'select--disabled': disabled, 'loading': loading}"
+      :aria-busy="loading || null"
+      :role="searchable ? null : 'combobox'"
       :tabindex="searchable || disabled ? -1 : tabindex"
+      v-bind="searchable ? {} : comboboxAttrs"
       @focus="activate()"
       @blur="searchable ? false : handleBlurEvent()"
-      @keyup.esc="deactivate()"
-      @keydown.self.down.prevent="moveDown()"
-      @keydown.self.up.prevent="moveUp"
+      @keydown.self="onKeydown"
    >
       <div class="select__item-text">
          <input
@@ -18,33 +19,53 @@
             class="select__search-input"
             :style="searchInputStyle"
             type="text"
+            role="combobox"
+            aria-autocomplete="list"
             autocomplete="off"
             spellcheck="false"
             :tabindex="tabindex"
             :value="searchText"
-            @input="searchText = $event.target.value"
+            :aria-label="$attrs['aria-label']"
+            v-bind="comboboxAttrs"
+            @input="onInput"
             @focus.prevent="!isOpen ? activate() : false"
             @blur.prevent="handleBlurEvent()"
-            @keyup.esc="deactivate()"
-            @keydown.down.prevent="keyArrows('down')"
-            @keydown.up.prevent="keyArrows('up')"
-            @keypress.enter.prevent.stop.self="select(filteredOptions[hightlightedIndex])"
+            @keydown="onKeydown"
          >
-         <span v-if="searchable && !isOpen || !searchable">{{ currentOptionLabel }}</span>
+         <span
+            v-if="searchable && !isOpen || !searchable"
+            :id="valueId"
+            :class="{ 'select__placeholder': currentOptionLabel === undefined && placeholder }"
+         ><slot
+            v-if="currentOption"
+            name="value"
+            :option="currentOption"
+         >{{ currentOptionLabel }}</slot><template v-else>{{ placeholder }}</template></span>
       </div>
       <Transition :name="animation">
          <div
             v-if="isOpen"
             ref="optionList"
             :class="`select__list-wrapper ${dropdownClass ? dropdownClass : '' }`"
+            tabindex="-1"
             @mousedown="isMouseDown = true"
             @mouseup="handleMouseUpEvent()"
          >
-            <ul class="select__list" @mousedown.prevent>
+            <ul
+               :id="listId"
+               class="select__list"
+               role="listbox"
+               :aria-label="$attrs['aria-label']"
+               @mousedown.prevent
+            >
                <li
                   v-for="(opt, index) of filteredOptions"
+                  :id="`${listId}-${index}`"
                   :key="opt.id"
                   :ref="(el) => optionRefs[index] = el"
+                  :role="opt.$type === 'group' ? 'presentation' : 'option'"
+                  :aria-selected="opt.$type === 'group' ? null : isSelected(opt)"
+                  :aria-disabled="opt.disabled || null"
                   :class="{
                      'select__item': true,
                      'select__group': opt.$type === 'group',
@@ -53,7 +74,7 @@
                      'select__option--disabled': opt.disabled
                   }"
                   @click.stop="select(opt)"
-                  @mousemove.self="hightlightedIndex = index"
+                  @mousemove="hightlightedIndex = index"
                >
                   <slot
                      name="option"
@@ -70,7 +91,10 @@
 </template>
 
 <script>
+import { uidGen } from 'common/libs/uidGen';
 import { computed, defineComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+
+import { isKeyboardModality } from '@/libs/a11y/inputModality';
 
 export default defineComponent({
    name: 'BaseSelect',
@@ -133,6 +157,16 @@ export default defineComponent({
          type: Boolean,
          default: false
       },
+      /** The options are being loaded: shows a spinner and doesn't open */
+      loading: {
+         type: Boolean,
+         default: false
+      },
+      /** Shown while no option is selected */
+      placeholder: {
+         type: String,
+         default: ''
+      },
       maxVisibleOptions: {
          type: Number,
          default: 100
@@ -140,6 +174,9 @@ export default defineComponent({
    },
    emits: ['select', 'open', 'close', 'update:modelValue', 'change', 'blur'],
    setup (props, { emit }) {
+      const uid = uidGen();
+      const listId = `select-list-${uid}`;
+      const valueId = `select-value-${uid}`;
       const hightlightedIndex = ref(0);
       const isOpen = ref(false);
       const isMouseDown = ref(false);
@@ -238,11 +275,19 @@ export default defineComponent({
          return '';
       });
 
+      /** `index` itself or the nearest option that can be chosen (groups and disabled options can't) */
+      const selectableFrom = (options, index) => {
+         const selectable = i => options[i] && options[i].$type !== 'group' && !options[i].disabled;
+         for (let i = index; i < options.length; i++)
+            if (selectable(i)) return i;
+         for (let i = index - 1; i >= 0; i--)
+            if (selectable(i)) return i;
+         return index;
+      };
+
       watch(filteredOptions, (options) => {
-         if (hightlightedIndex.value >= options.length -1)
-            hightlightedIndex.value = options.length ? options.length -1 : 0;
-         else
-            hightlightedIndex.value = 0;
+         const index = hightlightedIndex.value >= options.length -1 ? Math.max(0, options.length -1) : 0;
+         hightlightedIndex.value = selectableFrom(options, index);
       });
 
       watch(() => props.modelValue, (val) => {
@@ -253,9 +298,21 @@ export default defineComponent({
          internalValue.value = val;
       });
 
-      const currentOptionLabel = computed(() =>
-         flattenOptions.value.find(d => d.value === internalValue.value)?.label
+      const currentOption = computed(() =>
+         flattenOptions.value.find(d => d.value === internalValue.value)
       );
+      const currentOptionLabel = computed(() => currentOption.value?.label);
+
+      /** ARIA state of the combobox, on the element that has the focus */
+      const comboboxAttrs = computed(() => ({
+         'aria-haspopup': 'listbox',
+         'aria-expanded': String(isOpen.value),
+         'aria-controls': isOpen.value ? listId : null,
+         'aria-activedescendant': isOpen.value && filteredOptions.value[hightlightedIndex.value] ? `${listId}-${hightlightedIndex.value}` : null,
+         // The current value, read when the list is closed (the search input itself is empty)
+         'aria-describedby': !isOpen.value && currentOptionLabel.value !== undefined ? valueId : null,
+         'aria-disabled': props.disabled || null
+      }));
 
       const select = (opt) => {
          if (opt.$type === 'group' || opt.disabled) return;
@@ -273,10 +330,34 @@ export default defineComponent({
          return internalValue.value === opt.value;
       };
 
+      let isRefocusing = false;
+      let anchorFrame = 0;
+
+      /**
+       * While open, moves the list with the select when the layout shifts it (e.g. a toolbar that wraps
+       * when the select widens on open, then collapses its actions and brings it back on one row)
+       */
+      const followAnchor = () => {
+         let lastRect = '';
+         const tick = () => {
+            if (!isOpen.value || !el.value) {
+               anchorFrame = 0;
+               return;
+            }
+            const { left, top, width, height } = el.value.getBoundingClientRect();
+            const rect = `${left},${top},${width},${height}`;
+            if (lastRect && rect !== lastRect) adjustListPosition();
+            lastRect = rect;
+            anchorFrame = requestAnimationFrame(tick);
+         };
+         cancelAnimationFrame(anchorFrame);
+         tick();
+      };
+
       const activate = () => {
-         if (isOpen.value || props.disabled) return;
+         if (isOpen.value || props.disabled || props.loading || isRefocusing) return;
          isOpen.value = true;
-         hightlightedIndex.value = filteredOptions.value.findIndex(el => el.value === internalValue.value) || 0;
+         hightlightedIndex.value = selectableFrom(filteredOptions.value, Math.max(0, filteredOptions.value.findIndex(el => el.value === internalValue.value)));
 
          if (props.searchable)
             searchInput.value.focus();
@@ -286,6 +367,7 @@ export default defineComponent({
          nextTick(() => {
             adjustListPosition();
             scrollTo(optionRefs[hightlightedIndex.value]);
+            followAnchor();
          });
 
          emit('open');
@@ -295,11 +377,20 @@ export default defineComponent({
          if (!isOpen.value) return;
          isOpen.value = false;
 
-         if (props.searchable)
-            searchInput.value?.blur();
+         // Blurred as always: inline editors (results grid, table structure) confirm the value on blur
+         const target = props.searchable ? searchInput.value : el.value;
+         target?.blur();
 
-         else
-            el.value?.blur();
+         // Keyboard users get the focus back when the select is still there and the focus went nowhere,
+         // to go on with Tab from it (without opening the list again)
+         if (isKeyboardModality()) {
+            nextTick(() => {
+               if (!target?.isConnected || (document.activeElement && document.activeElement !== document.body)) return;
+               isRefocusing = true;
+               target.focus();
+               isRefocusing = false;
+            });
+         }
 
          if (!props.preserveSearch) searchText.value = '';
 
@@ -319,18 +410,30 @@ export default defineComponent({
             top -= (offsetTop * 2 + element.clientHeight);
             optionList.value.style.transform = 'translate(0, -100%)';
          }
+         else
+            optionList.value.style.transform = '';
 
-         optionList.value.style.left = `${left + offsetLeft}px`;
          optionList.value.style.top = `${top}px`;
          optionList.value.style.minWidth = `${element.clientWidth}px`;
+
+         // RTL: anchored to the select's right edge, so a list wider than the select grows to the left
+         if (document.documentElement.dir === 'rtl') {
+            const { right } = element.getBoundingClientRect();
+            optionList.value.style.left = 'auto';
+            optionList.value.style.right = `${document.documentElement.clientWidth - right - offsetLeft}px`;
+         }
+         else
+            optionList.value.style.left = `${left + offsetLeft}px`;
       };
 
       const keyArrows = (direction) => {
          const sum = direction === 'down' ? +1 : -1;
+         const options = filteredOptions.value;
+         // Next option in that direction, skipping groups and disabled options
          let index = hightlightedIndex.value + sum;
-         index = Math.max(0, index > filteredOptions.value.length - 1 ? filteredOptions.value.length - 1 : index);
-         if (filteredOptions.value[index].$type === 'group')
-            index=Math.max(1, index+sum);
+         while (index >= 0 && index < options.length && (options[index].$type === 'group' || options[index].disabled))
+            index += sum;
+         if (index < 0 || index >= options.length) return;
 
          hightlightedIndex.value = index;
 
@@ -353,6 +456,40 @@ export default defineComponent({
             optionList.value.scrollTop = optEl.offsetTop - optionList.value.clientHeight + optEl.clientHeight;
       };
 
+      const onKeydown = (e) => {
+         switch (e.key) {
+            case 'ArrowDown':
+            case 'ArrowUp':
+               e.preventDefault();
+               if (!isOpen.value) activate();
+               else keyArrows(e.key === 'ArrowDown' ? 'down' : 'up');
+               break;
+            case 'Enter':
+               if (!isOpen.value) return;
+               e.preventDefault();
+               e.stopPropagation();
+               if (filteredOptions.value[hightlightedIndex.value]) select(filteredOptions.value[hightlightedIndex.value]);
+               break;
+            case ' ':
+               if (props.searchable || isOpen.value) return;
+               e.preventDefault();
+               activate();
+               break;
+            case 'Escape':
+               // Closes the list, not the dialog around it
+               if (!isOpen.value) return;
+               e.preventDefault();
+               e.stopPropagation();
+               deactivate();
+               break;
+         }
+      };
+
+      const onInput = (e) => {
+         searchText.value = e.target.value;
+         if (!isOpen.value) activate();
+      };
+
       const handleBlurEvent = () => {
          if (isMouseDown.value) return;
          deactivate();
@@ -364,12 +501,10 @@ export default defineComponent({
          searchInput.value.focus();
       };
 
+      // scrolling outside the select (list included) closes it, as the list position is fixed
       const handleWheelEvent = (e) => {
-         try {
-            if (!e.target.className.includes('select__')) deactivate();
-         }
-         catch (_) {
-         }
+         if (!(e.target instanceof Node) || !el.value?.contains(e.target))
+            deactivate();
       };
 
       onMounted(() => {
@@ -386,16 +521,23 @@ export default defineComponent({
          });
       });
       onUnmounted(() => {
+         cancelAnimationFrame(anchorFrame);
          window.removeEventListener('resize', adjustListPosition);
          window.removeEventListener('wheel', handleWheelEvent);
       });
 
       return {
          el,
+         listId,
+         valueId,
+         comboboxAttrs,
+         onKeydown,
+         onInput,
          searchInput,
          searchText,
          searchInputStyle,
          filteredOptions,
+         currentOption,
          currentOptionLabel,
          activate,
          deactivate,
@@ -438,6 +580,10 @@ export default defineComponent({
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+
+  &__placeholder {
+    color: var(--text-muted);
   }
 
   &__list-wrapper {

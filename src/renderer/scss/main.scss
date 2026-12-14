@@ -2,21 +2,25 @@
 :root {
   --primary-color: #e36929;
   --primary-color-dark: color-mix(in srgb, var(--primary-color), #000 30%);
-  --primary-color-shadow: 0 0 0 0.1rem rgba(227, 105, 41, 0.2);
+  --primary-color-shadow: rgb(227 105 41 / 20%);
+  --primary-color-text: #fdfdfd; /* text on the accent, set by TheFooter from the contrast */
 }
 
-@import "~spectre.css/src/variables";
+@import "fonts";
+@import "spectre/variables";
 @import "variables";
 @import "transitions";
 @import "data-types";
 @import "table-keys";
 @import "fake-tables";
 @import "editor-icons";
-@import "db-icons";
+@import "icons";
+@import "themes/shape-tokens";
 @import "themes/dark-theme";
 @import "themes/light-theme";
-@import "~spectre.css/src/spectre";
-@import "~spectre.css/src/spectre-exp";
+@import "themes/theme-rules";
+@import "spectre/spectre";
+@import "spectre/spectre-exp";
 
 body {
   user-select: none;
@@ -37,7 +41,7 @@ option:focus,
 option:active,
 option:checked {
   background-color: var(--primary-color);
-  color: $light-color;
+  color: var(--primary-color-text);
 }
 
 /* Additions */
@@ -80,7 +84,7 @@ option:checked {
   min-height: 0.8rem;
   position: relative;
 
-  > .mdi,
+  > .antares-icon,
   > .span {
     visibility: hidden;
   }
@@ -114,9 +118,9 @@ option:checked {
     .th {
       position: sticky;
       top: 0;
-      border: 2px solid;
+      border: var(--grid-border-width) solid;
       border-left: none;
-      border-bottom-width: 2px;
+      border-bottom-width: var(--grid-border-width);
       padding: 0;
       font-weight: 700;
       font-size: 0.7rem;
@@ -129,8 +133,8 @@ option:checked {
     }
 
     .td {
-      border-right: 2px solid;
-      border-bottom: 2px solid;
+      border-right: var(--grid-border-width) solid;
+      border-bottom: var(--grid-border-width) solid;
       padding: 0 0.2rem;
       text-overflow: ellipsis;
       max-width: 200px;
@@ -163,6 +167,11 @@ option:checked {
           display: flex;
           align-self: center;
           margin-right: 0.4rem;
+
+          // The divider has its own padding: keep the spacing symmetric around it
+          &:has(+ .divider-vert) {
+            margin-right: 0;
+          }
         }
       }
 
@@ -185,8 +194,8 @@ option:checked {
 
 /* Scrollbars */
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: var(--scrollbar-size);
+  height: var(--scrollbar-size);
 }
 
 /* Animations */
@@ -230,6 +239,21 @@ option:checked {
       .modal-title {
         overflow: hidden;
       }
+
+      > .btn-clear {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 auto;
+        margin-inline: 0;
+        padding: $unit-h;
+        line-height: 1;
+
+        &::before {
+          display: block;
+          line-height: 1;
+        }
+      }
     }
   }
 
@@ -238,6 +262,12 @@ option:checked {
     box-shadow: 0 8px 32px 0 rgb(31 38 135 / 37%);
   }
 }
+
+/*! rtl:begin:ignore */
+[dir="rtl"] .modal .modal-header > .btn-clear {
+  margin-inline-end: $unit-1;
+}
+/*! rtl:end:ignore */
 
 #wrapper:not(.no-blur) {
   .modal-overlay {
@@ -272,7 +302,7 @@ option:checked {
 
     &::after {
       content: "";
-      height: 2px;
+      height: var(--border-width-lg);
       width: 0;
       transition: width 0.2s;
       background-color: var(--primary-color);
@@ -283,6 +313,62 @@ option:checked {
     .btn-clear {
       margin-top: -0.1rem;
       font-size: 0.6rem;
+    }
+  }
+}
+
+/*
+ * Item of a side list that selects what the rest of the view shows (settings sections, indexes, foreign keys
+ * and checks of a table): dimmed until hovered or selected, accent bar on the selected one (`.active` or
+ * `.selected-element`). Backgrounds are in themes/_theme-rules.scss.
+ */
+.side-item {
+  position: relative;
+  border-radius: var(--radius);
+  opacity: 0.7;
+  transition: background-color 0.2s, opacity 0.2s;
+
+  &:hover,
+  &.active,
+  &.selected-element {
+    opacity: 1;
+  }
+
+  // Two-line tiles (name + details), denser than Spectre's
+  &.tile {
+    .tile-title,
+    .tile-subtitle {
+      line-height: 1.3;
+    }
+
+    // Icons centered on the text, not on the baseline of a line box (also inside a badge wrapper)
+    .tile-icon,
+    .tile-icon > div,
+    .tile-action {
+      display: flex;
+      align-items: center;
+    }
+
+    // Unsaved changes dot on the corner of the icon, without moving the name
+    .tile-icon .badge::after {
+      position: absolute;
+      top: -2px;
+      right: -4px;
+      transform: none;
+    }
+  }
+
+  &.active,
+  &.selected-element {
+    &::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 20%;
+      bottom: 20%;
+      width: var(--border-width-lg);
+      border-radius: var(--border-width-lg);
+      background: var(--primary-color);
     }
   }
 }
@@ -333,7 +419,7 @@ option:checked {
 }
 
 .form-checkbox input:focus + .form-icon, .form-radio input:focus + .form-icon, .form-switch input:focus + .form-icon {
-  box-shadow: 0 0 0 0.1rem var(--primary-color-shadow);
+  box-shadow: 0 0 0 var(--focus-ring-width) var(--focus-ring-color);
   border-color: var(--primary-color);
 }
 
@@ -341,7 +427,7 @@ option:checked {
   cursor: pointer;
 
   &:focus {
-    box-shadow: 0 0 0 0.1rem var(--primary-color-shadow);
+    box-shadow: 0 0 0 var(--focus-ring-width) var(--focus-ring-color);
   }
 
   &.small-select {
@@ -353,7 +439,7 @@ option:checked {
   &.select {
     &.select--open {
       border-color: var(--primary-color) !important;
-      box-shadow: 0 0 0 0.1rem var(--primary-color-shadow) !important;
+      box-shadow: 0 0 0 var(--focus-ring-width) var(--focus-ring-color) !important;
 
       @include control-shadow();
     }
@@ -376,7 +462,7 @@ option:checked {
 
 .select__list-wrapper {
   z-index: 401 !important;
-  border: 1px solid transparent;
+  border: var(--border-width) solid transparent;
   border-radius: $border-radius;
   box-shadow:
     0 8px 17px 0 rgb(0 0 0 / 20%),
@@ -384,7 +470,7 @@ option:checked {
 }
 
 .select__option--selected {
-  background: rgba(var(--primary-color), 0.25);
+  background: color-mix(in srgb, var(--primary-color) 25%, transparent);
 }
 
 .select__option--highlight {
@@ -398,7 +484,7 @@ option:checked {
   }
   &:focus {
     border-color: var(--primary-color);
-    box-shadow: 0 0 0 0.1rem var(--primary-color-shadow);
+    box-shadow: 0 0 0 var(--focus-ring-width) var(--focus-ring-color);
   }
 }
 
@@ -420,34 +506,43 @@ option:checked {
   max-height: 5000rem !important;
 }
 
+// Buttons with an icon: icon and label centered on one line by construction (an inline SVG sits on the text
+// baseline, so per-button margins or d-flex kept drifting). Write <BaseIcon class="mr-1" /> + text and nothing else
+.btn:has(> .antares-icon) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .btn {
   color: var(--primary-color);
   border-color: var(--primary-color);
-
-  &:not(.btn-link) {
-    text-shadow: 0 0 15px #000;
-  }
 
   &:hover {
     border-color: var(--primary-color-dark);
   }
 
   &:focus {
-    box-shadow: 0 0 3px 1px rgba(var(--primary-color), 90%);
+    box-shadow: 0 0 0 var(--focus-ring-width) var(--focus-ring-color);
   }
 
   &.btn-success:focus {
     border-color: var(--primary-color);
-    box-shadow: 0 0 3px 1px rgba(var(--primary-color), 90%);
+    box-shadow: 0 0 0 var(--focus-ring-width) var(--focus-ring-color);
   }
 
   &.btn-primary {
     background: var(--primary-color);
+    color: var(--primary-color-text);
     border-color: var(--primary-color-dark);
 
-    &:hover {
+    &:hover,
+    &:focus,
+    &:active,
+    &.active {
       background: var(--primary-color-dark);
       border-color: var(--primary-color-dark);
+      color: var(--primary-color-text);
     }
   }
 }
@@ -457,7 +552,7 @@ option:checked {
 }
 
 .btn.loading {
-  > .mdi,
+  > .antares-icon,
   > span {
     visibility: hidden;
   }
@@ -487,45 +582,139 @@ option:checked {
   }
 }
 
-/* Ace Editor */
-.ace_editor {
-  &.ace_autocomplete {
-    border-radius: $border-radius;
+/*
+ * SQL highlighted outside the code editor (libs/editor/sql/highlightSql): same tokens and styles as the
+ * editor of the active theme (--syntax-* set by App.vue). Tokens the theme doesn't style keep the text color,
+ * as in the editor: containers can set it to the editor's one with var(--syntax-foreground).
+ */
+code.sql {
+  font-family: var(--editor-font-family);
+}
 
-    .ace_marker-layer {
-      .ace_active-line,
-      .ace_line-hover {
-        border-radius: $border-radius;
-      }
-    }
+@each $token in (keyword, operator, type, builtin, number, atom, string, regexp, comment, variable, property, punctuation, meta, invalid) {
+  .sql-hl-#{$token} {
+    color: var(--syntax-#{$token}, inherit);
+    font-style: var(--syntax-#{$token}-font-style, normal);
+    font-weight: var(--syntax-#{$token}-font-weight, inherit);
   }
 }
 
-/* sql-highlight */
-code.sql {
-  font-family: monospace;
+/*
+ * Code shown or written outside the query editor looks like it (history and notes previews, note editors):
+ * editor colors (--syntax-*) inside the theme border. .code-frame-font adds the editor font
+ * (--editor-font-size set by App.vue, --editor-font-family in _fonts.scss).
+ */
+.code-frame {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--syntax-background, var(--bg-surface));
+  color: var(--syntax-foreground, var(--text));
 }
 
-.sql-hl-keyword {
-  color: var(--primary-color);
+.code-frame-font {
+  font-family: var(--editor-font-family);
+  font-size: var(--editor-font-size, 14px);
+  line-height: 1.4;
 }
 
-.sql-hl-function {
-  color: darkorchid;
+/* Accessibility */
+
+/*
+ * Keyboard focus indicator: shown only when focus comes from the keyboard (:focus-visible), on every
+ * focusable element, overriding the scattered `outline: none`. Its width follows the theme focus ring
+ * (high contrast themes make it thicker). Text fields, the code editor and the results grid cells
+ * keep their own focus style, since they match :focus-visible on click too.
+ * Gated on the last input modality (libs/a11y/inputModality.ts): Chromium also matches :focus-visible
+ * when a script moves the focus after a click.
+ */
+:root:not([data-input-modality="pointer"]) :focus-visible:not(input, textarea, select, .form-input, .form-select, .cm-content, .cm-editor, .td, [role="dialog"]) {
+  outline: max(2px, var(--focus-ring-width)) solid var(--primary-color) !important;
+  outline-offset: 1px;
 }
 
-.sql-hl-number {
-  color: $number-color;
+/*
+ * With a pointer, hide the browser default focus ring too: Chromium draws it on clicked icons with
+ * v-button (on svg it matches :focus, not only :focus-visible) and on elements focused by script after
+ * a click (e.g. the first context menu item), also because it counts Shift/Ctrl+click as keyboard use
+ */
+:root[data-input-modality="pointer"] :focus:not(input, textarea, select, .form-input, .form-select, .cm-content, .cm-editor, .td, [role="dialog"]) {
+  outline: none;
 }
 
-.sql-hl-string {
-  color: $string-color;
+/*
+ * A dialog container takes the focus only when it has no control to focus (useFocusTrap), e.g. a dialog
+ * opened at startup before the window is shown: Chromium then draws its default ring around the whole
+ * dialog, since no interaction happened yet. The dialog is announced by screen readers, the ring adds nothing.
+ */
+[role="dialog"]:focus {
+  outline: none;
 }
 
-.sql-hl-special {
-  color: goldenrod;
+/* Reduced motion: the system preference or the setting (libs/reducedMotion.ts) */
+:root[data-reduced-motion] {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  // Spectre dropdown menus and dialogs slide down when they open (keyframes, not transitions)
+  .dropdown .menu,
+  .modal .modal-container {
+    animation: none;
+  }
 }
 
-.sql-hl-bracket {
-  color: darkorchid;
+/* Dropdowns stay open while the keyboard focus is in their menu (see libs/a11y/dropdowns.ts) */
+.dropdown.menu-open .menu {
+  display: block;
+}
+
+.dropdown.menu-dismissed .menu {
+  display: none !important;
+}
+
+@import "rtl";
+
+/* Elements made focusable by v-button (setting bar icons...) show no focus ring when clicked */
+:root[data-input-modality="pointer"] .btn[role="button"]:not(button):focus {
+  box-shadow: none;
+}
+
+/* …and keep their tooltip only while hovered, as before they were focusable */
+:root[data-input-modality="pointer"] .tooltip[role="button"]:not(button):focus:not(:hover)::after {
+  opacity: 0;
+}
+
+// Lines just changed by the AI agent (libs/editor/flashLines.ts)
+.cm-ai-flash {
+  animation: ai-flash 1.2s ease-out;
+}
+
+@keyframes ai-flash {
+  from { background: color-mix(in srgb, var(--primary-color) 30%, transparent); }
+  to { background: transparent; }
+}
+
+:root[data-reduced-motion] {
+  .cm-ai-flash {
+    animation: none;
+    background: color-mix(in srgb, var(--primary-color) 20%, transparent);
+  }
+
+  // Connecting: the yellow dot stays lit instead of pulsing
+  .badge.badge-connecting::after {
+    animation: none;
+  }
+}
+
+// Workspace tab the AI agent is working on in the running turn: WorkspaceAiWaves is drawn in its lower part
+.workspace-tab-bar .tab-item.ai-working {
+  overflow: hidden;
+
+  > .tab-link {
+    position: relative;
+  }
 }

@@ -10,6 +10,10 @@ export interface Customizations {
    indexTypes?: string[];
    foreignActions?: string[];
    operators?: TableFilterOperator[];
+   /** Default connection icon (Antares icon name, see renderer/libs/icons), used when the user picks none */
+   connectionIcon?: string;
+   /** Oldest supported server version: connecting to an older one shows a warning */
+   minSupportedVersion?: string;
    // Core
    database?: boolean;
    collations?: boolean;
@@ -18,8 +22,12 @@ export interface Customizations {
    sslConnection?: boolean;
    sshConnection?: boolean;
    fileConnection?: boolean;
+   /** Recent engine support: "(Preview)" next to its name in the connection panels */
+   preview?: boolean;
    cancelQueries?: boolean;
    singleConnectionMode?: boolean;
+   /** Per-connection option to load table sizes in the structure */
+   showTableSizeOption?: boolean;
    // Tools
    processesList?: boolean;
    usersManagement?: boolean;
@@ -34,9 +42,14 @@ export interface Customizations {
    routines?: boolean;
    functions?: boolean;
    schedulers?: boolean;
+   userTypes?: boolean;
    // Misc
    elementsWrapper: string;
    stringsWrapper: string;
+   /** Prefix of string literals (N for SQL Server Unicode strings) */
+   stringsPrefix?: string;
+   /** Binary literal of generated SQL: {hex} is the data in hexadecimal */
+   blobLiteral?: string;
    tableAdd?: boolean;
    tableSettings?: boolean;
    tableDuplicate?: boolean;
@@ -54,11 +67,14 @@ export interface Customizations {
    routineAdd?: boolean;
    functionAdd?: boolean;
    schedulerAdd?: boolean;
+   userTypeAdd?: boolean;
    databaseEdit?: boolean;
    schemaEdit?: boolean;
    schemaDrop?: boolean;
    schemaExport?: boolean;
    exportByChunks?: boolean;
+   /** Schema export can write a dump for other server versions (option compatibility) */
+   exportCompatibility?: boolean;
    schemaImport?: boolean;
    triggerSettings?: boolean;
    triggerFunctionSettings?: boolean;
@@ -66,6 +82,12 @@ export interface Customizations {
    functionSettings?: boolean;
    schedulerSettings?: boolean;
    indexes?: boolean;
+   /** Indexes with a WHERE clause (partial indexes) */
+   partialIndexes?: boolean;
+   /** Generated (computed) columns in the table designer */
+   generatedColumns?: boolean;
+   /** Storages of generated columns, the default first */
+   generatedStorages?: ('VIRTUAL' | 'STORED')[];
    foreigns?: boolean;
    sortableFields?: boolean;
    unsigned?: boolean;
@@ -79,6 +101,8 @@ export interface Customizations {
    onUpdate?: boolean;
    viewAlgorithm?: boolean;
    viewSqlSecurity?: boolean;
+   /** SQL SECURITY (definer/invoker) of procedures and functions */
+   routineSecurity?: boolean;
    viewUpdateOption?: boolean;
    procedureDeterministic?: boolean;
    procedureDataAccess?: boolean;
@@ -98,9 +122,38 @@ export interface Customizations {
    triggerUpdateColumns?: boolean;
    triggerOnlyRename?: boolean;
    triggerEnableDisable?: boolean;
+   /** Trigger timings offered by the trigger tabs, the first is the default */
+   triggerActivations?: string[];
+   /** Return values of functions offered besides the data types (e.g. VOID, TABLE) */
+   functionReturns?: string[];
    triggerFunctionSql?: string;
    triggerFunctionlanguages?: string[];
    parametersLength?: boolean;
    languages?: string[];
    readOnlyMode?: boolean;
+   /** Authentication methods offered by the connection panel (common/libs/connectionAuth.ts), the first is the default */
+   authTypes?: string[];
+   /** Connection string field in the connection panel */
+   connectionString?: boolean;
+   // Editor
+   /** SQL dialect of the query editor (highlighting and autocompletion), see renderer/libs/editor/sql/dialects.ts */
+   sqlDialect?: 'mysql' | 'mariadb' | 'postgresql' | 'sqlite' | 'firebird' | 'sqlserver' | 'sql';
+   /** sql-formatter language used by "format query" */
+   formatterLanguage?: 'mysql' | 'mariadb' | 'postgresql' | 'transactsql' | 'sql';
+   /** SQL to run a stored procedure: {schema}, {name} and {params} placeholders */
+   procedureCall?: string;
+   /** SQL to call a function: {schema}, {name} and {params} placeholders */
+   functionCall?: string;
+   // Versions
+   /**
+    * Customizations that apply only to a range of server versions, applied in order over
+    * the base ones (see common/customizations/resolve.ts)
+    */
+   versionOverrides?: {
+      /** Inclusive */
+      minVersion?: string;
+      /** Exclusive */
+      maxVersion?: string;
+      customizations: Partial<Omit<Customizations, 'versionOverrides'>>;
+   }[];
 }

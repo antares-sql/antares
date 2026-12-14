@@ -1,19 +1,27 @@
 <template>
    <Teleport to="#window-content">
       <div class="modal active">
-         <a class="modal-overlay" @click.stop="closeModal" />
+         <a
+            class="modal-overlay"
+            aria-hidden="true"
+            @click.stop="closeModal"
+         />
          <div ref="trapRef" class="modal-container p-0">
             <div class="modal-header pl-2">
                <div class="modal-title h6">
                   <div class="d-flex">
                      <BaseIcon
-                        icon-name="mdiTrayArrowUp"
+                        icon-name="upload"
                         class="mr-1"
                         :size="24"
                      /> {{ t('application.exportData') }}
                   </div>
                </div>
-               <a class="btn btn-clear c-hand" @click.stop="closeModal" />
+               <a
+                  v-button="t('general.close')"
+                  class="btn btn-clear c-hand"
+                  @click.stop="closeModal"
+               />
             </div>
             <div class="modal-body pb-0">
                <div class="columns export-options">
@@ -113,13 +121,13 @@
                            >
                               <BaseIcon
                                  v-if="isPasswordVisible"
-                                 icon-name="mdiEye"
+                                 icon-name="eye"
                                  class="mt-1 mx-1"
                                  :size="16"
                               />
                               <BaseIcon
                                  v-else
-                                 icon-name="mdiEyeOff"
+                                 icon-name="eye+off"
                                  class="mt-1 mx-1"
                                  :size="16"
                               />
@@ -151,9 +159,9 @@
 
 <script setup lang="ts">
 import { ConnectionParams } from 'common/interfaces/antares';
+import { formatDateTime } from 'common/libs/dates';
 import { encrypt } from 'common/libs/encrypter';
 import { uidGen } from 'common/libs/uidGen';
-import * as moment from 'moment';
 import { storeToRefs } from 'pinia';
 import { computed, onBeforeUnmount, Ref, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -184,7 +192,7 @@ const options = ref({
    }
 });
 const filename = computed(() => {
-   const date = moment().format('YYYY-MM-DD');
+   const date = formatDateTime(new Date(), 'YYYY-MM-DD');
    return `backup_${date}`;
 });
 const includeConnectionStatus = computed(() => {

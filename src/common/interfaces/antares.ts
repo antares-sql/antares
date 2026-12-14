@@ -1,25 +1,35 @@
 import SSHConfig from '@fabio286/ssh2-promise/lib/sshConfig';
 import * as mysql from 'mysql2/promise';
 import * as pg from 'pg';
-import { FirebirdSQLClient } from 'src/main/libs/clients/FirebirdSQLClient';
-import MysqlExporter from 'src/main/libs/exporters/sql/MysqlExporter';
-import PostgreSQLExporter from 'src/main/libs/exporters/sql/PostgreSQLExporter';
-import MySQLImporter from 'src/main/libs/importers/sql/MySQLlImporter';
-import PostgreSQLImporter from 'src/main/libs/importers/sql/PostgreSQLImporter';
+import { AiConnectionPolicy } from 'src/common/interfaces/ai';
+import { BaseExporter } from 'src/main/libs/exporters/BaseExporter';
+import { BaseImporter } from 'src/main/libs/importers/BaseImporter';
 
-import { MySQLClient } from '../../main/libs/clients/MySQLClient';
-import { PostgreSQLClient } from '../../main/libs/clients/PostgreSQLClient';
-import { SQLiteClient } from '../../main/libs/clients/SQLiteClient';
-
-export type Client = MySQLClient | PostgreSQLClient | SQLiteClient | FirebirdSQLClient
-export type ClientCode = 'mysql' | 'maria' | 'pg' | 'sqlite' | 'firebird'
-export type Exporter = MysqlExporter | PostgreSQLExporter
-export type Importer = MySQLImporter | PostgreSQLImporter
+export type ClientCode = 'mysql' | 'maria' | 'pg' | 'sqlite' | 'firebird' | 'mssql'
+export type Exporter = BaseExporter
+export type Importer = BaseImporter
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export interface IpcResponse<T = any> {
    status: 'success' | 'error' | 'abort';
    response?: T;
+}
+
+/** Host key of an SSH server the user is asked to trust (first connection, or a key that changed) */
+export interface SshHostKeyInfo {
+   host: string;
+   port: number;
+   /** e.g. ssh-ed25519 */
+   keyType: string;
+   /** SHA256:<base64>, as OpenSSH prints it */
+   fingerprint: string;
+   /** Fingerprint trusted before, when the server now shows a different key */
+   previous: string | null;
+}
+
+/** Main → renderer (`ssh-host-key-request`): the renderer answers with `ssh-host-key-response` */
+export interface SshHostKeyRequest extends SshHostKeyInfo {
+   requestId: string;
 }
 
 /**
@@ -51,9 +61,17 @@ export interface ConnectionParams {
    port: number;
    user: string;
    password: string;
+   /** Authentication method (customizations.authTypes), missing = user and password */
+   authType?: string;
+   /** Windows domain (NTLM authentication) */
+   domain?: string;
+   /** Microsoft Entra tenant (service principal authentication) */
+   tenantId?: string;
    ask: boolean;
    readonly: boolean;
    singleConnectionMode: boolean;
+   /** Loads table sizes in the structure (MySQL/MariaDB, slower on schemas with many tables) */
+   showTableSize?: boolean;
    ssl: boolean;
    cert?: string;
    key?: string;
@@ -69,6 +87,21 @@ export interface ConnectionParams {
    sshPort?: number;
    sshPassphrase?: string;
    sshKeepAliveInterval?: number;
+   /** AI agent policy, missing = AI disabled on this connection */
+   ai?: Partial<AiConnectionPolicy>;
+}
+
+/** Server of a connection, read once on connect (client.serverVersion) */
+export interface ServerVersion {
+   /** Comparable version (common/libs/versionUtils) */
+   number: string;
+   name: string;
+   arch: string;
+   os: string;
+   /** MySQL clients: 'maria' when the server is MariaDB */
+   flavor?: string;
+   /** Version to compare features with, when it differs from number (Azure SQL) */
+   featuresVersion?: string;
 }
 
 export interface TypeInformations {
@@ -78,6 +111,10 @@ export interface TypeInformations {
    collation: boolean;
    unsigned: boolean;
    zerofill: boolean;
+   /** First server version with the type (inclusive), see common/customizations/resolve.ts */
+   minVersion?: string;
+   /** First server version without the type (exclusive) */
+   maxVersion?: string;
 }
 
 export interface TypesGroup {
@@ -124,8 +161,18 @@ export interface TableField {
    isArray?: boolean;
    onUpdate?: string;
    comment?: string;
-   after?: string;
+   /** Column-level CHECK clause kept when the column is changed (MariaDB JSON columns: `json_valid(`col`)`) */
+   check?: string;
+   /** Expression of a generated (computed) column, `undefined` for a plain column */
+   generated?: string;
+   /** Storage of a generated column */
+   generatedStorage?: 'VIRTUAL' | 'STORED';
+   /** Column to place this column after, `false` for FIRST, `undefined` to keep the current position */
+   after?: string | false;
    orgName?: string;
+   /** Changed columns: generation of the original column */
+   orgGenerated?: string;
+   orgGeneratedStorage?: 'VIRTUAL' | 'STORED';
    length?: number | false;
    alias: string;
    tableAlias: string;
@@ -143,8 +190,11 @@ export interface TableIndex {
    indexType?: string;
    indexComment?: string;
    cardinality?: number;
+   /** Predicate of a partial index, without WHERE */
+   where?: string;
    oldType?: string;
    oldName?: string;
+   oldWhere?: string;
 }
 
 export interface TableForeign {
@@ -161,11 +211,43 @@ export interface TableForeign {
    oldName?: string;
 }
 
+/** A column as shown in the schema diagram */
+export interface SchemaDiagramField {
+   name: string;
+   type: string;
+   key?: 'pri' | 'uni' | '';
+   nullable?: boolean;
+}
+
+export interface SchemaDiagramTable {
+   name: string;
+   fields: SchemaDiagramField[];
+}
+
+/** A foreign key column: `table.field` references `refTable.refField` */
+export interface SchemaDiagramRelation {
+   constraintName: string;
+   table: string;
+   field: string;
+   refSchema: string;
+   refTable: string;
+   refField: string;
+}
+
+/** Tables of a schema with their columns and foreign keys, used to draw the relations diagram */
+export interface SchemaDiagram {
+   schema: string;
+   tables: SchemaDiagramTable[];
+   relations: SchemaDiagramRelation[];
+}
+
 export interface TableCheck {
    // eslint-disable-next-line camelcase
    _antares_id?: string;
    name: string;
    clause: string;
+   /** Name before the edit (alter table changes) */
+   oldName?: string;
 }
 
 export interface CreateTableParams {
@@ -263,7 +345,7 @@ export interface FunctionParam {
    context: string;
    name: string;
    type: string;
-   length: number;
+   length: number | string;
 }
 
 export interface RoutineInfos {
@@ -282,7 +364,7 @@ export interface RoutineInfos {
    parameters?: FunctionParam[];
    // eslint-disable-next-line @typescript-eslint/no-explicit-any
    returns?: any;
-   returnsLength?: number;
+   returnsLength?: number | string;
 }
 
 export type FunctionInfos = RoutineInfos
@@ -316,7 +398,7 @@ export interface CreateFunctionParams {
    comment?: string;
    sql: string;
    returns: string;
-   returnsLength: number;
+   returnsLength: number | string;
    language?: string;
 }
 
@@ -347,6 +429,45 @@ export interface AlterEventParams extends CreateEventParams {
    oldName?: string;
 }
 
+// User-defined types (PostgreSQL)
+export type UserTypeKind = 'enum' | 'composite' | 'domain' | 'range';
+
+/** Item of the explorer structure */
+export interface UserTypeInfos {
+   name: string;
+   kind: UserTypeKind;
+}
+
+/** `oldName` is set on the items that exist on the server (absent on new ones) */
+export interface UserTypeEnumValue { name: string; oldName?: string }
+export interface UserTypeAttribute { name: string; type: string; oldName?: string }
+export interface UserTypeCheck { name: string; clause: string; oldName?: string }
+
+export interface UserTypeDetails {
+   schema: string;
+   name: string;
+   kind: UserTypeKind;
+   comment: string;
+   /** enum labels, in order */
+   values: UserTypeEnumValue[];
+   /** composite */
+   attributes: UserTypeAttribute[];
+   /** domain: base type; range: subtype */
+   baseType: string;
+   /** domain */
+   notNull: boolean;
+   /** domain: default expression */
+   default: string;
+   /** domain: CHECK constraints */
+   checks: UserTypeCheck[];
+}
+
+export interface AlterUserTypeParams {
+   type: UserTypeDetails;
+   /** Details read from the server before the changes */
+   original: UserTypeDetails;
+}
+
 // Schema
 export interface SchemaInfos {
    name: string;
@@ -356,6 +477,7 @@ export interface SchemaInfos {
    procedures: RoutineInfos[];
    triggers: TriggerInfos[];
    schedulers: EventInfos[];
+   userTypes?: UserTypeInfos[];
 }
 
 export interface CollationInfos {
@@ -365,6 +487,105 @@ export interface CollationInfos {
    default: boolean;
    id: string | number;
    sortLen: number;
+}
+
+// Users management
+/** Identifies an account: `host` exists only on MySQL/MariaDB, `plugin` only on Firebird */
+export interface UserIdentity {
+   name: string;
+   host?: string;
+   plugin?: string;
+}
+
+export type UserAttributeValue = string | number | boolean | null;
+
+/** An account property besides name, host and password, described by the engine so the UI stays engine-agnostic */
+export interface UserAttributeDefinition {
+   /** Key in UserDetails.attributes, also the i18n label key (users.<name>) */
+   name: string;
+   type: 'boolean' | 'number' | 'text' | 'datetime';
+   group: 'account' | 'limits';
+   /** The connected user can't change it (missing privileges) */
+   disabled?: boolean;
+   /** Shown but never editable (e.g. authentication plugin) */
+   readonly?: boolean;
+   /** Value of new accounts */
+   default?: UserAttributeValue;
+   /** Smallest accepted number */
+   min?: number;
+}
+
+/** Objects of one kind (databases, schemas) on which privileges can be granted */
+export interface UserPrivilegeScope {
+   /** i18n key of the object kind: database | schema */
+   name: 'database' | 'schema';
+   objects: string[];
+   privileges: string[];
+}
+
+/** A server setting shown by the Variables tool: name and value, the other fields where the engine has them */
+export interface ServerVariable {
+   name: string;
+   value: string;
+   /** MySQL: value of the current session, only when it differs from the global one */
+   sessionValue?: string;
+   defaultValue?: string;
+   unit?: string;
+   category?: string;
+   description?: string;
+   /** Where the value comes from (configuration file, default, client, ...) */
+   source?: string;
+   restartRequired?: boolean;
+   min?: string;
+   max?: string;
+   /** Changes apply without a restart */
+   dynamic?: boolean;
+}
+
+export interface ServerVariablesResult {
+   /** Fields filled by the engine, in display order */
+   columns: (keyof ServerVariable)[];
+   rows: ServerVariable[];
+}
+
+export interface UsersManagementInfo {
+   currentUser: UserIdentity;
+   /** Create, alter and drop other accounts */
+   canManage: boolean;
+   /** Accounts have a host part (user@host) */
+   hasHost: boolean;
+   /** Name (and host) of existing accounts can change */
+   canRename: boolean;
+   /** New accounts need a password */
+   passwordRequired: boolean;
+   attributes: UserAttributeDefinition[];
+   globalPrivileges: string[];
+   scopes: UserPrivilegeScope[];
+   /** Roles that can be granted. null = the engine has no roles */
+   roles: string[] | null;
+}
+
+export interface UserAccount extends UserIdentity {
+   /** The connected user can alter it (only the password if it's the connected user without management privileges) */
+   editable: boolean;
+   /** Can't log in (locked, inactive, NOLOGIN) */
+   disabled?: boolean;
+}
+
+export interface UserDetails extends UserIdentity {
+   attributes: Record<string, UserAttributeValue>;
+   globalPrivileges: string[];
+   /** scope name → object → privileges */
+   privileges: Partial<Record<UserPrivilegeScope['name'], Record<string, string[]>>>;
+   roles: string[];
+}
+
+export interface SaveUserParams {
+   /** Current state, missing for new accounts */
+   original?: UserDetails;
+   user: UserDetails;
+   /** New password; empty/undefined = unchanged */
+   password?: string;
 }
 
 // Query
@@ -391,6 +612,13 @@ export interface QueryParams {
    autocommit?: boolean;
    schema?: string;
    tabUid?: string;
+   /** Logged instead of the SQL (e.g. with masked passwords) */
+   logContent?: string;
+   /**
+    * Rows kept of each result set (query tabs): the others are not loaded and the result is `truncated`.
+    * A whole huge result would exceed the memory of the app
+    */
+   maxRows?: number;
 }
 
 /**
@@ -419,4 +647,19 @@ export interface QueryResult<T = any> {
    fields: QueryField[];
    keys: QueryForeign[];
    duration: number;
+   /** The result set had more rows than `maxRows` */
+   truncated?: boolean;
+}
+
+/** Where a script stopped: attached to the error of a failed statement (raw's `scriptError`) */
+export interface ScriptErrorContext {
+   /** Position of the failed statement, from 1, among the statements of the script */
+   statementIndex: number;
+   statementCount: number;
+   /** Text of the failed statement */
+   statement: string;
+   /** Results of the statements run before it */
+   results: QueryResult[];
+   /** Part of the statement where the engine says it failed, when it tells */
+   errorRange?: { from: number; to: number };
 }

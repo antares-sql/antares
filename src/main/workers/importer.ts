@@ -1,21 +1,27 @@
 import SSHConfig from '@fabio286/ssh2-promise/lib/sshConfig';
 import * as antares from 'common/interfaces/antares';
 import { ImportOptions } from 'common/interfaces/importer';
-import * as log from 'electron-log/main';
 import * as mysql from 'mysql2';
 import * as pg from 'pg';
 import { parentPort } from 'worker_threads';
 
-import { MySQLClient } from '../libs/clients/MySQLClient';
-import { PostgreSQLClient } from '../libs/clients/PostgreSQLClient';
-import { ClientsFactory } from '../libs/ClientsFactory';
-import MySQLImporter from '../libs/importers/sql/MySQLlImporter';
-import PostgreSQLImporter from '../libs/importers/sql/PostgreSQLImporter';
+import { createClient, getEngine } from '../libs/db/EngineRegistry';
+import log from './workerLog';
 let importer: antares.Importer;
 
-log.transports.file.fileName = 'workers.log';
-log.transports.console = null;
-log.errorHandler.startCatching();
+/**
+ * Closes the database connection and lets the thread exit by itself: terminating a thread with open
+ * sockets and native modules can crash the app (#841)
+ */
+const close = async (connection: { destroy: () => unknown }) => {
+   try {
+      await connection.destroy();
+   }
+   catch (err) {
+      log.error(err.toString());
+   }
+   parentPort.unref();
+};
 
 const importHandler = async (data: {
    type: string;
@@ -27,32 +33,25 @@ const importHandler = async (data: {
    const { type, dbConfig, options } = data;
    if (type === 'init') {
       try {
-         const connection = await ClientsFactory.getClient({
+         const engine = getEngine(options.type);
+         if (!engine.createImporter) {
+            parentPort.postMessage({
+               type: 'error',
+               payload: `"${options.type}" importer not aviable`
+            });
+            return;
+         }
+
+         const connection = createClient({
             client: options.type,
             params: {
                ...dbConfig,
                schema: options.schema
             },
             poolSize: 1
-         }) as MySQLClient | PostgreSQLClient;
+         });
 
-         const pool = await connection.getConnectionPool();
-
-         switch (options.type) {
-            case 'mysql':
-            case 'maria':
-               importer = new MySQLImporter(pool as unknown as mysql.Pool, options);
-               break;
-            case 'pg':
-               importer = new PostgreSQLImporter(pool as unknown as pg.PoolClient, options);
-               break;
-            default:
-               parentPort.postMessage({
-                  type: 'error',
-                  payload: `"${options.type}" importer not aviable`
-               });
-               return;
-         }
+         importer = await engine.createImporter(connection, options);
 
          importer.once('error', err => {
             log.error(err.toString());
@@ -62,15 +61,27 @@ const importHandler = async (data: {
             });
          });
 
-         importer.once('end', () => {
+         // Importers that stop by themselves end before the thread is terminated (connections closed)
+         let cancelRequested = false;
+         importer.once('cancel', () => {
+            if (importer.stopsOnCancel)
+               cancelRequested = true;
+            else
+               parentPort.postMessage({ type: 'cancel' });
+         });
+
+         importer.once('end', async () => {
+            if (cancelRequested) {
+               await close(connection);
+               parentPort.postMessage({ type: 'cancel' });
+               return;
+            }
+
             parentPort.postMessage({
                type: 'end',
                payload: { cancelled: importer.isCancelled }
             });
-         });
-
-         importer.once('cancel', () => {
-            parentPort.postMessage({ type: 'cancel' });
+            close(connection);
          });
 
          importer.on('progress', state => {
@@ -87,7 +98,7 @@ const importHandler = async (data: {
             });
          });
 
-         importer.run();
+         importer.run().catch((): null => null); // Errors are already reported by the 'error' event
       }
       catch (err) {
          log.error(err.toString());

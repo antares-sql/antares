@@ -1,5 +1,5 @@
 import { ShortcutRecord } from 'common/shortcuts';
-import { ipcRenderer, OpenDialogOptions, OpenDialogReturnValue } from 'electron';
+import { ipcRenderer, OpenDialogOptions, OpenDialogReturnValue, SaveDialogOptions, SaveDialogReturnValue } from 'electron';
 
 import { unproxify } from '../libs/unproxify';
 
@@ -8,7 +8,7 @@ export default class {
       return ipcRenderer.invoke('show-open-dialog', unproxify(options));
    }
 
-   static showSaveDialog (options: OpenDialogOptions): Promise<OpenDialogReturnValue> {
+   static showSaveDialog (options: SaveDialogOptions): Promise<SaveDialogReturnValue> {
       return ipcRenderer.invoke('show-save-dialog', unproxify(options));
    }
 
@@ -24,6 +24,10 @@ export default class {
       return ipcRenderer.invoke('update-shortcuts', unproxify(shortcuts));
    }
 
+   static runShortcutEvent (event: string) {
+      return ipcRenderer.invoke('run-shortcut-event', event);
+   }
+
    static restoreDefaultShortcuts () {
       return ipcRenderer.invoke('resotre-default-shortcuts');
    }
@@ -36,7 +40,7 @@ export default class {
       return ipcRenderer.invoke('read-file', params);
    }
 
-   static writeFile (path: string, content: unknown) {
+   static writeFile (path: string, content: unknown): Promise<{ status: 'success' | 'error'; response?: string }> {
       return ipcRenderer.invoke('write-file', path, content);
    }
 }

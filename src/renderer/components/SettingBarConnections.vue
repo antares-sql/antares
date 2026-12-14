@@ -9,9 +9,10 @@
       @end="emit('end', $event)"
       @change="emit('update:modelValue', localList)"
    >
+      <!-- A connection dragged out of a folder is added as its uid: not rendered until replaced on change -->
       <template #item="{ element }">
          <li
-            v-if="element.isFolder || !folderedConnections.includes(element.uid)"
+            v-if="typeof element !== 'string' && (element.isFolder || !folderedConnections.includes(element.uid))"
             :draggable="true"
             :class="{'folder': element.isFolder}"
             @dragstart="draggedElement = element.uid"
@@ -23,12 +24,16 @@
                v-tooltip="{
                   strategy: 'fixed',
                   placement: 'right',
-                  content: getConnectionName(element.uid)
+                  popperClass: 'settingbar-tooltip',
+                  content: getConnectionName(element.uid),
+                  disabled: isExpanded
                }"
+               v-button="element.name || getConnectionName(element.uid)"
                class="settingbar-element btn btn-link"
                :class="{ 'selected': element.uid === selectedWorkspace && coveredElement !== element.uid }"
                placement="right"
                strategy="fixed"
+               :aria-current="element.uid === selectedWorkspace ? 'true' : undefined"
                @click.stop="selectWorkspace(element.uid)"
             >
                <!-- Creates a new folder -->
@@ -41,32 +46,36 @@
                   @dragleave="coveredElement = false"
                   @change="createFolder"
                />
-               <BaseIcon
+               <div
                   v-if="coveredElement === element.uid && draggedElement !== coveredElement"
-                  class="settingbar-element-icon"
-                  icon-name="mdiFolderPlus"
-                  :size="36"
-               />
+                  class="settingbar-element-icon-wrapper"
+               >
+                  <BaseIcon
+                     class="settingbar-element-icon"
+                     icon-name="folder+plus"
+                     :size="36"
+                  />
+               </div>
                <template v-else>
                   <div class="settingbar-element-icon-wrapper">
                      <div
-                        v-if="element.icon"
                         class="settingbar-element-icon"
                         :class="[getStatusBadge(element.uid)]"
                      >
                         <BaseIcon
-                           :icon-name="camelize(element.icon)"
-                           :type="element.hasCustomIcon ? 'custom' : 'mdi'"
+                           :icon-name="element.icon || customizations[element.client]?.connectionIcon"
+                           :stroke-width="THIN_STROKE"
+                           :type="element.icon && element.hasCustomIcon ? 'custom' : 'icon'"
                            :size="36"
                         />
                      </div>
-                     <div
-                        v-else
-                        class="settingbar-element-icon dbi"
-                        :class="[`dbi-${element.client}`, getStatusBadge(element.uid)]"
-                     />
                      <small class="settingbar-element-name">{{ element.name || getConnectionName(element.uid) }}</small>
                   </div>
+                  <SettingBarConnectionLabel
+                     class="settingbar-element-label--named"
+                     :uid="element.uid"
+                     :name="element.name || getConnectionName(element.uid)"
+                  />
                </template>
             </div>
             <SettingBarConnectionsFolder
@@ -88,13 +97,15 @@
    </Draggable>
 </template>
 <script setup lang="ts">
+import customizations from 'common/customizations';
 import { storeToRefs } from 'pinia';
-import { computed, PropType, Ref, ref, watch } from 'vue';
+import { computed, inject, PropType, Ref, ref, watch } from 'vue';
 import * as Draggable from 'vuedraggable';
 
 import BaseIcon from '@/components/BaseIcon.vue';
+import SettingBarConnectionLabel from '@/components/SettingBarConnectionLabel.vue';
 import SettingBarConnectionsFolder from '@/components/SettingBarConnectionsFolder.vue';
-import { camelize } from '@/libs/camelize';
+import { THIN_STROKE } from '@/libs/icons';
 import { SidebarElement, useConnectionsStore } from '@/stores/connections';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
@@ -106,6 +117,8 @@ const { getFolders: folders } = storeToRefs(connectionsStore);
 
 const { getWorkspace, selectWorkspace } = workspacesStore;
 const { getConnectionName, addFolder } = connectionsStore;
+
+const isExpanded = inject<Ref<boolean>>('settingbarExpanded', ref(false));
 
 const props = defineProps({
    modelValue: {
@@ -189,8 +202,8 @@ watch(() => props.modelValue, (value) => {
   transition: all .2s;
 
   &.folder-preview {
-      border: 2px dotted;
-      border-radius: 15px;
+      border: var(--border-width-lg) dotted;
+      border-radius: var(--radius-lg);
       left: 5px;
       top: 5px;
       right: 5px;
@@ -212,8 +225,8 @@ watch(() => props.modelValue, (value) => {
    transition: opacity .2s;
 
    .settingbar-element {
-      border-radius: 15px!important;
-      background: rgba($color: #fff, $alpha: 0.1);
+      border-radius: var(--radius-lg)!important;
+      background: color-mix(in srgb, var(--settingbar-text) 10%, transparent);
 
       .settingbar-element-name {
          position: absolute;
@@ -233,6 +246,6 @@ watch(() => props.modelValue, (value) => {
 
 .settingbar-element-icon {
    display: flex;
-   color: $body-font-color-dark;
+   color: var(--settingbar-text);
 }
 </style>

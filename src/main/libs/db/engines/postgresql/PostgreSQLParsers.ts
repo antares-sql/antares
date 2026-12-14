@@ -1,0 +1,70 @@
+import { ServerVariablesResult } from 'common/interfaces/antares';
+
+import { ErrorHints } from '../../core/errorLocation';
+import { variablesResult, variableText } from '../../core/serverVariables';
+
+/**
+ * Pure parsers of PostgreSQL metadata.
+ */
+
+export interface FunctionDefinition {
+   /** Dollar-quoted body, quotes included ($function$ ... $function$) */
+   sql: string;
+   security: 'DEFINER' | 'INVOKER';
+   language: string;
+   /** Return type (functions only; SETOF removed) */
+   returns?: string;
+}
+
+/**
+ * Parses pg_get_functiondef() output. Header clauses (LANGUAGE, SECURITY, RETURNS) are read
+ * from the part before the body, so text inside the body can't be mistaken for them.
+ */
+export function parseFunctionDefinition (definition: string): FunctionDefinition {
+   const body = definition.match(/(\$(.*)\$)(.*)(\$(.*)\$)/gs)?.[0] ?? '';
+   const header = body ? definition.slice(0, definition.indexOf(body)) : definition;
+   const returns = header.match(/(?<=RETURNS )(.*)(?<=[\S+\n\r\s])/m)?.[0];
+
+   return {
+      sql: body,
+      security: /SECURITY DEFINER/.test(header) ? 'DEFINER' : 'INVOKER',
+      language: header.match(/(?<=LANGUAGE )(.*)(?<=[\S+\n\r\s])/m)?.[0],
+      ...(returns !== undefined ? { returns: returns.replace('SETOF ', '').toUpperCase() } : {})
+   };
+}
+
+export interface PgSettingRow {
+   name: string;
+   setting: string;
+   unit: string | null;
+   category: string | null;
+   // eslint-disable-next-line camelcase
+   short_desc: string | null;
+   source: string | null;
+   // eslint-disable-next-line camelcase
+   boot_val: string | null;
+   context: string;
+}
+
+/** Rows of pg_settings: settings with context 'postmaster' need a server restart */
+export function mapPgSettings (rows: PgSettingRow[]): ServerVariablesResult {
+   return variablesResult(
+      ['name', 'value', 'unit', 'defaultValue', 'category', 'source', 'restartRequired', 'description'],
+      rows.map(row => ({
+         name: row.name,
+         value: variableText(row.setting) ?? '',
+         unit: variableText(row.unit),
+         defaultValue: variableText(row.boot_val),
+         category: variableText(row.category),
+         source: variableText(row.source),
+         restartRequired: row.context === 'postmaster',
+         description: variableText(row.short_desc)
+      }))
+   );
+}
+
+/** Where a statement failed: PostgreSQL gives the position of the error, from 1 */
+export function pgErrorHints (err: unknown): ErrorHints | null {
+   const position = Number((err as { position?: string })?.position);
+   return position > 0 ? { offset: position - 1 } : null;
+}

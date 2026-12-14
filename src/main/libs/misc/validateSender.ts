@@ -11,6 +11,7 @@ export function validateSender (frame: WebFrameMain) {
    const prefix = isWindows ? 'file:///' : 'file://';
    const framePath = frameUrl.href.replace(prefix, '');
 
-   if ((isDevelopment && frameUrl.host === 'localhost:9080') || framePath === indexPath) return true;
+   const devHost = `localhost:${process.env.ANTARES_DEV_PORT || 9080}`;
+   if ((isDevelopment && frameUrl.host === devHost) || framePath === indexPath) return true;
    return false;
 }

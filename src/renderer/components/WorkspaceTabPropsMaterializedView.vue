@@ -1,5 +1,5 @@
 <template>
-   <div v-show="isSelected" class="workspace-query-tab column col-12 columns col-gapless">
+   <div v-show="isVisible" class="workspace-query-tab column col-12 columns col-gapless">
       <div class="workspace-query-runner column col-12">
          <div class="workspace-query-runner-footer">
             <div class="workspace-query-buttons">
@@ -11,7 +11,7 @@
                >
                   <BaseIcon
                      class="mr-1"
-                     icon-name="mdiContentSave"
+                     icon-name="save"
                      :size="24"
                   />
                   <span>{{ t('general.save') }}</span>
@@ -19,22 +19,22 @@
                <button
                   :disabled="!isChanged"
                   class="btn btn-link btn-sm mr-0"
-                  :title="t('database.clearChanges')"
+                  :title="t('database.discardChanges')"
                   @click="clearChanges"
                >
                   <BaseIcon
                      class="mr-1"
-                     icon-name="mdiDeleteSweep"
+                     icon-name="restore"
                      :size="24"
                   />
-                  <span>{{ t('general.clear') }}</span>
+                  <span>{{ t('general.restore') }}</span>
                </button>
             </div>
             <div class="workspace-query-info">
                <div class="d-flex" :title="t('database.schema')">
                   <BaseIcon
                      class="mt-1 mr-1"
-                     icon-name="mdiDatabase"
+                     icon-name="database"
                      :size="18"
                   /><b>{{ schema }}</b>
                </div>
@@ -102,9 +102,11 @@
          <BaseLoader v-if="isLoading" />
          <label class="form-label ml-2">{{ t('database.selectStatement') }}</label>
          <QueryEditor
-            v-show="isSelected"
+            v-show="isVisible"
             ref="queryEditor"
             v-model="localView.sql"
+            bordered
+            formattable
             :workspace="workspace"
             :schema="schema"
             :height="editorHeight"
@@ -114,16 +116,18 @@
 </template>
 
 <script setup lang="ts">
-import { Ace } from 'ace-builds';
 import { ipcRenderer } from 'electron';
-import { Component, computed, onBeforeUnmount, onMounted, onUnmounted, Ref, ref, watch } from 'vue';
+import { Component, computed, onBeforeUnmount, onMounted, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseLoader from '@/components/BaseLoader.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import QueryEditor from '@/components/QueryEditor.vue';
+import { useFillHeight } from '@/composables/useFillHeight';
 import Views from '@/ipc-api/Views';
+import { EditorApi } from '@/libs/editorApi';
+import { isCurrentTabLoad, isTabChanged } from '@/libs/tabGroups';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
@@ -132,7 +136,10 @@ const { t } = useI18n();
 const props = defineProps({
    tabUid: String,
    connection: Object,
-   isSelected: Boolean,
+   /** The tab is shown (its group shows it and the workspace is selected) */
+   isVisible: Boolean,
+   /** The tab is the one in use: it gets shortcuts, saving and breadcrumbs */
+   isActive: Boolean,
    schema: String,
    view: String
 });
@@ -148,17 +155,19 @@ const {
    setUnsavedChanges
 } = workspacesStore;
 
-const queryEditor: Ref<Component & {editor: Ace.Editor; $el: HTMLElement}> = ref(null);
+const queryEditor: Ref<Component & EditorApi & { $el: HTMLElement }> = ref(null);
 const isLoading = ref(false);
+const hasLoaded = ref(false);
 const isSaving = ref(false);
 const originalView = ref(null);
 const localView = ref(null);
 const editorHeight = ref(300);
 const lastView = ref(null);
 const sqlProxy = ref('');
+let loadRequestId = 0;
 
 const workspace = computed(() => getWorkspace(props.connection.uid));
-const isChanged = computed(() => JSON.stringify(originalView.value) !== JSON.stringify(localView.value));
+const isChanged = computed(() => isTabChanged(hasLoaded.value, originalView.value, localView.value));
 const isDefinerInUsers = computed(() => originalView.value ? workspace.value.users.some(user => originalView.value.definer === `\`${user.name}\`@\`${user.host}\``) : true);
 
 const users = computed(() => {
@@ -172,7 +181,14 @@ const users = computed(() => {
 });
 
 const getViewData = async () => {
-   if (!props.view) return;
+   const requestId = ++loadRequestId;
+   if (!props.view) {
+      hasLoaded.value = false;
+      isLoading.value = false;
+      return;
+   }
+
+   hasLoaded.value = false;
    isLoading.value = true;
    localView.value = { sql: '' };
    lastView.value = props.view;
@@ -182,18 +198,30 @@ const getViewData = async () => {
       schema: props.schema,
       view: props.view
    };
+   const isCurrentRequest = () => isCurrentTabLoad(
+      requestId,
+      loadRequestId,
+      params.schema,
+      props.schema,
+      params.view,
+      props.view
+   );
 
    try {
       const { status, response } = await Views.getMaterializedViewInformations(params);
+      if (!isCurrentRequest()) return;
+
       if (status === 'success') {
          originalView.value = response;
          localView.value = JSON.parse(JSON.stringify(originalView.value));
          sqlProxy.value = localView.value.sql;
+         hasLoaded.value = true;
       }
       else
          addNotification({ status: 'error', message: response });
    }
    catch (err) {
+      if (!isCurrentRequest()) return;
       addNotification({ status: 'error', message: err.stack });
    }
 
@@ -230,7 +258,7 @@ const saveChanges = async () => {
                elementType: 'materializedView'
             });
 
-            changeBreadcrumbs({ schema: props.schema, view: localView.value.name });
+            changeBreadcrumbs({ schema: props.schema, materializedView: localView.value.name });
          }
          else
             getViewData();
@@ -247,44 +275,42 @@ const saveChanges = async () => {
 
 const clearChanges = () => {
    localView.value = JSON.parse(JSON.stringify(originalView.value));
-   queryEditor.value.editor.session.setValue(localView.value.sql);
+   queryEditor.value.setValue(localView.value.sql);
 };
 
-const resizeQueryEditor = () => {
-   if (queryEditor.value) {
-      const footer = document.getElementById('footer');
-      const size = window.innerHeight - queryEditor.value.$el.getBoundingClientRect().top - footer.offsetHeight;
-      editorHeight.value = size;
-      queryEditor.value.editor.resize();
-   }
-};
+const { refresh: resizeQueryEditor } = useFillHeight(queryEditor, height => {
+   editorHeight.value = height;
+   queryEditor.value?.resize();
+});
 
 const saveContentListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
-   if (props.isSelected && !hasModalOpen && isChanged.value)
+   if (props.isActive && !hasModalOpen && isChanged.value)
       saveChanges();
 };
 
 watch(() => props.schema, async () => {
-   if (props.isSelected) {
+   if (props.isVisible) {
       await getViewData();
-      queryEditor.value.editor.session.setValue(localView.value.sql);
+      queryEditor.value.setValue(localView.value.sql);
       lastView.value = props.view;
    }
 });
 
 watch(() => props.view, async () => {
-   if (props.isSelected) {
+   if (props.isVisible) {
       await getViewData();
-      queryEditor.value.editor.session.setValue(localView.value.sql);
+      queryEditor.value.setValue(localView.value.sql);
       lastView.value = props.view;
    }
 });
 
-watch(() => props.isSelected, (val) => {
-   if (val) {
-      changeBreadcrumbs({ schema: props.schema, view: localView.value.name });
+watch(() => props.isActive, (val) => {
+   if (val) changeBreadcrumbs({ schema: props.schema, materializedView: localView.value.name });
+});
 
+watch(() => props.isVisible, (val) => {
+   if (val) {
       setTimeout(() => {
          resizeQueryEditor();
       }, 50);
@@ -297,17 +323,11 @@ watch(isChanged, (val) => {
 
 (async () => {
    await getViewData();
-   queryEditor.value.editor.session.setValue(localView.value.sql);
+   queryEditor.value.setValue(localView.value.sql);
 })();
 
 onMounted(() => {
-   window.addEventListener('resize', resizeQueryEditor);
-
    ipcRenderer.on('save-content', saveContentListener);
-});
-
-onUnmounted(() => {
-   window.removeEventListener('resize', resizeQueryEditor);
 });
 
 onBeforeUnmount(() => {

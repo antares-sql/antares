@@ -1,4 +1,6 @@
-import * as moment from 'moment';
+import { formatDateTime, isValidDateTime } from 'common/libs/dates';
+
+import { i18n } from '@/i18n';
 
 export function useFilters () {
    const cutText = (string: string, length: number, escape?: boolean) => {
@@ -16,11 +18,11 @@ export function useFilters () {
       return string;
    };
 
-   const formatDate = (date: Date) => moment(date).isValid() ? moment(date).format('HH:mm:ss - YYYY/MM/DD') : date;
+   const formatDate = (date: Date) => isValidDateTime(date) ? formatDateTime(date, 'HH:mm:ss - YYYY/MM/DD') : date;
 
    const localeString = (number: number | null) => {
       if (number !== null)
-         return number.toLocaleString();
+         return number.toLocaleString(i18n.global.locale.value); // UI language, not the OS one
    };
 
    const wrapNumber = (num: number) => {
@@ -30,14 +32,15 @@ export function useFilters () {
 
    const parseKeys = (keys: Record<number, string>[]) => {
       const isMacOS = process.platform === 'darwin';
-      return (keys as string[]).map(k => (
+      // dir="ltr": key combinations keep their order in right-to-left languages
+      return `<span dir="ltr">${(keys as string[]).map(k => (
          k.split('+')
             .map(sk => (
                `<code class="text-bold">${sk}</code>`
             )))
          .join('+')
          .replaceAll('CommandOrControl', isMacOS ? 'Command' : 'Control')
-      ).join(', ');
+      ).join(', ')}</span>`;
    };
 
    return {

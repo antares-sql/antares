@@ -1,17 +1,66 @@
-import dataTypes from 'common/data-types/firebird';
 import { FLOAT, NUMBER } from 'common/fieldTypes';
 import * as antares from 'common/interfaces/antares';
 import { removeComments } from 'common/libs/sqlUtils';
 import * as firebird from 'node-firebird';
 import * as path from 'path';
 
+import { DatabaseClient, DatabasesCapability, DbConfigCapability, RoutinesCapability, UsersCapability } from '../db/core/contracts';
+import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
+import { failedStatement } from '../db/core/scriptError';
+import { maskSecrets, trimmed } from '../db/core/users';
+import { FirebirdConnections } from '../db/engines/firebird/FirebirdConnections';
+import { FirebirdDdl } from '../db/engines/firebird/FirebirdDdl';
+import { FirebirdDialect } from '../db/engines/firebird/FirebirdDialect';
+import { ConfigRow, firebirdErrorHints, mapFirebirdConfig, mapFirebirdDatabaseInfo } from '../db/engines/firebird/FirebirdParsers';
+import { FirebirdUsers } from '../db/engines/firebird/FirebirdUsers';
 import { BaseClient } from './BaseClient';
 
-export class FirebirdSQLClient extends BaseClient {
+/** Type name of RDB$FIELDS.RDB$FIELD_TYPE (aliased "f"); codes 23-29 exist since Firebird 3 (BOOLEAN) and 4 */
+const FIELD_TYPE = `CASE f.RDB$FIELD_TYPE
+   WHEN 261 THEN 'BLOB'
+   WHEN 14 THEN 'CHAR'
+   WHEN 40 THEN 'CSTRING'
+   WHEN 11 THEN 'D_FLOAT'
+   WHEN 27 THEN 'DOUBLE PRECISION'
+   WHEN 10 THEN 'FLOAT'
+   WHEN 16 THEN 'BIGINT'
+   WHEN 8 THEN 'INTEGER'
+   WHEN 9 THEN 'QUAD'
+   WHEN 7 THEN 'SMALLINT'
+   WHEN 12 THEN 'DATE'
+   WHEN 13 THEN 'TIME'
+   WHEN 35 THEN 'TIMESTAMP'
+   WHEN 37 THEN 'VARCHAR'
+   WHEN 23 THEN 'BOOLEAN'
+   WHEN 24 THEN 'DECFLOAT(16)'
+   WHEN 25 THEN 'DECFLOAT(34)'
+   WHEN 26 THEN 'INT128'
+   WHEN 28 THEN 'TIME WITH TIME ZONE'
+   WHEN 29 THEN 'TIMESTAMP WITH TIME ZONE'
+   ELSE 'UNKNOWN'
+END`;
+
+/** Integer types stored as NUMERIC/DECIMAL when their sub type is 1/2 (INT128 for precisions over 18, Firebird 4+) */
+const SCALED_TYPES = [...NUMBER, ...FLOAT, 'INT128'];
+
+/** TIME values arrive as dates of 1970-01-01 (local time): the grid shows them as text, like the other engines */
+const timeOfDay = (date: Date) => {
+   const pad = (n: number, length = 2) => String(n).padStart(length, '0');
+   return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.${pad(date.getMilliseconds(), 3)}`;
+};
+
+/** COMPUTED BY sources are stored with their parentheses: (A * 2) */
+const unwrapParentheses = (source: string) => {
+   const trimmed = source.trim();
+   return trimmed.startsWith('(') && trimmed.endsWith(')') ? trimmed.slice(1, -1).trim() : trimmed;
+};
+
+export class FirebirdSQLClient extends BaseClient implements DatabaseClient, DatabasesCapability, DbConfigCapability, RoutinesCapability, UsersCapability {
+   protected readonly _ddl = new FirebirdDdl();
+   protected readonly _dialect = new FirebirdDialect();
+   private readonly _users = new FirebirdUsers();
    private _schema?: string;
-   private _runningConnections: Map<string, number>;
-   private _connectionsToCommit: Map<string, firebird.Transaction>;
-   protected _connection?: firebird.Database | firebird.ConnectionPool;
+   private readonly _connections: FirebirdConnections;
    _params: firebird.Options;
 
    private _types: Record<number, string> ={
@@ -29,6 +78,13 @@ export class FirebirdSQLClient extends BaseClient {
       560: 'TIME',
       570: 'DATE',
       580: 'BIGINT',
+      32748: 'TIMESTAMP WITH TIME ZONE', // >= 4.0 (extended format)
+      32750: 'TIME WITH TIME ZONE', // >= 4.0 (extended format)
+      32752: 'INT128', // >= 4.0
+      32754: 'TIMESTAMP WITH TIME ZONE', // >= 4.0
+      32756: 'TIME WITH TIME ZONE', // >= 4.0
+      32760: 'DECFLOAT', // >= 4.0 DECFLOAT(16)
+      32762: 'DECFLOAT', // >= 4.0 DECFLOAT(34)
       32764: 'BOOLEAN', // >= 3.0
       32766: 'NULL' // >= 2.5
    }
@@ -37,13 +93,13 @@ export class FirebirdSQLClient extends BaseClient {
       super(args);
 
       this._schema = null;
-      this._connectionsToCommit = new Map();
+      this._connections = new FirebirdConnections(this._params, this._poolSize);
    }
 
    private _getType (type: string, subType?: number) {
-      let fieldType = type.trim();
+      let fieldType = type?.trim() ?? 'UNKNOWN';
 
-      if ([...NUMBER, ...FLOAT].includes(fieldType)) {
+      if (SCALED_TYPES.includes(fieldType)) {
          if (subType === 1)
             fieldType = 'NUMERIC';
          else if (subType === 2)
@@ -64,50 +120,24 @@ export class FirebirdSQLClient extends BaseClient {
    }
 
    getTypeInfo (type: string): antares.TypeInformations {
-      return dataTypes
-         .reduce((acc, group) => [...acc, ...group.types], [])
-         .filter(_type => _type.name === type.toUpperCase())[0];
+      return this._ddl.getTypeInfo(type);
    }
 
-   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-   protected _reducer (acc: string[], curr: any) {
-      const type = typeof curr;
-
-      switch (type) {
-         case 'number':
-         case 'string':
-            return [...acc, curr];
-         case 'object':
-            if (Array.isArray(curr))
-               return [...acc, ...curr];
-            else {
-               const clausoles = [];
-               for (const key in curr)
-                  clausoles.push(`"${key}" ${curr[key]}`);
-
-               return clausoles;
-            }
-      }
+   connect () {
+      return this._connections.connect();
    }
 
-   async connect () {
-      if (!this._poolSize)
-         this._connection = await this.getConnection();
-      else
-         this._connection = this.getConnectionPool();
+   /** A new attachment (used by the exporter: detach it when done) */
+   getConnection () {
+      return this._connections.attach();
    }
 
-   async getConnection () {
-      return new Promise<firebird.Database>((resolve, reject) => {
-         firebird.attach({ ...this._params, blobAsText: true }, (err, db) => {
-            if (err) reject(err);
-            else resolve(db);
-         });
-      });
+   async getDbConfig () {
+      return { ...this._params };
    }
 
    getConnectionPool () {
-      return firebird.pool(this._poolSize, { ...this._params, blobAsText: true });
+      return this._connections.createPool();
    }
 
    ping () {
@@ -115,8 +145,7 @@ export class FirebirdSQLClient extends BaseClient {
    }
 
    destroy () {
-      if (this._poolSize)
-         return (this._connection as firebird.ConnectionPool).destroy();
+      this._connections.destroy();
    }
 
    use (): void {
@@ -164,6 +193,7 @@ export class FirebirdSQLClient extends BaseClient {
       for (const _db of filteredDatabases) {
          // if (!schemas.has(db.name)) continue;
 
+         // RDB$RELATION_TYPE is NULL in databases created before ODS 11.1 (Firebird 2.5 and older)
          const { rows: tables } = await this.raw<antares.QueryResult<TableResult>>(`
             SELECT 
                rdb$relation_name AS NAME,
@@ -172,7 +202,7 @@ export class FirebirdSQLClient extends BaseClient {
                'table' AS TYPE
             FROM RDB$RELATIONS a
             WHERE COALESCE(RDB$SYSTEM_FLAG, 0) = 0 
-            AND RDB$RELATION_TYPE = 0         
+            AND (RDB$RELATION_TYPE = 0 OR (RDB$RELATION_TYPE IS NULL AND RDB$VIEW_BLR IS NULL))
          `);
 
          const { rows: views } = await this.raw<antares.QueryResult<TableResult>>(`
@@ -270,6 +300,8 @@ export class FirebirdSQLClient extends BaseClient {
          SUBTYPE: number;
          COLLATION?: string;
          CHARSET: string;
+         /** COMPUTED BY (expression) */
+         COMPUTED_SOURCE?: string;
       }
 
       /*
@@ -304,24 +336,9 @@ export class FirebirdSQLClient extends BaseClient {
             f.RDB$FIELD_SCALE AS FIELD_SCALE,
             f.RDB$EXTERNAL_TYPE AS EXTERNAL_TYPE,
             r.RDB$DEFAULT_SOURCE AS DEFAULT_SOURCE,
-            CASE f.RDB$FIELD_TYPE
-               WHEN 261 THEN 'BLOB'
-               WHEN 14 THEN 'CHAR'
-               WHEN 40 THEN 'CSTRING'
-               WHEN 11 THEN 'D_FLOAT'
-               WHEN 27 THEN 'DOUBLE PRECISION'
-               WHEN 10 THEN 'FLOAT'
-               WHEN 16 THEN 'BIGINT'
-               WHEN 8 THEN 'INTEGER'
-               WHEN 9 THEN 'QUAD'
-               WHEN 7 THEN 'SMALLINT'
-               WHEN 12 THEN 'DATE'
-               WHEN 13 THEN 'TIME'
-               WHEN 35 THEN 'TIMESTAMP'
-               WHEN 37 THEN 'VARCHAR'
-               ELSE 'UNKNOWN'
-            END AS FIELD_TYPE,
+            ${FIELD_TYPE} AS FIELD_TYPE,
             f.RDB$FIELD_SUB_TYPE AS SUBTYPE,
+            f.RDB$COMPUTED_SOURCE AS COMPUTED_SOURCE,
             -- coll.RDB$COLLATION_NAME AS COLLATION,
             cset.RDB$CHARACTER_SET_NAME AS CHARSET
          FROM RDB$RELATION_FIELDS r
@@ -345,7 +362,7 @@ export class FirebirdSQLClient extends BaseClient {
             numPrecision: field.FIELD_PRECISION ? field.FIELD_PRECISION : null,
             numScale: Math.abs(field.FIELD_SCALE),
             datePrecision: field.FIELD_NAME.trim() === 'TIMESTAMP' ? 4 : null,
-            charLength: ![...NUMBER, ...FLOAT].includes(fieldType) ? field.FIELD_LENGTH : null,
+            charLength: !SCALED_TYPES.includes(fieldType) ? field.FIELD_LENGTH : null,
             nullable: !field.NOT_NULL,
             unsigned: null as null,
             zerofill: null as null,
@@ -355,7 +372,10 @@ export class FirebirdSQLClient extends BaseClient {
             collation: null as null,
             autoIncrement: false,
             onUpdate: null as null,
-            comment: field.DESCRIPTION?.trim()
+            comment: field.DESCRIPTION?.trim(),
+            ...field.COMPUTED_SOURCE
+               ? { generated: unwrapParentheses(field.COMPUTED_SOURCE), generatedStorage: 'VIRTUAL' as const }
+               : {}
          };
       });
    }
@@ -377,34 +397,49 @@ export class FirebirdSQLClient extends BaseClient {
          TABLE_NAME: string;
          INDEX_TYPE: string;
          INDEX_UNIQUE: number;
+         CONDITION: string | null;
       }
 
       const remappedIndexes = [];
+      // Partial indexes (WHERE condition): Firebird 5+
+      const condition = await this._hasSystemColumn('RDB$INDICES', 'RDB$CONDITION_SOURCE') ? 'ix.RDB$CONDITION_SOURCE' : 'NULL';
 
+      // Every index of the table: constraint ones (PRIMARY KEY, UNIQUE, FOREIGN KEY) and the ones created with
+      // CREATE [UNIQUE] INDEX, which have no constraint. Expression indexes have no segments and are left out.
       const { rows: indexes } = await this.raw<antares.QueryResult<ShowIndexesResult>>(`
          SELECT
             ix.rdb$index_name AS INDEX_NAME,
             sg.rdb$field_name AS FIELD_NAME,
-            rc.rdb$relation_name AS TABLE_NAME,
+            ix.rdb$relation_name AS TABLE_NAME,
             rc.rdb$constraint_type AS INDEX_TYPE,
-            ix.RDB$UNIQUE_FLAG AS INDEX_UNIQUE
+            ix.RDB$UNIQUE_FLAG AS INDEX_UNIQUE,
+            ${condition} AS CONDITION
          FROM
             rdb$indices ix
-            LEFT JOIN rdb$index_segments sg ON ix.rdb$index_name = sg.rdb$index_name
+            JOIN rdb$index_segments sg ON ix.rdb$index_name = sg.rdb$index_name
             LEFT JOIN rdb$relation_constraints rc ON rc.rdb$index_name = ix.rdb$index_name
          WHERE
-            rc.rdb$relation_name = '${table}'
+            ix.rdb$relation_name = '${table}'
+         ORDER BY
+            ix.rdb$index_name, sg.rdb$field_position
       `);
 
       for (const index of indexes) {
+         const constraintType = index.INDEX_TYPE?.trim();
+         // Stored with its keyword: "WHERE deleted = 0"
+         const where = index.CONDITION ? String(index.CONDITION).trim().replace(/^WHERE\s+/i, '') : '';
+
          remappedIndexes.push({
             name: index.INDEX_NAME.trim(),
             column: index.FIELD_NAME.trim(),
             indexType: null as never,
-            type: index.INDEX_TYPE.trim() === 'PRIMARY KEY' ? 'PRIMARY' : index.INDEX_TYPE.trim(),
+            type: constraintType === 'PRIMARY KEY'
+               ? 'PRIMARY'
+               : constraintType || (index.INDEX_UNIQUE === 1 ? 'UNIQUE' : 'INDEX'),
             cardinality: null as never,
             comment: '',
-            indexComment: ''
+            indexComment: '',
+            ...(where ? { where } : {})
          });
       }
 
@@ -473,164 +508,120 @@ export class FirebirdSQLClient extends BaseClient {
       return null;
    }
 
+   /** Connected user and whether it administers the security database (SYSDBA, RDB$ADMIN role or admin user) */
+   private async _usersContext () {
+      const { rows: [current] } = await this.raw('SELECT CURRENT_USER AS NAME, CURRENT_ROLE AS ROLE_NAME FROM RDB$DATABASE');
+      const name = trimmed(current.NAME) as string;
+      const role = trimmed(current.ROLE_NAME) as string;
+
+      // SEC$USERS exists since Firebird 3
+      const { rows: [own] } = await this.raw('SELECT SEC$ADMIN AS IS_ADMIN FROM SEC$USERS WHERE SEC$USER_NAME = CURRENT_USER')
+         .catch(() => {
+            throw new Error('Users management requires Firebird 3.0 or later');
+         });
+
+      return {
+         currentUser: { name },
+         canManage: name === 'SYSDBA' || role === 'RDB$ADMIN' || !!own?.IS_ADMIN
+      };
+   }
+
+   async getUsersManagementInfo (): Promise<antares.UsersManagementInfo> {
+      const { currentUser, canManage } = await this._usersContext();
+      const { rows: roles } = await this.raw('SELECT RDB$ROLE_NAME AS NAME FROM RDB$ROLES ORDER BY RDB$ROLE_NAME');
+
+      return {
+         currentUser,
+         canManage,
+         hasHost: false,
+         canRename: false,
+         passwordRequired: true,
+         attributes: [
+            { name: 'firstName', type: 'text', group: 'account', default: null },
+            { name: 'middleName', type: 'text', group: 'account', default: null },
+            { name: 'lastName', type: 'text', group: 'account', default: null },
+            { name: 'active', type: 'boolean', group: 'account', default: true },
+            { name: 'admin', type: 'boolean', group: 'account', default: false, disabled: !canManage }
+         ],
+         globalPrivileges: [],
+         scopes: [],
+         roles: roles.map(row => trimmed(row.NAME) as string)
+      };
+   }
+
+   async getUsersList (): Promise<antares.UserAccount[]> {
+      const { currentUser, canManage } = await this._usersContext();
+      // Users without admin rights see only their own account
+      const { rows } = await this.raw('SELECT SEC$USER_NAME AS NAME, SEC$PLUGIN AS PLUGIN, SEC$ACTIVE AS ACTIVE FROM SEC$USERS ORDER BY SEC$USER_NAME');
+
+      return rows.map(row => {
+         const name = trimmed(row.NAME) as string;
+         return {
+            name,
+            plugin: trimmed(row.PLUGIN) as string,
+            editable: canManage || name === currentUser.name,
+            disabled: !row.ACTIVE
+         };
+      });
+   }
+
+   async getUserDetails (user: antares.UserIdentity): Promise<antares.UserDetails> {
+      const name = this._dialect.quoteString(user.name);
+      const plugin = user.plugin ? ` AND SEC$PLUGIN = ${this._dialect.quoteString(user.plugin)}` : '';
+
+      const { rows: [row] } = await this.raw(`SELECT * FROM SEC$USERS WHERE SEC$USER_NAME = ${name}${plugin}`);
+      if (!row) throw new Error(`User ${user.name} not found`);
+
+      const { rows: roles } = await this.raw(`SELECT RDB$RELATION_NAME AS NAME FROM RDB$USER_PRIVILEGES WHERE RDB$PRIVILEGE = 'M' AND RDB$USER_TYPE = 8 AND RDB$USER = ${name} ORDER BY 1`);
+
+      return {
+         name: trimmed(row.SEC$USER_NAME) as string,
+         plugin: trimmed(row.SEC$PLUGIN) as string,
+         attributes: this._users.attributesOfRow(row),
+         globalPrivileges: [],
+         privileges: {},
+         roles: roles.map(r => trimmed(r.NAME) as string)
+      };
+   }
+
+   /** Runs users management statements one by one, with passwords masked in the logs */
+   private async _runUserStatements (statements: string[], password?: string) {
+      const secrets = password ? [this._dialect.quoteString(password)] : [];
+      for (const sql of statements)
+         await this.raw(sql, { split: false, logContent: maskSecrets(sql, secrets) });
+   }
+
+   async createUser (params: antares.SaveUserParams) {
+      await this._runUserStatements(this._users.createUser(params), params.password);
+   }
+
+   async alterUser (params: antares.SaveUserParams) {
+      await this._runUserStatements(this._users.alterUser(params), params.password);
+   }
+
+   async dropUser (user: antares.UserIdentity) {
+      await this._runUserStatements(this._users.dropUser(await this.getUserDetails(user)));
+   }
+
    async createTable (params: antares.CreateTableParams) {
-      const {
-         fields,
-         foreigns,
-         indexes,
-         options
-      } = params;
-      const newColumns: string[] = [];
-      const newIndexes: string[] = [];
-      const newForeigns: string[] = [];
-
-      let sql = `CREATE TABLE "${options.name}"`;
-
-      // ADD FIELDS
-      fields.forEach(field => {
-         const typeInfo = this.getTypeInfo(field.type);
-         const length = typeInfo?.length ? field.enumValues || field.numLength || field.charLength || field.datePrecision : false;
-
-         newColumns.push(`"${field.name}" 
-            ${field.type.toUpperCase()}${length ? `(${length})` : ''} 
-            ${field.default !== null ? `DEFAULT ${field.default || '\'\''}` : ''}
-            ${field.nullable ? '' : 'NOT NULL'}`);
-      });
-
-      // ADD INDEX
-      indexes.forEach(index => {
-         const fields = index.fields.map(field => `"${field}"`).join(',');
-         const type = index.type;
-
-         newIndexes.push(`CONSTRAINT "${index.name}" ${type === 'PRIMARY' ? 'PRIMARY KEY' : type} (${fields})`);
-      });
-
-      // ADD FOREIGN KEYS
-      foreigns.forEach(foreign => {
-         newForeigns.push(`
-            ADD CONSTRAINT "${foreign.constraintName}" 
-            FOREIGN KEY ("${foreign.field}") REFERENCES "${foreign.refTable}" ("${foreign.refField}") 
-            ${foreign.onUpdate !== 'RESTRICT' ? `ON UPDATE ${foreign.onUpdate}` : ''}
-            ${foreign.onDelete !== 'RESTRICT' ? `ON DELETE ${foreign.onDelete}` : ''}
-         `);
-      });
-
-      sql = `${sql} (${[...newColumns, ...newIndexes].join(', ')})`;
-
-      if (newForeigns.length)
-         sql = `${sql}; ALTER TABLE "${options.name}" ${newForeigns.join(';')}`;
-
-      return await this.raw(sql);
+      return await this.raw(this._ddl.createTable(params));
    }
 
    async alterTable (params: antares.AlterTableParams) {
-      const {
-         table,
-         additions,
-         deletions,
-         changes,
-         indexChanges,
-         foreignChanges
-      } = params;
+      const { indexChanges } = params;
+      let constraintIndexes: Set<string> | undefined;
 
-      let sql = `ALTER TABLE "${table}" `;
-      const alterColumns: string[] = [];
-      const newForeigns: string[] = [];
-
-      // OPTIONS
-      // if ('comment' in options) alterColumns.push(`COMMENT='${options.comment}'`);
-      // if ('engine' in options) alterColumns.push(`ENGINE=${options.engine}`);
-      // if ('autoIncrement' in options) alterColumns.push(`AUTO_INCREMENT=${+options.autoIncrement}`);
-      // if ('collation' in options) alterColumns.push(`COLLATE='${options.collation}'`);
-
-      // ADD FIELDS
-      additions.forEach(addition => {
-         const typeInfo = this.getTypeInfo(addition.type);
-         const length = typeInfo.length ? addition.enumValues || addition.numLength || addition.charLength || addition.datePrecision : false;
-
-         alterColumns.push(`ADD "${addition.name}" 
-            ${addition.type.toUpperCase()}${length ? `(${length})` : ''} 
-            ${addition.default !== null ? `DEFAULT ${addition.default || '\'\''}` : ''}
-            ${addition.nullable ? '' : 'NOT NULL'}`);
-      });
-
-      // ADD INDEX
-      indexChanges.additions.forEach(addition => {
-         const fields = addition.fields.map(field => `"${field}"`).join(',');
-         const type = addition.type;
-
-         alterColumns.push(`ADD CONSTRAINT "${addition.name}" ${type === 'PRIMARY' ? 'PRIMARY KEY' : type} (${fields})`);
-      });
-
-      // ADD FOREIGN KEYS
-      foreignChanges.additions.forEach(foreign => {
-         newForeigns.push(`
-            ADD CONSTRAINT "${foreign.constraintName}" 
-            FOREIGN KEY ("${foreign.field}") REFERENCES "${foreign.refTable}" ("${foreign.refField}") 
-            ${foreign.onUpdate !== 'RESTRICT' ? `ON UPDATE ${foreign.onUpdate}` : ''}
-            ${foreign.onDelete !== 'RESTRICT' ? `ON DELETE ${foreign.onDelete}` : ''}
+      // A UNIQUE index can be a constraint or a CREATE UNIQUE INDEX: the catalog tells how to drop it
+      if (indexChanges.changes.length || indexChanges.deletions.length) {
+         const { rows } = await this.raw<antares.QueryResult<{ INDEX_NAME: string }>>(`
+            SELECT rdb$index_name AS INDEX_NAME
+            FROM rdb$relation_constraints
+            WHERE rdb$relation_name = '${params.table}' AND rdb$index_name IS NOT NULL
          `);
-      });
+         constraintIndexes = new Set(rows.map(row => row.INDEX_NAME.trim()));
+      }
 
-      // CHANGE FIELDS
-      changes.forEach(change => {
-         const typeInfo = this.getTypeInfo(change.type);
-         const length = typeInfo.length ? change.enumValues || change.numLength || change.charLength || change.datePrecision : false;
-
-         if (change.orgName !== change.name)
-            alterColumns.push(`ALTER COLUMN "${change.orgName}" TO "${change.name}"`);
-
-         alterColumns.push(`ALTER COLUMN "${change.name}" TYPE ${change.type.toUpperCase()}${length ? `(${length}${change.numScale ? `,${change.numScale}` : ''})` : ''}`);
-
-         if (change.default !== null)
-            alterColumns.push(`ALTER COLUMN "${change.name}" SET DEFAULT ${change.default || '\'\''}`);
-
-         alterColumns.push(`ALTER COLUMN "${change.name}" ${!change.nullable ? 'SET ' : 'DROP '} NOT NULL`);
-         // TODO: position
-      });
-
-      // CHANGE INDEX
-      indexChanges.changes.forEach(change => {
-         alterColumns.push(`DROP CONSTRAINT "${change.oldName}"`);
-         const fields = change.fields.map(field => `"${field}"`).join(',');
-         const type = change.type;
-
-         alterColumns.push(`ADD CONSTRAINT "${change.name}" ${type === 'PRIMARY' ? 'PRIMARY KEY' : type} (${fields})`);
-      });
-
-      // CHANGE FOREIGN KEYS
-      foreignChanges.changes.forEach(change => {
-         alterColumns.push(`DROP CONSTRAINT "${change.oldName}"`);
-         alterColumns.push(`
-            ADD CONSTRAINT "${change.constraintName}" 
-            FOREIGN KEY ("${change.field}") REFERENCES "${change.refTable}" ("${change.refField}") 
-            ${change.onUpdate !== 'RESTRICT' ? `ON UPDATE ${change.onUpdate}` : ''}
-            ${change.onDelete !== 'RESTRICT' ? `ON DELETE ${change.onDelete}` : ''}
-         `);
-      });
-
-      // DROP FIELDS
-      deletions.forEach(deletion => {
-         alterColumns.push(`DROP "${deletion.name}"`);
-      });
-
-      // DROP INDEX
-      indexChanges.deletions.forEach(deletion => {
-         alterColumns.push(`DROP CONSTRAINT "${deletion.name}"`);
-      });
-
-      // DROP FOREIGN KEYS
-      foreignChanges.deletions.forEach(deletion => {
-         alterColumns.push(`DROP CONSTRAINT "${deletion.constraintName}"`);
-      });
-
-      if (alterColumns.length)
-         sql += alterColumns.join(', ');
-
-      if (newForeigns.length)
-         sql = `${sql}; ALTER TABLE "${table}" ${newForeigns.join(';')}`;
-
-      return await this.raw(sql);
+      return await this.raw(this._ddl.alterTable(params, constraintIndexes));
    }
 
    // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -640,13 +631,11 @@ export class FirebirdSQLClient extends BaseClient {
    }
 
    async truncateTable (params: { schema: string; table: string }) {
-      const sql = `DELETE FROM "${params.table}"`;
-      return await this.raw(sql);
+      return await this.raw(this._ddl.truncateTable(params));
    }
 
    async dropTable (params: { schema: string; table: string }) {
-      const sql = `DROP TABLE "${params.table}"`;
-      return await this.raw(sql);
+      return await this.raw(this._ddl.dropTable(params));
    }
 
    async getViewInformations ({ view }: { schema: string; view: string }) {
@@ -666,8 +655,7 @@ export class FirebirdSQLClient extends BaseClient {
    }
 
    async dropView (params: { schema: string; view: string }) {
-      const sql = `DROP VIEW "${params.view}"`;
-      return await this.raw(sql);
+      return await this.raw(this._ddl.dropView(params));
    }
 
    async alterView ({ view }: { view: antares.AlterViewParams }) {
@@ -681,8 +669,7 @@ export class FirebirdSQLClient extends BaseClient {
    }
 
    async createView (params: antares.CreateViewParams) {
-      const sql = `CREATE VIEW "${params.name}" AS ${params.sql}`;
-      return await this.raw(sql);
+      return await this.raw(this._ddl.createView(params));
    }
 
    async getTriggerInformations ({ trigger }: { schema: string; trigger: string }) {
@@ -727,8 +714,7 @@ export class FirebirdSQLClient extends BaseClient {
    }
 
    async dropTrigger (params: { schema: string; trigger: string }) {
-      const sql = `DROP TRIGGER  "${params.trigger}"`;
-      return await this.raw(sql);
+      return await this.raw(this._ddl.dropTrigger(params));
    }
 
    async alterTrigger ({ trigger } : {trigger: antares.AlterTriggerParams}) {
@@ -747,14 +733,22 @@ export class FirebirdSQLClient extends BaseClient {
    }
 
    async createTrigger (params: antares.CreateTriggerParams) {
-      const eventsString = Array.isArray(params.event) ? params.event.join(' OR ') : params.event;
+      return await this.raw(this._ddl.createTrigger(params), { split: false });
+   }
 
-      const sql = `
-         CREATE TRIGGER "${params.name}" FOR "${params.table}"
-         ${params.activation} ${eventsString}
-         AS ${params.sql}
-      `;
-      return await this.raw(sql, { split: false });
+   /** System table columns added by newer Firebird versions, checked once per client */
+   private readonly _systemColumns = new Map<string, Promise<boolean>>();
+
+   /** Whether a system table has a column, e.g. RDB$PROCEDURES.RDB$SQL_SECURITY (Firebird 4+) */
+   private _hasSystemColumn (relation: string, field: string) {
+      const key = `${relation}.${field}`;
+      if (!this._systemColumns.has(key)) {
+         this._systemColumns.set(key, this.raw<antares.QueryResult<{ FOUND: number }>>(`
+            SELECT COUNT(*) AS FOUND FROM RDB$RELATION_FIELDS
+            WHERE RDB$RELATION_NAME = '${relation}' AND RDB$FIELD_NAME = '${field}'
+         `).then(({ rows }) => Number(rows[0]?.FOUND) > 0).catch(() => false));
+      }
+      return this._systemColumns.get(key);
    }
 
    async getRoutineInformations ({ routine }: { schema: string; routine: string }) {
@@ -781,7 +775,7 @@ export class FirebirdSQLClient extends BaseClient {
             RDB$DESCRIPTION AS COMMENT, 
             RDB$PROCEDURE_SOURCE AS SOURCE, 
             RDB$OWNER_NAME AS DEFINER,
-            RDB$SQL_SECURITY AS SECURITY
+            ${await this._hasSystemColumn('RDB$PROCEDURES', 'RDB$SQL_SECURITY') ? 'RDB$SQL_SECURITY' : 'NULL'} AS SECURITY
          FROM RDB$PROCEDURES 
          WHERE RDB$SYSTEM_FLAG = 0
          AND RDB$PROCEDURE_NAME = '${routine}';
@@ -792,23 +786,7 @@ export class FirebirdSQLClient extends BaseClient {
             SELECT 
                p.RDB$PARAMETER_NAME AS PARAMETER_NAME,
                p.RDB$PARAMETER_TYPE AS CONTEXT,
-               CASE f.RDB$FIELD_TYPE
-                  WHEN 261 THEN 'BLOB'
-                  WHEN 14 THEN 'CHAR'
-                  WHEN 40 THEN 'CSTRING'
-                  WHEN 11 THEN 'D_FLOAT'
-                  WHEN 27 THEN 'DOUBLE PRECISION'
-                  WHEN 10 THEN 'FLOAT'
-                  WHEN 16 THEN 'BIGINT'
-                  WHEN 8 THEN 'INTEGER'
-                  WHEN 9 THEN 'QUAD'
-                  WHEN 7 THEN 'SMALLINT'
-                  WHEN 12 THEN 'DATE'
-                  WHEN 13 THEN 'TIME'
-                  WHEN 35 THEN 'TIMESTAMP'
-                  WHEN 37 THEN 'VARCHAR'
-                  ELSE 'UNKNOWN'
-               END AS FIELD_TYPE,
+               ${FIELD_TYPE} AS FIELD_TYPE,
                f.RDB$FIELD_LENGTH AS FIELD_LENGTH,
                f.RDB$FIELD_PRECISION AS FIELD_PRECISION,
                f.RDB$FIELD_SCALE AS FIELD_SCALE
@@ -855,8 +833,7 @@ export class FirebirdSQLClient extends BaseClient {
    }
 
    async dropRoutine (params: { routine: string }) {
-      const sql = `DROP PROCEDURE "${params.routine}"`;
-      return await this.raw(sql);
+      return await this.raw(this._ddl.dropRoutine(params));
    }
 
    async alterRoutine ({ routine }: {routine: antares.AlterRoutineParams}) {
@@ -875,33 +852,7 @@ export class FirebirdSQLClient extends BaseClient {
    }
 
    async createRoutine (params: antares.CreateRoutineParams) {
-      const inParams = 'parameters' in params
-         ? params.parameters
-            .filter(param => param.context === 'IN')
-            .reduce((acc: string[], curr) => {
-               acc.push(`"${curr.name}" ${curr.type}${curr.length ? `(${curr.length})` : ''}`);
-               return acc;
-            }, []).join(',')
-         : '';
-
-      const ourParams = 'parameters' in params
-         ? params.parameters
-            .filter(param => param.context === 'OUT')
-            .reduce((acc: string[], curr) => {
-               acc.push(`"${curr.name}" ${curr.type}${curr.length ? `(${curr.length})` : ''}`);
-               return acc;
-            }, []).join(',')
-         : '';
-
-      const sql = `
-         CREATE PROCEDURE "${params.name}"(${inParams})
-         ${ourParams ? `RETURNS (${ourParams})` : ''}
-         SQL SECURITY ${params.security}
-         AS 
-            ${params.sql}
-         `;
-
-      return await this.raw(sql, { split: false });
+      return await this.raw(this._ddl.createRoutine(params), { split: false });
    }
 
    async getEngines () {
@@ -939,78 +890,15 @@ export class FirebirdSQLClient extends BaseClient {
    }
 
    async commitTab (tabUid: string) {
-      const connection = this._connectionsToCommit.get(tabUid);
-      if (connection) {
-         connection.commit();
-         return this.destroyConnectionToCommit(tabUid);
-      }
+      await this._connections.commitTab(tabUid);
    }
 
    async rollbackTab (tabUid: string) {
-      const connection = this._connectionsToCommit.get(tabUid);
-      if (connection) {
-         connection.rollback();
-         return this.destroyConnectionToCommit(tabUid);
-      }
+      await this._connections.rollbackTab(tabUid);
    }
 
    destroyConnectionToCommit (tabUid: string) {
-      this._connectionsToCommit.delete(tabUid);
-   }
-
-   getSQL () {
-      // LIMIT
-      const limitRaw = this._query.limit ? ` FIRST ${this._query.limit}` : '';
-
-      // OFFSET
-      const offsetRaw = this._query.offset ? ` SKIP ${this._query.offset}` : '';
-
-      // SELECT
-      const selectArray = this._query.select.reduce(this._reducer, []);
-      let selectRaw = '';
-
-      if (selectArray.length)
-         selectRaw = selectArray.length ? `SELECT${limitRaw||''}${offsetRaw||''} ${selectArray.join(', ')} ` : `SELECT${limitRaw||''}${offsetRaw||''} * `;
-
-      // FROM
-      let fromRaw = '';
-
-      if (!this._query.update.length && !Object.keys(this._query.insert).length && !!this._query.from)
-         fromRaw = 'FROM';
-      else if (Object.keys(this._query.insert).length)
-         fromRaw = 'INTO';
-
-      fromRaw += this._query.from ? ` "${this._query.from}" ` : '';
-
-      // WHERE
-      const whereArray = this._query.where
-         .reduce(this._reducer, [])
-         ?.map(clausole => clausole.replace('= null', 'IS NULL'));
-      const whereRaw = whereArray.length ? `WHERE ${whereArray.join(' AND ')} ` : '';
-
-      // UPDATE
-      const updateArray = this._query.update.reduce(this._reducer, []);
-      const updateRaw = updateArray.length ? `SET ${updateArray.join(', ')} ` : '';
-
-      // INSERT
-      let insertRaw = '';
-
-      if (this._query.insert.length) {
-         const fieldsList = Object.keys(this._query.insert[0]).map(col => '"' + col + '"');
-         const rowsList = this._query.insert.map(el => `(${Object.values(el).join(', ')})`);
-
-         insertRaw = `(${fieldsList.join(', ')}) VALUES ${rowsList.join(', ')} `;
-      }
-
-      // GROUP BY
-      const groupByArray = this._query.groupBy.reduce(this._reducer, []);
-      const groupByRaw = groupByArray.length ? `GROUP BY ${groupByArray.join(', ')} ` : '';
-
-      // ORDER BY
-      const orderByArray = this._query.orderBy.reduce(this._reducer, []);
-      const orderByRaw = orderByArray.length ? `ORDER BY ${orderByArray.join(', ')} ` : '';
-
-      return `${selectRaw}${updateRaw ? `UPDATE${' '+limitRaw||''}` : ''}${insertRaw ? 'INSERT ' : ''}${this._query.delete ? 'DELETE ' : ''}${fromRaw}${updateRaw}${whereRaw}${groupByRaw}${orderByRaw}${' '+(this._query.delete ? ` ROWS ${this._query.limit}` : '')||''}${insertRaw}`;
+      this._connections.closeTab(tabUid);
    }
 
    async raw<T = antares.QueryResult> (sql: string, args?: antares.QueryParams) {
@@ -1025,7 +913,7 @@ export class FirebirdSQLClient extends BaseClient {
          alias: string;
        }
 
-      this._logger({ cUid: this._cUid, content: sql, level: 'query' });
+      this._logger({ cUid: this._cUid, content: args?.logContent ?? sql, level: 'query' });
 
       args = {
          nest: false,
@@ -1037,7 +925,7 @@ export class FirebirdSQLClient extends BaseClient {
       };
 
       if (!args.comments)
-         sql = removeComments(sql);
+         sql = removeComments(sql, 'firebird');
 
       const resultsArr = [];
       let paramsArr = [];
@@ -1045,44 +933,27 @@ export class FirebirdSQLClient extends BaseClient {
          ? this._querySplitter(sql, 'firebird')
          : [sql];
 
-      let connection: firebird.Database | firebird.Transaction;
-      const isPool = this._poolSize;
+      const lease = await this._connections.acquire(args);
+      const connection = lease.connection;
 
-      if (!args.autocommit && args.tabUid) { // autocommit OFF
-         if (this._connectionsToCommit.has(args.tabUid))
-            connection = this._connectionsToCommit.get(args.tabUid);
-         else {
-            connection = await this.getConnection();
-
-            const transaction = await new Promise<firebird.Transaction>((resolve, reject) => {
-               (connection as firebird.Database).transaction(firebird.ISOLATION_READ_COMMITTED, (err, transaction) => {
-                  if (err) reject(err);
-                  else resolve(transaction);
-               });
-            });
-            connection = transaction;
-            this._connectionsToCommit.set(args.tabUid, transaction);
-         }
-      }
-      else { // autocommit ON
-         if (isPool) {
-            const pool = this._connection as firebird.ConnectionPool;
-            connection = await new Promise<firebird.Database>((resolve, reject) => {
-               pool.get((err, db) => {
-                  if (err) reject(err);
-                  else resolve(db);
-               });
-            });
-         }
-         else
-            connection = this._connection as firebird.Database;
-      }
+      // Statements of the script, to tell where it stopped if one fails
+      const statementCount = queries.filter(statement => statement).length;
+      let statementIndex = 0;
 
       for (const query of queries) {
          if (!query) continue;
+         statementIndex++;
+
+         // Every statement is already committed: the COMMIT of scripts (e.g. dumps for isql) would fail on the driver transaction
+         if (args.autocommit && /^\s*COMMIT(\s+WORK)?\s*;?\s*$/i.test(query)) {
+            resultsArr.push({ rows: false, report: null, fields: [], keys: [], duration: 0 });
+            continue;
+         }
+
          const timeStart = new Date();
          let timeStop;
          let keysArr: antares.QueryForeign[] = [];
+         let truncated = false;
 
          // eslint-disable-next-line @typescript-eslint/no-explicit-any
          const { rows, report, fields, keys, duration }: any = await new Promise((resolve, reject) => {
@@ -1099,21 +970,46 @@ export class FirebirdSQLClient extends BaseClient {
                   type: string;
                   length: number;
                   key?: string;
+                  generated?: string;
+                  generatedStorage?: 'VIRTUAL' | 'STORED';
               }[];
 
                try {
+                  // With maxRows the rows are streamed: the ones beyond the limit are read and discarded
+                  const keptRows: unknown[] = [];
+                  const queryOptions = args.maxRows
+                     ? {
+                        asObject: false,
+                        asStream: true,
+                        on: (row: unknown) => {
+                           if (keptRows.length < args.maxRows) keptRows.push(row);
+                           else truncated = true;
+                        }
+                     }
+                     : { asObject: false };
+
                   queryResult = await new Promise<unknown[]>((resolve, reject) => {
                      // eslint-disable-next-line @typescript-eslint/no-explicit-any
                      (connection as any).query(query, [], async (err: any, res: any, fields: FieldData[]) => { // <- fields is not natively typed or documented
-                        if (err) reject(err);
-                        else {
+                        if (err) {
+                           reject(err);
+                           return;
+                        }
+                        // Streamed rows: the driver returns an empty array
+                        if (args.maxRows && Array.isArray(res)) res = keptRows;
+
+                        try { // An error here would leave the query pending forever
                            const remappedResponse = [];
+                           // Array rows: object rows would lose columns with the same name
+                           const aliases = fields ? uniqueColumnNames(fields.map(field => field.alias)) : [];
 
                            if (res) {
                               for (const row of res) {
                                  for (const key in row) {
                                     if (Buffer.isBuffer(row[key]))
                                        row[key] = row[key].toString('binary');
+                                    else if (row[key] instanceof Date && this._types[fields?.[Number(key)]?.type] === 'TIME')
+                                       row[key] = timeOfDay(row[key]);
                                     else if (typeof row[key] === 'function') {
                                        const result = await new Promise((resolve, reject) => {
                                           // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1141,12 +1037,12 @@ export class FirebirdSQLClient extends BaseClient {
                            }
 
                            if (fields) {
-                              remappedFields = fields.map(field => {
+                              remappedFields = fields.map((field, i) => {
                                  const fieldType = this._getType(this._types[field.type], field.subType);
 
                                  return {
                                     name: field.alias,
-                                    alias: field.alias,
+                                    alias: aliases[i],
                                     orgName: field.field,
                                     schema: args.schema,
                                     table: field.relation,
@@ -1159,9 +1055,12 @@ export class FirebirdSQLClient extends BaseClient {
                               });
                            }
 
-                           resolve(remappedResponse);
+                           resolve(fields ? arrayRowsToObjects(remappedResponse, aliases) : remappedResponse);
                         }
-                     });
+                        catch (error) {
+                           reject(error);
+                        }
+                     }, queryOptions);
                   });
 
                   if (args.details) {
@@ -1178,10 +1077,19 @@ export class FirebirdSQLClient extends BaseClient {
 
                            try { // Column details
                               const indexes = await this.getTableIndexes(paramObj);
+                              // Computed columns are read only in the results
+                              const computed = (await this.getTableColumns(paramObj)).filter(column => column.generated);
                               remappedFields = remappedFields.map(field => {
-                                 const fieldIndex = indexes.find(i => i.column === field.name);
-                                 if (fieldIndex) {
-                                    const key = fieldIndex.type === 'PRIMARY KEY' ? 'pri' : fieldIndex.type === 'UNIQUE' ? 'uni' : 'fk';
+                                 const column = field.orgTable === paramObj.table && computed.find(c => c.name === field.orgName);
+                                 if (column) field = { ...field, generated: column.generated, generatedStorage: column.generatedStorage };
+                                 // A column can be in several indexes: the strongest key wins
+                                 const types = indexes.filter(i => i.column === field.name).map(i => i.type);
+                                 if (types.length) {
+                                    const key = types.includes('PRIMARY')
+                                       ? 'pri'
+                                       : types.includes('UNIQUE')
+                                          ? 'uni'
+                                          : types.includes('FOREIGN KEY') ? 'fk' : 'mul';
                                     field = { ...field, key };
                                  }
 
@@ -1189,12 +1097,7 @@ export class FirebirdSQLClient extends BaseClient {
                               });
                            }
                            catch (err) {
-                              if (args.autocommit) {
-                                 this._runningConnections.delete(args.tabUid);
-                                 (connection as firebird.Database).detach();
-                              }
-
-                              this.destroy();
+                              lease.release();
                               reject(err);
                            }
 
@@ -1203,12 +1106,7 @@ export class FirebirdSQLClient extends BaseClient {
                               keysArr = keysArr ? [...keysArr, ...response] : response;
                            }
                            catch (err) {
-                              if (args.autocommit) {
-                                 this._runningConnections.delete(args.tabUid);
-                                 (connection as firebird.Database).detach();
-                              }
-
-                              this.destroy();
+                              lease.release();
                               reject(err);
                            }
                         }
@@ -1216,10 +1114,8 @@ export class FirebirdSQLClient extends BaseClient {
                   }
                }
                catch (err) {
+                  lease.release();
                   reject(err);
-                  this.destroy();
-                  if (args.autocommit)
-                     (connection as firebird.Database).detach();
                }
 
                timeStop = new Date();
@@ -1232,21 +1128,37 @@ export class FirebirdSQLClient extends BaseClient {
                   keys: keysArr
                });
             })();
-         });
+         }).catch(failedStatement(query, statementIndex, statementCount, resultsArr, { client: 'firebird', hints: firebirdErrorHints }));
 
-         resultsArr.push({ rows, report, fields, keys, duration });
+         resultsArr.push({ rows, report, fields, keys, duration, ...(truncated ? { truncated } : {}) });
       }
 
-      if (args.autocommit)
-         (connection as firebird.Database).detach();
+      lease.release();
 
       const result = resultsArr.length === 1 ? resultsArr[0] : resultsArr;
 
       return result as unknown as T;
    }
 
-   getVariables (): null[] {
-      return [];
+   /** RDB$CONFIG (Firebird 4+, rows visible to administrators); otherwise the properties of the database */
+   async getVariables () {
+      try {
+         const { rows } = await this.raw<antares.QueryResult<ConfigRow>>(
+            'SELECT RDB$CONFIG_NAME, RDB$CONFIG_VALUE, RDB$CONFIG_DEFAULT, RDB$CONFIG_SOURCE FROM RDB$CONFIG ORDER BY RDB$CONFIG_NAME'
+         );
+         if (rows.length) return mapFirebirdConfig(rows);
+      }
+      catch (_) {}
+
+      const { rows } = await this.raw<antares.QueryResult<Record<string, unknown>>>(`
+         SELECT MON$PAGE_SIZE, MON$SQL_DIALECT, MON$ODS_MAJOR, MON$ODS_MINOR, MON$FORCED_WRITES, MON$SWEEP_INTERVAL,
+            MON$PAGE_BUFFERS, MON$READ_ONLY, MON$RESERVE_SPACE, MON$CREATION_DATE, MON$OWNER
+         FROM MON$DATABASE`);
+      return mapFirebirdDatabaseInfo(rows[0] ?? {});
+   }
+
+   async getDefaultCollation (): Promise<string | null> {
+      return null;
    }
 
    getCollations (): null[] {

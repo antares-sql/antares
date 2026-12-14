@@ -2,6 +2,7 @@
    <div
       ref="tableWrapper"
       class="vscroll no-outline"
+      :class="{ 'no-type-colors': !dataTypeColors }"
       tabindex="0"
       :style="{ 'height': resultsSize + 'px' }"
       @blur="deselectRows"
@@ -14,6 +15,7 @@
          :context-event="contextEvent"
          :selected-rows="selectedRows"
          :selected-cell="selectedCell"
+         :key-usage="keyUsage"
          :mode="mode"
          @show-delete-modal="showDeleteConfirmModal"
          @set-null="setNull"
@@ -21,9 +23,23 @@
          @fill-cell="fillCell"
          @copy-row="copyRow"
          @duplicate-row="duplicateRow"
+         @go-to-foreign-key="goToForeignKey"
+         @filter-by-value="emit('filter-by-value', $event)"
          @close-context="closeContext"
       />
-      <ul v-if="resultsWithRows.length > 1" class="tab tab-block result-tabs">
+      <HeaderContext
+         v-if="headerContext"
+         :context-event="headerContext.event"
+         :can-hide="visibleFieldsCount > 1"
+         :has-hidden="hiddenSet.size > 0"
+         @action="onHeaderAction"
+         @close-context="headerContext = null"
+      />
+      <ul
+         v-if="resultsWithRows.length > 1"
+         v-tablist="t('general.results')"
+         class="tab tab-block result-tabs"
+      >
          <li
             v-for="(result, index) in resultsWithRows"
             :key="index"
@@ -34,21 +50,67 @@
             <a>{{ result.fields ? result.fields[0]?.tableAlias ?? result.fields[0]?.table : `${t('general.results')} #${index}` }} ({{ result.rows.length }})</a>
          </li>
       </ul>
-      <div ref="table" class="table table-hover">
+      <div
+         class="text-assistive"
+         aria-live="polite"
+         aria-atomic="true"
+      >
+         {{ cellAnnouncement }}
+      </div>
+      <div
+         ref="table"
+         class="table table-hover"
+         role="grid"
+         :aria-label="t('general.results')"
+         :aria-rowcount="sortedResults.length + 1"
+         :aria-colcount="visibleFieldsCount + (showRowNumbers ? 1 : 0)"
+      >
          <div class="thead">
-            <div class="tr">
+            <div class="tr" role="row">
+               <div
+                  v-if="showRowNumbers"
+                  class="th row-number"
+                  role="columnheader"
+                  :aria-label="t('application.rowNumber')"
+               >
+                  <div>#</div>
+               </div>
                <div
                   v-for="(field, index) in filteredFields"
+                  v-show="!hiddenSet.has(field.name)"
                   :key="index"
                   class="th c-hand"
+                  role="columnheader"
+                  :aria-sort="ariaSort(field)"
                   :title="`${field.type} ${fieldLength(field) ? `(${fieldLength(field)})` : ''}`"
                >
-                  <div ref="columnResize" class="column-resizable">
-                     <div class="table-column-title" @click="sort(field)">
+                  <button
+                     v-if="hiddenRuns.before[field.name]"
+                     type="button"
+                     class="hidden-columns-marker hidden-columns-marker-before"
+                     :title="hiddenMarkerLabel(hiddenRuns.before[field.name])"
+                     :aria-label="hiddenMarkerLabel(hiddenRuns.before[field.name])"
+                     @click.stop="showColumns(hiddenRuns.before[field.name])"
+                  >
+                     {{ hiddenRuns.before[field.name].length }}
+                  </button>
+                  <div
+                     ref="columnResize"
+                     class="column-resizable"
+                     :class="{
+                        'has-marker-before': hiddenRuns.before[field.name],
+                        'has-marker-after': hiddenRuns.after.length && field.name === lastVisibleField
+                     }"
+                  >
+                     <div
+                        v-button
+                        class="table-column-title"
+                        @click="sort(field)"
+                        @contextmenu.prevent="openHeaderContext($event, field)"
+                     >
                         <div v-if="field.key" :title="keyName(field.key)">
                            <BaseIcon
-                              icon-name="mdiKey"
-                              :rotate="45"
+                              icon-name="key"
                               :size="14"
                               class="column-key c-help mt-1 mr-1"
                               :class="`key-${field.key}`"
@@ -57,18 +119,28 @@
                         <span>{{ field.alias || field.name }}</span>
                         <BaseIcon
                            v-if="isSortable && currentSort[resultsetIndex]?.field === field.name || currentSort[resultsetIndex]?.field === `${field.tableAlias || field.table}.${field.name}`"
-                           :icon-name="currentSort[resultsetIndex].dir === 'asc' ? 'mdiSortAscending' : 'mdiSortDescending'"
+                           :icon-name="currentSort[resultsetIndex].dir === 'asc' ? 'sort-asc' : 'sort-desc'"
                            :size="18"
                            class="sort-icon ml-1"
                         />
                         <BaseIcon
                            v-else
-                           icon-name="mdiMinus"
+                           icon-name="minus"
                            :size="18"
                            class="sort-icon d-invisible"
                         />
                      </div>
                   </div>
+                  <button
+                     v-if="hiddenRuns.after.length && field.name === lastVisibleField"
+                     type="button"
+                     class="hidden-columns-marker hidden-columns-marker-after"
+                     :title="hiddenMarkerLabel(hiddenRuns.after)"
+                     :aria-label="hiddenMarkerLabel(hiddenRuns.after)"
+                     @click.stop="showColumns(hiddenRuns.after)"
+                  >
+                     {{ hiddenRuns.after.length }}
+                  </button>
                </div>
             </div>
          </div>
@@ -78,6 +150,7 @@
             :items="sortedResults"
             :item-height="rowHeight"
             class="tbody"
+            role="rowgroup"
             :visible-height="resultsSize"
             :scroll-element="scrollElement"
          >
@@ -87,17 +160,20 @@
                   :key="row._antares_id"
                   :item-height="rowHeight"
                   :row="row"
+                  :row-number="showRowNumbers ? rowNumberOffset + rowIndexes.get(row._antares_id) + 1 : null"
                   :fields="fieldsObj"
+                  :hidden-keys="hiddenKeys"
                   :key-usage="keyUsage"
                   :element-type="elementType"
-                  :class="{ 'selected': selectedRows.includes(row._antares_id) }"
-                  :selected="selectedRows.includes(row._antares_id)"
-                  :selected-cell="selectedRows.length === 1 && selectedRows.includes(row._antares_id) ? selectedField : null"
+                  :class="{ 'selected': selectedRowsSet.has(row._antares_id) }"
+                  :selected="selectedRowsSet.has(row._antares_id)"
+                  :selected-cell="selectedRows.length === 1 && selectedRowsSet.has(row._antares_id) ? selectedField : null"
                   @start-editing="isEditingRow = true"
                   @stop-editing="isEditingRow = false"
                   @select-row="selectRow"
                   @update-field="updateField($event, row)"
                   @contextmenu="contextMenu"
+                  @ctrl-click-cell="handleForeignKeyClick"
                />
             </template>
          </BaseVirtualScroll>
@@ -111,7 +187,7 @@
          <template #header>
             <div class="d-flex">
                <BaseIcon
-                  icon-name="mdiDelete"
+                  icon-name="trash"
                   class="mr-1"
                   :size="24"
                />
@@ -133,7 +209,7 @@
          <template #header>
             <div class="d-flex">
                <BaseIcon
-                  icon-name="mdiFileExport"
+                  icon-name="file+up"
                   class="mr-1"
                   :size="24"
                />
@@ -178,7 +254,7 @@
          <template #header>
             <div class="d-flex">
                <BaseIcon
-                  icon-name="mdiFileExport"
+                  icon-name="file+up"
                   class="mr-1"
                   :size="24"
                />
@@ -252,14 +328,16 @@
 
 <script setup lang="ts">
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { BLOB, DATE, DATETIME, LONG_TEXT, TEXT, TIME } from 'common/fieldTypes';
-import { QueryResult, TableField } from 'common/interfaces/antares';
+import { faker } from '@faker-js/faker';
+import { BLOB, DATE, DATETIME, LONG_TEXT, STRUCTURED_TEXT, TEXT, TIME } from 'common/fieldTypes';
+import { QueryForeign, QueryResult, TableField } from 'common/interfaces/antares';
 import { TableUpdateParams } from 'common/interfaces/tableApis';
-import { fakerCustom } from 'common/libs/fakerCustom';
-import { jsonToSqlInsert } from 'common/libs/sqlUtils';
+import { dateTimePattern, formatDateTime, isValidDateTime } from 'common/libs/dates';
+import { fakeValue as generateFakeValue } from 'common/libs/fakerCustom';
+import { plainNumber } from 'common/libs/plainNumber';
+import { escapeAndQuote, jsonToSqlInsert } from 'common/libs/sqlUtils';
 import { uidGen } from 'common/libs/uidGen';
 import * as json2php from 'json2php';
-import * as moment from 'moment';
 import { storeToRefs } from 'pinia';
 import { Component, computed, nextTick, onMounted, onUnmounted, onUpdated, Prop, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -269,24 +347,26 @@ import BaseIcon from '@/components/BaseIcon.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import BaseVirtualScroll from '@/components/BaseVirtualScroll.vue';
 import TableContext from '@/components/WorkspaceTabQueryTableContext.vue';
+import HeaderContext from '@/components/WorkspaceTabQueryTableHeaderContext.vue';
 import WorkspaceTabQueryTableRow from '@/components/WorkspaceTabQueryTableRow.vue';
+import { useFillHeight } from '@/composables/useFillHeight';
 import { copyText } from '@/libs/copyText';
+import { columnsToShowOnly, hiddenColumnRuns, omitColumns } from '@/libs/tableColumns';
 import { unproxify } from '@/libs/unproxify';
-import { useConsoleStore } from '@/stores/console';
+import { useNotificationsStore } from '@/stores/notifications';
 import { useSettingsStore } from '@/stores/settings';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
-import { exportRows } from '../libs/exportRows';
+import { ExportFormat, exportRows, formatRows } from '../libs/exportRows';
 
 const { t } = useI18n();
 
 const settingsStore = useSettingsStore();
-const consoleStore = useConsoleStore();
-const { getWorkspace } = useWorkspacesStore();
+const workspacesStore = useWorkspacesStore();
+const { getWorkspace, newTab } = workspacesStore;
+const { addNotification } = useNotificationsStore();
 
-const { /* dataTabLimit: pageSize, */ defaultCopyType } = storeToRefs(settingsStore);
-
-const { consoleHeight } = storeToRefs(consoleStore);
+const { dataTabLimit, defaultCopyType, dataTypeColors, showRowNumbers } = storeToRefs(settingsStore);
 
 const props = defineProps({
    results: Array as Prop<QueryResult[]>,
@@ -297,15 +377,24 @@ const props = defineProps({
       type: Number,
       required: false
    },
-   isSelected: Boolean,
-   elementType: { type: String, default: 'table' }
+   /** The tab is shown (its group shows it and the workspace is selected) */
+   isVisible: Boolean,
+   /** The tab is the one in use: it gets shortcuts, saving and breadcrumbs */
+   isActive: Boolean,
+   elementType: { type: String, default: 'table' },
+   /** Query mode: the query can be run again sorted by a column (a single SELECT) */
+   isSortableQuery: { type: Boolean, default: true },
+   /** Table mode: names of the hidden columns (v-model). Null where columns can't be hidden (query tabs) */
+   hiddenColumns: { type: Array as Prop<string[]>, default: null }
 });
 
 const emit = defineEmits([
    'update-field',
    'delete-selected',
    'hard-sort',
-   'duplicate-row'
+   'duplicate-row',
+   'filter-by-value',
+   'update:hiddenColumns'
 ]);
 
 const resultTable: Ref<Component & { updateWindow: () => void }> = ref(null);
@@ -317,6 +406,7 @@ const isContext = ref(false);
 const isDeleteConfirmModal = ref(false);
 const hasFocus = ref(false);
 const contextEvent = ref(null);
+const headerContext: Ref<{ event: MouseEvent; field: TableField }> = ref(null);
 const selectedCell = ref(null);
 const selectedRows = ref([]);
 const currentSort: Ref<{field: string; dir: 'asc' | 'desc'}[]> = ref([]);
@@ -354,12 +444,26 @@ const primaryField = computed(() => {
 });
 
 const isSortable = computed(() => {
+   if (props.mode === 'query' && !props.isSortableQuery) return false;
    return fields.value.every(field => field.name);
 });
 
 // const isHardSort = computed(() => {
 //    return props.mode === 'table' && localResults.value.length === pageSize.value;
 // });
+
+/** Position of each row in the grid, by _antares_id: computed only while row numbers are shown */
+const rowIndexes = computed(() => {
+   const indexes = new Map<string, number>();
+   if (showRowNumbers.value)
+      sortedResults.value.forEach((row: any, index) => indexes.set(row._antares_id, index));
+   return indexes;
+});
+
+/** Rows of the previous pages: table data counts on from page to page */
+const rowNumberOffset = computed(() => props.mode === 'table' && props.page > 1
+   ? (props.page - 1) * dataTabLimit.value
+   : 0);
 
 const sortedResults = computed(() => {
    // if (currentSort.value[resultsetIndex.value] && !isHardSort.value) {
@@ -389,6 +493,9 @@ const sortedResults = computed(() => {
    // else
    return localResults.value;
 });
+
+// O(1) lookups for the rendered rows (selectedRows can hold every row after a select all)
+const selectedRowsSet = computed(() => new Set(selectedRows.value));
 
 const resultsWithRows = computed(() => props.results.filter(result => result.rows.length));
 const fields = computed(() => resultsWithRows.value.length ? resultsWithRows.value[resultsetIndex.value].fields : []);
@@ -431,8 +538,46 @@ const fieldsObj = computed(() => {
    return {};
 });
 
+/** Column visibility (table mode) */
+const hiddenSet = computed(() => new Set(props.hiddenColumns ?? []));
+/** Keys of the rows of the hidden columns */
+const hiddenKeys = computed(() => new Set(Object.keys(fieldsObj.value).filter(key => hiddenSet.value.has(fieldsObj.value[key]?.name))));
+const visibleFieldsCount = computed(() => filteredFields.value.filter(field => !hiddenSet.value.has(field.name)).length);
+const hiddenRuns = computed(() => hiddenColumnRuns(filteredFields.value, hiddenSet.value));
+const lastVisibleField = computed(() => [...filteredFields.value].reverse().find(field => !hiddenSet.value.has(field.name))?.name);
+
+const setHiddenColumns = (columns: string[]) => {
+   emit('update:hiddenColumns', columns);
+   // A hidden column can't keep the cell selection
+   if (selectedField.value && columns.includes(fieldsObj.value[selectedField.value]?.name))
+      selectedField.value = null;
+};
+
+const showColumns = (columns: string[]) => {
+   setHiddenColumns((props.hiddenColumns ?? []).filter(col => !columns.includes(col)));
+};
+
+const hiddenMarkerLabel = (columns: string[]) => t('database.showHiddenColumns', { n: columns.length, columns: columns.join(', ') }, columns.length);
+
+const openHeaderContext = (event: MouseEvent, field: TableField) => {
+   if (props.hiddenColumns === null) return;
+   headerContext.value = { event, field };
+};
+
+const onHeaderAction = (action: 'hide' | 'show-only' | 'show-all') => {
+   const field = headerContext.value?.field;
+   if (!field) return;
+
+   if (action === 'hide')
+      setHiddenColumns([...(props.hiddenColumns ?? []), field.name]);
+   else if (action === 'show-only')
+      setHiddenColumns(columnsToShowOnly(filteredFields.value, field.name));
+   else
+      setHiddenColumns([]);
+};
+
 const fieldLength = (field: TableField) => {
-   if ([...BLOB, ...LONG_TEXT].includes(field.type)) return null;
+   if ([...BLOB, ...LONG_TEXT, ...STRUCTURED_TEXT].includes(field.type)) return null;
    else if (TEXT.includes(field.type)) return field.charLength;
    else if (field.numScale) return `${field.numPrecision}, ${field.numScale}`;
    return field.length;
@@ -487,37 +632,20 @@ const setLocalResults = () => {
       : [];
 };
 
-const resizeResults = () => {
-   if (resultTable.value && props.isSelected) {
-      const el = tableWrapper.value;
-
-      if (el) {
-         let sizeToSubtract = 0;
-         const footer = document.getElementById('footer');
-         if (footer) sizeToSubtract += footer.offsetHeight;
-
-         sizeToSubtract += consoleHeight.value;
-
-         const size = window.innerHeight - el.getBoundingClientRect().top - sizeToSubtract;
-         resultsSize.value = size;
-      }
-      resultTable.value.updateWindow();
-   }
-};
+const { refresh: resizeResults } = useFillHeight(tableWrapper, height => {
+   resultsSize.value = height;
+   resultTable.value?.updateWindow();
+});
 
 const refreshScroller = () => resizeResults();
 
-const updateField = (payload: { field: string; type: string; content: any }, row: { [key: string]: any }) => {
+const updateField = (payload: { field: string; key?: string; type: string; content: any }, row: { [key: string]: any }) => {
    const orgRow: any = localResults.value.find((lr: any) => lr._antares_id === row._antares_id);
 
    Object.keys(orgRow).forEach(key => { // remap the row
-      if (orgRow[key] instanceof Date && moment(orgRow[key]).isValid()) { // if datetime
-         let datePrecision = '';
+      if (orgRow[key] instanceof Date && isValidDateTime(orgRow[key])) { // if datetime
          const precision = fields.value.find(field => field.name === key)?.datePrecision;
-         for (let i = 0; i < precision; i++)
-            datePrecision += i === 0 ? '.S' : 'S';
-
-         orgRow[key] = moment(orgRow[key]).format(`YYYY-MM-DD HH:mm:ss${datePrecision}`);
+         orgRow[key] = formatDateTime(orgRow[key], dateTimePattern(precision));
       }
    });
 
@@ -535,6 +663,97 @@ const updateField = (payload: { field: string; type: string; content: any }, row
 
 const closeContext = () => {
    isContext.value = false;
+
+   // After a mouse click on a menu item the focus is lost: give it back to the grid, so that
+   // the shortcuts keep working and a click elsewhere clears the selection as before
+   nextTick(() => {
+      const active = document.activeElement;
+      if (!isDeleteConfirmModal.value && (!active || active === document.body))
+         tableWrapper.value?.focus({ preventScroll: true });
+   });
+};
+
+/**
+ * Escapes an identifier (schema, table, or field name) for safe use in SQL queries.
+ * Handles embedded quote characters by doubling them according to database conventions.
+ * @param wrapper - The engine identifier quote (customizations.elementsWrapper: ` for MySQL/MariaDB, " for the others)
+ * @param identifier - The identifier to escape
+ * @returns The escaped and quoted identifier
+ */
+const escapeIdentifier = (wrapper: string, identifier: unknown): string => {
+   // Validate identifier is a string
+   if (typeof identifier !== 'string')
+      throw new Error(`Invalid identifier: expected string, got ${typeof identifier}`);
+
+   return wrapper + identifier.replaceAll(wrapper, wrapper + wrapper) + wrapper;
+};
+
+const buildForeignKeyQuery = (fk: QueryForeign, value: any): string => {
+   const schema = fk.refSchema;
+   const table = fk.refTable;
+   const field = fk.refField;
+   const wrapper = customizations.value.elementsWrapper || '"';
+
+   // Quote and escape identifiers with the engine identifier quote
+   let quotedTable: string;
+
+   // Build the quoted table reference (with optional schema)
+   if (schema && typeof schema === 'string')
+      quotedTable = `${escapeIdentifier(wrapper, schema)}.${escapeIdentifier(wrapper, table)}`;
+
+   else
+      quotedTable = escapeIdentifier(wrapper, table);
+
+   const quotedField = escapeIdentifier(wrapper, field);
+
+   // Format the value for the WHERE clause
+   let formattedValue: string;
+   if (value === null)
+      return `SELECT * FROM ${quotedTable} WHERE ${quotedField} IS NULL`;
+
+   else if (typeof value === 'string')
+      formattedValue = escapeAndQuote(value, workspaceClient.value);
+
+   else if (typeof value === 'number' || typeof value === 'bigint')
+      formattedValue = String(value);
+
+   else if (typeof value === 'boolean')
+      formattedValue = value ? 'TRUE' : 'FALSE';
+
+   else
+      formattedValue = escapeAndQuote(String(value), workspaceClient.value);
+
+   return `SELECT * FROM ${quotedTable} WHERE ${quotedField} = ${formattedValue}`;
+};
+
+const goToForeignKey = (fk: QueryForeign) => {
+   if (!selectedCell.value) return;
+
+   // Get the current cell value
+   const selectedRow = localResults.value.find((row: any) => row._antares_id === selectedRows.value[0]);
+   if (!selectedRow) return;
+
+   // Find the actual field value - handle both "field" and "table.field" formats
+   let cellValue: any;
+   const orgField = selectedCell.value.orgField;
+   if (orgField in selectedRow)
+      cellValue = selectedRow[orgField];
+
+   else {
+      // Try with just the field name
+      const fieldName = orgField.includes('.') ? orgField.split('.').pop() : orgField;
+      const matchingKey = Object.keys(selectedRow).find(k => k === fieldName || k.endsWith(`.${fieldName}`));
+      if (matchingKey)
+         cellValue = selectedRow[matchingKey];
+   }
+
+   const sql = buildForeignKeyQuery(fk, cellValue);
+   newTab({ uid: props.connUid, content: sql, type: 'query', schema: fk.refSchema || workspaceSchema.value, autorun: true });
+};
+
+const handleForeignKeyClick = (payload: { keyUsage: QueryForeign; value: any }) => {
+   const sql = buildForeignKeyQuery(payload.keyUsage, payload.value);
+   newTab({ uid: props.connUid, content: sql, type: 'query', schema: payload.keyUsage.refSchema || workspaceSchema.value, autorun: true });
 };
 
 const showDeleteConfirmModal = (e: any) => {
@@ -552,7 +771,7 @@ const hideDeleteConfirmModal = () => {
 
 const deleteSelected = () => {
    closeContext();
-   const rows = JSON.parse(JSON.stringify(localResults.value)).filter((row: any) => selectedRows.value.includes(row._antares_id)).map((row: any) => {
+   const rows = JSON.parse(JSON.stringify(localResults.value)).filter((row: any) => selectedRowsSet.value.has(row._antares_id)).map((row: any) => {
       delete row._antares_id;
       return row;
    });
@@ -568,7 +787,7 @@ const deleteSelected = () => {
 };
 
 const setNull = () => {
-   const row = localResults.value.find((row: any) => selectedRows.value.includes(row._antares_id));
+   const row = localResults.value.find((row: any) => selectedRowsSet.value.has(row._antares_id));
 
    const params = {
       primary: primaryField.value?.name,
@@ -578,13 +797,14 @@ const setNull = () => {
       row,
       orgRow: row,
       field: selectedCell.value.field,
+      key: selectedCell.value.orgField,
       content: null as string
    };
    emit('update-field', params);
 };
 
 const copyCell = () => {
-   const row: any = localResults.value.find((row: any) => selectedRows.value.includes(row._antares_id));
+   const row: any = localResults.value.find((row: any) => selectedRowsSet.value.has(row._antares_id));
    const cellName = Object.keys(row).find(prop => [
       selectedCell.value.field,
       selectedCell.value.orgField,
@@ -594,25 +814,25 @@ const copyCell = () => {
    let valueToCopy = row[cellName];
    if (typeof valueToCopy === 'object')
       valueToCopy = JSON.stringify(valueToCopy);
-   copyText(valueToCopy);
+   copyText(plainNumber(valueToCopy));
 };
 
 const copyRow = (format: string) => {
    let contentToCopy;
 
    if (selectedRows.value.length === 1) {
-      const row = localResults.value.find((row: any) => selectedRows.value.includes(row._antares_id));
+      const row = localResults.value.find((row: any) => selectedRowsSet.value.has(row._antares_id));
       const rowToCopy = unproxify(row);
       // eslint-disable-next-line @typescript-eslint/ban-ts-comment
       // @ts-ignore
       delete rowToCopy._antares_id;
-      contentToCopy = rowToCopy;
+      contentToCopy = omitColumns([rowToCopy], hiddenKeys.value)[0];
    }
    else {
-      contentToCopy = unproxify(localResults.value).filter((row: any) => selectedRows.value.includes(row._antares_id)).map((row: any) => {
+      contentToCopy = omitColumns(unproxify(localResults.value).filter((row: any) => selectedRowsSet.value.has(row._antares_id)).map((row: any) => {
          delete row._antares_id;
          return row;
-      });
+      }), hiddenKeys.value);
    }
 
    if (format === 'json')
@@ -638,7 +858,7 @@ const copyRow = (format: string) => {
          csv.push(Object.keys(contentToCopy[0]).join(';'));
 
       for (const row of contentToCopy)
-         csv.push(Object.values(row).map(col => typeof col === 'string' ? `"${col}"` : col).join(';'));
+         csv.push(Object.values(row).map(col => typeof col === 'string' ? `"${col}"` : plainNumber(col)).join(';'));
 
       copyText(csv.join('\n'));
    }
@@ -647,7 +867,7 @@ const copyRow = (format: string) => {
       if (!Array.isArray(contentToCopy)) contentToCopy = [contentToCopy];
 
       for (const row of contentToCopy)
-         arrayContent.push(Object.values(row));
+         arrayContent.push(Object.values(row).map(plainNumber));
 
       const htmlContent = createHtmlTable(arrayContent);
       const htmlBlob = new Blob([htmlContent.outerHTML], { type: 'text/html' });
@@ -664,6 +884,10 @@ const copyRow = (format: string) => {
       const printer = json2php.make({ linebreak: '\n', indent: '\t', shortArraySyntax: true });
       const phpString = printer(contentToCopy);
       copyText(phpString);
+   }
+   else if (format === 'md') {
+      if (!Array.isArray(contentToCopy)) contentToCopy = [contentToCopy];
+      copyText(formatRows({ type: 'md', content: contentToCopy, table: getTable(resultsetIndex.value) }));
    }
 };
 
@@ -687,7 +911,7 @@ const createHtmlTable = (tableData: Array<string[]>) => {
 };
 
 const fillCell = (event: { name: string; group: string; type: string }) => {
-   const row = localResults.value.find((row: any) => selectedRows.value.includes(row._antares_id));
+   const row = localResults.value.find((row: any) => selectedRowsSet.value.has(row._antares_id));
    let fakeValue;
    let datePrecision = '';
 
@@ -696,10 +920,10 @@ const fillCell = (event: { name: string; group: string; type: string }) => {
          datePrecision += i === 0 ? '.S' : 'S';
    }
 
-   fakeValue = (fakerCustom as any)[event.group][event.name]();
+   fakeValue = generateFakeValue(faker, event.group, event.name);
    const isDateType = [...DATE, ...DATETIME].includes(selectedCell.value.type);
    if (isDateType)
-      fakeValue = moment(fakeValue).format(`YYYY-MM-DD HH:mm:ss${datePrecision}`);
+      fakeValue = formatDateTime(fakeValue as Date | string | number, `YYYY-MM-DD HH:mm:ss${datePrecision}`);
    else if (['string', 'number'].includes(typeof fakeValue)) {
       if (typeof fakeValue === 'number')
          fakeValue = String(fakeValue);
@@ -707,7 +931,7 @@ const fillCell = (event: { name: string; group: string; type: string }) => {
          fakeValue = fakeValue.substring(0, selectedCell.value.length < 1024 ? Number(selectedCell.value.length) : 1024);
    }
    else if (TIME.includes(selectedCell.value.type))
-      fakeValue = moment(fakeValue).format(`HH:mm:ss${datePrecision}`);
+      fakeValue = formatDateTime(fakeValue as Date | string | number, `HH:mm:ss${datePrecision}`);
 
    const params = {
       primary: primaryField.value?.name,
@@ -717,6 +941,7 @@ const fillCell = (event: { name: string; group: string; type: string }) => {
       row,
       orgRow: row,
       field: selectedCell.value.field,
+      key: selectedCell.value.orgField,
       content: fakeValue
    };
 
@@ -724,17 +949,25 @@ const fillCell = (event: { name: string; group: string; type: string }) => {
 };
 
 const duplicateRow = () => {
-   const row = localResults.value.find((row: any) => selectedRows.value.includes(row._antares_id));
+   const row = localResults.value.find((row: any) => selectedRowsSet.value.has(row._antares_id));
    const rowToDuplicate = JSON.parse(JSON.stringify(row));
    delete rowToDuplicate._antares_id;
    emit('duplicate-row', rowToDuplicate);
 };
 
 const applyUpdate = (params: TableUpdateParams) => {
-   const { primary, id, field, table, content } = params;
+   const { primary, id, field, table, content, key, row: editedRow } = params;
 
    localResults.value = localResults.value.map((row: any) => {
-      if (row[primary] === id)// only fieldName
+      if (key && key in row) { // Key of the edited cell, also with table aliases (#637)
+         const isSameRecord = primaryField.value && id !== null && id !== undefined
+            ? getPrimaryValue(row) === id
+            : row._antares_id === editedRow?._antares_id;
+
+         if (isSameRecord)
+            row[key] = content;
+      }
+      else if (row[primary] === id)// only fieldName
          row[field] = content;
       else if (row[`${table}.${primary}`] === id)// table.fieldName
          row[`${table}.${field}`] = content;
@@ -785,6 +1018,9 @@ const selectAllRows = (e: KeyboardEvent) => {
 };
 
 const deselectRows = (e: Event) => {
+   // The context menu takes the focus when it opens: its actions work on the current selection
+   if (e.type === 'blur' && isContext.value) return;
+
    if (!isEditingRow.value) {
       if (!isDeleteConfirmModal.value)
          selectedRows.value = [];
@@ -805,6 +1041,24 @@ const contextMenu = (event: MouseEvent, cell: any) => {
    contextEvent.value = event;
    isContext.value = true;
 };
+
+const ariaSort = (field: TableField) => {
+   const sort = currentSort.value[resultsetIndex.value];
+   if (!sort || (sort.field !== field.name && sort.field !== `${field.tableAlias || field.table}.${field.name}`)) return undefined;
+   return sort.dir === 'asc' ? 'ascending' : 'descending';
+};
+
+/** Read by screen readers (live region) while moving between cells with the keyboard */
+const cellAnnouncement = computed(() => {
+   if (selectedRows.value.length !== 1 || !selectedField.value) return '';
+   const index = sortedResults.value.findIndex((row: any) => row._antares_id === selectedRows.value[0]);
+   if (index < 0) return '';
+   const value = (sortedResults.value[index] as any)[selectedField.value];
+   const text = value === null || value === undefined
+      ? 'NULL'
+      : typeof value === 'object' && !(value instanceof Date) ? JSON.stringify(value) : String(value);
+   return `${selectedField.value}: ${text.slice(0, 200)}. ${t('database.row')} ${index + 1} / ${sortedResults.value.length}`;
+});
 
 const sort = (field: TableField) => {
    if (!isSortable.value || props.isQuering) return;
@@ -832,7 +1086,9 @@ const sort = (field: TableField) => {
    // if (isHardSort.value) {
    emit('hard-sort', {
       field: currentSort.value[resultsetIndex.value].field,
-      dir: currentSort.value[resultsetIndex.value].dir
+      dir: currentSort.value[resultsetIndex.value].dir,
+      // Position in the result, to sort queries by column number (names can repeat or be expressions)
+      position: fields.value.indexOf(field) + 1
    });
    // }
 };
@@ -848,7 +1104,43 @@ const selectResultset = (index: number) => {
    resultsetIndex.value = index;
 };
 
-const downloadTable = (format: 'csv' | 'json' | 'sql' | 'php', table: string, popup = false) => {
+/** Exports and copies hold what the grid shows: the hidden columns are left out */
+const getExportableRows = () => sortedResults.value.map((row: any) => {
+   const clonedRow = { ...row };
+   delete clonedRow._antares_id;
+   for (const key of hiddenKeys.value) delete clonedRow[key];
+   return clonedRow;
+});
+
+const getExportableFields = () => {
+   const exportable = JSON.parse(JSON.stringify(fieldsObj.value)) as {
+      [key: string]: { type: string; datePrecision: number };
+   };
+   for (const key of hiddenKeys.value) delete exportable[key];
+   return exportable;
+};
+
+const copyTable = async (format: ExportFormat, table: string) => {
+   if (!sortedResults.value || !sortedResults.value.length) return;
+
+   const content = formatRows({
+      type: format,
+      content: getExportableRows(),
+      fields: getExportableFields(),
+      client: workspaceClient.value,
+      table: getTable(resultsetIndex.value) || table
+   });
+
+   try {
+      await navigator.clipboard.writeText(content);
+      addNotification({ status: 'success', message: t('general.copiedToClipboard') });
+   }
+   catch (err) {
+      addNotification({ status: 'error', message: err.stack });
+   }
+};
+
+const downloadTable = (format: ExportFormat, table: string, popup = false) => {
    if (!sortedResults.value) return;
 
    if (format === 'sql' && !popup && customizations.value.exportByChunks) {
@@ -875,18 +1167,10 @@ const downloadTable = (format: 'csv' | 'json' | 'sql' | 'php', table: string, po
       csvModalRequest.value = false;
    }
 
-   const rows = sortedResults.value.map((row: any) => {
-      const clonedRow = { ...row };
-      delete clonedRow._antares_id;
-      return clonedRow;
-   });
-
    exportRows({
       type: format,
-      content: rows,
-      fields: JSON.parse(JSON.stringify(fieldsObj.value)) as {
-         [key: string]: { type: string; datePrecision: number };
-      },
+      content: getExportableRows(),
+      fields: getExportableFields(),
       client: workspaceClient.value,
       table,
       page: props.page,
@@ -896,7 +1180,7 @@ const downloadTable = (format: 'csv' | 'json' | 'sql' | 'php', table: string, po
 };
 
 const onKey = async (e: KeyboardEvent) => {
-   if (!props.isSelected)
+   if (!props.isActive)
       return;
 
    if (!hasFocus.value)
@@ -922,9 +1206,17 @@ const onKey = async (e: KeyboardEvent) => {
 
    // row navigation stuff
    if (!(e.ctrlKey || e.metaKey) && (e.code.includes('Arrow') || e.code === 'Tab') && sortedResults.value.length > 0 && !e.altKey) {
-      e.preventDefault();
+      const aviableFields = Object.keys(sortedResults.value[0]).slice(0, -1) // removes _antares_id
+         .filter(key => !hiddenKeys.value.has(key));
 
-      const aviableFields = Object.keys(sortedResults.value[0]).slice(0, -1); // removes _antares_id
+      // Tab leaves the grid (no keyboard trap) when no row is selected or from the last/first cell of the row
+      if (e.code === 'Tab') {
+         const fieldIndex = aviableFields.indexOf(selectedField.value);
+         const atEdge = e.shiftKey ? fieldIndex <= 0 : fieldIndex === aviableFields.length - 1;
+         if (!selectedRows.value.length || atEdge) return;
+      }
+
+      e.preventDefault();
 
       if (!selectedField.value)
          selectedField.value = aviableFields[0];
@@ -1026,7 +1318,8 @@ defineExpose({
    refreshScroller,
    resetSort,
    resizeResults,
-   downloadTable
+   downloadTable,
+   copyTable
 });
 
 watch(() => props.results, () => {
@@ -1036,17 +1329,6 @@ watch(() => props.results, () => {
 
 watch(resultsetIndex, () => {
    setLocalResults();
-});
-
-watch(() => props.isSelected, async (val) => {
-   if (val) {
-      await nextTick();
-      refreshScroller();
-   }
-});
-
-watch(consoleHeight, () => {
-   resizeResults();
 });
 
 onUpdated(() => {
@@ -1063,12 +1345,10 @@ onUpdated(() => {
 });
 
 onMounted(() => {
-   window.addEventListener('resize', resizeResults);
    window.addEventListener('keydown', onKey);
 });
 
 onUnmounted(() => {
-   window.removeEventListener('resize', resizeResults);
    window.removeEventListener('keydown', onKey);
 });
 
@@ -1093,6 +1373,46 @@ onUnmounted(() => {
 .table-column-title {
    display: flex;
    align-items: center;
+}
+
+// Hidden columns: a marker where they were, with how many; a click shows them again
+// More specific than the padding of `.th > div` in main.scss
+.table .th > .column-resizable.has-marker-before {
+   padding-left: 1.1rem;
+}
+
+.table .th > .column-resizable.has-marker-after {
+   padding-right: 1.1rem;
+}
+
+.hidden-columns-marker {
+   position: absolute;
+   top: 50%;
+   z-index: 1;
+   min-width: 0.8rem;
+   height: 0.8rem;
+   padding: 0 0.1rem;
+   border: 0;
+   border-radius: calc(var(--radius) / 2);
+   background: var(--primary-color);
+   color: var(--primary-color-text);
+   font-size: 0.55rem;
+   font-weight: 700;
+   line-height: 0.8rem;
+   transform: translateY(-50%);
+   cursor: pointer;
+
+   &:hover {
+      background: var(--primary-color-dark);
+   }
+}
+
+.hidden-columns-marker-before {
+   left: 0.1rem;
+}
+
+.hidden-columns-marker-after {
+   right: 0.1rem;
 }
 
 .sort-icon {

@@ -1,28 +1,36 @@
 {
   "include": [
-    "./tests/**/*", 
-    "./src/main/**/*", 
-    "./src/renderer/**/*", 
-    "./src/common/**/*", 
+    "./tests/**/*",
+    "./src/main/**/*",
+    "./src/renderer/**/*",
+    "./src/common/**/*"
   ],
-  "exclude": ["./src/renderer/libs/ext-language_tools.js"],
   "compilerOptions": {
-    "baseUrl": "./",
     "target": "es2021",
     "allowJs": true,
     "module": "CommonJS",
+    "lib": ["es2022", "dom", "dom.iterable"],
+    "strict": false,
     "noImplicitAny": true,
     "jsx": "preserve",
     "types": [
       "node"
     ],
     "sourceMap": true,
+    "outDir": "./dist/tsc",
     "allowSyntheticDefaultImports": true,
     "resolveJsonModule": true,
     "removeComments": true,
+    "skipLibCheck": true,
     "paths": {
+      "src/*": ["./src/*"],
       "common/*": ["./src/common/*"],
       "@/*": ["./src/renderer/*"],
+      // conf (ESM-only, used by electron-store) exposes its types only through "exports"
+      "conf": ["./node_modules/conf/dist/source/index.d.ts"],
+      // AI agents: ACP SDK (ESM-only, v1 stable entry) and MCP SDK expose their types only through "exports"
+      "@agentclientprotocol/sdk": ["./node_modules/@agentclientprotocol/sdk/dist/v1/stable/acp.d.ts"],
+      "@modelcontextprotocol/sdk/*": ["./node_modules/@modelcontextprotocol/sdk/dist/esm/*"]
     }
   }
 }

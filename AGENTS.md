@@ -1,0 +1,154 @@
+# AGENTS.md
+
+Guide for AI agents (and humans) working on **Antares SQL**, a cross-platform SQL client (Electron + Vue 3 + TypeScript).
+Engines: MySQL/MariaDB, PostgreSQL, SQLite, Firebird SQL, SQL Server.
+See also [ARCHITECTURE.md](ARCHITECTURE.md) (processes and layers), [CONTRIBUTING.md](CONTRIBUTING.md) (contributor guide), [DESIGN.md](DESIGN.md) (UI guidelines).
+
+## Stack
+
+| Area | Tech |
+| --- | --- |
+| Shell | Electron 45 (`@electron/remote`, `nodeIntegration: true`, `contextIsolation: false`) |
+| UI | Vue 3.5 (`<script setup lang="ts">`), Pinia, vue-i18n, Spectre.css (vendored in `src/renderer/scss/spectre/`) + SCSS, CodeMirror 6 |
+| Bundling | webpack 5 (configs: main, renderer, workers), `ts-loader`, `babel-loader`, `vue-loader` |
+| Language | TypeScript 5.8 (project-local, non-strict) |
+| Persistence | `electron-store` (settings, connections; credentials encrypted via `safeStorage`) |
+| DB drivers | `mysql2`, `pg` + `pg-query-stream`, `better-sqlite3`, `node-firebird`, `mssql` (tedious), SSH tunnels via `@fabio286/ssh2-promise` |
+| Packaging | electron-builder (config in `package.json` → `build`) |
+| Tests | Vitest unit + integration, Playwright e2e ([tests/app.spec.ts](tests/app.spec.ts), minimal) and packaged-app smoke tests |
+
+## Layout
+
+```text
+src/main/                 Electron main process
+  main.ts                 Window creation, single-instance lock, lifecycle
+  ipc-handlers/           One file per domain; `ipc` injected (default ipcMain).
+                          handle.ts: `handle(channel, fn)` = sender check + success/error envelope
+  libs/
+    ClientsFactory.ts     Deprecated wrapper of db/EngineRegistry.createClient()
+    clients/              BaseClient + one class per engine (introspection/DDL; being split into db/)
+    db/                   Target architecture of the clients refactor
+      EngineRegistry.ts   One entry per engine (engines/<engine>/index.ts): client factory + optional exporter/importer
+      core/               QueryBuilder (one per query, no shared state), QueryDialect (pure SQL rendering),
+                          DdlGenerator, contracts.ts (client interfaces), formatValue.ts,
+                          SshTunnel (one per client, shared by pool/tabs/workers), ConnectionLease
+      engines/<engine>/   <Engine>Dialect: quoting, literals, JSON comparison
+                          <Engine>Ddl: pure CREATE/ALTER/DROP builders (client only executes; multi-step ops
+                          like alterTrigger stay in the client)
+                          <Engine>Connections: pool/single connection, tab transactions, running query ids,
+                          keepalive; raw() borrows via acquire(), frees with lease.release()
+                          <Engine>Parsers: pure parsers of server metadata (SHOW CREATE, pg_get_functiondef...)
+    exporters/ importers/ Dump/import logic run in worker threads. Importers extend ScriptImporter
+                          (split by common/libs/sqlScanner, the editor splitter; COPY data streamed)
+    misc/                 validateSender (IPC origin check), ipcLogger
+    ai/                   AI agents: acp/ = ACP client (process, session, permission policy),
+                          mcp/ = Antares MCP server (structure tools, localhost HTTP + token), AgentSessionManager
+  workers/                exporter.ts / importer.ts (worker_threads entries, own webpack config)
+src/renderer/             Vue app (index.ts, App.vue)
+  components/             SFCs, prefixes Base*, The*, Modal*, Workspace*, WorkspaceTab*, SettingBar*
+  stores/                 Pinia (workspaces.ts is the core: connections, tabs, structure)
+  ipc-api/                Static classes wrapping ipcRenderer.invoke, one per ipc-handlers file
+  composables/ libs/ scss/ i18n/ (one file per locale, en-US is the reference)
+src/common/               Shared main/renderer: interfaces/ (antares.ts holds most types),
+                          customizations/ (per-engine flags over defaults.ts), data-types/, fieldTypes.ts, shortcuts.ts, libs/
+scripts/                  devRunner.js, devtoolsInstaller.js, translationCheck.ts, vitest.js (Vitest inside Electron)
+tests/
+  unit/                   Vitest, no I/O. clients/sqlGeneration.spec.ts = SQL snapshots of every client
+  integration/            Against the docker DBs (pin known unfixed bugs with `it.fails`)
+  fixtures/introspection/ Recorded rows + expected outputs, replayed offline by clients/introspection.spec.ts
+  helpers/                rawRecorder (record/replay raw()), offlineClient
+  packaged/               Packaged-app smoke tests
+  release/                Release check on the packaged app: upgrade from the last published stable/beta
+                          (portable builds driven over CDP, data seeded by the old app) + per-engine e2e
+docker/                   Test DBs (MySQL, MariaDB, PostgreSQL, Firebird, SQL Server) + SSH server, non-standard
+                          ports; docker-compose.legacy.yml = oldest supported versions (local only)
+packaging/aur/antares-sql-bin/  AUR PKGBUILD (repackages the .deb), published by .github/workflows/aur-publish.yml
+```
+
+**Path aliases** (keep [tsconfig.json](tsconfig.json) `paths` and each `webpack.*.config.js` `resolve.alias` in sync): `common/*` → `src/common/*`; `@/*` → `src/renderer/*` (renderer); `src/*` → `src/*` (rare).
+
+## How a feature flows
+
+Component → static method in `src/renderer/ipc-api/*.ts` → `ipcRenderer.invoke('<kebab-case-event>', unproxify(params))` → handler in `src/main/ipc-handlers/*.ts`: `handle(channel, params => connections[params.uid].<method>(params))` → client method in `src/main/libs/clients/<Engine>Client.ts`. The renderer receives `{ status: 'success' | 'error', response }`.
+
+Rules:
+
+- Everything above the client class is **client-agnostic**. The renderer never branches on `client === '...'`: add a flag or value to `Customizations` (`common/customizations/<engine>.ts`, e.g. `sqlDialect`, `formatterLanguage`, `connectionString`, `procedureCall`/`functionCall`, `elementsWrapper`) and read `workspace.customizations`. MariaDB has `mariaCustomizations` (inherits MySQL). Routine calls: `common/libs/routineCalls.ts`; literals: `escapeAndQuote()` in `common/libs/sqlUtils.ts`.
+- In main, SQL values go through the engine dialect (`client.dialect.quoteString()`, `blobLiteral()`, ... or `formatValue()` for UI values): no `sqlEscaper` or engine `switch`es in handlers.
+- Client contract: [contracts.ts](src/main/libs/db/core/contracts.ts). `DatabaseClient` = what every engine has; optional features are **capability** interfaces (`RoutinesCapability`, ...) declared with `implements`, called via `requireCapability(client, 'routines')` (throws `UnsupportedCapabilityError`). No "not implemented" stubs in `BaseClient`. [capabilities.spec.ts](tests/unit/clients/capabilities.spec.ts) checks every customization-enabled feature is implemented.
+- A new capability usually touches: clients → ipc handler → ipc-api → store/component → customizations flag → i18n.
+- New engine: client (+ Dialect, Ddl, Connections, Parsers in `db/engines/<engine>/`) → `engines/<engine>/index.ts` → `EngineRegistry.ts` → customizations + data types → record introspection fixtures.
+- AI agents learn the app from `get_app_help` ([help.ts](src/main/libs/ai/mcp/help.ts)). Shortcuts and engine features are generated; the static text (window areas, settings sections, AI agents, support) is not: update it when a user-visible feature, settings section or main area is added, moved or removed. Customization flags worth telling users go in `FEATURES`.
+- Long-running export/import runs in `src/main/workers/*` (`dist/exporter.js`, `dist/importer.js`). Workers can't load `electron`: log with `workers/workerLog.ts` (`electron-log/node`), pass `app` data via `workerData`.
+
+## Commands
+
+```bash
+npm install                  # no native rebuild needed
+npm run debug                # clean dist + Vue devtools + debug-runner
+npm run debug-runner         # dev server :9080 + main/workers watch + electron (--inspect=9222, --remote-debugging-port=9223)
+npm run compile              # production webpack builds into dist/
+npm run build                # compile + electron-builder (output in build/)
+npm run build:linux:docker   # Linux deb + AppImage in a container from any OS (extra args → electron-builder)
+npm run lint / lint:fix      # eslint + stylelint (also husky pre-commit)
+npm run translation:check -- it-IT   # missing keys vs en-US
+npm test                     # unit tests (= test:unit; test:unit:watch)
+npm run test:db:up / down    # start (waits healthy, loads missing sample DBs; ANTARES_TEST_NO_SAMPLES=1 skips, as CI) / remove test DBs
+npm run test:db:samples      # (re)load samples (sakila, pagila, chinook...) + SQLite files in docker/samples/sqlite
+                             # args: mysql maria pg firebird sqlserver sqlite
+npm run test:integration     # ANTARES_TEST_ENGINES=sqlite,pg to pick engines
+npm run test:db:legacy:up    # oldest servers (MySQL 5.7, MariaDB 10.3, PG 11, Firebird 3, SQL Server 2017), other ports, no SSH;
+npm run test:integration:legacy  # local only (also Actions → "Tests (oldest supported servers)"); test:db:legacy:down
+npm run test:fixtures:record # re-record introspection fixtures after changing an introspection query (needs test DBs)
+npm run test:e2e             # compile + playwright
+npm run test:packaged        # compile + electron-builder --dir + playwright on the packaged app (externals, workers);
+                             # test:packaged-dry reuses build/
+npm run test:release         # test:packaged + tests/release (needs test DBs, Windows for the upgrade part,
+                             # gh CLI); test:release-dry reuses build/. Before a release: .claude/skills/release-check
+node scripts/appDriver.js start --build   # drive the compiled app like a user (isolated profile; see .claude/skills/run-app)
+                             # seed, open "Docker PostgreSQL", click, type, F5, ss; a11y: walk [n] [--shift], focus, ax-audit
+npx tsc --noEmit -p .        # type check .ts only (.vue checked only by the Vue VS Code extension)
+```
+
+VS Code debugging: run `npm run debug`, then the **Electron: All** compound in [.vscode/launch.json](.vscode/launch.json) (attaches to 9222 main + 9223 renderer).
+
+## Environment gotchas
+
+- **Node** 22.12+ (Electron 45, better-sqlite3 13, VueUse 15); `.nvmrc` and CI use 22.
+- **Native modules**: `better-sqlite3` is N-API with prebuilds for win/mac/linux x64+arm64, so no rebuild: no `postinstall`, `build.npmRebuild: false` (`install-app-deps` would compile it with node-gyp). No Linux `armv7l` (Electron 45 dropped it).
+  - `cpu-features` (optional ssh2 dep) is aliased to `false` in main/workers webpack; if it fails to compile, delete `node_modules/cpu-features`.
+  - ESM-only deps (electron-store 12, conf, pinia 4, VueUse 15, `@agentclientprotocol/sdk`) stay `externals` in main, loaded with `require()` (Node 24 supports `require(esm)`). TS uses `moduleResolution: node10` (ignores `exports`): map types exposed only there in `tsconfig.json` `paths` (like `conf`).
+- **`ELECTRON_RUN_AS_NODE`** may be set in VS Code/Electron terminals (Electron starts as Node, `app` undefined); `devRunner.js` deletes it.
+- **TypeScript**: VS Code's bundled TS 6.x defaults to strict and deprecates `baseUrl`, so tsconfig sets `"strict": false` and has no `baseUrl` (don't re-add). The code is not strict-null-safe: don't "fix" strictness errors unless asked.
+- `validateSender` returns `true` on Windows (`TEMP HOTFIX`).
+- **AI agents** ([ARCHITECTURE.md](ARCHITECTURE.md) → *AI agents*): main refuses prompts while `ai_enabled` is off (on by default; nothing runs until an agent is added and a connection opts in). ACP code stays in `ai/acp/` and imports only the SDK root (stable v1). Flatpak: agents run on the host via `flatpak-spawn --host` (`acp/flatpakHost.ts`, needs `--talk-name=org.freedesktop.Flatpak`), working folder in the app cache (sandbox `/tmp` is private). Snap: ACP agents refused with `agent-snap`; built-in Ollama works. Tests use the scripted agent [fakeAgent.mjs](tests/helpers/fakeAgent.mjs) (steps in `fakeAgentScripts.ts`).
+- **Stored connections** are encrypted with a key cached in the renderer `localStorage`; losing it (e.g. two dev instances) resets them. Dev: *Settings → Data → Apply debug connections* recreates connections to the docker DBs ([testConnections.ts](src/common/libs/testConnections.ts), shared with integration tests), including `SQLite <name>` for the SQLite samples and a `Docker legacy DBs` folder. Samples come from [antares-sql/test-databases](https://github.com/antares-sql/test-databases) (cached in gitignored `docker/samples/`); to change one, update that repo and bump `SAMPLES_REF` in [sampleDatabases.js](scripts/sampleDatabases.js). Engines without schemas get separate databases: Firebird `samples.fdb` (`Docker Firebird samples`), SQL Server `Northwind`, `pubs`, `AdventureWorksLT`. SQL Server sa password: `Antares_Test1!` (policy rejects the shared one).
+- **Tests run inside Electron** ([scripts/vitest.js](scripts/vitest.js)): always use the npm scripts, never `npx vitest`.
+- **Module interop**: webpack emits CommonJS, Vitest loads ESM, where `import * as x` is read-only and not callable. For CommonJS modules called/instantiated/mutated (moment, better-sqlite3, pg-query-stream...) use `import x = require('...')`; for classes use named imports (`import { EventEmitter } from 'events'`).
+- **SQL Server** (client `mssql`): T-SQL splits into batches on `GO` lines only (`splitBatches` in `sqlScanner.ts`); a batch may return several result sets. Queries use `request.batch()` (not `sp_executesql`), so `#temp` tables and `SET` options persist; tabs with autocommit off and the importer use a single-connection pool. Never `USE` another DB on a pooled connection: use `EXEC [db].sys.sp_executesql`. `MAX` columns are distinct types (`NVARCHAR(MAX)`, `VARBINARY(MAX)`). The docker DB has `READ_COMMITTED_SNAPSHOT` on, like Azure SQL.
+- **SQL snapshots** ([`__snapshots__`](tests/unit/clients/__snapshots__)) pin each client's SQL. Changes must be intentional: `npm run test:unit -- -u`, justified in the PR.
+- **Themes**: validated JSON (`common/themes/theme.ts`: metadata, `appearance` dark/light, UI color and shape tokens, editor colors + syntax, folder palette `accent`). Built-in `dark`/`light` tokens in `src/renderer/scss/themes/*.scss`; imported themes stored in `themes.json` (electron-store) and applied by `stores/themes.ts` as CSS variables on `#wrapper`, over the built-in of the same appearance. Active id: setting `application_theme`. Gallery: antares-sql/themes.
+- **Code editors** (CodeMirror 6): `QueryEditor.vue` (SQL, schema-aware completion) and `BaseTextEditor.vue` share `src/renderer/libs/editor/` (setup, themes, keymap, search widget, `sql/` dialects + completion). Never wrap an `EditorView` in a Vue `ref`. Editor colors are theme data (`EditorThemeDefinition` in `common/themes/editorTheme.ts`), no separate setting. Key bindings go through `yieldingToAppShortcuts()` (Electron runs a menu accelerator only if the page didn't handle the key).
+- **CI**: [test.yml](.github/workflows/test.yml) runs on PRs and `develop`, and gates beta/stable releases. Integration tests (docker DBs, heavy) skip pushes to `develop`: they run on PRs, releases and manual dispatch.
+
+## Conventions
+
+- 3-space indent, single quotes, semicolons, `simple-import-sort`: run `npm run lint:fix`.
+- IPC events kebab-case; Vue files PascalCase with `Base`/`The`/coupled-name prefixes.
+- Conventional Commits (commitlint: `feat|fix|docs|chore|style|refactor|build|ci|test|revert|perf`, subject not upper/Pascal/Start case). Scopes: `UI, core, MySQL, PostgreSQL, SQLite, Firebird SQL, SQL Server, Windows, Linux, MacOS, translation, deps, Flatpak`.
+- Work on `develop`; `master` is the release branch. Releases via `standard-version` (`npm run release` / `release:beta`).
+- New UI strings go in `src/renderer/i18n/en-US.ts` first; other locales fall back to English.
+
+## Accessibility
+
+Everything must work with the keyboard alone and be named for screen readers, **without changing anything for mouse users**: no focus rings after a click (focus styles come only from the modality-gated rule in `main.scss`), no focus moves after a click (check `isKeyboardModality()`). How-to: [DESIGN.md](DESIGN.md) → *Accessible components*. Building blocks:
+
+- Prefer native `<button>`. A clickable `<div>`/`<li>`/`<a>` without `href`/`BaseIcon` gets `v-button` (role, tab stop, Enter/Space; its value names icon-only elements: `v-button="t('general.close')"`). Inside composite widgets keep explicit `role`/`tabindex` (e.g. `role="menuitem" tabindex="-1"`).
+- Spectre tab bars (`ul.tab` > `li.tab-item.active`): `v-tablist`. The workspace tab bar has its own roving tabindex in `Workspace.vue`.
+- Modals: bind `trapRef` from `useFocusTrap()` to `.modal-container` (dialog role, title, focus trap/restore).
+- `BaseContextMenu` (`.context-element`, `.context-submenu`) and Spectre dropdowns (`.dropdown` > `.dropdown-toggle` + `.menu`, `libs/a11y/dropdowns.ts`) get keyboard navigation automatically.
+- Trees: `useTreeNavigation` (`<details>/<summary>` folders + `[data-tree-item]` leaves with `tabindex="-1"`).
+- Form controls are labelled by their `.form-group`'s `.form-label` (`libs/a11y/formLabels.ts`); otherwise give `aria-label`.
+- F6/Shift+F6 cycle main areas (`libs/a11y/regions.ts`): update its list when the layout changes.
+- Never `outline: none` on focusable elements without an alternative. Reduced motion (system or *Reduce motion* setting) is resolved into `<html data-reduced-motion>` (`libs/reducedMotion.ts`): check that attribute (CSS) or `isReducedMotion()` (JS), never `@media (prefers-reduced-motion)`.
+- **RTL** (Arabic, Hebrew): `App.vue` sets `dir`/`lang` from `localeDirection()` (`i18n/supported-locales.ts`). Write physical `left`/`right` CSS: `postcss-rtlcss` (override mode) adds `:where([dir="rtl"])` overrides at build time, LTR output unchanged. Exclude with `/*! rtl:ignore */` or `/*! rtl:begin:ignore */ … /*! rtl:end:ignore */` (the `!` survives Sass in production), as in `scss/_rtl.scss`. JS-computed positions (context menus, select lists, dropdowns) and arrow-key handlers check `document.documentElement.dir === 'rtl'`.

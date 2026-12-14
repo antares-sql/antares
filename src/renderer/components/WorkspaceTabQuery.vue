@@ -1,24 +1,74 @@
 <template>
    <div
-      v-show="isSelected"
+      v-show="isVisible"
       class="workspace-query-tab column col-12 columns col-gapless no-outline p-0"
       tabindex="0"
    >
       <div class="workspace-query-runner column col-12">
+         <div
+            v-if="aiState?.access"
+            class="ai-tab-banner"
+            :class="{ 'ai-tab-proposal': aiState.reason }"
+            role="status"
+         >
+            <BaseIcon
+               icon-name="chat+spark"
+               :size="16"
+               class="mr-1"
+            />
+            <span v-if="aiState.reason">
+               <strong>{{ t('ai.proposedChange') }}</strong>: {{ aiState.reason }}
+            </span>
+            <span v-else>{{ t('ai.agentHasAccess') }}</span>
+            <div class="ai-tab-banner-actions">
+               <button
+                  v-if="aiState.previewSql"
+                  type="button"
+                  class="btn btn-sm"
+                  @click="openPreview"
+               >
+                  {{ t('ai.openPreview') }}
+               </button>
+               <button
+                  type="button"
+                  class="btn btn-link btn-sm"
+                  @click="revokeAccess"
+               >
+                  {{ t('ai.revokeAccess') }}
+               </button>
+            </div>
+         </div>
          <QueryEditor
-            v-show="isSelected"
+            v-show="isVisible"
             id="query-editor"
             ref="queryEditor"
             v-model="query"
             :auto-focus="true"
             :workspace="workspace"
             :schema="breadcrumbsSchema"
-            :is-selected="isSelected"
             :height="editorHeight"
             editor-classes="editor-query"
-         />
+            formattable
+         >
+            <template #actions>
+               <button
+                  type="button"
+                  class="cm-editor-action"
+                  :disabled="!query || isQuering"
+                  :title="t('general.clear')"
+                  :aria-label="t('general.clear')"
+                  @click="clear()"
+               >
+                  <BaseIcon icon-name="eraser" :size="18" />
+               </button>
+            </template>
+         </QueryEditor>
          <div ref="resizer" class="query-area-resizer" />
-         <div ref="queryAreaFooter" class="workspace-query-runner-footer">
+         <div
+            ref="queryAreaFooter"
+            class="workspace-query-runner-footer"
+            :class="{'manual-commit': !autocommit}"
+         >
             <div class="workspace-query-buttons">
                <div
                   @mouseenter="setCancelButtonVisibility(true)"
@@ -31,7 +81,7 @@
                      :title="t('general.cancel')"
                      @click="killTabQuery()"
                   >
-                     <BaseIcon icon-name="mdiWindowClose" :size="24" />
+                     <BaseIcon icon-name="x" :size="24" />
                      <span class="d-invisible pr-1">{{ t('general.run') }}</span>
                   </button>
                   <button
@@ -43,198 +93,270 @@
                   >
                      <BaseIcon
                         class="mr-1"
-                        icon-name="mdiPlay"
+                        icon-name="play"
                         :size="24"
                      />
                      <span>{{ t('general.run') }}</span>
                   </button>
                </div>
-               <button
-                  v-if="!autocommit"
-                  class="btn btn-dark btn-sm"
-                  :class="{'loading':isQuering}"
-                  @click="commitTab()"
-               >
-                  <BaseIcon
-                     class="mr-1"
-                     icon-name="mdiCubeSend"
-                     :size="24"
-                  />
-                  <span>{{ t('database.commit') }}</span>
-               </button>
-               <button
-                  v-if="!autocommit"
-                  class="btn btn-dark btn-sm"
-                  :class="{'loading':isQuering}"
-                  @click="rollbackTab()"
-               >
-                  <BaseIcon
-                     class="mr-1"
-                     icon-name="mdiUndoVariant"
-                     :size="24"
-                  />
-                  <span>{{ t('database.rollback') }}</span>
-               </button>
-               <button
-                  class="btn btn-link btn-sm mr-0"
-                  :disabled="!query || isQuering"
-                  @click="clear()"
-               >
-                  <BaseIcon
-                     class="mr-1"
-                     icon-name="mdiDeleteSweep"
-                     :size="24"
-                  />
-                  <span>{{ t('general.clear') }}</span>
-               </button>
+               <div class="commit-group">
+                  <button
+                     v-if="!autocommit"
+                     class="btn btn-dark btn-sm commit-action mr-0"
+                     :class="{'loading':isQuering}"
+                     @click="commitTab()"
+                  >
+                     <BaseIcon
+                        class="mr-1"
+                        icon-name="box+arrow"
+                        :size="24"
+                     />
+                     <span>{{ t('database.commit') }}</span>
+                  </button>
+                  <button
+                     v-if="!autocommit"
+                     class="btn btn-dark btn-sm commit-action mr-0"
+                     :class="{'loading':isQuering}"
+                     @click="rollbackTab()"
+                  >
+                     <BaseIcon
+                        class="mr-1"
+                        icon-name="undo"
+                        :size="24"
+                     />
+                     <span>{{ t('database.rollback') }}</span>
+                  </button>
+                  <div class="dropdown">
+                     <button
+                        class="btn btn-dark btn-sm dropdown-toggle commit-mode mr-0"
+                        :title="t('database.commitMode')"
+                        tabindex="0"
+                     >
+                        <BaseIcon
+                           class="mr-1"
+                           icon-name="commit"
+                           :size="24"
+                        />
+                        <span>{{ autocommit ? t('database.autoCommit') : t('database.manualCommit') }}</span>
+                        <BaseIcon icon-name="caret-down" :size="20" />
+                     </button>
+                     <ul class="menu text-left">
+                        <li class="menu-item">
+                           <a
+                              v-button
+                              role="menuitem"
+                              tabindex="-1"
+                              class="c-hand"
+                              @click="autocommit = true"
+                           >
+                              <BaseIcon
+                                 icon-name="check"
+                                 :class="{'d-invisible': !autocommit}"
+                                 :size="18"
+                              />
+                              {{ t('database.autoCommit') }}
+                           </a>
+                        </li>
+                        <li class="menu-item">
+                           <a
+                              v-button
+                              role="menuitem"
+                              tabindex="-1"
+                              class="c-hand"
+                              @click="autocommit = false"
+                           >
+                              <BaseIcon
+                                 icon-name="check"
+                                 :class="{'d-invisible': autocommit}"
+                                 :size="18"
+                              />
+                              {{ t('database.manualCommit') }}
+                           </a>
+                        </li>
+                     </ul>
+                  </div>
+               </div>
 
                <div class="divider-vert py-3" />
 
-               <button
-                  class="btn btn-dark btn-sm"
-                  :disabled="!query || isQuering"
-                  :title="t('general.format')"
-                  @click="beautify()"
-               >
-                  <BaseIcon icon-name="mdiBrush" :size="24" />
-               </button>
-               <div class="btn-group">
-                  <button
-                     class="btn btn-dark btn-sm mr-0"
-                     :disabled="!filePath || lastSavedQuery === query"
-                     :title="t('application.saveFile')"
-                     @click="saveFile()"
-                  >
-                     <BaseIcon icon-name="mdiContentSaveCheckOutline" :size="24" />
-                  </button>
-                  <button
-                     class="btn btn-dark btn-sm mr-0"
-                     :title="t('application.saveFileAs')"
-                     @click="saveFileAs()"
-                  >
-                     <BaseIcon icon-name="mdiContentSavePlusOutline" :size="24" />
-                  </button>
-                  <button
-                     class="btn btn-dark btn-sm"
-                     :title="t('application.openFile')"
-                     @click="openFile()"
-                  >
-                     <BaseIcon icon-name="mdiFolderOpenOutline" :size="24" />
-                  </button>
-               </div>
-               <div class="btn-group">
-                  <button
-                     class="btn btn-dark btn-sm mr-0"
-                     :disabled="isQuering || (isQuerySaved || query.length < 5)"
-                     :title="t('application.saveAsNote')"
-                     @click="saveQuery()"
-                  >
-                     <BaseIcon icon-name="mdiHeartPlusOutline" :size="24" />
-                  </button>
+               <BaseToolbarOverflow>
+                  <div class="dropdown">
+                     <div class="btn-group">
+                        <button
+                           class="btn btn-dark btn-sm mr-0"
+                           :disabled="!query || lastSavedQuery === query"
+                           :title="t('application.saveFile')"
+                           @click="saveFile()"
+                        >
+                           <BaseIcon icon-name="save+check" :size="24" />
+                        </button>
+                        <button
+                           class="btn btn-dark btn-sm dropdown-toggle px-0"
+                           :title="t('application.saveOptions')"
+                           tabindex="0"
+                        >
+                           <BaseIcon icon-name="caret-down" :size="20" />
+                        </button>
+                        <ul class="menu text-left">
+                           <li class="menu-item">
+                              <a
+                                 v-button
+                                 role="menuitem"
+                                 tabindex="-1"
+                                 class="c-hand"
+                                 @click="saveFileAs()"
+                              >
+                                 <BaseIcon icon-name="save+plus" :size="18" />
+                                 {{ t('application.saveFileAs') }}
+                              </a>
+                           </li>
+                           <li class="menu-item">
+                              <a
+                                 v-button
+                                 role="menuitem"
+                                 tabindex="-1"
+                                 class="c-hand"
+                                 @click="openFile()"
+                              >
+                                 <BaseIcon icon-name="folder-open" :size="18" />
+                                 {{ t('application.openFile') }}
+                              </a>
+                           </li>
+                        </ul>
+                     </div>
+                  </div>
+                  <div class="dropdown">
+                     <div class="btn-group">
+                        <button
+                           class="btn btn-dark btn-sm mr-0"
+                           :disabled="isQuering || (isQuerySaved || query.length < 5)"
+                           :title="t('application.saveAsNote')"
+                           @click="saveQuery()"
+                        >
+                           <BaseIcon icon-name="heart+plus" :size="24" />
+                        </button>
+                        <button
+                           class="btn btn-dark btn-sm dropdown-toggle px-0"
+                           :title="t('application.noteOptions')"
+                           tabindex="0"
+                        >
+                           <BaseIcon icon-name="caret-down" :size="20" />
+                        </button>
+                        <ul class="menu text-left">
+                           <li class="menu-item">
+                              <a
+                                 v-button
+                                 role="menuitem"
+                                 tabindex="-1"
+                                 class="c-hand"
+                                 @click="openSavedModal()"
+                              >
+                                 <BaseIcon icon-name="notebook+heart" :size="18" />
+                                 {{ t('database.savedQueries') }}
+                              </a>
+                           </li>
+                        </ul>
+                     </div>
+                  </div>
                   <button
                      class="btn btn-dark btn-sm"
                      :disabled="isQuering"
-                     :title="t('database.savedQueries')"
-                     @click="openSavedModal()"
+                     :title="t('general.history')"
+                     @click="openHistoryModal()"
                   >
-                     <BaseIcon icon-name="mdiNotebookHeartOutline" :size="24" />
+                     <BaseIcon icon-name="history" :size="24" />
                   </button>
-               </div>
-               <button
-                  class="btn btn-dark btn-sm"
-                  :disabled="isQuering"
-                  :title="t('general.history')"
-                  @click="openHistoryModal()"
-               >
-                  <BaseIcon icon-name="mdiHistory" :size="24" />
-               </button>
-               <div class="dropdown table-dropdown pr-2">
-                  <button
-                     :disabled="!hasResults || isQuering"
-                     class="btn btn-dark btn-sm dropdown-toggle mr-0 pr-0"
-                     tabindex="0"
-                  >
-                     <BaseIcon
-                        class="mr-1"
-                        icon-name="mdiFileExport"
-                        :size="24"
-                     />
-                     <span>{{ t('database.export') }}</span>
-                     <BaseIcon
-                        class="mr-1"
-                        icon-name="mdiMenuDown"
-                        :size="24"
-                     />
-                  </button>
-                  <ul class="menu text-left">
+                  <template #menu>
                      <li class="menu-item">
-                        <a class="c-hand" @click="downloadTable('json')">JSON</a>
+                        <a
+                           v-button
+                           role="menuitem"
+                           tabindex="-1"
+                           class="c-hand"
+                           :class="{'disabled': !query || lastSavedQuery === query}"
+                           :aria-disabled="!query || lastSavedQuery === query"
+                           @click="saveFile()"
+                        >
+                           <BaseIcon icon-name="save+check" :size="18" />
+                           {{ t('application.saveFile') }}
+                        </a>
                      </li>
                      <li class="menu-item">
-                        <a class="c-hand" @click="downloadTable('csv')">CSV</a>
+                        <a
+                           v-button
+                           role="menuitem"
+                           tabindex="-1"
+                           class="c-hand"
+                           @click="saveFileAs()"
+                        >
+                           <BaseIcon icon-name="save+plus" :size="18" />
+                           {{ t('application.saveFileAs') }}
+                        </a>
                      </li>
                      <li class="menu-item">
-                        <a class="c-hand" @click="downloadTable('php')">{{ t('application.phpArray') }}</a>
+                        <a
+                           v-button
+                           role="menuitem"
+                           tabindex="-1"
+                           class="c-hand"
+                           @click="openFile()"
+                        >
+                           <BaseIcon icon-name="folder-open" :size="18" />
+                           {{ t('application.openFile') }}
+                        </a>
+                     </li>
+                     <li class="divider" />
+                     <li class="menu-item">
+                        <a
+                           v-button
+                           role="menuitem"
+                           tabindex="-1"
+                           class="c-hand"
+                           :class="{'disabled': isQuering || isQuerySaved || query.length < 5}"
+                           :aria-disabled="isQuering || isQuerySaved || query.length < 5"
+                           @click="saveQuery()"
+                        >
+                           <BaseIcon icon-name="heart+plus" :size="18" />
+                           {{ t('application.saveAsNote') }}
+                        </a>
                      </li>
                      <li class="menu-item">
-                        <a class="c-hand" @click="downloadTable('sql')">SQL INSERT</a>
+                        <a
+                           v-button
+                           role="menuitem"
+                           tabindex="-1"
+                           class="c-hand"
+                           :class="{'disabled': isQuering}"
+                           :aria-disabled="isQuering"
+                           @click="openSavedModal()"
+                        >
+                           <BaseIcon icon-name="notebook+heart" :size="18" />
+                           {{ t('database.savedQueries') }}
+                        </a>
                      </li>
-                  </ul>
-               </div>
-               <div class="input-group pr-2" :title="t('database.commitMode')">
-                  <BaseIcon
-                     class="input-group-addon addon-sm p-0"
-                     icon-name="mdiSourceCommit"
-                     :size="28"
-                  />
-                  <BaseSelect
-                     v-model="autocommit"
-                     :options="[{value: true, label: t('database.autoCommit')}, {value: false, label: t('database.manualCommit')}]"
-                     :option-label="(opt: any) => opt.label"
-                     :option-track-by="(opt: any) => opt.value"
-                     class="form-select select-sm text-bold"
-                  />
-               </div>
+                     <li class="divider" />
+                     <li class="menu-item">
+                        <a
+                           v-button
+                           role="menuitem"
+                           tabindex="-1"
+                           class="c-hand"
+                           :class="{'disabled': isQuering}"
+                           :aria-disabled="isQuering"
+                           @click="openHistoryModal()"
+                        >
+                           <BaseIcon icon-name="history" :size="18" />
+                           {{ t('general.history') }}
+                        </a>
+                     </li>
+                  </template>
+               </BaseToolbarOverflow>
             </div>
             <div class="workspace-query-info">
-               <div
-                  v-if="results.length"
-                  class="d-flex"
-                  :title="t('database.queryDuration')"
-               >
-                  <BaseIcon
-                     class="mr-1 mt-1"
-                     icon-name="mdiTimerSand"
-                     :rotate="180"
-                     :size="16"
-                  /> <b>{{ durationsCount / 1000 }}s</b>
-               </div>
-               <div
-                  v-if="resultsCount"
-                  class="d-flex"
-                  :title="t('general.results')"
-               >
-                  <BaseIcon
-                     class="mr-1 mt-1"
-                     icon-name="mdiEqual"
-                     :size="16"
-                  /> <b>{{ resultsCount.toLocaleString() }}</b>
-               </div>
-               <div
-                  v-if="hasAffected"
-                  class="d-flex"
-                  :title="t('database.affectedRows')"
-               >
-                  <BaseIcon
-                     class="mr-1 mt-1"
-                     icon-name="mdiTarget"
-                     :size="16"
-                  />  <b>{{ affectedCount }}</b>
-               </div>
                <div class="input-group" :title="t('database.schema')">
                   <BaseIcon
                      class="input-group-addon addon-sm p-0 px-1"
-                     icon-name="mdiDatabase"
+                     icon-name="database"
                      :size="28"
                   />
 
@@ -247,9 +369,51 @@
             </div>
          </div>
       </div>
-      <WorkspaceTabQueryEmptyState v-if="!results.length && !isQuering" :customizations="workspace.customizations" />
+      <WorkspaceTabQueryEmptyState v-if="!results.length && !queryError && !isQuering" :customizations="workspace.customizations" />
       <div class="workspace-query-results p-relative column col-12">
          <BaseLoader v-if="isQuering" />
+         <WorkspaceTabQueryError
+            v-if="queryError && !isQuering"
+            :message="queryError"
+            :statement-index="scriptError?.statementIndex"
+            :statement-count="scriptError?.statementCount"
+            :statement="scriptError?.statement"
+            :error-range="scriptError?.errorRange"
+            :can-locate="!!failedRange"
+            @locate="showFailedStatement"
+         />
+         <WorkspaceTabResultsBar
+            v-if="results.length && !isQuering"
+            :disabled="!hasResults"
+            @copy="copyTable"
+            @export="downloadTable"
+         >
+            <div class="d-flex" :title="t('database.queryDuration')">
+               <BaseIcon
+                  class="mr-1"
+                  icon-name="hourglass"
+                  :size="16"
+               /> <b>{{ durationsCount / 1000 }}s</b>
+            </div>
+            <!-- Written out, as in the data tab -->
+            <div v-if="resultsCount">
+               {{ t('general.results') }}: <b>{{ localeString(resultsCount) }}</b>
+            </div>
+            <div
+               v-if="isTruncated"
+               class="d-flex text-warning"
+               :title="t('application.queryResultsTruncated', { rows: localeString(queryResultsLimit) })"
+            >
+               <BaseIcon
+                  class="mr-1"
+                  icon-name="alert-triangle"
+                  :size="16"
+               /> {{ t('application.queryResultsLimited', { rows: localeString(queryResultsLimit) }) }}
+            </div>
+            <div v-if="hasAffected">
+               {{ t('database.affectedRows') }}: <b>{{ localeString(affectedCount) }}</b>
+            </div>
+         </WorkspaceTabResultsBar>
          <WorkspaceTabQueryTable
             v-if="results"
             v-show="!isQuering"
@@ -258,42 +422,79 @@
             :results="results"
             :tab-uid="tab.uid"
             :conn-uid="connection.uid"
-            :is-selected="isSelected"
+            :is-visible="isVisible"
+            :is-active="isActive"
+            :is-sortable-query="isSortableQuery"
             mode="query"
+            @hard-sort="sortResults"
             @update-field="updateField"
             @delete-selected="deleteSelected"
          />
       </div>
+      <ModalAiRunConfirm
+         v-if="aiConfirm"
+         :sql="aiConfirm.sql"
+         :client="workspace.client"
+         @confirm="settleAiConfirm(true)"
+         @close="settleAiConfirm(false)"
+      />
       <ModalHistory
          v-if="isHistoryOpen"
          :connection="connection"
          @select-query="selectQuery"
          @close="isHistoryOpen = false"
       />
+      <WorkspaceTabQueryEditorContext
+         v-if="editorContext"
+         :context-event="editorContext.event"
+         :target="editorContext.target"
+         :has-selection="editorContext.hasSelection"
+         :has-query-at-cursor="editorContext.hasQueryAtCursor"
+         @run="runQuery(query, { exact: true })"
+         @run-selection="runQuery(queryEditor.getSelectedText(), { exact: true })"
+         @run-at-cursor="runQueryAtCursor({ exact: true })"
+         @clear="clear"
+         @save-file="saveFile"
+         @save-file-as="saveFileAs"
+         @open-file="openFile"
+         @close-context="editorContext = null"
+      />
    </div>
 </template>
 
 <script setup lang="ts">
-import { getCurrentWindow, Menu } from '@electron/remote';
-import { Ace } from 'ace-builds';
-import { ConnectionParams } from 'common/interfaces/antares';
+import { AiTabState } from 'common/interfaces/ai';
+import { ClientCode, ConnectionParams, QueryResult, ScriptErrorContext } from 'common/interfaces/antares';
+import { sortedQuery } from 'common/libs/sortedQuery';
+import { querySplitter } from 'common/libs/sqlUtils';
 import { uidGen } from 'common/libs/uidGen';
 import { ipcRenderer } from 'electron';
 import { storeToRefs } from 'pinia';
-import { format } from 'sql-formatter';
-import { Component, computed, onBeforeUnmount, onMounted, Prop, Ref, ref, toRaw, watch } from 'vue';
+import { Component, computed, nextTick, onBeforeUnmount, onMounted, Prop, Ref, ref, toRaw, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseLoader from '@/components/BaseLoader.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
+import BaseToolbarOverflow from '@/components/BaseToolbarOverflow.vue';
+import ModalAiRunConfirm from '@/components/ModalAiRunConfirm.vue';
 import ModalHistory from '@/components/ModalHistory.vue';
 import QueryEditor from '@/components/QueryEditor.vue';
+import WorkspaceTabQueryEditorContext from '@/components/WorkspaceTabQueryEditorContext.vue';
 import WorkspaceTabQueryEmptyState from '@/components/WorkspaceTabQueryEmptyState.vue';
+import WorkspaceTabQueryError from '@/components/WorkspaceTabQueryError.vue';
 import WorkspaceTabQueryTable from '@/components/WorkspaceTabQueryTable.vue';
+import WorkspaceTabResultsBar from '@/components/WorkspaceTabResultsBar.vue';
+import { useFilters } from '@/composables/useFilters';
 import { useResultTables } from '@/composables/useResultTables';
 import Application from '@/ipc-api/Application';
 import Schema from '@/ipc-api/Schema';
+import { announce } from '@/libs/a11y/announce';
+import { lineDiff } from '@/libs/ai/lineDiff';
+import { aiTabState } from '@/libs/ai/tabActionsDeps';
+import { EditorApi } from '@/libs/editorApi';
+import { ExportFormat } from '@/libs/exportRows';
+import { statementRange } from '@/libs/statementRange';
 import { useApplicationStore } from '@/stores/application';
 import { useConsoleStore } from '@/stores/console';
 import { useHistoryStore } from '@/stores/history';
@@ -303,15 +504,64 @@ import { useSettingsStore } from '@/stores/settings';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
+const { localeString } = useFilters();
 
 const props = defineProps({
    tabUid: String,
    connection: Object as Prop<ConnectionParams>,
    tab: Object,
-   isSelected: Boolean
+   /** The tab is shown (its group shows it and the workspace is selected) */
+   isVisible: Boolean,
+   /** The tab is the one in use: it gets shortcuts, saving and breadcrumbs */
+   isActive: Boolean
 });
 
 const reloadTable = () => runQuery(lastQuery.value);
+
+/** AI side of the tab: the agent may read and write it while it has access */
+const aiState = computed(() => aiTabState(props.tab as never));
+
+const revokeAccess = () => {
+   workspacesStore.setTabAccess({ uid: props.connection.uid, tab: props.tab.uid, access: false });
+};
+
+// Lines changed by the agent flash for a moment (a write of the agent sets lastWriteAt just before the content)
+watch(() => props.tab.content, (content: string, previous: string) => {
+   const at = aiState.value?.lastWriteAt;
+   if (!at || Date.now() - at > 2000) return;
+   const diff = lineDiff(previous ?? '', content ?? '', 5000) ?? [];
+   const changed: number[] = [];
+   let line = 0;
+   for (const row of diff) {
+      if (row.type === 'del') continue;
+      line++;
+      if (row.type === 'add') changed.push(line);
+   }
+   nextTick(() => queryEditor.value?.flashLines?.(changed));
+});
+
+/** The preview of a proposed change opens in a new tab: the user runs it */
+const openPreview = () => {
+   workspacesStore.newTab({ uid: props.connection.uid, type: 'query', content: aiState.value.previewSql, schema: breadcrumbsSchema.value });
+};
+
+/** Pending confirmation of a run of agent SQL */
+const aiConfirm = ref<{ sql: string; resolve:(ok: boolean) => void } | null>(null);
+
+const askAiConfirm = (sql: string) => new Promise<boolean>(resolve => {
+   aiConfirm.value = { sql, resolve };
+});
+
+const settleAiConfirm = (ok: boolean) => {
+   aiConfirm.value?.resolve(ok);
+   aiConfirm.value = null;
+};
+
+/** Outcome of a run of a tab the agent has access to, read with get_tab_result (never the rows) */
+const recordAiRun = (lastRun: AiTabState['lastRun']) => {
+   if (!aiState.value?.access) return;
+   workspacesStore.setTabAi({ uid: props.connection.uid, tab: props.tab.uid, ai: { lastRun } });
+};
 
 const {
    queryTable,
@@ -327,7 +577,13 @@ const { showScratchpad } = useApplicationStore();
 const { addNote } = useScratchpadStore();
 
 const { consoleHeight } = storeToRefs(useConsoleStore());
-const { executeSelected } = storeToRefs(useSettingsStore());
+const { executeSelected, queryResultsLimit, defaultAutocommit } = storeToRefs(useSettingsStore());
+
+/** Column of the result (1-based position) to sort a query by */
+interface QuerySort {
+   position: number;
+   dir: 'asc' | 'desc';
+}
 
 const {
    getWorkspace,
@@ -337,8 +593,10 @@ const {
    newTab
 } = workspacesStore;
 
-const queryEditor: Ref<Component & { editor: Ace.Editor; $el: HTMLElement }> = ref(null);
+const queryEditor: Ref<Component & EditorApi & { $el: HTMLElement }> = ref(null);
 const queryAreaFooter: Ref<HTMLDivElement> = ref(null);
+/** Menu of the query editor: its actions plus cut/copy/paste */
+const editorContext: Ref<{ event: MouseEvent; target: HTMLElement; hasSelection: boolean; hasQueryAtCursor: boolean }> = ref(null);
 const resizer: Ref<HTMLDivElement> = ref(null);
 const queryName = ref('');
 const query = ref('');
@@ -347,12 +605,15 @@ const lastQuery = ref('');
 const lastSavedQuery = ref('');
 const isCancelling = ref(false);
 const showCancel = ref(false);
-const autocommit = ref(true);
+const autocommit = ref(defaultAutocommit.value);
 const results = ref([]);
 const selectedSchema = ref(null);
 const resultsCount = ref(0);
 const durationsCount = ref(0);
 const affectedCount = ref(null);
+const queryError = ref<string>(null);
+/** Where the last script stopped, with the text that was run and the cursor then, to find the statement in the editor */
+const scriptError = ref<ScriptErrorContext & { executed: string; cursor: number }>(null);
 const editorHeight = ref(200);
 const isQuerySaved = ref(false);
 const isHistoryOpen = ref(false);
@@ -371,6 +632,30 @@ const hasAffected = computed(() => affectedCount.value || (!resultsCount.value &
 const isChanged = computed(() => {
    return filePath.value && lastSavedQuery.value !== query.value;
 });
+
+const getCurrentQueryAtCursor = () => {
+   if (!queryEditor.value) return '';
+
+   const cursorIndex = queryEditor.value.getCursorIndex();
+   const allQueries = querySplitter(query.value, workspace.value.client as ClientCode);
+
+   if (!allQueries.length) return '';
+
+   let currentStart = 0;
+   for (const localQuery of allQueries) {
+      const localIndex = query.value.indexOf(localQuery, currentStart);
+      if (localIndex === -1) continue;
+
+      const localEnd = localIndex + localQuery.length;
+      const isInsideQuery = cursorIndex >= localIndex && cursorIndex <= localEnd;
+      if (isInsideQuery)
+         return localQuery;
+
+      currentStart = localEnd;
+   }
+
+   return '';
+};
 
 watch(query, (val) => {
    clearTimeout(debounceTimeout.value);
@@ -409,18 +694,18 @@ watch(queryName, (val) => {
    }, 200);
 });
 
-watch(() => props.isSelected, (val) => {
+watch(() => props.isActive, (val) => {
    if (val) {
-      changeBreadcrumbs({ schema: selectedSchema.value, query: `Query #${props.tab.index}` });
+      changeBreadcrumbs({ schema: selectedSchema.value, query: `${aiState.value?.title || 'Query'} #${props.tab.index}` });
       setTimeout(() => {
          if (queryEditor.value)
-            queryEditor.value.editor.focus();
+            queryEditor.value.focus();
       }, 0);
    }
 });
 
 watch(selectedSchema, () => {
-   changeBreadcrumbs({ schema: selectedSchema.value, query: `Query #${props.tab.index}` });
+   changeBreadcrumbs({ schema: selectedSchema.value, query: `${aiState.value?.title || 'Query'} #${props.tab.index}` });
 });
 
 watch(databaseSchemas, () => {
@@ -430,27 +715,37 @@ watch(databaseSchemas, () => {
 
 watch(() => props.tab.content, () => {
    query.value = props.tab.content;
-   const editorValue = queryEditor.value.editor.session.getValue();
+   const editorValue = queryEditor.value.getValue();
 
    if (editorValue !== query.value)// If change not rendered in editor
-      queryEditor.value.editor.session.setValue(query.value);
+      queryEditor.value.setValue(query.value);
 });
 
 watch(isChanged, (val) => {
    setUnsavedChanges({ uid: props.connection.uid, tUid: props.tabUid, isChanged: val });
 });
 
-const runQuery = async (query: string) => {
-   if (!query || isQuering.value) return;
-   isQuering.value = true;
+/**
+ * Runs a query of the editor, or (`rerun`) the last one again sorted by a column of its result: the result
+ * can be limited to the first rows, so it's sorted by the database (not saved in the history).
+ * `exact`: runs `query` even when the "execute selected query" setting would run the selection instead
+ * (the editor menu has an entry for each of them)
+ */
+const runQuery = async (query: string, { rerun = false, sort, exact = false }: { rerun?: boolean; sort?: QuerySort; exact?: boolean } = {}) => {
+   if (!query || isQuering.value || aiConfirm.value) return;
 
-   if (executeSelected.value) {
-      const selectedQuery = queryEditor.value.editor.getSelectedText();
+   if (executeSelected.value && !rerun && !exact) {
+      const selectedQuery = queryEditor.value.getSelectedText();
       if (selectedQuery) query = selectedQuery;
    }
 
+   // SQL written by the AI agent runs only after the user saw what it does (the tab is not busy meanwhile)
+   if (aiState.value?.access && !rerun && !(await askAiConfirm(query))) return;
+
+   isQuering.value = true;
+
    clearTabData();
-   queryTable.value.resetSort();
+   if (!rerun) queryTable.value.resetSort();
 
    try { // Query Data
       const params = {
@@ -458,38 +753,101 @@ const runQuery = async (query: string) => {
          schema: selectedSchema.value,
          tabUid: props.tab.uid,
          autocommit: autocommit.value,
-         query
+         query: sort ? sortedQuery(query, workspace.value.client as ClientCode, sort.position, sort.dir) : query,
+         maxRows: queryResultsLimit.value || undefined
       };
 
-      const { status, response } = await Schema.rawQuery(params);
+      const cursor = queryEditor.value?.getCursorIndex() ?? 0;
+      const { status, response, script } = await Schema.rawQuery(params);
 
       if (status === 'success') {
-         results.value = Array.isArray(response) ? response : [response];
-         resultsCount.value = results.value.reduce((acc, curr) => acc + (curr.rows ? curr.rows.length : 0), 0);
-         durationsCount.value = results.value.reduce((acc, curr) => acc + curr.duration, 0);
-         affectedCount.value = results.value
-            .filter(result => result.report !== null)
-            .reduce((acc, curr) => {
-               if (acc === null) acc = 0;
-               return acc + (curr.report ? curr.report.affectedRows : 0);
-            }, null);
+         showResults(Array.isArray(response) ? response : [response]);
 
-         saveHistory(params);
+         recordAiRun({ status: 'success', affectedRows: affectedCount.value, rows: resultsCount.value, sql: params.query, at: Date.now() });
+
+         announce(affectedCount.value !== null && !resultsCount.value
+            ? t('application.queryDoneAffected', { affected: affectedCount.value, duration: durationsCount.value / 1000 })
+            : t('application.queryDone', { rows: resultsCount.value, duration: durationsCount.value / 1000 }));
+
          if (!autocommit.value)
             setUnsavedChanges({ uid: props.connection.uid, tUid: props.tabUid, isChanged: true });
 
-         queryEditor.value.editor.focus();
+         if (!rerun) {
+            saveHistory(params);
+            queryEditor.value.focus();
+         }
       }
-      else
-         addNotification({ status: 'error', message: response });
+      else {
+         recordAiRun({ status: 'error', affectedRows: null, rows: 0, error: String(response), sql: params.query, at: Date.now() });
+         queryError.value = String(response);
+         if (script) {
+            scriptError.value = { ...script, executed: query, cursor };
+            // The statements before the failed one ran: their results stay in sight under the error
+            if (script.results.length) showResults(script.results);
+         }
+         // The panel shows it; a toast only when the tab is not in sight (it failed while the user was elsewhere)
+         if (!props.isVisible) addNotification({ status: 'error', message: queryError.value });
+      }
    }
    catch (err) {
-      addNotification({ status: 'error', message: err.stack });
+      queryError.value = err.stack;
+      if (!props.isVisible) addNotification({ status: 'error', message: queryError.value });
    }
 
    isQuering.value = false;
-   lastQuery.value = query;
+   if (!rerun) lastQuery.value = query;
 };
+
+const showResults = (list: QueryResult[]) => {
+   results.value = list;
+   resultsCount.value = list.reduce((acc, curr) => acc + (curr.rows ? curr.rows.length : 0), 0);
+   durationsCount.value = list.reduce((acc, curr) => acc + curr.duration, 0);
+   affectedCount.value = list
+      .filter(result => result.report !== null)
+      .reduce((acc, curr) => {
+         if (acc === null) acc = 0;
+         return acc + (curr.report ? curr.report.affectedRows : 0);
+      }, null);
+};
+
+/** The failed statement of the last script in the editor: null once that text is edited away */
+const failedRange = computed(() => {
+   // A single statement is worth finding only when the engine tells where in it the error is
+   if (!scriptError.value || (scriptError.value.statementCount < 2 && !scriptError.value.errorRange)) return null;
+   return statementRange({
+      doc: query.value,
+      executed: scriptError.value.executed,
+      index: scriptError.value.statementIndex,
+      client: workspace.value.client as ClientCode,
+      cursor: scriptError.value.cursor
+   });
+});
+
+/** Selects the part where the engine says the statement failed, or the whole statement */
+const showFailedStatement = () => {
+   if (!failedRange.value) return;
+   const { from, to, start } = failedRange.value;
+   const error = scriptError.value.errorRange;
+   if (error)
+      queryEditor.value.selectRange?.(start + error.from, start + error.to);
+   else
+      queryEditor.value.selectRange?.(from, to);
+};
+
+/** Sort of a column header: the last query runs again sorted by that column, or as written when the sort is removed */
+const sortResults = ({ position, dir, field }: QuerySort & { field: string }) => {
+   runQuery(lastQuery.value, { rerun: true, sort: field ? { position, dir } : undefined });
+};
+
+/** A single SELECT can be sorted by the database (sortedQuery): other statements, or scripts, are not sorted */
+const isSortableQuery = computed(() => {
+   const client = workspace.value.client as ClientCode;
+   return !!lastQuery.value &&
+      querySplitter(lastQuery.value, client).length === 1 &&
+      sortedQuery(lastQuery.value, client, 1, 'asc') !== null;
+});
+
+const isTruncated = computed(() => results.value.some(result => result.truncated));
 
 const killTabQuery = async () => {
    if (isCancelling.value) return;
@@ -521,6 +879,8 @@ const clearTabData = () => {
    resultsCount.value = 0;
    durationsCount.value = 0;
    affectedCount.value = null;
+   queryError.value = null;
+   scriptError.value = null;
 };
 
 const resize = (e: MouseEvent) => {
@@ -536,52 +896,36 @@ const resize = (e: MouseEvent) => {
 
 const resizeResults = () => queryTable.value.resizeResults();
 
-const onWindowResize = (e: MouseEvent) => {
+/** The editor shrinks when the window or the space left by the console gets too small for it */
+const onWindowResize = async () => {
    if (!queryEditor.value) return;
    const el = queryEditor.value.$el;
    const queryFooterHeight = queryAreaFooter.value.clientHeight;
-   const bottom = e.pageY || resizer.value.getBoundingClientRect().bottom;
-   const maxHeight = window.innerHeight - 100 - queryFooterHeight;
+   const bottom = resizer.value.getBoundingClientRect().bottom;
+   const maxHeight = Math.max(50, window.innerHeight - 100 - queryFooterHeight - consoleHeight.value);
    const localEditorHeight = bottom - el.getBoundingClientRect().top;
 
-   if (localEditorHeight > maxHeight)
+   if (localEditorHeight > maxHeight) {
       editorHeight.value = maxHeight;
+      // The results start higher now
+      await nextTick();
+      if (queryTable.value && results.value.length) resizeResults();
+   }
 };
+
+watch(consoleHeight, onWindowResize);
 
 const stopResize = () => {
    window.removeEventListener('mousemove', resize);
+   window.removeEventListener('mouseup', stopResize);
    if (queryTable.value && results.value.length)
       resizeResults();
 
    if (queryEditor.value)
-      queryEditor.value.editor.resize();
+      queryEditor.value.resize();
 };
 
-const beautify = () => {
-   if (queryEditor.value) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      let language: any = 'sql';
-
-      switch (workspace.value.client) {
-         case 'mysql':
-            language = 'mysql';
-            break;
-         case 'maria':
-            language = 'mariadb';
-            break;
-         case 'pg':
-            language = 'postgresql';
-            break;
-      }
-
-      const formattedQuery = format(query.value, {
-         language,
-         uppercase: true
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      } as any);
-      queryEditor.value.editor.session.setValue(formattedQuery);
-   }
-};
+const beautify = () => queryEditor.value?.format();
 
 const openHistoryModal = () => {
    isHistoryOpen.value = true;
@@ -606,19 +950,23 @@ const openSavedModal = () => {
 
 const selectQuery = (sql: string) => {
    if (queryEditor.value)
-      queryEditor.value.editor.session.setValue(sql);
+      queryEditor.value.setValue(sql);
 
    isHistoryOpen.value = false;
 };
 
 const clear = () => {
    if (queryEditor.value)
-      queryEditor.value.editor.session.setValue('');
+      queryEditor.value.setValue('');
    clearTabData();
 };
 
-const downloadTable = (format: 'csv' | 'json' | 'sql' | 'php') => {
+const downloadTable = (format: ExportFormat) => {
    queryTable.value.downloadTable(format, `${props.tab.type}-${props.tab.index}`);
+};
+
+const copyTable = (format: ExportFormat) => {
+   queryTable.value.copyTable(format, `${props.tab.type}-${props.tab.index}`);
 };
 
 const commitTab = async () => {
@@ -670,49 +1018,62 @@ window.addEventListener('resize', onWindowResize);
 
 const reloadListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
-   if (props.isSelected && !hasModalOpen)
+   if (props.isActive && !hasModalOpen)
       runQuery(query.value);
+};
+
+const runQueryAtCursor = ({ exact = false } = {}) => {
+   const queryAtCursor = getCurrentQueryAtCursor();
+   if (queryAtCursor)
+      runQuery(queryAtCursor, { exact });
+};
+
+const runQueryAtCursorListener = () => {
+   const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
+   if (!props.isActive || hasModalOpen) return;
+
+   runQueryAtCursor();
 };
 
 const formatListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
-   if (props.isSelected && !hasModalOpen)
+   if (props.isActive && !hasModalOpen)
       beautify();
 };
 
 const killQueryListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
-   if (props.isSelected && !hasModalOpen)
+   if (props.isActive && !hasModalOpen)
       killTabQuery();
 };
 
 const clearQueryListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
-   if (props.isSelected && !hasModalOpen)
+   if (props.isActive && !hasModalOpen)
       clear();
 };
 
 const historyListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
-   if (props.isSelected && !hasModalOpen)
+   if (props.isActive && !hasModalOpen)
       openHistoryModal();
 };
 
 const openFileListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
-   if (props.isSelected && !hasModalOpen)
+   if (props.isActive && !hasModalOpen)
       openFile();
 };
 
 const saveFileAsListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
-   if (props.isSelected && !hasModalOpen)
+   if (props.isActive && !hasModalOpen)
       saveFileAs();
 };
 
 const saveContentListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
-   if (props.isSelected && !hasModalOpen && filePath)
+   if (props.isActive && !hasModalOpen && filePath)
       saveFile();
 };
 
@@ -741,6 +1102,20 @@ const openFile = async () => {
    }
 };
 
+/** Writes the query to a file and notifies the outcome; true only if the file was actually written */
+const writeQueryFile = async (path: string) => {
+   const { status, response } = await Application.writeFile(path, query.value);
+
+   if (status !== 'success') {
+      addNotification({ status: 'error', message: response });
+      return false;
+   }
+
+   addNotification({ status: 'success', message: t('general.actionSuccessful', { action: t('application.saveFile') }) });
+   lastSavedQuery.value = toRaw(query.value);
+   return true;
+};
+
 const saveFileAs = async () => {
    // eslint-disable-next-line @typescript-eslint/no-explicit-any
    const result: any = await Application.showSaveDialog({
@@ -748,21 +1123,15 @@ const saveFileAs = async () => {
       defaultPath: (queryName.value !== undefined && !queryName.value.includes('.sql') ? `${queryName.value}.sql` : queryName.value) || 'query.sql'
    });
 
-   if (result && !result.canceled) {
-      await Application.writeFile(result.filePath, query.value);
-      addNotification({ status: 'success', message: t('general.actionSuccessful', { action: t('application.saveFile') }) });
+   if (result && !result.canceled && await writeQueryFile(result.filePath)) {
       queryName.value = result.filePath.split('/').pop().split('\\').pop();
       filePath.value = result.filePath;
-      lastSavedQuery.value = toRaw(query.value);
    }
 };
 
 const saveFile = async () => {
-   if (filePath.value) {
-      await Application.writeFile(filePath.value, query.value);
-      addNotification({ status: 'success', message: t('general.actionSuccessful', { action: t('application.saveFile') }) });
-      lastSavedQuery.value = toRaw(query.value);
-   }
+   if (filePath.value)
+      await writeQueryFile(filePath.value);
    else
       saveFileAs();
 };
@@ -777,6 +1146,7 @@ onMounted(() => {
    const localResizer = resizer.value;
 
    ipcRenderer.on('run-or-reload', reloadListener);
+   ipcRenderer.on('run-query-at-cursor', runQueryAtCursorListener);
    ipcRenderer.on('format-query', formatListener);
    ipcRenderer.on('kill-query', killQueryListener);
    ipcRenderer.on('clear-query', clearQueryListener);
@@ -798,70 +1168,25 @@ onMounted(() => {
    if (props.tab.filePath)
       loadFileContent(props.tab.filePath);
 
-   queryEditor.value.editor.container.addEventListener('contextmenu', (e) => {
-      const InputMenu = Menu.buildFromTemplate([
-         {
-            label: t('general.run'),
-            click: () => runQuery(query.value)
-         },
-         {
-            label: t('general.clear'),
-            click: () => clear()
-         },
-         {
-            type: 'separator'
-         },
-         {
-            label: t('application.saveFile'),
-            click: () => saveFile()
-         },
-         {
-            label: t('application.saveFileAs'),
-            click: () => saveFileAs()
-         },
-         {
-            label: t('application.openFile'),
-            click: () => openFile()
-         },
-         {
-            type: 'separator'
-         },
-         {
-            label: t('general.cut'),
-            role: 'cut'
-         },
-         {
-            label: t('general.copy'),
-            role: 'copy'
-         },
-         {
-            label: t('general.paste'),
-            role: 'paste'
-         },
-         {
-            type: 'separator'
-         },
-         {
-            label: t('general.selectAll'),
-            role: 'selectAll'
-         }
-      ]);
-      e.preventDefault();
+   queryEditor.value.$el.addEventListener('contextmenu', (e: MouseEvent) => {
+      const target = (e.target as HTMLElement).closest<HTMLElement>('.cm-content');
+      if (!target) return; // Gutters and panels: the menu of the app (App.vue) or none
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      let node: any = e.target;
-      while (node) {
-         if (node.nodeName.match(/^(input|textarea)$/i) || node.isContentEditable) {
-            InputMenu.popup({ window: getCurrentWindow() });
-            break;
-         }
-         node = node.parentNode;
-      }
+      e.preventDefault();
+      e.stopPropagation(); // Not the plain cut/copy/paste menu of App.vue
+      editorContext.value = {
+         event: e,
+         target,
+         hasSelection: !!queryEditor.value.getSelectedText(),
+         hasQueryAtCursor: !!getCurrentQueryAtCursor()
+      };
    });
 });
 
 onBeforeUnmount(() => {
    window.removeEventListener('resize', onWindowResize);
+   window.removeEventListener('mousemove', resize);
+   window.removeEventListener('mouseup', stopResize);
    const params = {
       uid: props.connection.uid,
       tabUid: props.tab.uid
@@ -869,6 +1194,7 @@ onBeforeUnmount(() => {
    Schema.destroyConnectionToCommit(params);
 
    ipcRenderer.removeListener('run-or-reload', reloadListener);
+   ipcRenderer.removeListener('run-query-at-cursor', runQueryAtCursorListener);
    ipcRenderer.removeListener('format-query', formatListener);
    ipcRenderer.removeListener('kill-query', killQueryListener);
    ipcRenderer.removeListener('clear-query', clearQueryListener);
@@ -915,8 +1241,14 @@ onBeforeUnmount(() => {
 
         .btn {
           display: flex;
+          align-items: center;
           align-self: center;
           margin-right: 0.4rem;
+        }
+
+        // As tall as the buttons (inline-block adds the line box height)
+        .dropdown {
+          display: flex;
         }
       }
 
@@ -927,11 +1259,67 @@ onBeforeUnmount(() => {
           padding-left: 0.6rem;
         }
       }
+
+      .commit-group {
+        display: flex;
+
+        .commit-mode {
+          gap: 0.1rem;
+          padding-right: 0.1rem;
+        }
+
+        .commit-action {
+          border-radius: 0;
+          margin-right: 1px !important;
+
+          &:first-child {
+            border-top-left-radius: var(--radius);
+            border-bottom-left-radius: var(--radius);
+          }
+        }
+      }
+
+      &.manual-commit .commit-mode {
+        border-top-left-radius: 0;
+        border-bottom-left-radius: 0;
+      }
+
+      .dropdown .menu .menu-item > a {
+        display: flex;
+        align-items: center;
+        gap: 0.3rem;
+        white-space: nowrap;
+
+        &.disabled {
+          opacity: 0.5;
+          pointer-events: none;
+        }
+      }
     }
   }
 
   .workspace-query-results {
     min-height: 200px;
   }
+
+  .ai-tab-banner {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.2rem 0.5rem;
+    font-size: 0.65rem;
+    border-left: 3px solid var(--primary-color);
+    background: var(--bg-raised);
+
+    &.ai-tab-proposal {
+      border-left-color: var(--warning);
+    }
+
+    .ai-tab-banner-actions {
+      margin-left: auto;
+      display: flex;
+      gap: 0.3rem;
+    }
+  }
 }
-</style>filePathsfilePathsfilePaths
+</style>

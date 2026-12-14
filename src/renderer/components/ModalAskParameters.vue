@@ -9,7 +9,7 @@
       <template #header>
          <div class="d-flex">
             <BaseIcon
-               icon-name="mdiPlay"
+               icon-name="play"
                class="mr-1"
                :size="24"
             />
@@ -52,9 +52,9 @@
 </template>
 
 <script setup lang="ts">
-import { FLOAT, NUMBER } from 'common/fieldTypes';
-import { FunctionInfos, RoutineInfos } from 'common/interfaces/antares';
-import { computed, PropType, Ref, ref } from 'vue';
+import { ClientCode, FunctionInfos, RoutineInfos } from 'common/interfaces/antares';
+import { formatRoutineArgument } from 'common/libs/routineCalls';
+import { computed, onBeforeUnmount, PropType, Ref, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ConfirmModal from '@/components/BaseConfirmModal.vue';
@@ -87,23 +87,8 @@ const typeClass = (type: string) => {
 
 const runRoutine = () => {
    const valArr = Object.keys(values.value).reduce((acc, curr, i) => {
-      let qc;
-      switch (props.client) {
-         case 'maria':
-         case 'mysql':
-            qc = '"';
-            break;
-         case 'pg':
-            qc = '\'';
-            break;
-         default:
-            qc = '"';
-      }
-
       const param = props.localRoutine.parameters.find(param => `${i}-${param.name}` === curr);
-
-      const value = [...NUMBER, ...FLOAT].includes(param.type) ? values.value[curr] : `${qc}${values.value[curr]}${qc}`;
-      acc.push(value);
+      acc.push(formatRoutineArgument(props.client as ClientCode, param.type, values.value[curr]));
       return acc;
    }, []);
 
@@ -119,6 +104,11 @@ const onKey = (e: KeyboardEvent) => {
 };
 
 window.addEventListener('keydown', onKey);
+
+// Otherwise, after closing, it would keep stopping the propagation of every key press in the window
+onBeforeUnmount(() => {
+   window.removeEventListener('keydown', onKey);
+});
 
 setTimeout(() => {
    firstInput.value[0].focus();

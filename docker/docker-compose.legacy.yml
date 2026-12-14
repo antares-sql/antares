@@ -1,0 +1,89 @@
+# Oldest supported server versions (README → Currently supported), for local runs of the integration tests:
+#   npm run test:db:legacy:up && npm run test:integration:legacy
+# Not used in CI. Same credentials as docker-compose.yml, other host ports: both sets can run together.
+# Debug connections: "Docker legacy DBs" folder (Settings → Data → Apply debug connections).
+
+name: antares-test-legacy
+
+services:
+  mysql:
+    image: mysql:5.7
+    # amd64 only: runs under emulation on ARM hosts
+    platform: linux/amd64
+    environment:
+      MYSQL_ROOT_PASSWORD: antares
+      MYSQL_DATABASE: antares_test
+    ports:
+      - "33316:3306"
+    command: ["--log-bin-trust-function-creators=1", "--character-set-server=utf8mb4", "--collation-server=utf8mb4_general_ci"]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-pantares"]
+      interval: 3s
+      timeout: 5s
+      retries: 60
+    tmpfs:
+      - /var/lib/mysql
+
+  mariadb:
+    image: mariadb:10.3
+    environment:
+      MARIADB_ROOT_PASSWORD: antares
+      MARIADB_DATABASE: antares_test
+    ports:
+      - "33317:3306"
+    command: ["--log-bin-trust-function-creators=1", "--character-set-server=utf8mb4", "--collation-server=utf8mb4_general_ci"]
+    healthcheck:
+      # No healthcheck.sh in the 10.3 image
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-pantares"]
+      interval: 3s
+      timeout: 5s
+      retries: 60
+    tmpfs:
+      - /var/lib/mysql
+
+  postgres:
+    image: postgres:11
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: antares
+      POSTGRES_DB: antares_test
+    ports:
+      - "55442:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d antares_test"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+    tmpfs:
+      - /var/lib/postgresql/data
+
+  firebird:
+    image: firebirdsql/firebird:3
+    environment:
+      FIREBIRD_ROOT_PASSWORD: antares
+      FIREBIRD_DATABASE: antares_test.fdb
+      FIREBIRD_DATABASE_DEFAULT_CHARSET: UTF8
+    ports:
+      - "33051:3050"
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /var/lib/firebird/data/antares_test.fdb"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2017-latest
+    platform: linux/amd64
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: "Antares_Test1!"
+    ports:
+      - "31434:1433"
+    # 2017 has the tools in /opt/mssql-tools (no -C: it does not encrypt by default)
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools/bin/sqlcmd -b -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q \"IF DB_ID('antares_test') IS NULL BEGIN CREATE DATABASE antares_test; ALTER DATABASE antares_test SET READ_COMMITTED_SNAPSHOT ON END\""]
+      interval: 3s
+      timeout: 10s
+      retries: 60
+      start_period: 10s

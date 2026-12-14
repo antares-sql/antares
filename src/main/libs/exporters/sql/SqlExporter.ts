@@ -1,30 +1,83 @@
-import * as moment from 'moment';
+import { formatDateTime } from 'common/libs/dates';
 
-import { MySQLClient } from '../../clients/MySQLClient';
-import { PostgreSQLClient } from '../../clients/PostgreSQLClient';
+import { BaseClient } from '../../clients/BaseClient';
 import { BaseExporter } from '../BaseExporter';
 
-export class SqlExporter extends BaseExporter {
-   protected _client: MySQLClient | PostgreSQLClient;
-   protected _commentChar = '--'
-   protected _postTablesSql = ''
+/** Converts a value read from the database into an SQL literal */
+export type ValueFormatter = (value: unknown) => string;
+
+/** A column whose values are written in the INSERT statements */
+export interface DataColumn {
+   name: string;
+   /** SQL expression read in the SELECT (defaults to the quoted column name) */
+   select?: string;
+   format: ValueFormatter;
+}
+
+/** Plain numbers can be written without quotes */
+export const NUMERIC_LITERAL = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
+
+export type ExtraItem = 'functions' | 'views' | 'triggers' | 'routines' | 'schedulers';
+
+/**
+ * SQL dump: header, tables (drop, structure, data), SQL to run after the tables (foreign keys,
+ * indexes...), extra items (views, triggers, routines...) and footer.
+ * Engine exporters implement the statements and the reading of rows.
+ */
+export abstract class SqlExporter extends BaseExporter {
+   protected _commentChar = '--';
+   /** SQL to execute after the creation and the data of all tables */
+   protected _postTablesSql = '';
+   /** Rows of an INSERT ... VALUES statement can be grouped (sqlInsertAfter / sqlInsertDivider options) */
+   protected _multiRowInsert = true;
+   /** Order of the extra items in the dump */
+   protected _extraItemsOrder: ExtraItem[] = ['functions', 'views', 'triggers', 'routines', 'schedulers'];
+   /** SQL to execute after the extra items */
+   protected _postExtrasSql = '';
+   /** Most rows in one INSERT statement (SQL Server accepts 1000) */
+   protected _maxInsertRows = Infinity;
+   /** End of an INSERT statement (SQL Server dumps add a GO batch separator) */
+   protected _statementEnd = ';\n';
 
    get schemaName () {
       return this._options.schema;
    }
 
-   get host () {
-      return this._client._params.host;
+   abstract get host (): string;
+
+   /** Connection of the dump: its server version decides the catalog queries */
+   protected abstract _client: BaseClient;
+
+   /** Server version, read once per connection (client.serverVersion) */
+   protected async _loadServerVersion () {
+      return this._client.serverVersion ?? await this._client.loadServerVersion();
    }
 
    async getServerVersion () {
-      const version = await this._client.getVersion();
+      const version = await this._loadServerVersion();
       return `${version.name} ${version.number}`;
    }
 
+   /** Whether the server is at least this version (common/libs/versionUtils) */
+   protected _serverSince (minVersion: string) {
+      return this._client.isServerVersionInRange({ minVersion });
+   }
+
+   /** Identifier quoting */
+   abstract quoteName (name: string): string;
+
+   /** Opens the resources used by the dump (e.g. a connection with a consistent snapshot) */
+   async prepare (): Promise<void> {
+      return undefined;
+   }
+
    async dump () {
+      // Before anything else: prepare() and the catalog queries depend on it
+      await this._loadServerVersion();
+      await this.prepare();
+
       const { includes } = this._options;
-      const extraItems = Object.keys(includes).filter((key: 'functions' | 'views' | 'triggers' | 'routines' | 'schedulers') => includes[key]);
+      const extraItems = this._extraItemsOrder.filter(key => includes[key]);
       const totalTableToProcess = this._tables.filter(
          t => t.includeStructure || t.includeContent || t.includeDropStatement
       ).length;
@@ -38,8 +91,8 @@ export class SqlExporter extends BaseExporter {
       };
 
       const header = await this.getSqlHeader();
-      this.writeString(header);
-      this.writeString('\n\n\n');
+      await this.writeString(header);
+      await this.writeString('\n\n\n');
 
       for (const item of this._tables) {
          // user abort operation
@@ -62,66 +115,184 @@ export class SqlExporter extends BaseExporter {
          const tableHeader = this.buildComment(
             `Dump of table ${item.table}\n------------------------------------------------------------`
          );
-         this.writeString(tableHeader);
-         this.writeString('\n\n');
+         await this.writeString(tableHeader);
+         await this.writeString('\n\n');
 
          if (item.includeDropStatement) {
             const dropTableSyntax = this.getDropTable(item.table);
-            this.writeString(dropTableSyntax);
-            this.writeString('\n\n');
+            await this.writeString(dropTableSyntax);
+            await this.writeString('\n\n');
          }
 
          if (item.includeStructure) {
             const createTableSyntax = await this.getCreateTable(item.table);
-            this.writeString(createTableSyntax);
-            this.writeString('\n\n');
+            await this.writeString(createTableSyntax);
+            await this.writeString('\n\n');
          }
 
          if (item.includeContent) {
             exportState.op = 'WRITE';
             this.emitUpdate(exportState);
-            for await (const sqlStr of this.getTableInsert(item.table)) {
-               if (this.isCancelled) return;
-               this.writeString(sqlStr);
-            }
-
-            this.writeString('\n\n');
+            await this.writeTableData(item.table);
+            if (this.isCancelled) return;
+            await this.writeString('\n\n');
          }
 
-         this.writeString('\n\n');
+         await this.writeString('\n\n');
       }
 
       // SQL to execute after tables creation
       if (this._postTablesSql) {
-         this.writeString(this._postTablesSql);
-         this.writeString('\n\n');
+         await this.writeString(this._postTablesSql);
+         await this.writeString('\n\n');
       }
 
       for (const item of extraItems) {
-         type exporterMethods = 'getViews' | 'getTriggers' | 'getSchedulers' | 'getFunctions' | 'getRoutines'
-         const processingMethod = `get${item.charAt(0).toUpperCase() + item.slice(1)}` as exporterMethods;
+         if (this.isCancelled) return;
+
          exportState.currentItemIndex++;
          exportState.currentItem = item;
          exportState.op = 'PROCESSING';
          this.emitUpdate(exportState);
 
-         if (this[processingMethod]) {
-            const data = await this[processingMethod]() as unknown as string;
-            if (data !== '') {
-               const header =
-                  this.buildComment(
-                     `Dump of ${item}\n------------------------------------------------------------`
-                  ) + '\n\n';
+         const data = await this.getExtraItem(item);
+         if (data) {
+            const header =
+               this.buildComment(
+                  `Dump of ${item}\n------------------------------------------------------------`
+               ) + '\n\n';
 
-               this.writeString(header);
-               this.writeString(data);
-               this.writeString('\n\n');
-            }
+            await this.writeString(header);
+            await this.writeString(data);
+            await this.writeString('\n\n');
          }
       }
 
+      if (this._postExtrasSql) {
+         await this.writeString(this._postExtrasSql);
+         await this.writeString('\n\n');
+      }
+
       const footer = await this.getFooter();
-      this.writeString(footer);
+      await this.writeString(footer);
+   }
+
+   /** SQL of views, triggers, routines...: empty if the engine has none */
+   protected getExtraItem (item: ExtraItem): Promise<string> {
+      switch (item) {
+         case 'views': return this.getViews();
+         case 'triggers': return this.getTriggers();
+         case 'functions': return this.getFunctions();
+         case 'routines': return this.getRoutines();
+         case 'schedulers': return this.getSchedulers();
+         default: return Promise.resolve('');
+      }
+   }
+
+   /**
+    * INSERT statements of a table, streamed: rows are never all in memory.
+    * The statements before/after the data are written only if the table has rows.
+    */
+   async writeTableData (tableName: string) {
+      const columns = await this.getDataColumns(tableName);
+      if (!columns.length) return;
+
+      const { sqlInsertDivider, sqlInsertAfter } = this._options;
+      const maxRows = Math.min(sqlInsertDivider === 'rows' ? Math.max(1, Number(sqlInsertAfter) || 1) : Infinity, this._maxInsertRows);
+      const maxLength = sqlInsertDivider === 'bytes' ? Math.max(1, Number(sqlInsertAfter) || 1) * 1024 : Infinity;
+      const insertHead = this.getInsertHead(tableName, columns);
+      const formatters = columns.map(column => column.format);
+      const columnsCount = formatters.length;
+
+      let hasRows = false;
+      let statementRows = 0;
+      let statementLength = 0;
+
+      for await (const row of this.streamRows(tableName, columns)) {
+         if (this.isCancelled) return; // Leaving the loop closes the stream
+
+         if (!hasRows) {
+            hasRows = true;
+            await this.writeString(this.getBeforeTableData(tableName));
+         }
+
+         let tuple = '(';
+         for (let i = 0; i < columnsCount; i++) {
+            if (i) tuple += ', ';
+            tuple += formatters[i](row[i]);
+         }
+         tuple += ')';
+
+         let sql: string;
+         if (!this._multiRowInsert)
+            sql = `${insertHead} ${tuple}${this._statementEnd}`;
+         else {
+            sql = statementRows === 0 ? `${insertHead}\n\t${tuple}` : `,\n\t${tuple}`;
+            statementRows++;
+            statementLength += sql.length;
+
+            if (statementRows >= maxRows || statementLength >= maxLength) {
+               sql += this._statementEnd;
+               statementRows = 0;
+               statementLength = 0;
+            }
+         }
+
+         await this.writeString(sql);
+      }
+
+      if (statementRows > 0)
+         await this.writeString(this._statementEnd);
+
+      if (hasRows)
+         await this.writeString(this.getAfterTableData(tableName));
+   }
+
+   /** Columns to dump, in the order of the rows returned by streamRows */
+   abstract getDataColumns (tableName: string): Promise<DataColumn[]>;
+
+   /** Rows of the table as arrays of values in the order of the columns */
+   abstract streamRows (tableName: string, columns: DataColumn[]): AsyncIterable<unknown[]>;
+
+   /** e.g. INSERT INTO "table" ("a", "b") VALUES */
+   getInsertHead (tableName: string, columns: DataColumn[]) {
+      return `INSERT INTO ${this.quoteName(tableName)} (${columns.map(c => this.quoteName(c.name)).join(', ')}) VALUES`;
+   }
+
+   /** SQL written before the INSERT statements of a table with rows */
+   // eslint-disable-next-line @typescript-eslint/no-unused-vars
+   getBeforeTableData (_tableName: string) {
+      return '';
+   }
+
+   /** SQL written after the INSERT statements of a table with rows */
+   // eslint-disable-next-line @typescript-eslint/no-unused-vars
+   getAfterTableData (_tableName: string) {
+      return '';
+   }
+
+   /**
+    * Generic literal of a value, by its JavaScript type. Strings are written as read: dates and times
+    * keep the server format, precision and time zone.
+    */
+   formatValue (value: unknown, quoteString: (value: string) => string, blobLiteral: (data: Buffer) => string): string {
+      if (value === null || value === undefined) return 'NULL';
+
+      switch (typeof value) {
+         case 'string':
+            return quoteString(value);
+         case 'number':
+            return Number.isFinite(value) ? String(value) : quoteString(String(value));
+         case 'bigint':
+            return String(value);
+         case 'boolean':
+            return value ? 'TRUE' : 'FALSE';
+      }
+
+      if (value instanceof Uint8Array) return blobLiteral(Buffer.from(value.buffer, value.byteOffset, value.byteLength));
+      if (value instanceof Date) return quoteString(formatDateTime(value, 'YYYY-MM-DD HH:mm:ss.SSS'));
+
+      return quoteString(JSON.stringify(value));
    }
 
    buildComment (text: string) {
@@ -142,47 +313,37 @@ https://github.com/antares-sql/antares
 
 Host: ${this.host} (${serverVersion})
 Database: ${this.schemaName}
-Generation time: ${moment().format()}
+Generation time: ${formatDateTime(new Date())}
 ************************************************************`;
 
       return this.buildComment(header);
    }
 
    async getFooter () {
-      return this.buildComment(`Dump completed on ${moment().format()}`);
+      return this.buildComment(`Dump completed on ${formatDateTime(new Date())}`);
    }
 
-   /* eslint-disable @typescript-eslint/no-unused-vars */
-   getCreateTable (_tableName: string): Promise<string> {
-      throw new Error('Sql Exporter must implement the "getCreateTable" method');
+   abstract getCreateTable (tableName: string): Promise<string>;
+
+   abstract getDropTable (tableName: string): string;
+
+   async getViews () {
+      return '';
    }
 
-   getDropTable (_tableName: string): string {
-      throw new Error('Sql Exporter must implement the "getDropTable" method');
+   async getTriggers () {
+      return '';
    }
 
-   getTableInsert (_tableName: string): AsyncGenerator<string> {
-      throw new Error('Sql Exporter must implement the "getTableInsert" method');
+   async getSchedulers () {
+      return '';
    }
 
-   getViews () {
-      throw new Error('Method "getViews" not implemented');
+   async getFunctions () {
+      return '';
    }
 
-   getTriggers () {
-      throw new Error('Method "getTriggers" not implemented');
+   async getRoutines () {
+      return '';
    }
-
-   getSchedulers () {
-      throw new Error('Method "getSchedulers" not implemented');
-   }
-
-   getFunctions () {
-      throw new Error('Method "getFunctions" not implemented');
-   }
-
-   getRoutines () {
-      throw new Error('Method "getRoutines" not implemented');
-   }
-   /* eslint-enable @typescript-eslint/no-unused-vars */
 }

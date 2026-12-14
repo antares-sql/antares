@@ -11,20 +11,28 @@
             @kill-process="killProcess"
             @close-context="closeContext"
          />
-         <a class="modal-overlay" @click.stop="closeModal" />
+         <a
+            class="modal-overlay"
+            aria-hidden="true"
+            @click.stop="closeModal"
+         />
          <div ref="trapRef" class="modal-container p-0 pb-4">
             <div class="modal-header pl-2">
                <div class="modal-title h6">
                   <div class="d-flex">
                      <BaseIcon
-                        icon-name="mdiMemory"
+                        icon-name="chip"
                         class="mr-1"
                         :size="24"
                      />
                      <span class="cut-text">{{ t('database.processesList') }}: {{ connectionName }}</span>
                   </div>
                </div>
-               <a class="btn btn-clear c-hand" @click.stop="closeModal" />
+               <a
+                  v-button="t('general.close')"
+                  class="btn btn-clear c-hand"
+                  @click.stop="closeModal"
+               />
             </div>
             <div class="processes-toolbar py-2 px-4">
                <div class="workspace-query-buttons">
@@ -38,25 +46,32 @@
                         >
                            <BaseIcon
                               v-if="!+autorefreshTimer"
-                              icon-name="mdiRefresh"
+                              icon-name="refresh"
                               :size="24"
                            />
                            <BaseIcon
                               v-else
-                              icon-name="mdiHistory"
+                              icon-name="history"
                               flip="horizontal"
                               class="mr-1"
                               :size="24"
                            />
                         </button>
-                        <div class="btn btn-dark btn-sm dropdown-toggle pl-0 pr-0" tabindex="0">
-                           <BaseIcon icon-name="mdiMenuDown" :size="24" />
+                        <div
+                           class="btn btn-dark btn-sm dropdown-toggle pl-0 pr-0"
+                           role="button"
+                           tabindex="0"
+                           aria-haspopup="true"
+                           :aria-label="t('general.autoRefresh')"
+                        >
+                           <BaseIcon icon-name="caret-down" :size="24" />
                         </div>
                         <div class="menu px-3">
                            <span>{{ t('general.autoRefresh') }}: <b>{{ +autorefreshTimer ? `${autorefreshTimer}s` : 'OFF' }}</b></span>
                            <input
                               v-model="autorefreshTimer"
                               class="slider no-border"
+                              :aria-label="t('general.autoRefresh')"
                               type="range"
                               min="0"
                               max="15"
@@ -72,23 +87,58 @@
                         class="btn btn-dark btn-sm dropdown-toggle d-flex mr-0 pr-0"
                         tabindex="0"
                      >
-                        <BaseIcon icon-name="mdiFileExport" :size="24" />
+                        <BaseIcon icon-name="file+up" :size="24" />
                         <span>{{ t('database.export') }}</span>
-                        <BaseIcon icon-name="mdiMenuDown" :size="24" />
+                        <BaseIcon icon-name="caret-down" :size="24" />
                      </button>
                      <ul class="menu text-left">
                         <li class="menu-item">
-                           <a class="c-hand" @click="downloadTable('json')">JSON</a>
+                           <a
+                              v-button
+                              role="menuitem"
+                              tabindex="-1"
+                              class="c-hand"
+                              @click="downloadTable('json')"
+                           >JSON</a>
                         </li>
                         <li class="menu-item">
-                           <a class="c-hand" @click="downloadTable('csv')">CSV</a>
+                           <a
+                              v-button
+                              role="menuitem"
+                              tabindex="-1"
+                              class="c-hand"
+                              @click="downloadTable('csv')"
+                           >CSV</a>
                         </li>
                      </ul>
                   </div>
+                  <div class="has-icon-right processes-search ml-2">
+                     <input
+                        v-model="searchTerm"
+                        class="form-input input-sm"
+                        type="text"
+                        :aria-label="t('database.searchProcesses')"
+                        :placeholder="t('database.searchProcesses')"
+                     >
+                     <BaseIcon
+                        v-if="!searchTerm"
+                        icon-name="search"
+                        class="form-icon pr-2"
+                        :size="18"
+                     />
+                     <BaseIcon
+                        v-else
+                        v-button="t('general.clear')"
+                        icon-name="backspace"
+                        class="form-icon c-hand pr-2"
+                        :size="18"
+                        @click="searchTerm = ''"
+                     />
+                  </div>
                </div>
-               <div class="workspace-query-info">
-                  <div v-if="sortedResults.length">
-                     {{ t('database.processes') }}: <b>{{ sortedResults.length.toLocaleString() }}</b>
+               <div class="workspace-query-info" aria-live="polite">
+                  <div v-if="results.length">
+                     {{ t('database.processes') }}: <b>{{ filteredResults.length < results.length ? `${localeString(filteredResults.length)} / ` : '' }}{{ localeString(results.length) }}</b>
                   </div>
                </div>
             </div>
@@ -98,21 +148,32 @@
                   class="vscroll"
                   :style="{'height': resultsSize+'px'}"
                >
-                  <div ref="table" class="table table-hover">
-                     <div class="thead">
-                        <div class="tr">
+                  <div
+                     ref="table"
+                     class="table table-hover"
+                     role="table"
+                     :aria-label="t('database.processesList')"
+                  >
+                     <div class="thead" role="rowgroup">
+                        <div class="tr" role="row">
                            <div
                               v-for="(field, index) in fields"
                               :key="index"
                               class="th c-hand"
+                              role="columnheader"
+                              :aria-sort="currentSort === field ? (currentSortDir === 'asc' ? 'ascending' : 'descending') : null"
                            >
                               <div ref="columnResize" class="column-resizable">
-                                 <div class="table-column-title" @click="sort(field)">
+                                 <div
+                                    v-button
+                                    class="table-column-title"
+                                    @click="sort(field)"
+                                 >
                                     <span>{{ field.toUpperCase() }}</span>
 
                                     <BaseIcon
                                        v-if="currentSort === field"
-                                       :icon-name="currentSortDir === 'asc' ? 'mdiSortAscending':'mdiSortDescending'"
+                                       :icon-name="currentSortDir === 'asc' ? 'sort-asc':'sort-desc'"
                                        :size="18"
                                        class="ml-1"
                                     />
@@ -159,8 +220,10 @@ import BaseIcon from '@/components/BaseIcon.vue';
 import BaseVirtualScroll from '@/components/BaseVirtualScroll.vue';
 import ModalProcessesListContext from '@/components/ModalProcessesListContext.vue';
 import ModalProcessesListRow from '@/components/ModalProcessesListRow.vue';
+import { useFilters } from '@/composables/useFilters';
 import { useFocusTrap } from '@/composables/useFocusTrap';
 import Schema from '@/ipc-api/Schema';
+import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { copyText } from '@/libs/copyText';
 import { useConnectionsStore } from '@/stores/connections';
 import { useNotificationsStore } from '@/stores/notifications';
@@ -168,11 +231,13 @@ import { useNotificationsStore } from '@/stores/notifications';
 import { exportRows } from '../libs/exportRows';
 
 const { t } = useI18n();
+const { localeString } = useFilters();
 
 const { addNotification } = useNotificationsStore();
 const { getConnectionName } = useConnectionsStore();
 
-const { trapRef } = useFocusTrap();
+// Opened with the mouse: no autofocus on the toolbar buttons (Spectre highlights a focused .btn)
+const { trapRef } = useFocusTrap({ disableAutofocus: !isKeyboardModality() });
 
 const props = defineProps({
    connection: Object as Prop<ConnectionParams>
@@ -196,12 +261,23 @@ const fields = ref([]);
 const currentSort = ref('');
 const currentSortDir = ref('asc');
 const scrollElement = ref(null);
+const searchTerm = ref('');
 
 const connectionName = computed(() => getConnectionName(props.connection.uid));
 
+/** Processes with a field containing the search term (case insensitive) */
+const filteredResults = computed(() => {
+   const term = searchTerm.value.trim().toLowerCase();
+   if (!term) return results.value;
+
+   return results.value.filter(row => Object.values(row).some(value =>
+      value !== null && value !== undefined && String(value).toLowerCase().includes(term)
+   ));
+});
+
 const sortedResults = computed(() => {
    if (currentSort.value) {
-      return [...results.value].sort((a, b) => {
+      return [...filteredResults.value].sort((a, b) => {
          let modifier = 1;
          const valA = typeof a[currentSort.value] === 'string' ? a[currentSort.value].toLowerCase() : a[currentSort.value];
          const valB = typeof b[currentSort.value] === 'string' ? b[currentSort.value].toLowerCase() : b[currentSort.value];
@@ -212,7 +288,7 @@ const sortedResults = computed(() => {
       });
    }
    else
-      return results.value;
+      return filteredResults.value;
 });
 
 const getProcessesList = async () => {
@@ -343,15 +419,21 @@ const downloadTable = (format: 'csv' | 'json') => {
    });
 };
 
-const onKey = (e:KeyboardEvent) => {
+/**
+ * Escape closes the modal; the context menu and the process info dialog opened over it close first
+ * (they handle their own Escape). Other keys go on to the focus trap, v-button and the context menu.
+ */
+const onKey = (e: KeyboardEvent) => {
+   if (e.key !== 'Escape' || isContext.value) return;
+   const active = document.activeElement;
+   if (active && !trapRef.value?.contains(active) && active.closest('[aria-modal="true"]')) return;
    e.stopPropagation();
-   if (e.key === 'Escape')
-      closeModal();
+   closeModal();
 };
 
 ipcRenderer.on('run-or-reload', getProcessesList);
 
-window.addEventListener('keydown', onKey, { capture: true });
+window.addEventListener('keydown', onKey);
 
 onMounted(() => {
    getProcessesList();
@@ -366,7 +448,7 @@ onUpdated(() => {
 });
 
 onBeforeUnmount(() => {
-   window.removeEventListener('keydown', onKey, { capture: true });
+   window.removeEventListener('keydown', onKey);
    window.removeEventListener('resize', resizeResults);
    clearInterval(refreshInterval.value);
 
@@ -420,8 +502,22 @@ defineExpose({ refreshScroller });
   }
 }
 
+.processes-search {
+  width: 250px;
+}
+
 .processes-toolbar {
   display: flex;
   justify-content: space-between;
+  align-items: center;
+
+  .workspace-query-buttons {
+    display: flex;
+    align-items: center;
+
+    > .dropdown {
+      display: flex;
+    }
+  }
 }
 </style>

@@ -13,6 +13,7 @@ import { itIT } from './it-IT';
 import { jaJP } from './ja-JP';
 import { koKR } from './ko-KR';
 import { nlNL } from './nl-NL';
+import { plPL } from './pl-PL';
 import { ptBR } from './pt-BR';
 import { ruRU } from './ru-RU';
 import { ukUA } from './uk-UA';
@@ -41,7 +42,8 @@ const messages = {
    'uk-UA': ukUA,
    'zh-TW': zhTW,
    'he-IL': heIL,
-   'uz-UZ': uzUZ
+   'uz-UZ': uzUZ,
+   'pl-PL': plPL
 };
 
 type NestedPartial<T> = {
@@ -51,11 +53,11 @@ type NestedPartial<T> = {
 export type MessageSchema = typeof enUS
 export type AvailableLocale = keyof typeof messages
 
-const i18n = createI18n<[NestedPartial<MessageSchema>], AvailableLocale>({
+const i18n = createI18n<[NestedPartial<MessageSchema>], AvailableLocale, false>({
+   legacy: false,
    fallbackLocale: 'en-US',
-   silentTranslationWarn: true,
-   silentFallbackWarn: true,
-   allowComposition: true,
+   missingWarn: false,
+   fallbackWarn: false,
    messages
 });
 

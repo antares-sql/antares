@@ -1,0 +1,223 @@
+import * as antares from 'common/interfaces/antares';
+import { isEntraAuth } from 'common/libs/connectionAuth';
+import sql = require('mssql');
+
+import { LostConnectionError } from '../../core/connectionHealth';
+import { ConnectionLease, createLease } from '../../core/ConnectionLease';
+import { ClientConnectionParams } from '../../core/connectionParams';
+import { SshTunnel } from '../../core/SshTunnel';
+
+export type SQLServerParams = ClientConnectionParams & {
+   /** Server name checked in the TLS certificate when the host is the local end of an SSH tunnel */
+   tlsServerName?: string;
+};
+
+/** Authentication of the driver for the method of the connection (common/libs/connectionAuth.ts) */
+export function driverAuthentication (params: SQLServerParams): sql.config['authentication'] | undefined {
+   switch (params.authType) {
+      case 'ntlm':
+         return { type: 'ntlm', options: { userName: params.user, password: params.password, domain: params.domain ?? '' } };
+      case 'entra-default': // @azure/identity DefaultAzureCredential: Azure CLI, environment variables, managed identity...
+         return { type: 'azure-active-directory-default', options: {} };
+      case 'entra-service-principal':
+         return {
+            type: 'azure-active-directory-service-principal-secret',
+            options: { clientId: params.user, clientSecret: params.password, tenantId: params.tenantId ?? '' }
+         };
+      default: // SQL Server login: user and password
+         return undefined;
+   }
+}
+
+/**
+ * A connection is a pool: tedious connections are not used directly. The tab pools (autocommit off)
+ * and the single connection mode have one connection, so session state (transactions, SET, #temp tables) is kept.
+ */
+export type SQLServerConnection = sql.ConnectionPool;
+
+/**
+ * Connections of a SQL Server client: main pool, the single-connection pools of query tabs
+ * with autocommit off, the requests running in each tab (to cancel them) and the SSH tunnel.
+ */
+export class SQLServerConnections {
+   private readonly _params: SQLServerParams;
+   private readonly _poolSize?: number;
+   private _main?: sql.ConnectionPool;
+   private _tunnel?: SshTunnel;
+   /** Single-connection pools of query tabs with autocommit off, inside a transaction */
+   private readonly _tabConnections = new Map<string, sql.ConnectionPool>();
+   /** Request running in each tab, to cancel it */
+   private readonly _runningRequests = new Map<string, sql.Request>();
+   /** Pools whose connection was closed by the server or the network */
+   private readonly _broken = new WeakSet<sql.ConnectionPool>();
+
+   constructor (params: SQLServerParams, poolSize?: number) {
+      this._params = params;
+      this._poolSize = poolSize;
+   }
+
+   get isPool () {
+      return !!this._poolSize;
+   }
+
+   /**
+    * Client params for the export/import workers: they connect through the SSH tunnel of this client,
+    * so host and port are the local end of the tunnel
+    */
+   async getDbConfig (): Promise<SQLServerParams> {
+      const params = { ...this._params };
+
+      if (params.ssh) {
+         this._tunnel ??= new SshTunnel(params.ssh);
+         params.port = await this._tunnel.open(params.host, params.port);
+         params.tlsServerName = params.host;
+         params.host = '127.0.0.1';
+         params.ssh = undefined;
+      }
+
+      return params;
+   }
+
+   /** Driver configuration */
+   async driverConfig (): Promise<sql.config> {
+      const params = await this.getDbConfig();
+      const { ssl } = params;
+      // Microsoft Entra ID needs an encrypted connection (Azure SQL refuses the others)
+      const encrypt = !!ssl || isEntraAuth(params.authType);
+      const authentication = driverAuthentication(params);
+      const config: sql.config = {
+         server: params.host,
+         port: params.port,
+         user: params.user,
+         password: params.password,
+         database: params.database || 'master',
+         connectionTimeout: 30000,
+         // Queries of the editor can run for a long time: they are canceled by the user
+         requestTimeout: 0,
+         options: {
+            appName: 'Antares SQL',
+            // Dates are read as UTC: the values are the ones stored, independent from the local time zone
+            useUTC: true,
+            encrypt,
+            // Without SSL options the certificate is trusted, except for Entra ID (Azure servers have valid certificates)
+            trustServerCertificate: ssl ? !ssl.rejectUnauthorized : !isEntraAuth(params.authType),
+            enableArithAbort: true,
+            ...(params.tlsServerName ? { serverName: params.tlsServerName } : {})
+         },
+         ...(authentication ? { authentication } : {})
+      };
+
+      if (ssl?.ca || ssl?.cert || ssl?.key) {
+         config.options.cryptoCredentialsDetails = {
+            ca: ssl.ca || undefined,
+            cert: ssl.cert || undefined,
+            key: ssl.key || undefined,
+            ciphers: ssl.ciphers || undefined
+         };
+      }
+
+      return config;
+   }
+
+   async connect () {
+      this._main = await this.createPool(this._poolSize || 1);
+   }
+
+   /** A new pool with `size` connections (1 = a single session, e.g. for the exporter) */
+   async createPool (size = 1) {
+      const config = await this.driverConfig();
+      const pool = new sql.ConnectionPool({
+         ...config,
+         pool: { min: 0, max: size, idleTimeoutMillis: size === 1 ? Number.MAX_SAFE_INTEGER : 30000 }
+      });
+
+      // Errors of idle connections would be unhandled errors of the main process
+      pool.on('error', () => this._broken.add(pool));
+      await pool.connect();
+      return pool;
+   }
+
+   /** A new single-session pool (the exporter streams on its own connection: close it when done) */
+   createConnection () {
+      return this.createPool(1);
+   }
+
+   /**
+    * Pool for a query run: the tab pool when autocommit is off, otherwise the main pool.
+    * The request is created by the caller with `connection.request()` and registered with `track()`.
+    */
+   async acquire (args: antares.QueryParams = {}): Promise<ConnectionLease<SQLServerConnection>> {
+      let connection: sql.ConnectionPool;
+
+      if (!args.autocommit && args.tabUid) {
+         connection = this._tabConnections.get(args.tabUid);
+         if (connection && (this._broken.has(connection) || !connection.connected)) {
+            this.closeTab(args.tabUid);
+            throw new LostConnectionError();
+         }
+         if (!connection) {
+            connection = await this.createPool(1);
+            await connection.request().batch('BEGIN TRANSACTION');
+            this._tabConnections.set(args.tabUid, connection);
+         }
+      }
+      else {
+         if (!this._main || this._broken.has(this._main) || (!this._main.connected && !this._main.connecting)) {
+            this._main?.close().catch((): null => null);
+            this._main = await this.createPool(this._poolSize || 1);
+         }
+         connection = this._main;
+      }
+
+      return createLease(connection, () => {
+         if (args.tabUid) this._runningRequests.delete(args.tabUid);
+      });
+   }
+
+   /** Remembers the request running in a tab, to cancel it */
+   track (tabUid: string | undefined, request: sql.Request) {
+      if (tabUid) this._runningRequests.set(tabUid, request);
+   }
+
+   /** Cancels the request running in a tab (true if there was one) */
+   cancel (tabUid: string) {
+      const request = this._runningRequests.get(tabUid);
+      if (!request) return false;
+      request.cancel();
+      return true;
+   }
+
+   /** Commits and closes the tab connection: the next query of the tab starts a new transaction */
+   async commitTab (tabUid: string) {
+      const connection = this._tabConnections.get(tabUid);
+      if (connection) {
+         await connection.request().batch('IF @@TRANCOUNT > 0 COMMIT TRANSACTION');
+         this.closeTab(tabUid);
+      }
+   }
+
+   async rollbackTab (tabUid: string) {
+      const connection = this._tabConnections.get(tabUid);
+      if (connection) {
+         await connection.request().batch('IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION');
+         this.closeTab(tabUid);
+      }
+   }
+
+   closeTab (tabUid: string) {
+      const connection = this._tabConnections.get(tabUid);
+      if (connection) {
+         connection.close().catch((): null => null);
+         this._tabConnections.delete(tabUid);
+      }
+   }
+
+   destroy () {
+      for (const tabUid of [...this._tabConnections.keys()])
+         this.closeTab(tabUid);
+
+      this._main?.close().catch((): null => null);
+      this._main = undefined;
+      this._tunnel?.close();
+   }
+}

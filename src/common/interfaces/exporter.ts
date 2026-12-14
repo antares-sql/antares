@@ -18,6 +18,8 @@ export interface ExportOptions {
    outputFile: string;
    sqlInsertAfter: number;
    sqlInsertDivider: 'bytes' | 'rows';
+   /** Dump for other versions of the server (customization exportCompatibility): no definers, conditional comments... */
+   compatibility?: boolean;
 }
 
 export interface ExportState {

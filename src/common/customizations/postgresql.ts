@@ -8,6 +8,7 @@ export const customizations: Customizations = {
    defaultPort: 5432,
    defaultUser: 'postgres',
    defaultDatabase: 'postgres',
+   minSupportedVersion: '11',
    dataTypes: postgresqlTypes,
    indexTypes: [
       'PRIMARY',
@@ -27,6 +28,7 @@ export const customizations: Customizations = {
    cancelQueries: true,
    // Tools
    processesList: true,
+   usersManagement: true,
    // Structure
    schemas: true,
    tables: true,
@@ -36,9 +38,11 @@ export const customizations: Customizations = {
    triggerFunctions: true,
    routines: true,
    functions: true,
+   userTypes: true,
    // Misc
    elementsWrapper: '"',
    stringsWrapper: '\'',
+   blobLiteral: 'decode(\'{hex}\', \'hex\')',
    tableAdd: true,
    tableDuplicate: true,
    tableDdl: true,
@@ -48,8 +52,10 @@ export const customizations: Customizations = {
    triggerFunctionAdd: true,
    routineAdd: true,
    functionAdd: true,
+   userTypeAdd: true,
    schemaDrop: true,
    schemaExport: true,
+   exportByChunks: true,
    schemaImport: true,
    databaseEdit: false,
    tableSettings: true,
@@ -60,6 +66,7 @@ export const customizations: Customizations = {
    routineSettings: true,
    functionSettings: true,
    indexes: true,
+   partialIndexes: true,
    foreigns: true,
    nullable: true,
    comment: true,
@@ -80,5 +87,16 @@ export const customizations: Customizations = {
    triggerOnlyRename: false,
    triggerEnableDisable: true,
    languages: ['sql', 'plpgsql', 'c', 'internal'],
-   readOnlyMode: true
+   readOnlyMode: true,
+   connectionString: true,
+   connectionIcon: 'brand:postgresql',
+   sqlDialect: 'postgresql',
+   formatterLanguage: 'postgresql',
+   procedureCall: 'CALL {name}({params})',
+   functionCall: 'SELECT {name}({params})',
+   versionOverrides: [
+      // GENERATED ALWAYS AS (...) STORED; VIRTUAL (the default) from PostgreSQL 18
+      { minVersion: '12', customizations: { generatedColumns: true, generatedStorages: ['STORED'] } },
+      { minVersion: '18', customizations: { generatedStorages: ['VIRTUAL', 'STORED'] } }
+   ]
 };

@@ -6,13 +6,13 @@
       <div v-if="!connection.readonly" class="context-element">
          <span class="d-flex">
             <BaseIcon
-               class="text-light mt-1 mr-1"
-               icon-name="mdiPlus"
+               class="mt-1 mr-1"
+               icon-name="plus"
                :size="18"
             /> {{ t('general.add') }}</span>
          <BaseIcon
-            class="text-light ml-1"
-            icon-name="mdiChevronRight"
+            class="ml-1"
+            icon-name="chevron-right"
             :size="18"
          />
          <div class="context-submenu">
@@ -23,8 +23,8 @@
             >
                <span class="d-flex">
                   <BaseIcon
-                     class="text-light mt-1 mr-1"
-                     icon-name="mdiTable"
+                     class="mt-1 mr-1"
+                     icon-name="table+plus"
                      :size="18"
                   /> {{ t('database.table') }}</span>
             </div>
@@ -35,8 +35,8 @@
             >
                <span class="d-flex">
                   <BaseIcon
-                     class="text-light mt-1 mr-1"
-                     icon-name="mdiTableEye"
+                     class="mt-1 mr-1"
+                     icon-name="view+plus"
                      :size="18"
                   /> {{ t('database.view') }}</span>
             </div>
@@ -47,8 +47,8 @@
             >
                <span class="d-flex">
                   <BaseIcon
-                     class="text-light mt-1 mr-1"
-                     icon-name="mdiTableEye"
+                     class="mt-1 mr-1"
+                     icon-name="view+plus"
                      :size="18"
                   /> {{ t('database.materializedView') }}</span>
             </div>
@@ -59,8 +59,8 @@
             >
                <span class="d-flex">
                   <BaseIcon
-                     class="text-light mt-1 mr-1"
-                     icon-name="mdiTableCog"
+                     class="mt-1 mr-1"
+                     icon-name="trigger-function+plus"
                      :size="18"
                   /> {{ t('database.trigger', 1) }}</span>
             </div>
@@ -71,8 +71,8 @@
             >
                <span class="d-flex">
                   <BaseIcon
-                     class="text-light mt-1 mr-1"
-                     icon-name="mdiSyncCircle"
+                     class="mt-1 mr-1"
+                     icon-name="routine+plus"
                      :size="18"
                   /> {{ t('database.storedRoutine', 1) }}</span>
             </div>
@@ -83,8 +83,8 @@
             >
                <span class="d-flex">
                   <BaseIcon
-                     class="text-light mt-1 mr-1"
-                     icon-name="mdiArrowRightBoldBox"
+                     class="mt-1 mr-1"
+                     icon-name="function+plus"
                      :size="18"
                   /> {{ t('database.function', 1) }}</span>
             </div>
@@ -95,8 +95,8 @@
             >
                <span class="d-flex">
                   <BaseIcon
-                     class="text-light mt-1 mr-1"
-                     icon-name="mdiCogClockwise"
+                     class="mt-1 mr-1"
+                     icon-name="function+plus"
                      :size="18"
                   /> {{ t('database.triggerFunction', 1) }}</span>
             </div>
@@ -107,18 +107,39 @@
             >
                <span class="d-flex">
                   <BaseIcon
-                     class="text-light mt-1 mr-1"
-                     icon-name="mdiCalendarClock"
+                     class="mt-1 mr-1"
+                     icon-name="scheduler+plus"
                      :size="18"
                   /> {{ t('database.scheduler', 1) }}</span>
             </div>
+            <div
+               v-if="workspace.customizations.userTypeAdd"
+               class="context-element"
+               @click="emit('open-create-user-type-tab')"
+            >
+               <span class="d-flex">
+                  <BaseIcon
+                     class="mt-1 mr-1"
+                     icon-name="shapes+plus"
+                     :size="18"
+                  /> {{ t('database.userType', 1) }}</span>
+            </div>
          </div>
       </div>
+      <div class="context-element" @click="openSchemaDiagramTab">
+         <span class="d-flex">
+            <BaseIcon
+               class="mt-1 mr-1"
+               icon-name="diagram"
+               :size="18"
+            /> {{ t('database.schemaDiagram') }}</span>
+      </div>
+      <div class="context-separator" role="separator" />
       <div class="context-element" @click="copyName(selectedSchema)">
          <span class="d-flex">
             <BaseIcon
-               class="text-light mt-1 mr-1"
-               icon-name="mdiContentCopy"
+               class="mt-1 mr-1"
+               icon-name="copy"
                :size="18"
             /> {{ t('general.copyName') }}</span>
       </div>
@@ -129,23 +150,28 @@
       >
          <span class="d-flex">
             <BaseIcon
-               class="text-light mt-1 mr-1"
-               icon-name="mdiDatabaseExport"
+               class="mt-1 mr-1"
+               icon-name="database+up"
                :size="18"
             /> {{ t('database.export') }}</span>
       </div>
       <div
          v-if="workspace.customizations.schemaImport && !connection.readonly"
          class="context-element"
-         @click="initImport"
+         @click="importSchema"
       >
          <span class="d-flex">
             <BaseIcon
-               class="text-light mt-1 mr-1"
-               icon-name="mdiDatabaseImport"
+               class="mt-1 mr-1"
+               icon-name="database+down"
                :size="18"
             /> {{ t('database.import') }}</span>
       </div>
+      <div
+         v-if="workspace.customizations.schemaEdit && !connection.readonly"
+         class="context-separator"
+         role="separator"
+      />
       <div
          v-if="workspace.customizations.schemaEdit && !connection.readonly"
          class="context-element"
@@ -153,20 +179,25 @@
       >
          <span class="d-flex">
             <BaseIcon
-               class="text-light mt-1 mr-1"
-               icon-name="mdiDatabaseEdit"
+               class="mt-1 mr-1"
+               icon-name="database+pencil"
                :size="18"
             /> {{ t('database.editSchema') }}</span>
       </div>
       <div
          v-if="workspace.customizations.schemaDrop && !connection.readonly"
-         class="context-element"
+         class="context-separator"
+         role="separator"
+      />
+      <div
+         v-if="workspace.customizations.schemaDrop && !connection.readonly"
+         class="context-element is-danger"
          @click="showDeleteModal"
       >
          <span class="d-flex">
             <BaseIcon
-               class="text-light mt-1 mr-1"
-               icon-name="mdiDatabaseRemove"
+               class="mt-1 mr-1"
+               icon-name="database+minus"
                :size="18"
             /> {{ t('database.deleteSchema') }}</span>
       </div>
@@ -179,8 +210,8 @@
          <template #header>
             <div class="d-flex">
                <BaseIcon
-                  class="text-light mr-1"
-                  icon-name="mdiDatabaseRemove"
+                  class="mr-1"
+                  icon-name="database+minus"
                   :size="24"
                />
                <span class="cut-text">{{ t('database.deleteSchema') }}</span>
@@ -197,26 +228,18 @@
          :selected-schema="selectedSchema"
          @close="hideEditModal"
       />
-      <ModalImportSchema
-         v-if="isImportSchemaModal"
-         ref="importModalRef"
-         :selected-schema="selectedSchema"
-         @close="hideImportSchemaModal"
-      />
    </BaseContextMenu>
 </template>
 
 <script setup lang="ts">
 import { storeToRefs } from 'pinia';
-import { Component, computed, nextTick, Ref, ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ConfirmModal from '@/components/BaseConfirmModal.vue';
 import BaseContextMenu from '@/components/BaseContextMenu.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import ModalEditSchema from '@/components/ModalEditSchema.vue';
-import ModalImportSchema from '@/components/ModalImportSchema.vue';
-import Application from '@/ipc-api/Application';
 import Schema from '@/ipc-api/Schema';
 import { copyText } from '@/libs/copyText';
 import { useConnectionsStore } from '@/stores/connections';
@@ -240,6 +263,9 @@ const emit = defineEmits([
    'open-create-function-tab',
    'open-create-trigger-function-tab',
    'open-create-scheduler-tab',
+   'open-create-user-type-tab',
+   'open-schema-diagram-tab',
+   'import-schema',
    'close-context',
    'reload'
 ]);
@@ -258,10 +284,8 @@ const {
    changeBreadcrumbs
 } = workspacesStore;
 
-const importModalRef: Ref<Component & {startImport: (file: string) => void}> = ref(null);
 const isDeleteModal = ref(false);
 const isEditModal = ref(false);
-const isImportSchemaModal = ref(false);
 
 const workspace = computed(() => getWorkspace(selectedWorkspace.value));
 const connection = computed(() => getConnectionByUid(selectedWorkspace.value));
@@ -298,6 +322,10 @@ const openCreateSchedulerTab = () => {
    emit('open-create-scheduler-tab');
 };
 
+const openSchemaDiagramTab = () => {
+   emit('open-schema-diagram-tab');
+};
+
 const copyName = (name: string) => {
    copyText(name);
    closeContext();
@@ -325,23 +353,10 @@ const showExportSchemaModal = () => {
    closeContext();
 };
 
-const showImportSchemaModal = () => {
-   isImportSchemaModal.value = true;
-};
-
-const hideImportSchemaModal = () => {
-   isImportSchemaModal.value = false;
+/** The import modal is in the explorer bar, which also opens it from the command palette */
+const importSchema = () => {
+   emit('import-schema');
    closeContext();
-};
-
-const initImport = async () => {
-   const result = await Application.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'SQL', extensions: ['sql'] }] });
-   if (result && !result.canceled) {
-      const file = result.filePaths[0];
-      showImportSchemaModal();
-      await nextTick();
-      importModalRef.value.startImport(file);
-   }
 };
 
 const closeContext = () => {

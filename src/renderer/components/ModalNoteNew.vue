@@ -10,7 +10,7 @@
       <template #header>
          <div class="d-flex">
             <BaseIcon
-               icon-name="mdiNotePlusOutline"
+               icon-name="note+plus"
                class="mr-1"
                :size="24"
             /> {{ t('application.addNote') }}
@@ -42,21 +42,33 @@
                   />
                </div>
             </div>
+            <div v-if="newNote.type === 'query'" class="form-group">
+               <label class="form-label">{{ t('general.name') }}</label>
+               <input
+                  v-model="newNote.title"
+                  class="form-input"
+                  type="text"
+               >
+            </div>
             <div class="form-group">
                <label class="form-label">{{ t('general.content') }} <small
                   v-if="newNote.type !== 'query'"
                   style="line-height: 1;"
                   class="text-gray"
                >({{ t('application.markdownSupported') }})</small></label>
-               <BaseTextEditor
-                  v-model="newNote.note"
-                  :mode="editorMode"
-                  :show-line-numbers="false"
-                  :auto-focus="true"
-                  :height="400"
-                  :width="640"
-                  :resizable="true"
-               />
+               <!-- Framed like the note previews; queries get line numbers, as there (remounted to change them) -->
+               <div class="code-frame note-editor-frame">
+                  <BaseTextEditor
+                     :key="editorMode"
+                     v-model="newNote.note"
+                     :mode="editorMode"
+                     :show-line-numbers="newNote.type === 'query'"
+                     :auto-focus="true"
+                     :height="400"
+                     :width="640"
+                     :resizable="true"
+                  />
+               </div>
             </div>
          </form>
       </template>
@@ -98,7 +110,7 @@ const newNote: Ref<ConnectionNote> = ref({
 
 const createNote = () => {
    if (newNote.value.note) {
-      if (!newNote.value.title)// Set a default title
+      if (!newNote.value.title && newNote.value.type !== 'query')
          newNote.value.title = `${newNote.value.type.toLocaleUpperCase()}: ${newNote.value.uid}`;
 
       newNote.value.date = new Date();
@@ -120,3 +132,10 @@ if (selectedTag.value !== 'all')
    newNote.value.type = selectedTag.value;
 
 </script>
+
+<style lang="scss" scoped>
+.note-editor-frame {
+  width: fit-content;
+  max-width: 100%;
+}
+</style>

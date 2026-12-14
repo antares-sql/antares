@@ -10,7 +10,7 @@
       <template #header>
          <div class="d-flex">
             <BaseIcon
-               icon-name="mdiNoteEditOutline"
+               icon-name="note+pencil"
                class="mr-1"
                :size="24"
             /> {{ t('application.editNote') }}
@@ -42,21 +42,33 @@
                   />
                </div>
             </div>
+            <div v-if="localNote.type === 'query'" class="form-group">
+               <label class="form-label">{{ t('general.name') }}</label>
+               <input
+                  v-model="localNote.title"
+                  class="form-input"
+                  type="text"
+               >
+            </div>
             <div class="form-group">
                <label class="form-label">{{ t('general.content') }} <small
                   v-if="localNote.type !== 'query'"
                   style="line-height: 1;"
                   class="text-gray"
                >({{ t('application.markdownSupported') }})</small></label>
-               <BaseTextEditor
-                  v-model="localNote.note"
-                  :mode="editorMode"
-                  :show-line-numbers="false"
-                  :auto-focus="true"
-                  :height="400"
-                  :width="640"
-                  :resizable="true"
-               />
+               <!-- Framed like the note previews; queries get line numbers, as there (remounted to change them) -->
+               <div class="code-frame note-editor-frame">
+                  <BaseTextEditor
+                     :key="editorMode"
+                     v-model="localNote.note"
+                     :mode="editorMode"
+                     :show-line-numbers="localNote.type === 'query'"
+                     :auto-focus="true"
+                     :height="400"
+                     :width="640"
+                     :resizable="true"
+                  />
+               </div>
             </div>
          </form>
       </template>
@@ -101,7 +113,7 @@ const localNote: Ref<ConnectionNote> = ref({
 
 const updateNote = () => {
    if (localNote.value.note) {
-      if (!localNote.value.title)// Set a default title
+      if (!localNote.value.title && localNote.value.type !== 'query')
          localNote.value.title = `${localNote.value.type.toLocaleUpperCase()}: ${localNote.value.uid}`;
 
       localNote.value.date = new Date();
@@ -119,6 +131,15 @@ watch(() => localNote.value.type, () => {
 
 onBeforeMount(() => {
    localNote.value = JSON.parse(JSON.stringify(props.note));
+   if (localNote.value.type === 'query' && localNote.value.title === `QUERY: ${localNote.value.uid}`)
+      localNote.value.title = '';
 });
 
 </script>
+
+<style lang="scss" scoped>
+.note-editor-frame {
+  width: fit-content;
+  max-width: 100%;
+}
+</style>

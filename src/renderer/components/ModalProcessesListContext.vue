@@ -5,13 +5,12 @@
    >
       <div v-if="props.selectedRow" class="context-element">
          <span class="d-flex"><BaseIcon
-            icon-name="mdiContentCopy"
-            class="text-light mt-1 mr-1"
+            icon-name="copy"
+            class="mt-1 mr-1"
             :size="18"
          /> {{ t('general.copy') }}</span>
          <BaseIcon
-            icon-name="mdiChevronRight"
-            class="text-light"
+            icon-name="chevron-right"
             :size="18"
          />
          <div class="context-submenu">
@@ -22,9 +21,9 @@
             >
                <span class="d-flex">
                   <BaseIcon
-                     icon-name="mdiNumeric0"
+                     icon-name="zero"
                      :rotate="90"
-                     class="text-light mt-1 mr-1"
+                     class="mt-1 mr-1"
                      :size="18"
                   /> {{ t('database.cell', 1) }}
                </span>
@@ -36,8 +35,8 @@
             >
                <span class="d-flex">
                   <BaseIcon
-                     icon-name="mdiTableRow"
-                     class="text-light mt-1 mr-1"
+                     icon-name="table-row"
+                     class="mt-1 mr-1"
                      :size="18"
                   /> {{ t('database.row', 1) }}
                </span>
@@ -46,13 +45,18 @@
       </div>
       <div
          v-if="props.selectedRow"
-         class="context-element"
+         class="context-separator"
+         role="separator"
+      />
+      <div
+         v-if="props.selectedRow"
+         class="context-element is-danger"
          @click="killProcess"
       >
          <span class="d-flex">
             <BaseIcon
-               icon-name="mdiCloseCircleOutline"
-               class="text-light mt-1 mr-1"
+               icon-name="circle-x"
+               class="mt-1 mr-1"
                :size="18"
             /> {{ t('database.killProcess') }}
          </span>

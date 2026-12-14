@@ -1,14 +1,28 @@
 import * as antares from 'common/interfaces/antares';
 import { ipcMain } from 'electron';
-import * as fs from 'fs';
-import { SslOptions } from 'mysql2';
 
-import { ClientsFactory } from '../libs/ClientsFactory';
+import { buildClientParams } from '../libs/db/core/connectionParams';
+import { DatabaseClient } from '../libs/db/core/contracts';
+import { createClient } from '../libs/db/EngineRegistry';
 import { validateSender } from '../libs/misc/validateSender';
+import { IpcMainLike } from './handle';
 const isAborting: Record<string, boolean> = {};
 
-export default (connections: Record<string, antares.Client>) => {
-   ipcMain.handle('test-connection', async (event, conn: antares.ConnectionParams) => {
+/** Closes a client (pool, tab connections, SSH tunnel) without letting a closing error replace the real one */
+const closeQuietly = (client: DatabaseClient | undefined) => {
+   try {
+      Promise.resolve(client?.destroy()).catch((): void => undefined);
+   }
+   catch (_) {}
+};
+
+export default (
+   connections: Record<string, DatabaseClient>,
+   ipc: IpcMainLike = ipcMain,
+   /** Called after a workspace disconnects (e.g. to stop its AI agent session) */
+   onDisconnect?: (uid: string) => void
+) => {
+   ipc.handle('test-connection', async (event, conn: antares.ConnectionParams) => {
       if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
 
       let isLocalAborted = false;
@@ -20,58 +34,11 @@ export default (connections: Record<string, antares.Client>) => {
          }
       }, 50);
 
-      const params = {
-         host: conn.host,
-         port: +conn.port,
-         user: conn.user,
-         password: conn.password,
-         readonly: conn.readonly,
-         connectionString: conn.connString,
-         database: '',
-         schema: '',
-         databasePath: '',
-         ssl: undefined as SslOptions,
-         ssh: undefined as {
-            host: string;
-            username: string;
-            password: string;
-            port: number;
-            privateKey: string;
-            passphrase: string;
-            keepaliveInterval: number;
-         }
-      };
-
-      if (conn.database)
-         params.database = conn.database;
-
-      if (conn.databasePath)
-         params.databasePath = conn.databasePath;
-
-      if (conn.ssl) {
-         params.ssl = {
-            key: conn.key ? fs.readFileSync(conn.key).toString() : null,
-            cert: conn.cert ? fs.readFileSync(conn.cert).toString() : null,
-            ca: conn.ca ? fs.readFileSync(conn.ca).toString() : null,
-            ciphers: conn.ciphers,
-            rejectUnauthorized: !conn.untrustedConnection
-         };
-      }
-
-      if (conn.ssh) {
-         params.ssh = {
-            host: conn.sshHost,
-            username: conn.sshUser,
-            password: conn.sshPass,
-            port: conn.sshPort ? conn.sshPort : 22,
-            privateKey: conn.sshKey ? fs.readFileSync(conn.sshKey).toString() : undefined,
-            passphrase: conn.sshPassphrase,
-            keepaliveInterval: conn.sshKeepAliveInterval ? conn.sshKeepAliveInterval*1000 : undefined
-         };
-      }
-
+      let connection: DatabaseClient;
       try {
-         const connection = await ClientsFactory.getClient({
+         const params = buildClientParams(conn);
+
+         connection = await createClient({
             uid: conn.uid,
             client: conn.client,
             params
@@ -92,6 +59,8 @@ export default (connections: Record<string, antares.Client>) => {
       }
       catch (error) {
          clearInterval(abortChecker);
+         // A failed connect or ping may leave a pool or an SSH tunnel open
+         closeQuietly(connection);
          if (error instanceof AggregateError)
             throw new Error(error.errors.reduce((acc, curr) => acc +' | '+ curr.message, ''));
          else if (!isLocalAborted)
@@ -101,11 +70,11 @@ export default (connections: Record<string, antares.Client>) => {
       }
    });
 
-   ipcMain.handle('check-connection', async (event, uid) => {
+   ipc.handle('check-connection', async (event, uid) => {
       return uid in connections;
    });
 
-   ipcMain.handle('connect', async (event, conn: antares.ConnectionParams) => {
+   ipc.handle('connect', async (event, conn: antares.ConnectionParams) => {
       if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
 
       let isLocalAborted = false;
@@ -117,62 +86,11 @@ export default (connections: Record<string, antares.Client>) => {
          }
       }, 50);
 
-      const params = {
-         host: conn.host,
-         port: +conn.port,
-         user: conn.user,
-         password: conn.password,
-         application_name: 'Antares SQL',
-         readonly: conn.readonly,
-         connectionString: conn.connString,
-         database: '',
-         schema: '',
-         databasePath: '',
-         ssl: undefined as SslOptions,
-         ssh: undefined as {
-            host: string;
-            username: string;
-            password: string;
-            port: number;
-            privateKey: string;
-            passphrase: string;
-            keepaliveInterval: number;
-         }
-      };
-
-      if (conn.database)
-         params.database = conn.database;
-
-      if (conn.databasePath)
-         params.databasePath = conn.databasePath;
-
-      if (conn.schema)
-         params.schema = conn.schema;
-
-      if (conn.ssl) {
-         params.ssl = {
-            key: conn.key ? fs.readFileSync(conn.key).toString() : null,
-            cert: conn.cert ? fs.readFileSync(conn.cert).toString() : null,
-            ca: conn.ca ? fs.readFileSync(conn.ca).toString() : null,
-            ciphers: conn.ciphers,
-            rejectUnauthorized: !conn.untrustedConnection
-         };
-      }
-
-      if (conn.ssh) {
-         params.ssh = {
-            host: conn.sshHost,
-            username: conn.sshUser,
-            password: conn.sshPass,
-            port: conn.sshPort ? conn.sshPort : 22,
-            privateKey: conn.sshKey ? fs.readFileSync(conn.sshKey).toString() : null,
-            passphrase: conn.sshPassphrase,
-            keepaliveInterval: conn.sshKeepAliveInterval ? conn.sshKeepAliveInterval*1000 : null
-         };
-      }
-
+      let connection: DatabaseClient;
       try {
-         const connection = ClientsFactory.getClient({
+         const params = buildClientParams(conn);
+
+         connection = createClient({
             uid: conn.uid,
             client: conn.client,
             params,
@@ -185,19 +103,31 @@ export default (connections: Record<string, antares.Client>) => {
             return { status: 'abort', response: 'Connection aborted' };
          }
 
+         // The server version is a property of the connection (customizations, DDL); not fatal if unreadable:
+         // the renderer asks it again with get-version and reports the error
+         await connection.loadServerVersion().catch((): null => null);
+
          const structure = await connection.getStructure(new Set());
          if (isLocalAborted) {
             connection.destroy();
             return { status: 'abort', response: 'Connection aborted' };
          }
 
+         // Connecting again a workspace still connected: the previous client would stay open
+         const previous = connections[conn.uid];
          connections[conn.uid] = connection;
+         if (previous && previous !== connection) {
+            closeQuietly(previous);
+            onDisconnect?.(conn.uid); // e.g. the AI session reads the structure through the old client
+         }
          clearInterval(abortChecker);
 
          return { status: 'success', response: structure };
       }
       catch (err) {
          clearInterval(abortChecker);
+         // e.g. connected but the structure could not be read: don't leave the pool or the SSH tunnel open
+         if (connection && connections[conn.uid] !== connection) closeQuietly(connection);
 
          if (!isLocalAborted)
             return { status: 'error', response: err.toString() };
@@ -206,14 +136,17 @@ export default (connections: Record<string, antares.Client>) => {
       }
    });
 
-   ipcMain.on('abort-connection', (event, uid) => {
+   ipc.on('abort-connection', (event, uid) => {
       isAborting[uid] = true;
    });
 
-   ipcMain.handle('disconnect', (event, uid) => {
+   ipc.handle('disconnect', (event, uid) => {
       if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
 
-      connections[uid].destroy();
+      const client = connections[uid];
+      if (!client) return;
       delete connections[uid];
+      closeQuietly(client);
+      onDisconnect?.(uid);
    });
 };

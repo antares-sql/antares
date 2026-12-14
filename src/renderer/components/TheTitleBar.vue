@@ -12,33 +12,71 @@
          >
       </div>
       <div class="titlebar-elements titlebar-title">
-         {{ windowTitle }}
+         <!-- Like VS Code: a click opens the search, the window is dragged from the rest of the titlebar -->
+         <button
+            class="titlebar-search"
+            :aria-label="t('application.openCommandPalette')"
+            :aria-keyshortcuts="paletteKeys"
+            @click="applicationStore.showCommandPalette()"
+            @dblclick.stop
+         >
+            <BaseIcon
+               icon-name="search"
+               class="titlebar-search-icon"
+               :size="14"
+            />
+            <span class="titlebar-search-text">{{ windowTitle || t('commandPalette.placeholder') }}</span>
+         </button>
       </div>
       <div class="titlebar-elements">
          <div
             v-if="isDevelopment"
+            v-button="t('application.openDevTools')"
             class="titlebar-element"
             @click="openDevTools"
          >
-            <BaseIcon icon-name="mdiBugPlayOutline" :size="18" />
+            <BaseIcon icon-name="bug+play" :size="18" />
          </div>
          <div
             v-if="isDevelopment"
+            v-button="t('application.reload')"
             class="titlebar-element"
             @click="reload"
          >
-            <BaseIcon icon-name="mdiRefresh" :size="18" />
+            <BaseIcon icon-name="refresh" :size="18" />
+         </div>
+         <div
+            v-if="aiAvailable"
+            v-button="t('ai.togglePanel')"
+            class="titlebar-element"
+            :class="{ 'titlebar-element-active': aiPanelOpen }"
+            :aria-pressed="aiPanelOpen"
+            @click="settingsStore.changeAiPanelOpen(!aiPanelOpen)"
+         >
+            <BaseIcon icon-name="chat+spark" :size="18" />
          </div>
          <div v-if="isWindows" :style="'width: 140px;'" />
          <div v-if="isLinux" class="d-flex">
-            <div class="titlebar-element" @click="minimize">
-               <BaseIcon icon-name="mdiWindowMinimize" :size="18" />
+            <div
+               v-button="t('application.minimize')"
+               class="titlebar-element"
+               @click="minimize"
+            >
+               <BaseIcon icon-name="window-minimize" :size="18" />
             </div>
-            <div class="titlebar-element" @click="toggleFullScreen">
-               <BaseIcon :icon-name="isMaximized ? 'mdiWindowRestore' : 'mdiWindowMaximize'" :size="18" />
+            <div
+               v-button="isMaximized ? t('general.restore') : t('application.maximize')"
+               class="titlebar-element"
+               @click="toggleFullScreen"
+            >
+               <BaseIcon :icon-name="isMaximized ? 'window-restore' : 'window-maximize'" :size="18" />
             </div>
-            <div class="titlebar-element" @click="closeApp">
-               <BaseIcon icon-name="mdiClose" :size="18" />
+            <div
+               v-button="t('general.close')"
+               class="titlebar-element"
+               @click="closeApp"
+            >
+               <BaseIcon icon-name="x" :size="18" />
             </div>
          </div>
       </div>
@@ -53,7 +91,9 @@ import { computed, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
+import { useApplicationStore } from '@/stores/application';
 import { useConnectionsStore } from '@/stores/connections';
+import { useSettingsStore } from '@/stores/settings';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
@@ -64,6 +104,18 @@ const workspacesStore = useWorkspacesStore();
 const { getSelected: selectedWorkspace } = storeToRefs(workspacesStore);
 
 const { getWorkspace } = workspacesStore;
+
+const applicationStore = useApplicationStore();
+const settingsStore = useSettingsStore();
+const { aiEnabled, aiPanelOpen, shortcuts } = storeToRefs(settingsStore);
+
+/** Keys of the search for screen readers (aria-keyshortcuts syntax) */
+const paletteKeys = computed(() => shortcuts.value
+   .filter(shortcut => shortcut.event === 'open-command-palette' && shortcut.os.includes(process.platform))
+   .flatMap(shortcut => shortcut.keys.map(key => String(key).replace('CommandOrControl', process.platform === 'darwin' ? 'Meta' : 'Control')))
+   .join(' ') || undefined);
+/** The chat lives in a connected workspace: no button where it can't open */
+const aiAvailable = computed(() => aiEnabled.value && getWorkspace(selectedWorkspace.value)?.connectionStatus === 'connected');
 
 const appIcon = require('@/images/logo.svg');
 const w = ref(getCurrentWindow());
@@ -150,9 +202,47 @@ onUnmounted(() => {
         position: absolute;
         left: 0;
         right: 0;
-        text-align: center;
-        display: block;
+        display: flex;
+        justify-content: center;
         pointer-events: none;
+      }
+
+      .titlebar-search {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.3rem;
+        max-width: 40%;
+        min-width: 12rem;
+        height: calc(#{$titlebar-height} - 0.3rem);
+        padding: 0 0.6rem;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md, 4px);
+        background: var(--bg-hover);
+        color: inherit;
+        font-size: 0.7rem;
+        cursor: pointer;
+        pointer-events: auto;
+        -webkit-app-region: no-drag;
+
+        &:hover {
+          background: var(--bg-hover-strong);
+        }
+      }
+
+      .titlebar-search-icon {
+        flex-shrink: 0;
+        opacity: 0.7;
+      }
+
+      .titlebar-search-text {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        // Centered on the capital letters, like the icon: the line box would add the descender space below.
+        // The padding keeps the descenders (g, y) inside the overflow clip without moving the center
+        text-box: trim-both cap alphabetic;
+        padding: 0.25em 0;
       }
 
       .titlebar-logo {

@@ -6,13 +6,13 @@
       <div class="context-element">
          <span class="d-flex">
             <BaseIcon
-               icon-name="mdiContentCopy"
+               icon-name="copy"
                class="mr-1 mt-1"
                :size="18"
             /> {{ t('general.copy') }}</span>
          <BaseIcon
-            icon-name="mdiChevronRight"
-            class="mt-1 text-light"
+            icon-name="chevron-right"
+            class="mt-1"
             :size="18"
          />
          <div class="context-submenu">
@@ -23,8 +23,8 @@
             >
                <span class="d-flex">
                   <BaseIcon
-                     icon-name="mdiNumeric0"
-                     class="mr-1 mt-1 text-light"
+                     icon-name="zero"
+                     class="mr-1 mt-1"
                      :rotate="90"
                      :size="18"
                   /> {{ t('database.cell', 1) }}
@@ -33,8 +33,8 @@
             <div class="context-element" @click="copyRow('html')">
                <span class="d-flex">
                   <BaseIcon
-                     icon-name="mdiTableRow"
-                     class="mr-1 mt-1 text-light"
+                     icon-name="table-row"
+                     class="mr-1 mt-1"
                      :size="18"
                   /> {{ t('database.row', selectedRows.length) }} ({{ t('database.table') }})
                </span>
@@ -42,8 +42,8 @@
             <div class="context-element" @click="copyRow('json')">
                <span class="d-flex">
                   <BaseIcon
-                     icon-name="mdiTableRow"
-                     class="mr-1 mt-1 text-light"
+                     icon-name="table-row"
+                     class="mr-1 mt-1"
                      :size="18"
                   /> {{ t('database.row', selectedRows.length) }} (JSON)
                </span>
@@ -51,8 +51,8 @@
             <div class="context-element" @click="copyRow('csv')">
                <span class="d-flex">
                   <BaseIcon
-                     icon-name="mdiTableRow"
-                     class="mr-1 mt-1 text-light"
+                     icon-name="table-row"
+                     class="mr-1 mt-1"
                      :size="18"
                   /> {{ t('database.row', selectedRows.length) }} (CSV)
                </span>
@@ -60,8 +60,8 @@
             <div class="context-element" @click="copyRow('php')">
                <span class="d-flex">
                   <BaseIcon
-                     icon-name="mdiTableRow"
-                     class="mr-1 mt-1 text-light"
+                     icon-name="table-row"
+                     class="mr-1 mt-1"
                      :size="18"
                   /> {{ t('database.row', selectedRows.length) }} (PHP)
                </span>
@@ -69,14 +69,52 @@
             <div class="context-element" @click="copyRow('sql')">
                <span class="d-flex">
                   <BaseIcon
-                     icon-name="mdiTableRow"
-                     class="mr-1 mt-1 text-light"
+                     icon-name="table-row"
+                     class="mr-1 mt-1"
                      :size="18"
                   /> {{ t('database.row', selectedRows.length) }} (SQL INSERT)
                </span>
             </div>
+            <div class="context-element" @click="copyRow('md')">
+               <span class="d-flex">
+                  <BaseIcon
+                     icon-name="table-row"
+                     class="mr-1 mt-1 text-light"
+                     :size="18"
+                  /> {{ t('database.row', selectedRows.length) }} (Markdown)
+               </span>
+            </div>
          </div>
       </div>
+      <div v-if="isFilterable" class="context-element">
+         <span class="d-flex">
+            <BaseIcon
+               icon-name="search"
+               class="mr-1 mt-1"
+               :size="18"
+            /> {{ t('database.filterByValue') }}</span>
+         <BaseIcon
+            icon-name="chevron-right"
+            class="mt-1"
+            :size="18"
+         />
+         <div class="context-submenu">
+            <div
+               v-for="op in filterOperators"
+               :key="op"
+               class="context-element"
+               :title="filterLabel(op)"
+               @click="filterByValue(op)"
+            >
+               <span class="d-flex context-filter-value">{{ filterLabel(op) }}</span>
+            </div>
+         </div>
+      </div>
+      <div
+         v-if="hasRowActions"
+         class="context-separator"
+         role="separator"
+      />
       <div
          v-if="selectedRows.length === 1 && selectedCell.isEditable && mode === 'table'"
          class="context-element"
@@ -84,26 +122,26 @@
       >
          <span class="d-flex">
             <BaseIcon
-               icon-name="mdiContentDuplicate"
-               class="mr-1 mt-1 text-light"
+               icon-name="copy+plus"
+               class="mr-1 mt-1"
                :size="18"
             /> {{ t('general.duplicate') }}
          </span>
       </div>
       <div
-         v-if="selectedRows.length === 1 && selectedCell.isEditable && mode === 'table' && fakerGroup"
+         v-if="selectedRows.length === 1 && selectedCell.isEditable && !selectedCell.isGenerated && mode === 'table' && fakerGroup"
          class="context-element"
       >
          <span class="d-flex">
             <BaseIcon
-               icon-name="mdiAutoFix"
-               class="mr-1 mt-1 text-light"
+               icon-name="wand"
+               class="mr-1 mt-1"
                :size="18"
             /> {{ t('database.fillCell') }}
          </span>
          <BaseIcon
-            icon-name="mdiChevronRight"
-            class="mt-1 text-light"
+            icon-name="chevron-right"
+            class="mt-1"
             :size="18"
          />
          <div class="context-submenu">
@@ -120,27 +158,46 @@
          </div>
       </div>
       <div
-         v-if="selectedRows.length === 1 && selectedCell.isEditable"
+         v-if="selectedRows.length === 1 && selectedCell.isEditable && !selectedCell.isGenerated"
          class="context-element"
          @click="setNull"
       >
          <span class="d-flex">
             <BaseIcon
-               icon-name="mdiNull"
-               class="mr-1 mt-1 text-light"
+               icon-name="null"
+               class="mr-1 mt-1"
                :size="18"
             /> {{ t('database.setNull') }}
          </span>
       </div>
       <div
-         v-if="selectedCell.isEditable"
+         v-if="selectedRows.length === 1 && foreignKey && selectedCell.value !== null"
          class="context-element"
+         @click="goToForeignKey"
+      >
+         <span class="d-flex">
+            <BaseIcon
+               icon-name="key+arrow"
+               class="mr-1 mt-1"
+               :size="18"
+            /> {{ t('database.goToForeignKey') }}
+         </span>
+         <span class="ml-2"> (Ctrl+{{ t('general.click') }})</span>
+      </div>
+      <div
+         v-if="selectedCell.isEditable"
+         class="context-separator"
+         role="separator"
+      />
+      <div
+         v-if="selectedCell.isEditable"
+         class="context-element is-danger"
          @click="showConfirmModal"
       >
          <span class="d-flex">
             <BaseIcon
-               icon-name="mdiDelete"
-               class="mr-1 mt-1 text-light"
+               icon-name="trash"
+               class="mr-1 mt-1"
                :size="18"
             /> {{ t('database.deleteRows', selectedRows.length) }}
          </span>
@@ -150,6 +207,8 @@
 
 <script setup lang="ts">
 import { DATE, DATETIME, FLOAT, LONG_TEXT, NUMBER, TEXT, TIME, UUID } from 'common/fieldTypes';
+import { QueryForeign } from 'common/interfaces/antares';
+import { TableFilterOperator } from 'common/interfaces/tableApis';
 import { computed, Prop } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -162,6 +221,7 @@ const props = defineProps({
    contextEvent: MouseEvent,
    selectedRows: Array,
    selectedCell: Object,
+   keyUsage: Array as Prop<QueryForeign[]>,
    mode: String as Prop<'table' | 'query'>
 });
 
@@ -172,7 +232,9 @@ const emit = defineEmits([
    'copy-cell',
    'copy-row',
    'duplicate-row',
-   'fill-cell'
+   'fill-cell',
+   'go-to-foreign-key',
+   'filter-by-value'
 ]);
 
 const fakerMethods = {
@@ -227,6 +289,53 @@ const fakerGroup = computed(() => {
       return false;
 });
 
+/** Table data tabs can be filtered by the value of a cell (a scalar value: no blobs, JSON or spatial objects) */
+const isFilterable = computed(() => {
+   if (props.mode !== 'table' || props.selectedRows.length !== 1 || !props.selectedCell) return false;
+   const value = props.selectedCell.value;
+   return value === null || ['string', 'number', 'bigint', 'boolean'].includes(typeof value);
+});
+
+const filterOperators = computed((): TableFilterOperator[] => props.selectedCell?.value === null
+   ? ['IS NULL', 'IS NOT NULL']
+   : ['=', '!=']);
+
+const filterLabel = (op: TableFilterOperator) => {
+   if (op === 'IS NULL' || op === 'IS NOT NULL')
+      return `${props.selectedCell.field} ${op}`;
+   let value = String(props.selectedCell.value);
+   if (value.length > 40) value = `${value.substring(0, 40)}…`;
+   return `${props.selectedCell.field} ${op} ${value}`;
+};
+
+const filterByValue = (op: TableFilterOperator) => {
+   const value = props.selectedCell.value;
+   emit('filter-by-value', {
+      field: props.selectedCell.field,
+      op,
+      value: value === null ? '' : typeof value === 'boolean' ? String(Number(value)) : String(value)
+   });
+   closeContext();
+};
+
+const foreignKey = computed(() => {
+   if (!props.keyUsage || !props.selectedCell) return null;
+   let fieldName = props.selectedCell.field;
+   if (fieldName && fieldName.includes('.'))
+      fieldName = fieldName.split('.').pop();
+   return props.keyUsage.find(key => key.field === fieldName) || null;
+});
+
+/** Duplicate, fill, set NULL, go to the foreign key: the group of row actions, when one of them fits */
+const hasRowActions = computed(() => {
+   const { selectedRows, selectedCell, mode } = props;
+   if (selectedRows.length !== 1) return false;
+   const editable = selectedCell.isEditable;
+   return (editable && mode === 'table') ||
+      (editable && !selectedCell.isGenerated) ||
+      (!!foreignKey.value && selectedCell.value !== null);
+});
+
 const showConfirmModal = () => {
    emit('show-delete-modal');
 };
@@ -259,4 +368,20 @@ const fillCell = (method: {name: string; group: string}) => {
    emit('fill-cell', { ...method, type: fakerGroup.value });
    closeContext();
 };
+
+const goToForeignKey = () => {
+   if (foreignKey.value)
+      emit('go-to-foreign-key', foreignKey.value);
+
+   closeContext();
+};
 </script>
+
+<style lang="scss" scoped>
+.context-filter-value {
+  max-width: 20rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+</style>
