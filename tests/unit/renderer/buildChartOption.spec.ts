@@ -76,11 +76,29 @@ describe('chart option from query rows', () => {
       const time = build({ v: 1, type: 'line', x: 'd', y: ['n'] }, [f('d', 'DATE'), f('n', 'INT')], rows).option;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       expect((time.xAxis as any).type).toBe('time');
-      expect(seriesOf(time)[0].data).toEqual([['2026-01-01', 1]]);
+      expect(seriesOf(time)[0].data).toEqual([[new Date(2026, 0, 1).getTime(), 1]]);
 
       const cat = build({ v: 1, type: 'line', x: 'd', y: ['n'] }, [f('d', 'VARCHAR'), f('n', 'INT')], rows).option;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       expect((cat.xAxis as any).type).toBe('category');
+   });
+
+   it('timestamps as the drivers give them → the wall-clock time the grid shows', () => {
+      const rows = [
+         { d: '2022-01-23 13:03:52.212496+00', n: 1 }, // PostgreSQL timestamptz
+         { d: '2022-01-24T08:00:00', n: 2 },
+         { d: '2022-01-25 09:30:00+05:30', n: 3 },
+         { d: new Date(2022, 0, 26, 10, 0, 0), n: 4 },
+         { d: 'not a date', n: 5 },
+         { d: null, n: 6 }
+      ];
+      const { option } = build({ v: 1, type: 'line', x: 'd', y: ['n'] }, [f('d', 'TIMESTAMP WITH TIME ZONE'), f('n', 'INT')], rows);
+      expect(seriesOf(option)[0].data).toEqual([
+         [new Date(2022, 0, 23, 13, 3, 52, 212).getTime(), 1],
+         [new Date(2022, 0, 24, 8, 0, 0).getTime(), 2],
+         [new Date(2022, 0, 25, 9, 30, 0).getTime(), 3],
+         [new Date(2022, 0, 26, 10, 0, 0).getTime(), 4]
+      ]);
    });
 
    it('TIME columns stay on a category axis', () => {

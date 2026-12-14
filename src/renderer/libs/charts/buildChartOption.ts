@@ -46,6 +46,25 @@ const toNumber = (value: unknown): number | null => {
    return Number.isFinite(num) ? num : null;
 };
 
+const DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?)?\s*(?:Z|[+-]\d{2}(?::?\d{2})?)?$/i;
+
+/**
+ * Milliseconds of a date or timestamp cell, null when it isn't one. Strings are read as the
+ * wall-clock time they spell, offset ignored, so the axis shows the times the grid shows
+ * (ECharts can't read forms like PostgreSQL's `2022-01-23 13:03:52.212496+00`)
+ */
+export const toTime = (value: unknown): number | null => {
+   if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.getTime();
+   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+   if (typeof value !== 'string') return null;
+   const match = DATE_TIME.exec(value.trim());
+   if (!match) return null;
+   const [, year, month, day, hours = '0', minutes = '0', seconds = '0', fraction = '0'] = match;
+   const ms = Number(fraction.padEnd(3, '0').slice(0, 3));
+   const time = new Date(+year, +month - 1, +day, +hours, +minutes, +seconds, ms).getTime();
+   return Number.isNaN(time) ? null : time;
+};
+
 const toLabel = (value: unknown): string => {
    if (value === null || value === undefined) return NULL_LABEL;
    if (value instanceof Date) return value.toISOString();
@@ -77,7 +96,12 @@ function axisSeries (config: ChartConfig, rows: Record<string, unknown>[], timeA
          const name = group === null ? column : config.y.length > 1 ? `${group} · ${column}` : group;
 
          if (timeAxis) {
-            series.push({ name, data: groupRows.filter(row => row[config.x] !== null && row[config.x] !== undefined).map(row => [row[config.x], toNumber(row[column])]) });
+            series.push({
+               name,
+               data: groupRows
+                  .map(row => [toTime(row[config.x]), toNumber(row[column])])
+                  .filter(([time]) => time !== null)
+            });
             continue;
          }
 
