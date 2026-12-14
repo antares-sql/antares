@@ -107,4 +107,14 @@
   /* Table size chart in the explorer */
   --size-chart-fill: teal;
   --size-chart-track: silver;
+
+  /* Series of the query result charts: validated categorical palette, in fixed order */
+  --chart-series-1: #257de0;
+  --chart-series-2: #f47230;
+  --chart-series-3: #00b894;
+  --chart-series-4: #f2a600;
+  --chart-series-5: #ee7fac;
+  --chart-series-6: #008a17;
+  --chart-series-7: #6a4ce2;
+  --chart-series-8: #ec4647;
 }
