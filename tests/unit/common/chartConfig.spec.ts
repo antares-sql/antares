@@ -1,0 +1,125 @@
+import { describe, expect, it } from 'vitest';
+
+import { ChartField } from '../../../src/common/interfaces/charts';
+import {
+   availableChartTypes,
+   isNumericField,
+   isTemporalField,
+   suggestChart,
+   validateChartConfig
+} from '../../../src/common/libs/charts/chartConfig';
+
+const f = (name: string, type: string): ChartField => ({ name, type });
+
+describe('numeric and temporal columns', () => {
+   it('numeric types are numeric whatever the sample', () => {
+      expect(isNumericField(f('n', 'INT'), [])).toBe(true);
+      expect(isNumericField(f('n', 'DECIMAL'), ['12.50'])).toBe(true);
+      expect(isNumericField(f('n', 'BIGINT'), ['9007199254740993'])).toBe(true);
+   });
+
+   it('text types are never numeric, even with numeric-looking values', () => {
+      expect(isNumericField(f('zip', 'VARCHAR'), ['00123', '45100'])).toBe(false);
+   });
+
+   it('unknown types are numeric when every non-null sample value is a number', () => {
+      expect(isNumericField(f('n', ''), [1, '2.5', null])).toBe(true);
+      expect(isNumericField(f('n', ''), [1, 'abc'])).toBe(false);
+      expect(isNumericField(f('n', ''), [null])).toBe(false);
+   });
+
+   it('types with a length are recognised', () => {
+      expect(isNumericField(f('n', 'decimal(10,2)'), [])).toBe(true);
+   });
+
+   it('dates and times are temporal', () => {
+      expect(isTemporalField(f('d', 'DATE'))).toBe(true);
+      expect(isTemporalField(f('d', 'TIMESTAMP WITH TIME ZONE'))).toBe(true);
+      expect(isTemporalField(f('d', 'VARCHAR'))).toBe(false);
+   });
+});
+
+describe('suggested chart', () => {
+   it('date + numbers → line', () => {
+      const fields = [f('mese', 'DATE'), f('a', 'INT'), f('b', 'DECIMAL')];
+      const rows = [{ mese: '2026-01-01', a: 1, b: '2.5' }, { mese: '2026-02-01', a: 3, b: '4.0' }];
+      expect(suggestChart(fields, rows)).toEqual({ v: 1, type: 'line', x: 'mese', y: ['a', 'b'] });
+   });
+
+   it('date + text + one number → line with a series per text value', () => {
+      const fields = [f('mese', 'DATE'), f('negozio', 'VARCHAR'), f('totale', 'INT')];
+      const rows = [{ mese: '2026-01-01', negozio: 'A', totale: 1 }, { mese: '2026-01-01', negozio: 'B', totale: 2 }];
+      expect(suggestChart(fields, rows)).toEqual({ v: 1, type: 'line', x: 'mese', y: ['totale'], seriesBy: 'negozio' });
+   });
+
+   it('text + number → bar', () => {
+      const fields = [f('cat', 'VARCHAR'), f('n', 'INT')];
+      const rows = ['a', 'b', 'c', 'd', 'e'].map((cat, n) => ({ cat, n }));
+      expect(suggestChart(fields, rows)).toEqual({ v: 1, type: 'bar', x: 'cat', y: ['n'] });
+   });
+
+   it('two numbers → scatter', () => {
+      const fields = [f('w', 'FLOAT'), f('h', 'FLOAT')];
+      const rows = [{ w: 1, h: 2 }, { w: 3, h: 4 }];
+      expect(suggestChart(fields, rows)).toEqual({ v: 1, type: 'scatter', x: 'w', y: ['h'] });
+   });
+
+   it('one row with one number → kpi', () => {
+      expect(suggestChart([f('total', 'BIGINT')], [{ total: '42' }])).toEqual({ v: 1, type: 'kpi', x: 'total', y: ['total'] });
+   });
+
+   it('numbers returned as strings (pg numeric, mysql DECIMAL) count as numbers', () => {
+      const fields = [f('cat', 'VARCHAR'), f('n', 'NUMERIC')];
+      expect(suggestChart(fields, [{ cat: 'a', n: '12.50' }, { cat: 'b', n: '1' }])?.type).toBe('bar');
+   });
+
+   it('at most 8 Y series', () => {
+      const fields = [f('d', 'DATE'), ...Array.from({ length: 10 }, (_, i) => f(`n${i}`, 'INT'))];
+      expect(suggestChart(fields, [{ d: '2026-01-01' }])?.y).toHaveLength(8);
+   });
+
+   it('nothing to draw → null', () => {
+      expect(suggestChart([f('a', 'VARCHAR')], [{ a: 'x' }])).toBeNull();
+      expect(suggestChart([f('a', 'VARCHAR'), f('n', 'INT')], [])).toBeNull();
+   });
+});
+
+describe('available chart types', () => {
+   const categories = (count: number) => Array.from({ length: count }, (_, i) => ({ cat: `c${i}`, n: i }));
+   const fields = [f('cat', 'VARCHAR'), f('n', 'INT')];
+
+   it('pie with one text, one number and fewer than 8 categories', () => {
+      expect(availableChartTypes(fields, categories(7))).toEqual(['line', 'bar', 'pie']);
+   });
+
+   it('no pie with 8 categories', () => {
+      expect(availableChartTypes(fields, categories(8))).toEqual(['line', 'bar']);
+   });
+
+   it('scatter with two numbers, kpi with one row', () => {
+      expect(availableChartTypes([f('a', 'INT'), f('b', 'INT')], [{ a: 1, b: 2 }])).toEqual(['line', 'bar', 'scatter', 'kpi']);
+   });
+});
+
+describe('chart config against the result', () => {
+   const results = [{ fields: [f('mese', 'DATE'), f('negozio', 'VARCHAR'), f('totale', 'INT')] }];
+
+   it('every column present → ok', () => {
+      expect(validateChartConfig({ v: 1, type: 'line', x: 'mese', y: ['totale'], seriesBy: 'negozio' }, results)).toEqual({ ok: true });
+   });
+
+   it('missing Y and seriesBy columns are listed', () => {
+      expect(validateChartConfig({ v: 1, type: 'line', x: 'mese', y: ['totale', 'media'], seriesBy: 'regione' }, results))
+         .toEqual({ ok: false, missing: ['media', 'regione'] });
+   });
+
+   it('result index out of range', () => {
+      expect(validateChartConfig({ v: 1, type: 'line', x: 'mese', y: ['totale'], resultIndex: 2 }, results))
+         .toEqual({ ok: false, missing: [], badResultIndex: true });
+   });
+
+   it('duplicated column names do not throw', () => {
+      const dup = [{ fields: [f('id', 'INT'), f('id', 'INT')] }];
+      expect(validateChartConfig({ v: 1, type: 'scatter', x: 'id', y: ['id'] }, dup)).toEqual({ ok: true });
+   });
+});

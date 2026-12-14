@@ -1,0 +1,129 @@
+import { ChartConfig, ChartField, ChartType } from 'common/interfaces/charts';
+
+import * as types from '../../fieldTypes';
+
+/** Rows looked at to guess column kinds */
+const SAMPLE_ROWS = 50;
+/** Series an automatic suggestion draws at most */
+const MAX_SUGGESTED_SERIES = 8;
+/** A pie is offered only below this number of categories */
+const PIE_MAX_CATEGORIES = 8;
+
+const NUMERIC_TYPES = new Set([...types.NUMBER, ...types.FLOAT]);
+const TEMPORAL_TYPES = new Set([...types.DATE, ...types.TIME, ...types.DATETIME]);
+const KNOWN_NON_NUMERIC = new Set([
+   ...types.TEXT,
+   ...types.LONG_TEXT,
+   ...types.STRUCTURED_TEXT,
+   ...types.ARRAY,
+   ...types.TEXT_SEARCH,
+   ...types.BOOLEAN,
+   ...types.BIT,
+   ...types.BLOB,
+   ...types.UUID,
+   ...types.SPATIAL,
+   ...types.DATE,
+   ...types.TIME,
+   ...types.DATETIME
+]);
+
+const baseType = (type: string) => (type ?? '').toUpperCase().replace(/\(.*\)/, '').trim();
+
+const isNumberLike = (value: unknown) =>
+   (typeof value === 'number' && Number.isFinite(value)) ||
+   typeof value === 'bigint' ||
+   (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value)));
+
+/**
+ * Numeric column: a numeric type, or an unknown type (e.g. SQLite expressions) whose sampled values are all numbers.
+ * Numbers returned as strings (pg numeric/bigint, mysql2 DECIMAL) count as numbers
+ */
+export function isNumericField (field: ChartField, sample: unknown[]): boolean {
+   const type = baseType(field.type);
+   if (NUMERIC_TYPES.has(type)) return true;
+   if (KNOWN_NON_NUMERIC.has(type)) return false;
+   const values = sample.filter(value => value !== null && value !== undefined);
+   return values.length > 0 && values.every(isNumberLike);
+}
+
+export function isTemporalField (field: ChartField): boolean {
+   return TEMPORAL_TYPES.has(baseType(field.type));
+}
+
+interface ColumnKinds {
+   numeric: string[];
+   temporal: string[];
+   text: string[];
+}
+
+function classify (fields: ChartField[], rows: Record<string, unknown>[]): ColumnKinds {
+   const sample = rows.slice(0, SAMPLE_ROWS);
+   const kinds: ColumnKinds = { numeric: [], temporal: [], text: [] };
+   const seen = new Set<string>();
+
+   for (const field of fields) {
+      if (seen.has(field.name)) continue;
+      seen.add(field.name);
+
+      if (isTemporalField(field)) kinds.temporal.push(field.name);
+      else if (isNumericField(field, sample.map(row => row[field.name]))) kinds.numeric.push(field.name);
+      else kinds.text.push(field.name);
+   }
+
+   return kinds;
+}
+
+const distinctCount = (rows: Record<string, unknown>[], column: string) => new Set(rows.map(row => row[column])).size;
+
+/** Chart types the result can be drawn as */
+export function availableChartTypes (fields: ChartField[], rows: Record<string, unknown>[]): ChartType[] {
+   const { numeric, text } = classify(fields, rows);
+   const names = new Set(fields.map(field => field.name));
+   const available: ChartType[] = [];
+
+   // Line and bar need a numeric Y and some other column for X
+   if (numeric.length && names.size > 1) available.push('line', 'bar');
+   if (numeric.length >= 2) available.push('scatter');
+   if (text.length >= 1 && numeric.length >= 1 && distinctCount(rows, text[0]) < PIE_MAX_CATEGORIES) available.push('pie');
+   if (rows.length === 1 && numeric.length >= 1) available.push('kpi');
+
+   return available;
+}
+
+/** The chart Antares proposes for a result, or null when there is nothing to draw. Never a pie */
+export function suggestChart (fields: ChartField[], rows: Record<string, unknown>[]): ChartConfig | null {
+   if (!rows.length) return null;
+   const { numeric, temporal, text } = classify(fields, rows);
+   if (!numeric.length) return null;
+
+   if (rows.length === 1 && fields.length === 1)
+      return { v: 1, type: 'kpi', x: numeric[0], y: [numeric[0]] };
+
+   if (temporal.length) {
+      if (text.length && numeric.length === 1)
+         return { v: 1, type: 'line', x: temporal[0], y: [numeric[0]], seriesBy: text[0] };
+      return { v: 1, type: 'line', x: temporal[0], y: numeric.slice(0, MAX_SUGGESTED_SERIES) };
+   }
+
+   if (text.length)
+      return { v: 1, type: 'bar', x: text[0], y: numeric.slice(0, MAX_SUGGESTED_SERIES) };
+
+   if (numeric.length >= 2)
+      return { v: 1, type: 'scatter', x: numeric[0], y: [numeric[1]] };
+
+   return null;
+}
+
+export type ChartValidation = { ok: true } | { ok: false; missing: string[]; badResultIndex?: boolean };
+
+/** Checks that the columns of the chart are still in the result */
+export function validateChartConfig (config: ChartConfig, results: { fields: ChartField[] }[]): ChartValidation {
+   const index = config.resultIndex ?? 0;
+   if (index < 0 || index >= results.length) return { ok: false, missing: [], badResultIndex: true };
+
+   const names = new Set(results[index].fields.map(field => field.name));
+   const wanted = [config.x, ...config.y, ...(config.seriesBy ? [config.seriesBy] : [])];
+   const missing = [...new Set(wanted.filter(column => !names.has(column)))];
+
+   return missing.length ? { ok: false, missing } : { ok: true };
+}
