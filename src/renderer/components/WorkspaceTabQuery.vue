@@ -414,32 +414,31 @@
                {{ t('database.affectedRows') }}: <b>{{ localeString(affectedCount) }}</b>
             </div>
             <template v-if="resultsWithRows.length" #actions>
-               <div
-                  class="btn-group result-view"
-                  role="group"
-                  :aria-label="t('chart.resultView')"
-               >
-                  <button
+               <!-- Same segmented control as the notes filter: one tab stop, arrows, no focus ring after a click -->
+               <div v-radiogroup="t('chart.resultView')" class="btn-group result-view">
+                  <div
                      class="btn btn-sm"
                      :class="showChart ? 'btn-dark' : 'btn-primary'"
-                     :aria-pressed="!showChart"
+                     role="radio"
+                     :aria-checked="!showChart"
                      :title="t('chart.grid')"
                      @click="setResultView('grid')"
                   >
                      <BaseIcon icon-name="table" :size="20" />
                      <span class="results-action-label">{{ t('chart.grid') }}</span>
-                  </button>
-                  <button
+                  </div>
+                  <div
                      class="btn btn-sm"
-                     :class="showChart ? 'btn-primary' : 'btn-dark'"
-                     :aria-pressed="showChart"
-                     :disabled="!chartToShow"
+                     :class="[showChart ? 'btn-primary' : 'btn-dark', { disabled: !chartToShow }]"
+                     role="radio"
+                     :aria-checked="showChart"
+                     :aria-disabled="!chartToShow"
                      :title="chartToShow ? t('chart.chart') : t('chart.noChart')"
-                     @click="setResultView('chart')"
+                     @click="chartToShow && setResultView('chart')"
                   >
                      <BaseIcon icon-name="chart" :size="20" />
                      <span class="results-action-label">{{ t('chart.chart') }}</span>
-                  </button>
+                  </div>
                </div>
             </template>
          </WorkspaceTabResultsBar>

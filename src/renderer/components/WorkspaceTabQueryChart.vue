@@ -42,13 +42,13 @@
          <div v-else class="form-group">
             <span class="form-label">{{ t('chart.yAxis') }}</span>
             <div class="dropdown y-dropdown">
+               <!-- Looks like the selects next to it, but picks several columns -->
                <button
-                  class="btn btn-dark btn-sm dropdown-toggle"
+                  class="form-select select-sm dropdown-toggle"
                   tabindex="0"
                   :aria-label="`${t('chart.yAxis')}: ${chart.y.join(', ')}`"
                >
                   <span class="text-ellipsis">{{ chart.y.join(', ') }}</span>
-                  <BaseIcon icon-name="caret-down" :size="18" />
                </button>
                <ul class="menu text-left">
                   <li
@@ -64,11 +64,8 @@
                         @click.stop="toggleY(column)"
                         @keydown.enter.space.prevent.stop="toggleY(column)"
                      >
-                        <BaseIcon
-                           class="mr-1"
-                           :icon-name="chart.y.includes(column) ? 'checkbox-checked' : 'checkbox'"
-                           :size="16"
-                        />{{ column }}
+                        <BaseIcon :icon-name="chart.y.includes(column) ? 'checkbox-checked' : 'checkbox'" :size="16" />
+                        <span>{{ column }}</span>
                      </a>
                   </li>
                </ul>
@@ -354,10 +351,20 @@ watch([appearance, cssVariables, applicationTheme, locale], () => setTimeout(ren
       }
     }
 
-    .y-dropdown .dropdown-toggle {
-      display: flex;
-      align-items: center;
-      max-width: 16rem;
+    .y-dropdown {
+      .dropdown-toggle {
+        display: block;
+        min-width: 8rem;
+        max-width: 16rem;
+        text-align: left;
+        cursor: pointer;
+      }
+
+      .menu-item a {
+        display: flex;
+        align-items: center;
+        gap: 0.3rem;
+      }
     }
 
     .chart-truncated {

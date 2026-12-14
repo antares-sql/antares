@@ -127,6 +127,12 @@ const formats = computed<{ value: ExportFormat; label: string }[]>(() => [
       gap: 0.2rem;
       padding-right: 0.1rem;
     }
+
+    // Grid | Chart: no caret, same padding on both sides
+    .result-view .btn {
+      padding-right: 0.3rem;
+      padding-left: 0.3rem;
+    }
   }
 
   // Narrow tab: icons only
