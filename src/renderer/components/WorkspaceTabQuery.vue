@@ -703,7 +703,9 @@ const queryError = ref<string>(null);
 /** Where the last script stopped, with the text that was run and the cursor then, to find the statement in the editor */
 const scriptError = ref<ScriptErrorContext & { executed: string; cursor: number }>(null);
 const editorHeight = ref(200);
-const isQuerySaved = ref(false);
+/** Text last saved as a note from this tab: saving it again is disabled until the query changes */
+const savedNoteQuery = ref<string>(null);
+const isQuerySaved = computed(() => savedNoteQuery.value === query.value);
 const isHistoryOpen = ref(false);
 const debounceTimeout = ref(null);
 
@@ -758,10 +760,7 @@ watch(query, (val) => {
          type: 'query',
          schema: selectedSchema.value,
          content: val
-
       });
-
-      isQuerySaved.value = false;
    }, 200);
 });
 
@@ -778,8 +777,6 @@ watch(queryName, (val) => {
          schema: selectedSchema.value,
          content: query.value
       });
-
-      isQuerySaved.value = false;
    }, 200);
 });
 
@@ -1072,7 +1069,7 @@ const saveQuery = () => {
       title: queryName.value,
       ...(props.tab.chart ? { chart: toRaw(props.tab.chart) } : {})
    });
-   isQuerySaved.value = true;
+   savedNoteQuery.value = query.value;
 };
 
 const openSavedModal = () => {
