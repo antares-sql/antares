@@ -156,6 +156,11 @@ export const glyphs: Record<string, string> = {
    'map-pin': '<path class="f" d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
    api: '<circle class="f" cx="12" cy="12" r="2.5"/><circle cx="5" cy="6" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="12" cy="19.5" r="2"/><path d="M6.5 7.3l3.6 3.1M17.5 7.3l-3.6 3.1M12 14.5v3"/>',
    chart: '<path d="M3 3v15a3 3 0 0 0 3 3h15M7 14l4-4 3 3 5-6"/>',
+   /* chart types of the query results (chart = line) */
+   'chart-bar': '<path d="M3 3v15a3 3 0 0 0 3 3h15M8.5 16.5v-4M13 16.5V7M17.5 16.5v-6.5"/>',
+   'chart-scatter': '<path d="M3 3v15a3 3 0 0 0 3 3h15"/><circle class="d" cx="8" cy="14.5" r="1.7"/><circle class="d" cx="11.5" cy="9" r="1.7"/><circle class="d" cx="15" cy="13" r="1.7"/><circle class="d" cx="18.5" cy="6" r="1.7"/>',
+   'chart-pie': '<path class="f" d="M12 3a9 9 0 0 1 9 9h-9z"/><circle cx="12" cy="12" r="9"/><path d="M12 3v9h9"/>',
+   'chart-kpi': '<path class="f" d="M3 16.5a9 9 0 0 1 18 0z"/><path d="M3 16.5a9 9 0 0 1 18 0M12 16.5l4-5"/><circle class="d" cx="12" cy="16.5" r="1.8"/>',
    chat: '<path class="t" d="M8 17H5.5A2.5 2.5 0 0 1 3 14.5v-8A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5v8a2.5 2.5 0 0 1-2.5 2.5H13l-5 4z"/>',
    cart: '<path d="M3 4h2.2l2.3 11h10.5l2-8H6.3"/><circle class="d" cx="9" cy="19.5" r="1.6"/><circle class="d" cx="17" cy="19.5" r="1.6"/>',
    bank: '<path class="f" d="M3 9.5L12 4l9 5.5z"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20.5h18"/>',

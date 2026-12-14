@@ -17,9 +17,22 @@
                :model-value="chart.type"
                :options="typeOptions"
                :searchable="false"
-               class="form-select select-sm"
+               class="form-select select-sm chart-type-select"
                @update:model-value="setType"
-            />
+            >
+               <template #value="{ option }">
+                  <span class="chart-type-option">
+                     <BaseIcon :icon-name="CHART_ICONS[option.value as ChartType]" :size="16" />
+                     {{ option.label }}
+                  </span>
+               </template>
+               <template #option="{ option }">
+                  <span class="chart-type-option">
+                     <BaseIcon :icon-name="CHART_ICONS[option.value as ChartType]" :size="16" />
+                     {{ option.label }}
+                  </span>
+               </template>
+            </BaseSelect>
          </div>
          <div v-if="chart.type !== 'kpi'" class="form-group">
             <label class="form-label">{{ t('chart.xAxis') }}</label>
@@ -45,6 +58,7 @@
                <!-- Looks like the selects next to it, but picks several columns -->
                <button
                   class="form-select select-sm dropdown-toggle"
+                  :title="chart.y.join(', ')"
                   tabindex="0"
                   :aria-label="`${t('chart.yAxis')}: ${chart.y.join(', ')}`"
                >
@@ -208,6 +222,15 @@ const typeOptions = computed(() => {
    return types.map((type: ChartType) => ({ value: type, label: t(`chart.${type}`) }));
 });
 
+/** Icon of each chart type, in the type picker */
+const CHART_ICONS: Record<ChartType, string> = {
+   line: 'chart',
+   bar: 'chart-bar',
+   scatter: 'chart-scatter',
+   pie: 'chart-pie',
+   kpi: 'chart-kpi'
+};
+
 const columnOptions = (list: string[]) => list.map(column => ({ value: column, label: column }));
 const localeString = (n: number) => n.toLocaleString(locale.value);
 
@@ -354,10 +377,15 @@ watch([appearance, cssVariables, applicationTheme, locale], () => setTimeout(ren
     .y-dropdown {
       .dropdown-toggle {
         display: block;
-        min-width: 8rem;
-        max-width: 16rem;
+        width: 12rem;
+        overflow: hidden;
         text-align: left;
         cursor: pointer;
+
+        // Several columns: cut with an ellipsis inside the field (the title shows them all)
+        .text-ellipsis {
+          display: block;
+        }
       }
 
       .menu-item a {
@@ -365,6 +393,12 @@ watch([appearance, cssVariables, applicationTheme, locale], () => setTimeout(ren
         align-items: center;
         gap: 0.3rem;
       }
+    }
+
+    .chart-type-option {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
     }
 
     .chart-truncated {
