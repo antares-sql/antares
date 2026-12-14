@@ -500,6 +500,7 @@
 <script setup lang="ts">
 import { AiTabState } from 'common/interfaces/ai';
 import { ClientCode, ConnectionParams, QueryResult, ScriptErrorContext } from 'common/interfaces/antares';
+import { extractChartComment, writeChartComment } from 'common/libs/charts/chartComment';
 import { suggestChart, validateChartConfig } from 'common/libs/charts/chartConfig';
 import { sortedQuery } from 'common/libs/sortedQuery';
 import { querySplitter } from 'common/libs/sqlUtils';
@@ -642,6 +643,8 @@ const query = ref('');
 const filePath = ref('');
 const lastQuery = ref('');
 const lastSavedQuery = ref('');
+/** Chart written in the file with the query (its JSON, '' without one): changing only the chart changes the file */
+const lastSavedChart = ref('');
 const isCancelling = ref(false);
 const showCancel = ref(false);
 const autocommit = ref(defaultAutocommit.value);
@@ -668,8 +671,9 @@ const databaseSchemas = computed(() => {
 });
 const hasResults = computed(() => results.value.length && results.value[0].rows);
 const hasAffected = computed(() => affectedCount.value || (!resultsCount.value && affectedCount.value !== null));
+const chartKey = computed(() => props.tab.chart ? JSON.stringify(props.tab.chart) : '');
 const isChanged = computed(() => {
-   return filePath.value && lastSavedQuery.value !== query.value;
+   return filePath.value && (lastSavedQuery.value !== query.value || lastSavedChart.value !== chartKey.value);
 });
 
 const getCurrentQueryAtCursor = () => {
@@ -1173,15 +1177,14 @@ const openFile = async () => {
       else {
          filePath.value = file;
          queryName.value = fileName;
-         query.value = content;
-         lastSavedQuery.value = content;
+         applyFileContent(content, { showChart: true });
       }
    }
 };
 
 /** Writes the query to a file and notifies the outcome; true only if the file was actually written */
 const writeQueryFile = async (path: string) => {
-   const { status, response } = await Application.writeFile(path, query.value);
+   const { status, response } = await Application.writeFile(path, writeChartComment(query.value, toRaw(props.tab.chart) ?? null));
 
    if (status !== 'success') {
       addNotification({ status: 'error', message: response });
@@ -1190,6 +1193,7 @@ const writeQueryFile = async (path: string) => {
 
    addNotification({ status: 'success', message: t('general.actionSuccessful', { action: t('application.saveFile') }) });
    lastSavedQuery.value = toRaw(query.value);
+   lastSavedChart.value = chartKey.value;
    return true;
 };
 
@@ -1213,10 +1217,27 @@ const saveFile = async () => {
       saveFileAs();
 };
 
+/**
+ * Puts a .sql file in the tab: the query in the editor, its trailing `-- antares:chart` comment in the tab's chart.
+ * `showChart`: the file was just opened, so its chart is shown at the first run (a restored tab keeps its view)
+ */
+const applyFileContent = (content: string, { showChart = false } = {}) => {
+   const { sql, chart } = extractChartComment(content);
+   query.value = sql;
+   lastSavedQuery.value = sql;
+   lastSavedChart.value = chart ? JSON.stringify(chart) : '';
+   updateTabChart({
+      uid: props.connection.uid,
+      tab: props.tab.uid,
+      chart,
+      ...(showChart ? { resultView: chart ? 'chart' as const : 'grid' as const } : {})
+   });
+};
+
 const loadFileContent = async (file: string) => {
    const content = await Application.readFile({ filePath: file, encoding: 'utf-8' });
-   query.value = content;
-   lastSavedQuery.value = content;
+   // A tab just opened on the file has no view yet: its chart shows at the first run
+   applyFileContent(content, { showChart: props.tab.resultView === undefined });
 };
 
 onMounted(() => {
