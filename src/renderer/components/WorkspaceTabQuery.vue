@@ -528,7 +528,7 @@ import Schema from '@/ipc-api/Schema';
 import { announce } from '@/libs/a11y/announce';
 import { lineDiff } from '@/libs/ai/lineDiff';
 import { aiTabState } from '@/libs/ai/tabActionsDeps';
-import { chartFields } from '@/libs/charts/chartFields';
+import { chartFields, chartRows } from '@/libs/charts/chartFields';
 import { EditorApi } from '@/libs/editorApi';
 import { ExportFormat } from '@/libs/exportRows';
 import { statementRange } from '@/libs/statementRange';
@@ -911,7 +911,8 @@ const chartToShow = computed(() => {
    if (!resultsWithRows.value.length) return null;
    if (isChartValid.value) return props.tab.chart;
    const first = resultsWithRows.value[0];
-   return suggestChart(chartResults.value[0].fields, first.rows);
+   const fields = chartResults.value[0].fields;
+   return suggestChart(fields, chartRows(first, fields));
 });
 const showChart = computed(() => props.tab.resultView === 'chart' && !isQuering.value && isChartValid.value);
 

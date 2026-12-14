@@ -74,7 +74,8 @@ export function registerTabTools (server: McpServer, ctx: McpSessionContext) {
          'Write aggregations (SUM, COUNT, GROUP BY) in the SQL: the chart draws the rows as they are. ' +
          'Types: line (date or ordered X), bar (categories), scatter (two numbers), pie (few categories, one Y), kpi (one row, one value: x and y the same column). ' +
          'series_by: a column whose values make a line or bar each (e.g. GROUP BY month, store). ' +
-         'Before the user runs the query the chart is kept and shown at the first run; after a run, unknown columns are refused with the columns of the result.',
+         'Columns are named as in the result (the alias when there is one): give the columns distinct names. ' +
+         'Before the user runs the query the chart is kept and shown at the first run; after a run, columns not in the result are refused.',
       inputSchema: {
          tab_id: z.string(),
          type: z.enum(CHART_TYPES as [ChartType, ...ChartType[]]),

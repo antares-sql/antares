@@ -19,8 +19,12 @@ export interface ChartConfig {
 
 export type ResultView = 'grid' | 'chart';
 
-/** A column of the result as the chart sees it: `name` is the key of the row, as in the grid */
+/**
+ * A column of the result as the chart sees it: `name` is the grid header (the row key when
+ * several columns share that header), the name configs use; `key` reads the cell in the driver's row
+ */
 export interface ChartField {
    name: string;
+   key?: string;
    type: string;
 }

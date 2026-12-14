@@ -167,7 +167,7 @@ import BaseSelect from '@/components/BaseSelect.vue';
 import { useFillHeight } from '@/composables/useFillHeight';
 import Application from '@/ipc-api/Application';
 import { buildChartOption, CHART_MAX_ROWS } from '@/libs/charts/buildChartOption';
-import { chartFields } from '@/libs/charts/chartFields';
+import { chartFields, chartRows } from '@/libs/charts/chartFields';
 import { EChartsType, init } from '@/libs/charts/echarts';
 import { readChartPalette } from '@/libs/charts/palette';
 import { isReducedMotion } from '@/libs/reducedMotion';
@@ -203,7 +203,7 @@ let resizeObserver: ResizeObserver | null = null;
 const resultIndex = computed(() => Math.min(props.chart.resultIndex ?? 0, props.results.length - 1));
 const result = computed(() => props.results[resultIndex.value]);
 const fields = computed(() => chartFields(result.value));
-const rows = computed(() => result.value.rows as Record<string, unknown>[]);
+const rows = computed(() => chartRows(result.value, fields.value));
 const columns = computed(() => [...new Set(fields.value.map(field => field.name))]);
 const numericColumns = computed(() => {
    const sample = rows.value.slice(0, 50);
