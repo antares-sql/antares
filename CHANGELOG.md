@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.0.0](https://github.com/antares-sql/antares/compare/v0.7.36-beta.7...v1.0.0) (2026-12-14)
+
+
+### Features
+
+* **UI:** about logo extra ([bdf2946](https://github.com/antares-sql/antares/commit/bdf2946089a4953f255311e7c7e5f0fe7e39a43d))
+* **UI:** bundle Source Code Pro as the code font ([ef33391](https://github.com/antares-sql/antares/commit/ef333917b385bc4b08b0df5eac490e97f327bf66))
+* **UI:** bundle Source Sans 3 as the interface font ([53f3efa](https://github.com/antares-sql/antares/commit/53f3efa1d517dc80952a50771157aa823d91aa9e))
+* **UI:** code editor font setting (default, system or an installed monospace font) ([4ce4ffc](https://github.com/antares-sql/antares/commit/4ce4ffc84b42c93a42421537918c5e9baecb369f))
+* **UI:** interface font setting (default, system or an installed font) ([5dfdcd2](https://github.com/antares-sql/antares/commit/5dfdcd22cacb9cb0afbebe9de806945aa538b2e8))
+
+
+### Bug Fixes
+
+* **SQL Server:** decimal and money values keep the digits of their scale in results ([f96bdf4](https://github.com/antares-sql/antares/commit/f96bdf4c58bee6b23c3fcd14d770c557b070ca56))
+* **UI:** adjust box-shadow for connection accent in SettingBar ([7ac3d12](https://github.com/antares-sql/antares/commit/7ac3d121667f4e396046599c3b690d5612894da4))
+* **UI:** align schema header and table key icons with their rows ([90a553b](https://github.com/antares-sql/antares/commit/90a553b3cab2841fd2dc04e02739a9a089cd7c4b))
+* **UI:** center the interface text on the icons beside it ([a75de19](https://github.com/antares-sql/antares/commit/a75de1936d990e3488780ec0699fcd6fbf068bf4))
+* **UI:** restart session button of AI chat errors resends the unanswered message ([4e18395](https://github.com/antares-sql/antares/commit/4e1839563678d0f0e8e1c74a959bff382b2489b7))
+* **UI:** right click outside an open context menu opens the menu of the clicked element ([6e22dc0](https://github.com/antares-sql/antares/commit/6e22dc0b58e64892a9db37ed1309efc3934ab271))
+* **UI:** vertically center query and data tab icons ([f48517b](https://github.com/antares-sql/antares/commit/f48517b16271d1a6e16d11bbfb4c4cf1242cbd18))
+
 ### [0.7.36-beta.7](https://github.com/antares-sql/antares/compare/v0.7.36-beta.6...v0.7.36-beta.7) (2026-12-13)
 
 
