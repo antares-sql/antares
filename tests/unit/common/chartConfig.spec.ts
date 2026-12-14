@@ -42,10 +42,22 @@ describe('numeric and temporal columns', () => {
 });
 
 describe('suggested chart', () => {
-   it('date + numbers → line', () => {
+   it('date + numbers → line of the first number (measures of other scales would flatten it)', () => {
       const fields = [f('mese', 'DATE'), f('a', 'INT'), f('b', 'DECIMAL')];
       const rows = [{ mese: '2026-01-01', a: 1, b: '2.5' }, { mese: '2026-02-01', a: 3, b: '4.0' }];
-      expect(suggestChart(fields, rows)).toEqual({ v: 1, type: 'line', x: 'mese', y: ['a', 'b'] });
+      expect(suggestChart(fields, rows)).toEqual({ v: 1, type: 'line', x: 'mese', y: ['a'] });
+   });
+
+   it('id columns are not measures', () => {
+      const rows = [{ id: 1, name: 'a', store_id: 2, total: 5 }, { id: 2, name: 'b', store_id: 2, total: 7 }];
+      const fields = [f('id', 'INT'), f('name', 'VARCHAR'), f('store_id', 'INT'), f('total', 'DECIMAL')];
+      expect(suggestChart(fields, rows)).toEqual({ v: 1, type: 'bar', x: 'name', y: ['total'] });
+   });
+
+   it('numbers only, one of them an id → bar with the id as category', () => {
+      const rows = [{ customerId: 1, total: 5, n: 2 }, { customerId: 2, total: 7, n: 3 }];
+      const fields = [f('customerId', 'INT'), f('total', 'DECIMAL'), f('n', 'INT')];
+      expect(suggestChart(fields, rows)).toEqual({ v: 1, type: 'bar', x: 'customerId', y: ['total'] });
    });
 
    it('date + text + one number → line with a series per text value', () => {
@@ -79,11 +91,6 @@ describe('suggested chart', () => {
    it('numbers returned as strings (pg numeric, mysql DECIMAL) count as numbers', () => {
       const fields = [f('cat', 'VARCHAR'), f('n', 'NUMERIC')];
       expect(suggestChart(fields, [{ cat: 'a', n: '12.50' }, { cat: 'b', n: '1' }])?.type).toBe('bar');
-   });
-
-   it('at most 8 Y series', () => {
-      const fields = [f('d', 'DATE'), ...Array.from({ length: 10 }, (_, i) => f(`n${i}`, 'INT'))];
-      expect(suggestChart(fields, [{ d: '2026-01-01' }])?.y).toHaveLength(8);
    });
 
    it('nothing to draw → null', () => {

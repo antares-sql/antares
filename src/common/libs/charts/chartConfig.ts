@@ -4,8 +4,6 @@ import * as types from '../../fieldTypes';
 
 /** Rows looked at to guess column kinds */
 const SAMPLE_ROWS = 50;
-/** Series an automatic suggestion draws at most */
-const MAX_SUGGESTED_SERIES = 8;
 /** A pie is offered only below this number of categories */
 const PIE_MAX_CATEGORIES = 8;
 /** Slices a pie has at most */
@@ -100,7 +98,13 @@ export function chartTypeUnavailable (type: ChartType, fields: ChartField[], row
    }
 }
 
-/** The chart Antares proposes for a result, or null when there is nothing to draw. Never a pie */
+/** Key columns (`id`, `store_id`, `customerId`): numbers, but labels rather than measures */
+const isIdColumn = (name: string) => /^id$|_id$/i.test(name) || /[a-z]Id$/.test(name);
+
+/**
+ * The chart Antares proposes for a result, or null when there is nothing to draw. Never a pie.
+ * One measure on Y: measures of other scales would flatten it (the Y picker adds more)
+ */
 export function suggestChart (fields: ChartField[], rows: Record<string, unknown>[]): ChartConfig | null {
    if (!rows.length) return null;
    const { numeric, temporal, text } = classify(fields, rows);
@@ -109,18 +113,26 @@ export function suggestChart (fields: ChartField[], rows: Record<string, unknown
    if (rows.length === 1 && fields.length === 1)
       return { v: 1, type: 'kpi', x: numeric[0], y: [numeric[0]] };
 
+   const ids = numeric.filter(isIdColumn);
+   const measures = numeric.filter(column => !isIdColumn(column));
+   const measure = measures[0] ?? numeric[0];
+
    if (temporal.length) {
-      if (text.length && numeric.length === 1)
-         return { v: 1, type: 'line', x: temporal[0], y: [numeric[0]], seriesBy: text[0] };
-      return { v: 1, type: 'line', x: temporal[0], y: numeric.slice(0, MAX_SUGGESTED_SERIES) };
+      if (text.length && measures.length <= 1)
+         return { v: 1, type: 'line', x: temporal[0], y: [measure], seriesBy: text[0] };
+      return { v: 1, type: 'line', x: temporal[0], y: [measure] };
    }
 
    if (text.length) {
       // e.g. GROUP BY shop, category: one bar per category within each shop
-      if (text.length > 1 && numeric.length === 1 && distinctCount(rows, text[0]) < rows.length)
-         return { v: 1, type: 'bar', x: text[0], y: [numeric[0]], seriesBy: text[1] };
-      return { v: 1, type: 'bar', x: text[0], y: numeric.slice(0, MAX_SUGGESTED_SERIES) };
+      if (text.length > 1 && measures.length <= 1 && distinctCount(rows, text[0]) < rows.length)
+         return { v: 1, type: 'bar', x: text[0], y: [measure], seriesBy: text[1] };
+      return { v: 1, type: 'bar', x: text[0], y: [measure] };
    }
+
+   // e.g. GROUP BY customer_id: the id names the bars
+   if (ids.length && measures.length)
+      return { v: 1, type: 'bar', x: ids[0], y: [measures[0]] };
 
    if (numeric.length >= 2)
       return { v: 1, type: 'scatter', x: numeric[0], y: [numeric[1]] };
