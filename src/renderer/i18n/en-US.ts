@@ -871,7 +871,6 @@ export const enUS = {
       none: 'None',
       firstRows: 'First {rows} rows',
       firstRowsTitle: 'The chart uses only the first {rows} rows of the result',
-      missingColumns: 'The chart uses {columns}, no longer in the result: showing the grid',
       exportImage: 'Image',
       savePng: 'Save as PNG',
       saveSvg: 'Save as SVG',

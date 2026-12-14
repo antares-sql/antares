@@ -662,7 +662,6 @@ export const itIT = {
       none: 'Nessuna',
       firstRows: 'Primi {rows} risultati',
       firstRowsTitle: 'Il grafico usa solo i primi {rows} risultati',
-      missingColumns: 'Il grafico usa {columns}, non più nel risultato: torno alla griglia',
       exportImage: 'Immagine',
       savePng: 'Salva come PNG',
       saveSvg: 'Salva come SVG',

@@ -500,7 +500,7 @@
 import { AiTabState } from 'common/interfaces/ai';
 import { ClientCode, ConnectionParams, QueryResult, ScriptErrorContext } from 'common/interfaces/antares';
 import { extractChartComment, writeChartComment } from 'common/libs/charts/chartComment';
-import { suggestChart, validateChartConfig } from 'common/libs/charts/chartConfig';
+import { chartForResults, validateChartConfig } from 'common/libs/charts/chartConfig';
 import { sortedQuery } from 'common/libs/sortedQuery';
 import { querySplitter } from 'common/libs/sqlUtils';
 import { uidGen } from 'common/libs/uidGen';
@@ -806,7 +806,7 @@ const runQuery = async (query: string, { rerun = false, sort, exact = false }: {
 
       if (status === 'success') {
          showResults(Array.isArray(response) ? response : [response]);
-         checkChartColumns();
+         refreshChart();
 
          recordAiRun({
             status: 'success',
@@ -904,16 +904,13 @@ const isTruncated = computed(() => results.value.some(result => result.truncated
 
 /** Result sets the chart can draw (as the grid, which lists only those with rows) */
 const resultsWithRows = computed(() => (results.value as QueryResult[]).filter(result => result.rows?.length));
-const chartResults = computed(() => resultsWithRows.value.map(result => ({ fields: chartFields(result) })));
+const chartResults = computed(() => resultsWithRows.value.map(result => {
+   const fields = chartFields(result);
+   return { fields, rows: chartRows(result, fields) };
+}));
 const isChartValid = computed(() => !!props.tab.chart && validateChartConfig(props.tab.chart, chartResults.value).ok);
 /** The chart the Chart button shows: the tab's own, or the one Antares proposes for this result */
-const chartToShow = computed(() => {
-   if (!resultsWithRows.value.length) return null;
-   if (isChartValid.value) return props.tab.chart;
-   const first = resultsWithRows.value[0];
-   const fields = chartResults.value[0].fields;
-   return suggestChart(fields, chartRows(first, fields));
-});
+const chartToShow = computed(() => chartForResults(props.tab.chart, chartResults.value));
 const showChart = computed(() => props.tab.resultView === 'chart' && !isQuering.value && isChartValid.value);
 
 /** Switching view never runs the query again: the chart draws the rows already loaded */
@@ -927,16 +924,14 @@ const setResultView = (view: 'grid' | 'chart') => {
    updateTabChart({ uid: props.connection.uid, tab: props.tab.uid, resultView: view });
 };
 
-/** After a run: a chart whose columns are no longer in the result falls back to the grid, keeping its config */
-const checkChartColumns = () => {
-   if (props.tab.resultView !== 'chart' || !props.tab.chart || !resultsWithRows.value.length) return;
-   const check = validateChartConfig(props.tab.chart, chartResults.value);
-   if (check.ok) return;
-   updateTabChart({ uid: props.connection.uid, tab: props.tab.uid, resultView: 'grid' });
-   addNotification({
-      status: 'warning',
-      message: t('chart.missingColumns', { columns: check.missing.length ? check.missing.join(', ') : `#${(props.tab.chart.resultIndex ?? 0) + 1}` })
-   });
+/**
+ * After a run the chart view stays: a chart whose columns are no longer in the result is replaced
+ * by the one proposed for the new result, the grid shows when nothing can be drawn
+ */
+const refreshChart = () => {
+   if (props.tab.resultView !== 'chart' || !resultsWithRows.value.length || isChartValid.value) return;
+   const chart = chartToShow.value;
+   updateTabChart({ uid: props.connection.uid, tab: props.tab.uid, ...(chart ? { chart } : {}), resultView: chart ? 'chart' : 'grid' });
 };
 
 const killTabQuery = async () => {

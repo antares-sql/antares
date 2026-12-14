@@ -4,6 +4,7 @@ import { ChartConfig, ChartField } from '../../../src/common/interfaces/charts';
 import {
    availableChartTypes,
    changeChartType,
+   chartForResults,
    isNumericField,
    isTemporalField,
    suggestChart,
@@ -155,5 +156,26 @@ describe('changing the chart type', () => {
    it('kpi → line: X back on a non numeric column', () => {
       const kpi: ChartConfig = { v: 1, type: 'kpi', x: 'a', y: ['a'] };
       expect(changeChartType(kpi, 'line', fields, rows)).toEqual({ v: 1, type: 'line', x: 'mese', y: ['a'] });
+   });
+});
+
+describe('chart of a new result', () => {
+   const sales = { fields: [f('month', 'DATE'), f('total', 'DECIMAL')], rows: [{ month: '2026-01-01', total: 1 }, { month: '2026-02-01', total: 2 }] };
+   const shops = { fields: [f('shop', 'VARCHAR'), f('n', 'INT')], rows: [{ shop: 'A', n: 1 }, { shop: 'B', n: 2 }] };
+
+   it('the tab chart stays while its columns are in the result', () => {
+      const chart: ChartConfig = { v: 1, type: 'bar', x: 'month', y: ['total'] };
+      expect(chartForResults(chart, [sales])).toBe(chart);
+   });
+
+   it('a chart whose columns are gone → the one proposed for the result', () => {
+      const chart: ChartConfig = { v: 1, type: 'line', x: 'month', y: ['total'] };
+      expect(chartForResults(chart, [shops])).toEqual(suggestChart(shops.fields, shops.rows));
+   });
+
+   it('no chart yet → the proposed one; nothing to draw → null', () => {
+      expect(chartForResults(undefined, [sales])).toEqual(suggestChart(sales.fields, sales.rows));
+      expect(chartForResults(undefined, [{ fields: [f('name', 'VARCHAR')], rows: [{ name: 'a' }, { name: 'b' }] }])).toBeNull();
+      expect(chartForResults(undefined, [])).toBeNull();
    });
 });

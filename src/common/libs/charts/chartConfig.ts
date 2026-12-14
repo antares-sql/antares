@@ -164,3 +164,16 @@ export function validateChartConfig (config: ChartConfig, results: { fields: Cha
 
    return missing.length ? { ok: false, missing } : { ok: true };
 }
+
+/**
+ * The chart for new result sets (those with rows): `chart` while its columns are there,
+ * otherwise the one proposed for the first result set, null when nothing can be drawn
+ */
+export function chartForResults (chart: ChartConfig | undefined, results: { fields: ChartField[]; rows: Record<string, unknown>[] }[]): ChartConfig | null {
+   if (!results.length) return null;
+   if (chart) {
+      const check: ChartValidation = validateChartConfig(chart, results);
+      if (check.ok) return chart;
+   }
+   return suggestChart(results[0].fields, results[0].rows);
+}
