@@ -736,6 +736,21 @@ onBeforeUnmount(() => {
   right: 0;
 }
 
+// The input as tall as the cell, with its text on the same line as when not edited
+// (Chromium centers the text in the input: 2px at the bottom put it on the 21px line of the cell text)
+input.editable-field.form-input {
+  height: 100%;
+  max-height: none;
+  padding-top: 0;
+  padding-bottom: 2px;
+  line-height: inherit;
+}
+
+// Right-aligned numbers stay right-aligned while edited
+.numbers-right .td.is-numeric input.editable-field.form-input {
+  text-align: right;
+}
+
 .cell-content {
   display: block;
   padding: 0 0.2rem;
