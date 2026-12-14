@@ -16,6 +16,7 @@
             <BaseSelect
                :model-value="chart.type"
                :options="typeOptions"
+               :option-disabled="(option: TypeOption) => option.disabled"
                :searchable="false"
                class="form-select select-sm chart-type-select"
                @update:model-value="setType"
@@ -29,7 +30,10 @@
                <template #option="{ option }">
                   <span class="chart-type-option">
                      <BaseIcon :icon-name="CHART_ICONS[option.value as ChartType]" :size="16" />
-                     {{ option.label }}
+                     <span>
+                        {{ option.label }}
+                        <small v-if="option.$data?.reason" class="chart-type-reason">{{ option.$data.reason }}</small>
+                     </span>
                   </span>
                </template>
             </BaseSelect>
@@ -116,8 +120,8 @@
 
 <script setup lang="ts">
 import { QueryResult } from 'common/interfaces/antares';
-import { ChartConfig, ChartType } from 'common/interfaces/charts';
-import { availableChartTypes, changeChartType, isNumericField } from 'common/libs/charts/chartConfig';
+import { CHART_TYPES, ChartConfig, ChartType } from 'common/interfaces/charts';
+import { changeChartType, chartTypeUnavailable, isNumericField, PIE_MAX_SLICES } from 'common/libs/charts/chartConfig';
 import { storeToRefs } from 'pinia';
 import { computed, onBeforeUnmount, onMounted, PropType, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -175,12 +179,18 @@ const xColumns = computed(() => props.chart.type === 'scatter' ? numericColumns.
 const seriesColumns = computed(() => columns.value.filter(column => column !== props.chart.x && !props.chart.y.includes(column)));
 const singleY = computed(() => props.chart.type === 'kpi' || props.chart.type === 'pie');
 
-const typeOptions = computed(() => {
-   const available = availableChartTypes(fields.value, rows.value);
-   // The current type stays in the list, even if the data no longer suits it
-   const types = available.includes(props.chart.type) ? available : [props.chart.type, ...available];
-   return types.map((type: ChartType) => ({ value: type, label: t(`chart.${type}`) }));
-});
+interface TypeOption { value: ChartType; label: string; disabled: boolean; reason: string }
+
+/** Every type: those the data doesn't suit are disabled, saying why (the current one stays enabled) */
+const typeOptions = computed<TypeOption[]>(() => CHART_TYPES.map(type => {
+   const why = type === props.chart.type ? null : chartTypeUnavailable(type, fields.value, rows.value);
+   return {
+      value: type,
+      label: t(`chart.${type}`),
+      disabled: !!why,
+      reason: why ? t(`chart.unavailable.${why}`, { max: PIE_MAX_SLICES }) : ''
+   };
+}));
 
 /** Icon of each chart type, in the type picker */
 const CHART_ICONS: Record<ChartType, string> = {
@@ -363,6 +373,11 @@ watch([appearance, cssVariables, applicationTheme, locale, chartPatterns], () =>
       display: inline-flex;
       align-items: center;
       gap: 0.3rem;
+
+      .chart-type-reason {
+        display: block;
+        opacity: 0.8;
+      }
     }
 
     .chart-truncated {

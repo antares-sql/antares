@@ -657,6 +657,14 @@ export const itIT = {
       scatter: 'Dispersione',
       pie: 'Torta',
       kpi: 'Valore singolo',
+      unavailable: {
+         needsNumber: 'Serve una colonna numerica',
+         needsTwoColumns: 'Serve un\'altra colonna per l\'asse X',
+         needsTwoNumbers: 'Servono due colonne numeriche',
+         needsText: 'Serve una colonna di testo',
+         tooManyCategories: 'Al massimo {max} categorie',
+         needsOneRow: 'Serve una sola riga'
+      },
       xAxis: 'Asse X',
       yAxis: 'Asse Y',
       value: 'Valore',

@@ -8,6 +8,8 @@ const SAMPLE_ROWS = 50;
 const MAX_SUGGESTED_SERIES = 8;
 /** A pie is offered only below this number of categories */
 const PIE_MAX_CATEGORIES = 8;
+/** Slices a pie has at most */
+export const PIE_MAX_SLICES = PIE_MAX_CATEGORIES - 1;
 
 const NUMERIC_TYPES = new Set([...types.NUMBER, ...types.FLOAT]);
 const TEMPORAL_TYPES = new Set([...types.DATE, ...types.TIME, ...types.DATETIME]);
@@ -75,19 +77,27 @@ function classify (fields: ChartField[], rows: Record<string, unknown>[]): Colum
 
 const distinctCount = (rows: Record<string, unknown>[], column: string) => new Set(rows.map(row => row[column])).size;
 
-/** Chart types the result can be drawn as */
-export function availableChartTypes (fields: ChartField[], rows: Record<string, unknown>[]): ChartType[] {
+/** Why a result can't be drawn as a chart type */
+export type ChartTypeUnavailable = 'needsNumber' | 'needsTwoColumns' | 'needsTwoNumbers' | 'needsText' | 'tooManyCategories' | 'needsOneRow';
+
+/** Why the result can't be drawn as `type`, null when it can */
+export function chartTypeUnavailable (type: ChartType, fields: ChartField[], rows: Record<string, unknown>[]): ChartTypeUnavailable | null {
    const { numeric, text } = classify(fields, rows);
-   const names = new Set(fields.map(field => field.name));
-   const available: ChartType[] = [];
+   if (!numeric.length) return 'needsNumber';
 
-   // Line and bar need a numeric Y and some other column for X
-   if (numeric.length && names.size > 1) available.push('line', 'bar');
-   if (numeric.length >= 2) available.push('scatter');
-   if (text.length >= 1 && numeric.length >= 1 && distinctCount(rows, text[0]) < PIE_MAX_CATEGORIES) available.push('pie');
-   if (rows.length === 1 && numeric.length >= 1) available.push('kpi');
-
-   return available;
+   switch (type) {
+      case 'line':
+      case 'bar':
+         // A numeric Y and some other column for X
+         return new Set(fields.map(field => field.name)).size > 1 ? null : 'needsTwoColumns';
+      case 'scatter':
+         return numeric.length >= 2 ? null : 'needsTwoNumbers';
+      case 'pie':
+         if (!text.length) return 'needsText';
+         return distinctCount(rows, text[0]) < PIE_MAX_CATEGORIES ? null : 'tooManyCategories';
+      case 'kpi':
+         return rows.length === 1 ? null : 'needsOneRow';
+   }
 }
 
 /** The chart Antares proposes for a result, or null when there is nothing to draw. Never a pie */

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { ChartConfig, ChartField } from '../../../src/common/interfaces/charts';
+import { CHART_TYPES, ChartConfig, ChartField } from '../../../src/common/interfaces/charts';
 import {
-   availableChartTypes,
    changeChartType,
    chartForResults,
+   chartTypeUnavailable,
    isNumericField,
    isTemporalField,
    suggestChart,
@@ -93,6 +93,9 @@ describe('suggested chart', () => {
 });
 
 describe('available chart types', () => {
+   const availableChartTypes = (fields: ChartField[], rows: Record<string, unknown>[]) =>
+      CHART_TYPES.filter(type => chartTypeUnavailable(type, fields, rows) === null);
+
    const categories = (count: number) => Array.from({ length: count }, (_, i) => ({ cat: `c${i}`, n: i }));
    const fields = [f('cat', 'VARCHAR'), f('n', 'INT')];
 
@@ -106,6 +109,16 @@ describe('available chart types', () => {
 
    it('scatter with two numbers, kpi with one row', () => {
       expect(availableChartTypes([f('a', 'INT'), f('b', 'INT')], [{ a: 1, b: 2 }])).toEqual(['line', 'bar', 'scatter', 'kpi']);
+   });
+
+   it('why a type is not available', () => {
+      expect(chartTypeUnavailable('bar', fields, categories(3))).toBeNull();
+      expect(chartTypeUnavailable('pie', fields, categories(8))).toBe('tooManyCategories');
+      expect(chartTypeUnavailable('pie', [f('a', 'INT'), f('b', 'INT')], [{ a: 1, b: 2 }])).toBe('needsText');
+      expect(chartTypeUnavailable('scatter', fields, categories(3))).toBe('needsTwoNumbers');
+      expect(chartTypeUnavailable('kpi', fields, categories(3))).toBe('needsOneRow');
+      expect(chartTypeUnavailable('line', [f('a', 'VARCHAR'), f('b', 'VARCHAR')], [{ a: 'x', b: 'y' }])).toBe('needsNumber');
+      expect(chartTypeUnavailable('kpi', [f('a', 'VARCHAR')], [{ a: 'x' }])).toBe('needsNumber');
    });
 });
 

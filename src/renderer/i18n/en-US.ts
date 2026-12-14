@@ -866,6 +866,14 @@ export const enUS = {
       scatter: 'Scatter',
       pie: 'Pie',
       kpi: 'Single value',
+      unavailable: {
+         needsNumber: 'Needs a numeric column',
+         needsTwoColumns: 'Needs another column for the X axis',
+         needsTwoNumbers: 'Needs two numeric columns',
+         needsText: 'Needs a text column',
+         tooManyCategories: 'Up to {max} categories',
+         needsOneRow: 'Needs a single row'
+      },
       xAxis: 'X axis',
       yAxis: 'Y axis',
       value: 'Value',
