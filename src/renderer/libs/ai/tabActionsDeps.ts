@@ -45,6 +45,9 @@ export const tabActionDeps: TabActionDeps = {
    },
    markWorking (uid, tabUid) {
       useAiChatStore().markWorking(uid, tabUid);
+   },
+   setChart (uid, tabUid, chart) {
+      useWorkspacesStore().updateTabChart({ uid, tab: tabUid, chart, resultView: 'chart' });
    }
 };
 

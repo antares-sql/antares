@@ -4,6 +4,7 @@
          <slot />
       </div>
       <div class="workspace-results-actions">
+         <slot name="actions" />
          <div class="dropdown dropdown-right table-dropdown">
             <button
                :disabled="disabled"
@@ -29,6 +30,7 @@
                      @click="emit('copy', format.value)"
                   >{{ format.label }}</a>
                </li>
+               <slot name="copy-items" />
             </ul>
          </div>
          <div class="dropdown dropdown-right table-dropdown">
@@ -56,6 +58,7 @@
                      @click="emit('export', format.value)"
                   >{{ format.label }}</a>
                </li>
+               <slot name="export-items" />
             </ul>
          </div>
       </div>
@@ -71,7 +74,8 @@ import { ExportFormat } from '@/libs/exportRows';
 
 /**
  * Bar above a results grid (query and table data tabs): what describes or acts on the results
- * (duration, counts, pagination in the default slot; copy and export on the right)
+ * (duration, counts, pagination in the default slot; copy and export on the right, after the `actions` slot).
+ * `copy-items` and `export-items`: more menu items after the formats (e.g. the chart image)
  */
 defineProps({
    disabled: { type: Boolean, default: false }
@@ -125,6 +129,12 @@ const formats = computed<{ value: ExportFormat; label: string }[]>(() => [
       align-items: center;
       gap: 0.2rem;
       padding-right: 0.1rem;
+    }
+
+    // Grid | Chart: no caret, same padding on both sides
+    .result-view .btn {
+      padding-right: 0.3rem;
+      padding-left: 0.3rem;
     }
   }
 

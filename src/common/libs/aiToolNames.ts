@@ -5,7 +5,7 @@ export const ANTARES_MCP_NAME = 'antares';
 export const STRUCTURE_TOOL_NAMES: readonly string[] = ['list_connections', 'list_schemas', 'search_tables', 'describe_table'];
 
 /** Tools that work on the query tabs of the workspace (the agent never runs SQL itself) */
-export const TAB_TOOL_NAMES: readonly string[] = ['list_tabs', 'read_tab', 'open_query_tab', 'write_to_tab', 'request_tab_access', 'propose_change', 'get_tab_result'];
+export const TAB_TOOL_NAMES: readonly string[] = ['list_tabs', 'read_tab', 'open_query_tab', 'write_to_tab', 'request_tab_access', 'propose_change', 'get_tab_result', 'set_chart'];
 
 /** Help about the app itself (features, shortcuts, settings, support) */
 export const HELP_TOOL_NAMES: readonly string[] = ['get_app_help'];

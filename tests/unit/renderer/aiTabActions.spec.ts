@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { AiTabState } from '../../../src/common/interfaces/ai';
+import { ChartConfig } from '../../../src/common/interfaces/charts';
 import { textVersion } from '../../../src/common/libs/textVersion';
 import { handleTabAction, MAX_AGENT_TABS, TabActionDeps } from '../../../src/renderer/libs/ai/tabActions';
 
@@ -25,7 +26,8 @@ function fakeDeps (initial: FakeTab[] = [], answer = true) {
          tab.ai = { ...tab.ai, access };
       },
       askAccess: vi.fn(async () => answer),
-      markWorking: vi.fn()
+      markWorking: vi.fn(),
+      setChart: vi.fn()
    };
    return { deps, tabs };
 }
@@ -122,6 +124,55 @@ describe('AI tab actions', () => {
       expect(await handleTabAction(deps, 'w', { action: 'result', tabUid: 'u1' })).toEqual({ lastRun: null });
       tabs[0].ai.lastRun = { status: 'success', affectedRows: 3, rows: 0, sql: 'x', at: 1 };
       expect(await handleTabAction(deps, 'w', { action: 'result', tabUid: 'u1' })).toMatchObject({ lastRun: { affectedRows: 3 } });
+   });
+
+   describe('set_chart', () => {
+      const chart: ChartConfig = { v: 1, type: 'line', x: 'mese', y: ['totale'] };
+      const run = (columns: string[][]) => ({ status: 'success' as const, affectedRows: null as number, rows: 3, sql: 'x', at: 1, columns });
+
+      it('needs access', async () => {
+         const { deps } = fakeDeps([user('u1')]);
+         await expect(handleTabAction(deps, 'w', { action: 'chart', tabUid: 'u1', chart })).rejects.toThrow(/No access/);
+         expect(deps.setChart).not.toHaveBeenCalled();
+      });
+
+      it('before any run the chart is kept and applied at the first run', async () => {
+         const { deps } = fakeDeps([{ ...user('u1'), ai: { access: true } }]);
+         expect(await handleTabAction(deps, 'w', { action: 'chart', tabUid: 'u1', chart })).toEqual({ applied: false, pending: true });
+         expect(deps.setChart).toHaveBeenCalledWith('w', 'u1', chart);
+      });
+
+      it('with the columns of the last run it is applied', async () => {
+         const { deps } = fakeDeps([{ ...user('u1'), ai: { access: true, lastRun: run([['mese', 'totale']]) } }]);
+         expect(await handleTabAction(deps, 'w', { action: 'chart', tabUid: 'u1', chart })).toEqual({ applied: true });
+         expect(deps.setChart).toHaveBeenCalledWith('w', 'u1', chart);
+      });
+
+      it('missing columns are refused, naming the columns of the result (never values)', async () => {
+         const { deps } = fakeDeps([{ ...user('u1'), ai: { access: true, lastRun: run([['mese', 'importo']]) } }]);
+         const refusal = handleTabAction(deps, 'w', { action: 'chart', tabUid: 'u1', chart });
+         await expect(refusal).rejects.toThrow('Column(s) not in the result: totale.');
+         // The columns of the result are not listed: the user may have run a query on a table hidden from the agent
+         await expect(handleTabAction(deps, 'w', { action: 'chart', tabUid: 'u1', chart })).rejects.not.toThrow(/importo/);
+         expect(deps.setChart).not.toHaveBeenCalled();
+      });
+
+      it('after the agent rewrote the tab, the last run is stale: the chart waits for the next run', async () => {
+         const { deps } = fakeDeps([{ ...user('u1'), ai: { access: true, lastRun: run([['old']]), lastWriteAt: 2 } }]);
+         expect(await handleTabAction(deps, 'w', { action: 'chart', tabUid: 'u1', chart })).toEqual({ applied: false, pending: true });
+         expect(deps.setChart).toHaveBeenCalledWith('w', 'u1', chart);
+      });
+
+      it('get_tab_result never returns the column names', async () => {
+         const { deps } = fakeDeps([{ ...user('u1'), ai: { access: true, lastRun: run([['secret_col']]) } }]);
+         expect(JSON.stringify(await handleTabAction(deps, 'w', { action: 'result', tabUid: 'u1' }))).not.toContain('secret_col');
+      });
+
+      it('a result index out of range is refused', async () => {
+         const { deps } = fakeDeps([{ ...user('u1'), ai: { access: true, lastRun: run([['mese', 'totale']]) } }]);
+         await expect(handleTabAction(deps, 'w', { action: 'chart', tabUid: 'u1', chart: { ...chart, resultIndex: 1 } }))
+            .rejects.toThrow('The last run returned 1 result set(s) with rows: result_index starts from 0.');
+      });
    });
 
    it('the values quoted in a run error do not reach the agent', async () => {

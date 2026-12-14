@@ -140,6 +140,14 @@
                                     :size="16"
                                  />
                                  <span class="notes-row-title cut-text">{{ noteTitle(row.record) }}</span>
+                                 <span
+                                    v-if="row.record.type === 'query' && row.record.chart"
+                                    class="notes-row-chart"
+                                    :title="t('chart.hasChart')"
+                                 >
+                                    <BaseIcon icon-name="chart" :size="16" />
+                                    <span class="text-assistive">{{ t('chart.hasChart') }}</span>
+                                 </span>
                                  <span class="notes-row-time">{{ formatTime(row.record.date) }}</span>
                               </div>
                            </template>
@@ -169,7 +177,7 @@
                         />
                         <div class="notes-actions">
                            <template v-if="selectedNote.type === 'query'">
-                              <button class="btn btn-primary btn-sm" @click="selectQuery(selectedNote.note)">
+                              <button class="btn btn-primary btn-sm" @click="selectQuery(selectedNote.note, selectedNote.chart)">
                                  <BaseIcon
                                     icon-name="open-external"
                                     class="mr-1"
@@ -265,6 +273,7 @@
 
 <script setup lang="ts">
 import customizations from 'common/customizations';
+import { ChartConfig } from 'common/interfaces/charts';
 import { formatDateTime } from 'common/libs/dates';
 import { uidGen } from 'common/libs/uidGen';
 import { storeToRefs } from 'pinia';
@@ -457,7 +466,7 @@ const deleteNote = (uid: string) => {
    updateNotes(connectionNotes.value.filter(n => n.uid !== uid));
 };
 
-const selectQuery = (query: string) => {
+const selectQuery = (query: string, chart?: ChartConfig) => {
    const workspace = getWorkspace(selectedWorkspace.value);
    const selectedTab = getWorkspaceTab(workspace.selectedTab);
 
@@ -469,7 +478,9 @@ const selectQuery = (query: string) => {
          uid: selectedWorkspace.value,
          type: 'query',
          content: query,
-         schema: workspace.breadcrumbs.schema
+         schema: workspace.breadcrumbs.schema,
+         // The chart of another query would not fit this one
+         chart: chart ?? null
       });
    }
    else {
@@ -478,7 +489,8 @@ const selectQuery = (query: string) => {
          type: 'query',
          content: query,
          autorun: false,
-         schema: workspace.breadcrumbs.schema
+         schema: workspace.breadcrumbs.schema,
+         chart
       });
    }
 
@@ -490,7 +502,7 @@ const runPrimaryAction = () => {
    const note = selectedNote.value;
    if (!note) return;
 
-   if (note.type === 'query') selectQuery(note.note);
+   if (note.type === 'query') selectQuery(note.note, note.chart);
    else if (!note.isArchived) startEditNote(note);
 };
 
@@ -662,6 +674,12 @@ onBeforeUnmount(() => {
     flex: 1;
     min-width: 0;
     font-size: 0.7rem;
+  }
+
+  .notes-row-chart {
+    display: flex;
+    flex-shrink: 0;
+    opacity: 0.7;
   }
 
   .notes-row-time {

@@ -413,10 +413,78 @@
             <div v-if="hasAffected">
                {{ t('database.affectedRows') }}: <b>{{ localeString(affectedCount) }}</b>
             </div>
+            <template v-if="resultsWithRows.length" #actions>
+               <!-- Same segmented control as the notes filter: one tab stop, arrows, no focus ring after a click -->
+               <div v-radiogroup="t('chart.resultView')" class="btn-group result-view">
+                  <div
+                     class="btn btn-sm"
+                     :class="showChart ? 'btn-dark' : 'btn-primary'"
+                     role="radio"
+                     :aria-checked="!showChart"
+                     :title="t('chart.grid')"
+                     @click="setResultView('grid')"
+                  >
+                     <BaseIcon icon-name="table" :size="20" />
+                     <span class="results-action-label">{{ t('chart.grid') }}</span>
+                  </div>
+                  <div
+                     class="btn btn-sm"
+                     :class="[showChart ? 'btn-primary' : 'btn-dark', { disabled: !chartToShow }]"
+                     role="radio"
+                     :aria-checked="showChart"
+                     :aria-disabled="!chartToShow"
+                     :title="chartToShow ? t('chart.chart') : t('chart.noChart')"
+                     @click="chartToShow && setResultView('chart')"
+                  >
+                     <BaseIcon icon-name="chart" :size="20" />
+                     <span class="results-action-label">{{ t('chart.chart') }}</span>
+                  </div>
+               </div>
+            </template>
+            <template v-if="showChart" #copy-items>
+               <li class="divider" role="separator" />
+               <li class="menu-item">
+                  <a
+                     v-button
+                     role="menuitem"
+                     tabindex="-1"
+                     class="c-hand"
+                     @click="queryChart?.copyImage()"
+                  >{{ t('chart.image') }}</a>
+               </li>
+            </template>
+            <template v-if="showChart" #export-items>
+               <li class="divider" role="separator" />
+               <li class="menu-item">
+                  <a
+                     v-button
+                     role="menuitem"
+                     tabindex="-1"
+                     class="c-hand"
+                     @click="queryChart?.saveImage('png')"
+                  >{{ t('chart.pngImage') }}</a>
+               </li>
+               <li class="menu-item">
+                  <a
+                     v-button
+                     role="menuitem"
+                     tabindex="-1"
+                     class="c-hand"
+                     @click="queryChart?.saveImage('svg')"
+                  >{{ t('chart.svgImage') }}</a>
+               </li>
+            </template>
          </WorkspaceTabResultsBar>
+         <WorkspaceTabQueryChart
+            v-if="showChart"
+            ref="queryChart"
+            :results="resultsWithRows"
+            :chart="tab.chart"
+            @update:chart="updateTabChart({ uid: connection.uid, tab: tab.uid, chart: $event })"
+         />
          <WorkspaceTabQueryTable
             v-if="results"
-            v-show="!isQuering"
+            v-show="!isQuering && !showChart"
             ref="queryTable"
             :is-quering="isQuering"
             :results="results"
@@ -465,12 +533,14 @@
 <script setup lang="ts">
 import { AiTabState } from 'common/interfaces/ai';
 import { ClientCode, ConnectionParams, QueryResult, ScriptErrorContext } from 'common/interfaces/antares';
+import { extractChartComment, writeChartComment } from 'common/libs/charts/chartComment';
+import { chartForResults, validateChartConfig } from 'common/libs/charts/chartConfig';
 import { sortedQuery } from 'common/libs/sortedQuery';
 import { querySplitter } from 'common/libs/sqlUtils';
 import { uidGen } from 'common/libs/uidGen';
 import { ipcRenderer } from 'electron';
 import { storeToRefs } from 'pinia';
-import { Component, computed, nextTick, onBeforeUnmount, onMounted, Prop, Ref, ref, toRaw, watch } from 'vue';
+import { Component, computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, Prop, Ref, ref, toRaw, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
@@ -492,6 +562,7 @@ import Schema from '@/ipc-api/Schema';
 import { announce } from '@/libs/a11y/announce';
 import { lineDiff } from '@/libs/ai/lineDiff';
 import { aiTabState } from '@/libs/ai/tabActionsDeps';
+import { chartFields, chartRows } from '@/libs/charts/chartFields';
 import { EditorApi } from '@/libs/editorApi';
 import { ExportFormat } from '@/libs/exportRows';
 import { statementRange } from '@/libs/statementRange';
@@ -504,6 +575,9 @@ import { useSettingsStore } from '@/stores/settings';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
+
+// ECharts is large: loaded with the first chart shown, not at startup
+const WorkspaceTabQueryChart = defineAsyncComponent(() => import(/* webpackChunkName: "WorkspaceTabQueryChart" */'@/components/WorkspaceTabQueryChart.vue'));
 const { localeString } = useFilters();
 
 const props = defineProps({
@@ -589,12 +663,15 @@ const {
    getWorkspace,
    changeBreadcrumbs,
    updateTabContent,
+   updateTabChart,
    setUnsavedChanges,
    newTab
 } = workspacesStore;
 
 const queryEditor: Ref<Component & EditorApi & { $el: HTMLElement }> = ref(null);
 const queryAreaFooter: Ref<HTMLDivElement> = ref(null);
+/** The chart view: its image is copied and saved from the results bar menus */
+const queryChart: Ref<{ copyImage: () => Promise<void>; saveImage: (format: 'png' | 'svg') => Promise<void> }> = ref(null);
 /** Menu of the query editor: its actions plus cut/copy/paste */
 const editorContext: Ref<{ event: MouseEvent; target: HTMLElement; hasSelection: boolean; hasQueryAtCursor: boolean }> = ref(null);
 const resizer: Ref<HTMLDivElement> = ref(null);
@@ -603,6 +680,8 @@ const query = ref('');
 const filePath = ref('');
 const lastQuery = ref('');
 const lastSavedQuery = ref('');
+/** Chart written in the file with the query (its JSON, '' without one): changing only the chart changes the file */
+const lastSavedChart = ref('');
 const isCancelling = ref(false);
 const showCancel = ref(false);
 const autocommit = ref(defaultAutocommit.value);
@@ -629,8 +708,9 @@ const databaseSchemas = computed(() => {
 });
 const hasResults = computed(() => results.value.length && results.value[0].rows);
 const hasAffected = computed(() => affectedCount.value || (!resultsCount.value && affectedCount.value !== null));
+const chartKey = computed(() => props.tab.chart ? JSON.stringify(props.tab.chart) : '');
 const isChanged = computed(() => {
-   return filePath.value && lastSavedQuery.value !== query.value;
+   return filePath.value && (lastSavedQuery.value !== query.value || lastSavedChart.value !== chartKey.value);
 });
 
 const getCurrentQueryAtCursor = () => {
@@ -762,8 +842,17 @@ const runQuery = async (query: string, { rerun = false, sort, exact = false }: {
 
       if (status === 'success') {
          showResults(Array.isArray(response) ? response : [response]);
+         refreshChart();
 
-         recordAiRun({ status: 'success', affectedRows: affectedCount.value, rows: resultsCount.value, sql: params.query, at: Date.now() });
+         recordAiRun({
+            status: 'success',
+            affectedRows: affectedCount.value,
+            rows: resultsCount.value,
+            sql: params.query,
+            at: Date.now(),
+            // Names only, for set_chart: the agent never gets the rows
+            columns: resultsWithRows.value.map(result => chartFields(result).map(field => field.name))
+         });
 
          announce(affectedCount.value !== null && !resultsCount.value
             ? t('application.queryDoneAffected', { affected: affectedCount.value, duration: durationsCount.value / 1000 })
@@ -848,6 +937,38 @@ const isSortableQuery = computed(() => {
 });
 
 const isTruncated = computed(() => results.value.some(result => result.truncated));
+
+/** Result sets the chart can draw (as the grid, which lists only those with rows) */
+const resultsWithRows = computed(() => (results.value as QueryResult[]).filter(result => result.rows?.length));
+const chartResults = computed(() => resultsWithRows.value.map(result => {
+   const fields = chartFields(result);
+   return { fields, rows: chartRows(result, fields) };
+}));
+const isChartValid = computed(() => !!props.tab.chart && validateChartConfig(props.tab.chart, chartResults.value).ok);
+/** The chart the Chart button shows: the tab's own, or the one Antares proposes for this result */
+const chartToShow = computed(() => chartForResults(props.tab.chart, chartResults.value));
+const showChart = computed(() => props.tab.resultView === 'chart' && !isQuering.value && isChartValid.value);
+
+/** Switching view never runs the query again: the chart draws the rows already loaded */
+const setResultView = (view: 'grid' | 'chart') => {
+   if (view === 'chart' && !isChartValid.value) {
+      // A chart whose columns are gone is replaced only when the user asks for the chart view
+      if (!chartToShow.value) return;
+      updateTabChart({ uid: props.connection.uid, tab: props.tab.uid, chart: chartToShow.value, resultView: 'chart' });
+      return;
+   }
+   updateTabChart({ uid: props.connection.uid, tab: props.tab.uid, resultView: view });
+};
+
+/**
+ * After a run the chart view stays: a chart whose columns are no longer in the result is replaced
+ * by the one proposed for the new result, the grid shows when nothing can be drawn
+ */
+const refreshChart = () => {
+   if (props.tab.resultView !== 'chart' || !resultsWithRows.value.length || isChartValid.value) return;
+   const chart = chartToShow.value;
+   updateTabChart({ uid: props.connection.uid, tab: props.tab.uid, ...(chart ? { chart } : {}), resultView: chart ? 'chart' : 'grid' });
+};
 
 const killTabQuery = async () => {
    if (isCancelling.value) return;
@@ -939,7 +1060,8 @@ const saveQuery = () => {
       date: new Date(),
       note: query.value,
       isArchived: false,
-      title: queryName.value
+      title: queryName.value,
+      ...(props.tab.chart ? { chart: toRaw(props.tab.chart) } : {})
    });
    isQuerySaved.value = true;
 };
@@ -1096,15 +1218,14 @@ const openFile = async () => {
       else {
          filePath.value = file;
          queryName.value = fileName;
-         query.value = content;
-         lastSavedQuery.value = content;
+         applyFileContent(content, { showChart: true });
       }
    }
 };
 
 /** Writes the query to a file and notifies the outcome; true only if the file was actually written */
 const writeQueryFile = async (path: string) => {
-   const { status, response } = await Application.writeFile(path, query.value);
+   const { status, response } = await Application.writeFile(path, writeChartComment(query.value, toRaw(props.tab.chart) ?? null));
 
    if (status !== 'success') {
       addNotification({ status: 'error', message: response });
@@ -1113,6 +1234,7 @@ const writeQueryFile = async (path: string) => {
 
    addNotification({ status: 'success', message: t('general.actionSuccessful', { action: t('application.saveFile') }) });
    lastSavedQuery.value = toRaw(query.value);
+   lastSavedChart.value = chartKey.value;
    return true;
 };
 
@@ -1136,10 +1258,27 @@ const saveFile = async () => {
       saveFileAs();
 };
 
+/**
+ * Puts a .sql file in the tab: the query in the editor, its trailing `-- antares:chart` comment in the tab's chart.
+ * `showChart`: the file was just opened, so its chart is shown at the first run (a restored tab keeps its view)
+ */
+const applyFileContent = (content: string, { showChart = false } = {}) => {
+   const { sql, chart } = extractChartComment(content);
+   query.value = sql;
+   lastSavedQuery.value = sql;
+   lastSavedChart.value = chart ? JSON.stringify(chart) : '';
+   updateTabChart({
+      uid: props.connection.uid,
+      tab: props.tab.uid,
+      chart,
+      ...(showChart ? { resultView: chart ? 'chart' as const : 'grid' as const } : {})
+   });
+};
+
 const loadFileContent = async (file: string) => {
    const content = await Application.readFile({ filePath: file, encoding: 'utf-8' });
-   query.value = content;
-   lastSavedQuery.value = content;
+   // A tab just opened on the file has no view yet: its chart shows at the first run
+   applyFileContent(content, { showChart: props.tab.resultView === undefined });
 };
 
 onMounted(() => {

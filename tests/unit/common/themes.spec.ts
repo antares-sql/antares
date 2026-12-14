@@ -17,6 +17,13 @@ describe('theme tokens', () => {
       expect(tokensIn('light-theme.scss')).toEqual([...uiColorTokens]);
    });
 
+   it('include eight chart series colors, which themes can set', () => {
+      const series = Array.from({ length: 8 }, (_, i) => `chart-series-${i + 1}`);
+      for (const file of ['dark-theme.scss', 'light-theme.scss'])
+         expect(tokensIn(file)).toEqual(expect.arrayContaining(series));
+      expect(validateTheme({ ...minimal, colors: { 'chart-series-3': '#00b894' } }).theme.colors).toEqual({ 'chart-series-3': '#00b894' });
+   });
+
    it('match the shape tokens', () => {
       expect(tokensIn('_shape-tokens.scss').sort()).toEqual([...shapeTokens].sort());
    });

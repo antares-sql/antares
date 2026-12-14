@@ -53,7 +53,18 @@ export const uiColorTokenGroups = {
       'diagram-relation'
    ],
    dataTypes: ['type-string', 'type-number', 'type-date', 'type-bit', 'type-blob', 'type-array', 'type-enum', 'type-unknown'],
-   charts: ['size-chart-fill', 'size-chart-track']
+   charts: [
+      'size-chart-fill',
+      'size-chart-track',
+      'chart-series-1',
+      'chart-series-2',
+      'chart-series-3',
+      'chart-series-4',
+      'chart-series-5',
+      'chart-series-6',
+      'chart-series-7',
+      'chart-series-8'
+   ]
 } as const;
 
 export type UiColorToken = typeof uiColorTokenGroups[keyof typeof uiColorTokenGroups][number];

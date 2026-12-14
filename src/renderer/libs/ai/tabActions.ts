@@ -1,4 +1,6 @@
 import { AiTabAction, AiTabState } from 'common/interfaces/ai';
+import { ChartConfig } from 'common/interfaces/charts';
+import { validateChartConfig } from 'common/libs/charts/chartConfig';
 import { maskErrorValues } from 'common/libs/maskErrorValues';
 import { textVersion } from 'common/libs/textVersion';
 
@@ -26,6 +28,8 @@ export interface TabActionDeps {
    askAccess (workspaceUid: string, request: { tabUid: string; tabName: string; reason: string }): Promise<boolean>;
    /** The agent is working on this tab in the current turn (animation) */
    markWorking (workspaceUid: string, tabUid: string): void;
+   /** Gives the tab this chart and shows the chart view */
+   setChart (workspaceUid: string, tabUid: string, chart: ChartConfig): void;
 }
 
 function findTab (deps: TabActionDeps, workspaceUid: string, tabUid: string): AiQueryTab {
@@ -89,10 +93,33 @@ export async function handleTabAction (deps: TabActionDeps, workspaceUid: string
       }
       case 'result': {
          const tab = accessibleTab(deps, workspaceUid, action.tabUid);
-         const { lastRun } = tab.ai;
-         if (!lastRun) return { lastRun: null };
+         // Column names stay in the renderer (set_chart checks): they could come from tables hidden from the agent
+         if (!tab.ai.lastRun) return { lastRun: null };
+         const lastRun = { ...tab.ai.lastRun };
+         delete lastRun.columns;
          // The values quoted by the database (e.g. a duplicate email) are data: the agent gets the error without them
          return { lastRun: lastRun.error ? { ...lastRun, error: maskErrorValues(lastRun.error) } : lastRun };
+      }
+      case 'chart': {
+         // The agent names columns only: it never sees the values, the chart is drawn for the user
+         const tab = accessibleTab(deps, workspaceUid, action.tabUid);
+         const { lastRun, lastWriteAt } = tab.ai;
+         // A run older than the agent's last write is of another query: the chart waits for the next run
+         const isCurrent = lastRun?.status === 'success' && lastRun.at > (lastWriteAt ?? 0);
+         const columns = isCurrent ? lastRun.columns ?? [] : [];
+         if (columns.length) {
+            const check: { ok: boolean; missing?: string[]; badResultIndex?: boolean } =
+               validateChartConfig(action.chart, columns.map(names => ({ fields: names.map(name => ({ name, type: '' })) })));
+            if (!check.ok && check.badResultIndex)
+               throw new Error(`The last run returned ${columns.length} result set(s) with rows: result_index starts from 0.`);
+            // The columns of the result are not listed: the user may have run a query on a table hidden from the agent
+            if (!check.ok)
+               throw new Error(`Column(s) not in the result: ${check.missing.join(', ')}.`);
+         }
+         deps.markWorking(workspaceUid, tab.uid);
+         deps.setChart(workspaceUid, tab.uid, action.chart);
+         // Not run yet: the chart is checked and shown when the user runs the query
+         return columns.length ? { applied: true } : { applied: false, pending: true };
       }
       default:
          throw new Error('Unknown tab action.');

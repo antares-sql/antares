@@ -1,3 +1,5 @@
+import { ChartConfig } from './charts';
+
 /** AI agent integration (ACP + MCP): types shared by main and renderer */
 
 export type AiPreset = 'off' | 'development' | 'sensitive' | 'custom';
@@ -73,7 +75,8 @@ export type AiTabAction =
    | { action: 'write'; tabUid: string; sql: string; version: string }
    | { action: 'propose'; sql: string; reason: string; previewSql: string }
    | { action: 'request'; tabUid: string; reason: string }
-   | { action: 'result'; tabUid: string };
+   | { action: 'result'; tabUid: string }
+   | { action: 'chart'; tabUid: string; chart: ChartConfig };
 
 export interface AiTabRequest { requestId: string; workspaceUid: string; request: AiTabAction }
 
@@ -92,7 +95,8 @@ export interface AiTabState {
    previewSql?: string;
    /** Last write of the agent (the editor flashes the changed lines) */
    lastWriteAt?: number;
-   lastRun?: { status: 'success' | 'error'; affectedRows: number | null; rows: number; error?: string; sql: string; at: number };
+   /** `columns`: names of the columns of each result set with rows (structure, never values), to check set_chart */
+   lastRun?: { status: 'success' | 'error'; affectedRows: number | null; rows: number; error?: string; sql: string; at: number; columns?: string[][] };
 }
 
 /** A model the agent can use */
