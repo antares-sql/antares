@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { ChartField } from '../../../src/common/interfaces/charts';
+import { ChartConfig, ChartField } from '../../../src/common/interfaces/charts';
 import {
    availableChartTypes,
+   changeChartType,
    isNumericField,
    isTemporalField,
    suggestChart,
@@ -121,5 +122,32 @@ describe('chart config against the result', () => {
    it('duplicated column names do not throw', () => {
       const dup = [{ fields: [f('id', 'INT'), f('id', 'INT')] }];
       expect(validateChartConfig({ v: 1, type: 'scatter', x: 'id', y: ['id'] }, dup)).toEqual({ ok: true });
+   });
+});
+
+describe('changing the chart type', () => {
+   const fields = [f('mese', 'DATE'), f('negozio', 'VARCHAR'), f('a', 'INT'), f('b', 'INT')];
+   const rows = [{ mese: '2026-01-01', negozio: 'A', a: 1, b: 2 }];
+   const line: ChartConfig = { v: 1, type: 'line', x: 'mese', y: ['a', 'b'], seriesBy: 'negozio', resultIndex: 1 };
+
+   it('line → bar keeps every choice', () => {
+      expect(changeChartType(line, 'bar', fields, rows)).toEqual({ ...line, type: 'bar' });
+   });
+
+   it('→ pie: text X, one Y, no seriesBy', () => {
+      expect(changeChartType(line, 'pie', fields, rows)).toEqual({ v: 1, type: 'pie', x: 'negozio', y: ['a'], resultIndex: 1 });
+   });
+
+   it('→ kpi: one column for both', () => {
+      expect(changeChartType(line, 'kpi', fields, rows)).toEqual({ v: 1, type: 'kpi', x: 'a', y: ['a'], resultIndex: 1 });
+   });
+
+   it('→ scatter: numeric X, the other numbers on Y', () => {
+      expect(changeChartType(line, 'scatter', fields, rows)).toEqual({ v: 1, type: 'scatter', x: 'a', y: ['b'], resultIndex: 1 });
+   });
+
+   it('kpi → line: X back on a non numeric column', () => {
+      const kpi: ChartConfig = { v: 1, type: 'kpi', x: 'a', y: ['a'] };
+      expect(changeChartType(kpi, 'line', fields, rows)).toEqual({ v: 1, type: 'line', x: 'mese', y: ['a'] });
    });
 });

@@ -350,6 +350,7 @@ import TableContext from '@/components/WorkspaceTabQueryTableContext.vue';
 import HeaderContext from '@/components/WorkspaceTabQueryTableHeaderContext.vue';
 import WorkspaceTabQueryTableRow from '@/components/WorkspaceTabQueryTableRow.vue';
 import { useFillHeight } from '@/composables/useFillHeight';
+import { fieldForKey } from '@/libs/charts/chartFields';
 import { copyText } from '@/libs/copyText';
 import { columnsToShowOnly, hiddenColumnRuns, omitColumns } from '@/libs/tableColumns';
 import { unproxify } from '@/libs/unproxify';
@@ -512,26 +513,7 @@ const fieldsObj = computed(() => {
       for (const key in sortedResults.value[0]) {
          if (key === '_antares_id') continue;
 
-         const fieldObj = fields.value.find(field => {
-            let fieldNames = [
-               field.name,
-               field.alias,
-               `${field.table}.${field.name}`,
-               `${field.table}.${field.alias}`,
-               `${field.tableAlias}.${field.name}`,
-               `${field.tableAlias}.${field.alias}`
-            ];
-
-            if (field.table)
-               fieldNames = [...fieldNames, `${field.table.toLowerCase()}.${field.name}`, `${field.table.toLowerCase()}.${field.alias}`];
-
-            if (field.tableAlias)
-               fieldNames = [...fieldNames, `${field.tableAlias.toLowerCase()}.${field.name}`, `${field.tableAlias.toLowerCase()}.${field.alias}`];
-
-            return fieldNames.includes(key);
-         });
-
-         fieldsObj[key] = fieldObj;
+         fieldsObj[key] = fieldForKey(fields.value, key);
       }
       return fieldsObj;
    }

@@ -114,6 +114,39 @@ export function suggestChart (fields: ChartField[], rows: Record<string, unknown
    return null;
 }
 
+/** The config for another chart type, keeping what still fits it */
+export function changeChartType (config: ChartConfig, type: ChartType, fields: ChartField[], rows: Record<string, unknown>[]): ChartConfig {
+   const { numeric, temporal, text } = classify(fields, rows);
+   const keep = config.resultIndex !== undefined ? { resultIndex: config.resultIndex } : {};
+   const numericY = config.y.filter(col => numeric.includes(col));
+   const firstY = numericY[0] ?? numeric[0] ?? config.y[0];
+
+   switch (type) {
+      case 'kpi':
+         return { v: 1, type, x: firstY, y: [firstY], ...keep };
+      case 'pie':
+         return { v: 1, type, x: text.includes(config.x) ? config.x : text[0] ?? config.x, y: [firstY], ...keep };
+      case 'scatter': {
+         const x = numeric.includes(config.x) ? config.x : firstY;
+         const y = numericY.filter(col => col !== x);
+         return { v: 1, type, x, y: y.length ? y : [numeric.find(col => col !== x) ?? x], ...keep };
+      }
+      default: {
+         // From a kpi or a scatter X lies on a number: back on a date or a text when there is one
+         const x = numeric.includes(config.x) && (temporal.length || text.length) ? temporal[0] ?? text[0] : config.x;
+         const y = config.y.filter(col => col !== x);
+         return {
+            v: 1,
+            type,
+            x,
+            y: y.length ? y : [firstY],
+            ...(config.seriesBy ? { seriesBy: config.seriesBy } : {}),
+            ...keep
+         };
+      }
+   }
+}
+
 export type ChartValidation = { ok: true } | { ok: false; missing: string[]; badResultIndex?: boolean };
 
 /** Checks that the columns of the chart are still in the result */

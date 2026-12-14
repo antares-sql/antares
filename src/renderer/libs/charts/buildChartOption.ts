@@ -1,6 +1,20 @@
 import * as types from 'common/fieldTypes';
 import { ChartConfig, ChartField } from 'common/interfaces/charts';
-import type { EChartsOption } from 'echarts';
+import type { BarSeriesOption, LineSeriesOption, PieSeriesOption, ScatterSeriesOption } from 'echarts/charts';
+import type {
+   AriaComponentOption,
+   GraphicComponentOption,
+   GridComponentOption,
+   LegendComponentOption,
+   TooltipComponentOption
+} from 'echarts/components';
+import type { ComposeOption } from 'echarts/core';
+
+/** Option of the pieces registered in ./echarts.ts */
+export type EChartsOption = ComposeOption<
+   LineSeriesOption | BarSeriesOption | ScatterSeriesOption | PieSeriesOption |
+   GridComponentOption | TooltipComponentOption | LegendComponentOption | AriaComponentOption | GraphicComponentOption
+>;
 
 /** Rows a chart draws at most: the grid can hold far more, the UI says the chart uses the first ones */
 export const CHART_MAX_ROWS = 1000;
@@ -98,7 +112,7 @@ export function buildChartOption (input: ChartOptionInput): ChartOptionResult {
       axisLabel: { color: textColor },
       splitLine: { lineStyle: { color: gridColor, opacity: 0.3 } }
    };
-   const legend = (count: number) => ({ show: count > 1, type: 'scroll' as const, textStyle: { color: textColor } });
+   const legend = (count: number) => ({ show: count > 1, type: 'scroll' as const, top: 0, textStyle: { color: textColor }, pageTextStyle: { color: textColor } });
    const grid = { left: 16, right: 24, top: 40, bottom: 16, containLabel: true };
 
    let option: EChartsOption;

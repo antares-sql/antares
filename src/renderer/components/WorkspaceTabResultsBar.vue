@@ -4,6 +4,7 @@
          <slot />
       </div>
       <div class="workspace-results-actions">
+         <slot name="actions" />
          <div class="dropdown dropdown-right table-dropdown">
             <button
                :disabled="disabled"
@@ -71,7 +72,7 @@ import { ExportFormat } from '@/libs/exportRows';
 
 /**
  * Bar above a results grid (query and table data tabs): what describes or acts on the results
- * (duration, counts, pagination in the default slot; copy and export on the right)
+ * (duration, counts, pagination in the default slot; copy and export on the right, after the `actions` slot)
  */
 defineProps({
    disabled: { type: Boolean, default: false }

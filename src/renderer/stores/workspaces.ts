@@ -14,6 +14,7 @@ import {
    TypesGroup,
    UserTypeInfos
 } from 'common/interfaces/antares';
+import { ChartConfig, ResultView } from 'common/interfaces/charts';
 import { Customizations } from 'common/interfaces/customizations';
 import { TableFilterState } from 'common/interfaces/tableApis';
 import { pgTypeIdentifier } from 'common/libs/pgIdentifiers';
@@ -71,6 +72,10 @@ export interface WorkspaceTab {
    group?: TabGroup;
    /** Query tab written by the AI agent (§9 of the AI spec) */
    ai?: AiTabState;
+   /** Query tabs: chart of the result, restored with the tab. `null` in updates removes it */
+   chart?: ChartConfig;
+   /** Query tabs: whether the result shows as grid or chart */
+   resultView?: ResultView;
 }
 
 export interface WorkspaceStructure {
@@ -588,7 +593,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
             }
             : workspace);
       },
-      _addTab ({ uid, tab, content, type, autorun, schema, database, elementName, elementType, filePath }: WorkspaceTab) {
+      _addTab ({ uid, tab, content, type, autorun, schema, database, elementName, elementType, filePath, chart }: WorkspaceTab) {
          if (type === 'query')
             tabIndex[uid] = tabIndex[uid] ? ++tabIndex[uid] : 1;
 
@@ -603,7 +608,8 @@ export const useWorkspacesStore = defineStore('workspaces', {
             elementType,
             content: content || '',
             autorun: !!autorun,
-            filePath: filePath || ''
+            filePath: filePath || '',
+            ...(chart ? { chart } : {})
          };
 
          this.workspaces = (this.workspaces as Workspace[]).map(workspace => {
@@ -622,7 +628,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
 
          persistentStore.set(uid, (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid).tabs);
       },
-      _replaceTab ({ uid, tab: tUid, type, database, schema, content, elementName, elementType, filePath }: WorkspaceTab) {
+      _replaceTab ({ uid, tab: tUid, type, database, schema, content, elementName, elementType, filePath, chart }: WorkspaceTab) {
          this.workspaces = (this.workspaces as Workspace[]).map(workspace => {
             if (workspace.uid === uid) {
                return {
@@ -640,7 +646,9 @@ export const useWorkspacesStore = defineStore('workspaces', {
                            content,
                            elementName,
                            elementType,
-                           filePath
+                           filePath,
+                           // `undefined` is not saved: a null chart leaves the stored tab without one
+                           ...(chart !== undefined ? { chart: chart ?? undefined } : {})
                         };
                      }
 
@@ -654,7 +662,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
 
          persistentStore.set(uid, (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid).tabs);
       },
-      newTab ({ uid, content, type, autorun, schema, elementName, elementType, filePath }: WorkspaceTab) {
+      newTab ({ uid, content, type, autorun, schema, elementName, elementType, filePath, chart }: WorkspaceTab) {
          let tabUid;
          const workspaceTabs = (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid);
 
@@ -830,7 +838,8 @@ export const useWorkspacesStore = defineStore('workspaces', {
                   schema,
                   elementName,
                   elementType,
-                  filePath
+                  filePath,
+                  chart
                });
                break;
          }
@@ -857,6 +866,23 @@ export const useWorkspacesStore = defineStore('workspaces', {
             ? {
                ...workspace,
                tabs: workspace.tabs.map(tab => tab.uid === tUid ? { ...tab, tableState } : tab)
+            }
+            : workspace);
+
+         persistentStore.set(uid, (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid).tabs);
+      },
+      /** Chart and result view of a query tab: only the values given change, a null chart removes it */
+      updateTabChart ({ uid, tab: tUid, chart, resultView }: { uid: string; tab: string; chart?: ChartConfig | null; resultView?: ResultView }) {
+         this.workspaces = (this.workspaces as Workspace[]).map(workspace => workspace.uid === uid
+            ? {
+               ...workspace,
+               tabs: workspace.tabs.map(tab => tab.uid === tUid
+                  ? {
+                     ...tab,
+                     ...(chart !== undefined ? { chart: chart ?? undefined } : {}),
+                     ...(resultView !== undefined ? { resultView } : {})
+                  }
+                  : tab)
             }
             : workspace);
 
@@ -898,8 +924,8 @@ export const useWorkspacesStore = defineStore('workspaces', {
 
          persistentStore.set(uid, (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid).tabs);
       },
-      updateTabContent ({ uid, tab, type, schema, content, elementName, filePath }: WorkspaceTab) {
-         this._replaceTab({ uid, tab, type, schema, content, elementName, filePath });
+      updateTabContent ({ uid, tab, type, schema, content, elementName, filePath, chart }: WorkspaceTab) {
+         this._replaceTab({ uid, tab, type, schema, content, elementName, filePath, chart });
       },
       renameTabs ({ uid, schema, elementName, elementNewName }: WorkspaceTab) {
          this.workspaces = (this.workspaces as Workspace[]).map(workspace => {

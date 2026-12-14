@@ -413,10 +413,45 @@
             <div v-if="hasAffected">
                {{ t('database.affectedRows') }}: <b>{{ localeString(affectedCount) }}</b>
             </div>
+            <template v-if="resultsWithRows.length" #actions>
+               <div
+                  class="btn-group result-view"
+                  role="group"
+                  :aria-label="t('chart.resultView')"
+               >
+                  <button
+                     class="btn btn-sm"
+                     :class="showChart ? 'btn-dark' : 'btn-primary'"
+                     :aria-pressed="!showChart"
+                     :title="t('chart.grid')"
+                     @click="setResultView('grid')"
+                  >
+                     <BaseIcon icon-name="table" :size="20" />
+                     <span class="results-action-label">{{ t('chart.grid') }}</span>
+                  </button>
+                  <button
+                     class="btn btn-sm"
+                     :class="showChart ? 'btn-primary' : 'btn-dark'"
+                     :aria-pressed="showChart"
+                     :disabled="!chartToShow"
+                     :title="chartToShow ? t('chart.chart') : t('chart.noChart')"
+                     @click="setResultView('chart')"
+                  >
+                     <BaseIcon icon-name="chart" :size="20" />
+                     <span class="results-action-label">{{ t('chart.chart') }}</span>
+                  </button>
+               </div>
+            </template>
          </WorkspaceTabResultsBar>
+         <WorkspaceTabQueryChart
+            v-if="showChart"
+            :results="resultsWithRows"
+            :chart="tab.chart"
+            @update:chart="updateTabChart({ uid: connection.uid, tab: tab.uid, chart: $event })"
+         />
          <WorkspaceTabQueryTable
             v-if="results"
-            v-show="!isQuering"
+            v-show="!isQuering && !showChart"
             ref="queryTable"
             :is-quering="isQuering"
             :results="results"
@@ -465,6 +500,7 @@
 <script setup lang="ts">
 import { AiTabState } from 'common/interfaces/ai';
 import { ClientCode, ConnectionParams, QueryResult, ScriptErrorContext } from 'common/interfaces/antares';
+import { suggestChart, validateChartConfig } from 'common/libs/charts/chartConfig';
 import { sortedQuery } from 'common/libs/sortedQuery';
 import { querySplitter } from 'common/libs/sqlUtils';
 import { uidGen } from 'common/libs/uidGen';
@@ -480,6 +516,7 @@ import BaseToolbarOverflow from '@/components/BaseToolbarOverflow.vue';
 import ModalAiRunConfirm from '@/components/ModalAiRunConfirm.vue';
 import ModalHistory from '@/components/ModalHistory.vue';
 import QueryEditor from '@/components/QueryEditor.vue';
+import WorkspaceTabQueryChart from '@/components/WorkspaceTabQueryChart.vue';
 import WorkspaceTabQueryEditorContext from '@/components/WorkspaceTabQueryEditorContext.vue';
 import WorkspaceTabQueryEmptyState from '@/components/WorkspaceTabQueryEmptyState.vue';
 import WorkspaceTabQueryError from '@/components/WorkspaceTabQueryError.vue';
@@ -492,6 +529,7 @@ import Schema from '@/ipc-api/Schema';
 import { announce } from '@/libs/a11y/announce';
 import { lineDiff } from '@/libs/ai/lineDiff';
 import { aiTabState } from '@/libs/ai/tabActionsDeps';
+import { chartFields } from '@/libs/charts/chartFields';
 import { EditorApi } from '@/libs/editorApi';
 import { ExportFormat } from '@/libs/exportRows';
 import { statementRange } from '@/libs/statementRange';
@@ -589,6 +627,7 @@ const {
    getWorkspace,
    changeBreadcrumbs,
    updateTabContent,
+   updateTabChart,
    setUnsavedChanges,
    newTab
 } = workspacesStore;
@@ -762,6 +801,7 @@ const runQuery = async (query: string, { rerun = false, sort, exact = false }: {
 
       if (status === 'success') {
          showResults(Array.isArray(response) ? response : [response]);
+         checkChartColumns();
 
          recordAiRun({ status: 'success', affectedRows: affectedCount.value, rows: resultsCount.value, sql: params.query, at: Date.now() });
 
@@ -848,6 +888,42 @@ const isSortableQuery = computed(() => {
 });
 
 const isTruncated = computed(() => results.value.some(result => result.truncated));
+
+/** Result sets the chart can draw (as the grid, which lists only those with rows) */
+const resultsWithRows = computed(() => (results.value as QueryResult[]).filter(result => result.rows?.length));
+const chartResults = computed(() => resultsWithRows.value.map(result => ({ fields: chartFields(result) })));
+const isChartValid = computed(() => !!props.tab.chart && validateChartConfig(props.tab.chart, chartResults.value).ok);
+/** The chart the Chart button shows: the tab's own, or the one Antares proposes for this result */
+const chartToShow = computed(() => {
+   if (!resultsWithRows.value.length) return null;
+   if (isChartValid.value) return props.tab.chart;
+   const first = resultsWithRows.value[0];
+   return suggestChart(chartResults.value[0].fields, first.rows);
+});
+const showChart = computed(() => props.tab.resultView === 'chart' && !isQuering.value && isChartValid.value);
+
+/** Switching view never runs the query again: the chart draws the rows already loaded */
+const setResultView = (view: 'grid' | 'chart') => {
+   if (view === 'chart' && !isChartValid.value) {
+      // A chart whose columns are gone is replaced only when the user asks for the chart view
+      if (!chartToShow.value) return;
+      updateTabChart({ uid: props.connection.uid, tab: props.tab.uid, chart: chartToShow.value, resultView: 'chart' });
+      return;
+   }
+   updateTabChart({ uid: props.connection.uid, tab: props.tab.uid, resultView: view });
+};
+
+/** After a run: a chart whose columns are no longer in the result falls back to the grid, keeping its config */
+const checkChartColumns = () => {
+   if (props.tab.resultView !== 'chart' || !props.tab.chart || !resultsWithRows.value.length) return;
+   const check = validateChartConfig(props.tab.chart, chartResults.value);
+   if (check.ok) return;
+   updateTabChart({ uid: props.connection.uid, tab: props.tab.uid, resultView: 'grid' });
+   addNotification({
+      status: 'warning',
+      message: t('chart.missingColumns', { columns: check.missing.length ? check.missing.join(', ') : `#${(props.tab.chart.resultIndex ?? 0) + 1}` })
+   });
+};
 
 const killTabQuery = async () => {
    if (isCancelling.value) return;
