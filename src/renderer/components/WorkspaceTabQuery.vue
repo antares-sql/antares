@@ -507,7 +507,7 @@ import { querySplitter } from 'common/libs/sqlUtils';
 import { uidGen } from 'common/libs/uidGen';
 import { ipcRenderer } from 'electron';
 import { storeToRefs } from 'pinia';
-import { Component, computed, nextTick, onBeforeUnmount, onMounted, Prop, Ref, ref, toRaw, watch } from 'vue';
+import { Component, computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, Prop, Ref, ref, toRaw, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
@@ -517,7 +517,6 @@ import BaseToolbarOverflow from '@/components/BaseToolbarOverflow.vue';
 import ModalAiRunConfirm from '@/components/ModalAiRunConfirm.vue';
 import ModalHistory from '@/components/ModalHistory.vue';
 import QueryEditor from '@/components/QueryEditor.vue';
-import WorkspaceTabQueryChart from '@/components/WorkspaceTabQueryChart.vue';
 import WorkspaceTabQueryEditorContext from '@/components/WorkspaceTabQueryEditorContext.vue';
 import WorkspaceTabQueryEmptyState from '@/components/WorkspaceTabQueryEmptyState.vue';
 import WorkspaceTabQueryError from '@/components/WorkspaceTabQueryError.vue';
@@ -543,6 +542,9 @@ import { useSettingsStore } from '@/stores/settings';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
+
+// ECharts is large: loaded with the first chart shown, not at startup
+const WorkspaceTabQueryChart = defineAsyncComponent(() => import(/* webpackChunkName: "WorkspaceTabQueryChart" */'@/components/WorkspaceTabQueryChart.vue'));
 const { localeString } = useFilters();
 
 const props = defineProps({
