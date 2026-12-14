@@ -3,6 +3,7 @@ import { ChartConfig, ChartField } from 'common/interfaces/charts';
 import type { BarSeriesOption, LineSeriesOption, PieSeriesOption, ScatterSeriesOption } from 'echarts/charts';
 import type {
    AriaComponentOption,
+   DataZoomComponentOption,
    GraphicComponentOption,
    GridComponentOption,
    LegendComponentOption,
@@ -13,7 +14,7 @@ import type { ComposeOption } from 'echarts/core';
 /** Option of the pieces registered in ./echarts.ts */
 export type EChartsOption = ComposeOption<
    LineSeriesOption | BarSeriesOption | ScatterSeriesOption | PieSeriesOption |
-   GridComponentOption | TooltipComponentOption | LegendComponentOption | AriaComponentOption | GraphicComponentOption
+   GridComponentOption | DataZoomComponentOption | TooltipComponentOption | LegendComponentOption | AriaComponentOption | GraphicComponentOption
 >;
 
 /** Rows a chart draws at most: the grid can hold far more, the UI says the chart uses the first ones */
@@ -235,25 +236,56 @@ export function buildChartOption (input: ChartOptionInput): ChartOptionResult {
          const timeFormat = new Intl.DateTimeFormat(locale, isDateOnly(fields, config.x) ? { dateStyle: 'medium' } : { dateStyle: 'medium', timeStyle: 'medium' });
          // With seriesBy the X values are shared by the series; without, every row is a point, as in the grid
          const categories = timeAxis ? [] : config.seriesBy ? distinct(rows, config.x) : rows.map(row => toLabel(row[config.x]));
+         // Time keeps its axis across: [time, value] points
+         const horizontal = config.type === 'bar' && !!config.horizontal && !timeAxis;
          const series = axisSeries(config, rows, timeAxis, categories).map(s => ({
             ...s,
             type: config.type as 'line' | 'bar',
-            ...(config.type === 'line' ? { showSymbol: rows.length <= 100 } : {})
+            ...(config.type === 'line' ? { showSymbol: rows.length <= 100 } : {}),
+            ...(config.stacked ? { stack: 'total' } : {}),
+            ...(config.type === 'line' && config.area ? { areaStyle: { opacity: config.stacked ? 0.5 : 0.2 } } : {})
          }));
+         const categoryAxis = timeAxis
+            ? {
+               type: 'time' as const,
+               ...axisStyle,
+               // Header of the tooltip: DATE columns have no time of day
+               axisPointer: { label: { formatter: ({ value }: { value: unknown }) => timeFormat.format(value as number) } }
+            }
+            : {
+               type: 'category' as const,
+               data: categories,
+               ...axisStyle,
+               axisLabel: horizontal ? { ...categoryLabels(categories, textColor), rotate: 0 } : categoryLabels(categories, textColor),
+               // Horizontal: the first row on top, as in the grid
+               ...(horizontal ? { inverse: true } : {})
+            };
+         const valueAxis = { type: 'value' as const, ...axisStyle, axisLabel: { color: textColor, formatter: formatNumber } };
+         const points = timeAxis ? rows.length : categories.length;
+         const zoom = points > MAX_SHOWN_LABELS;
+         const zoomAxis = horizontal ? { yAxisIndex: 0 } : { xAxisIndex: 0 };
          option = {
             ...base,
             tooltip: tooltip('axis'),
             legend: legend(series.length),
-            grid,
-            xAxis: timeAxis
+            grid: zoom ? { ...grid, ...(horizontal ? { right: grid.right + 40 } : { bottom: grid.bottom + 40 }) } : grid,
+            xAxis: horizontal ? valueAxis : categoryAxis,
+            yAxis: horizontal ? categoryAxis : valueAxis,
+            ...(zoom
                ? {
-                  type: 'time',
-                  ...axisStyle,
-                  // Header of the tooltip: DATE columns have no time of day
-                  axisPointer: { label: { formatter: ({ value }: { value: unknown }) => timeFormat.format(value as number) } }
+                  // Long axes: a slider, and Ctrl + wheel or drag inside the chart
+                  dataZoom: [
+                     {
+                        type: 'slider',
+                        ...zoomAxis,
+                        textStyle: { color: textColor },
+                        borderColor: gridColor,
+                        ...(horizontal ? { right: 12 } : { bottom: 14 })
+                     },
+                     { type: 'inside', ...zoomAxis, zoomOnMouseWheel: 'ctrl', moveOnMouseWheel: false }
+                  ]
                }
-               : { type: 'category', data: categories, ...axisStyle, axisLabel: categoryLabels(categories, textColor) },
-            yAxis: { type: 'value', ...axisStyle, axisLabel: { color: textColor, formatter: formatNumber } },
+               : {}),
             series
          };
       }

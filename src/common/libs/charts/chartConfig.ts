@@ -167,6 +167,9 @@ export function changeChartType (config: ChartConfig, type: ChartType, fields: C
             x,
             y: y.length ? y : [firstY],
             ...(config.seriesBy ? { seriesBy: config.seriesBy } : {}),
+            ...(config.stacked ? { stacked: true } : {}),
+            ...(type === 'bar' && config.horizontal ? { horizontal: true } : {}),
+            ...(type === 'line' && config.area ? { area: true } : {}),
             ...keep
          };
       }

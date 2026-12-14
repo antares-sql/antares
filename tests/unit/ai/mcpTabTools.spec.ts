@@ -76,6 +76,16 @@ describe('Antares MCP tab tools', () => {
       expect(JSON.parse(r.text)).toEqual({ applied: true });
    });
 
+   it('set_chart passes the stacked, horizontal and area flags when on', async () => {
+      const { client, tabs } = await connect(async () => ({ applied: true }));
+      await call(client, 'set_chart', { tab_id: 't1', type: 'bar', x: 'a', y: ['b', 'c'], stacked: true, horizontal: true, area: false });
+      expect(tabs.request).toHaveBeenCalledWith('w1', {
+         action: 'chart',
+         tabUid: 't1',
+         chart: { v: 1, type: 'bar', x: 'a', y: ['b', 'c'], stacked: true, horizontal: true }
+      }, undefined);
+   });
+
    it('set_chart refuses an empty Y or an unknown type', async () => {
       const { client, tabs } = await connect(async () => ({}));
       expect((await call(client, 'set_chart', { tab_id: 't1', type: 'line', x: 'a', y: [] })).isError).toBe(true);

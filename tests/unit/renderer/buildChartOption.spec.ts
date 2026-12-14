@@ -193,4 +193,44 @@ describe('chart option from query rows', () => {
       // Too many to show each one: ECharts picks which
       expect(labelsOf(Array.from({ length: 200 }, (_, i) => ({ x: `c${i}`, n: i }))).interval).toBe('auto');
    });
+
+   it('stacked: every series on one stack', () => {
+      const rows = [{ x: 'a', p: 1, q: 2 }];
+      const fields = [f('x', 'VARCHAR'), f('p', 'INT'), f('q', 'INT')];
+      const stacked = seriesOf(build({ v: 1, type: 'bar', x: 'x', y: ['p', 'q'], stacked: true }, fields, rows).option);
+      expect(stacked.map(s => s.stack)).toEqual(['total', 'total']);
+      const side = seriesOf(build({ v: 1, type: 'bar', x: 'x', y: ['p', 'q'] }, fields, rows).option);
+      expect(side.map(s => s.stack)).toEqual([undefined, undefined]);
+   });
+
+   it('area: lines filled', () => {
+      const rows = [{ x: 'a', p: 1 }];
+      const fields = [f('x', 'VARCHAR'), f('p', 'INT')];
+      expect(seriesOf(build({ v: 1, type: 'line', x: 'x', y: ['p'], area: true }, fields, rows).option)[0].areaStyle).toBeDefined();
+      expect(seriesOf(build({ v: 1, type: 'line', x: 'x', y: ['p'] }, fields, rows).option)[0].areaStyle).toBeUndefined();
+   });
+
+   it('horizontal bars: categories on the Y axis, first row on top', () => {
+      const rows = [{ x: 'a', p: 1 }, { x: 'b', p: 2 }];
+      const { option } = build({ v: 1, type: 'bar', x: 'x', y: ['p'], horizontal: true }, [f('x', 'VARCHAR'), f('p', 'INT')], rows);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const [xAxis, yAxis] = [option.xAxis as any, option.yAxis as any];
+      expect(yAxis.type).toBe('category');
+      expect(yAxis.data).toEqual(['a', 'b']);
+      expect(yAxis.inverse).toBe(true);
+      expect(xAxis.type).toBe('value');
+   });
+
+   it('zoom slider on long axes only', () => {
+      const fields = [f('x', 'VARCHAR'), f('p', 'INT')];
+      const rows = (n: number) => Array.from({ length: n }, (_, i) => ({ x: `c${i}`, p: i }));
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const zoomOf = (option: any) => option.dataZoom as any[] | undefined;
+      expect(zoomOf(build({ v: 1, type: 'line', x: 'x', y: ['p'] }, fields, rows(20)).option)).toBeUndefined();
+      const long = zoomOf(build({ v: 1, type: 'line', x: 'x', y: ['p'] }, fields, rows(200)).option);
+      expect(long.map(z => z.type)).toEqual(['slider', 'inside']);
+      expect(long[0].xAxisIndex).toBe(0);
+      const horizontal = zoomOf(build({ v: 1, type: 'bar', x: 'x', y: ['p'], horizontal: true }, fields, rows(200)).option);
+      expect(horizontal[0].yAxisIndex).toBe(0);
+   });
 });

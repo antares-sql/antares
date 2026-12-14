@@ -74,6 +74,7 @@ export function registerTabTools (server: McpServer, ctx: McpSessionContext) {
          'Write aggregations (SUM, COUNT, GROUP BY) in the SQL: the chart draws the rows as they are. ' +
          'Types: line (date or ordered X), bar (categories), scatter (two numbers), pie (few categories, one Y), kpi (one row, one value: x and y the same column). ' +
          'series_by: a column whose values make a line or bar each (e.g. GROUP BY month, store). ' +
+         'stacked: line or bar series on top of each other (parts of a total); horizontal: bars across (long category names); area: lines filled. ' +
          'Columns are named as in the result (the alias when there is one): give the columns distinct names. ' +
          'Before the user runs the query the chart is kept and shown at the first run; after a run, columns not in the result are refused.',
       inputSchema: {
@@ -82,16 +83,24 @@ export function registerTabTools (server: McpServer, ctx: McpSessionContext) {
          x: z.string().min(1),
          y: z.array(z.string().min(1)).min(1).max(8),
          series_by: z.string().min(1).optional(),
-         result_index: z.number().int().min(0).optional()
+         result_index: z.number().int().min(0).optional(),
+         stacked: z.boolean().optional(),
+         horizontal: z.boolean().optional(),
+         area: z.boolean().optional()
       }
-   }, ({ tab_id, type, x, y, series_by, result_index }: { tab_id: string; type: ChartType; x: string; y: string[]; series_by?: string; result_index?: number }) => {
+   }, ({ tab_id, type, x, y, series_by, result_index, stacked, horizontal, area }: {
+      tab_id: string; type: ChartType; x: string; y: string[]; series_by?: string; result_index?: number; stacked?: boolean; horizontal?: boolean; area?: boolean;
+   }) => {
       const chart: ChartConfig = {
          v: 1,
          type,
          x,
          y,
          ...(series_by ? { seriesBy: series_by } : {}),
-         ...(result_index ? { resultIndex: result_index } : {})
+         ...(result_index ? { resultIndex: result_index } : {}),
+         ...(stacked ? { stacked: true } : {}),
+         ...(horizontal ? { horizontal: true } : {}),
+         ...(area ? { area: true } : {})
       };
       return forward([], { action: 'chart', tabUid: tab_id, chart });
    });

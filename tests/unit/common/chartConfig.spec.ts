@@ -179,6 +179,20 @@ describe('changing the chart type', () => {
    });
 });
 
+describe('chart options across types', () => {
+   const fields = [f('cat', 'VARCHAR'), f('a', 'INT'), f('b', 'INT')];
+   const rows = [{ cat: 'x', a: 1, b: 2 }];
+
+   it('stacked stays between line and bar, horizontal only on bars, area only on lines', () => {
+      const bar: ChartConfig = { v: 1, type: 'bar', x: 'cat', y: ['a', 'b'], stacked: true, horizontal: true };
+      const line = changeChartType(bar, 'line', fields, rows);
+      expect(line.stacked).toBe(true);
+      expect(line.horizontal).toBeUndefined();
+      expect(changeChartType({ ...line, area: true }, 'bar', fields, rows).area).toBeUndefined();
+      expect(changeChartType(bar, 'pie', fields, rows).stacked).toBeUndefined();
+   });
+});
+
 describe('chart of a new result', () => {
    const sales = { fields: [f('month', 'DATE'), f('total', 'DECIMAL')], rows: [{ month: '2026-01-01', total: 1 }, { month: '2026-02-01', total: 2 }] };
    const shops = { fields: [f('shop', 'VARCHAR'), f('n', 'INT')], rows: [{ shop: 'A', n: 1 }, { shop: 'B', n: 2 }] };

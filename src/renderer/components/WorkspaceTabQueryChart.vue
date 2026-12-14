@@ -98,6 +98,29 @@
                @update:model-value="update({ seriesBy: $event ?? undefined })"
             />
          </div>
+         <div v-if="chart.type === 'line' || chart.type === 'bar'" class="form-group chart-options">
+            <label v-if="chart.type === 'line'" class="form-checkbox form-inline m-0">
+               <input
+                  type="checkbox"
+                  :checked="!!chart.area"
+                  @change="setOption('area', ($event.target as HTMLInputElement).checked)"
+               ><i class="form-icon" /> {{ t('chart.area') }}
+            </label>
+            <label class="form-checkbox form-inline m-0">
+               <input
+                  type="checkbox"
+                  :checked="!!chart.stacked"
+                  @change="setOption('stacked', ($event.target as HTMLInputElement).checked)"
+               ><i class="form-icon" /> {{ t('chart.stacked') }}
+            </label>
+            <label v-if="chart.type === 'bar' && !xIsTemporal" class="form-checkbox form-inline m-0">
+               <input
+                  type="checkbox"
+                  :checked="!!chart.horizontal"
+                  @change="setOption('horizontal', ($event.target as HTMLInputElement).checked)"
+               ><i class="form-icon" /> {{ t('chart.horizontal') }}
+            </label>
+         </div>
          <div
             v-if="truncated"
             class="chart-truncated text-warning"
@@ -121,7 +144,7 @@
 <script setup lang="ts">
 import { QueryResult } from 'common/interfaces/antares';
 import { CHART_TYPES, ChartConfig, ChartType } from 'common/interfaces/charts';
-import { changeChartType, chartTypeUnavailable, isNumericField, PIE_MAX_SLICES } from 'common/libs/charts/chartConfig';
+import { changeChartType, chartTypeUnavailable, isNumericField, isTemporalField, PIE_MAX_SLICES } from 'common/libs/charts/chartConfig';
 import { storeToRefs } from 'pinia';
 import { computed, onBeforeUnmount, onMounted, PropType, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -178,6 +201,7 @@ const numericColumns = computed(() => {
 const xColumns = computed(() => props.chart.type === 'scatter' ? numericColumns.value : columns.value);
 const seriesColumns = computed(() => columns.value.filter(column => column !== props.chart.x && !props.chart.y.includes(column)));
 const singleY = computed(() => props.chart.type === 'kpi' || props.chart.type === 'pie');
+const xIsTemporal = computed(() => fields.value.some(field => field.name === props.chart.x && isTemporalField(field)));
 
 interface TypeOption { value: ChartType; label: string; disabled: boolean; reason: string }
 
@@ -207,6 +231,13 @@ const localeString = (n: number) => n.toLocaleString(locale.value);
 const update = (changes: Partial<ChartConfig>) => {
    const next = { ...props.chart, ...changes };
    if (next.seriesBy === undefined) delete next.seriesBy;
+   emit('update:chart', next);
+};
+
+/** Flags of the config are written only when on */
+const setOption = (option: 'stacked' | 'horizontal' | 'area', on: boolean) => {
+   const next = { ...props.chart, [option]: true };
+   if (!on) delete next[option];
    emit('update:chart', next);
 };
 
@@ -378,6 +409,10 @@ watch([appearance, cssVariables, applicationTheme, locale, chartPatterns], () =>
         display: block;
         opacity: 0.8;
       }
+    }
+
+    .chart-options {
+      gap: 0.8rem;
     }
 
     .chart-truncated {

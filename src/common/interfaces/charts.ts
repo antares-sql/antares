@@ -15,6 +15,12 @@ export interface ChartConfig {
    seriesBy?: string;
    /** Which result set, among those with rows, when the query returns more than one */
    resultIndex?: number;
+   /** Line and bar: the series stacked on each other */
+   stacked?: boolean;
+   /** Bar: categories on the Y axis */
+   horizontal?: boolean;
+   /** Line: filled below the line */
+   area?: boolean;
 }
 
 export type ResultView = 'grid' | 'chart';
