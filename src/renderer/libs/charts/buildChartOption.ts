@@ -31,6 +31,8 @@ export interface ChartOptionInput {
    textColor: string;
    gridColor: string;
    animation: boolean;
+   /** Fill patterns on the marks besides the colors (setting, for color blindness and print) */
+   patterns?: boolean;
    locale: string;
 }
 
@@ -124,7 +126,7 @@ function axisSeries (config: ChartConfig, rows: Record<string, unknown>[], timeA
 
 /** The ECharts option drawing `rows` as `config` says. Pure: no DOM, no ECharts instance */
 export function buildChartOption (input: ChartOptionInput): ChartOptionResult {
-   const { config, fields, palette, textColor, gridColor, animation, locale } = input;
+   const { config, fields, palette, textColor, gridColor, animation, patterns = false, locale } = input;
    const rows = input.rows.slice(0, CHART_MAX_ROWS);
    const truncated = input.rows.length > CHART_MAX_ROWS;
 
@@ -133,7 +135,7 @@ export function buildChartOption (input: ChartOptionInput): ChartOptionResult {
       backgroundColor: 'transparent',
       color: palette,
       textStyle: { color: textColor },
-      aria: { enabled: true, decal: { show: true } }
+      aria: { enabled: true, decal: { show: patterns } }
    };
 
    const axisStyle = {

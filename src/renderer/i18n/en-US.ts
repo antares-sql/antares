@@ -584,6 +584,8 @@ export const enUS = {
       closeTab: 'Close tab',
       goToDownloadPage: 'Go to download page',
       disableBlur: 'Disable blur',
+      chartPatterns: 'Patterns in charts',
+      chartPatternsTitle: 'Fill patterns on bars, slices and areas besides the colors: for color blindness and black and white prints',
       keepErrorNotifications: 'Keep errors until closed',
       visualEffects: 'Visual effects',
       reduceMotion: 'Reduce motion',

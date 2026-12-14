@@ -75,6 +75,7 @@ export const useSettingsStore = defineStore('settings', {
       editorFontCustom: settingsStore.get('editor_font_custom', '') as string,
       restoreTabs: settingsStore.get('restore_tabs', true) as boolean,
       disableBlur: settingsStore.get('disable_blur', false) as boolean,
+      chartPatterns: settingsStore.get('chart_patterns', false) as boolean,
       /** Reduced motion: like the system, or always / never (see libs/reducedMotion) */
       reduceMotion: (isReduceMotion(storedReduceMotion) ? storedReduceMotion : 'system') as ReduceMotion,
       shortcuts: shortcutsStore.get('shortcuts', []) as ShortcutRecord[],
@@ -253,6 +254,10 @@ export const useSettingsStore = defineStore('settings', {
       changeDisableBlur (val: boolean) {
          this.disableBlur = val;
          settingsStore.set('disable_blur', this.disableBlur);
+      },
+      changeChartPatterns (val: boolean) {
+         this.chartPatterns = val;
+         settingsStore.set('chart_patterns', this.chartPatterns);
       },
       updateShortcuts (shortcuts: ShortcutRecord[]) {
          this.shortcuts = shortcuts;

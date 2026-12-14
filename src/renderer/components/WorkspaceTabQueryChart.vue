@@ -147,7 +147,7 @@ const { t, locale } = useI18n();
 const { addNotification } = useNotificationsStore();
 const themesStore = useThemesStore();
 const { appearance, cssVariables } = storeToRefs(themesStore);
-const { applicationTheme } = storeToRefs(useSettingsStore());
+const { applicationTheme, chartPatterns } = storeToRefs(useSettingsStore());
 
 const chartEl: Ref<HTMLDivElement> = ref(null);
 const truncated = ref(false);
@@ -224,6 +224,7 @@ const currentOption = (animation = !isReducedMotion()) => {
       textColor: cssVar(style, '--text', appearance.value === 'dark' ? '#efefef' : '#1d1d1d'),
       gridColor: cssVar(style, '--border', '#888888'),
       animation,
+      patterns: chartPatterns.value,
       locale: locale.value
    });
 };
@@ -305,7 +306,7 @@ watch(() => props.chart, render, { deep: true });
 // By identity only: a deep watch would track every cell of results that can hold 100k rows
 watch(() => props.results, render);
 // Theme and motion settings change the colors and the animation
-watch([appearance, cssVariables, applicationTheme, locale], () => setTimeout(render), { deep: true });
+watch([appearance, cssVariables, applicationTheme, locale, chartPatterns], () => setTimeout(render), { deep: true });
 </script>
 
 <style lang="scss">

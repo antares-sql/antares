@@ -550,6 +550,8 @@ export const itIT = {
       closeTab: 'Chiudi tab',
       goToDownloadPage: 'Vai alla pagina di download',
       disableBlur: 'Disabilita sfocatura',
+      chartPatterns: 'Motivi nei grafici',
+      chartPatternsTitle: 'Motivi di riempimento su barre, fette e aree oltre ai colori: per il daltonismo e le stampe in bianco e nero',
       missingOrIncompleteTranslation: 'Traduzione mancante o incompleta?',
       findOutHowToContribute: 'Scopri come contribuire',
       disableScratchpad: 'Disabilita scratchpad',

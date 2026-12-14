@@ -203,6 +203,19 @@
                   </label>
                </div>
             </div>
+            <div class="form-group column col-12 mb-0">
+               <div class="col-5 col-sm-12">
+                  <label class="form-label" :title="t('application.chartPatternsTitle')">
+                     {{ t('application.chartPatterns') }}
+                  </label>
+               </div>
+               <div class="col-3 col-sm-12">
+                  <label class="form-switch d-inline-block" @click.prevent="changeChartPatterns(!chartPatterns)">
+                     <input type="checkbox" :checked="chartPatterns">
+                     <i class="form-icon" />
+                  </label>
+               </div>
+            </div>
          </div>
       </form>
 
@@ -271,7 +284,7 @@ const themesStore = useThemesStore();
 const workspacesStore = useWorkspacesStore();
 const { addNotification } = useNotificationsStore();
 
-const { editorFontSize, uiFontSize, fontSizesLinked, reduceMotion, disableBlur, uiFont, uiFontCustom, editorFont, editorFontCustom } = storeToRefs(settingsStore);
+const { editorFontSize, uiFontSize, fontSizesLinked, reduceMotion, disableBlur, chartPatterns, uiFont, uiFontCustom, editorFont, editorFontCustom } = storeToRefs(settingsStore);
 const { allThemes, activeTheme } = storeToRefs(themesStore);
 const { getSelected: selectedWorkspace } = storeToRefs(workspacesStore);
 const {
@@ -281,6 +294,7 @@ const {
    changeFontSizesLinked,
    changeReduceMotion,
    changeDisableBlur,
+   changeChartPatterns,
    changeUiFont,
    changeUiFontCustom,
    changeEditorFont,

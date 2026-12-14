@@ -6,8 +6,8 @@ import { buildChartOption, CHART_MAX_ROWS } from '../../../src/renderer/libs/cha
 const palette = ['#111111', '#222222', '#333333', '#444444', '#555555', '#666666', '#777777', '#888888'];
 const f = (name: string, type: string): ChartField => ({ name, type });
 
-const build = (config: ChartConfig, fields: ChartField[], rows: Record<string, unknown>[], animation = true) =>
-   buildChartOption({ config, fields, rows, palette, textColor: '#eeeeee', gridColor: '#999999', animation, locale: 'it-IT' });
+const build = (config: ChartConfig, fields: ChartField[], rows: Record<string, unknown>[], animation = true, patterns = false) =>
+   buildChartOption({ config, fields, rows, palette, textColor: '#eeeeee', gridColor: '#999999', animation, patterns, locale: 'it-IT' });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const seriesOf = (option: any) => option.series as any[];
@@ -136,8 +136,14 @@ describe('chart option from query rows', () => {
       const fields = [f('x', 'VARCHAR'), f('n', 'INT')];
       const on = build({ v: 1, type: 'bar', x: 'x', y: ['n'] }, fields, rows, true).option;
       const off = build({ v: 1, type: 'bar', x: 'x', y: ['n'] }, fields, rows, false).option;
-      expect(on.aria).toEqual({ enabled: true, decal: { show: true } });
+      expect(on.aria).toEqual({ enabled: true, decal: { show: false } });
       expect(on.animation).toBe(true);
       expect(off.animation).toBe(false);
+   });
+
+   it('fill patterns only when the setting asks for them', () => {
+      const rows = [{ x: 'a', n: 1 }];
+      const fields = [f('x', 'VARCHAR'), f('n', 'INT')];
+      expect(build({ v: 1, type: 'bar', x: 'x', y: ['n'] }, fields, rows, true, true).option.aria).toEqual({ enabled: true, decal: { show: true } });
    });
 });
