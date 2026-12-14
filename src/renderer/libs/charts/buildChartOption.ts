@@ -81,6 +81,11 @@ function axisSeries (config: ChartConfig, rows: Record<string, unknown>[], timeA
             continue;
          }
 
+         if (group === null) {
+            series.push({ name, data: groupRows.map(row => toNumber(row[column])) });
+            continue;
+         }
+
          const byCategory = new Map<string, number | null>();
          for (const row of groupRows) {
             const key = toLabel(row[config.x]);
@@ -170,7 +175,8 @@ export function buildChartOption (input: ChartOptionInput): ChartOptionResult {
       }
       default: {
          const timeAxis = isTimeAxis(fields, config.x);
-         const categories = timeAxis ? [] : distinct(rows, config.x);
+         // With seriesBy the X values are shared by the series; without, every row is a point, as in the grid
+         const categories = timeAxis ? [] : config.seriesBy ? distinct(rows, config.x) : rows.map(row => toLabel(row[config.x]));
          const series = axisSeries(config, rows, timeAxis, categories).map(s => ({
             ...s,
             type: config.type as 'line' | 'bar',

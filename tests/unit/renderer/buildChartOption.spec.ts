@@ -51,6 +51,14 @@ describe('chart option from query rows', () => {
       ]);
    });
 
+   it('without seriesBy a repeated X draws every row, as the grid shows them', () => {
+      const rows = [{ shop: 'A', n: 1 }, { shop: 'A', n: 2 }, { shop: 'B', n: 3 }];
+      const { option } = build({ v: 1, type: 'bar', x: 'shop', y: ['n'] }, [f('shop', 'VARCHAR'), f('n', 'INT')], rows);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      expect((option.xAxis as any).data).toEqual(['A', 'A', 'B']);
+      expect(seriesOf(option)[0].data).toEqual([1, 2, 3]);
+   });
+
    it('seriesBy null value → series named NULL', () => {
       const rows = [{ x: 'a', s: null as string, n: 1 }];
       const { option } = build({ v: 1, type: 'bar', x: 'x', y: ['n'], seriesBy: 's' }, [f('x', 'VARCHAR'), f('s', 'VARCHAR'), f('n', 'INT')], rows);

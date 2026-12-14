@@ -105,8 +105,12 @@ export function suggestChart (fields: ChartField[], rows: Record<string, unknown
       return { v: 1, type: 'line', x: temporal[0], y: numeric.slice(0, MAX_SUGGESTED_SERIES) };
    }
 
-   if (text.length)
+   if (text.length) {
+      // e.g. GROUP BY shop, category: one bar per category within each shop
+      if (text.length > 1 && numeric.length === 1 && distinctCount(rows, text[0]) < rows.length)
+         return { v: 1, type: 'bar', x: text[0], y: [numeric[0]], seriesBy: text[1] };
       return { v: 1, type: 'bar', x: text[0], y: numeric.slice(0, MAX_SUGGESTED_SERIES) };
+   }
 
    if (numeric.length >= 2)
       return { v: 1, type: 'scatter', x: numeric[0], y: [numeric[1]] };

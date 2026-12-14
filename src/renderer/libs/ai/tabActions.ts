@@ -93,24 +93,28 @@ export async function handleTabAction (deps: TabActionDeps, workspaceUid: string
       }
       case 'result': {
          const tab = accessibleTab(deps, workspaceUid, action.tabUid);
-         const { lastRun } = tab.ai;
-         if (!lastRun) return { lastRun: null };
+         // Column names stay in the renderer (set_chart checks): they could come from tables hidden from the agent
+         if (!tab.ai.lastRun) return { lastRun: null };
+         const lastRun = { ...tab.ai.lastRun };
+         delete lastRun.columns;
          // The values quoted by the database (e.g. a duplicate email) are data: the agent gets the error without them
          return { lastRun: lastRun.error ? { ...lastRun, error: maskErrorValues(lastRun.error) } : lastRun };
       }
       case 'chart': {
          // The agent names columns only: it never sees the values, the chart is drawn for the user
          const tab = accessibleTab(deps, workspaceUid, action.tabUid);
-         const columns = tab.ai.lastRun?.status === 'success' ? tab.ai.lastRun.columns ?? [] : [];
+         const { lastRun, lastWriteAt } = tab.ai;
+         // A run older than the agent's last write is of another query: the chart waits for the next run
+         const isCurrent = lastRun?.status === 'success' && lastRun.at > (lastWriteAt ?? 0);
+         const columns = isCurrent ? lastRun.columns ?? [] : [];
          if (columns.length) {
             const check: { ok: boolean; missing?: string[]; badResultIndex?: boolean } =
                validateChartConfig(action.chart, columns.map(names => ({ fields: names.map(name => ({ name, type: '' })) })));
             if (!check.ok && check.badResultIndex)
                throw new Error(`The last run returned ${columns.length} result set(s) with rows: result_index starts from 0.`);
-            if (!check.ok) {
-               const shown = columns[action.chart.resultIndex ?? 0];
-               throw new Error(`Column(s) not in the result: ${check.missing.join(', ')}. Columns of the result: ${shown.join(', ')}.`);
-            }
+            // The columns of the result are not listed: the user may have run a query on a table hidden from the agent
+            if (!check.ok)
+               throw new Error(`Column(s) not in the result: ${check.missing.join(', ')}.`);
          }
          deps.markWorking(workspaceUid, tab.uid);
          deps.setChart(workspaceUid, tab.uid, action.chart);

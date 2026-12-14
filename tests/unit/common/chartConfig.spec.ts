@@ -59,6 +59,12 @@ describe('suggested chart', () => {
       expect(suggestChart(fields, rows)).toEqual({ v: 1, type: 'bar', x: 'cat', y: ['n'] });
    });
 
+   it('text + text + one number with a repeated first text → bar with a series per second text', () => {
+      const fields = [f('shop', 'VARCHAR'), f('cat', 'VARCHAR'), f('tot', 'INT')];
+      const rows = [{ shop: 'A', cat: 'x', tot: 1 }, { shop: 'A', cat: 'y', tot: 2 }];
+      expect(suggestChart(fields, rows)).toEqual({ v: 1, type: 'bar', x: 'shop', y: ['tot'], seriesBy: 'cat' });
+   });
+
    it('two numbers → scatter', () => {
       const fields = [f('w', 'FLOAT'), f('h', 'FLOAT')];
       const rows = [{ w: 1, h: 2 }, { w: 3, h: 4 }];

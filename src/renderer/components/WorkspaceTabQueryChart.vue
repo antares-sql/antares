@@ -319,7 +319,9 @@ onBeforeUnmount(() => {
    instance = null;
 });
 
-watch(() => [props.chart, props.results], render, { deep: true });
+watch(() => props.chart, render, { deep: true });
+// By identity only: a deep watch would track every cell of results that can hold 100k rows
+watch(() => props.results, render);
 // Theme and motion settings change the colors and the animation
 watch([appearance, cssVariables, applicationTheme, locale], () => setTimeout(render), { deep: true });
 </script>

@@ -150,9 +150,22 @@ describe('AI tab actions', () => {
 
       it('missing columns are refused, naming the columns of the result (never values)', async () => {
          const { deps } = fakeDeps([{ ...user('u1'), ai: { access: true, lastRun: run([['mese', 'importo']]) } }]);
-         await expect(handleTabAction(deps, 'w', { action: 'chart', tabUid: 'u1', chart }))
-            .rejects.toThrow('Column(s) not in the result: totale. Columns of the result: mese, importo.');
+         const refusal = handleTabAction(deps, 'w', { action: 'chart', tabUid: 'u1', chart });
+         await expect(refusal).rejects.toThrow('Column(s) not in the result: totale.');
+         // The columns of the result are not listed: the user may have run a query on a table hidden from the agent
+         await expect(handleTabAction(deps, 'w', { action: 'chart', tabUid: 'u1', chart })).rejects.not.toThrow(/importo/);
          expect(deps.setChart).not.toHaveBeenCalled();
+      });
+
+      it('after the agent rewrote the tab, the last run is stale: the chart waits for the next run', async () => {
+         const { deps } = fakeDeps([{ ...user('u1'), ai: { access: true, lastRun: run([['old']]), lastWriteAt: 2 } }]);
+         expect(await handleTabAction(deps, 'w', { action: 'chart', tabUid: 'u1', chart })).toEqual({ applied: false, pending: true });
+         expect(deps.setChart).toHaveBeenCalledWith('w', 'u1', chart);
+      });
+
+      it('get_tab_result never returns the column names', async () => {
+         const { deps } = fakeDeps([{ ...user('u1'), ai: { access: true, lastRun: run([['secret_col']]) } }]);
+         expect(JSON.stringify(await handleTabAction(deps, 'w', { action: 'result', tabUid: 'u1' }))).not.toContain('secret_col');
       });
 
       it('a result index out of range is refused', async () => {
