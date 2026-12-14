@@ -1,0 +1,180 @@
+import * as types from 'common/fieldTypes';
+import { ChartConfig, ChartField } from 'common/interfaces/charts';
+import type { EChartsOption } from 'echarts';
+
+/** Rows a chart draws at most: the grid can hold far more, the UI says the chart uses the first ones */
+export const CHART_MAX_ROWS = 1000;
+
+const NULL_LABEL = 'NULL';
+const TIME_AXIS_TYPES = new Set([...types.DATE, ...types.DATETIME]);
+
+export interface ChartOptionInput {
+   config: ChartConfig;
+   fields: ChartField[];
+   rows: Record<string, unknown>[];
+   /** Series colors, from the theme */
+   palette: string[];
+   textColor: string;
+   gridColor: string;
+   animation: boolean;
+   locale: string;
+}
+
+export interface ChartOptionResult {
+   option: EChartsOption;
+   truncated: boolean;
+   rowsUsed: number;
+}
+
+const toNumber = (value: unknown): number | null => {
+   if (value === null || value === undefined || value === '') return null;
+   const num = typeof value === 'number' ? value : Number(value);
+   return Number.isFinite(num) ? num : null;
+};
+
+const toLabel = (value: unknown): string => {
+   if (value === null || value === undefined) return NULL_LABEL;
+   if (value instanceof Date) return value.toISOString();
+   return String(value);
+};
+
+const isTimeAxis = (fields: ChartField[], column: string) => {
+   const field = fields.find(f => f.name === column);
+   return !!field && TIME_AXIS_TYPES.has((field.type ?? '').toUpperCase().replace(/\(.*\)/, '').trim());
+};
+
+/** Distinct values in order of first appearance */
+const distinct = (rows: Record<string, unknown>[], column: string) => [...new Set(rows.map(row => toLabel(row[column])))];
+
+interface SeriesData {
+   name: string;
+   data: unknown[];
+}
+
+/** Line and bar series: one per Y column, or one per seriesBy value (× Y column when there are several) */
+function axisSeries (config: ChartConfig, rows: Record<string, unknown>[], timeAxis: boolean, categories: string[]): SeriesData[] {
+   const groups = config.seriesBy ? distinct(rows, config.seriesBy) : [null];
+   const series: SeriesData[] = [];
+
+   for (const group of groups) {
+      const groupRows = group === null ? rows : rows.filter(row => toLabel(row[config.seriesBy]) === group);
+
+      for (const column of config.y) {
+         const name = group === null ? column : config.y.length > 1 ? `${group} · ${column}` : group;
+
+         if (timeAxis) {
+            series.push({ name, data: groupRows.filter(row => row[config.x] !== null && row[config.x] !== undefined).map(row => [row[config.x], toNumber(row[column])]) });
+            continue;
+         }
+
+         const byCategory = new Map<string, number | null>();
+         for (const row of groupRows) {
+            const key = toLabel(row[config.x]);
+            if (!byCategory.has(key)) byCategory.set(key, toNumber(row[column]));
+         }
+         series.push({ name, data: categories.map(category => byCategory.has(category) ? byCategory.get(category) : null) });
+      }
+   }
+
+   return series;
+}
+
+/** The ECharts option drawing `rows` as `config` says. Pure: no DOM, no ECharts instance */
+export function buildChartOption (input: ChartOptionInput): ChartOptionResult {
+   const { config, fields, palette, textColor, gridColor, animation, locale } = input;
+   const rows = input.rows.slice(0, CHART_MAX_ROWS);
+   const truncated = input.rows.length > CHART_MAX_ROWS;
+
+   const base: EChartsOption = {
+      animation,
+      backgroundColor: 'transparent',
+      color: palette,
+      textStyle: { color: textColor },
+      aria: { enabled: true, decal: { show: true } }
+   };
+
+   const axisStyle = {
+      axisLine: { lineStyle: { color: gridColor } },
+      axisLabel: { color: textColor },
+      splitLine: { lineStyle: { color: gridColor, opacity: 0.3 } }
+   };
+   const legend = (count: number) => ({ show: count > 1, type: 'scroll' as const, textStyle: { color: textColor } });
+   const grid = { left: 16, right: 24, top: 40, bottom: 16, containLabel: true };
+
+   let option: EChartsOption;
+
+   switch (config.type) {
+      case 'kpi': {
+         const value = toNumber(rows[0]?.[config.y[0]]);
+         option = {
+            ...base,
+            graphic: [
+               {
+                  type: 'text',
+                  left: 'center',
+                  top: 'middle',
+                  style: { text: value === null ? NULL_LABEL : new Intl.NumberFormat(locale).format(value), fontSize: 48, fontWeight: 'bold', fill: textColor }
+               },
+               {
+                  type: 'text',
+                  left: 'center',
+                  top: '62%',
+                  style: { text: config.y[0], fontSize: 16, fill: textColor, opacity: 0.7 }
+               }
+            ]
+         };
+         break;
+      }
+      case 'pie': {
+         const data = rows.map(row => ({ name: toLabel(row[config.x]), value: toNumber(row[config.y[0]]) }));
+         option = {
+            ...base,
+            tooltip: { trigger: 'item' },
+            legend: legend(data.length),
+            series: [{ type: 'pie', name: config.y[0], radius: ['0%', '70%'], data, label: { color: textColor } }]
+         };
+         break;
+      }
+      case 'scatter': {
+         const series = config.y.map(column => ({
+            type: 'scatter' as const,
+            name: column,
+            data: rows
+               .map(row => [toNumber(row[config.x]), toNumber(row[column])])
+               .filter(([x, y]) => x !== null && y !== null)
+         }));
+         option = {
+            ...base,
+            tooltip: { trigger: 'item' },
+            legend: legend(series.length),
+            grid,
+            xAxis: { type: 'value', name: config.x, scale: true, ...axisStyle },
+            yAxis: { type: 'value', scale: true, ...axisStyle },
+            series
+         };
+         break;
+      }
+      default: {
+         const timeAxis = isTimeAxis(fields, config.x);
+         const categories = timeAxis ? [] : distinct(rows, config.x);
+         const series = axisSeries(config, rows, timeAxis, categories).map(s => ({
+            ...s,
+            type: config.type as 'line' | 'bar',
+            ...(config.type === 'line' ? { showSymbol: rows.length <= 100 } : {})
+         }));
+         option = {
+            ...base,
+            tooltip: { trigger: 'axis' },
+            legend: legend(series.length),
+            grid,
+            xAxis: timeAxis
+               ? { type: 'time', ...axisStyle }
+               : { type: 'category', data: categories, ...axisStyle },
+            yAxis: { type: 'value', ...axisStyle },
+            series
+         };
+      }
+   }
+
+   return { option, truncated, rowsUsed: rows.length };
+}

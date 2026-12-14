@@ -1,0 +1,117 @@
+import { describe, expect, it } from 'vitest';
+
+import { ChartConfig, ChartField } from '../../../src/common/interfaces/charts';
+import { buildChartOption, CHART_MAX_ROWS } from '../../../src/renderer/libs/charts/buildChartOption';
+
+const palette = ['#111111', '#222222', '#333333', '#444444', '#555555', '#666666', '#777777', '#888888'];
+const f = (name: string, type: string): ChartField => ({ name, type });
+
+const build = (config: ChartConfig, fields: ChartField[], rows: Record<string, unknown>[], animation = true) =>
+   buildChartOption({ config, fields, rows, palette, textColor: '#eeeeee', gridColor: '#999999', animation, locale: 'it-IT' });
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const seriesOf = (option: any) => option.series as any[];
+
+describe('chart option from query rows', () => {
+   it('uses at most CHART_MAX_ROWS rows and says so', () => {
+      expect(CHART_MAX_ROWS).toBe(1000);
+      const rows = Array.from({ length: 1500 }, (_, i) => ({ cat: `c${i}`, n: i }));
+      const { option, truncated, rowsUsed } = build({ v: 1, type: 'line', x: 'cat', y: ['n'] }, [f('cat', 'VARCHAR'), f('n', 'INT')], rows);
+      expect(truncated).toBe(true);
+      expect(rowsUsed).toBe(1000);
+      expect(seriesOf(option)[0].data).toHaveLength(1000);
+   });
+
+   it('a series per Y column, colored from the palette', () => {
+      const rows = [{ cat: 'a', x1: 1, x2: 2 }];
+      const { option, truncated } = build({ v: 1, type: 'bar', x: 'cat', y: ['x1', 'x2'] }, [f('cat', 'VARCHAR'), f('x1', 'INT'), f('x2', 'INT')], rows);
+      expect(truncated).toBe(false);
+      expect(seriesOf(option).map(s => [s.name, s.type])).toEqual([['x1', 'bar'], ['x2', 'bar']]);
+      expect(option.color).toEqual(palette);
+   });
+
+   it('seriesBy: a series per value, aligned on the X categories', () => {
+      const rows = [
+         { mese: 'gen', negozio: 'A', tot: 1 },
+         { mese: 'gen', negozio: 'B', tot: 2 },
+         { mese: 'feb', negozio: 'A', tot: 3 },
+         { mese: 'feb', negozio: 'C', tot: 4 }
+      ];
+      const { option } = build(
+         { v: 1, type: 'line', x: 'mese', y: ['tot'], seriesBy: 'negozio' },
+         [f('mese', 'VARCHAR'), f('negozio', 'VARCHAR'), f('tot', 'INT')],
+         rows
+      );
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      expect((option.xAxis as any).data).toEqual(['gen', 'feb']);
+      expect(seriesOf(option).map(s => [s.name, s.data])).toEqual([
+         ['A', [1, 3]],
+         ['B', [2, null]],
+         ['C', [null, 4]]
+      ]);
+   });
+
+   it('seriesBy null value → series named NULL', () => {
+      const rows = [{ x: 'a', s: null as string, n: 1 }];
+      const { option } = build({ v: 1, type: 'bar', x: 'x', y: ['n'], seriesBy: 's' }, [f('x', 'VARCHAR'), f('s', 'VARCHAR'), f('n', 'INT')], rows);
+      expect(seriesOf(option)[0].name).toBe('NULL');
+   });
+
+   it('null Y is a gap, numeric strings become numbers', () => {
+      const rows = [{ x: 'a', n: '12.50' }, { x: 'b', n: null }, { x: 'c', n: '9007199254740993' }];
+      const { option } = build({ v: 1, type: 'line', x: 'x', y: ['n'] }, [f('x', 'VARCHAR'), f('n', 'NUMERIC')], rows);
+      expect(seriesOf(option)[0].data).toEqual([12.5, null, Number('9007199254740993')]);
+   });
+
+   it('date X → time axis with [x, y] points; text X → category axis', () => {
+      const rows = [{ d: '2026-01-01', n: 1 }];
+      const time = build({ v: 1, type: 'line', x: 'd', y: ['n'] }, [f('d', 'DATE'), f('n', 'INT')], rows).option;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      expect((time.xAxis as any).type).toBe('time');
+      expect(seriesOf(time)[0].data).toEqual([['2026-01-01', 1]]);
+
+      const cat = build({ v: 1, type: 'line', x: 'd', y: ['n'] }, [f('d', 'VARCHAR'), f('n', 'INT')], rows).option;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      expect((cat.xAxis as any).type).toBe('category');
+   });
+
+   it('TIME columns stay on a category axis', () => {
+      const { option } = build({ v: 1, type: 'line', x: 't', y: ['n'] }, [f('t', 'TIME'), f('n', 'INT')], [{ t: '12:30:00', n: 1 }]);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      expect((option.xAxis as any).type).toBe('category');
+   });
+
+   it('scatter → [x, y] pairs on value axes, rows with nulls skipped', () => {
+      const rows = [{ w: '1', h: 2 }, { w: null, h: 3 }];
+      const { option } = build({ v: 1, type: 'scatter', x: 'w', y: ['h'] }, [f('w', 'FLOAT'), f('h', 'FLOAT')], rows);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      expect((option.xAxis as any).type).toBe('value');
+      expect(seriesOf(option)[0]).toMatchObject({ type: 'scatter', data: [[1, 2]] });
+   });
+
+   it('pie → one series of { name, value }', () => {
+      const rows = [{ cat: 'a', n: '3' }, { cat: null as string, n: 1 }];
+      const { option } = build({ v: 1, type: 'pie', x: 'cat', y: ['n'] }, [f('cat', 'VARCHAR'), f('n', 'INT')], rows);
+      expect(seriesOf(option)).toHaveLength(1);
+      expect(seriesOf(option)[0]).toMatchObject({ type: 'pie', data: [{ name: 'a', value: 3 }, { name: 'NULL', value: 1 }] });
+   });
+
+   it('kpi → no axes, the value formatted for the locale', () => {
+      const { option } = build({ v: 1, type: 'kpi', x: 'tot', y: ['tot'] }, [f('tot', 'DECIMAL')], [{ tot: '1234567.5' }]);
+      expect(option.xAxis).toBeUndefined();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const texts = (option.graphic as any[]).map(g => g.style.text);
+      expect(texts).toContain(new Intl.NumberFormat('it-IT').format(1234567.5));
+      expect(texts).toContain('tot');
+   });
+
+   it('always accessible; animation follows the input', () => {
+      const rows = [{ x: 'a', n: 1 }];
+      const fields = [f('x', 'VARCHAR'), f('n', 'INT')];
+      const on = build({ v: 1, type: 'bar', x: 'x', y: ['n'] }, fields, rows, true).option;
+      const off = build({ v: 1, type: 'bar', x: 'x', y: ['n'] }, fields, rows, false).option;
+      expect(on.aria).toEqual({ enabled: true, decal: { show: true } });
+      expect(on.animation).toBe(true);
+      expect(off.animation).toBe(false);
+   });
+});
