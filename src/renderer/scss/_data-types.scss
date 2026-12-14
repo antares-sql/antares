@@ -141,6 +141,11 @@
     // The sort arrow (or its invisible placeholder) before the title, which stays flush with the values
     .sort-icon {
       order: -1;
+    }
+
+    // The visible arrow: its margin on the side of the title (the placeholder has none)
+    .sort-icon:not(.d-invisible) {
+      margin-left: 0 !important;
       margin-right: 0.2rem;
     }
   }

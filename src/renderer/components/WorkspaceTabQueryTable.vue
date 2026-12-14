@@ -83,7 +83,7 @@
                   :class="{ 'is-numeric': isNumericType(field.type) }"
                   role="columnheader"
                   :aria-sort="ariaSort(field)"
-                  :title="`${field.type} ${fieldLength(field) ? `(${fieldLength(field)})` : ''}`"
+                  :title="`${field.alias || field.name}\n${field.type} ${fieldLength(field) ? `(${fieldLength(field)})` : ''}`"
                >
                   <button
                      v-if="hiddenRuns.before[field.name]"
@@ -117,7 +117,7 @@
                               :class="`key-${field.key}`"
                            />
                         </div>
-                        <span>{{ field.alias || field.name }}</span>
+                        <span class="table-column-name">{{ field.alias || field.name }}</span>
                         <BaseIcon
                            v-if="isSortable && currentSort[resultsetIndex]?.field === field.name || currentSort[resultsetIndex]?.field === `${field.tableAlias || field.table}.${field.name}`"
                            :icon-name="currentSort[resultsetIndex].dir === 'asc' ? 'sort-asc' : 'sort-desc'"
@@ -1357,6 +1357,26 @@ onUnmounted(() => {
 .table-column-title {
    display: flex;
    align-items: center;
+
+   // A narrowed column cuts its name with an ellipsis (the full name is in the tooltip); icons keep their size
+   > * {
+      flex-shrink: 0;
+   }
+
+   > .table-column-name {
+      flex-shrink: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+   }
+
+   // The invisible placeholder of the sort arrow (same room as the arrow and its margin) goes first in a narrowed column
+   > .sort-icon.d-invisible {
+      flex-shrink: 100;
+      min-width: 0;
+      width: calc(18px + 0.2rem);
+      margin: 0;
+   }
 }
 
 // Hidden columns: a marker where they were, with how many; a click shows them again
