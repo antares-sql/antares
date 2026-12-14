@@ -36,11 +36,12 @@
             v-if="searchable && !isOpen || !searchable"
             :id="valueId"
             :class="{ 'select__placeholder': currentOptionLabel === undefined && placeholder }"
+            :title="multiple ? currentOptionLabel : null"
          ><slot
-            v-if="currentOption"
+            v-if="currentOption && !multiple"
             name="value"
             :option="currentOption"
-         >{{ currentOptionLabel }}</slot><template v-else>{{ placeholder }}</template></span>
+         >{{ currentOptionLabel }}</slot><template v-else-if="multiple && currentOptionLabel !== undefined">{{ currentOptionLabel }}</template><template v-else>{{ placeholder }}</template></span>
       </div>
       <Transition :name="animation">
          <div
@@ -56,6 +57,7 @@
                class="select__list"
                role="listbox"
                :aria-label="$attrs['aria-label']"
+               :aria-multiselectable="multiple || null"
                @mousedown.prevent
             >
                <li
@@ -68,14 +70,21 @@
                   :aria-disabled="opt.disabled || null"
                   :class="{
                      'select__item': true,
+                     'select__item--multiple': multiple && opt.$type === 'option',
                      'select__group': opt.$type === 'group',
                      'select__option--highlight': opt.$type === 'option' && !opt.disabled && index === hightlightedIndex,
-                     'select__option--selected': opt.$type === 'option' && isSelected(opt),
+                     'select__option--selected': !multiple && opt.$type === 'option' && isSelected(opt),
                      'select__option--disabled': opt.disabled
                   }"
                   @click.stop="select(opt)"
                   @mousemove="hightlightedIndex = index"
                >
+                  <BaseIcon
+                     v-if="multiple && opt.$type === 'option'"
+                     class="select__check"
+                     :icon-name="isSelected(opt) ? 'checkbox-checked' : 'checkbox'"
+                     :size="16"
+                  />
                   <slot
                      name="option"
                      :option="opt"
@@ -94,16 +103,24 @@
 import { uidGen } from 'common/libs/uidGen';
 import { computed, defineComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 
+import BaseIcon from '@/components/BaseIcon.vue';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
+import { toggleSelection } from '@/libs/selectValues';
 
 export default defineComponent({
    name: 'BaseSelect',
+   components: { BaseIcon },
    props: {
       modelValue: {
-         type: [String, Number, Object, Boolean]
+         type: [String, Number, Object, Boolean, Array]
       },
       value: {
-         type: [String, Number, Object, Boolean]
+         type: [String, Number, Object, Boolean, Array]
+      },
+      /** Several values: the model is an array, each option has a checkbox and the list stays open while choosing */
+      multiple: {
+         type: Boolean,
+         default: false
       },
       searchable: {
          type: Boolean,
@@ -301,7 +318,14 @@ export default defineComponent({
       const currentOption = computed(() =>
          flattenOptions.value.find(d => d.value === internalValue.value)
       );
-      const currentOptionLabel = computed(() => currentOption.value?.label);
+      /** Multiple: the chosen options, in the order they were chosen */
+      const currentOptions = computed(() => (Array.isArray(internalValue.value) ? internalValue.value : [])
+         .map(value => flattenOptions.value.find(d => d.value === value))
+         .filter(Boolean));
+      const currentOptionLabel = computed(() => {
+         if (!props.multiple) return currentOption.value?.label;
+         return currentOptions.value.length ? currentOptions.value.map(opt => opt.label).join(', ') : undefined;
+      });
 
       /** ARIA state of the combobox, on the element that has the focus */
       const comboboxAttrs = computed(() => ({
@@ -317,6 +341,15 @@ export default defineComponent({
       const select = (opt) => {
          if (opt.$type === 'group' || opt.disabled) return;
 
+         if (props.multiple) {
+            // The parent decides: the shown choice follows the model (it may refuse to empty it)
+            const values = toggleSelection(Array.isArray(internalValue.value) ? internalValue.value : [], opt.value);
+            emit('select', opt);
+            emit('update:modelValue', values);
+            emit('change', opt);
+            return;
+         }
+
          internalValue.value = opt.value;
          emit('select', opt);
          emit('update:modelValue', opt.value);
@@ -327,6 +360,7 @@ export default defineComponent({
       };
 
       const isSelected = (opt) => {
+         if (props.multiple) return Array.isArray(internalValue.value) && internalValue.value.includes(opt.value);
          return internalValue.value === opt.value;
       };
 
@@ -357,7 +391,7 @@ export default defineComponent({
       const activate = () => {
          if (isOpen.value || props.disabled || props.loading || isRefocusing) return;
          isOpen.value = true;
-         hightlightedIndex.value = selectableFrom(filteredOptions.value, Math.max(0, filteredOptions.value.findIndex(el => el.value === internalValue.value)));
+         hightlightedIndex.value = selectableFrom(filteredOptions.value, Math.max(0, filteredOptions.value.findIndex(el => isSelected(el))));
 
          if (props.searchable)
             searchInput.value.focus();
@@ -471,6 +505,12 @@ export default defineComponent({
                if (filteredOptions.value[hightlightedIndex.value]) select(filteredOptions.value[hightlightedIndex.value]);
                break;
             case ' ':
+               // Multiple: Space checks the highlighted option, as in a multi-select listbox
+               if (props.multiple && isOpen.value && !props.searchable) {
+                  e.preventDefault();
+                  if (filteredOptions.value[hightlightedIndex.value]) select(filteredOptions.value[hightlightedIndex.value]);
+                  return;
+               }
                if (props.searchable || isOpen.value) return;
                e.preventDefault();
                activate();
@@ -498,7 +538,8 @@ export default defineComponent({
 
       const handleMouseUpEvent = () => {
          isMouseDown.value = false;
-         searchInput.value.focus();
+         // Back to the combobox: the search input, or the select itself when it has none
+         (props.searchable ? searchInput.value : el.value)?.focus();
       };
 
       // scrolling outside the select (list included) closes it, as the list position is fixed
@@ -600,6 +641,16 @@ export default defineComponent({
 
   &__list {
     list-style: none;
+  }
+
+  &__item--multiple {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+  }
+
+  &__check {
+    flex-shrink: 0;
   }
 
   &__option {

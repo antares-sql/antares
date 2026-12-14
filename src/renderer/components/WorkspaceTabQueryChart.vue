@@ -57,37 +57,14 @@
             />
          </div>
          <div v-else class="form-group">
-            <span class="form-label">{{ t('chart.yAxis') }}</span>
-            <div class="dropdown y-dropdown">
-               <!-- Looks like the selects next to it, but picks several columns -->
-               <button
-                  class="form-select select-sm dropdown-toggle"
-                  :title="chart.y.join(', ')"
-                  tabindex="0"
-                  :aria-label="`${t('chart.yAxis')}: ${chart.y.join(', ')}`"
-               >
-                  <span class="text-ellipsis">{{ chart.y.join(', ') }}</span>
-               </button>
-               <ul class="menu text-left">
-                  <li
-                     v-for="column in numericColumns"
-                     :key="column"
-                     class="menu-item"
-                  >
-                     <a
-                        role="menuitemcheckbox"
-                        tabindex="-1"
-                        class="c-hand"
-                        :aria-checked="chart.y.includes(column)"
-                        @click.stop="toggleY(column)"
-                        @keydown.enter.space.prevent.stop="toggleY(column)"
-                     >
-                        <BaseIcon :icon-name="chart.y.includes(column) ? 'checkbox-checked' : 'checkbox'" :size="16" />
-                        <span>{{ column }}</span>
-                     </a>
-                  </li>
-               </ul>
-            </div>
+            <label class="form-label">{{ t('chart.yAxis') }}</label>
+            <BaseSelect
+               :model-value="chart.y"
+               :options="columnOptions(numericColumns)"
+               multiple
+               class="form-select select-sm y-select"
+               @update:model-value="setY"
+            />
          </div>
          <div v-if="chart.type === 'line' || chart.type === 'bar'" class="form-group">
             <label class="form-label">{{ t('chart.seriesBy') }}</label>
@@ -245,10 +222,8 @@ const setType = (type: ChartType) => emit('update:chart', changeChartType(props.
 const setSingleY = (column: string) => update(props.chart.type === 'kpi' ? { x: column, y: [column] } : { y: [column] });
 const setResultIndex = (index: number) => update({ resultIndex: index || undefined });
 
-const toggleY = (column: string) => {
-   const y = props.chart.y.includes(column)
-      ? props.chart.y.filter(col => col !== column)
-      : [...props.chart.y, column];
+/** At least one Y column: unchecking the last one is ignored */
+const setY = (y: string[]) => {
    if (y.length) update({ y });
 };
 
@@ -379,25 +354,9 @@ watch([appearance, cssVariables, applicationTheme, locale, chartPatterns], () =>
       }
     }
 
-    .y-dropdown {
-      .dropdown-toggle {
-        display: block;
-        width: 12rem;
-        overflow: hidden;
-        text-align: left;
-        cursor: pointer;
-
-        // Several columns: cut with an ellipsis inside the field (the title shows them all)
-        .text-ellipsis {
-          display: block;
-        }
-      }
-
-      .menu-item a {
-        display: flex;
-        align-items: center;
-        gap: 0.3rem;
-      }
+    // Several columns: cut with an ellipsis inside the field (its title shows them all)
+    .y-select {
+      width: 12rem;
     }
 
     .chart-type-option {
