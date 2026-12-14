@@ -42,11 +42,22 @@ export function formatTemporal (value: Date, type: string, scale?: number): stri
    }
 }
 
-/** Row values ready for the renderer: dates as text in the SQL Server format, BIT as 0/1 */
+/** Scale of the exact numeric types: tedious reads them as JavaScript numbers, which drop the trailing zeros */
+function exactScale (type: string, scale?: number): number {
+   if (type === 'decimal' || type === 'numeric') return scale ?? 0;
+   if (type === 'money' || type === 'smallmoney') return 4;
+   return 0;
+}
+
+/** Row values ready for the renderer: dates as text in the SQL Server format, BIT as 0/1, decimals with their scale */
 export function convertRow (row: unknown[], columns: { type: string; scale?: number }[]): unknown[] {
    return row.map((value, i) => {
       if (value instanceof Date) return formatTemporal(value, columns[i]?.type, columns[i]?.scale);
       if (typeof value === 'boolean') return value ? 1 : 0;
+      if (typeof value === 'number') {
+         const scale = exactScale(columns[i]?.type, columns[i]?.scale);
+         if (scale) return value.toFixed(scale);
+      }
       return value;
    });
 }

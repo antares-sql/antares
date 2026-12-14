@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { SQLServerDialect } from '../../../src/main/libs/db/engines/sqlserver/SQLServerDialect';
 import { moduleBody, parseVersion, referentialAction, returnsClause, typeLength, unwrapDefault } from '../../../src/main/libs/db/engines/sqlserver/SQLServerParsers';
-import { formatTemporal } from '../../../src/main/libs/db/engines/sqlserver/SQLServerValues';
+import { convertRow, formatTemporal } from '../../../src/main/libs/db/engines/sqlserver/SQLServerValues';
 
 describe('SQL Server moduleBody', () => {
    it('returns the body after AS', () => {
@@ -67,6 +67,26 @@ describe('SQL Server temporal values', () => {
       expect(formatTemporal(date('2024-01-01T10:00:00.003Z'), 'datetime')).toBe('2024-01-01 10:00:00.003');
       expect(formatTemporal(date('2024-01-01T10:00:00Z'), 'smalldatetime')).toBe('2024-01-01 10:00:00');
       expect(formatTemporal(date('2024-01-01T08:00:00.5Z'), 'datetimeoffset', 3)).toBe('2024-01-01 08:00:00.500 +00:00');
+   });
+});
+
+describe('SQL Server exact numeric values', () => {
+   it('keeps the digits of the column scale, as SQL Server shows them', () => {
+      expect(convertRow([110277.3, 5, -0.1], [
+         { type: 'decimal', scale: 2 },
+         { type: 'numeric', scale: 3 },
+         { type: 'decimal', scale: 4 }
+      ])).toEqual(['110277.30', '5.000', '-0.1000']);
+      expect(convertRow([12.5, 3], [{ type: 'money' }, { type: 'smallmoney' }])).toEqual(['12.5000', '3.0000']);
+   });
+
+   it('leaves the other values as they are', () => {
+      expect(convertRow([7, 1.5, null, '42'], [
+         { type: 'decimal', scale: 0 },
+         { type: 'float' },
+         { type: 'decimal', scale: 2 },
+         { type: 'decimal', scale: 2 }
+      ])).toEqual([7, 1.5, null, '42']);
    });
 });
 

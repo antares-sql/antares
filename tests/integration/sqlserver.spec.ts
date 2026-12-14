@@ -414,7 +414,8 @@ for (const engine of getTestEngines().filter(e => e.name === 'mssql')) {
             const scalar = await client.getFunctionInformations({ schema: S, func: 'it_mod_scalar' });
             expect(scalar).toMatchObject({ returns: 'DECIMAL', returnsLength: '10,2', sql: 'BEGIN\n   RETURN @a * 1.5;\nEND' });
             expect(scalar.parameters[0]).toMatchObject({ name: 'a', type: 'INT' });
-            expect((await client.raw('SELECT dbo.it_mod_scalar(2) AS v')).rows[0].v).toBe(3);
+            // DECIMAL(10,2): with its scale, as SQL Server shows it
+            expect((await client.raw('SELECT dbo.it_mod_scalar(2) AS v')).rows[0].v).toBe('3.00');
 
             const inline = await client.getFunctionInformations({ schema: S, func: 'it_mod_inline' });
             expect(inline).toMatchObject({ returns: 'TABLE', sql: `RETURN (SELECT id FROM dbo.${TABLE})` });
@@ -426,7 +427,7 @@ for (const engine of getTestEngines().filter(e => e.name === 'mssql')) {
             await client.alterFunction({ func: { ...multi, schema: S, oldName: 'it_mod_multi' } });
             expect((await client.raw('SELECT COUNT(*) AS n FROM dbo.it_mod_multi()')).rows[0].n).toBe(2);
             await client.alterFunction({ func: { ...scalar, schema: S, oldName: 'it_mod_scalar', sql: 'BEGIN\n   RETURN @a * 2;\nEND' } });
-            expect((await client.raw('SELECT dbo.it_mod_scalar(2) AS v')).rows[0].v).toBe(4);
+            expect((await client.raw('SELECT dbo.it_mod_scalar(2) AS v')).rows[0].v).toBe('4.00');
          });
 
          it('creates, alters, disables and renames a trigger', async () => {
@@ -640,7 +641,7 @@ for (const engine of getTestEngines().filter(e => e.name === 'mssql')) {
             const { rows, fields } = await samples.select('*').schema('SalesLT').from('Product').limit(2).run({ details: true, schema: 'SalesLT' });
             expect(rows).toHaveLength(2);
             expect(Buffer.isBuffer(rows[0].ThumbNailPhoto)).toBe(true);
-            expect(typeof rows[0].ListPrice).toBe('number');
+            expect(rows[0].ListPrice).toMatch(/^\d+\.\d{4}$/); // MONEY: 4 decimals, as SQL Server shows it
             expect(fields.find((f: { name: string }) => f.name === 'ProductID').key).toBe('pri');
          });
       });
