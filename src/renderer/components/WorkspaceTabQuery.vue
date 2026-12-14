@@ -2,6 +2,7 @@
    <div
       v-show="isVisible"
       class="workspace-query-tab column col-12 columns col-gapless no-outline p-0"
+      :class="{ 'toolbar-top': queryToolbarPosition === 'top' }"
       tabindex="0"
    >
       <div class="workspace-query-runner column col-12">
@@ -38,6 +39,8 @@
                </button>
             </div>
          </div>
+         <!-- Setting "Query toolbar" above the editor: the toolbar below moves here, also in the keyboard order -->
+         <div :data-query-toolbar="tab.uid" />
          <QueryEditor
             v-show="isVisible"
             id="query-editor"
@@ -64,137 +67,85 @@
             </template>
          </QueryEditor>
          <div ref="resizer" class="query-area-resizer" />
-         <div
-            ref="queryAreaFooter"
-            class="workspace-query-runner-footer"
-            :class="{'manual-commit': !autocommit}"
+         <Teleport
+            :to="`[data-query-toolbar='${tab.uid}']`"
+            :disabled="queryToolbarPosition !== 'top'"
+            defer
          >
-            <div class="workspace-query-buttons">
-               <div
-                  @mouseenter="setCancelButtonVisibility(true)"
-                  @mouseleave="setCancelButtonVisibility(false)"
-               >
-                  <button
-                     v-if="showCancel && isQuering"
-                     class="btn btn-primary btn-sm cancellable"
-                     :disabled="!query"
-                     :title="t('general.cancel')"
-                     @click="killTabQuery()"
+            <div
+               ref="queryAreaFooter"
+               class="workspace-query-runner-footer"
+               :class="{'manual-commit': !autocommit}"
+            >
+               <div class="workspace-query-buttons">
+                  <div
+                     @mouseenter="setCancelButtonVisibility(true)"
+                     @mouseleave="setCancelButtonVisibility(false)"
                   >
-                     <BaseIcon icon-name="x" :size="24" />
-                     <span class="d-invisible pr-1">{{ t('general.run') }}</span>
-                  </button>
-                  <button
-                     v-else
-                     class="btn btn-primary btn-sm"
-                     :class="{'loading':isQuering}"
-                     :disabled="!query"
-                     @click="runQuery(query)"
-                  >
-                     <BaseIcon
-                        class="mr-1"
-                        icon-name="play"
-                        :size="24"
-                     />
-                     <span>{{ t('general.run') }}</span>
-                  </button>
-               </div>
-               <div class="commit-group">
-                  <button
-                     v-if="!autocommit"
-                     class="btn btn-dark btn-sm commit-action mr-0"
-                     :class="{'loading':isQuering}"
-                     @click="commitTab()"
-                  >
-                     <BaseIcon
-                        class="mr-1"
-                        icon-name="box+arrow"
-                        :size="24"
-                     />
-                     <span>{{ t('database.commit') }}</span>
-                  </button>
-                  <button
-                     v-if="!autocommit"
-                     class="btn btn-dark btn-sm commit-action mr-0"
-                     :class="{'loading':isQuering}"
-                     @click="rollbackTab()"
-                  >
-                     <BaseIcon
-                        class="mr-1"
-                        icon-name="undo"
-                        :size="24"
-                     />
-                     <span>{{ t('database.rollback') }}</span>
-                  </button>
-                  <div class="dropdown">
                      <button
-                        class="btn btn-dark btn-sm dropdown-toggle commit-mode mr-0"
-                        :title="t('database.commitMode')"
-                        tabindex="0"
+                        v-if="showCancel && isQuering"
+                        class="btn btn-primary btn-sm cancellable"
+                        :disabled="!query"
+                        :title="t('general.cancel')"
+                        @click="killTabQuery()"
+                     >
+                        <BaseIcon icon-name="x" :size="24" />
+                        <span class="d-invisible pr-1">{{ t('general.run') }}</span>
+                     </button>
+                     <button
+                        v-else
+                        class="btn btn-primary btn-sm"
+                        :class="{'loading':isQuering}"
+                        :disabled="!query"
+                        @click="runQuery(query)"
                      >
                         <BaseIcon
                            class="mr-1"
-                           icon-name="commit"
+                           icon-name="play"
                            :size="24"
                         />
-                        <span>{{ autocommit ? t('database.autoCommit') : t('database.manualCommit') }}</span>
-                        <BaseIcon icon-name="caret-down" :size="20" />
+                        <span>{{ t('general.run') }}</span>
                      </button>
-                     <ul class="menu text-left">
-                        <li class="menu-item">
-                           <a
-                              v-button
-                              role="menuitem"
-                              tabindex="-1"
-                              class="c-hand"
-                              @click="autocommit = true"
-                           >
-                              <BaseIcon
-                                 icon-name="check"
-                                 :class="{'d-invisible': !autocommit}"
-                                 :size="18"
-                              />
-                              {{ t('database.autoCommit') }}
-                           </a>
-                        </li>
-                        <li class="menu-item">
-                           <a
-                              v-button
-                              role="menuitem"
-                              tabindex="-1"
-                              class="c-hand"
-                              @click="autocommit = false"
-                           >
-                              <BaseIcon
-                                 icon-name="check"
-                                 :class="{'d-invisible': autocommit}"
-                                 :size="18"
-                              />
-                              {{ t('database.manualCommit') }}
-                           </a>
-                        </li>
-                     </ul>
                   </div>
-               </div>
-
-               <div class="divider-vert py-3" />
-
-               <BaseToolbarOverflow>
-                  <div class="dropdown">
-                     <div class="btn-group">
+                  <div class="commit-group">
+                     <button
+                        v-if="!autocommit"
+                        class="btn btn-dark btn-sm commit-action mr-0"
+                        :class="{'loading':isQuering}"
+                        @click="commitTab()"
+                     >
+                        <BaseIcon
+                           class="mr-1"
+                           icon-name="box+arrow"
+                           :size="24"
+                        />
+                        <span>{{ t('database.commit') }}</span>
+                     </button>
+                     <button
+                        v-if="!autocommit"
+                        class="btn btn-dark btn-sm commit-action mr-0"
+                        :class="{'loading':isQuering}"
+                        @click="rollbackTab()"
+                     >
+                        <BaseIcon
+                           class="mr-1"
+                           icon-name="undo"
+                           :size="24"
+                        />
+                        <span>{{ t('database.rollback') }}</span>
+                     </button>
+                     <div class="dropdown">
                         <button
-                           class="btn btn-dark btn-sm mr-0"
-                           :disabled="!query || lastSavedQuery === query"
-                           :title="t('application.saveFile')"
-                           @click="saveFile()"
-                        >
-                           <BaseIcon icon-name="save+check" :size="24" />
-                        </button>
-                        <button
-                           class="btn btn-dark btn-sm dropdown-toggle px-0"
-                           :title="t('application.saveOptions')"
+                           class="btn btn-dark btn-sm dropdown-toggle commit-mode mr-0"
+                           :title="t('database.commitMode')"
                            tabindex="0"
                         >
+                           <BaseIcon
+                              class="mr-1"
+                              icon-name="commit"
+                              :size="24"
+                           />
+                           <span>{{ autocommit ? t('database.autoCommit') : t('database.manualCommit') }}</span>
                            <BaseIcon icon-name="caret-down" :size="20" />
                         </button>
                         <ul class="menu text-left">
@@ -204,10 +155,14 @@
                                  role="menuitem"
                                  tabindex="-1"
                                  class="c-hand"
-                                 @click="saveFileAs()"
+                                 @click="autocommit = true"
                               >
-                                 <BaseIcon icon-name="save+plus" :size="18" />
-                                 {{ t('application.saveFileAs') }}
+                                 <BaseIcon
+                                    icon-name="check"
+                                    :class="{'d-invisible': !autocommit}"
+                                    :size="18"
+                                 />
+                                 {{ t('database.autoCommit') }}
                               </a>
                            </li>
                            <li class="menu-item">
@@ -216,158 +171,212 @@
                                  role="menuitem"
                                  tabindex="-1"
                                  class="c-hand"
-                                 @click="openFile()"
+                                 @click="autocommit = false"
                               >
-                                 <BaseIcon icon-name="folder-open" :size="18" />
-                                 {{ t('application.openFile') }}
+                                 <BaseIcon
+                                    icon-name="check"
+                                    :class="{'d-invisible': autocommit}"
+                                    :size="18"
+                                 />
+                                 {{ t('database.manualCommit') }}
                               </a>
                            </li>
                         </ul>
                      </div>
                   </div>
-                  <div class="dropdown">
-                     <div class="btn-group">
-                        <button
-                           class="btn btn-dark btn-sm mr-0"
-                           :disabled="isQuering || (isQuerySaved || query.length < 5)"
-                           :title="t('application.saveAsNote')"
-                           @click="saveQuery()"
-                        >
-                           <BaseIcon icon-name="heart+plus" :size="24" />
-                        </button>
-                        <button
-                           class="btn btn-dark btn-sm dropdown-toggle px-0"
-                           :title="t('application.noteOptions')"
-                           tabindex="0"
-                        >
-                           <BaseIcon icon-name="caret-down" :size="20" />
-                        </button>
-                        <ul class="menu text-left">
-                           <li class="menu-item">
-                              <a
-                                 v-button
-                                 role="menuitem"
-                                 tabindex="-1"
-                                 class="c-hand"
-                                 @click="openSavedModal()"
-                              >
-                                 <BaseIcon icon-name="notebook+heart" :size="18" />
-                                 {{ t('database.savedQueries') }}
-                              </a>
-                           </li>
-                        </ul>
-                     </div>
-                  </div>
-                  <button
-                     class="btn btn-dark btn-sm"
-                     :disabled="isQuering"
-                     :title="t('general.history')"
-                     @click="openHistoryModal()"
-                  >
-                     <BaseIcon icon-name="history" :size="24" />
-                  </button>
-                  <template #menu>
-                     <li class="menu-item">
-                        <a
-                           v-button
-                           role="menuitem"
-                           tabindex="-1"
-                           class="c-hand"
-                           :class="{'disabled': !query || lastSavedQuery === query}"
-                           :aria-disabled="!query || lastSavedQuery === query"
-                           @click="saveFile()"
-                        >
-                           <BaseIcon icon-name="save+check" :size="18" />
-                           {{ t('application.saveFile') }}
-                        </a>
-                     </li>
-                     <li class="menu-item">
-                        <a
-                           v-button
-                           role="menuitem"
-                           tabindex="-1"
-                           class="c-hand"
-                           @click="saveFileAs()"
-                        >
-                           <BaseIcon icon-name="save+plus" :size="18" />
-                           {{ t('application.saveFileAs') }}
-                        </a>
-                     </li>
-                     <li class="menu-item">
-                        <a
-                           v-button
-                           role="menuitem"
-                           tabindex="-1"
-                           class="c-hand"
-                           @click="openFile()"
-                        >
-                           <BaseIcon icon-name="folder-open" :size="18" />
-                           {{ t('application.openFile') }}
-                        </a>
-                     </li>
-                     <li class="divider" />
-                     <li class="menu-item">
-                        <a
-                           v-button
-                           role="menuitem"
-                           tabindex="-1"
-                           class="c-hand"
-                           :class="{'disabled': isQuering || isQuerySaved || query.length < 5}"
-                           :aria-disabled="isQuering || isQuerySaved || query.length < 5"
-                           @click="saveQuery()"
-                        >
-                           <BaseIcon icon-name="heart+plus" :size="18" />
-                           {{ t('application.saveAsNote') }}
-                        </a>
-                     </li>
-                     <li class="menu-item">
-                        <a
-                           v-button
-                           role="menuitem"
-                           tabindex="-1"
-                           class="c-hand"
-                           :class="{'disabled': isQuering}"
-                           :aria-disabled="isQuering"
-                           @click="openSavedModal()"
-                        >
-                           <BaseIcon icon-name="notebook+heart" :size="18" />
-                           {{ t('database.savedQueries') }}
-                        </a>
-                     </li>
-                     <li class="divider" />
-                     <li class="menu-item">
-                        <a
-                           v-button
-                           role="menuitem"
-                           tabindex="-1"
-                           class="c-hand"
-                           :class="{'disabled': isQuering}"
-                           :aria-disabled="isQuering"
-                           @click="openHistoryModal()"
-                        >
-                           <BaseIcon icon-name="history" :size="18" />
-                           {{ t('general.history') }}
-                        </a>
-                     </li>
-                  </template>
-               </BaseToolbarOverflow>
-            </div>
-            <div class="workspace-query-info">
-               <div class="input-group" :title="t('database.schema')">
-                  <BaseIcon
-                     class="input-group-addon addon-sm p-0 px-1"
-                     icon-name="database"
-                     :size="28"
-                  />
 
-                  <BaseSelect
-                     v-model="selectedSchema"
-                     :options="[{value: null, label: t('database.noSchema')}, ...databaseSchemas.map(el => ({label: el, value: el}))]"
-                     class="form-select select-sm text-bold"
-                  />
+                  <div class="divider-vert py-3" />
+
+                  <BaseToolbarOverflow>
+                     <div class="dropdown">
+                        <div class="btn-group">
+                           <button
+                              class="btn btn-dark btn-sm mr-0"
+                              :disabled="!query || lastSavedQuery === query"
+                              :title="t('application.saveFile')"
+                              @click="saveFile()"
+                           >
+                              <BaseIcon icon-name="save+check" :size="24" />
+                           </button>
+                           <button
+                              class="btn btn-dark btn-sm dropdown-toggle px-0"
+                              :title="t('application.saveOptions')"
+                              tabindex="0"
+                           >
+                              <BaseIcon icon-name="caret-down" :size="20" />
+                           </button>
+                           <ul class="menu text-left">
+                              <li class="menu-item">
+                                 <a
+                                    v-button
+                                    role="menuitem"
+                                    tabindex="-1"
+                                    class="c-hand"
+                                    @click="saveFileAs()"
+                                 >
+                                    <BaseIcon icon-name="save+plus" :size="18" />
+                                    {{ t('application.saveFileAs') }}
+                                 </a>
+                              </li>
+                              <li class="menu-item">
+                                 <a
+                                    v-button
+                                    role="menuitem"
+                                    tabindex="-1"
+                                    class="c-hand"
+                                    @click="openFile()"
+                                 >
+                                    <BaseIcon icon-name="folder-open" :size="18" />
+                                    {{ t('application.openFile') }}
+                                 </a>
+                              </li>
+                           </ul>
+                        </div>
+                     </div>
+                     <div class="dropdown">
+                        <div class="btn-group">
+                           <button
+                              class="btn btn-dark btn-sm mr-0"
+                              :disabled="isQuering || (isQuerySaved || query.length < 5)"
+                              :title="t('application.saveAsNote')"
+                              @click="saveQuery()"
+                           >
+                              <BaseIcon icon-name="heart+plus" :size="24" />
+                           </button>
+                           <button
+                              class="btn btn-dark btn-sm dropdown-toggle px-0"
+                              :title="t('application.noteOptions')"
+                              tabindex="0"
+                           >
+                              <BaseIcon icon-name="caret-down" :size="20" />
+                           </button>
+                           <ul class="menu text-left">
+                              <li class="menu-item">
+                                 <a
+                                    v-button
+                                    role="menuitem"
+                                    tabindex="-1"
+                                    class="c-hand"
+                                    @click="openSavedModal()"
+                                 >
+                                    <BaseIcon icon-name="notebook+heart" :size="18" />
+                                    {{ t('database.savedQueries') }}
+                                 </a>
+                              </li>
+                           </ul>
+                        </div>
+                     </div>
+                     <button
+                        class="btn btn-dark btn-sm"
+                        :disabled="isQuering"
+                        :title="t('general.history')"
+                        @click="openHistoryModal()"
+                     >
+                        <BaseIcon icon-name="history" :size="24" />
+                     </button>
+                     <template #menu>
+                        <li class="menu-item">
+                           <a
+                              v-button
+                              role="menuitem"
+                              tabindex="-1"
+                              class="c-hand"
+                              :class="{'disabled': !query || lastSavedQuery === query}"
+                              :aria-disabled="!query || lastSavedQuery === query"
+                              @click="saveFile()"
+                           >
+                              <BaseIcon icon-name="save+check" :size="18" />
+                              {{ t('application.saveFile') }}
+                           </a>
+                        </li>
+                        <li class="menu-item">
+                           <a
+                              v-button
+                              role="menuitem"
+                              tabindex="-1"
+                              class="c-hand"
+                              @click="saveFileAs()"
+                           >
+                              <BaseIcon icon-name="save+plus" :size="18" />
+                              {{ t('application.saveFileAs') }}
+                           </a>
+                        </li>
+                        <li class="menu-item">
+                           <a
+                              v-button
+                              role="menuitem"
+                              tabindex="-1"
+                              class="c-hand"
+                              @click="openFile()"
+                           >
+                              <BaseIcon icon-name="folder-open" :size="18" />
+                              {{ t('application.openFile') }}
+                           </a>
+                        </li>
+                        <li class="divider" />
+                        <li class="menu-item">
+                           <a
+                              v-button
+                              role="menuitem"
+                              tabindex="-1"
+                              class="c-hand"
+                              :class="{'disabled': isQuering || isQuerySaved || query.length < 5}"
+                              :aria-disabled="isQuering || isQuerySaved || query.length < 5"
+                              @click="saveQuery()"
+                           >
+                              <BaseIcon icon-name="heart+plus" :size="18" />
+                              {{ t('application.saveAsNote') }}
+                           </a>
+                        </li>
+                        <li class="menu-item">
+                           <a
+                              v-button
+                              role="menuitem"
+                              tabindex="-1"
+                              class="c-hand"
+                              :class="{'disabled': isQuering}"
+                              :aria-disabled="isQuering"
+                              @click="openSavedModal()"
+                           >
+                              <BaseIcon icon-name="notebook+heart" :size="18" />
+                              {{ t('database.savedQueries') }}
+                           </a>
+                        </li>
+                        <li class="divider" />
+                        <li class="menu-item">
+                           <a
+                              v-button
+                              role="menuitem"
+                              tabindex="-1"
+                              class="c-hand"
+                              :class="{'disabled': isQuering}"
+                              :aria-disabled="isQuering"
+                              @click="openHistoryModal()"
+                           >
+                              <BaseIcon icon-name="history" :size="18" />
+                              {{ t('general.history') }}
+                           </a>
+                        </li>
+                     </template>
+                  </BaseToolbarOverflow>
+               </div>
+               <div class="workspace-query-info">
+                  <div class="input-group" :title="t('database.schema')">
+                     <BaseIcon
+                        class="input-group-addon addon-sm p-0 px-1"
+                        icon-name="database"
+                        :size="28"
+                     />
+
+                     <BaseSelect
+                        v-model="selectedSchema"
+                        :options="[{value: null, label: t('database.noSchema')}, ...databaseSchemas.map(el => ({label: el, value: el}))]"
+                        class="form-select select-sm text-bold"
+                     />
+                  </div>
                </div>
             </div>
-         </div>
+         </Teleport>
       </div>
       <WorkspaceTabQueryEmptyState v-if="!results.length && !queryError && !isQuering" :customizations="workspace.customizations" />
       <div class="workspace-query-results p-relative column col-12">
@@ -651,7 +660,7 @@ const { showScratchpad } = useApplicationStore();
 const { addNote } = useScratchpadStore();
 
 const { consoleHeight } = storeToRefs(useConsoleStore());
-const { executeSelected, queryResultsLimit, defaultAutocommit } = storeToRefs(useSettingsStore());
+const { executeSelected, queryResultsLimit, defaultAutocommit, queryToolbarPosition } = storeToRefs(useSettingsStore());
 
 /** Column of the result (1-based position) to sort a query by */
 interface QuerySort {
@@ -1345,6 +1354,18 @@ onBeforeUnmount(() => {
 </script>
 
 <style lang="scss">
+// Toolbar above the editor: a border parts it from the editor (some themes give both the same background);
+// the results bar touches the editor, whose bottom border is enough
+.workspace-query-tab.toolbar-top {
+  .workspace-query-runner-footer {
+    border-bottom: var(--border-width) solid var(--separator);
+  }
+
+  .workspace-results-bar {
+    border-top: 0;
+  }
+}
+
 .workspace-tabs {
   align-content: baseline;
 

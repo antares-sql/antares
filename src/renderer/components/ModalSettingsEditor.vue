@@ -64,6 +64,26 @@
                   <small class="d-block text-gray settings-hint">{{ t('application.defaultCommitModeHint') }}</small>
                </div>
             </div>
+            <div class="form-group column col-12">
+               <div class="col-5 col-sm-12">
+                  <label class="form-label">
+                     {{ t('application.queryToolbarPosition') }}
+                  </label>
+               </div>
+               <div class="col-3 col-sm-12">
+                  <BaseSelect
+                     :model-value="queryToolbarPosition"
+                     class="form-select"
+                     :options="toolbarPositions"
+                     option-track-by="code"
+                     option-label="name"
+                     @update:model-value="changeQueryToolbarPosition"
+                  />
+               </div>
+               <div class="col-4 col-sm-12 px-2 p-vcentered">
+                  <small class="d-block text-gray settings-hint">{{ t('application.queryToolbarPositionHint') }}</small>
+               </div>
+            </div>
             <div class="form-group column col-12 mb-0">
                <div class="col-5 col-sm-12">
                   <label class="form-label">
@@ -124,7 +144,7 @@ import { useI18n } from 'vue-i18n';
 import BaseSelect from '@/components/BaseSelect.vue';
 import { Indentation } from '@/libs/editor/indentation';
 import { KeywordCase } from '@/libs/editor/sql/formatSql';
-import { useSettingsStore } from '@/stores/settings';
+import { QueryToolbarPosition, useSettingsStore } from '@/stores/settings';
 
 const { t } = useI18n();
 
@@ -137,7 +157,8 @@ const {
    defaultAutocommit,
    autoCloseBrackets,
    editorIndentation,
-   formatKeywordCase
+   formatKeywordCase,
+   queryToolbarPosition
 } = storeToRefs(settingsStore);
 const {
    changeAutoComplete,
@@ -146,8 +167,14 @@ const {
    changeDefaultAutocommit,
    changeAutoCloseBrackets,
    changeEditorIndentation,
-   changeFormatKeywordCase
+   changeFormatKeywordCase,
+   changeQueryToolbarPosition
 } = settingsStore;
+
+const toolbarPositions = computed<{ code: QueryToolbarPosition; name: string }[]>(() => [
+   { code: 'bottom', name: t('application.belowEditor') },
+   { code: 'top', name: t('application.aboveEditor') }
+]);
 
 const indentations = computed<{ code: Indentation; name: string }[]>(() => [
    { code: '2', name: t('application.indentSpaces', { count: 2 }) },

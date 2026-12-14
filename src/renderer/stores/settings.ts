@@ -32,6 +32,11 @@ const storedNumberAlignment = settingsStore.get('number_alignment', 'right') as 
 export type NumberAlignment = 'left' | 'right';
 const isNumberAlignment = (val: string): val is NumberAlignment => val === 'left' || val === 'right';
 
+const storedQueryToolbarPosition = settingsStore.get('query_toolbar_position', 'bottom') as string;
+
+export type QueryToolbarPosition = 'top' | 'bottom';
+const isQueryToolbarPosition = (val: string): val is QueryToolbarPosition => val === 'top' || val === 'bottom';
+
 /** Id of the active theme: a built-in one ('dark', 'light') or an installed one (see stores/themes) */
 export type ApplicationTheme = string;
 
@@ -56,6 +61,8 @@ export const useSettingsStore = defineStore('settings', {
       queryResultsLimit: settingsStore.get('query_results_limit', 100000) as number,
       /** Queries kept in the history of each connection (0 = history off): lowering it trims a connection at its next query */
       queryHistorySize: settingsStore.get('query_history_size', 1000) as number,
+      /** Toolbar of the query tabs (run, commit, save...) above or below the editor */
+      queryToolbarPosition: (isQueryToolbarPosition(storedQueryToolbarPosition) ? storedQueryToolbarPosition : 'bottom') as QueryToolbarPosition,
       autoComplete: settingsStore.get('auto_complete', true) as boolean,
       lineWrap: settingsStore.get('line_wrap', true) as boolean,
       executeSelected: settingsStore.get('execute_selected', true) as boolean,
@@ -151,6 +158,10 @@ export const useSettingsStore = defineStore('settings', {
       changeTabGroupsRatio (ratio: number) {
          this.tabGroupsRatio = ratio;
          settingsStore.set('tab_groups_ratio', this.tabGroupsRatio);
+      },
+      changeQueryToolbarPosition (val: QueryToolbarPosition) {
+         this.queryToolbarPosition = isQueryToolbarPosition(val) ? val : 'bottom';
+         settingsStore.set('query_toolbar_position', this.queryToolbarPosition);
       },
       changeAutoComplete (val: boolean) {
          this.autoComplete = val;
