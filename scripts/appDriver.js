@@ -8,6 +8,7 @@
  *   node scripts/appDriver.js seed            # adds the docker test connections
  *   node scripts/appDriver.js open "Docker PostgreSQL"
  *   node scripts/appDriver.js ss after-connect
+ *   node scripts/appDriver.js ss toolbar ".chart-toolbar" 3   # only that element, zoomed 3× (alignment checks)
  *   node scripts/appDriver.js stop
  *
  * Env: ANTARES_DRIVER_DIR (profile, logs, screenshots; default <tmp>/antares-driver),
@@ -219,12 +220,35 @@ const commands = {
       console.log(`${target}: ${await getStatus()}`);
    },
 
-   async ss (name) {
+   /** The window, or only the first visible match of `selector` (with a small margin) at `zoom` times the pixels (default 3) */
+   async ss (name, selector, zoom) {
       const page = await getPage();
       fs.mkdirSync(SHOTS, { recursive: true });
       const file = path.join(SHOTS, `${name || `ss-${Date.now()}`}.png`);
-      await page.screenshot({ path: file });
-      console.log('screenshot:', file);
+      if (!selector) {
+         await page.screenshot({ path: file });
+         console.log('screenshot:', file);
+         return;
+      }
+
+      // A clip rendered at `zoom` times the pixels: nothing is resized, so open menus and selects stay open
+      const factor = +zoom || 3;
+      const box = await visible(page, selector).boundingBox({ timeout: 10000 });
+      if (!box) throw new Error(`${selector}: not visible`);
+      const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+      const margin = 6;
+      const x = Math.max(0, box.x - margin);
+      const y = Math.max(0, box.y - margin);
+      const clip = { x, y, width: Math.min(viewport.width - x, box.width + margin * 2), height: Math.min(viewport.height - y, box.height + margin * 2), scale: factor };
+      const cdp = await page.context().newCDPSession(page);
+      try {
+         const { data } = await cdp.send('Page.captureScreenshot', { format: 'png', clip, captureBeyondViewport: false });
+         fs.writeFileSync(file, Buffer.from(data, 'base64'));
+         console.log('screenshot:', file);
+      }
+      finally {
+         await cdp.detach().catch(() => null);
+      }
    },
 
    async click (...sel) {
