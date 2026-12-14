@@ -86,6 +86,22 @@ const isDateOnly = (fields: ChartField[], column: string) =>
 /** Distinct values in order of first appearance */
 const distinct = (rows: Record<string, unknown>[], column: string) => [...new Set(rows.map(row => toLabel(row[column])))];
 
+/** Labels at most this many are each shown (slanted when they don't fit side by side) */
+const MAX_SHOWN_LABELS = 60;
+
+/** Category axis labels: every one shown, slanted and cut when they are many or long */
+const categoryLabels = (categories: string[], color: string) => {
+   const longest = Math.max(0, ...categories.map(category => category.length));
+   const slanted = categories.length > 8 || longest > 12;
+   return {
+      color,
+      interval: categories.length <= MAX_SHOWN_LABELS ? 0 : 'auto' as const,
+      rotate: slanted ? 45 : 0,
+      width: 120,
+      overflow: 'truncate' as const
+   };
+};
+
 interface SeriesData {
    name: string;
    data: unknown[];
@@ -236,7 +252,7 @@ export function buildChartOption (input: ChartOptionInput): ChartOptionResult {
                   // Header of the tooltip: DATE columns have no time of day
                   axisPointer: { label: { formatter: ({ value }: { value: unknown }) => timeFormat.format(value as number) } }
                }
-               : { type: 'category', data: categories, ...axisStyle },
+               : { type: 'category', data: categories, ...axisStyle, axisLabel: categoryLabels(categories, textColor) },
             yAxis: { type: 'value', ...axisStyle, axisLabel: { color: textColor, formatter: formatNumber } },
             series
          };

@@ -172,4 +172,25 @@ describe('chart option from query rows', () => {
       expect(at('DATE')).toBe(new Intl.DateTimeFormat('it-IT', { dateStyle: 'medium' }).format(ms));
       expect(at('TIMESTAMP')).toBe(new Intl.DateTimeFormat('it-IT', { dateStyle: 'medium', timeStyle: 'medium' }).format(ms));
    });
+
+   it('category labels: all shown, slanted and cut when many or long', () => {
+      const fields = [f('x', 'VARCHAR'), f('n', 'INT')];
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const labelsOf = (rows: Record<string, unknown>[]) => (build({ v: 1, type: 'bar', x: 'x', y: ['n'] }, fields, rows).option.xAxis as any).axisLabel;
+
+      const few = labelsOf([{ x: 'a', n: 1 }, { x: 'b', n: 2 }]);
+      expect(few.interval).toBe(0);
+      expect(few.rotate).toBe(0);
+
+      const many = labelsOf(Array.from({ length: 16 }, (_, i) => ({ x: `Category ${i}`, n: i })));
+      expect(many.interval).toBe(0);
+      expect(many.rotate).toBe(45);
+      expect(many.overflow).toBe('truncate');
+
+      const long = labelsOf([{ x: 'A rather long category name', n: 1 }, { x: 'b', n: 2 }]);
+      expect(long.rotate).toBe(45);
+
+      // Too many to show each one: ECharts picks which
+      expect(labelsOf(Array.from({ length: 200 }, (_, i) => ({ x: `c${i}`, n: i }))).interval).toBe('auto');
+   });
 });
