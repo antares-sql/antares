@@ -68,7 +68,7 @@
          </QueryEditor>
          <div ref="resizer" class="query-area-resizer" />
          <Teleport
-            :to="`[data-query-toolbar='${tab.uid}']`"
+            :to="toolbarTarget"
             :disabled="queryToolbarPosition !== 'top'"
             defer
          >
@@ -706,6 +706,8 @@ const editorHeight = ref(200);
 /** Text last saved as a note from this tab: saving it again is disabled until the query changes */
 const savedNoteQuery = ref<string>(null);
 const isQuerySaved = computed(() => savedNoteQuery.value === query.value);
+/** Placeholder above the editor that receives the toolbar when the "Query toolbar" setting puts it there */
+const toolbarTarget = computed(() => `[data-query-toolbar="${CSS.escape(props.tab.uid)}"]`);
 const isHistoryOpen = ref(false);
 const debounceTimeout = ref(null);
 
