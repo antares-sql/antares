@@ -7,6 +7,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { AiSessionEvent, AiTabState } from '../../src/common/interfaces/ai';
+import { ChartConfig } from '../../src/common/interfaces/charts';
 import { AgentSessionManager } from '../../src/main/libs/ai/AgentSessionManager';
 import { createTabBridge } from '../../src/main/libs/ai/tabBridge';
 import { handleTabAction, TabActionDeps } from '../../src/renderer/libs/ai/tabActions';
@@ -34,7 +35,7 @@ const waitUntil = async (cond: () => boolean, ms = 5000) => {
 
 /** In-memory query tabs of one workspace */
 function memoryTabs () {
-   const tabs: { uid: string; name: string; content: string; ai?: AiTabState }[] = [];
+   const tabs: { uid: string; name: string; content: string; ai?: AiTabState; chart?: ChartConfig }[] = [];
    const deps: TabActionDeps = {
       tabs: () => tabs,
       activeTabUid: () => tabs.at(-1)?.uid ?? null,
@@ -50,7 +51,10 @@ function memoryTabs () {
          tab.ai = { ...tab.ai, access };
       },
       askAccess: async () => false,
-      markWorking: () => undefined
+      markWorking: () => undefined,
+      setChart: (_w: string, uid: string, chart: ChartConfig) => {
+         tabs.find(t => t.uid === uid).chart = chart;
+      }
    };
    return { tabs, deps };
 }
@@ -146,6 +150,18 @@ for (const engine of getTestEngines().filter(e => e.name === 'sqlite' || e.name 
          expect(toolText).toContain('"tabId": "t1"');
          expect(toolText).toContain('"lastRun": null');
          expect(fakeTabs.tabs[0]).toMatchObject({ content: `UPDATE ${CHILD} SET parent_id = NULL`, ai: { access: true, reason: 'detach' } });
+         await manager.stopAll();
+      });
+
+      it('the agent sets a chart on its tab without seeing any value', async () => {
+         fakeTabs = memoryTabs();
+         const { manager, toolText } = await run({ preset: 'custom', dataAccess: 'structureOnly' }, [
+            { mcp: 'open_query_tab', args: { sql: `SELECT parent_id, count(*) AS n FROM ${CHILD} GROUP BY parent_id` } },
+            { mcp: 'set_chart', args: { tab_id: 't1', type: 'bar', x: 'parent_id', y: ['n'] } }
+         ]);
+         // Not run yet: kept for the first run
+         expect(toolText).toContain('"pending": true');
+         expect(fakeTabs.tabs[0].chart).toEqual({ v: 1, type: 'bar', x: 'parent_id', y: ['n'] });
          await manager.stopAll();
       });
 

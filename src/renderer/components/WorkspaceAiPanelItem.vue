@@ -211,6 +211,8 @@ const toolLabel = computed(() => {
          return t('ai.runResultRead');
       case 'get_app_help':
          return t('ai.appHelpRead');
+      case 'set_chart':
+         return t('ai.chartSet');
       default:
          return item.antaresTool ?? item.title;
    }

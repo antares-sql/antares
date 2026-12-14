@@ -1,6 +1,7 @@
 /* eslint-disable camelcase */ // MCP parameter names (tab_id, preview_sql) are snake_case for the agent
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { AiTabAction } from 'common/interfaces/ai';
+import { CHART_TYPES, ChartConfig, ChartType } from 'common/interfaces/charts';
 import { isAiEnabled } from 'common/libs/aiPolicy';
 import { z } from 'zod';
 
@@ -67,4 +68,30 @@ export function registerTabTools (server: McpServer, ctx: McpSessionContext) {
       description: 'Outcome of the user\'s last run of a tab you have access to: affected rows, row count or error (null if not run yet). Never the rows themselves.',
       inputSchema: { tab_id: z.string() }
    }, ({ tab_id }: { tab_id: string }) => forward([], { action: 'result', tabUid: tab_id }));
+
+   server.registerTool('set_chart', {
+      description: 'Shows the result of a tab you have access to as a chart. You pass only the chart type and column names: you never see the data. ' +
+         'Write aggregations (SUM, COUNT, GROUP BY) in the SQL: the chart draws the rows as they are. ' +
+         'Types: line (date or ordered X), bar (categories), scatter (two numbers), pie (few categories, one Y), kpi (one row, one value: x and y the same column). ' +
+         'series_by: a column whose values make a line or bar each (e.g. GROUP BY month, store). ' +
+         'Before the user runs the query the chart is kept and shown at the first run; after a run, unknown columns are refused with the columns of the result.',
+      inputSchema: {
+         tab_id: z.string(),
+         type: z.enum(CHART_TYPES as [ChartType, ...ChartType[]]),
+         x: z.string().min(1),
+         y: z.array(z.string().min(1)).min(1).max(8),
+         series_by: z.string().min(1).optional(),
+         result_index: z.number().int().min(0).optional()
+      }
+   }, ({ tab_id, type, x, y, series_by, result_index }: { tab_id: string; type: ChartType; x: string; y: string[]; series_by?: string; result_index?: number }) => {
+      const chart: ChartConfig = {
+         v: 1,
+         type,
+         x,
+         y,
+         ...(series_by ? { seriesBy: series_by } : {}),
+         ...(result_index ? { resultIndex: result_index } : {})
+      };
+      return forward([], { action: 'chart', tabUid: tab_id, chart });
+   });
 }

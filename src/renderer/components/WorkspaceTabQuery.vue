@@ -807,7 +807,15 @@ const runQuery = async (query: string, { rerun = false, sort, exact = false }: {
          showResults(Array.isArray(response) ? response : [response]);
          checkChartColumns();
 
-         recordAiRun({ status: 'success', affectedRows: affectedCount.value, rows: resultsCount.value, sql: params.query, at: Date.now() });
+         recordAiRun({
+            status: 'success',
+            affectedRows: affectedCount.value,
+            rows: resultsCount.value,
+            sql: params.query,
+            at: Date.now(),
+            // Names only, for set_chart: the agent never gets the rows
+            columns: resultsWithRows.value.map(result => chartFields(result).map(field => field.name))
+         });
 
          announce(affectedCount.value !== null && !resultsCount.value
             ? t('application.queryDoneAffected', { affected: affectedCount.value, duration: durationsCount.value / 1000 })

@@ -65,6 +65,30 @@ describe('Antares MCP tab tools', () => {
       expect(calls[3][2]).toBe(120000);
    });
 
+   it('set_chart forwards only the chart config', async () => {
+      const { client, tabs } = await connect(async () => ({ applied: true }));
+      const r = await call(client, 'set_chart', { tab_id: 't1', type: 'line', x: 'mese', y: ['totale'], series_by: 'negozio' });
+      expect(tabs.request).toHaveBeenCalledWith('w1', {
+         action: 'chart',
+         tabUid: 't1',
+         chart: { v: 1, type: 'line', x: 'mese', y: ['totale'], seriesBy: 'negozio' }
+      }, undefined);
+      expect(JSON.parse(r.text)).toEqual({ applied: true });
+   });
+
+   it('set_chart refuses an empty Y or an unknown type', async () => {
+      const { client, tabs } = await connect(async () => ({}));
+      expect((await call(client, 'set_chart', { tab_id: 't1', type: 'line', x: 'a', y: [] })).isError).toBe(true);
+      expect((await call(client, 'set_chart', { tab_id: 't1', type: 'radar', x: 'a', y: ['b'] })).isError).toBe(true);
+      expect(tabs.request).not.toHaveBeenCalled();
+   });
+
+   it('set_chart refused when policy is off', async () => {
+      const { client, tabs } = await connect(async () => ({}), { preset: 'off' });
+      expect((await call(client, 'set_chart', { tab_id: 't1', type: 'bar', x: 'a', y: ['b'] })).isError).toBe(true);
+      expect(tabs.request).not.toHaveBeenCalled();
+   });
+
    it('refuses sql over the size cap', async () => {
       const { client, tabs } = await connect(async () => ({}));
       const r = await call(client, 'open_query_tab', { sql: 'x'.repeat(200001) });

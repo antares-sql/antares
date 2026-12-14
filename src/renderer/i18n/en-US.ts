@@ -845,6 +845,7 @@ export const enUS = {
       changeProposed: 'Change proposed: waiting for you',
       runResultRead: 'Run result read',
       appHelpRead: 'Antares help read',
+      chartSet: 'Chart set',
       runAgentSql: 'Run SQL written by the AI agent',
       runSummary: 'This SQL contains: {summary}.',
       destructiveWarning: 'Some statements destroy data or structure and cannot be undone.',
