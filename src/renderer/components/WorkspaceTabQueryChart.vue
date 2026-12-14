@@ -30,7 +30,7 @@
                <template #option="{ option }">
                   <span class="chart-type-option">
                      <BaseIcon :icon-name="CHART_ICONS[option.value as ChartType]" :size="16" />
-                     <span>
+                     <span :class="{ 'chart-type-text': option.$data?.reason }">
                         {{ option.label }}
                         <small v-if="option.$data?.reason" class="chart-type-reason">{{ option.$data.reason }}</small>
                      </span>
@@ -405,8 +405,14 @@ watch([appearance, cssVariables, applicationTheme, locale, chartPatterns], () =>
       align-items: center;
       gap: 0.3rem;
 
+      // Name and reason close together, as one item
+      .chart-type-text {
+        line-height: 1.2;
+      }
+
       .chart-type-reason {
         display: block;
+        line-height: 1.1;
         opacity: 0.8;
       }
     }
