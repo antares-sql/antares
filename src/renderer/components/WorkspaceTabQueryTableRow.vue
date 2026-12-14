@@ -20,7 +20,7 @@
          class="td p-0"
          role="gridcell"
          :aria-selected="selectedCell === cKey"
-         :class="{selected: selectedCell === cKey}"
+         :class="{selected: selectedCell === cKey, 'is-numeric': isNumericType(fields[cKey]?.type)}"
          @click="selectRow($event, cKey)"
 
          @contextmenu.prevent="openContext($event, {
@@ -259,6 +259,7 @@ import { formatBytes } from 'common/libs/formatBytes';
 import hexToBinary, { HexChar } from 'common/libs/hexToBinary';
 import { langDetector } from 'common/libs/langDetector';
 import { mimeFromHex } from 'common/libs/mimeFromHex';
+import { isNumericType } from 'common/libs/numericType';
 import { plainNumber } from 'common/libs/plainNumber';
 import { webUtils } from 'electron';
 import { computed, nextTick, onBeforeUnmount, Prop, Ref, ref, watch } from 'vue';

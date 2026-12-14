@@ -50,6 +50,13 @@
     "double_precision": $number-color,
     "oid": $number-color,
     "xid": $number-color,
+    "int2": $number-color,
+    "int4": $number-color,
+    "int8": $number-color,
+    "float4": $number-color,
+    "float8": $number-color,
+    "int128": $number-color,
+    "decfloat": $number-color,
 
     "money": $number-color,
     "number": $number-color,
@@ -113,4 +120,27 @@
 // Setting "Colors by data type" off: values in the text color (NULL keeps its own)
 .no-type-colors .cell-content[class*="type-"]:not(.is-null) {
   color: inherit;
+}
+
+// Setting "Numbers alignment" on right: values and titles of the numeric columns, as in spreadsheets
+.numbers-right {
+  .td.is-numeric {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  // The baseline of a numeric title would come from the arrow placed before it
+  .th {
+    vertical-align: middle;
+  }
+
+  .th.is-numeric .table-column-title {
+    justify-content: flex-end;
+
+    // The sort arrow (or its invisible placeholder) before the title, which stays flush with the values
+    .sort-icon {
+      order: -1;
+      margin-right: 0.2rem;
+    }
+  }
 }

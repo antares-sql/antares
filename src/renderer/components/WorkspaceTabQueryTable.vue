@@ -2,7 +2,7 @@
    <div
       ref="tableWrapper"
       class="vscroll no-outline"
-      :class="{ 'no-type-colors': !dataTypeColors }"
+      :class="{ 'no-type-colors': !dataTypeColors, 'numbers-right': numberAlignment === 'right' }"
       tabindex="0"
       :style="{ 'height': resultsSize + 'px' }"
       @blur="deselectRows"
@@ -80,6 +80,7 @@
                   v-show="!hiddenSet.has(field.name)"
                   :key="index"
                   class="th c-hand"
+                  :class="{ 'is-numeric': isNumericType(field.type) }"
                   role="columnheader"
                   :aria-sort="ariaSort(field)"
                   :title="`${field.type} ${fieldLength(field) ? `(${fieldLength(field)})` : ''}`"
@@ -334,6 +335,7 @@ import { QueryForeign, QueryResult, TableField } from 'common/interfaces/antares
 import { TableUpdateParams } from 'common/interfaces/tableApis';
 import { dateTimePattern, formatDateTime, isValidDateTime } from 'common/libs/dates';
 import { fakeValue as generateFakeValue } from 'common/libs/fakerCustom';
+import { isNumericType } from 'common/libs/numericType';
 import { plainNumber } from 'common/libs/plainNumber';
 import { escapeAndQuote, jsonToSqlInsert } from 'common/libs/sqlUtils';
 import { uidGen } from 'common/libs/uidGen';
@@ -367,7 +369,7 @@ const workspacesStore = useWorkspacesStore();
 const { getWorkspace, newTab } = workspacesStore;
 const { addNotification } = useNotificationsStore();
 
-const { dataTabLimit, defaultCopyType, dataTypeColors, showRowNumbers } = storeToRefs(settingsStore);
+const { dataTabLimit, defaultCopyType, dataTypeColors, showRowNumbers, numberAlignment } = storeToRefs(settingsStore);
 
 const props = defineProps({
    results: Array as Prop<QueryResult[]>,

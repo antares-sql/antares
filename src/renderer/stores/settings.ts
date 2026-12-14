@@ -27,6 +27,11 @@ const storedIndentation = settingsStore.get('editor_indentation', '4') as string
 const storedReduceMotion = settingsStore.get('reduce_motion', 'system') as string;
 const storedUiFont = settingsStore.get('ui_font', 'default') as string;
 const storedEditorFont = settingsStore.get('editor_font', 'default') as string;
+const storedNumberAlignment = settingsStore.get('number_alignment', 'right') as string;
+
+export type NumberAlignment = 'left' | 'right';
+const isNumberAlignment = (val: string): val is NumberAlignment => val === 'left' || val === 'right';
+
 /** Id of the active theme: a built-in one ('dark', 'light') or an installed one (see stores/themes) */
 export type ApplicationTheme = string;
 
@@ -45,6 +50,8 @@ export const useSettingsStore = defineStore('settings', {
       dataTypeColors: settingsStore.get('data_type_colors', true) as boolean,
       /** Results grids show the number of each row in a first column */
       showRowNumbers: settingsStore.get('show_row_numbers', false) as boolean,
+      /** Alignment of the values of numeric columns in the results grids */
+      numberAlignment: (isNumberAlignment(storedNumberAlignment) ? storedNumberAlignment : 'right') as NumberAlignment,
       /** Rows kept of each result of the query tabs (0 = all): a whole huge result exceeds the memory of the app */
       queryResultsLimit: settingsStore.get('query_results_limit', 100000) as number,
       /** Queries kept in the history of each connection (0 = history off): lowering it trims a connection at its next query */
@@ -108,6 +115,10 @@ export const useSettingsStore = defineStore('settings', {
       changeShowRowNumbers (enabled: boolean) {
          this.showRowNumbers = enabled;
          settingsStore.set('show_row_numbers', this.showRowNumbers);
+      },
+      changeNumberAlignment (val: NumberAlignment) {
+         this.numberAlignment = isNumberAlignment(val) ? val : 'right';
+         settingsStore.set('number_alignment', this.numberAlignment);
       },
       changeQueryResultsLimit (limit: number) {
          this.queryResultsLimit = limit;

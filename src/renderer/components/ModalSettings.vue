@@ -247,7 +247,7 @@
                                        <small class="d-block text-gray settings-hint">{{ t('application.showRowNumbersHint') }}</small>
                                     </div>
                                  </div>
-                                 <div class="form-group column col-12 mb-0">
+                                 <div class="form-group column col-12">
                                     <div class="col-5 col-sm-12">
                                        <label class="form-label">
                                           {{ t('application.dataTypeColors') }}
@@ -261,6 +261,26 @@
                                     </div>
                                     <div class="col-4 col-sm-12 px-2 p-vcentered">
                                        <small class="d-block text-gray settings-hint">{{ t('application.dataTypeColorsHint') }}</small>
+                                    </div>
+                                 </div>
+                                 <div class="form-group column col-12 mb-0">
+                                    <div class="col-5 col-sm-12">
+                                       <label class="form-label">
+                                          {{ t('application.numberAlignment') }}
+                                       </label>
+                                    </div>
+                                    <div class="col-3 col-sm-12">
+                                       <BaseSelect
+                                          :model-value="numberAlignment"
+                                          class="form-select"
+                                          :options="numberAlignments"
+                                          option-track-by="code"
+                                          option-label="name"
+                                          @update:model-value="changeNumberAlignment"
+                                       />
+                                    </div>
+                                    <div class="col-4 col-sm-12 px-2 p-vcentered">
+                                       <small class="d-block text-gray settings-hint">{{ t('application.numberAlignmentHint') }}</small>
                                     </div>
                                  </div>
                               </div>
@@ -396,7 +416,7 @@ import { localeFlag } from '@/i18n/locale-flags';
 import { localesNames } from '@/i18n/supported-locales';
 import { SETTINGS_TABS } from '@/libs/settingsTabs';
 import { useApplicationStore } from '@/stores/application';
-import { useSettingsStore } from '@/stores/settings';
+import { NumberAlignment, useSettingsStore } from '@/stores/settings';
 
 const { t } = useI18n();
 
@@ -419,6 +439,7 @@ const {
    keepErrorNotifications,
    dataTypeColors,
    showRowNumbers,
+   numberAlignment,
    restoreTabs
 } = storeToRefs(settingsStore);
 
@@ -432,7 +453,8 @@ const {
    changeKeepErrorNotifications,
    changeDefaultCopyType,
    changeDataTypeColors,
-   changeShowRowNumbers
+   changeShowRowNumbers,
+   changeNumberAlignment
 } = settingsStore;
 const {
    hideSettingModal: closeModal,
@@ -495,6 +517,11 @@ const copyTypes = computed(() => [
    { code: 'json', name: 'JSON' },
    { code: 'csv', name: 'CSV' },
    { code: 'sql', name: 'SQL insert' }
+]);
+
+const numberAlignments = computed<{ code: NumberAlignment; name: string }[]>(() => [
+   { code: 'left', name: t('application.alignLeft') },
+   { code: 'right', name: t('application.alignRight') }
 ]);
 
 const hasUpdates = computed(() => ['available', 'downloading', 'downloaded', 'link'].includes(updateStatus.value));
