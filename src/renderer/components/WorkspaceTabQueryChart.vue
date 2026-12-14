@@ -105,46 +105,6 @@
                :size="16"
             /> {{ t('chart.firstRows', { rows: localeString(CHART_MAX_ROWS) }) }}
          </div>
-         <div class="dropdown dropdown-right chart-export">
-            <button
-               class="btn btn-dark btn-sm dropdown-toggle"
-               :title="t('chart.exportImage')"
-               tabindex="0"
-            >
-               <BaseIcon icon-name="file-image" :size="20" />
-               <span class="results-action-label">{{ t('chart.exportImage') }}</span>
-               <BaseIcon icon-name="caret-down" :size="20" />
-            </button>
-            <ul class="menu text-left">
-               <li class="menu-item">
-                  <a
-                     v-button
-                     role="menuitem"
-                     tabindex="-1"
-                     class="c-hand"
-                     @click="saveImage('png')"
-                  >{{ t('chart.savePng') }}</a>
-               </li>
-               <li class="menu-item">
-                  <a
-                     v-button
-                     role="menuitem"
-                     tabindex="-1"
-                     class="c-hand"
-                     @click="saveImage('svg')"
-                  >{{ t('chart.saveSvg') }}</a>
-               </li>
-               <li class="menu-item">
-                  <a
-                     v-button
-                     role="menuitem"
-                     tabindex="-1"
-                     class="c-hand"
-                     @click="copyImage"
-                  >{{ t('chart.copyImage') }}</a>
-               </li>
-            </ul>
-         </div>
       </div>
       <div
          ref="chartEl"
@@ -309,7 +269,7 @@ const saveImage = async (format: 'png' | 'svg') => {
    const content = format === 'png' ? dataUrlToBytes(pngDataUrl()) : svgString();
    const { status, response } = await Application.writeFile(result.filePath, content);
    if (status === 'success')
-      addNotification({ status: 'success', message: t('general.actionSuccessful', { action: t(format === 'png' ? 'chart.savePng' : 'chart.saveSvg') }) });
+      addNotification({ status: 'success', message: t('general.actionSuccessful', { action: t(format === 'png' ? 'chart.pngImage' : 'chart.svgImage') }) });
    else
       addNotification({ status: 'error', message: response });
 };
@@ -325,6 +285,8 @@ const copyImage = async () => {
       addNotification({ status: 'error', message: (err as Error).message });
    }
 };
+
+defineExpose({ saveImage, copyImage });
 
 onMounted(() => {
    instance = init(chartEl.value, null, { renderer: 'canvas' });
@@ -405,16 +367,6 @@ watch([appearance, cssVariables, applicationTheme, locale], () => setTimeout(ren
       display: flex;
       align-items: center;
       align-self: center;
-    }
-
-    .chart-export {
-      margin-left: auto;
-
-      .btn {
-        display: flex;
-        align-items: center;
-        gap: 0.2rem;
-      }
     }
   }
 

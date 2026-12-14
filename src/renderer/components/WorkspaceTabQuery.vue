@@ -441,9 +441,43 @@
                   </div>
                </div>
             </template>
+            <template v-if="showChart" #copy-items>
+               <li class="divider" role="separator" />
+               <li class="menu-item">
+                  <a
+                     v-button
+                     role="menuitem"
+                     tabindex="-1"
+                     class="c-hand"
+                     @click="queryChart?.copyImage()"
+                  >{{ t('chart.image') }}</a>
+               </li>
+            </template>
+            <template v-if="showChart" #export-items>
+               <li class="divider" role="separator" />
+               <li class="menu-item">
+                  <a
+                     v-button
+                     role="menuitem"
+                     tabindex="-1"
+                     class="c-hand"
+                     @click="queryChart?.saveImage('png')"
+                  >{{ t('chart.pngImage') }}</a>
+               </li>
+               <li class="menu-item">
+                  <a
+                     v-button
+                     role="menuitem"
+                     tabindex="-1"
+                     class="c-hand"
+                     @click="queryChart?.saveImage('svg')"
+                  >{{ t('chart.svgImage') }}</a>
+               </li>
+            </template>
          </WorkspaceTabResultsBar>
          <WorkspaceTabQueryChart
             v-if="showChart"
+            ref="queryChart"
             :results="resultsWithRows"
             :chart="tab.chart"
             @update:chart="updateTabChart({ uid: connection.uid, tab: tab.uid, chart: $event })"
@@ -636,6 +670,8 @@ const {
 
 const queryEditor: Ref<Component & EditorApi & { $el: HTMLElement }> = ref(null);
 const queryAreaFooter: Ref<HTMLDivElement> = ref(null);
+/** The chart view: its image is copied and saved from the results bar menus */
+const queryChart: Ref<{ copyImage: () => Promise<void>; saveImage: (format: 'png' | 'svg') => Promise<void> }> = ref(null);
 /** Menu of the query editor: its actions plus cut/copy/paste */
 const editorContext: Ref<{ event: MouseEvent; target: HTMLElement; hasSelection: boolean; hasQueryAtCursor: boolean }> = ref(null);
 const resizer: Ref<HTMLDivElement> = ref(null);

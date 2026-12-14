@@ -662,10 +662,9 @@ export const itIT = {
       none: 'Nessuna',
       firstRows: 'Primi {rows} risultati',
       firstRowsTitle: 'Il grafico usa solo i primi {rows} risultati',
-      exportImage: 'Immagine',
-      savePng: 'Salva come PNG',
-      saveSvg: 'Salva come SVG',
-      copyImage: 'Copia immagine',
+      image: 'Immagine',
+      pngImage: 'Immagine PNG',
+      svgImage: 'Immagine SVG',
       imageCopied: 'Immagine copiata negli appunti',
       hasChart: 'Con grafico'
    },
