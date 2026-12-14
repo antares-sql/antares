@@ -22,11 +22,11 @@ export const noteTitle = (note: ConnectionNote): string => {
 // Links are shown without a target, list items without what's in parentheses (as the notes always did)
 const marked = new Marked({
    renderer: {
-      listitem (text: string) {
-         return `<li>${text.replace(/ *\([^)]*\) */g, '')}</li>`;
+      listitem ({ tokens }) {
+         return `<li>${this.parser.parse(tokens).replace(/ *\([^)]*\) */g, '')}</li>`;
       },
-      link (_href: string, _title: string, text: string) {
-         return `<a>${text}</a>`;
+      link ({ tokens }) {
+         return `<a>${this.parser.parseInline(tokens)}</a>`;
       }
    }
 });

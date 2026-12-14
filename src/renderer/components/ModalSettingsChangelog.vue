@@ -15,7 +15,7 @@
 </template>
 <script setup lang="ts">
 import { shell } from 'electron';
-import { Marked } from 'marked';
+import { Marked, RendererObject } from 'marked';
 import { ref } from 'vue';
 
 import BaseIcon from '@/components/BaseIcon.vue';
@@ -49,12 +49,12 @@ const getChangelog = async () => {
          : body;
 
       const escapeAttr = (value: string) => value.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-      const renderer = {
-         link (href: string, title: string, text: string) {
-            return `<a class="changelog-link" href="${escapeAttr(href ?? '')}" title="${escapeAttr(title || '')}" target="_blank">${text}</a>`;
+      const renderer: RendererObject = {
+         link ({ href, title, tokens }) {
+            return `<a class="changelog-link" href="${escapeAttr(href ?? '')}" title="${escapeAttr(title || '')}" target="_blank">${this.parser.parseInline(tokens)}</a>`;
          },
-         listitem (text: string) {
-            return `<li>${stripCommitRefs(text)}</li>`;
+         listitem ({ tokens }) {
+            return `<li>${stripCommitRefs(this.parser.parse(tokens))}</li>`;
          }
       };
 

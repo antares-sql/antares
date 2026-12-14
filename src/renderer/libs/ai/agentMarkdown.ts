@@ -57,19 +57,20 @@ const createRenderer = (dialect?: string) => new Marked({
    breaks: false,
    extensions: [mathExtension],
    renderer: {
-      html (html: string) {
-         return escapeHtml(html);
+      html ({ text }) {
+         return escapeHtml(text);
       },
-      image (_href: string, _title: string | null, text: string) {
+      image ({ text }) {
          return escapeHtml(text ?? '');
       },
-      link (href: string, title: string | null | undefined, text: string) {
+      link ({ href, title, tokens }) {
+         const text = this.parser.parseInline(tokens);
          const url = safeHref(href);
          if (!url) return text;
          const titleAttr = title ? ` title="${escapeHtml(title)}"` : '';
          return `<a href="${escapeHtml(url)}"${titleAttr} data-external>${text}</a>`;
       },
-      code (code: string, infostring: string | undefined) {
+      code ({ text: code, lang: infostring }) {
          const lang = (infostring ?? '').trim().split(/\s+/)[0].toLowerCase();
          const body = lang === 'sql' ? highlightSql(code, dialect) : escapeHtml(code);
          return `<pre class="ai-code"><code>${body}</code></pre>\n`;
