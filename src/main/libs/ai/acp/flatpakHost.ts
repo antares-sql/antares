@@ -58,7 +58,7 @@ async function hostPath (): Promise<string> {
 
    if (error && !stdout) {
       throw new AiError(
-         'agent-not-found',
+         'agent-flatpak',
          `Cannot start programs on the host from the Flatpak sandbox (permission --talk-name=org.freedesktop.Flatpak): ${error.message}`
       );
    }

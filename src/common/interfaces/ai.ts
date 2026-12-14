@@ -56,6 +56,8 @@ export type AiErrorCode =
    | 'agent-unsafe'
    /** Agent CLIs cannot run inside the strictly confined Snap */
    | 'agent-snap'
+   /** Flatpak without the org.freedesktop.Flatpak permission: agents cannot start on the host */
+   | 'agent-flatpak'
    /** The model cannot call tools (built-in agent) */
    | 'model-no-tools';
 

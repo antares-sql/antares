@@ -316,6 +316,7 @@ const resultText = (result: TestResult) => {
    }
    if (result.code === 'agent-not-found') return t('ai.errAgentNotFound');
    if (result.code === 'agent-snap') return t('ai.errSnap');
+   if (result.code === 'agent-flatpak') return t('ai.errFlatpak');
    return result.message;
 };
 

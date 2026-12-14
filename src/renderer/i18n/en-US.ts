@@ -822,6 +822,7 @@ export const enUS = {
       errMcpHttp: 'This agent cannot use the Antares tools (no MCP over HTTP).',
       errDisabled: 'AI agents are disabled in the settings.',
       errSnap: 'AI agents cannot run in the Snap version of Antares: its sandbox cannot start programs installed on your system. Use the deb, AppImage or Flatpak version, or the built-in Ollama agent.',
+      errFlatpak: 'AI agents cannot start from the Flatpak version of Antares without the permission to run programs on your system. Grant it by running "flatpak override --user --talk-name=org.freedesktop.Flatpak it.fabiodistasio.AntaresSQL" in a terminal, then restart Antares. Guide: https://antares-sql.app/docs/ai-agents/',
       errUnsafe: 'This agent is not available: it can use tools that Antares cannot block. Choose another agent in the settings.',
       restartSession: 'Restart session',
       resizePanel: 'Resize AI chat',

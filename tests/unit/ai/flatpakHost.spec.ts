@@ -1,8 +1,15 @@
 import * as os from 'os';
 import * as path from 'path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { agentTmpRoot, flatpakSpawnArgs, isFlatpak, parseHostPath } from '../../../src/main/libs/ai/acp/flatpakHost';
+import { agentTmpRoot, flatpakSpawnArgs, hostAgentConfig, isFlatpak, parseHostPath } from '../../../src/main/libs/ai/acp/flatpakHost';
+
+// flatpak-spawn as it fails without the org.freedesktop.Flatpak permission
+vi.mock('child_process', () => ({
+   execFile: (_file: string, _args: string[], _opts: unknown, cb: (error: Error | null, stdout: string) => void) => {
+      cb(new Error('Portal call failed: org.freedesktop.DBus.Error.ServiceUnknown'), '');
+   }
+}));
 
 describe('flatpak host launch', () => {
    it('detects the sandbox from FLATPAK_ID', () => {
@@ -56,5 +63,10 @@ describe('flatpak host launch', () => {
          '--x',
          'y z'
       ]);
+   });
+
+   it('reports the missing Flatpak permission when flatpak-spawn cannot reach the host', async () => {
+      await expect(hostAgentConfig({ id: 'a', name: 'A', command: 'claude-agent-acp', args: [], env: {} }))
+         .rejects.toMatchObject({ code: 'agent-flatpak' });
    });
 });
