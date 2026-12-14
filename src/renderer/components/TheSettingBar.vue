@@ -411,7 +411,7 @@ if (!connectionsArr.value.length)
       // The accent of the connection, muted like the background of an open folder (opaque: it lies over the explorer)
       background: color-mix(in srgb, var(--primary-color) 28%, var(--bg-settingbar));
       color: var(--settingbar-text);
-      box-shadow: 2px 0 6px 0 var(--shadow-color);
+      box-shadow: 1px 0 3px 0 color-mix(in srgb, var(--shadow-color) 30%, transparent);
       cursor: pointer;
       opacity: 0;
       pointer-events: none;
