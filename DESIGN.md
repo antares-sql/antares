@@ -313,3 +313,4 @@ Everything must work with the keyboard alone and make sense to a screen reader. 
 - [ ] Accessibility (see *Accessible components*): every mouse action has a keyboard path, roles/names/states are exposed, and a mouse click shows no new focus ring.
 - [ ] `npm run lint` passes (eslint + stylelint).
 - [ ] Verified in the running app (`.claude/skills/run-app`), with a screenshot for visual changes.
+- [ ] UX check done (`.claude/skills/ux-check`): real data, repeated use, defaults, space, placement.

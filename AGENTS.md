@@ -139,6 +139,7 @@ VS Code debugging: run `npm run debug`, then the **Electron: All** compound in [
 - Conventional Commits (commitlint: `feat|fix|docs|chore|style|refactor|build|ci|test|revert|perf`, subject not upper/Pascal/Start case). Scopes: `UI, core, MySQL, PostgreSQL, SQLite, Firebird SQL, SQL Server, Windows, Linux, MacOS, translation, deps, Flatpak`.
 - Work on `develop`; `master` is the release branch. Releases via `standard-version` (`npm run release` / `release:beta`).
 - New UI strings go in `src/renderer/i18n/en-US.ts` first; other locales fall back to English.
+- **After a change users can see** in the renderer, run the UX check ([.claude/skills/ux-check](.claude/skills/ux-check/SKILL.md)) in the real app before calling it done: usability and simplicity are what Antares is chosen for.
 
 ## Accessibility
 
