@@ -192,11 +192,24 @@ export const useAiChatStore = defineStore('aiChat', {
          await chatDeps.cancel(uid);
       },
 
-      /** Kills the agent: the next prompt starts a new session (the chat stays) */
-      async restart (uid: string) {
+      /**
+       * Kills the agent: the next prompt starts a new session (the chat stays).
+       * From an error of the chat (errorId): the error goes away and a message the agent never answered is sent again
+       */
+      async restart (uid: string, errorId?: string) {
          await chatDeps.stop(uid);
          this.sessionAgents[uid] = null;
-         this.chats[uid] = { ...this.chat(uid), busy: false };
+         if (!errorId) {
+            this.chats[uid] = { ...this.chat(uid), busy: false };
+            return;
+         }
+
+         const items = this.chat(uid).items.filter((i: AiChatItem) => i.id !== errorId);
+         const lastUser = items.map((i: AiChatItem) => i.kind).lastIndexOf('user');
+         const user = items[lastUser];
+         const unanswered = user?.kind === 'user' && !items.slice(lastUser + 1).some((i: AiChatItem) => i.kind === 'agent');
+         this.chats[uid] = { ...this.chat(uid), items: unanswered ? items.slice(0, lastUser) : items, busy: false };
+         if (unanswered && user.kind === 'user') await this.send(uid, user.text);
       },
 
       /** request_tab_access: asks in the chat, resolves with the user's answer (denied if the chat is cleared) */

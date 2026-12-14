@@ -598,7 +598,7 @@ const openChat = (id: string) => {
    scrollToEnd();
 };
 const selectTab = (tab: string) => workspacesStore.selectTab({ uid: props.connection.uid, tab });
-const restart = () => aiChat.restart(props.connection.uid);
+const restart = (errorId: string) => aiChat.restart(props.connection.uid, errorId);
 const close = () => settingsStore.changeAiPanelOpen(false);
 const openSettings = () => useApplicationStore().showSettingModal('ai');
 

@@ -145,6 +145,39 @@ describe('AI chat store', () => {
       expect(store.chat('w1').items).toHaveLength(1);
    });
 
+   it('restart from an error sends again the message the agent never answered', async () => {
+      const store = useAiChatStore();
+      store.subscribe();
+      const sent = store.send('w1', 'hello');
+      deps.emit({ workspaceUid: 'w1', kind: 'error', error: { code: 'agent-init-timeout', message: 'timeout' } });
+      deps.resolvePrompt({ status: 'error', response: 'timeout' });
+      await sent;
+      const error = store.chat('w1').items.at(-1);
+      expect(error).toMatchObject({ kind: 'error' });
+
+      store.restart('w1', error.id);
+      await vi.waitFor(() => expect(deps.chatDeps.prompt).toHaveBeenCalledTimes(2));
+      expect(deps.chatDeps.stop).toHaveBeenCalledWith('w1');
+      expect(store.chat('w1').busy).toBe(true);
+      expect(store.chat('w1').items).toEqual([expect.objectContaining({ kind: 'user', text: 'hello' })]);
+      expect(deps.chatDeps.prompt.mock.calls[1][0].prompt.at(-1)).toEqual({ type: 'text', text: 'hello' });
+   });
+
+   it('restart from an error after an answer only removes the error', async () => {
+      const store = useAiChatStore();
+      store.subscribe();
+      const sent = store.send('w1', 'hello');
+      deps.emit(update('w1', 'hi'));
+      deps.resolvePrompt({ status: 'success', response: { stopReason: 'end_turn' } });
+      await sent;
+      deps.emit({ workspaceUid: 'w1', kind: 'ended', error: { code: 'agent-exited', message: 'exit 1' } });
+      const error = store.chat('w1').items.at(-1);
+
+      await store.restart('w1', error.id);
+      expect(deps.chatDeps.prompt).toHaveBeenCalledTimes(1);
+      expect(store.chat('w1').items.map(i => i.kind)).toEqual(['user', 'agent']);
+   });
+
    it('an access request waits for the answer', async () => {
       const store = useAiChatStore();
       const answer = store.requestAccess('w1', { tabUid: 't1', tabName: 'Query #1', reason: 'r' });

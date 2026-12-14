@@ -130,7 +130,7 @@
             v-if="item.code === 'agent-exited' || item.code === 'agent-init-timeout' || item.code === 'agent-protocol'"
             type="button"
             class="btn btn-sm"
-            @click="emit('restart')"
+            @click="emit('restart', item.id)"
          >
             {{ t('ai.restartSession') }}
          </button>
@@ -153,7 +153,7 @@ const props = defineProps({
    loginCommand: { type: String, default: '' }
 });
 
-const emit = defineEmits<{ 'open-settings': []; restart: []; 'select-tab': [tabUid: string]; answer: [itemId: string, granted: boolean] }>();
+const emit = defineEmits<{ 'open-settings': []; restart: [errorId: string];'select-tab': [tabUid: string]; answer: [itemId: string, granted: boolean] }>();
 
 const { t } = useI18n();
 
