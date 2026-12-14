@@ -30,6 +30,8 @@ export interface ChartOptionInput {
    palette: string[];
    textColor: string;
    gridColor: string;
+   /** Tooltip background, as the app's menus */
+   tooltipColor: string;
    animation: boolean;
    /** Fill patterns on the marks besides the colors (setting, for color blindness and print) */
    patterns?: boolean;
@@ -77,6 +79,9 @@ const isTimeAxis = (fields: ChartField[], column: string) => {
    const field = fields.find(f => f.name === column);
    return !!field && TIME_AXIS_TYPES.has((field.type ?? '').toUpperCase().replace(/\(.*\)/, '').trim());
 };
+
+const isDateOnly = (fields: ChartField[], column: string) =>
+   types.DATE.includes((fields.find(f => f.name === column)?.type ?? '').toUpperCase().replace(/\(.*\)/, '').trim());
 
 /** Distinct values in order of first appearance */
 const distinct = (rows: Record<string, unknown>[], column: string) => [...new Set(rows.map(row => toLabel(row[column])))];
@@ -126,7 +131,7 @@ function axisSeries (config: ChartConfig, rows: Record<string, unknown>[], timeA
 
 /** The ECharts option drawing `rows` as `config` says. Pure: no DOM, no ECharts instance */
 export function buildChartOption (input: ChartOptionInput): ChartOptionResult {
-   const { config, fields, palette, textColor, gridColor, animation, patterns = false, locale } = input;
+   const { config, fields, palette, textColor, gridColor, tooltipColor, animation, patterns = false, locale } = input;
    const rows = input.rows.slice(0, CHART_MAX_ROWS);
    const truncated = input.rows.length > CHART_MAX_ROWS;
 
@@ -137,6 +142,16 @@ export function buildChartOption (input: ChartOptionInput): ChartOptionResult {
       textStyle: { color: textColor },
       aria: { enabled: true, decal: { show: patterns } }
    };
+
+   const numberFormat = new Intl.NumberFormat(locale);
+   const formatNumber = (value: unknown) => typeof value === 'number' ? numberFormat.format(value) : String(value ?? NULL_LABEL);
+   const tooltip = (trigger: 'axis' | 'item') => ({
+      trigger,
+      backgroundColor: tooltipColor,
+      borderColor: gridColor,
+      textStyle: { color: textColor },
+      valueFormatter: formatNumber
+   });
 
    const axisStyle = {
       axisLine: { lineStyle: { color: gridColor } },
@@ -174,7 +189,7 @@ export function buildChartOption (input: ChartOptionInput): ChartOptionResult {
          const data = rows.map(row => ({ name: toLabel(row[config.x]), value: toNumber(row[config.y[0]]) }));
          option = {
             ...base,
-            tooltip: { trigger: 'item' },
+            tooltip: tooltip('item'),
             legend: legend(data.length),
             series: [{ type: 'pie', name: config.y[0], radius: ['0%', '70%'], data, label: { color: textColor } }]
          };
@@ -190,17 +205,18 @@ export function buildChartOption (input: ChartOptionInput): ChartOptionResult {
          }));
          option = {
             ...base,
-            tooltip: { trigger: 'item' },
+            tooltip: tooltip('item'),
             legend: legend(series.length),
             grid,
             xAxis: { type: 'value', name: config.x, scale: true, ...axisStyle },
-            yAxis: { type: 'value', scale: true, ...axisStyle },
+            yAxis: { type: 'value', scale: true, ...axisStyle, axisLabel: { color: textColor, formatter: formatNumber } },
             series
          };
          break;
       }
       default: {
          const timeAxis = isTimeAxis(fields, config.x);
+         const timeFormat = new Intl.DateTimeFormat(locale, isDateOnly(fields, config.x) ? { dateStyle: 'medium' } : { dateStyle: 'medium', timeStyle: 'medium' });
          // With seriesBy the X values are shared by the series; without, every row is a point, as in the grid
          const categories = timeAxis ? [] : config.seriesBy ? distinct(rows, config.x) : rows.map(row => toLabel(row[config.x]));
          const series = axisSeries(config, rows, timeAxis, categories).map(s => ({
@@ -210,13 +226,18 @@ export function buildChartOption (input: ChartOptionInput): ChartOptionResult {
          }));
          option = {
             ...base,
-            tooltip: { trigger: 'axis' },
+            tooltip: tooltip('axis'),
             legend: legend(series.length),
             grid,
             xAxis: timeAxis
-               ? { type: 'time', ...axisStyle }
+               ? {
+                  type: 'time',
+                  ...axisStyle,
+                  // Header of the tooltip: DATE columns have no time of day
+                  axisPointer: { label: { formatter: ({ value }: { value: unknown }) => timeFormat.format(value as number) } }
+               }
                : { type: 'category', data: categories, ...axisStyle },
-            yAxis: { type: 'value', ...axisStyle },
+            yAxis: { type: 'value', ...axisStyle, axisLabel: { color: textColor, formatter: formatNumber } },
             series
          };
       }

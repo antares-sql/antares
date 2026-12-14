@@ -223,6 +223,7 @@ const currentOption = (animation = !isReducedMotion()) => {
       palette: readChartPalette(name => style.getPropertyValue(name), appearance.value),
       textColor: cssVar(style, '--text', appearance.value === 'dark' ? '#efefef' : '#1d1d1d'),
       gridColor: cssVar(style, '--border', '#888888'),
+      tooltipColor: cssVar(style, '--bg-raised', appearance.value === 'dark' ? '#3f3f3f' : '#ffffff'),
       animation,
       patterns: chartPatterns.value,
       locale: locale.value

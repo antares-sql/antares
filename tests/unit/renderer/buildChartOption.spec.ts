@@ -7,7 +7,7 @@ const palette = ['#111111', '#222222', '#333333', '#444444', '#555555', '#666666
 const f = (name: string, type: string): ChartField => ({ name, type });
 
 const build = (config: ChartConfig, fields: ChartField[], rows: Record<string, unknown>[], animation = true, patterns = false) =>
-   buildChartOption({ config, fields, rows, palette, textColor: '#eeeeee', gridColor: '#999999', animation, patterns, locale: 'it-IT' });
+   buildChartOption({ config, fields, rows, palette, textColor: '#eeeeee', gridColor: '#999999', tooltipColor: '#333333', animation, patterns, locale: 'it-IT' });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const seriesOf = (option: any) => option.series as any[];
@@ -145,5 +145,31 @@ describe('chart option from query rows', () => {
       const rows = [{ x: 'a', n: 1 }];
       const fields = [f('x', 'VARCHAR'), f('n', 'INT')];
       expect(build({ v: 1, type: 'bar', x: 'x', y: ['n'] }, fields, rows, true, true).option.aria).toEqual({ enabled: true, decal: { show: true } });
+   });
+
+   it('tooltip in the theme colors, numbers formatted for the locale', () => {
+      const rows = [{ x: 'a', n: 1234.5 }];
+      const fields = [f('x', 'VARCHAR'), f('n', 'DECIMAL')];
+      for (const type of ['bar', 'pie', 'scatter'] as const) {
+         // eslint-disable-next-line @typescript-eslint/no-explicit-any
+         const tooltip = build({ v: 1, type, x: type === 'scatter' ? 'n' : 'x', y: ['n'] }, fields, rows).option.tooltip as any;
+         expect(tooltip.backgroundColor).toBe('#333333');
+         expect(tooltip.textStyle.color).toBe('#eeeeee');
+         expect(tooltip.valueFormatter(1234.5)).toBe(new Intl.NumberFormat('it-IT').format(1234.5));
+      }
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const yAxis = build({ v: 1, type: 'bar', x: 'x', y: ['n'] }, fields, rows).option.yAxis as any;
+      expect(yAxis.axisLabel.formatter(10000)).toBe(new Intl.NumberFormat('it-IT').format(10000));
+   });
+
+   it('time axis tooltip: DATE columns without the time, timestamps with it', () => {
+      const ms = new Date(2026, 3, 1, 15, 30).getTime();
+      const at = (type: string) => {
+         // eslint-disable-next-line @typescript-eslint/no-explicit-any
+         const xAxis = build({ v: 1, type: 'line', x: 'd', y: ['n'] }, [f('d', type), f('n', 'INT')], [{ d: ms, n: 1 }]).option.xAxis as any;
+         return xAxis.axisPointer.label.formatter({ value: ms });
+      };
+      expect(at('DATE')).toBe(new Intl.DateTimeFormat('it-IT', { dateStyle: 'medium' }).format(ms));
+      expect(at('TIMESTAMP')).toBe(new Intl.DateTimeFormat('it-IT', { dateStyle: 'medium', timeStyle: 'medium' }).format(ms));
    });
 });
