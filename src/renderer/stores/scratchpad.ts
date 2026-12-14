@@ -1,3 +1,4 @@
+import { ChartConfig } from 'common/interfaces/charts';
 import Store from 'electron-store';
 import { defineStore } from 'pinia';
 
@@ -11,6 +12,8 @@ export interface ConnectionNote {
    type: TagCode;
    note: string;
    date: Date;
+   /** Saved queries: chart of the result, given to the tab that opens the query */
+   chart?: ChartConfig;
 }
 
 const persistentStore = new Store({ name: 'notes' });

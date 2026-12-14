@@ -65,6 +65,15 @@ describe('chart state of the query tabs', () => {
    it('a new query tab can be born with a chart', () => {
       store.newTab({ uid: 'w1', type: 'query', content: 'SELECT 2', chart });
       expect(store.workspaces[0].tabs[1].chart).toEqual(chart);
+      // A saved query with a chart shows it as soon as it runs
+      expect(store.workspaces[0].tabs[1].resultView).toBe('chart');
+   });
+
+   it('replacing the content with a chart shows the chart, without one the grid', () => {
+      store.updateTabContent({ uid: 'w1', tab: 't1', type: 'query', content: 'SELECT 6', chart });
+      expect(tab().resultView).toBe('chart');
+      store.updateTabContent({ uid: 'w1', tab: 't1', type: 'query', content: 'SELECT 7', chart: null });
+      expect(tab().resultView).toBe('grid');
    });
 
    it('updateTabContent replaces the chart when given, keeps it otherwise', () => {

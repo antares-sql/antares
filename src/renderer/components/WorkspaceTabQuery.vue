@@ -1015,7 +1015,8 @@ const saveQuery = () => {
       date: new Date(),
       note: query.value,
       isArchived: false,
-      title: queryName.value
+      title: queryName.value,
+      ...(props.tab.chart ? { chart: toRaw(props.tab.chart) } : {})
    });
    isQuerySaved.value = true;
 };

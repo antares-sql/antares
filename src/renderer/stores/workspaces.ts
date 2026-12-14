@@ -609,7 +609,8 @@ export const useWorkspacesStore = defineStore('workspaces', {
             content: content || '',
             autorun: !!autorun,
             filePath: filePath || '',
-            ...(chart ? { chart } : {})
+            // A saved query with a chart shows it as soon as it runs
+            ...(chart ? { chart, resultView: 'chart' as const } : {})
          };
 
          this.workspaces = (this.workspaces as Workspace[]).map(workspace => {
@@ -648,7 +649,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
                            elementType,
                            filePath,
                            // `undefined` is not saved: a null chart leaves the stored tab without one
-                           ...(chart !== undefined ? { chart: chart ?? undefined } : {})
+                           ...(chart !== undefined ? { chart: chart ?? undefined, resultView: chart ? 'chart' as const : 'grid' as const } : {})
                         };
                      }
 
