@@ -135,7 +135,8 @@
   }
 
   .th.is-numeric .table-column-title {
-    justify-content: flex-end;
+    // safe: a title wider than its narrowed column starts on the left, as the other titles, instead of spilling
+    justify-content: safe flex-end;
 
     // The sort arrow (or its invisible placeholder) before the title, which stays flush with the values
     .sort-icon {
