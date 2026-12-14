@@ -4,7 +4,7 @@ import { isNumericType } from '../../../src/common/libs/numericType';
 
 describe('isNumericType', () => {
    it('recognizes numeric types, with modifiers and driver names', () => {
-      for (const type of ['INT', 'int unsigned', 'DECIMAL(10,2)', 'NEWDECIMAL', 'INT128', 'DECFLOAT', 'DOUBLE PRECISION', 'MONEY', 'BIGSERIAL', 'bigint unsigned zerofill', 'int2', 'INT4', 'int8', 'FLOAT4', 'float8'])
+      for (const type of ['INT', 'int unsigned', 'DECIMAL(10,2)', 'NEWDECIMAL', 'INT128', 'DECFLOAT', 'DOUBLE PRECISION', 'MONEY', 'BIGSERIAL', 'bigint unsigned zerofill', 'int2', 'INT4', 'int8', 'FLOAT4', 'float8', 'UNSIGNED BIG INT', 'big int'])
          expect(isNumericType(type), type).toBe(true);
    });
 
