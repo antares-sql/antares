@@ -119,6 +119,16 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
       return fieldType;
    }
 
+   /** Quoted identifier (embedded quotes doubled): object names come from the server */
+   private _id (name: string) {
+      return this._dialect.quoteIdentifier(name);
+   }
+
+   /** String literal (embedded quotes doubled) */
+   private _str (value: string) {
+      return this._dialect.quoteString(value);
+   }
+
    getTypeInfo (type: string): antares.TypeInformations {
       return this._ddl.getTypeInfo(type);
    }
@@ -345,7 +355,7 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
          LEFT JOIN RDB$FIELDS f ON r.RDB$FIELD_SOURCE = f.RDB$FIELD_NAME
          -- LEFT JOIN RDB$COLLATIONS coll ON f.RDB$COLLATION_ID = coll.RDB$COLLATION_ID
          LEFT JOIN RDB$CHARACTER_SETS cset ON f.RDB$CHARACTER_SET_ID = cset.RDB$CHARACTER_SET_ID
-         WHERE r.RDB$RELATION_NAME='${table}'
+         WHERE r.RDB$RELATION_NAME=${this._str(table)}
          ORDER BY r.RDB$FIELD_POSITION;
       `);
 
@@ -381,7 +391,7 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
    }
 
    async getTableApproximateCount ({ table }: { schema: string; table: string }): Promise<number> {
-      const { rows } = await this.raw(`SELECT COUNT(*) AS nRows FROM "${table}"`);
+      const { rows } = await this.raw(`SELECT COUNT(*) AS nRows FROM ${this._id(table)}`);
 
       return rows.length ? rows[0].NROWS : 0;
    }
@@ -419,7 +429,7 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
             JOIN rdb$index_segments sg ON ix.rdb$index_name = sg.rdb$index_name
             LEFT JOIN rdb$relation_constraints rc ON rc.rdb$index_name = ix.rdb$index_name
          WHERE
-            ix.rdb$relation_name = '${table}'
+            ix.rdb$relation_name = ${this._str(table)}
          ORDER BY
             ix.rdb$index_name, sg.rdb$field_position
       `);
@@ -478,7 +488,7 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
             RDB$REF_CONSTRAINTS RC,
             RDB$INDEX_SEGMENTS ISP,
             RDB$INDEX_SEGMENTS ISF
-         WHERE FK.RDB$RELATION_NAME = '${table}' 
+         WHERE FK.RDB$RELATION_NAME = ${this._str(table)} 
             and FK.RDB$CONSTRAINT_NAME = RC.RDB$CONSTRAINT_NAME 
             and PK.RDB$CONSTRAINT_NAME = RC.RDB$CONST_NAME_UQ 
             and ISP.RDB$INDEX_NAME = PK.RDB$INDEX_NAME 
@@ -616,7 +626,7 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
          const { rows } = await this.raw<antares.QueryResult<{ INDEX_NAME: string }>>(`
             SELECT rdb$index_name AS INDEX_NAME
             FROM rdb$relation_constraints
-            WHERE rdb$relation_name = '${params.table}' AND rdb$index_name IS NOT NULL
+            WHERE rdb$relation_name = ${this._str(params.table)} AND rdb$index_name IS NOT NULL
          `);
          constraintIndexes = new Set(rows.map(row => row.INDEX_NAME.trim()));
       }
@@ -642,7 +652,7 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
       const sql = `
          SELECT rdb$view_source as sql
          FROM rdb$relations
-         WHERE rdb$relation_name = '${view}'
+         WHERE rdb$relation_name = ${this._str(view)}
       `;
       const results = await this.raw(sql);
 
@@ -681,7 +691,7 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
             RDB$TRIGGER_TYPE as type
          FROM RDB$TRIGGERS
          WHERE RDB$SYSTEM_FLAG=0
-         AND RDB$TRIGGER_NAME = '${trigger}';
+         AND RDB$TRIGGER_NAME = ${this._str(trigger)};
       `;
       const results = await this.raw(sql);
 
@@ -745,7 +755,7 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
       if (!this._systemColumns.has(key)) {
          this._systemColumns.set(key, this.raw<antares.QueryResult<{ FOUND: number }>>(`
             SELECT COUNT(*) AS FOUND FROM RDB$RELATION_FIELDS
-            WHERE RDB$RELATION_NAME = '${relation}' AND RDB$FIELD_NAME = '${field}'
+            WHERE RDB$RELATION_NAME = ${this._str(relation)} AND RDB$FIELD_NAME = ${this._str(field)}
          `).then(({ rows }) => Number(rows[0]?.FOUND) > 0).catch(() => false));
       }
       return this._systemColumns.get(key);
@@ -778,7 +788,7 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
             ${await this._hasSystemColumn('RDB$PROCEDURES', 'RDB$SQL_SECURITY') ? 'RDB$SQL_SECURITY' : 'NULL'} AS SECURITY
          FROM RDB$PROCEDURES 
          WHERE RDB$SYSTEM_FLAG = 0
-         AND RDB$PROCEDURE_NAME = '${routine}';
+         AND RDB$PROCEDURE_NAME = ${this._str(routine)};
       `);
 
       if (procedure) {
@@ -793,7 +803,7 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
             FROM RDB$PROCEDURE_PARAMETERS p
             JOIN RDB$FIELDS f ON f.RDB$FIELD_NAME = p.RDB$FIELD_SOURCE
             WHERE p.RDB$SYSTEM_FLAG = 0
-            AND RDB$PROCEDURE_NAME = '${routine}'
+            AND RDB$PROCEDURE_NAME = ${this._str(routine)}
             ORDER BY p.RDB$PARAMETER_TYPE, p.RDB$PARAMETER_NUMBER
          `);
 

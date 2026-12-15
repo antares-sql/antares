@@ -22,6 +22,10 @@ interface EngineSetup {
    prepare?: string[];
    pwned: (schema: string) => string;
    textType: string;
+   /** No DROP ... IF EXISTS: errors of missing objects are ignored */
+   noIfExists?: boolean;
+   /** Tables are not qualified by schema */
+   noSchemaRef?: boolean;
 }
 
 const setups: Partial<Record<EngineName, EngineSetup>> = {
@@ -57,6 +61,18 @@ const setups: Partial<Record<EngineName, EngineSetup>> = {
       prepare: ['CREATE OR REPLACE FUNCTION it_hostile_fn() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$'],
       pwned: schema => `SELECT table_name AS name FROM information_schema.tables WHERE table_schema = '${schema}' AND table_name = 'pwned'`,
       textType: 'VARCHAR'
+   },
+   firebird: {
+      lit: 'lit\'; CREATE TABLE pwned (a INT); --',
+      ident: 'ident"; CREATE TABLE pwned (a INT); --',
+      q: name => `"${name.replaceAll('"', '""')}"`,
+      createTable: table => `CREATE TABLE ${table} ("id" INTEGER NOT NULL PRIMARY KEY, "v" VARCHAR(10))`,
+      createChild: (child, parent) => `CREATE TABLE ${child} ("pid" INTEGER REFERENCES ${parent})`,
+      createTrigger: (trigger, table) => `CREATE TRIGGER "${trigger.replaceAll('"', '""')}" FOR ${table} AFTER INSERT AS BEGIN END`,
+      pwned: () => 'SELECT RDB$RELATION_NAME AS name FROM RDB$RELATIONS WHERE RDB$RELATION_NAME IN (\'PWNED\', \'pwned\')',
+      textType: 'VARCHAR',
+      noIfExists: true,
+      noSchemaRef: true
    }
 };
 setups.maria = setups.mysql;
@@ -67,29 +83,40 @@ for (const engine of getTestEngines().filter(e => setups[e.name])) {
 
    describe.sequential(`${engine.name} hostile object names`, () => {
       const { schema } = engine;
-      const ref = (name: string) => engine.name === 'sqlite' ? q(name) : `${q(schema)}.${q(name)}`;
+      const ref = (name: string) => engine.name === 'sqlite' || setup.noSchemaRef ? q(name) : `${q(schema)}.${q(name)}`;
+      const drop = (kind: string, name: string) => setup.noIfExists
+         ? run(`DROP ${kind} ${ref(name)}`).catch((): null => null)
+         : run(`DROP ${kind} IF EXISTS ${ref(name)}`);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       let client: any;
 
       const run = async (sql: string) => client.raw(sql, { split: false });
 
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const structure = async (): Promise<any> => {
+         const dbs = await client.getStructure(new Set([schema]));
+         return dbs.find((s: { name: string }) => s.name === schema) ?? dbs[0];
+      };
+
+      const dropPwned = async () => {
+         if (setup.noIfExists) await run('DROP TABLE pwned').catch((): null => null);
+         else await run(`DROP TABLE IF EXISTS ${ref('pwned')}`);
+      };
+
       const dropAll = async () => {
          for (const name of [setup.lit, setup.ident]) {
-            for (const sql of [
-               `DROP VIEW IF EXISTS ${ref(`${name}_view`)}`,
-               `DROP TABLE IF EXISTS ${ref(`${name}_child`)}`,
-               `DROP TABLE IF EXISTS ${ref(`${name}_copy`)}`,
-               `DROP TABLE IF EXISTS ${ref(name)}`
-            ])
-               await run(sql);
+            await drop('VIEW', `${name}_view`);
+            await drop('TABLE', `${name}_child`);
+            await drop('TABLE', `${name}_copy`);
+            await drop('TABLE', name);
          }
-         await run(`DROP TABLE IF EXISTS ${ref('pwned')}`);
+         await dropPwned();
       };
 
       /** Fails if a statement carried by a name ran, then removes its trace for the next test */
       const expectNoInjection = async () => {
          const { rows } = await run(setup.pwned(schema));
-         await run(`DROP TABLE IF EXISTS ${ref('pwned')}`);
+         await dropPwned();
          expect(rows).toEqual([]);
       };
 
@@ -100,8 +127,8 @@ for (const engine of getTestEngines().filter(e => setups[e.name])) {
             await run(sql);
          for (const name of [setup.lit, setup.ident]) {
             await run(setup.createTable(ref(name)));
-            await run(`CREATE INDEX ${q(`${name}_idx`)} ON ${ref(name)} (v)`);
-            await run(`CREATE VIEW ${ref(`${name}_view`)} AS SELECT id FROM ${ref(name)}`);
+            await run(`CREATE INDEX ${q(`${name}_idx`)} ON ${ref(name)} (${q('v')})`);
+            await run(`CREATE VIEW ${ref(`${name}_view`)} AS SELECT ${q('id')} FROM ${ref(name)}`);
             await run(setup.createTrigger(`${name}_trg`, ref(name), schema));
             await run(setup.createChild(ref(`${name}_child`), ref(name)));
          }
@@ -121,7 +148,7 @@ for (const engine of getTestEngines().filter(e => setups[e.name])) {
             const trigger = setup.triggerId ? setup.triggerId(table, `${table}_trg`) : `${table}_trg`;
 
             it('lists the structure', async () => {
-               const db = (await client.getStructure(new Set([schema]))).find((s: { name: string }) => s.name === schema);
+               const db = await structure();
                expect(db.tables.map((t: { name: string }) => t.name)).toContain(table);
                expect(db.triggers.map((t: { name: string }) => t.name)).toContain(trigger);
                await expectNoInjection();
@@ -137,11 +164,13 @@ for (const engine of getTestEngines().filter(e => setups[e.name])) {
                expect(indexes.filter((i: { type: string }) => i.type === 'PRIMARY')).toHaveLength(1);
                expect(indexes.filter((i: { type: string }) => i.type !== 'PRIMARY').map((i: { name: string }) => i.name)).toEqual([`${table}_idx`]);
 
-               const ddl: string = await client.getTableDll({ schema, table });
-               if (engine.name === 'sqlite')
-                  expect(ddl).toBe(`CREATE TABLE ${q(table)} (id INTEGER PRIMARY KEY, v TEXT);\nCREATE INDEX ${q(`${table}_idx`)} ON ${q(table)} (v);`);
-               else
-                  expect(ddl).toContain(q(table));
+               if (engine.customizations.tableDdl) {
+                  const ddl: string = await client.getTableDll({ schema, table });
+                  if (engine.name === 'sqlite')
+                     expect(ddl).toBe(`CREATE TABLE ${q(table)} (id INTEGER PRIMARY KEY, v TEXT);\nCREATE INDEX ${q(`${table}_idx`)} ON ${q(table)} (${q('v')});`);
+                  else
+                     expect(ddl).toContain(q(table));
+               }
 
                const [key] = await client.getKeyUsage({ schema, table: `${table}_child` });
                expect(key).toMatchObject({ refTable: table, refField: 'id' });
@@ -155,9 +184,13 @@ for (const engine of getTestEngines().filter(e => setups[e.name])) {
             });
 
             it('duplicates, truncates and alters the table', async () => {
-               await client.duplicateTable({ schema, table });
-               await client.truncateTable({ schema, table: `${table}_copy` });
-               await client.dropTable({ schema, table: `${table}_copy` });
+               if (engine.customizations.tableDuplicate) {
+                  await client.duplicateTable({ schema, table });
+                  await client.truncateTable({ schema, table: `${table}_copy` });
+                  await client.dropTable({ schema, table: `${table}_copy` });
+               }
+               else
+                  await client.truncateTable({ schema, table });
 
                const fields = await client.getTableColumns({ schema, table });
                const added = { name: 'extra', type: setup.textType, charLength: 10, nullable: true, default: null as null, order: 3, comment: 'it\'s; DROP TABLE x; --' };
@@ -184,7 +217,7 @@ for (const engine of getTestEngines().filter(e => setups[e.name])) {
                });
 
                expect((await client.getTableColumns({ schema, table })).map((c: { name: string }) => c.name)).toEqual(['id', 'v', 'extra']);
-               const db = (await client.getStructure(new Set([schema]))).find((s: { name: string }) => s.name === schema);
+               const db = await structure();
                expect(db.triggers.map((t: { name: string }) => t.name)).toContain(trigger);
                await expectNoInjection();
             });
@@ -195,7 +228,7 @@ for (const engine of getTestEngines().filter(e => setups[e.name])) {
                await client.dropTable({ schema, table: `${table}_child` });
                await client.dropTable({ schema, table });
 
-               const db = (await client.getStructure(new Set([schema]))).find((s: { name: string }) => s.name === schema);
+               const db = await structure();
                expect(db.tables.map((t: { name: string }) => t.name)).not.toContain(table);
                await expectNoInjection();
             });

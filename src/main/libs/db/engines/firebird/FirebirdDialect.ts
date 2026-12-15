@@ -8,7 +8,7 @@ import { QueryDialect } from '../../core/QueryDialect';
  */
 export class FirebirdDialect extends QueryDialect {
    quoteIdentifier (name: string) {
-      return `"${name}"`;
+      return `"${name.replaceAll('"', '""')}"`;
    }
 
    dateTimeLiteral (value: string) {

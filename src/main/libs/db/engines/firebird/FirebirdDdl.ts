@@ -2,13 +2,20 @@ import dataTypes from 'common/data-types/firebird';
 import * as antares from 'common/interfaces/antares';
 
 import { DdlGenerator } from '../../core/DdlGenerator';
+import { FirebirdDialect } from './FirebirdDialect';
 
 /**
  * Builds DDL statements. Pure: returns SQL, never executes it.
  */
 export class FirebirdDdl extends DdlGenerator {
+   private readonly _dialect = new FirebirdDialect();
+
    constructor () {
       super(dataTypes);
+   }
+
+   private _q (name: string) {
+      return this._dialect.quoteIdentifier(name);
    }
 
    createTable (params: antares.CreateTableParams): string {
@@ -22,7 +29,7 @@ export class FirebirdDdl extends DdlGenerator {
       const newIndexes: string[] = [];
       const newForeigns: string[] = [];
 
-      let sql = `CREATE TABLE "${options.name}"`;
+      let sql = `CREATE TABLE ${this._q(options.name)}`;
 
       // ADD FIELDS
       fields.forEach(field => {
@@ -34,7 +41,7 @@ export class FirebirdDdl extends DdlGenerator {
             return;
          }
 
-         newColumns.push(`"${field.name}"
+         newColumns.push(`${this._q(field.name)}
             ${field.type.toUpperCase()}${length ? `(${length})` : ''}
             ${field.default !== null ? `DEFAULT ${field.default || '\'\''}` : ''}
             ${field.nullable ? '' : 'NOT NULL'}`);
@@ -52,8 +59,8 @@ export class FirebirdDdl extends DdlGenerator {
       // ADD FOREIGN KEYS
       foreigns.forEach(foreign => {
          newForeigns.push(`
-            ADD CONSTRAINT "${foreign.constraintName}" 
-            FOREIGN KEY ("${foreign.field}") REFERENCES "${foreign.refTable}" ("${foreign.refField}") 
+            ADD CONSTRAINT ${this._q(foreign.constraintName)} 
+            FOREIGN KEY (${this._q(foreign.field)}) REFERENCES ${this._q(foreign.refTable)} (${this._q(foreign.refField)}) 
             ${foreign.onUpdate !== 'RESTRICT' ? `ON UPDATE ${foreign.onUpdate}` : ''}
             ${foreign.onDelete !== 'RESTRICT' ? `ON DELETE ${foreign.onDelete}` : ''}
          `);
@@ -65,7 +72,7 @@ export class FirebirdDdl extends DdlGenerator {
          sql = `${sql}; ${plainIndexes.join('; ')}`;
 
       if (newForeigns.length)
-         sql = `${sql}; ALTER TABLE "${options.name}" ${newForeigns.join(';')}`;
+         sql = `${sql}; ALTER TABLE ${this._q(options.name)} ${newForeigns.join(';')}`;
 
       return sql;
    }
@@ -84,7 +91,7 @@ export class FirebirdDdl extends DdlGenerator {
          foreignChanges
       } = params;
 
-      let sql = `ALTER TABLE "${table}" `;
+      let sql = `ALTER TABLE ${this._q(table)} `;
       const alterColumns: string[] = [];
       const newForeigns: string[] = [];
       const dropPlainIndexes: string[] = [];
@@ -110,7 +117,7 @@ export class FirebirdDdl extends DdlGenerator {
             return;
          }
 
-         alterColumns.push(`ADD "${addition.name}"
+         alterColumns.push(`ADD ${this._q(addition.name)}
             ${addition.type.toUpperCase()}${length ? `(${length})` : ''} 
             ${addition.default !== null ? `DEFAULT ${addition.default || '\'\''}` : ''}
             ${addition.nullable ? '' : 'NOT NULL'}`);
@@ -127,8 +134,8 @@ export class FirebirdDdl extends DdlGenerator {
       // ADD FOREIGN KEYS
       foreignChanges.additions.forEach(foreign => {
          newForeigns.push(`
-            ADD CONSTRAINT "${foreign.constraintName}" 
-            FOREIGN KEY ("${foreign.field}") REFERENCES "${foreign.refTable}" ("${foreign.refField}") 
+            ADD CONSTRAINT ${this._q(foreign.constraintName)} 
+            FOREIGN KEY (${this._q(foreign.field)}) REFERENCES ${this._q(foreign.refTable)} (${this._q(foreign.refField)}) 
             ${foreign.onUpdate !== 'RESTRICT' ? `ON UPDATE ${foreign.onUpdate}` : ''}
             ${foreign.onDelete !== 'RESTRICT' ? `ON DELETE ${foreign.onDelete}` : ''}
          `);
@@ -144,34 +151,34 @@ export class FirebirdDdl extends DdlGenerator {
             // A regular column can not become computed (nor the opposite): a computed one is added in its place
             if (!change.generated)
                throw new Error(`Firebird can't turn the computed column "${change.name}" into a regular one: create a new column instead`);
-            alterColumns.push(`DROP "${change.orgName}"`);
+            alterColumns.push(`DROP ${this._q(change.orgName)}`);
             alterColumns.push(`ADD ${this._computedColumn(change)}`);
             return;
          }
 
          if (change.orgName !== change.name)
-            alterColumns.push(`ALTER COLUMN "${change.orgName}" TO "${change.name}"`);
+            alterColumns.push(`ALTER COLUMN ${this._q(change.orgName)} TO ${this._q(change.name)}`);
 
          if (change.generated) {
-            alterColumns.push(`ALTER COLUMN "${change.name}" TYPE ${change.type.toUpperCase()}${length ? `(${length}${change.numScale ? `,${change.numScale}` : ''})` : ''} COMPUTED BY (${change.generated})`);
+            alterColumns.push(`ALTER COLUMN ${this._q(change.name)} TYPE ${change.type.toUpperCase()}${length ? `(${length}${change.numScale ? `,${change.numScale}` : ''})` : ''} COMPUTED BY (${change.generated})`);
             return;
          }
 
-         alterColumns.push(`ALTER COLUMN "${change.name}" TYPE ${change.type.toUpperCase()}${length ? `(${length}${change.numScale ? `,${change.numScale}` : ''})` : ''}`);
+         alterColumns.push(`ALTER COLUMN ${this._q(change.name)} TYPE ${change.type.toUpperCase()}${length ? `(${length}${change.numScale ? `,${change.numScale}` : ''})` : ''}`);
 
          if (change.default !== null)
-            alterColumns.push(`ALTER COLUMN "${change.name}" SET DEFAULT ${change.default || '\'\''}`);
+            alterColumns.push(`ALTER COLUMN ${this._q(change.name)} SET DEFAULT ${change.default || '\'\''}`);
 
-         alterColumns.push(`ALTER COLUMN "${change.name}" ${!change.nullable ? 'SET ' : 'DROP '} NOT NULL`);
+         alterColumns.push(`ALTER COLUMN ${this._q(change.name)} ${!change.nullable ? 'SET ' : 'DROP '} NOT NULL`);
          // TODO: position
       });
 
       // CHANGE INDEX
       indexChanges.changes.forEach(change => {
          if (isConstraint(change.oldName, change.oldType))
-            alterColumns.push(`DROP CONSTRAINT "${change.oldName}"`);
+            alterColumns.push(`DROP CONSTRAINT ${this._q(change.oldName)}`);
          else
-            dropPlainIndexes.push(`DROP INDEX "${change.oldName}"`);
+            dropPlainIndexes.push(`DROP INDEX ${this._q(change.oldName)}`);
 
          if (this.isPlainIndex(change))
             createPlainIndexes.push(this.createIndex(table, change));
@@ -181,10 +188,10 @@ export class FirebirdDdl extends DdlGenerator {
 
       // CHANGE FOREIGN KEYS
       foreignChanges.changes.forEach(change => {
-         alterColumns.push(`DROP CONSTRAINT "${change.oldName}"`);
+         alterColumns.push(`DROP CONSTRAINT ${this._q(change.oldName)}`);
          alterColumns.push(`
-            ADD CONSTRAINT "${change.constraintName}" 
-            FOREIGN KEY ("${change.field}") REFERENCES "${change.refTable}" ("${change.refField}") 
+            ADD CONSTRAINT ${this._q(change.constraintName)} 
+            FOREIGN KEY (${this._q(change.field)}) REFERENCES ${this._q(change.refTable)} (${this._q(change.refField)}) 
             ${change.onUpdate !== 'RESTRICT' ? `ON UPDATE ${change.onUpdate}` : ''}
             ${change.onDelete !== 'RESTRICT' ? `ON DELETE ${change.onDelete}` : ''}
          `);
@@ -192,20 +199,20 @@ export class FirebirdDdl extends DdlGenerator {
 
       // DROP FIELDS
       deletions.forEach(deletion => {
-         alterColumns.push(`DROP "${deletion.name}"`);
+         alterColumns.push(`DROP ${this._q(deletion.name)}`);
       });
 
       // DROP INDEX
       indexChanges.deletions.forEach(deletion => {
          if (isConstraint(deletion.name, deletion.type))
-            alterColumns.push(`DROP CONSTRAINT "${deletion.name}"`);
+            alterColumns.push(`DROP CONSTRAINT ${this._q(deletion.name)}`);
          else
-            dropPlainIndexes.push(`DROP INDEX "${deletion.name}"`);
+            dropPlainIndexes.push(`DROP INDEX ${this._q(deletion.name)}`);
       });
 
       // DROP FOREIGN KEYS
       foreignChanges.deletions.forEach(deletion => {
-         alterColumns.push(`DROP CONSTRAINT "${deletion.constraintName}"`);
+         alterColumns.push(`DROP CONSTRAINT ${this._q(deletion.constraintName)}`);
       });
 
       if (alterColumns.length)
@@ -221,7 +228,7 @@ export class FirebirdDdl extends DdlGenerator {
       }
 
       if (newForeigns.length)
-         sql = `${sql}; ALTER TABLE "${table}" ${newForeigns.join(';')}`;
+         sql = `${sql}; ALTER TABLE ${this._q(table)} ${newForeigns.join(';')}`;
 
       return sql;
    }
@@ -231,13 +238,13 @@ export class FirebirdDdl extends DdlGenerator {
       const typeInfo = this.getTypeInfo(field.type);
       const length = typeInfo.length ? field.numLength || field.charLength || field.datePrecision : false;
       const type = field.type ? ` ${field.type.toUpperCase()}${length ? `(${length}${field.numScale ? `,${field.numScale}` : ''})` : ''}` : '';
-      return `"${field.name}"${type} COMPUTED BY (${field.generated})`;
+      return `${this._q(field.name)}${type} COMPUTED BY (${field.generated})`;
    }
 
    /** PRIMARY KEY or UNIQUE constraint clause of CREATE/ALTER TABLE */
    private indexConstraint (index: { name: string; type: string; fields: string[] }): string {
-      const fields = index.fields.map(field => `"${field}"`).join(',');
-      return `CONSTRAINT "${index.name}" ${index.type === 'PRIMARY' ? 'PRIMARY KEY' : index.type} (${fields})`;
+      const fields = index.fields.map(field => `${this._q(field)}`).join(',');
+      return `CONSTRAINT ${this._q(index.name)} ${index.type === 'PRIMARY' ? 'PRIMARY KEY' : index.type} (${fields})`;
    }
 
    /** Created with CREATE [UNIQUE] INDEX: plain indexes and partial ones (Firebird 5+), constraints have no WHERE */
@@ -247,33 +254,33 @@ export class FirebirdDdl extends DdlGenerator {
 
    /** Index not backed by a constraint */
    private createIndex (table: string, index: { name: string; type?: string; fields: string[]; where?: string }): string {
-      const fields = index.fields.map(field => `"${field}"`).join(',');
+      const fields = index.fields.map(field => `${this._q(field)}`).join(',');
       const unique = index.type === 'UNIQUE' ? 'UNIQUE ' : '';
-      return `CREATE ${unique}INDEX "${index.name}" ON "${table}" (${fields})${index.where ? ` WHERE ${index.where}` : ''}`;
+      return `CREATE ${unique}INDEX ${this._q(index.name)} ON ${this._q(table)} (${fields})${index.where ? ` WHERE ${index.where}` : ''}`;
    }
 
    truncateTable (params: { schema: string; table: string }): string {
-      const sql = `DELETE FROM "${params.table}"`;
+      const sql = `DELETE FROM ${this._q(params.table)}`;
       return sql;
    }
 
    dropTable (params: { schema: string; table: string }): string {
-      const sql = `DROP TABLE "${params.table}"`;
+      const sql = `DROP TABLE ${this._q(params.table)}`;
       return sql;
    }
 
    dropView (params: { schema: string; view: string }): string {
-      const sql = `DROP VIEW "${params.view}"`;
+      const sql = `DROP VIEW ${this._q(params.view)}`;
       return sql;
    }
 
    createView (params: antares.CreateViewParams): string {
-      const sql = `CREATE VIEW "${params.name}" AS ${params.sql}`;
+      const sql = `CREATE VIEW ${this._q(params.name)} AS ${params.sql}`;
       return sql;
    }
 
    dropTrigger (params: { schema: string; trigger: string }): string {
-      const sql = `DROP TRIGGER  "${params.trigger}"`;
+      const sql = `DROP TRIGGER  ${this._q(params.trigger)}`;
       return sql;
    }
 
@@ -281,7 +288,7 @@ export class FirebirdDdl extends DdlGenerator {
       const eventsString = Array.isArray(params.event) ? params.event.join(' OR ') : params.event;
 
       const sql = `
-         CREATE TRIGGER "${params.name}" FOR "${params.table}"
+         CREATE TRIGGER ${this._q(params.name)} FOR ${this._q(params.table)}
          ${params.activation} ${eventsString}
          AS ${params.sql}
       `;
@@ -289,7 +296,7 @@ export class FirebirdDdl extends DdlGenerator {
    }
 
    dropRoutine (params: { routine: string }): string {
-      const sql = `DROP PROCEDURE "${params.routine}"`;
+      const sql = `DROP PROCEDURE ${this._q(params.routine)}`;
       return sql;
    }
 
@@ -298,7 +305,7 @@ export class FirebirdDdl extends DdlGenerator {
          ? params.parameters
             .filter(param => param.context === 'IN')
             .reduce((acc: string[], curr) => {
-               acc.push(`"${curr.name}" ${curr.type}${curr.length ? `(${curr.length})` : ''}`);
+               acc.push(`${this._q(curr.name)} ${curr.type}${curr.length ? `(${curr.length})` : ''}`);
                return acc;
             }, []).join(',')
          : '';
@@ -307,13 +314,13 @@ export class FirebirdDdl extends DdlGenerator {
          ? params.parameters
             .filter(param => param.context === 'OUT')
             .reduce((acc: string[], curr) => {
-               acc.push(`"${curr.name}" ${curr.type}${curr.length ? `(${curr.length})` : ''}`);
+               acc.push(`${this._q(curr.name)} ${curr.type}${curr.length ? `(${curr.length})` : ''}`);
                return acc;
             }, []).join(',')
          : '';
 
       const sql = `
-         CREATE PROCEDURE "${params.name}"(${inParams})
+         CREATE PROCEDURE ${this._q(params.name)}(${inParams})
          ${ourParams ? `RETURNS (${ourParams})` : ''}
          SQL SECURITY ${params.security}
          AS 
