@@ -39,7 +39,10 @@ export function useFillHeight (target: Ref<FillTarget>, onHeight: (height: numbe
       const bottom = pane
          ? pane.getBoundingClientRect().bottom
          : window.innerHeight - (document.getElementById('footer')?.offsetHeight || 0);
-      const height = Math.max(options.min ?? 0, Math.floor(bottom - el.getBoundingClientRect().top));
+      // A pane scrolled down (contents taller than it, e.g. a chart at its lowest height) doesn't
+      // move the element's place in the pane: measured as if scrolled to the top
+      const top = el.getBoundingClientRect().top + (pane?.scrollTop ?? 0);
+      const height = Math.max(options.min ?? 0, Math.floor(bottom - top));
 
       if (force || height !== lastHeight) {
          lastHeight = height;

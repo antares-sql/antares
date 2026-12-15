@@ -1544,6 +1544,12 @@ body.is-resizing-tab-groups {
       .workspace-tab-pane {
         grid-row: 2;
         align-content: flex-start;
+
+        // A chart keeps a lowest height (the grid shrinks instead): in a short window the pane scrolls
+        // to reach it. Only there, so the dropdowns of the other tabs still open over the bottom
+        &:has(.workspace-query-chart) {
+          overflow-y: auto;
+        }
       }
 
       // The tab shown by the other group: its underline is dimmed
