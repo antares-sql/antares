@@ -3,13 +3,24 @@ import * as antares from 'common/interfaces/antares';
 import { isVersionInRange } from 'common/libs/versionUtils';
 
 import { DdlGenerator } from '../../core/DdlGenerator';
+import { PostgreSQLDialect } from './PostgreSQLDialect';
 
 /**
  * Builds DDL statements. Pure: returns SQL, never executes it.
  */
 export class PostgreSQLDdl extends DdlGenerator {
+   private readonly _dialect = new PostgreSQLDialect();
+
    constructor () {
       super(dataTypes);
+   }
+
+   private _q (name: string) {
+      return this._dialect.quoteIdentifier(name);
+   }
+
+   private _str (value: string) {
+      return this._dialect.quoteString(value);
    }
 
    /**
@@ -37,7 +48,7 @@ export class PostgreSQLDdl extends DdlGenerator {
       const storage = field.generatedStorage === 'VIRTUAL' ? 'VIRTUAL' : 'STORED';
 
       return [
-         `"${field.name}" ${this._typeSql(field.type)}${length ? `(${length}${field.numScale ? `,${field.numScale}` : ''})` : ''}${field.isArray ? '[]' : ''}`,
+         `${this._q(field.name)} ${this._typeSql(field.type)}${length ? `(${length}${field.numScale ? `,${field.numScale}` : ''})` : ''}${field.isArray ? '[]' : ''}`,
          `GENERATED ALWAYS AS (${field.generated}) ${storage}`,
          field.nullable ? '' : 'NOT NULL'
       ].filter(Boolean).join(' ');
@@ -63,15 +74,15 @@ export class PostgreSQLDdl extends DdlGenerator {
 
    private _createIndex (schema: string, table: string, index: antares.TableIndex, fields: string): string {
       const where = index.where ? ` WHERE ${index.where}` : '';
-      return `CREATE ${index.type === 'UNIQUE' ? 'UNIQUE ' : ''}INDEX "${index.name}" ON "${schema}"."${table}" (${fields})${where}`;
+      return `CREATE ${index.type === 'UNIQUE' ? 'UNIQUE ' : ''}INDEX ${this._q(index.name)} ON ${this._q(schema)}.${this._q(table)} (${fields})${where}`;
    }
 
    createSchema (params: {name: string}): string {
-      return `CREATE SCHEMA "${params.name}"`;
+      return `CREATE SCHEMA ${this._q(params.name)}`;
    }
 
    dropSchema (params: { database: string }): string {
-      return `DROP SCHEMA "${params.database}" CASCADE`;
+      return `DROP SCHEMA ${this._q(params.database)} CASCADE`;
    }
 
    createTable (params: antares.CreateTableParams): string {
@@ -88,7 +99,7 @@ export class PostgreSQLDdl extends DdlGenerator {
       const newForeigns: string[] = [];
       const modifyComment: string[] = [];
 
-      let sql = `CREATE TABLE "${schema}"."${options.name}"`;
+      let sql = `CREATE TABLE ${this._q(schema)}.${this._q(options.name)}`;
 
       // ADD FIELDS
       fields.forEach(field => {
@@ -98,7 +109,7 @@ export class PostgreSQLDdl extends DdlGenerator {
          if (field.generated)
             newColumns.push(this._generatedColumn(field));
          else {
-            newColumns.push(`"${field.name}"
+            newColumns.push(`${this._q(field.name)}
             ${this._typeSql(field.type)}${length ? `(${length}${field.numScale !== null ? `,${field.numScale}` : ''})` : ''} 
             ${field.unsigned ? 'UNSIGNED' : ''} 
             ${field.zerofill ? 'ZEROFILL' : ''}
@@ -107,7 +118,7 @@ export class PostgreSQLDdl extends DdlGenerator {
             ${field.onUpdate ? `ON UPDATE ${field.onUpdate}` : ''}`);
          }
          if (field.comment != null)
-            modifyComment.push(`COMMENT ON COLUMN "${schema}"."${options.name}"."${field.name}" IS '${field.comment}'`);
+            modifyComment.push(`COMMENT ON COLUMN ${this._q(schema)}.${this._q(options.name)}.${this._q(field.name)} IS ${this._str(field.comment)}`);
       });
 
       // ADD INDEX
@@ -118,20 +129,20 @@ export class PostgreSQLDdl extends DdlGenerator {
          if (type === 'PRIMARY')
             newIndexes.push(`PRIMARY KEY (${fields})`);
          else if (this._isConstraint(type, index.where))
-            newIndexes.push(`CONSTRAINT "${index.name}" UNIQUE (${fields})`);
+            newIndexes.push(`CONSTRAINT ${this._q(index.name)} UNIQUE (${fields})`);
          else
             manageIndexes.push(this._createIndex(schema, options.name, index, fields));
       });
 
       // ADD FOREIGN KEYS
       foreigns.forEach(foreign => {
-         newForeigns.push(`CONSTRAINT "${foreign.constraintName}" FOREIGN KEY ("${foreign.field}") REFERENCES "${schema}"."${foreign.refTable}" ("${foreign.refField}") ON UPDATE ${foreign.onUpdate} ON DELETE ${foreign.onDelete}`);
+         newForeigns.push(`CONSTRAINT ${this._q(foreign.constraintName)} FOREIGN KEY (${this._q(foreign.field)}) REFERENCES ${this._q(schema)}.${this._q(foreign.refTable)} (${this._q(foreign.refField)}) ON UPDATE ${foreign.onUpdate} ON DELETE ${foreign.onDelete}`);
       });
 
       sql = `${sql} (${[...newColumns, ...newIndexes, ...newForeigns].join(', ')}); `;
       if (manageIndexes.length) sql = `${sql} ${manageIndexes.join(';')}; `;
       // TABLE COMMENT
-      if (options.comment != null) sql = `${sql} COMMENT ON TABLE "${schema}"."${options.name}" IS '${options.comment}'; `;
+      if (options.comment != null) sql = `${sql} COMMENT ON TABLE ${this._q(schema)}.${this._q(options.name)} IS ${this._str(options.comment)}; `;
       // FIELDS COMMENT
       if (modifyComment.length) sql = `${sql} ${modifyComment.join(';')}; `;
 
@@ -165,7 +176,7 @@ export class PostgreSQLDdl extends DdlGenerator {
          if (addition.generated)
             alterColumns.push(`ADD COLUMN ${this._generatedColumn(addition)}`);
          else {
-            alterColumns.push(`ADD COLUMN "${addition.name}"
+            alterColumns.push(`ADD COLUMN ${this._q(addition.name)}
             ${this._typeSql(addition.type)}${length ? `(${length}${addition.numScale !== null ? `,${addition.numScale}` : ''})` : ''}${addition.isArray ? '[]' : ''} 
             ${addition.unsigned ? 'UNSIGNED' : ''} 
             ${addition.zerofill ? 'ZEROFILL' : ''}
@@ -174,25 +185,25 @@ export class PostgreSQLDdl extends DdlGenerator {
             ${addition.onUpdate ? `ON UPDATE ${addition.onUpdate}` : ''}`);
          }
          if (addition.comment != null)
-            modifyComment.push(`COMMENT ON COLUMN "${schema}"."${table}"."${addition.name}" IS '${addition.comment}'`);
+            modifyComment.push(`COMMENT ON COLUMN ${this._q(schema)}.${this._q(table)}.${this._q(addition.name)} IS ${this._str(addition.comment)}`);
       });
 
       // ADD INDEX
       indexChanges.additions.forEach(addition => {
-         const fields = addition.fields.map(field => `"${field}"`).join(',');
+         const fields = addition.fields.map(field => `${this._q(field)}`).join(',');
          const type = addition.type;
 
          if (type === 'PRIMARY')
             alterColumns.push(`ADD PRIMARY KEY (${fields})`);
          else if (this._isConstraint(type, addition.where))
-            alterColumns.push(`ADD CONSTRAINT "${addition.name}" UNIQUE (${fields})`);
+            alterColumns.push(`ADD CONSTRAINT ${this._q(addition.name)} UNIQUE (${fields})`);
          else
             manageIndexes.push(this._createIndex(schema, table, addition, fields));
       });
 
       // ADD FOREIGN KEYS
       foreignChanges.additions.forEach(addition => {
-         alterColumns.push(`ADD CONSTRAINT "${addition.constraintName}" FOREIGN KEY ("${addition.field}") REFERENCES "${schema}"."${addition.refTable}" (${addition.refField}) ON UPDATE ${addition.onUpdate} ON DELETE ${addition.onDelete}`);
+         alterColumns.push(`ADD CONSTRAINT ${this._q(addition.constraintName)} FOREIGN KEY (${this._q(addition.field)}) REFERENCES ${this._q(schema)}.${this._q(addition.refTable)} (${addition.refField}) ON UPDATE ${addition.onUpdate} ON DELETE ${addition.onDelete}`);
       });
 
       // CHANGE FIELDS
@@ -203,16 +214,16 @@ export class PostgreSQLDdl extends DdlGenerator {
 
          // A column whose generation can not be altered is replaced (its values are computed)
          if (generation === 'rebuild') {
-            alterColumns.push(`DROP COLUMN "${change.orgName}"`);
+            alterColumns.push(`DROP COLUMN ${this._q(change.orgName)}`);
             alterColumns.push(`ADD COLUMN ${this._generatedColumn(change)}`);
             if (change.comment != null)
-               modifyComment.push(`COMMENT ON COLUMN "${schema}"."${table}"."${change.name}" IS '${change.comment}'`);
+               modifyComment.push(`COMMENT ON COLUMN ${this._q(schema)}.${this._q(table)}.${this._q(change.name)} IS ${this._str(change.comment)}`);
             return;
          }
          if (generation === 'expression')
-            alterColumns.push(`ALTER COLUMN "${change.name}" SET EXPRESSION AS (${change.generated})`);
+            alterColumns.push(`ALTER COLUMN ${this._q(change.name)} SET EXPRESSION AS (${change.generated})`);
          else if (generation === 'drop')
-            alterColumns.push(`ALTER COLUMN "${change.name}" DROP EXPRESSION`);
+            alterColumns.push(`ALTER COLUMN ${this._q(change.name)} DROP EXPRESSION`);
 
          let localType;
 
@@ -231,27 +242,27 @@ export class PostgreSQLDdl extends DdlGenerator {
          }
 
          // Generated columns: no USING (their values are computed again) and no default
-         const using = change.generated ? '' : ` USING "${change.name}"::${localType}`;
-         alterColumns.push(`ALTER COLUMN "${change.name}" TYPE ${localType}${length ? `(${length}${change.numScale ? `,${change.numScale}` : ''})` : ''}${change.isArray ? '[]' : ''}${using}`);
-         alterColumns.push(`ALTER COLUMN "${change.name}" ${change.nullable ? 'DROP NOT NULL' : 'SET NOT NULL'}`);
+         const using = change.generated ? '' : ` USING ${this._q(change.name)}::${localType}`;
+         alterColumns.push(`ALTER COLUMN ${this._q(change.name)} TYPE ${localType}${length ? `(${length}${change.numScale ? `,${change.numScale}` : ''})` : ''}${change.isArray ? '[]' : ''}${using}`);
+         alterColumns.push(`ALTER COLUMN ${this._q(change.name)} ${change.nullable ? 'DROP NOT NULL' : 'SET NOT NULL'}`);
          if (!change.generated)
-            alterColumns.push(`ALTER COLUMN "${change.name}" ${change.default !== null ? `SET DEFAULT ${change.default || '\'\''}` : 'DROP DEFAULT'}`);
+            alterColumns.push(`ALTER COLUMN ${this._q(change.name)} ${change.default !== null ? `SET DEFAULT ${change.default || '\'\''}` : 'DROP DEFAULT'}`);
 
          if (['SERIAL', 'SMALLSERIAL', 'BIGSERIAL'].includes(change.type)) {
             const sequenceName = `${table}_${change.name}_seq`.replace(' ', '_');
-            createSequences.push(`CREATE SEQUENCE IF NOT EXISTS ${sequenceName} OWNED BY "${table}"."${change.name}"`);
-            alterColumns.push(`ALTER COLUMN "${change.name}" SET DEFAULT nextval('${sequenceName}')`);
+            createSequences.push(`CREATE SEQUENCE IF NOT EXISTS ${this._q(sequenceName)} OWNED BY ${this._q(table)}.${this._q(change.name)}`);
+            alterColumns.push(`ALTER COLUMN ${this._q(change.name)} SET DEFAULT nextval(${this._str(this._q(sequenceName))})`);
          }
 
          if (change.orgName !== change.name)
-            renameColumns.push(`ALTER TABLE "${schema}"."${table}" RENAME COLUMN "${change.orgName}" TO "${change.name}"`);
+            renameColumns.push(`ALTER TABLE ${this._q(schema)}.${this._q(table)} RENAME COLUMN ${this._q(change.orgName)} TO ${this._q(change.name)}`);
          if (change.comment != null)
-            modifyComment.push(`COMMENT ON COLUMN "${schema}"."${table}"."${change.name}" IS '${change.comment}'`);
+            modifyComment.push(`COMMENT ON COLUMN ${this._q(schema)}.${this._q(table)}.${this._q(change.name)} IS ${this._str(change.comment)}`);
       });
 
       // CHANGE INDEX
       indexChanges.changes.forEach(change => {
-         const fields = change.fields.map(field => `"${field}"`).join(',');
+         const fields = change.fields.map(field => `${this._q(field)}`).join(',');
          const type = change.type;
          const isConstraint = this._isConstraint(type, change.where);
 
@@ -260,7 +271,7 @@ export class PostgreSQLDdl extends DdlGenerator {
             if (isConstraint)
                alterColumns.push(`DROP CONSTRAINT ${change.oldName}`);
             else
-               manageIndexes.push(`ALTER TABLE "${schema}"."${table}" DROP CONSTRAINT "${change.oldName}"`);
+               manageIndexes.push(`ALTER TABLE ${this._q(schema)}.${this._q(table)} DROP CONSTRAINT ${this._q(change.oldName)}`);
          }
          else
             manageIndexes.push(`DROP INDEX ${change.oldName}`);
@@ -268,43 +279,43 @@ export class PostgreSQLDdl extends DdlGenerator {
          if (type === 'PRIMARY')
             alterColumns.push(`ADD PRIMARY KEY (${fields})`);
          else if (isConstraint)
-            alterColumns.push(`ADD CONSTRAINT "${change.name}" UNIQUE (${fields})`);
+            alterColumns.push(`ADD CONSTRAINT ${this._q(change.name)} UNIQUE (${fields})`);
          else
             manageIndexes.push(this._createIndex(schema, table, change, fields));
       });
 
       // CHANGE FOREIGN KEYS
       foreignChanges.changes.forEach(change => {
-         alterColumns.push(`DROP CONSTRAINT "${change.oldName}"`);
-         alterColumns.push(`ADD CONSTRAINT "${change.constraintName}" FOREIGN KEY (${change.field}) REFERENCES "${schema}"."${change.refTable}" ("${change.refField}") ON UPDATE ${change.onUpdate} ON DELETE ${change.onDelete}`);
+         alterColumns.push(`DROP CONSTRAINT ${this._q(change.oldName)}`);
+         alterColumns.push(`ADD CONSTRAINT ${this._q(change.constraintName)} FOREIGN KEY (${change.field}) REFERENCES ${this._q(schema)}.${this._q(change.refTable)} (${this._q(change.refField)}) ON UPDATE ${change.onUpdate} ON DELETE ${change.onDelete}`);
       });
 
       // DROP FIELDS
       deletions.forEach(deletion => {
-         alterColumns.push(`DROP COLUMN "${deletion.name}"`);
+         alterColumns.push(`DROP COLUMN ${this._q(deletion.name)}`);
       });
 
       // DROP INDEX
       indexChanges.deletions.forEach(deletion => {
          if (this._isConstraint(deletion.type, deletion.where))
-            alterColumns.push(`DROP CONSTRAINT "${deletion.name}"`);
+            alterColumns.push(`DROP CONSTRAINT ${this._q(deletion.name)}`);
          else
-            manageIndexes.push(`DROP INDEX "${deletion.name}"`);
+            manageIndexes.push(`DROP INDEX ${this._q(deletion.name)}`);
       });
 
       // DROP FOREIGN KEYS
       foreignChanges.deletions.forEach(deletion => {
-         alterColumns.push(`DROP CONSTRAINT "${deletion.constraintName}"`);
+         alterColumns.push(`DROP CONSTRAINT ${this._q(deletion.constraintName)}`);
       });
 
-      if (alterColumns.length) sql += `ALTER TABLE "${schema}"."${table}" ${alterColumns.join(', ')}; `;
+      if (alterColumns.length) sql += `ALTER TABLE ${this._q(schema)}.${this._q(table)} ${alterColumns.join(', ')}; `;
       if (createSequences.length) sql = `${createSequences.join(';')}; ${sql}`;
       if (manageIndexes.length) sql = `${manageIndexes.join(';')}; ${sql}`;
       // TABLE COMMENT
-      if (options.comment != null) sql = `${sql} COMMENT ON TABLE "${schema}"."${table}" IS '${options.comment}'; `;
+      if (options.comment != null) sql = `${sql} COMMENT ON TABLE ${this._q(schema)}.${this._q(table)} IS ${this._str(options.comment)}; `;
       // FIELDS COMMENT
       if (modifyComment.length) sql = `${sql} ${modifyComment.join(';')}; `;
-      if (options.name) sql += `ALTER TABLE "${schema}"."${table}" RENAME TO "${options.name}"; `;
+      if (options.name) sql += `ALTER TABLE ${this._q(schema)}.${this._q(table)} RENAME TO ${this._q(options.name)}; `;
       // RENAME
       if (renameColumns.length) sql = `${renameColumns.join(';')}; ${sql}`;
 
@@ -312,75 +323,75 @@ export class PostgreSQLDdl extends DdlGenerator {
    }
 
    duplicateTable (params: { schema: string; table: string }): string {
-      const sql = `CREATE TABLE "${params.schema}"."${params.table}_copy" (LIKE "${params.schema}"."${params.table}" INCLUDING ALL)`;
+      const sql = `CREATE TABLE ${this._q(params.schema)}.${this._q(`${params.table}_copy`)} (LIKE ${this._q(params.schema)}.${this._q(params.table)} INCLUDING ALL)`;
       return sql;
    }
 
    truncateTable (params: { schema: string; table: string }): string {
-      const sql = `TRUNCATE TABLE "${params.schema}"."${params.table}"`;
+      const sql = `TRUNCATE TABLE ${this._q(params.schema)}.${this._q(params.table)}`;
       return sql;
    }
 
    dropTable (params: { schema: string; table: string }): string {
-      const sql = `DROP TABLE "${params.schema}"."${params.table}"`;
+      const sql = `DROP TABLE ${this._q(params.schema)}.${this._q(params.table)}`;
       return sql;
    }
 
    dropView (params: { schema: string; view: string }): string {
-      const sql = `DROP VIEW "${params.schema}"."${params.view}"`;
+      const sql = `DROP VIEW ${this._q(params.schema)}.${this._q(params.view)}`;
       return sql;
    }
 
    dropMaterializedView (params: { schema: string; view: string }): string {
-      const sql = `DROP MATERIALIZED VIEW "${params.schema}"."${params.view}"`;
+      const sql = `DROP MATERIALIZED VIEW ${this._q(params.schema)}.${this._q(params.view)}`;
       return sql;
    }
 
    alterView ({ view }: { view: antares.AlterViewParams }): string {
-      let sql = `CREATE OR REPLACE VIEW "${view.schema}"."${view.oldName}" AS ${view.sql}`;
+      let sql = `CREATE OR REPLACE VIEW ${this._q(view.schema)}.${this._q(view.oldName)} AS ${view.sql}`;
 
       if (view.name !== view.oldName)
-         sql += `; ALTER VIEW "${view.schema}"."${view.oldName}" RENAME TO "${view.name}"`;
+         sql += `; ALTER VIEW ${this._q(view.schema)}.${this._q(view.oldName)} RENAME TO ${this._q(view.name)}`;
 
       return sql;
    }
 
    createView (params: antares.CreateViewParams): string {
-      const sql = `CREATE VIEW "${params.schema}"."${params.name}" AS ${params.sql}`;
+      const sql = `CREATE VIEW ${this._q(params.schema)}.${this._q(params.name)} AS ${params.sql}`;
       return sql;
    }
 
    createMaterializedView (params: antares.CreateViewParams): string {
-      const sql = `CREATE MATERIALIZED VIEW "${params.schema}"."${params.name}" AS ${params.sql}`;
+      const sql = `CREATE MATERIALIZED VIEW ${this._q(params.schema)}.${this._q(params.name)} AS ${params.sql}`;
       return sql;
    }
 
    dropTrigger (params: { schema: string; trigger: string }): string {
       const triggerParts = params.trigger.split('.');
-      const sql = `DROP TRIGGER "${triggerParts[1]}" ON "${params.schema}"."${triggerParts[0]}"`;
+      const sql = `DROP TRIGGER ${this._q(triggerParts[1])} ON ${this._q(params.schema)}.${this._q(triggerParts[0])}`;
       return sql;
    }
 
    createTrigger (params: antares.CreateTriggerParams): string {
       const eventsString = Array.isArray(params.event) ? params.event.join(' OR ') : params.event;
-      const sql = `CREATE TRIGGER "${params.name}" ${params.activation} ${eventsString} ON "${params.schema}"."${params.table}" FOR EACH ROW ${params.sql}`;
+      const sql = `CREATE TRIGGER ${this._q(params.name)} ${params.activation} ${eventsString} ON ${this._q(params.schema)}.${this._q(params.table)} FOR EACH ROW ${params.sql}`;
       return sql;
    }
 
    enableTrigger ({ schema, trigger }: { schema: string; trigger: string }): string {
       const [table, triggerName] = trigger.split('.');
-      const sql = `ALTER TABLE "${schema}"."${table}" ENABLE TRIGGER "${triggerName}"`;
+      const sql = `ALTER TABLE ${this._q(schema)}.${this._q(table)} ENABLE TRIGGER ${this._q(triggerName)}`;
       return sql;
    }
 
    disableTrigger ({ schema, trigger }: { schema: string; trigger: string }): string {
       const [table, triggerName] = trigger.split('.');
-      const sql = `ALTER TABLE "${schema}"."${table}" DISABLE TRIGGER "${triggerName}"`;
+      const sql = `ALTER TABLE ${this._q(schema)}.${this._q(table)} DISABLE TRIGGER ${this._q(triggerName)}`;
       return sql;
    }
 
    dropRoutine (params: { schema: string; routine: string }): string {
-      const sql = `DROP PROCEDURE "${params.schema}"."${params.routine}"`;
+      const sql = `DROP PROCEDURE ${this._q(params.schema)}.${this._q(params.routine)}`;
       return sql;
    }
 
@@ -392,7 +403,7 @@ export class PostgreSQLDdl extends DdlGenerator {
          }, []).join(',')
          : '';
 
-      const sql = `CREATE PROCEDURE "${routine.schema}"."${routine.name}"(${parameters})
+      const sql = `CREATE PROCEDURE ${this._q(routine.schema)}.${this._q(routine.name)}(${parameters})
          LANGUAGE ${routine.language}
          SECURITY ${routine.security}
          AS ${routine.sql}`;
@@ -401,7 +412,7 @@ export class PostgreSQLDdl extends DdlGenerator {
    }
 
    dropFunction (params: { schema: string; func: string }): string {
-      const sql = `DROP FUNCTION "${params.schema}"."${params.func}"`;
+      const sql = `DROP FUNCTION ${this._q(params.schema)}.${this._q(params.func)}`;
       return sql;
    }
 
@@ -415,7 +426,7 @@ export class PostgreSQLDdl extends DdlGenerator {
 
       const body = func.returns ? func.sql : '$function$\n$function$';
 
-      const sql = `CREATE FUNCTION "${func.schema}"."${func.name}" (${parameters})
+      const sql = `CREATE FUNCTION ${this._q(func.schema)}.${this._q(func.name)} (${parameters})
          RETURNS ${func.returns || 'void'}
          LANGUAGE ${func.language}
          SECURITY ${func.security}
@@ -427,7 +438,7 @@ export class PostgreSQLDdl extends DdlGenerator {
    alterTriggerFunction ({ func }: { func: antares.CreateFunctionParams}): string {
       const body = func.returns ? func.sql : '$function$\n$function$';
 
-      const sql = `CREATE OR REPLACE FUNCTION "${func.schema}"."${func.name}" ()
+      const sql = `CREATE OR REPLACE FUNCTION ${this._q(func.schema)}.${this._q(func.name)} ()
          RETURNS TRIGGER
          LANGUAGE ${func.language}
          AS ${body}`;
@@ -438,7 +449,7 @@ export class PostgreSQLDdl extends DdlGenerator {
    createTriggerFunction (func: antares.CreateFunctionParams): string {
       const body = func.returns ? func.sql : '$function$\r\nBEGIN\r\n\r\nEND\r\n$function$';
 
-      const sql = `CREATE FUNCTION "${func.schema}"."${func.name}" ()
+      const sql = `CREATE FUNCTION ${this._q(func.schema)}.${this._q(func.name)} ()
          RETURNS TRIGGER
          LANGUAGE ${func.language}
          AS ${body}`;

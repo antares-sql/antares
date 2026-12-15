@@ -1605,7 +1605,7 @@ exports[`pg client SQL generation > disableTrigger 1`] = `
       "args": {
         "split": false,
       },
-      "sql": "ALTER TABLE "test_schema"."products_bi" DISABLE TRIGGER "undefined"",
+      "sql": "ALTER TABLE "test_schema"."products" DISABLE TRIGGER "products_bi"",
     },
   ],
 }
@@ -1665,7 +1665,7 @@ exports[`pg client SQL generation > dropTrigger 1`] = `
 {
   "queries": [
     {
-      "sql": "DROP TRIGGER "undefined" ON "test_schema"."products_bi"",
+      "sql": "DROP TRIGGER "products_bi" ON "test_schema"."products"",
     },
   ],
 }
@@ -1698,7 +1698,7 @@ exports[`pg client SQL generation > enableTrigger 1`] = `
       "args": {
         "split": false,
       },
-      "sql": "ALTER TABLE "test_schema"."products_bi" ENABLE TRIGGER "undefined"",
+      "sql": "ALTER TABLE "test_schema"."products" ENABLE TRIGGER "products_bi"",
     },
   ],
 }

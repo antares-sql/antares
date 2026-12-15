@@ -4,7 +4,7 @@ import { QueryDialect } from '../../core/QueryDialect';
 
 export class PostgreSQLDialect extends QueryDialect {
    quoteIdentifier (name: string) {
-      return `"${name}"`;
+      return `"${name.replaceAll('"', '""')}"`;
    }
 
    blobLiteral (data: Buffer) {

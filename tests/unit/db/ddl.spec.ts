@@ -26,7 +26,7 @@ const engines: [string, DdlGenerator, () => Any, keyof typeof engineTypes][] = [
    ['firebird', new FirebirdDdl(), () => new FirebirdSQLClient({ client: 'firebird', uid: 't', params: {} as never }), 'firebird']
 ];
 
-describe.each(engines)('%s DDL generator', (_name, ddl: Any, createClient, types) => {
+describe.each(engines)('%s DDL generator', (name, ddl: Any, createClient, types) => {
    const f = buildFixtures(engineTypes[types]);
 
    it('builds CREATE TABLE without a connection', () => {
@@ -49,7 +49,8 @@ describe.each(engines)('%s DDL generator', (_name, ddl: Any, createClient, types
          dropTable: { schema: f.schema, table: f.table },
          createView: f.view,
          createTrigger: f.trigger,
-         dropTrigger: { schema: f.schema, trigger: f.trigger.name }
+         // PostgreSQL triggers belong to a table: `table.trigger`
+         dropTrigger: { schema: f.schema, trigger: name === 'pg' ? `${f.trigger.table}.${f.trigger.name}` : f.trigger.name }
       };
 
       await client[method](params[method]);

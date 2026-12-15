@@ -126,6 +126,16 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
       }
    }
 
+   /** Quoted identifier (embedded quotes doubled): object names come from the server */
+   private _id (name: string) {
+      return this._dialect.quoteIdentifier(name);
+   }
+
+   /** String literal (embedded quotes doubled) */
+   private _str (value: string) {
+      return this._dialect.quoteString(value);
+   }
+
    getTypeInfo (type: string): antares.TypeInformations {
       return this._ddl.getTypeInfo(type);
    }
@@ -165,7 +175,7 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
       this._schema = schema;
 
       if (schema) {
-         const sql = `SET search_path TO "${schema}"`;
+         const sql = `SET search_path TO ${this._id(schema)}`;
 
          if (connection === undefined)
             return this.raw(sql);
@@ -249,7 +259,7 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
             FROM "information_schema"."tables" AS t 
             LEFT JOIN "pg_namespace" n ON t.table_schema = n.nspname 
             LEFT JOIN "pg_class" c ON n.oid = c.relnamespace AND c.relname=t.table_name 
-            WHERE t."table_schema" = '${db.database}'
+            WHERE t."table_schema" = ${this._str(db.database)}
             ORDER BY table_name
          `);
 
@@ -261,7 +271,7 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
                definition,
                'materializedView' AS table_type
             FROM pg_matviews
-            WHERE schemaname = '${db.database}'
+            WHERE schemaname = ${this._str(db.database)}
             ORDER BY schema_name,
                table_name;
          `);
@@ -294,7 +304,7 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
             JOIN information_schema.triggers ON information_schema.triggers.trigger_schema = pg_namespace.nspname 
                AND information_schema.triggers.event_object_table = pg_class.relname
                AND information_schema.triggers.trigger_name = pg_trigger.tgname
-            WHERE trigger_schema = '${db.database}'
+            WHERE trigger_schema = ${this._str(db.database)}
             GROUP BY 1, 2, 3, 4
             ORDER BY table_name
          `);
@@ -451,8 +461,8 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
             ) AS attgenerated
          FROM "information_schema"."columns" AS cols
          LEFT JOIN comments ON comments.column = cols.column_name AND comments.relname = cols.table_name
-         WHERE cols.table_schema = '${schema}'
-         AND cols.table_name = '${table}'
+         WHERE cols.table_schema = ${this._str(schema)}
+         AND cols.table_name = ${this._str(table)}
          ORDER BY "ordinal_position" ASC
       `);
 
@@ -530,8 +540,8 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
          FROM "information_schema"."tables" AS t 
          LEFT JOIN "pg_namespace" n ON t.table_schema = n.nspname 
          LEFT JOIN "pg_class" c ON n.oid = c.relnamespace AND c.relname=t.table_name 
-         WHERE t."table_schema" = '${schema}'
-         AND table_name = '${table}'
+         WHERE t."table_schema" = ${this._str(schema)}
+         AND table_name = ${this._str(table)}
       `);
 
       if (rows.length) {
@@ -564,7 +574,7 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
       const { rows } = await this.raw<antares.QueryResult<ShowIntexesResult>>(`WITH ndx_list AS (
          SELECT pg_index.indexrelid, pg_class.oid
          FROM pg_index, pg_class
-         WHERE pg_class.relname = '${table}' AND pg_class.oid = pg_index.indrelid), ndx_cols AS (
+         WHERE pg_class.relname = ${this._str(table)} AND pg_class.oid = pg_index.indrelid), ndx_cols AS (
          SELECT pg_class.relname, k.col_ndx, k.col_pos, CASE i.indisprimary WHEN TRUE THEN 'PRIMARY' ELSE CASE i.indisunique WHEN TRUE THEN 'UNIQUE' ELSE 'INDEX' END END AS CONSTRAINT_TYPE, pg_get_expr(i.indpred, i.indrelid) AS INDEX_WHERE, pg_class.oid
          FROM pg_class
          JOIN pg_index i ON (pg_class.oid = i.indexrelid)
@@ -641,8 +651,8 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
       const { rows } = await this.raw(`
          SELECT * 
          FROM "information_schema"."columns" 
-         WHERE "table_schema" = '${schema}' 
-         AND "table_name" = '${table}' 
+         WHERE "table_schema" = ${this._str(schema)} 
+         AND "table_name" = ${this._str(table)} 
          ORDER BY "ordinal_position" ASC
       `, { schema: 'information_schema' });
 
@@ -653,11 +663,11 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
          .filter(i => i.type === 'PRIMARY')
          .reduce((acc, cur) => {
             if (!Object.keys(acc).length) {
-               cur.column = `"${cur.column}"`;
+               cur.column = `${this._id(cur.column)}`;
                acc = cur;
             }
             else
-               acc.column += `, "${cur.column}"`;
+               acc.column += `, ${this._id(cur.column)}`;
             return acc;
          }, {} as { name: string; column: string; type: string});
 
@@ -667,9 +677,9 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
             const existingIndex = acc.findIndex(i => i.name === cur.name);
 
             if (existingIndex >= 0)
-               acc[existingIndex].column += `, "${cur.column}"`;
+               acc[existingIndex].column += `, ${this._id(cur.column)}`;
             else {
-               cur.column = `"${cur.column}"`;
+               cur.column = `${this._id(cur.column)}`;
                acc.push(cur);
             }
 
@@ -688,7 +698,7 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
          }
 
          const columnArr = [
-            `"${column.column_name}"`,
+            `${this._id(column.column_name)}`,
             `${fieldType}${column.character_maximum_length && !column.domain_name ? `(${column.character_maximum_length})` : ''}`
          ];
 
@@ -705,7 +715,7 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
       }
 
       if (primaryKey)
-         columnsSql.push(`CONSTRAINT "${primaryKey.name}" PRIMARY KEY (${primaryKey.column})`);
+         columnsSql.push(`CONSTRAINT ${this._id(primaryKey.name)} PRIMARY KEY (${primaryKey.column})`);
 
       // Table sequences
       for (let sequence of sequences) {
@@ -714,11 +724,11 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
          const { rows } = await this.select('*')
             .schema('information_schema')
             .from('sequences')
-            .where({ sequence_schema: `= '${schema}'`, sequence_name: `= '${sequence}'` })
+            .where({ sequence_schema: `= ${this._str(schema)}`, sequence_name: `= ${this._str(sequence)}` })
             .run<SequenceRecord>();
 
          if (rows.length) {
-            createSql += `CREATE SEQUENCE "${schema}"."${sequence}"
+            createSql += `CREATE SEQUENCE ${this._id(schema)}.${this._id(sequence)}
    START WITH ${rows[0].start_value}
    INCREMENT BY ${rows[0].increment}
    MINVALUE ${rows[0].minimum_value}
@@ -728,7 +738,7 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
       }
 
       // Table create
-      createSql += `CREATE TABLE "${schema}"."${table}"(
+      createSql += `CREATE TABLE ${this._id(schema)}.${this._id(table)}(
    ${columnsSql.join(',\n   ')}
 );\n`;
 
@@ -737,7 +747,7 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
 
       for (const index of remappedIndexes) {
          if (index.type !== 'PRIMARY')
-            createSql += `CREATE ${index.type}${index.type === 'UNIQUE' ? ' INDEX' : ''} "${index.name}" ON "${schema}"."${table}" (${index.column})${index.where ? ` WHERE ${index.where}` : ''};\n`;
+            createSql += `CREATE ${index.type}${index.type === 'UNIQUE' ? ' INDEX' : ''} ${this._id(index.name)} ON ${this._id(schema)}.${this._id(table)} (${index.column})${index.where ? ` WHERE ${index.where}` : ''};\n`;
       }
 
       return createSql;
@@ -782,8 +792,8 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
             AND ccu.table_schema = tc.table_schema
          JOIN information_schema.referential_constraints AS rc 
             ON rc.constraint_name = kcu.constraint_name
-         WHERE tc.constraint_type = 'FOREIGN KEY' AND tc.table_schema = '${schema}'
-         AND tc.table_name = '${table}'
+         WHERE tc.constraint_type = 'FOREIGN KEY' AND tc.table_schema = ${this._str(schema)}
+         AND tc.table_name = ${this._str(table)}
       `);
 
       return rows.map(field => {
@@ -1055,7 +1065,7 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
    }
 
    async getViewInformations ({ schema, view }: { schema: string; view: string }) {
-      const sql = `SELECT "definition" FROM "pg_views" WHERE "viewname"='${view}' AND "schemaname"='${schema}'`;
+      const sql = `SELECT "definition" FROM "pg_views" WHERE "viewname"=${this._str(view)} AND "schemaname"=${this._str(schema)}`;
       const results = await this.raw(sql);
 
       return results.rows.map(row => {
@@ -1071,7 +1081,7 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
    }
 
    async getMaterializedViewInformations ({ schema, view }: { schema: string; view: string }) {
-      const sql = `SELECT "definition" FROM "pg_matviews" WHERE "matviewname"='${view}' AND "schemaname"='${schema}'`;
+      const sql = `SELECT "definition" FROM "pg_matviews" WHERE "matviewname"=${this._str(view)} AND "schemaname"=${this._str(schema)}`;
       const results = await this.raw(sql);
 
       return results.rows.map(row => {
@@ -1136,9 +1146,9 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
          JOIN pg_namespace ON pg_namespace.oid = pg_class.relnamespace
          JOIN information_schema.triggers ON pg_namespace.nspname = information_schema.triggers.trigger_schema
             AND pg_class.relname = information_schema.triggers.event_object_table
-         WHERE trigger_schema = '${schema}'
-         AND trigger_name = '${triggerName}'
-         AND event_object_table = '${table}'
+         WHERE trigger_schema = ${this._str(schema)}
+         AND trigger_name = ${this._str(triggerName)}
+         AND event_object_table = ${this._str(table)}
          GROUP BY 1,2,3,4,6,7,8,9
          ORDER BY table_schema,
                   table_name
@@ -1217,8 +1227,8 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
             AND proc.specific_name = args.specific_name
          WHERE proc.routine_schema not in ('pg_catalog', 'information_schema')
             AND proc.routine_type = 'PROCEDURE'
-            AND proc.routine_name = '${routine}'
-            AND proc.specific_schema = '${schema}'
+            AND proc.routine_name = ${this._str(routine)}
+            AND proc.specific_schema = ${this._str(schema)}
             AND args.data_type IS NOT NULL
          ORDER BY procedure_schema,
             specific_name,
@@ -1317,8 +1327,8 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
             AND proc.specific_name = args.specific_name
          WHERE proc.routine_schema not in ('pg_catalog', 'information_schema')
             AND proc.routine_type = 'FUNCTION'
-            AND proc.routine_name = '${func}'
-            AND proc.specific_schema = '${schema}'
+            AND proc.routine_name = ${this._str(func)}
+            AND proc.specific_schema = ${this._str(schema)}
          ORDER BY procedure_schema,
             specific_name,
             procedure_name,

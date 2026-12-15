@@ -28,6 +28,9 @@ const engines = [
    { name: 'mssql', create: () => new SQLServerClient({ client: 'mssql', uid: 'test', params: {} as never }), types: engineTypes.mssql }
 ] as const;
 
+/** Trigger name as the structure lists it: PostgreSQL triggers belong to a table (`table.trigger`) */
+const triggerId = (c: AnyClient, f: Fixtures) => c instanceof PostgreSQLClient ? `${f.trigger.table}.${f.trigger.name}` : f.trigger.name;
+
 interface Operation {
    /** Client method that must exist for the case to run */
    method: string;
@@ -78,9 +81,9 @@ const operations: Record<string, Operation> = {
    // Triggers
    createTrigger: { method: 'createTrigger', run: (c, f) => c.createTrigger(f.trigger) },
    alterTrigger: { method: 'alterTrigger', run: (c, f) => c.alterTrigger({ trigger: f.trigger }) },
-   dropTrigger: { method: 'dropTrigger', run: (c, f) => c.dropTrigger({ schema: f.schema, trigger: f.trigger.name }) },
-   enableTrigger: { method: 'enableTrigger', run: (c, f) => c.enableTrigger({ schema: f.schema, trigger: f.trigger.name }) },
-   disableTrigger: { method: 'disableTrigger', run: (c, f) => c.disableTrigger({ schema: f.schema, trigger: f.trigger.name }) },
+   dropTrigger: { method: 'dropTrigger', run: (c, f) => c.dropTrigger({ schema: f.schema, trigger: triggerId(c, f) }) },
+   enableTrigger: { method: 'enableTrigger', run: (c, f) => c.enableTrigger({ schema: f.schema, trigger: triggerId(c, f) }) },
+   disableTrigger: { method: 'disableTrigger', run: (c, f) => c.disableTrigger({ schema: f.schema, trigger: triggerId(c, f) }) },
 
    // Routines
    createRoutine: { method: 'createRoutine', run: (c, f) => c.createRoutine(f.routine) },

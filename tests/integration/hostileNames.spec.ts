@@ -14,7 +14,12 @@ interface EngineSetup {
    q: (name: string) => string;
    createTable: (table: string) => string;
    createChild: (child: string, parent: string) => string;
-   createTrigger: (trigger: string, table: string) => string;
+   /** Trigger name, quoted table reference */
+   createTrigger: (trigger: string, table: string, schema: string) => string;
+   /** Trigger name as listed in the structure and passed to the client */
+   triggerId?: (table: string, trigger: string) => string;
+   /** Statements run once before the objects are created */
+   prepare?: string[];
    pwned: (schema: string) => string;
    textType: string;
 }
@@ -27,7 +32,7 @@ const setups: Partial<Record<EngineName, EngineSetup>> = {
       createTable: table => `CREATE TABLE ${table} (id INTEGER PRIMARY KEY, v TEXT)`,
       // "REFERENCES parent" without columns: the client reads the parent's primary key
       createChild: (child, parent) => `CREATE TABLE ${child} (pid INTEGER REFERENCES ${parent})`,
-      createTrigger: (trigger, table) => `CREATE TRIGGER ${trigger} AFTER INSERT ON ${table} BEGIN SELECT 1; END`,
+      createTrigger: (trigger, table) => `CREATE TRIGGER "${trigger.replaceAll('"', '""')}" AFTER INSERT ON ${table} BEGIN SELECT 1; END`,
       pwned: () => 'SELECT name FROM sqlite_master WHERE name = \'pwned\'',
       textType: 'TEXT'
    },
@@ -37,8 +42,20 @@ const setups: Partial<Record<EngineName, EngineSetup>> = {
       q: name => `\`${name.replaceAll('`', '``')}\``,
       createTable: table => `CREATE TABLE ${table} (id INT PRIMARY KEY, v VARCHAR(10))`,
       createChild: (child, parent) => `CREATE TABLE ${child} (pid INT, FOREIGN KEY (pid) REFERENCES ${parent} (id))`,
-      createTrigger: (trigger, table) => `CREATE TRIGGER ${trigger} AFTER INSERT ON ${table} FOR EACH ROW SET @a = 1`,
+      createTrigger: (trigger, table, schema) => `CREATE TRIGGER \`${schema}\`.\`${trigger.replaceAll('`', '``')}\` AFTER INSERT ON ${table} FOR EACH ROW SET @a = 1`,
       pwned: schema => `SELECT TABLE_NAME AS name FROM information_schema.TABLES WHERE TABLE_SCHEMA = '${schema}' AND TABLE_NAME = 'pwned'`,
+      textType: 'VARCHAR'
+   },
+   pg: {
+      lit: 'lit\'); CREATE TABLE pwned(a int); --',
+      ident: 'ident"; CREATE TABLE pwned(a int); --',
+      q: name => `"${name.replaceAll('"', '""')}"`,
+      createTable: table => `CREATE TABLE ${table} (id INTEGER PRIMARY KEY, v VARCHAR(10))`,
+      createChild: (child, parent) => `CREATE TABLE ${child} (pid INTEGER REFERENCES ${parent})`,
+      createTrigger: (trigger, table) => `CREATE TRIGGER "${trigger.replaceAll('"', '""')}" AFTER INSERT ON ${table} FOR EACH ROW EXECUTE FUNCTION it_hostile_fn()`,
+      triggerId: (table, trigger) => `${table}.${trigger}`,
+      prepare: ['CREATE OR REPLACE FUNCTION it_hostile_fn() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$'],
+      pwned: schema => `SELECT table_name AS name FROM information_schema.tables WHERE table_schema = '${schema}' AND table_name = 'pwned'`,
       textType: 'VARCHAR'
    }
 };
@@ -79,11 +96,13 @@ for (const engine of getTestEngines().filter(e => setups[e.name])) {
       beforeAll(async () => {
          client = await engine.connect();
          await dropAll();
+         for (const sql of setup.prepare ?? [])
+            await run(sql);
          for (const name of [setup.lit, setup.ident]) {
             await run(setup.createTable(ref(name)));
             await run(`CREATE INDEX ${q(`${name}_idx`)} ON ${ref(name)} (v)`);
             await run(`CREATE VIEW ${ref(`${name}_view`)} AS SELECT id FROM ${ref(name)}`);
-            await run(setup.createTrigger(ref(`${name}_trg`), ref(name)));
+            await run(setup.createTrigger(`${name}_trg`, ref(name), schema));
             await run(setup.createChild(ref(`${name}_child`), ref(name)));
          }
       });
@@ -99,11 +118,12 @@ for (const engine of getTestEngines().filter(e => setups[e.name])) {
       for (const name of ['lit', 'ident'] as const) {
          describe(setup[name], () => {
             const table = setup[name];
+            const trigger = setup.triggerId ? setup.triggerId(table, `${table}_trg`) : `${table}_trg`;
 
             it('lists the structure', async () => {
                const db = (await client.getStructure(new Set([schema]))).find((s: { name: string }) => s.name === schema);
                expect(db.tables.map((t: { name: string }) => t.name)).toContain(table);
-               expect(db.triggers.map((t: { name: string }) => t.name)).toContain(`${table}_trg`);
+               expect(db.triggers.map((t: { name: string }) => t.name)).toContain(trigger);
                await expectNoInjection();
             });
 
@@ -114,7 +134,8 @@ for (const engine of getTestEngines().filter(e => setups[e.name])) {
                expect(await client.getTableApproximateCount({ schema, table })).toBe(0);
 
                const indexes = await client.getTableIndexes({ schema, table });
-               expect(indexes.map((i: { name: string }) => i.name)).toEqual(['PRIMARY', `${table}_idx`]);
+               expect(indexes.filter((i: { type: string }) => i.type === 'PRIMARY')).toHaveLength(1);
+               expect(indexes.filter((i: { type: string }) => i.type !== 'PRIMARY').map((i: { name: string }) => i.name)).toEqual([`${table}_idx`]);
 
                const ddl: string = await client.getTableDll({ schema, table });
                if (engine.name === 'sqlite')
@@ -129,7 +150,7 @@ for (const engine of getTestEngines().filter(e => setups[e.name])) {
 
             it('reads the view and the trigger', async () => {
                expect((await client.getViewInformations({ schema, view: `${table}_view` })).sql).toMatch(/SELECT/i);
-               expect((await client.getTriggerInformations({ schema, trigger: `${table}_trg` })).table).toBe(table);
+               expect((await client.getTriggerInformations({ schema, trigger })).table).toBe(table);
                await expectNoInjection();
             });
 
@@ -164,12 +185,12 @@ for (const engine of getTestEngines().filter(e => setups[e.name])) {
 
                expect((await client.getTableColumns({ schema, table })).map((c: { name: string }) => c.name)).toEqual(['id', 'v', 'extra']);
                const db = (await client.getStructure(new Set([schema]))).find((s: { name: string }) => s.name === schema);
-               expect(db.triggers.map((t: { name: string }) => t.name)).toContain(`${table}_trg`);
+               expect(db.triggers.map((t: { name: string }) => t.name)).toContain(trigger);
                await expectNoInjection();
             });
 
             it('drops the trigger, the view and the table', async () => {
-               await client.dropTrigger({ schema, trigger: `${table}_trg` });
+               await client.dropTrigger({ schema, trigger });
                await client.dropView({ schema, view: `${table}_view` });
                await client.dropTable({ schema, table: `${table}_child` });
                await client.dropTable({ schema, table });
