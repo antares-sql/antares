@@ -16,7 +16,8 @@
       </template>
       <template #body>
          <form class="form" @submit.prevent="submit">
-            <div class="form-group">
+            <!-- mb-2: the body has no bottom padding and scrolls, the focus ring would be clipped -->
+            <div class="form-group mb-2">
                <label class="form-label">{{ t('application.queryName') }}</label>
                <input
                   ref="nameInput"
