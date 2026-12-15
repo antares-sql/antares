@@ -5,6 +5,7 @@ import Store from 'electron-store';
 import { defineStore } from 'pinia';
 
 import Application from '@/ipc-api/Application';
+import type { BackupData } from '@/libs/dataBackup';
 import { getEditorTheme } from '@/libs/editor/themes';
 import { useSettingsStore } from '@/stores/settings';
 
@@ -252,6 +253,44 @@ export const useThemesStore = defineStore('themes', {
             useSettingsStore().changeApplicationTheme(parsed.theme.id);
          }
          return parsed;
+      },
+      /** Active theme for an .antares export: the theme itself, unless it is a built-in one */
+      exportActiveTheme (): BackupData['theme'] {
+         const theme = this.activeTheme as AntaresTheme;
+         return this.isBuiltin(theme.id)
+            ? { id: theme.id, appearance: theme.appearance }
+            : { id: theme.id, appearance: theme.appearance, definition: JSON.parse(JSON.stringify(theme)) };
+      },
+      /**
+       * Activates the theme of an imported .antares file. A theme not installed here is installed from the
+       * file, otherwise from the gallery; if neither works, the built-in theme of the same appearance.
+       */
+      async importTheme (incoming: BackupData['theme']): Promise<void> {
+         if (typeof incoming?.id !== 'string') return;
+         const settings = useSettingsStore();
+         if (this.allThemes.some((theme: AntaresTheme) => theme.id === incoming.id)) {
+            settings.changeApplicationTheme(incoming.id);
+            return;
+         }
+
+         if (incoming.definition) {
+            const parsed = this.parseThemeFile(JSON.stringify(incoming.definition));
+            if (parsed.status === 'success' && parsed.theme.id === incoming.id) {
+               this.installTheme(parsed.theme);
+               settings.changeApplicationTheme(parsed.theme.id);
+               return;
+            }
+         }
+
+         try {
+            const entry = (await this.fetchGallery()).find((theme: GalleryTheme) => theme.id === incoming.id);
+            if (entry && (await this.installFromGallery(entry)).status === 'success') return;
+         }
+         catch (err) {
+            console.error(err);
+         }
+
+         settings.changeApplicationTheme(incoming.appearance === 'light' ? 'light' : 'dark');
       },
       /** Saves a theme as a JSON file (e.g. to share it or to start a new theme from it) */
       async exportTheme (id: string): Promise<boolean> {

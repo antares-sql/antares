@@ -4,6 +4,7 @@ import Store from 'electron-store';
 import { defineStore } from 'pinia';
 
 import { AvailableLocale, i18n } from '@/i18n';
+import { importableSettings, PortableSetting } from '@/libs/dataBackup';
 import { Indentation, isIndentation } from '@/libs/editor/indentation';
 import { isKeywordCase, KeywordCase } from '@/libs/editor/sql/formatSql';
 import { FontMode, isFontMode } from '@/libs/fonts';
@@ -287,6 +288,47 @@ export const useSettingsStore = defineStore('settings', {
       changeDefaultCopyType (type: string) {
          this.defaultCopyType = type;
          settingsStore.set('default_copy_type', this.defaultCopyType);
+      },
+      /** Applies the settings of an imported .antares file (see libs/dataBackup) through their setters */
+      applyImportedSettings (incoming: Record<string, unknown>) {
+         const setters: Record<PortableSetting, (value: never) => void> = {
+            locale: (value: string) => {
+               if (Object.keys(i18n.global.messages.value).includes(value)) this.changeLocale(value as AvailableLocale);
+            },
+            allowPrerelease: this.changeAllowPrerelease,
+            notificationsTimeout: this.updateNotificationsTimeout,
+            keepErrorNotifications: this.changeKeepErrorNotifications,
+            dataTabLimit: this.changePageSize,
+            dataTypeColors: this.changeDataTypeColors,
+            showRowNumbers: this.changeShowRowNumbers,
+            numberAlignment: this.changeNumberAlignment,
+            queryResultsLimit: this.changeQueryResultsLimit,
+            queryHistorySize: this.changeQueryHistorySize,
+            queryToolbarPosition: this.changeQueryToolbarPosition,
+            autoComplete: this.changeAutoComplete,
+            lineWrap: this.changeLineWrap,
+            executeSelected: this.changeExecuteSelected,
+            defaultAutocommit: this.changeDefaultAutocommit,
+            autoCloseBrackets: this.changeAutoCloseBrackets,
+            formatKeywordCase: this.changeFormatKeywordCase,
+            editorIndentation: this.changeEditorIndentation,
+            fontSizesLinked: this.changeFontSizesLinked,
+            uiFontSize: this.changeUiFontSize,
+            editorFontSize: this.changeEditorFontSize,
+            uiFont: this.changeUiFont,
+            uiFontCustom: this.changeUiFontCustom,
+            editorFont: this.changeEditorFont,
+            editorFontCustom: this.changeEditorFontCustom,
+            restoreTabs: this.changeRestoreTabs,
+            disableBlur: this.changeDisableBlur,
+            chartPatterns: this.changeChartPatterns,
+            reduceMotion: this.changeReduceMotion,
+            defaultCopyType: this.changeDefaultCopyType,
+            aiEnabled: this.changeAiEnabled,
+            aiSaveChats: this.changeAiSaveChats
+         };
+         for (const [key, value] of importableSettings(incoming, this.$state))
+            setters[key](value as never);
       }
    }
 });

@@ -96,6 +96,11 @@ Download the `.dmg` for your Mac (`arm64` for Apple Silicon, `x64` for Intel) an
 - [x] Firebird SQL 3.0+
 - [x] SQL Server 2017+, Azure SQL
 - [ ] DuckDB
+- [ ] ClickHouse
+- [ ] YugabyteDB
+- [ ] TiDB
+- [ ] libSQL
+- [ ] CockaroachDB
 - [ ] More...
 
 Older server versions may connect, but some features may not work (Antares shows a warning). Features of newer versions (data types, partial indexes...) are offered only on the servers that have them.

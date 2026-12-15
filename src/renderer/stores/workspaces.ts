@@ -196,6 +196,19 @@ export const useWorkspacesStore = defineStore('workspaces', {
       }
    },
    actions: {
+      /** Tabs saved for a connection (restored at its next connection) */
+      getStoredTabs (uid: string): WorkspaceTab[] {
+         const workspace = (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid);
+         if (workspace?.connectionStatus === 'connected') return JSON.parse(JSON.stringify(workspace.tabs));
+         const stored = persistentStore.get(uid, []);
+         return Array.isArray(stored) ? stored as WorkspaceTab[] : [];
+      },
+      /** Tabs of an imported .antares file: shown at the next connection, never over open ones */
+      importStoredTabs (uid: string, tabs: WorkspaceTab[]) {
+         const workspace = (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid);
+         if (workspace?.connectionStatus === 'connected' || this.getStoredTabs(uid).length) return;
+         persistentStore.set(uid, JSON.parse(JSON.stringify(tabs)));
+      },
       selectWorkspace (uid: string) {
          if (!uid)
             this.selectedWorkspace = this.workspaces.length ? this.workspaces[0].uid : 'NEW';

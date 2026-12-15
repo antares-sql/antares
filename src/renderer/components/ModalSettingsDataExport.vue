@@ -102,6 +102,31 @@
                         <i class="form-icon" />
                         {{ t(`application.includeFolders`) }}
                      </label>
+                     <label class="form-checkbox">
+                        <input v-model="options.includes.notes" type="checkbox">
+                        <i class="form-icon" />
+                        {{ t('application.includeNotes') }}
+                     </label>
+                     <label class="form-checkbox">
+                        <input v-model="options.includes.queries" type="checkbox">
+                        <i class="form-icon" />
+                        {{ t('application.includeSavedQueries') }}
+                     </label>
+                     <label class="form-checkbox">
+                        <input v-model="options.includes.tabs" type="checkbox">
+                        <i class="form-icon" />
+                        {{ t('application.includeOpenTabs') }}
+                     </label>
+                     <label class="form-checkbox">
+                        <input v-model="options.includes.settings" type="checkbox">
+                        <i class="form-icon" />
+                        {{ t('application.includeSettings') }}
+                     </label>
+                     <label class="form-checkbox">
+                        <input v-model="options.includes.theme" type="checkbox">
+                        <i class="form-icon" />
+                        {{ t('application.includeTheme') }}
+                     </label>
                      <div class="h6 mt-4 mb-2">
                         {{ t('application.encryptionPassword') }}
                      </div>
@@ -168,8 +193,13 @@ import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
 import { useFocusTrap } from '@/composables/useFocusTrap';
+import { BackupData, exportNotes, exportSettings, exportTabs } from '@/libs/dataBackup';
 import { unproxify } from '@/libs/unproxify';
 import { SidebarElement, useConnectionsStore } from '@/stores/connections';
+import { useScratchpadStore } from '@/stores/scratchpad';
+import { useSettingsStore } from '@/stores/settings';
+import { useThemesStore } from '@/stores/themes';
+import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
 const emit = defineEmits(['close']);
@@ -180,6 +210,10 @@ const { getConnectionName } = useConnectionsStore();
 const { connectionsOrder, connections, customIcons } = storeToRefs(useConnectionsStore());
 const localConnections = unproxify<ConnectionParams[]>(connections.value);
 const localConnectionsOrder = unproxify<SidebarElement[]>(connectionsOrder.value);
+const { connectionNotes } = storeToRefs(useScratchpadStore());
+const settingsStore = useSettingsStore();
+const themesStore = useThemesStore();
+const workspacesStore = useWorkspacesStore();
 
 const isPasswordVisible = ref(false);
 const isPasswordError = ref(false);
@@ -188,7 +222,12 @@ const options = ref({
    passkey: '',
    includes: {
       passwords: true,
-      folders: true
+      folders: true,
+      notes: true,
+      queries: true,
+      tabs: true,
+      settings: true,
+      theme: true
    }
 });
 const filename = computed(() => {
@@ -252,13 +291,24 @@ const exportData = () => {
          filteredOrders = [...filteredOrders, ...foldersToInclude];
       }
 
-      const exportObj = encrypt(JSON.stringify({
+      const { includes } = options.value;
+      const backup: BackupData = {
          connections: filteredConnections,
          connectionsOrder: filteredOrders,
          customIcons: customIcons.value
-      }), options.value.passkey);
+      };
+      if (includes.notes || includes.queries)
+         backup.notes = exportNotes(unproxify(connectionNotes.value), connectionsUidMap, includes);
+      if (includes.tabs)
+         backup.tabs = exportTabs(uid => workspacesStore.getStoredTabs(uid), connectionsUidMap);
+      if (includes.settings) {
+         backup.settings = exportSettings(unproxify(settingsStore.$state));
+         backup.shortcuts = unproxify(settingsStore.shortcuts);
+      }
+      if (includes.theme)
+         backup.theme = themesStore.exportActiveTheme();
 
-      // console.log(exportObj, JSON.parse(decrypt(exportObj, options.value.passkey)));
+      const exportObj = encrypt(JSON.stringify(backup), options.value.passkey);
 
       const blobContent = Buffer.from(JSON.stringify(exportObj), 'utf-8').toString('hex');
       const file = new Blob([blobContent], { type: 'application/octet-stream' });

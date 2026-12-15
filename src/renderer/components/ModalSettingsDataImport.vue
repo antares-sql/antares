@@ -23,7 +23,7 @@
                   @click.stop="closeModal"
                />
             </div>
-            <div class="modal-body pb-0">
+            <div v-if="!backup" class="modal-body pb-0">
                <div class="mb-2">
                   <div class="h6 mb-2">
                      {{ t('application.choseFile') }}
@@ -48,6 +48,7 @@
                            :type="isPasswordVisible ? 'text' : 'password'"
                            class="form-input"
                            :placeholder="t('application.required')"
+                           @keydown.enter.prevent="filePath && nextStep()"
                         >
                         <button
                            type="button"
@@ -73,15 +74,39 @@
                      </span>
                   </fieldset>
                </div>
+            </div>
+            <div
+               v-else
+               ref="sectionsElement"
+               class="modal-body pb-0"
+            >
                <div class="mb-2">
+                  <div class="h6 mb-2">
+                     {{ t('application.dataToImport') }}
+                  </div>
+                  <label
+                     v-for="item in sections"
+                     :key="item.section"
+                     class="form-checkbox"
+                  >
+                     <input v-model="selectedSections[item.section]" type="checkbox">
+                     <i class="form-icon" />
+                     <span class="cut-text" :title="sectionLabel(item)">{{ sectionLabel(item) }}</span>
+                  </label>
+               </div>
+               <div v-if="sections.some(({ section }) => section === 'connections')" class="mb-2">
                   <label class="form-checkbox">
-                     <input v-model="options.ignoreDuplicates" type="checkbox">
+                     <input
+                        v-model="options.ignoreDuplicates"
+                        type="checkbox"
+                        :disabled="!selectedSections.connections"
+                     >
                      <i class="form-icon" />
                      {{ t(`application.ignoreDuplicates`) }}
                   </label>
                </div>
             </div>
-            <div class="modal-footer">
+            <div v-if="!backup" class="modal-footer">
                <button
                   class="btn btn-link mr-2"
                   @click.stop="closeModal"
@@ -91,6 +116,21 @@
                <button
                   class="btn btn-primary mr-2"
                   :disabled="!filePath"
+                  @click.prevent="nextStep()"
+               >
+                  {{ t('general.next') }}
+               </button>
+            </div>
+            <div v-else class="modal-footer">
+               <button
+                  class="btn btn-link mr-2"
+                  @click.stop="previousStep"
+               >
+                  {{ t('general.back') }}
+               </button>
+               <button
+                  class="btn btn-primary mr-2"
+                  :disabled="!hasSelection"
                   @click.prevent="importData()"
                >
                   {{ t('database.import') }}
@@ -103,18 +143,24 @@
 
 <script setup lang="ts">
 import { ConnectionParams } from 'common/interfaces/antares';
-import { decrypt } from 'common/libs/encrypter';
 import { webUtils } from 'electron';
 import { storeToRefs } from 'pinia';
-import { onBeforeUnmount, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseUploadInput from '@/components/BaseUploadInput.vue';
 import { useFocusTrap } from '@/composables/useFocusTrap';
+import Application from '@/ipc-api/Application';
+import { isKeyboardModality } from '@/libs/a11y/inputModality';
+import { BackupData, BackupSection, backupSections, importNotes, importTabs, matchConnections, readBackup } from '@/libs/dataBackup';
 import { unproxify } from '@/libs/unproxify';
-import { CustomIcon, SidebarElement, useConnectionsStore } from '@/stores/connections';
+import { useConnectionsStore } from '@/stores/connections';
 import { useNotificationsStore } from '@/stores/notifications';
+import { useScratchpadStore } from '@/stores/scratchpad';
+import { useSettingsStore } from '@/stores/settings';
+import { useThemesStore } from '@/stores/themes';
+import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
 // No autofocus: these dialogs had none before getting the focus trap
@@ -126,6 +172,10 @@ const { addNotification } = useNotificationsStore();
 const connectionsStore = useConnectionsStore();
 const { importConnections } = connectionsStore;
 const { connections } = storeToRefs(connectionsStore);
+const scratchpadStore = useScratchpadStore();
+const settingsStore = useSettingsStore();
+const themesStore = useThemesStore();
+const workspacesStore = useWorkspacesStore();
 
 const filePath = ref('');
 const fileContent = ref(null);
@@ -157,103 +207,116 @@ const clearPath = () => {
    fileContent.value = null;
 };
 
-const importData = () => {
-   if (options.value.passkey.length < 8)
+/** Second step: the content of the file, whose sections the user picks */
+const backup = ref<BackupData | null>(null);
+const sectionsElement = ref<HTMLElement | null>(null);
+const sections = computed(() => backup.value ? backupSections(backup.value) : []);
+const selectedSections = ref<Partial<Record<BackupSection, boolean>>>({});
+const hasSelection = computed(() => sections.value.some(({ section }) => selectedSections.value[section]));
+
+const sectionLabel = ({ section, count, name }: { section: BackupSection; count?: number; name?: string }) => {
+   const label = t(`application.importSection.${section}`);
+   if (name) return `${label}: ${name}`;
+   return count ? `${label} (${count})` : label;
+};
+
+const nextStep = async () => {
+   if (options.value.passkey.length < 8) {
       isPasswordError.value = true;
-   else {
-      let hash;
-      try {
-         hash = JSON.parse(Buffer.from(fileContent.value, 'hex').toString('utf-8'));
-      }
-      catch (error) {
-         console.error(error);
-         addNotification({
-            status: 'error',
-            message: t('application.wrongFileFormat')
-         });
-         return;
-      }
+      return;
+   }
+   isPasswordError.value = false;
 
-      let importObj: {
-         connections: ConnectionParams[];
-         connectionsOrder: SidebarElement[];
-         customIcons: CustomIcon[];
-      };
-      try {
-         importObj = JSON.parse(decrypt(hash, options.value.passkey));
-      }
-      catch (error) {
-         console.error(error);
-         addNotification({
-            status: 'error',
-            message: t('application.wrongImportPassword')
-         });
-         return;
-      }
+   const result = readBackup(fileContent.value, options.value.passkey);
+   if (result.status !== 'success') {
+      addNotification({
+         status: 'error',
+         message: t(result.status === 'wrongFormat' ? 'application.wrongFileFormat' : 'application.wrongImportPassword')
+      });
+      return;
+   }
+   backup.value = result.data;
+   selectedSections.value = Object.fromEntries(sections.value.map(({ section }) => [section, true]));
 
-      try {
+   // The button that had the focus is gone: keyboard users go on from the first choice
+   if (isKeyboardModality()) {
+      await nextTick();
+      sectionsElement.value?.querySelector<HTMLInputElement>('input')?.focus();
+   }
+};
+
+const previousStep = () => {
+   backup.value = null;
+};
+
+const importData = () => {
+   if (!backup.value) return;
+   const importObj: BackupData = unproxify(backup.value);
+   const selected = (section: BackupSection) => !!selectedSections.value[section];
+
+   try {
+      const withConnections = selected('connections');
+      // Without the connections, notes and tabs still go to the connections already here that are equal
+      const { uids, newConnections } = matchConnections(
+         unproxify<ConnectionParams[]>(connections.value),
+         importObj.connections ?? [],
+         options.value.ignoreDuplicates || !withConnections
+      );
+      const newConnectionsUid = newConnections.map(c => c.uid);
+
+      if (withConnections) {
          if (options.value.ignoreDuplicates) {
-            const actualConnections = unproxify(connections.value).map(c => {
-               delete c.uid;
-
-               delete c.name;
-               delete c.password;
-               delete c.ask;
-
-               delete c.key;
-               delete c.cert;
-               delete c.ca;
-
-               delete c.sshKey;
-
-               return JSON.stringify(c);
-            });
-
-            const incomingConnections = unproxify<ConnectionParams[]>(importObj.connections).map(c => {
-               const uid = c.uid;
-               delete c.uid;
-
-               delete c.name;
-               delete c.password;
-               delete c.ask;
-
-               delete c.key;
-               delete c.cert;
-               delete c.ca;
-
-               delete c.sshKey;
-
-               return { uid, jsonString: JSON.stringify(c) };
-            });
-
-            const newConnectionsUid = incomingConnections
-               .filter(c => !actualConnections.includes(c.jsonString))
-               .reduce((acc, cur) => {
-                  acc.push(cur.uid);
-                  return acc;
-               }, [] as string[]);
-
-            importObj.connections = importObj.connections.filter(c => newConnectionsUid.includes(c.uid));
-            importObj.connectionsOrder = importObj.connectionsOrder
+            importObj.connections = newConnections;
+            importObj.connectionsOrder = (importObj.connectionsOrder ?? [])
                .filter(c => newConnectionsUid
                   .includes(c.uid) ||
                      (c.isFolder && c.connections.every(c => newConnectionsUid.includes(c))));
          }
          importConnections(importObj);
+      }
+      else
+         for (const uid of newConnectionsUid) uids.delete(uid);
 
-         addNotification({
-            status: 'success',
-            message: t('application.dataImportSuccess')
-         });
-         closeModal();
+      if (importObj.notes && (selected('notes') || selected('queries'))) {
+         const incoming = importObj.notes.filter(note => selected(note?.type === 'query' ? 'queries' : 'notes'));
+         const notes = importNotes(scratchpadStore.connectionNotes, incoming, uids);
+         if (notes.length) scratchpadStore.changeNotes([...notes, ...scratchpadStore.connectionNotes]);
       }
-      catch (error) {
-         console.error(error);
-         addNotification({
-            status: 'error',
-            message: error.message
-         });
+
+      if (importObj.tabs && selected('tabs')) {
+         const tabs = importTabs(importObj.tabs, uids, uid => workspacesStore.getStoredTabs(uid).length > 0);
+         for (const [uid, connectionTabs] of Object.entries(tabs))
+            workspacesStore.importStoredTabs(uid, connectionTabs);
       }
+
+      if (selected('settings')) {
+         if (importObj.settings)
+            settingsStore.applyImportedSettings(importObj.settings);
+
+         // Shortcuts of another operating system (keys of a Mac on Windows...) are not applied
+         const shortcuts = Array.isArray(importObj.shortcuts)
+            ? importObj.shortcuts.filter(s => Array.isArray(s?.os) && s.os.includes(process.platform))
+            : [];
+         if (shortcuts.length)
+            Application.updateShortcuts(shortcuts);
+      }
+
+      // Not awaited: a theme missing here may be downloaded from the gallery
+      if (importObj.theme && selected('theme'))
+         themesStore.importTheme(importObj.theme).catch(console.error);
+
+      addNotification({
+         status: 'success',
+         message: t('application.dataImportSuccess')
+      });
+      closeModal();
+   }
+   catch (error) {
+      console.error(error);
+      addNotification({
+         status: 'error',
+         message: error.message
+      });
    }
 };
 
