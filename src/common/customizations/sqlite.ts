@@ -36,6 +36,7 @@ export const customizations: Customizations = {
    schemaImport: true,
    tableSettings: true,
    tableRealCount: true,
+   tableDdl: true,
    viewSettings: true,
    triggerSettings: true,
    indexes: true,

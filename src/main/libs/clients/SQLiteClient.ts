@@ -3,7 +3,7 @@ import { DATETIME, FLOAT, NUMBER, TIME } from 'common/fieldTypes';
 import * as antares from 'common/interfaces/antares';
 import { removeComments } from 'common/libs/sqlUtils';
 
-import { DatabaseClient, DbConfigCapability } from '../db/core/contracts';
+import { DatabaseClient, DbConfigCapability, TableDdlCapability } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
 import { SQLiteConnections, SQLiteParams } from '../db/engines/sqlite/SQLiteConnections';
@@ -12,7 +12,7 @@ import { SQLiteDialect } from '../db/engines/sqlite/SQLiteDialect';
 import { findAutoIncrementColumn, mapSQLitePragmas, normalizeIntegers, parseGeneratedColumns, parseIndexWhere, parseTrigger, parseViewSelect, sqliteErrorHints, VARIABLE_PRAGMAS } from '../db/engines/sqlite/SQLiteParsers';
 import { BaseClient } from './BaseClient';
 
-export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfigCapability {
+export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfigCapability, TableDdlCapability {
    protected readonly _ddl = new SQLiteDdl();
    protected readonly _dialect = new SQLiteDialect();
    private _schema?: string;
@@ -218,6 +218,17 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
       const { rows } = await this.raw(`SELECT COUNT(*) AS count FROM ${this._id(schema)}.${this._id(table)}`, { split: false });
 
       return rows.length ? rows[0].count : 0;
+   }
+
+   /** CREATE TABLE followed by the CREATE INDEX statements of the table, as stored in sqlite_master */
+   async getTableDll ({ schema, table }: { schema: string; table: string }) {
+      const { rows } = await this.raw<antares.QueryResult<{ sql: string }>>(`
+         SELECT sql FROM ${this._id(schema)}.sqlite_master
+         WHERE tbl_name = ${this._str(table)} AND type IN ('table', 'index') AND sql IS NOT NULL
+         ORDER BY type = 'index', rowid
+      `, { split: false });
+
+      return rows.map(row => `${row.sql};`).join('\n');
    }
 
    async getTableOptions ({ table }: { table: string }) {

@@ -161,6 +161,15 @@ for (const engine of getTestEngines()) {
          expect(rows[0].title ?? rows[0].TITLE).toBe('pear');
       });
 
+      it('reads the table DDL', async ({ skip }) => {
+         if (!features.tableDdl) skip();
+
+         const ddl: string = await client.getTableDll({ schema, table: TABLE });
+         expect(ddl).toMatch(/CREATE TABLE/i);
+         expect(ddl).toContain(TABLE);
+         expect(ddl.toLowerCase()).toContain('title');
+      });
+
       it('creates, reads and drops a view', async ({ skip }) => {
          if (!features.views || !features.viewAdd) skip();
 

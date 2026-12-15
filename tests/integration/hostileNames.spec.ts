@@ -63,6 +63,9 @@ for (const engine of getTestEngines().filter(e => e.name === 'sqlite')) {
                const indexes = await client.getTableIndexes({ schema, table: name });
                expect(indexes.map((i: { name: string }) => i.name)).toEqual(['PRIMARY', `${name}_idx`]);
 
+               const ddl: string = await client.getTableDll({ schema, table: name });
+               expect(ddl).toBe(`CREATE TABLE ${q(name)} (id INTEGER PRIMARY KEY, v TEXT);\nCREATE INDEX ${q(`${name}_idx`)} ON ${q(name)} (v);`);
+
                const [key] = await client.getKeyUsage({ schema, table: `${name}_child` });
                expect(key).toMatchObject({ refTable: name, refField: 'id' });
                await expectNoInjection();

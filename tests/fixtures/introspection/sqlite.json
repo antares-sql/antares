@@ -19,7 +19,7 @@
               {
                 "seq": 0,
                 "name": "main",
-                "file": "C:\\Users\\fabio\\AppData\\Local\\Temp\\antares-it-26872.db"
+                "file": "C:\\Users\\fabio\\AppData\\Local\\Temp\\antares-it-8408.db"
               }
             ],
             "report": null,
@@ -59,11 +59,14 @@
               }
             ],
             "keys": [],
-            "duration": 0
+            "duration": 1
           }
         },
         {
           "sql": "SELECT * FROM \"main\".sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY name",
+          "args": {
+            "split": false
+          },
           "result": {
             "rows": [
               {
@@ -152,6 +155,9 @@
         },
         {
           "sql": "SELECT * FROM \"main\".sqlite_master WHERE type='trigger'",
+          "args": {
+            "split": false
+          },
           "result": {
             "rows": [
               {
@@ -278,6 +284,9 @@
       "queries": [
         {
           "sql": "SELECT * FROM \"main\".pragma_table_xinfo('products')",
+          "args": {
+            "split": false
+          },
           "result": {
             "rows": [
               {
@@ -421,6 +430,9 @@
         },
         {
           "sql": "SELECT sql FROM \"main\".sqlite_master WHERE type = 'table' AND name = 'products'",
+          "args": {
+            "split": false
+          },
           "result": {
             "rows": [
               {
@@ -580,6 +592,9 @@
       "queries": [
         {
           "sql": "SELECT * FROM \"main\".pragma_table_xinfo('categories')",
+          "args": {
+            "split": false
+          },
           "result": {
             "rows": [
               {
@@ -687,6 +702,9 @@
         },
         {
           "sql": "SELECT sql FROM \"main\".sqlite_master WHERE type = 'table' AND name = 'categories'",
+          "args": {
+            "split": false
+          },
           "result": {
             "rows": [
               {
@@ -766,6 +784,9 @@
       "queries": [
         {
           "sql": "SELECT * FROM \"main\".pragma_table_info('products') WHERE pk != 0 ORDER BY pk",
+          "args": {
+            "split": false
+          },
           "result": {
             "rows": [
               {
@@ -852,6 +873,9 @@
         },
         {
           "sql": "SELECT * FROM \"main\".pragma_index_list('products');",
+          "args": {
+            "split": false
+          },
           "result": {
             "rows": [
               {
@@ -935,11 +959,14 @@
               }
             ],
             "keys": [],
-            "duration": 0
+            "duration": 1
           }
         },
         {
           "sql": "SELECT * FROM \"main\".pragma_index_info('products_category_name_uq') ORDER BY seqno;",
+          "args": {
+            "split": false
+          },
           "result": {
             "rows": [
               {
@@ -995,6 +1022,9 @@
         },
         {
           "sql": "SELECT sql FROM \"main\".sqlite_master WHERE type = 'index' AND name = 'products_category_name_uq'",
+          "args": {
+            "split": false
+          },
           "result": {
             "rows": [
               {
@@ -1021,6 +1051,9 @@
         },
         {
           "sql": "SELECT * FROM \"main\".pragma_index_info('products_price_idx') ORDER BY seqno;",
+          "args": {
+            "split": false
+          },
           "result": {
             "rows": [
               {
@@ -1066,11 +1099,14 @@
               }
             ],
             "keys": [],
-            "duration": 0
+            "duration": 1
           }
         },
         {
           "sql": "SELECT * FROM \"main\".pragma_index_info('products_name_uq') ORDER BY seqno;",
+          "args": {
+            "split": false
+          },
           "result": {
             "rows": [
               {
@@ -1177,6 +1213,9 @@
       "queries": [
         {
           "sql": "SELECT * FROM \"main\".pragma_foreign_key_list('products');",
+          "args": {
+            "split": false
+          },
           "result": {
             "rows": [
               {
@@ -1282,7 +1321,7 @@
               }
             ],
             "keys": [],
-            "duration": 1
+            "duration": 0
           }
         }
       ],
@@ -1326,6 +1365,9 @@
       "queries": [
         {
           "sql": "SELECT \"sql\" FROM \"main\".sqlite_master WHERE \"type\"='view' AND name='cheap_products'",
+          "args": {
+            "split": false
+          },
           "result": {
             "rows": [
               {
@@ -1367,6 +1409,9 @@
       "queries": [
         {
           "sql": "SELECT \"sql\" FROM \"main\".sqlite_master WHERE \"type\"='trigger' AND name='products_bi'",
+          "args": {
+            "split": false
+          },
           "result": {
             "rows": [
               {
@@ -1399,6 +1444,56 @@
         "activation": "BEFORE",
         "event": "INSERT"
       }
+    },
+    {
+      "method": "getTableDll",
+      "params": [
+        {
+          "schema": "main",
+          "table": "products"
+        }
+      ],
+      "queries": [
+        {
+          "sql": "SELECT sql FROM \"main\".sqlite_master WHERE tbl_name = 'products' AND type IN ('table', 'index') AND sql IS NOT NULL ORDER BY type = 'index', rowid",
+          "args": {
+            "split": false
+          },
+          "result": {
+            "rows": [
+              {
+                "sql": "CREATE TABLE products (\n            id INTEGER PRIMARY KEY AUTOINCREMENT,\n            name VARCHAR(100) NOT NULL DEFAULT 'unnamed',\n            price NUMERIC(10,2) NOT NULL DEFAULT 0,\n            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,\n            category_id INTEGER REFERENCES categories(id) ON UPDATE CASCADE ON DELETE SET NULL,\n            data TEXT,\n            CONSTRAINT products_price_chk CHECK (price >= 0)\n         )"
+              },
+              {
+                "sql": "CREATE UNIQUE INDEX products_name_uq ON products (name)"
+              },
+              {
+                "sql": "CREATE INDEX products_price_idx ON products (price)"
+              },
+              {
+                "sql": "CREATE UNIQUE INDEX products_category_name_uq ON products (category_id, name) WHERE data IS NOT NULL"
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "sql",
+                "alias": "sql",
+                "orgName": "sql",
+                "schema": "main",
+                "table": "sqlite_master",
+                "tableAlias": "sqlite_master",
+                "orgTable": "sqlite_master",
+                "type": "TEXT",
+                "length": null
+              }
+            ],
+            "keys": [],
+            "duration": 0
+          }
+        }
+      ],
+      "output": "CREATE TABLE products (\n            id INTEGER PRIMARY KEY AUTOINCREMENT,\n            name VARCHAR(100) NOT NULL DEFAULT 'unnamed',\n            price NUMERIC(10,2) NOT NULL DEFAULT 0,\n            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,\n            category_id INTEGER REFERENCES categories(id) ON UPDATE CASCADE ON DELETE SET NULL,\n            data TEXT,\n            CONSTRAINT products_price_chk CHECK (price >= 0)\n         );\nCREATE UNIQUE INDEX products_name_uq ON products (name);\nCREATE INDEX products_price_idx ON products (price);\nCREATE UNIQUE INDEX products_category_name_uq ON products (category_id, name) WHERE data IS NOT NULL;"
     }
   ]
 }

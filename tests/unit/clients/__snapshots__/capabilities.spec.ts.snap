@@ -74,5 +74,6 @@ exports[`client capabilities > pg capabilities 1`] = `
 exports[`client capabilities > sqlite capabilities 1`] = `
 [
   "dbConfig",
+  "tableDdl",
 ]
 `;
