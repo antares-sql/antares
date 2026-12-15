@@ -72,7 +72,7 @@
                   content: getConnectionName(element),
                   disabled: isExpanded
                }"
-               v-button="getConnectionOrderByUid(element)?.name || getConnectionName(element)"
+               v-button="isExpanded ? getConnectionName(element) : getConnectionOrderByUid(element)?.name || getConnectionName(element)"
                class="folder-element"
                :class="{ 'selected': element === selectedWorkspace }"
                :tabindex="isOpen ? 0 : -1"
@@ -96,7 +96,7 @@
                   v-if="isOpen"
                   class="settingbar-element-label--nested settingbar-element-label--icon"
                   :uid="element"
-                  :name="getConnectionOrderByUid(element)?.name || getConnectionName(element)"
+                  :name="getConnectionName(element)"
                />
             </div>
          </template>

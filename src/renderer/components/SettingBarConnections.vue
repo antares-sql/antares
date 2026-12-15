@@ -28,7 +28,7 @@
                   content: getConnectionName(element.uid),
                   disabled: isExpanded
                }"
-               v-button="element.name || getConnectionName(element.uid)"
+               v-button="isExpanded ? getConnectionName(element.uid) : element.name || getConnectionName(element.uid)"
                class="settingbar-element btn btn-link"
                :class="{ 'selected': element.uid === selectedWorkspace && coveredElement !== element.uid }"
                placement="right"
@@ -74,7 +74,7 @@
                   <SettingBarConnectionLabel
                      class="settingbar-element-label--named"
                      :uid="element.uid"
-                     :name="element.name || getConnectionName(element.uid)"
+                     :name="getConnectionName(element.uid)"
                   />
                </template>
             </div>
