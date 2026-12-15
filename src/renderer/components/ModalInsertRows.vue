@@ -515,6 +515,20 @@ onBeforeUnmount(() => {
     justify-content: space-between;
   }
 
+  &__preview-header {
+    min-height: 1.8rem;
+
+    // Plain text buttons: no border or background in any state, so hovering doesn't change the height
+    .btn,
+    .btn:hover,
+    .btn:focus,
+    .btn:active {
+      border: 0;
+      background: transparent;
+      box-shadow: none;
+    }
+  }
+
   &__preview-toggle {
     display: flex;
     align-items: center;
