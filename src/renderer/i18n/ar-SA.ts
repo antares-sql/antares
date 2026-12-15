@@ -53,7 +53,6 @@ export const arSA = {
       deleteRows: 'حذف صف | حذف {count} صفوف',
       confirmToDeleteRows: 'هل أنت متأكد من حذف صف واحد؟? | هل أنت متأكد من حذف {count} صف?',
       addNewRow: 'إضافة صف جديد',
-      numberOfInserts: 'عدد الإدراجات',
       goToForeignKey: 'انتقل إلى صف المفتاح الخارجي'
    },
    application: {

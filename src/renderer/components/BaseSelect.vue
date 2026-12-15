@@ -23,7 +23,7 @@
             aria-autocomplete="list"
             autocomplete="off"
             spellcheck="false"
-            :tabindex="tabindex"
+            :tabindex="disabled ? -1 : tabindex"
             :value="searchText"
             :aria-label="$attrs['aria-label']"
             v-bind="comboboxAttrs"
@@ -261,7 +261,10 @@ export default defineComponent({
          const searchTerms = (searchText.value || '').toLowerCase().trim();
 
          let options = searchTerms
-            ? flattenOptions.value.filter(opt => opt.$type === 'group' || opt.label.trim().toLowerCase().indexOf(searchTerms) !== -1)
+            ? flattenOptions.value
+               .filter(opt => opt.$type === 'group' || opt.label.trim().toLowerCase().indexOf(searchTerms) !== -1)
+               // Groups left without matching options
+               .filter((opt, i, arr) => opt.$type !== 'group' || (arr[i + 1] && arr[i + 1].$type !== 'group'))
             : flattenOptions.value;
 
          if (options.length > props.maxVisibleOptions) {

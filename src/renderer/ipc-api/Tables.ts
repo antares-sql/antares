@@ -1,4 +1,5 @@
 import { AlterTableParams, CreateTableParams, IpcResponse } from 'common/interfaces/antares';
+import { InsertRowsParams } from 'common/interfaces/tableApis';
 import { ipcRenderer } from 'electron';
 
 import { unproxify } from '../libs/unproxify';
@@ -80,16 +81,13 @@ export default class {
       return ipcRenderer.invoke('delete-table-rows', unproxify(params));
    }
 
-   static insertTableFakeRows (params: {
-      uid: string;
-      schema: string;
-      table: string;
-      row: Record<string, string | number | boolean | Date | Buffer>;
-      repeat: number;
-      fields: Record<string, string>;
-      locale: string;
-   }): Promise<IpcResponse> {
+   static insertTableFakeRows (params: InsertRowsParams): Promise<IpcResponse> {
       return ipcRenderer.invoke('insert-table-fake-rows', unproxify(params));
+   }
+
+   /** Three rows generated like `insertTableFakeRows` would insert them, as text, for the preview */
+   static generateTableFakeRows (params: Omit<InsertRowsParams, 'repeat'>): Promise<IpcResponse<Record<string, string | null>[]>> {
+      return ipcRenderer.invoke('generate-table-fake-rows', unproxify(params));
    }
 
    static getForeignList (params: {

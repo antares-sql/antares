@@ -59,7 +59,6 @@ export const zhTW = {
       format: '格式碼', // 格式碼
       history: '曆史',
       filter: '過濾器',
-      manualValue: '手動值',
       selectAll: '選擇全部',
       pageNumber: '頁數',
       directoryPath: '目錄路徑',
@@ -175,7 +174,6 @@ export const zhTW = {
       deleteRows: '刪除行 | 刪除 {count} 行',
       confirmToDeleteRows: '您是否確認要刪除一行? | 您是否確認要刪除 {count} 行?',
       addNewRow: '新增行',
-      numberOfInserts: '插入的數量',
       affectedRows: '受影響的行',
       createNewDatabase: '建立新資料庫',
       databaseName: '資料庫名稱',

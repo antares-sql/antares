@@ -37,7 +37,6 @@ export const deDE = {
       format: 'Formatierung',
       deleteConfirm: 'Bestätige den Abbruch von',
       uploadFile: 'Datei hochladen',
-      manualValue: 'Manueller Wert',
       selectAll: 'Alle auswählen',
       click: 'Klick'
    },
@@ -117,7 +116,6 @@ export const deDE = {
       deleteRows: 'Zeile löschen | Lösche {count} Zeilen',
       confirmToDeleteRows: 'Eine Zeile wirklich löschen? | {count} Zeilen wirklich löschen?',
       addNewRow: 'Neue Zeile hinzufügen',
-      numberOfInserts: 'Anzahl der eingefügten Zeilen',
       affectedRows: 'Betroffene Zeilen',
       createNewDatabase: 'Erstelle ein neue Datenbank',
       databaseName: 'Datenbankname',
