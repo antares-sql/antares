@@ -394,7 +394,6 @@ export const zhCN = {
       thereAreNoNotesYet: '目前还没有笔记',
       addNote: '添加笔记',
       editNote: '编辑笔记',
-      saveAsNote: '另存为笔记',
       showArchivedNotes: '显示归档笔记',
       hideArchivedNotes: '隐藏归档笔记',
       tag: '笔记标签', // Note tag,

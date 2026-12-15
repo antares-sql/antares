@@ -392,7 +392,6 @@ export const nlNL = {
       thereAreNoNotesYet: 'Er zijn nog geen notities',
       addNote: 'Voeg notitie toe',
       editNote: 'Bewerk notitie',
-      saveAsNote: 'Sla op als notitie',
       showArchivedNotes: 'Toon gearchiveerde notities',
       hideArchivedNotes: 'Verberg gearchiveerde notities',
       tag: 'Tag',

@@ -388,7 +388,6 @@ export const zhTW = {
       thereAreNoNotesYet: '目前還沒有筆記',
       addNote: '新增筆記',
       editNote: '編輯筆記',
-      saveAsNote: '另存為筆記',
       showArchivedNotes: '顯示歸檔筆記',
       hideArchivedNotes: '隱藏歸檔筆記',
       tag: '筆記標簽', // Note tag,

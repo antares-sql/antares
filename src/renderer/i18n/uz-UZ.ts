@@ -391,7 +391,6 @@ export const uzUZ = {
       thereAreNoNotesYet: 'Hali eslatmalar yoʻq',
       addNote: 'Eslatma qoʻshish',
       editNote: 'Eslatmani tahrirlash',
-      saveAsNote: 'Eslatma sifatida saqlash',
       showArchivedNotes: 'Arxivlangan eslatmalarni koʻrsatish',
       hideArchivedNotes: 'Arxivlangan eslatmalarni yashirish',
       tag: 'Teg',

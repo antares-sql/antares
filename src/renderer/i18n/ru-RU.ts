@@ -393,7 +393,6 @@ export const ruRU = {
       thereAreNoNotesYet: 'Заметок пока нет',
       addNote: 'Добавить заметку',
       editNote: 'Редактировать заметку',
-      saveAsNote: 'Сохранить как заметку',
       showArchivedNotes: 'Показать архивированные заметки',
       hideArchivedNotes: 'Скрыть архивированные заметки',
       tag: 'Тег',

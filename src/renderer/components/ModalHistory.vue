@@ -129,8 +129,8 @@
                            <button
                               class="btn btn-dark btn-sm"
                               :disabled="savedUids.has(selectedRecord.uid)"
-                              :title="t('application.saveAsNote')"
-                              @click="saveQuery"
+                              :title="t('application.saveQuery')"
+                              @click="isSaveOpen = true"
                            >
                               <BaseIcon
                                  :icon-name="savedUids.has(selectedRecord.uid) ? 'check' : 'heart+plus'"
@@ -172,6 +172,11 @@
          </div>
       </div>
    </Teleport>
+   <ModalSaveQueryNote
+      v-if="isSaveOpen"
+      @confirm="saveQuery"
+      @hide="isSaveOpen = false"
+   />
 </template>
 
 <script setup lang="ts">
@@ -194,6 +199,7 @@ import { useI18n } from 'vue-i18n';
 import BaseCodePreview from '@/components/BaseCodePreview.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseVirtualScroll from '@/components/BaseVirtualScroll.vue';
+import ModalSaveQueryNote from '@/components/ModalSaveQueryNote.vue';
 import { useFilters } from '@/composables/useFilters';
 import { useFocusTrap } from '@/composables/useFocusTrap';
 import { copyText } from '@/libs/copyText';
@@ -230,6 +236,8 @@ const localSearchTerm = ref('');
 const selectedIndex = ref(-1);
 /** History entries saved to the scratchpad while the modal is open */
 const savedUids = ref(new Set<string>());
+/** The modal asking the name of the query to save is open over the history */
+const isSaveOpen = ref(false);
 let searchTimeout: NodeJS.Timeout = null;
 let resizeObserver: ResizeObserver = null;
 
@@ -299,7 +307,8 @@ const copyQuery = () => {
    if (selectedRecord.value) copyText(selectedRecord.value.sql);
 };
 
-const saveQuery = () => {
+/** `title`: name given in the modal, empty for none */
+const saveQuery = (title: string) => {
    const record = selectedRecord.value;
    if (!record || savedUids.value.has(record.uid)) return;
 
@@ -309,7 +318,8 @@ const saveQuery = () => {
       type: 'query',
       date: new Date(),
       note: record.sql,
-      isArchived: false
+      isArchived: false,
+      title: title || undefined
    });
    savedUids.value = new Set(savedUids.value).add(record.uid);
 };
@@ -340,7 +350,8 @@ const pageSize = () => Math.max(1, Math.floor(listHeight.value / rowHeight) - 1)
  * Tab goes on to the focus trap
  */
 const onKey = (e: KeyboardEvent) => {
-   if (e.key === 'Tab') return;
+   // The name modal opened over the history takes the keys (Enter saves, Escape closes only it)
+   if (e.key === 'Tab' || isSaveOpen.value) return;
    e.stopPropagation();
 
    if (e.key === 'Escape') {

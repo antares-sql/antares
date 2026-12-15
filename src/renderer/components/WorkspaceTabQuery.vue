@@ -269,10 +269,10 @@
                                     class="c-hand"
                                     :class="{'disabled': isQuering || isQuerySaved || query.length < 5}"
                                     :aria-disabled="isQuering || isQuerySaved || query.length < 5"
-                                    @click="saveQuery()"
+                                    @click="openSaveNoteModal()"
                                  >
                                     <BaseIcon icon-name="heart+plus" :size="18" />
-                                    {{ t('application.saveAsNote') }}
+                                    {{ t('application.saveQuery') }}
                                  </a>
                               </li>
                            </ul>
@@ -350,10 +350,10 @@
                               class="c-hand"
                               :class="{'disabled': isQuering || isQuerySaved || query.length < 5}"
                               :aria-disabled="isQuering || isQuerySaved || query.length < 5"
-                              @click="saveQuery()"
+                              @click="openSaveNoteModal()"
                            >
                               <BaseIcon icon-name="heart+plus" :size="18" />
-                              {{ t('application.saveAsNote') }}
+                              {{ t('application.saveQuery') }}
                            </a>
                         </li>
                         <li class="divider" />
@@ -535,6 +535,12 @@
          @select-query="selectQuery"
          @close="isHistoryOpen = false"
       />
+      <ModalSaveQueryNote
+         v-if="isSaveNoteOpen"
+         :default-name="suggestedNoteName"
+         @confirm="saveQuery"
+         @hide="isSaveNoteOpen = false"
+      />
       <WorkspaceTabQueryEditorContext
          v-if="editorContext"
          :context-event="editorContext.event"
@@ -575,6 +581,7 @@ import BaseSelect from '@/components/BaseSelect.vue';
 import BaseToolbarOverflow from '@/components/BaseToolbarOverflow.vue';
 import ModalAiRunConfirm from '@/components/ModalAiRunConfirm.vue';
 import ModalHistory from '@/components/ModalHistory.vue';
+import ModalSaveQueryNote from '@/components/ModalSaveQueryNote.vue';
 import QueryEditor from '@/components/QueryEditor.vue';
 import WorkspaceTabQueryEditorContext from '@/components/WorkspaceTabQueryEditorContext.vue';
 import WorkspaceTabQueryEmptyState from '@/components/WorkspaceTabQueryEmptyState.vue';
@@ -726,6 +733,9 @@ const isQuerySaved = computed(() => savedNoteQuery.value === query.value);
 /** Placeholder above the editor that receives the toolbar when the "Query toolbar" setting puts it there */
 const toolbarTarget = computed(() => `[data-query-toolbar="${CSS.escape(props.tab.uid)}"]`);
 const isHistoryOpen = ref(false);
+const isSaveNoteOpen = ref(false);
+/** Name suggested when saving as note: the file of the tab, without the extension */
+const suggestedNoteName = computed(() => (queryName.value || '').replace(/\.sql$/i, ''));
 const debounceTimeout = ref(null);
 
 const workspace = computed(() => getWorkspace(props.connection.uid));
@@ -1077,7 +1087,12 @@ const openHistoryModal = () => {
    isHistoryOpen.value = true;
 };
 
-const saveQuery = () => {
+const openSaveNoteModal = () => {
+   isSaveNoteOpen.value = true;
+};
+
+/** `title`: name given in the modal, empty for none (the list then names the query by its text) */
+const saveQuery = (title: string) => {
    addNote({
       uid: uidGen('N'),
       cUid: workspace.value.uid,
@@ -1085,7 +1100,7 @@ const saveQuery = () => {
       date: new Date(),
       note: query.value,
       isArchived: false,
-      title: queryName.value,
+      title: title || undefined,
       ...(props.tab.chart ? { chart: toRaw(props.tab.chart) } : {})
    });
    savedNoteQuery.value = query.value;

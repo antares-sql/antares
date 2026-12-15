@@ -572,7 +572,6 @@ export const esES = {
       thereAreNoNotesYet: 'No hay notas',
       addNote: 'Nueva nota',
       editNote: 'Modificar nota',
-      saveAsNote: 'Guardar como nota',
       showArchivedNotes: 'Mostrar notas archivadas',
       hideArchivedNotes: 'Ocultar notas archivadas',
       tag: 'Etiqueta', // Note tag,

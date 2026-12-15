@@ -385,7 +385,6 @@ export const jaJP = {
       thereAreNoNotesYet: 'ノートはまだありません。',
       addNote: 'ノートを追加',
       editNote: 'ノートを編集',
-      saveAsNote: 'ノートとして保存',
       showArchivedNotes: 'アーカイブ済のノートを表示',
       hideArchivedNotes: 'アーカイブ済のノートを非表示',
       tag: 'タグ', // ノートのタグ

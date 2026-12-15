@@ -402,7 +402,6 @@ export const plPL = {
       thereAreNoNotesYet: 'Brak notatek',
       addNote: 'Dodaj notatkę',
       editNote: 'Edytuj notatkę',
-      saveAsNote: 'Zapisz jako notatkę',
       showArchivedNotes: 'Pokaż zarchiwizowane notatki',
       hideArchivedNotes: 'Ukryj zarchiwizowane notatki',
       tag: 'Tag',

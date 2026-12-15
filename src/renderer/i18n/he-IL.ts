@@ -398,7 +398,6 @@ export const heIL = {
       thereAreNoNotesYet: 'אין עדיין הערות',
       addNote: 'הוסף הערה',
       editNote: 'ערוך הערה',
-      saveAsNote: 'שמור כהערה',
       showArchivedNotes: 'הצג הערות בארכיון',
       hideArchivedNotes: 'הסתר הערות בארכיון',
       tag: 'תג', // Note tag

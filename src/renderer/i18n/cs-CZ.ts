@@ -400,7 +400,6 @@ export const csCZ = {
       thereAreNoNotesYet: 'Zatím tu nejsou žádné poznámky',
       addNote: 'Přidat poznámku',
       editNote: 'Upravit poznámku',
-      saveAsNote: 'Uložit jako poznámku',
       showArchivedNotes: 'Zobrazit archivované poznámky',
       hideArchivedNotes: 'Skrýt archivované poznámky',
       tag: 'Tag', // Note tag
