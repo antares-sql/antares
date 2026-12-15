@@ -297,147 +297,16 @@
             />
          </template>
       </div>
-      <ConfirmModal
+      <WorkspaceTabPropsTableDefaultModal
          v-if="isDefaultModal"
-         :confirm-text="t('general.confirm')"
-         size="400"
-         @confirm="editOFF"
+         :field="localRow"
+         :group="fieldType.group"
+         :customizations="customizations"
+         :can-autoincrement="canAutoincrement"
+         :storages="generatedStorages"
+         @confirm="applyDefault"
          @hide="hideDefaultModal"
-      >
-         <template #header>
-            <div class="d-flex">
-               <BaseIcon
-                  class="mr-1"
-                  icon-name="list+pencil"
-                  :size="24"
-               />
-               <span class="cut-text">{{ t('database.default') }} "{{ row.name }}"</span>
-            </div>
-         </template>
-         <template #body>
-            <form class="form-horizontal">
-               <div class="mb-2">
-                  <label class="form-radio form-inline">
-                     <input
-                        v-model="defaultValue.type"
-                        type="radio"
-                        name="default"
-                        value="noval"
-                     ><i class="form-icon" /> No value
-                  </label>
-               </div>
-               <div class="mb-2">
-                  <div class="form-group">
-                     <label class="form-radio form-inline col-4">
-                        <input
-                           v-model="defaultValue.type"
-                           value="custom"
-                           type="radio"
-                           name="default"
-                        ><i class="form-icon" /> {{ t('database.customValue') }}
-                     </label>
-                     <div class="column">
-                        <input
-                           v-model="defaultValue.custom"
-                           :disabled="defaultValue.type !== 'custom'"
-                           class="form-input"
-                           type="text"
-                        >
-                     </div>
-                  </div>
-               </div>
-               <div v-if="customizations.nullable" class="mb-2">
-                  <label class="form-radio form-inline">
-                     <input
-                        v-model="defaultValue.type"
-                        type="radio"
-                        name="default"
-                        value="null"
-                     ><i class="form-icon" /> NULL
-                  </label>
-               </div>
-               <div v-if="customizations.autoIncrement" class="mb-2">
-                  <label class="form-radio form-inline">
-                     <input
-                        v-model="defaultValue.type"
-                        :disabled="!canAutoincrement"
-                        type="radio"
-                        name="default"
-                        value="autoincrement"
-                     ><i class="form-icon" /> AUTO_INCREMENT
-                  </label>
-               </div>
-               <div class="mb-2">
-                  <div class="form-group">
-                     <label class="form-radio form-inline col-4">
-                        <input
-                           v-model="defaultValue.type"
-                           type="radio"
-                           name="default"
-                           value="expression"
-                        ><i class="form-icon" /> {{ t('database.expression') }}
-                     </label>
-                     <div class="column">
-                        <input
-                           v-model="defaultValue.expression"
-                           :disabled="defaultValue.type !== 'expression'"
-                           class="form-input"
-                           type="text"
-                        >
-                     </div>
-                  </div>
-               </div>
-               <div v-if="customizations.generatedColumns" class="mb-2">
-                  <div class="form-group">
-                     <label class="form-radio form-inline col-4">
-                        <input
-                           v-model="defaultValue.type"
-                           type="radio"
-                           name="default"
-                           value="generated"
-                        ><i class="form-icon" /> {{ t('database.generatedColumn') }}
-                     </label>
-                     <div class="column">
-                        <input
-                           v-model="defaultValue.generated"
-                           :disabled="defaultValue.type !== 'generated'"
-                           class="form-input"
-                           type="text"
-                           :aria-label="t('database.expression')"
-                        >
-                     </div>
-                  </div>
-                  <div v-if="generatedStorages.length > 1" class="form-group">
-                     <label class="form-label col-4 pl-4">
-                        {{ t('database.generationStorage') }}
-                     </label>
-                     <div class="column">
-                        <BaseSelect
-                           v-model="defaultValue.storage"
-                           :options="generatedStorages"
-                           :disabled="defaultValue.type !== 'generated'"
-                           class="form-select"
-                        />
-                     </div>
-                  </div>
-               </div>
-               <div v-if="customizations.onUpdate">
-                  <div class="form-group">
-                     <label class="form-label col-4">
-                        {{ t('database.onUpdate') }}
-                     </label>
-                     <div class="column">
-                        <input
-                           v-model="defaultValue.onUpdate"
-                           class="form-input"
-                           type="text"
-                        >
-                     </div>
-                  </div>
-               </div>
-            </form>
-         </template>
-      </ConfirmModal>
+      />
    </div>
 </template>
 
@@ -447,10 +316,11 @@ import { storeToRefs } from 'pinia';
 import { computed, nextTick, onMounted, Prop, PropType, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import ConfirmModal from '@/components/BaseConfirmModal.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
+import WorkspaceTabPropsTableDefaultModal from '@/components/WorkspaceTabPropsTableDefaultModal.vue';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
+import { DefaultPatch } from '@/libs/columnDefault';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
@@ -477,14 +347,6 @@ const { getWorkspace } = workspacesStore;
 const localRow: Ref<TableField> = ref({} as TableField);
 const isInlineEditor: Ref<TableField> = ref({} as TableField);
 const isDefaultModal = ref(false);
-const defaultValue = ref({
-   type: 'noval',
-   custom: '',
-   expression: '',
-   onUpdate: '',
-   generated: '',
-   storage: ''
-});
 const editingContent: Ref<string | number> = ref(null);
 const originalContent = ref(null);
 const editingField: Ref<keyof TableField> = ref(null);
@@ -566,24 +428,6 @@ const initLocalRow = () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (isInlineEditor as any).value[key] = false;
    });
-
-   defaultValue.value.onUpdate = localRow.value.onUpdate;
-   defaultValue.value.type = localRow.value.generated ? 'generated' : localRow.value.defaultType || 'noval';
-   defaultValue.value.generated = localRow.value.generated || '';
-   defaultValue.value.storage = localRow.value.generatedStorage || generatedStorages.value[0] || '';
-   if (defaultValue.value.type === 'custom') {
-      defaultValue.value.custom = localRow.value.default
-         ? localRow.value.default.includes('\'')
-            ? localRow.value.default.split('\'')[1]
-            : localRow.value.default
-         : '';
-   }
-   else if (defaultValue.value.type === 'expression') {
-      if (localRow.value.default.toUpperCase().includes('ON UPDATE'))
-         defaultValue.value.expression = localRow.value.default.replace(/ on update.*$/i, '');
-      else
-         defaultValue.value.expression = localRow.value.default;
-   }
 };
 
 /** Cell whose inline editor is open: it gets the focus back when the editor is closed with Enter or Escape */
@@ -683,44 +527,11 @@ const editOFF = () => {
       if (!fieldType.value.zerofill)
          localRow.value.zerofill = false;
    }
-   else if (editingField.value === 'default') {
-      // A generated column has no default: its values come from the expression
-      const isGenerated = defaultValue.value.type === 'generated' && !!defaultValue.value.generated.trim();
-      localRow.value.generated = isGenerated ? defaultValue.value.generated.trim() : undefined;
-      localRow.value.generatedStorage = isGenerated ? (defaultValue.value.storage || undefined) as TableField['generatedStorage'] : undefined;
+   closeEditing();
+};
 
-      switch (defaultValue.value.type) {
-         case 'generated':
-            localRow.value.autoIncrement = false;
-            localRow.value.default = null;
-            break;
-         case 'autoincrement':
-            localRow.value.autoIncrement = true;
-            break;
-         case 'noval':
-            localRow.value.autoIncrement = false;
-            localRow.value.default = null;
-            break;
-         case 'null':
-            localRow.value.autoIncrement = false;
-            localRow.value.default = 'NULL';
-            break;
-         case 'custom':
-            localRow.value.autoIncrement = false;
-            if (fieldType.value.group === 'string')
-               localRow.value.default = `'${defaultValue.value.custom}'`;
-            else
-               localRow.value.default = defaultValue.value.custom;
-            break;
-         case 'expression':
-            localRow.value.autoIncrement = false;
-            localRow.value.default = defaultValue.value.expression;
-            break;
-      }
-
-      localRow.value.onUpdate = defaultValue.value.onUpdate;
-   }
-
+/** Closes the editor of the row, giving the focus back to its cell when it was opened from the keyboard */
+const closeEditing = () => {
    Object.keys(isInlineEditor.value).forEach(key => {
       isInlineEditor.value = { ...isInlineEditor.value, [key]: false };
    });
@@ -750,8 +561,14 @@ const checkLengthScale = (e: KeyboardEvent & { target: HTMLInputElement }) => {
       return true;
 };
 
+const applyDefault = (patch: DefaultPatch) => {
+   Object.assign(localRow.value, patch);
+};
+
+/** Also when closed without confirming: the editing state is reset, or the cells could not be edited again */
 const hideDefaultModal = () => {
    isDefaultModal.value = false;
+   closeEditing();
 };
 
 watch(localRow, () => {

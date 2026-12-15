@@ -119,6 +119,12 @@ describe('applyDraft', () => {
       });
    });
 
+   it('reopens on the kind just confirmed', () => {
+      const field = f({ defaultType: 'expression', default: 'CURRENT_TIMESTAMP' });
+      Object.assign(field, applyDraft(field, draft({ type: 'custom', custom: 'l\'attesa' }), 'string'));
+      expect(draftFromField(field, [])).toMatchObject({ type: 'custom', custom: 'l\'attesa' });
+   });
+
    it('writes no value, NULL and expressions', () => {
       expect(applyDraft(f({ default: '1' }), draft({ type: 'noval' }), 'integer').default).toBeNull();
       expect(applyDraft(f({}), draft({ type: 'null' }), 'string').default).toBe('NULL');
@@ -158,11 +164,17 @@ describe('applyDraft', () => {
       [f({ defaultType: 'custom', default: '\'abc\'' }), 'string'],
       [f({ defaultType: 'custom', default: '5' }), 'integer'],
       [f({ defaultType: 'expression', default: 'CURRENT_TIMESTAMP', onUpdate: 'CURRENT_TIMESTAMP' }), 'time'],
-      [f({ defaultType: 'null', default: 'NULL', onUpdate: null }), 'string']
+      [f({ defaultType: 'null', default: 'NULL', onUpdate: null }), 'string'],
+      [f({ defaultType: 'noval', default: null, generated: 'a+b' }), 'integer']
    ])('confirming without changes keeps %o', (field, group) => {
       const patch = applyDraft(field, draftFromField(field, []), group);
       expect(patch.default).toBe(field.default);
+      expect(patch.defaultType).toBe(field.defaultType);
       expect(patch.onUpdate).toBe(field.onUpdate);
+   });
+
+   it('has no value after a generated column with a blank expression', () => {
+      expect(applyDraft(f({ defaultType: 'custom' }), draft({ type: 'generated', generated: ' ' }), 'integer').defaultType).toBe('noval');
    });
 });
 

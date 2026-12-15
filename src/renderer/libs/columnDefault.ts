@@ -14,7 +14,7 @@ export interface DefaultDraft {
    storage: string;
 }
 
-export type DefaultPatch = Pick<TableField, 'default' | 'autoIncrement' | 'generated' | 'generatedStorage' | 'onUpdate'>;
+export type DefaultPatch = Pick<TableField, 'default' | 'defaultType' | 'autoIncrement' | 'generated' | 'generatedStorage' | 'onUpdate'>;
 
 const numericGroups = ['integer', 'float'];
 
@@ -55,6 +55,8 @@ export const applyDraft = (field: TableField, draft: DefaultDraft, group: string
    const isGenerated = draft.type === 'generated' && !!draft.generated.trim();
    const patch: DefaultPatch = {
       default: field.default,
+      // The kind the modal reopens on; generated columns are recognized by their expression
+      defaultType: draft.type !== 'generated' ? draft.type : isGenerated ? field.defaultType : 'noval',
       autoIncrement: false,
       generated: isGenerated ? draft.generated.trim() : undefined,
       generatedStorage: isGenerated ? (draft.storage || undefined) as TableField['generatedStorage'] : undefined,
