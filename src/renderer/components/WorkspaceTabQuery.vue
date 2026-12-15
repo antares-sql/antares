@@ -6,6 +6,9 @@
       tabindex="0"
    >
       <div class="workspace-query-runner column col-12">
+         <!-- Setting "Query toolbar" above the editor: the toolbar below moves here, also in the keyboard order.
+            Above the AI banner, which stays next to the editor it refers to -->
+         <div :data-query-toolbar="tab.uid" />
          <div
             v-if="aiState?.access"
             class="ai-tab-banner"
@@ -39,8 +42,6 @@
                </button>
             </div>
          </div>
-         <!-- Setting "Query toolbar" above the editor: the toolbar below moves here, also in the keyboard order -->
-         <div :data-query-toolbar="tab.uid" />
          <QueryEditor
             v-show="isVisible"
             id="query-editor"
