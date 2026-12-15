@@ -2,7 +2,7 @@ import { QueryDialect } from '../../core/QueryDialect';
 
 export class SQLiteDialect extends QueryDialect {
    quoteIdentifier (name: string) {
-      return `"${name}"`;
+      return `"${name.replaceAll('"', '""')}"`;
    }
 
    // No boolean type: stored as 0/1

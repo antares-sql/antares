@@ -2,13 +2,24 @@ import dataTypes from 'common/data-types/sqlite';
 import * as antares from 'common/interfaces/antares';
 
 import { DdlGenerator } from '../../core/DdlGenerator';
+import { SQLiteDialect } from './SQLiteDialect';
 
 /**
  * Builds DDL statements. Pure: returns SQL, never executes it.
  */
 export class SQLiteDdl extends DdlGenerator {
+   private readonly _dialect = new SQLiteDialect();
+
    constructor () {
       super(dataTypes);
+   }
+
+   private _q (name: string) {
+      return this._dialect.quoteIdentifier(name);
+   }
+
+   private _ref (schema: string, name: string) {
+      return `${this._q(schema)}.${this._q(name)}`;
    }
 
    createTable (params: antares.CreateTableParams): string {
@@ -24,7 +35,7 @@ export class SQLiteDdl extends DdlGenerator {
       const manageIndexes: string[] = [];
       const newForeigns: string[] = [];
 
-      let sql = `CREATE TABLE "${schema}"."${options.name}"`;
+      let sql = `CREATE TABLE ${this._ref(schema, options.name)}`;
 
       // AUTOINCREMENT exists only as a column constraint of a single INTEGER PRIMARY KEY
       const primary = indexes.find(index => index.type === 'PRIMARY');
@@ -51,14 +62,14 @@ export class SQLiteDdl extends DdlGenerator {
 
          if (field.generated) {
             newColumns.push([
-               `"${field.name}" ${field.type.toUpperCase()}${length ? `(${length})` : ''}`,
+               `${this._q(field.name)} ${field.type.toUpperCase()}${length ? `(${length})` : ''}`,
                `GENERATED ALWAYS AS (${field.generated}) ${field.generatedStorage === 'STORED' ? 'STORED' : 'VIRTUAL'}`,
                field.nullable ? '' : 'NOT NULL'
             ].filter(Boolean).join(' '));
             return;
          }
 
-         newColumns.push(`"${field.name}"
+         newColumns.push(`${this._q(field.name)}
             ${field.type.toUpperCase()}${length ? `(${length})` : ''}
             ${field.unsigned ? 'UNSIGNED' : ''} 
             ${field.nullable ? 'NULL' : 'NOT NULL'}
@@ -69,7 +80,7 @@ export class SQLiteDdl extends DdlGenerator {
 
       // ADD INDEX
       indexes.forEach(index => {
-         const fields = index.fields.map(field => `"${field}"`).join(',');
+         const fields = index.fields.map(field => this._q(field)).join(',');
          const type = index.type;
 
          if (type === 'PRIMARY') {
@@ -77,12 +88,12 @@ export class SQLiteDdl extends DdlGenerator {
                newIndexes.push(`PRIMARY KEY (${fields})`);
          }
          else
-            manageIndexes.push(`CREATE ${type === 'UNIQUE' ? type : ''} INDEX "${index.name}" ON "${options.name}" (${fields})${index.where ? ` WHERE ${index.where}` : ''}`);
+            manageIndexes.push(`CREATE ${type === 'UNIQUE' ? type : ''} INDEX ${this._q(index.name)} ON ${this._q(options.name)} (${fields})${index.where ? ` WHERE ${index.where}` : ''}`);
       });
 
       // ADD FOREIGN KEYS
       foreigns.forEach(foreign => {
-         newForeigns.push(`CONSTRAINT "${foreign.constraintName}" FOREIGN KEY ("${foreign.field}") REFERENCES "${foreign.refTable}" ("${foreign.refField}") ON UPDATE ${foreign.onUpdate} ON DELETE ${foreign.onDelete}`);
+         newForeigns.push(`CONSTRAINT ${this._q(String(foreign.constraintName))} FOREIGN KEY (${this._q(foreign.field)}) REFERENCES ${this._q(foreign.refTable)} (${this._q(foreign.refField)}) ON UPDATE ${foreign.onUpdate} ON DELETE ${foreign.onDelete}`);
       });
 
       sql = `${sql} (${[...newColumns, ...newIndexes, ...newForeigns].join(', ')})`;
@@ -92,37 +103,37 @@ export class SQLiteDdl extends DdlGenerator {
    }
 
    duplicateTable (params: { schema: string; table: string }): string {
-      const sql = `CREATE TABLE "${params.schema}"."${params.table}_copy" AS SELECT * FROM "${params.schema}"."${params.table}"`;
+      const sql = `CREATE TABLE ${this._ref(params.schema, `${params.table}_copy`)} AS SELECT * FROM ${this._ref(params.schema, params.table)}`;
       return sql;
    }
 
    truncateTable (params: { schema: string; table: string }): string {
-      const sql = `DELETE FROM "${params.schema}"."${params.table}"`;
+      const sql = `DELETE FROM ${this._ref(params.schema, params.table)}`;
       return sql;
    }
 
    dropTable (params: { schema: string; table: string }): string {
-      const sql = `DROP TABLE "${params.schema}"."${params.table}"`;
+      const sql = `DROP TABLE ${this._ref(params.schema, params.table)}`;
       return sql;
    }
 
    dropView (params: { schema: string; view: string }): string {
-      const sql = `DROP VIEW "${params.schema}"."${params.view}"`;
+      const sql = `DROP VIEW ${this._ref(params.schema, params.view)}`;
       return sql;
    }
 
    createView (params: antares.CreateViewParams): string {
-      const sql = `CREATE VIEW "${params.schema}"."${params.name}" AS ${params.sql}`;
+      const sql = `CREATE VIEW ${this._ref(params.schema, params.name)} AS ${params.sql}`;
       return sql;
    }
 
    dropTrigger (params: { schema: string; trigger: string }): string {
-      const sql = `DROP TRIGGER \`${params.schema}\`.\`${params.trigger}\``;
+      const sql = `DROP TRIGGER ${this._ref(params.schema, params.trigger)}`;
       return sql;
    }
 
    createTrigger (params: antares.CreateTriggerParams): string {
-      const sql = `CREATE ${params.definer ? `DEFINER=${params.definer} ` : ''}TRIGGER \`${params.schema}\`.\`${params.name}\` ${params.activation} ${params.event} ON \`${params.table}\` FOR EACH ROW ${params.sql}`;
+      const sql = `CREATE ${params.definer ? `DEFINER=${params.definer} ` : ''}TRIGGER ${this._ref(params.schema, params.name)} ${params.activation} ${params.event} ON ${this._q(params.table)} FOR EACH ROW ${params.sql}`;
       return sql;
    }
 }

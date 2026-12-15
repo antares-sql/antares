@@ -26,6 +26,16 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
       this._connections = new SQLiteConnections(this._params);
    }
 
+   /** Quoted identifier (embedded quotes doubled): object names come from the database file */
+   private _id (name: string) {
+      return this._dialect.quoteIdentifier(name);
+   }
+
+   /** String literal (embedded quotes doubled) */
+   private _str (value: string) {
+      return this._dialect.quoteString(value);
+   }
+
    getTypeInfo (type: string): antares.TypeInformations {
       return this._ddl.getTypeInfo(type);
    }
@@ -82,11 +92,11 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
 
          let { rows: tables } = await this.raw<antares.QueryResult<ShowTableResult>>(`
             SELECT * 
-            FROM "${db.name}".sqlite_master 
+            FROM ${this._id(db.name)}.sqlite_master 
             WHERE type IN ('table', 'view') 
             AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'
             ORDER BY name
-         `);
+         `, { split: false });
          if (tables.length) {
             tables = tables.map(table => {
                table.Db = db.name;
@@ -95,7 +105,7 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
             tablesArr.push(...tables);
          }
 
-         let { rows: triggers } = await this.raw<antares.QueryResult<ShowTriggersResult>>(`SELECT * FROM "${db.name}".sqlite_master WHERE type='trigger'`);
+         let { rows: triggers } = await this.raw<antares.QueryResult<ShowTriggersResult>>(`SELECT * FROM ${this._id(db.name)}.sqlite_master WHERE type='trigger'`, { split: false });
          if (triggers.length) {
             triggers = triggers.map(trigger => {
                trigger.Db = db.name;
@@ -164,9 +174,9 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
          /** table_xinfo: 2 virtual generated, 3 stored generated (1: hidden columns of virtual tables) */
          hidden: number;
       }
-      const { rows: xfields } = await this.raw<antares.QueryResult<TableColumnsResult>>(`SELECT * FROM "${schema}".pragma_table_xinfo('${table}')`);
+      const { rows: xfields } = await this.raw<antares.QueryResult<TableColumnsResult>>(`SELECT * FROM ${this._id(schema)}.pragma_table_xinfo(${this._str(table)})`, { split: false });
       const fields = xfields.filter(field => Number(field.hidden) !== 1);
-      const { rows: [definition] } = await this.raw<antares.QueryResult<{ sql: string }>>(`SELECT sql FROM "${schema}".sqlite_master WHERE type = 'table' AND name = ${this.dialect.quoteString(table)}`);
+      const { rows: [definition] } = await this.raw<antares.QueryResult<{ sql: string }>>(`SELECT sql FROM ${this._id(schema)}.sqlite_master WHERE type = 'table' AND name = ${this._str(table)}`, { split: false });
       const autoIncrementColumn = findAutoIncrementColumn(definition?.sql, fields);
       const generated = fields.some(field => Number(field.hidden) > 1) ? parseGeneratedColumns(definition?.sql) : {};
 
@@ -205,7 +215,7 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
    }
 
    async getTableApproximateCount ({ schema, table }: { schema: string; table: string }): Promise<number> {
-      const { rows } = await this.raw(`SELECT COUNT(*) AS count FROM "${schema}"."${table}"`);
+      const { rows } = await this.raw(`SELECT COUNT(*) AS count FROM ${this._id(schema)}.${this._id(table)}`, { split: false });
 
       return rows.length ? rows[0].count : 0;
    }
@@ -233,7 +243,7 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
       }
 
       const remappedIndexes = [];
-      const { rows: primaryKeys } = await this.raw<antares.QueryResult<TableColumnsResult>>(`SELECT * FROM "${schema}".pragma_table_info('${table}') WHERE pk != 0 ORDER BY pk`);
+      const { rows: primaryKeys } = await this.raw<antares.QueryResult<TableColumnsResult>>(`SELECT * FROM ${this._id(schema)}.pragma_table_info(${this._str(table)}) WHERE pk != 0 ORDER BY pk`, { split: false });
 
       for (const key of primaryKeys) {
          remappedIndexes.push({
@@ -243,14 +253,14 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
          });
       }
 
-      const { rows: indexes } = await this.raw<antares.QueryResult<ShowIndexesResult>>(`SELECT * FROM "${schema}".pragma_index_list('${table}');`);
+      const { rows: indexes } = await this.raw<antares.QueryResult<ShowIndexesResult>>(`SELECT * FROM ${this._id(schema)}.pragma_index_list(${this._str(table)});`, { split: false });
 
       for (const index of indexes) {
-         const { rows: details } = await this.raw(`SELECT * FROM "${schema}".pragma_index_info('${index.name}') ORDER BY seqno;`);
+         const { rows: details } = await this.raw(`SELECT * FROM ${this._id(schema)}.pragma_index_info(${this._str(index.name)}) ORDER BY seqno;`, { split: false });
 
          let where: string = null;
          if (index.partial === 1) {
-            const { rows } = await this.raw<antares.QueryResult<{ sql: string }>>(`SELECT sql FROM "${schema}".sqlite_master WHERE type = 'index' AND name = ${this.dialect.quoteString(index.name)}`);
+            const { rows } = await this.raw<antares.QueryResult<{ sql: string }>>(`SELECT sql FROM ${this._id(schema)}.sqlite_master WHERE type = 'index' AND name = ${this._str(index.name)}`, { split: false });
             where = parseIndexWhere(rows[0]?.sql);
          }
 
@@ -284,12 +294,12 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
       }
       /* eslint-enable camelcase */
 
-      const { rows } = await this.raw<antares.QueryResult<KeyResult>>(`SELECT * FROM "${schema}".pragma_foreign_key_list('${table}');`);
+      const { rows } = await this.raw<antares.QueryResult<KeyResult>>(`SELECT * FROM ${this._id(schema)}.pragma_foreign_key_list(${this._str(table)});`, { split: false });
 
       // "REFERENCES parent" without columns points to the primary key of parent: to is NULL
       const primaryKeys = new Map<string, string[]>();
       for (const refTable of new Set(rows.filter(row => row.to === null).map(row => row.table))) {
-         const { rows: pkRows } = await this.raw<antares.QueryResult<{ name: string; pk: number }>>(`SELECT name, pk FROM "${schema}".pragma_table_info('${refTable}') WHERE pk > 0 ORDER BY pk;`);
+         const { rows: pkRows } = await this.raw<antares.QueryResult<{ name: string; pk: number }>>(`SELECT name, pk FROM ${this._id(schema)}.pragma_table_info(${this._str(refTable)}) WHERE pk > 0 ORDER BY pk;`, { split: false });
          primaryKeys.set(refTable, pkRows.map(row => row.name));
       }
 
@@ -333,15 +343,15 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
          await this.raw('PRAGMA foreign_keys = 0');
 
          const tmpName = `Antares_${table}_tmp`;
-         await this.raw(`CREATE TABLE "${tmpName}" AS SELECT * FROM "${table}"`);
+         await this.raw(`CREATE TABLE ${this._id(tmpName)} AS SELECT * FROM ${this._id(table)}`, { split: false });
 
          // AUTOINCREMENT counter, deleted with the table
-         const sequence = await this.raw(`SELECT seq FROM "${schema}".sqlite_sequence WHERE name = ${this.dialect.quoteString(table)}`)
+         const sequence = await this.raw(`SELECT seq FROM ${this._id(schema)}.sqlite_sequence WHERE name = ${this._str(table)}`, { split: false })
             .then(({ rows }) => rows[0]?.seq ?? null)
             .catch((): null => null); // No sqlite_sequence table: no AUTOINCREMENT in the database
 
          // Get table triggers before drop
-         const { rows: triggers } = await this.raw(`SELECT * FROM "${schema}".sqlite_master WHERE type='trigger' AND tbl_name = '${table}'`);
+         const { rows: triggers } = await this.raw(`SELECT * FROM ${this._id(schema)}.sqlite_master WHERE type='trigger' AND tbl_name = ${this._str(table)}`, { split: false });
          const remappedTriggers = triggers.map(row => ({ schema, ...parseTrigger(row.sql, row.name) }));
 
          await this.dropTable(params);
@@ -363,25 +373,25 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
                );
             })
             .reduce((acc, curr) => {
-               acc.push(`"${curr.name}"`);
+               acc.push(this._id(curr.name));
                return acc;
             }, []);
 
          const selectFields = insertFields.map(field => {
-            const renamedField = changes.find(change => `"${change.name}"` === field);
+            const renamedField = changes.find(change => this._id(change.name) === field);
             if (renamedField)
-               return `"${renamedField.orgName}"`;
+               return this._id(renamedField.orgName);
             return field;
          });
 
-         await this.raw(`INSERT INTO "${createTableParams.options.name}" (${insertFields.join(',')}) SELECT ${selectFields.join(',')} FROM "${tmpName}"`);
+         await this.raw(`INSERT INTO ${this._id(createTableParams.options.name)} (${insertFields.join(',')}) SELECT ${selectFields.join(',')} FROM ${this._id(tmpName)}`, { split: false });
 
          await this.dropTable({ schema: schema, table: tmpName });
 
          if (sequence !== null && tableStructure.fields.some(field => field.autoIncrement)) {
-            const name = this.dialect.quoteString(createTableParams.options.name);
-            await this.raw(`DELETE FROM "${schema}".sqlite_sequence WHERE name = ${name}`);
-            await this.raw(`INSERT INTO "${schema}".sqlite_sequence (name, seq) VALUES (${name}, ${sequence})`);
+            const name = this._str(createTableParams.options.name);
+            await this.raw(`DELETE FROM ${this._id(schema)}.sqlite_sequence WHERE name = ${name}`, { split: false });
+            await this.raw(`INSERT INTO ${this._id(schema)}.sqlite_sequence (name, seq) VALUES (${name}, ${Number(sequence)})`, { split: false });
          }
 
          // Recreates triggers
@@ -410,8 +420,8 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
    }
 
    async getViewInformations ({ schema, view }: { schema: string; view: string }) {
-      const sql = `SELECT "sql" FROM "${schema}".sqlite_master WHERE "type"='view' AND name='${view}'`;
-      const results = await this.raw(sql);
+      const sql = `SELECT "sql" FROM ${this._id(schema)}.sqlite_master WHERE "type"='view' AND name=${this._str(view)}`;
+      const results = await this.raw(sql, { split: false });
 
       return results.rows.map(row => ({ sql: parseViewSelect(row.sql), name: view }))[0];
    }
@@ -435,8 +445,8 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
    }
 
    async getTriggerInformations ({ schema, trigger }: { schema: string; trigger: string }) {
-      const sql = `SELECT "sql" FROM "${schema}".sqlite_master WHERE "type"='trigger' AND name='${trigger}'`;
-      const results = await this.raw(sql);
+      const sql = `SELECT "sql" FROM ${this._id(schema)}.sqlite_master WHERE "type"='trigger' AND name=${this._str(trigger)}`;
+      const results = await this.raw(sql, { split: false });
 
       return results.rows.map(row => parseTrigger(row.sql, trigger))[0];
    }

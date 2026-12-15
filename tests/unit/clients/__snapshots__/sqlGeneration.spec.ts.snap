@@ -1777,12 +1777,21 @@ exports[`sqlite client SQL generation > alterTable 1`] = `
       "sql": "PRAGMA foreign_keys = 0",
     },
     {
+      "args": {
+        "split": false,
+      },
       "sql": "CREATE TABLE "Antares_products_tmp" AS SELECT * FROM "products"",
     },
     {
+      "args": {
+        "split": false,
+      },
       "sql": "SELECT seq FROM "test_schema".sqlite_sequence WHERE name = 'products'",
     },
     {
+      "args": {
+        "split": false,
+      },
       "sql": "SELECT * FROM "test_schema".sqlite_master WHERE type='trigger' AND tbl_name = 'products'",
     },
     {
@@ -1792,6 +1801,9 @@ exports[`sqlite client SQL generation > alterTable 1`] = `
       "sql": "CREATE TABLE "test_schema"."products" ("id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT , "title" VARCHAR(150) NULL DEFAULT 'unnamed' , "price" NUMERIC(10) NOT NULL DEFAULT 0 , "stock" INTEGER(11) NOT NULL DEFAULT 0 , CONSTRAINT "products_category_fk" FOREIGN KEY ("category_id") REFERENCES "categories" ("id") ON UPDATE CASCADE ON DELETE RESTRICT); CREATE INDEX "products_price_idx" ON "products" ("price","created_at")",
     },
     {
+      "args": {
+        "split": false,
+      },
       "sql": "INSERT INTO "products" ("id","title","price") SELECT "id","name","price" FROM "Antares_products_tmp"",
     },
     {
@@ -1801,7 +1813,7 @@ exports[`sqlite client SQL generation > alterTable 1`] = `
       "args": {
         "split": false,
       },
-      "sql": "CREATE TRIGGER \`test_schema\`.\`products_bi\` BEFORE INSERT ON \`products\` FOR EACH ROW BEGIN SELECT 1; END",
+      "sql": "CREATE TRIGGER "test_schema"."products_bi" BEFORE INSERT ON "products" FOR EACH ROW BEGIN SELECT 1; END",
     },
     {
       "sql": "PRAGMA foreign_keys = 1",
@@ -1820,19 +1832,19 @@ exports[`sqlite client SQL generation > alterTrigger 1`] = `
       "args": {
         "split": false,
       },
-      "sql": "CREATE DEFINER=\`root\`@\`%\` TRIGGER \`test_schema\`.\`Antares_products_bi_tmp\` BEFORE INSERT ON \`products\` FOR EACH ROW BEGIN SET NEW.price = ABS(NEW.price); END",
+      "sql": "CREATE DEFINER=\`root\`@\`%\` TRIGGER "test_schema"."Antares_products_bi_tmp" BEFORE INSERT ON "products" FOR EACH ROW BEGIN SET NEW.price = ABS(NEW.price); END",
     },
     {
-      "sql": "DROP TRIGGER \`test_schema\`.\`Antares_products_bi_tmp\`",
+      "sql": "DROP TRIGGER "test_schema"."Antares_products_bi_tmp"",
     },
     {
-      "sql": "DROP TRIGGER \`test_schema\`.\`products_bi_old\`",
+      "sql": "DROP TRIGGER "test_schema"."products_bi_old"",
     },
     {
       "args": {
         "split": false,
       },
-      "sql": "CREATE DEFINER=\`root\`@\`%\` TRIGGER \`test_schema\`.\`products_bi\` BEFORE INSERT ON \`products\` FOR EACH ROW BEGIN SET NEW.price = ABS(NEW.price); END",
+      "sql": "CREATE DEFINER=\`root\`@\`%\` TRIGGER "test_schema"."products_bi" BEFORE INSERT ON "products" FOR EACH ROW BEGIN SET NEW.price = ABS(NEW.price); END",
     },
   ],
 }
@@ -1868,7 +1880,7 @@ exports[`sqlite client SQL generation > createTrigger 1`] = `
       "args": {
         "split": false,
       },
-      "sql": "CREATE DEFINER=\`root\`@\`%\` TRIGGER \`test_schema\`.\`products_bi\` BEFORE INSERT ON \`products\` FOR EACH ROW BEGIN SET NEW.price = ABS(NEW.price); END",
+      "sql": "CREATE DEFINER=\`root\`@\`%\` TRIGGER "test_schema"."products_bi" BEFORE INSERT ON "products" FOR EACH ROW BEGIN SET NEW.price = ABS(NEW.price); END",
     },
   ],
 }
@@ -1908,7 +1920,7 @@ exports[`sqlite client SQL generation > dropTrigger 1`] = `
 {
   "queries": [
     {
-      "sql": "DROP TRIGGER \`test_schema\`.\`products_bi\`",
+      "sql": "DROP TRIGGER "test_schema"."products_bi"",
     },
   ],
 }
