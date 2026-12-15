@@ -201,7 +201,7 @@ const SETTINGS = [
    '- Editor: query editor options (autocompletion, wrap long lines, run only the selected text, default commit mode of new query tabs, close brackets and quotes automatically, indentation (also used by "format query"), case of the keywords written by "format query"), query toolbar (Run, Save, History...) below or above the editor.',
    '- Shortcuts: change, add or remove app shortcuts.',
    '- AI agents: add or edit agents (ACP agents or the built-in Ollama agent), and turn AI off globally.',
-   '- Data: export and import connections, and optionally notes, saved queries, open tabs, settings, shortcuts and theme (encrypted .antares file, with a password).',
+   '- Data: export and import connections, and optionally notes, saved queries, open tabs, settings, shortcuts and theme (encrypted .antares file, with a password); clear the query history; clear all app data (restarts Antares).',
    '- Update, Changelog, About.',
    'Connection settings (host, SSH, SSL, read-only, AI access) are in the connection\'s edit panel.',
    'SSH tunnels: the first connection to an SSH server asks to trust its host key (fingerprint shown); if the key changes later, Antares warns before connecting.'

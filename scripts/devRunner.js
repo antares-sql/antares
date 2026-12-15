@@ -63,7 +63,13 @@ async function restartElectron () {
       console.error(chalk.red(data.toString()));
    });
 
-   electronProcess.on('exit', () => {
+   electronProcess.on('exit', code => {
+      // DEV_RELAUNCH_EXIT_CODE of src/main/libs/misc/appData.ts: the app asks to be started again (e.g. after clearing its data)
+      if (code === 75) {
+         electronProcess = null;
+         restartElectron();
+         return;
+      }
       if (!manualRestart) process.exit(0);
    });
 }

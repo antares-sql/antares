@@ -177,7 +177,11 @@
                         />
                         <div class="notes-actions">
                            <template v-if="selectedNote.type === 'query'">
-                              <button class="btn btn-primary btn-sm" @click="selectQuery(selectedNote.note, selectedNote.chart)">
+                              <button
+                                 class="btn btn-primary btn-sm"
+                                 :disabled="!canInsertQuery"
+                                 @click="selectQuery(selectedNote.note, selectedNote.chart)"
+                              >
                                  <BaseIcon
                                     icon-name="open-external"
                                     class="mr-1"
@@ -301,7 +305,7 @@ import { useFocusTrap } from '@/composables/useFocusTrap';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { copyText } from '@/libs/copyText';
 import { buildDayRows, DayRow, moveSelection } from '@/libs/dayRows';
-import { noteTitle, renderNoteMarkdown } from '@/libs/notes';
+import { noteTitle, queryTargetTab, renderNoteMarkdown } from '@/libs/notes';
 import { useApplicationStore } from '@/stores/application';
 import { useConnectionsStore } from '@/stores/connections';
 import { ConnectionNote, TagCode, useScratchpadStore } from '@/stores/scratchpad';
@@ -372,6 +376,8 @@ const selectedNote = computed(() => selectedRow.value?.record ?? null);
 const queryName = computed(() => selectedNote.value?.type === 'query' && noteTitle(selectedNote.value) === selectedNote.value.title
    ? selectedNote.value.title
    : '');
+/** A saved query can be inserted only into a connected workspace */
+const canInsertQuery = computed(() => getWorkspace(selectedWorkspace.value)?.connectionStatus === 'connected');
 
 provide('noteTags', noteTags);
 provide('connectionOptions', connectionOptions);
@@ -467,14 +473,15 @@ const deleteNote = (uid: string) => {
 };
 
 const selectQuery = (query: string, chart?: ChartConfig) => {
+   if (!canInsertQuery.value) return;
    const workspace = getWorkspace(selectedWorkspace.value);
-   const selectedTab = getWorkspaceTab(workspace.selectedTab);
 
-   if (workspace.connectionStatus !== 'connected') return;
+   // No selected tab when the connection has none open
+   const targetTab = queryTargetTab(getWorkspaceTab(workspace.selectedTab));
 
-   if (selectedTab.type === 'query') {
+   if (targetTab) {
       updateTabContent({
-         tab: selectedTab.uid,
+         tab: targetTab,
          uid: selectedWorkspace.value,
          type: 'query',
          content: query,

@@ -19,7 +19,8 @@ export const useHistoryStore = defineStore('history', {
       favorites: persistentStore.get('favorites', {})
    }),
    getters: {
-      getHistoryByWorkspace: state => (uid: string) => state.history[uid]
+      getHistoryByWorkspace: state => (uid: string) => state.history[uid],
+      hasHistory: state => Object.values(state.history).some(records => records?.length)
    },
    actions: {
       saveHistory (args: { uid: string; query: string; schema: string; tabUid: string }) {
@@ -48,6 +49,11 @@ export const useHistoryStore = defineStore('history', {
          if (this.history[args.uid].length > historySize)
             this.history[args.uid] = this.history[args.uid].slice(0, historySize);
 
+         persistentStore.set('history', this.history);
+      },
+      /** Deletes the query history of every connection */
+      clearHistory () {
+         this.history = {};
          persistentStore.set('history', this.history);
       },
       deleteQueryFromHistory (query: Partial<HistoryRecord> & { workspace: string}) {

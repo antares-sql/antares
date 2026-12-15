@@ -36,6 +36,11 @@ export default class {
       return ipcRenderer.invoke('unregister-shortcuts');
    }
 
+   /** Deletes every data of Antares and restarts it */
+   static clearAppData (): Promise<{ status: 'success' | 'error'; response?: string }> {
+      return ipcRenderer.invoke('clear-app-data');
+   }
+
    static readFile (params: {filePath: string; encoding: string}): Promise<string> {
       return ipcRenderer.invoke('read-file', params);
    }

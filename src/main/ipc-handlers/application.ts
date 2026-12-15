@@ -1,8 +1,9 @@
 import { FUNCTION_EVENTS, FunctionEvent } from 'common/shortcuts';
-import { app, dialog, ipcMain, safeStorage } from 'electron';
+import { app, dialog, ipcMain, safeStorage, session } from 'electron';
 import Store from 'electron-store';
 import * as fs from 'fs';
 
+import { deleteAppDataFiles, DEV_RELAUNCH_EXIT_CODE } from '../libs/misc/appData';
 import { validateSender } from '../libs/misc/validateSender';
 import { ShortcutRegister } from '../libs/ShortcutRegister';
 import { IpcMainLike } from './handle';
@@ -123,5 +124,26 @@ export default (ipc: IpcMainLike = ipcMain) => {
       catch (error) {
          return { status: 'error', response: error.toString() };
       }
+   });
+
+   /** Deletes every data of Antares (connections, notes, tabs, history, settings...) and restarts it */
+   ipc.handle('clear-app-data', async (event) => {
+      if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
+      try {
+         // localStorage holds the key of the stored connections and the opened folders
+         await session.defaultSession.clearStorageData({ storages: ['localstorage', 'indexdb'] });
+         deleteAppDataFiles(app.getPath('userData'));
+      }
+      catch (error) {
+         return { status: 'error', response: error.toString() };
+      }
+      // Exit at once: nothing must write the stores again before the restart
+      if (process.env.NODE_ENV !== 'production')
+         app.exit(DEV_RELAUNCH_EXIT_CODE);
+      else {
+         app.relaunch();
+         app.exit(0);
+      }
+      return { status: 'success' };
    });
 };

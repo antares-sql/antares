@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { noteTitle, renderNoteMarkdown } from '@/libs/notes';
+import { noteTitle, queryTargetTab, renderNoteMarkdown } from '@/libs/notes';
 import type { ConnectionNote } from '@/stores/scratchpad';
 
 const note = (fields: Partial<ConnectionNote>): ConnectionNote => ({
@@ -43,5 +43,20 @@ describe('notes', () => {
       const html = renderNoteMarkdown('use <b> tags', 'TAGS');
       expect(html).toContain('&lt;b&gt;');
       expect(html).toContain('<span class="text-primary text-bold">tags</span>');
+   });
+});
+
+describe('queryTargetTab', () => {
+   it('a saved query replaces the content of the selected query tab', () => {
+      expect(queryTargetTab({ uid: 'T1', type: 'query' })).toBe('T1');
+   });
+
+   it('opens a new tab when the selected tab is not a query', () => {
+      expect(queryTargetTab({ uid: 'T1', type: 'data' })).toBeNull();
+   });
+
+   it('opens a new tab when the connection has no tabs', () => {
+      expect(queryTargetTab(undefined)).toBeNull();
+      expect(queryTargetTab(null)).toBeNull();
    });
 });
