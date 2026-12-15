@@ -364,6 +364,8 @@ export const itIT = {
       rows: 'Righe',
       insertNRows: 'Inserisci {n} riga | Inserisci {n} righe',
       fillWithFakeData: 'Compila con dati fake',
+      previewSampleRows: 'Anteprima (3 righe di esempio)',
+      regenerate: 'Rigenera',
       commitMode: 'Modalità commit',
       autoCommit: 'Auto commit',
       manualCommit: 'Commit manuale',

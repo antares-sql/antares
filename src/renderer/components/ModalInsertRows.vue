@@ -84,6 +84,64 @@
                      </tbody>
                   </table>
                </fieldset>
+               <section ref="previewRef" class="insert-rows__preview">
+                  <div class="insert-rows__preview-header">
+                     <button
+                        class="btn btn-link insert-rows__preview-toggle"
+                        :aria-expanded="isPreviewOpen"
+                        :disabled="!!blocking"
+                        :title="blocking ? blockingMessage : null"
+                        @click.stop="togglePreview"
+                     >
+                        <BaseIcon
+                           :icon-name="isPreviewOpen ? 'chevron-down' : 'chevron-right'"
+                           :size="18"
+                        />
+                        {{ t('database.previewSampleRows') }}
+                     </button>
+                     <button
+                        v-if="isPreviewOpen && !blocking"
+                        class="btn btn-link"
+                        :class="{ 'loading': isPreviewLoading }"
+                        @click.stop="loadPreview"
+                     >
+                        <BaseIcon
+                           icon-name="refresh"
+                           :size="18"
+                           class="mr-1"
+                        />
+                        {{ t('database.regenerate') }}
+                     </button>
+                  </div>
+                  <template v-if="isPreviewOpen && !blocking">
+                     <div v-if="previewError" class="insert-rows__preview-error">
+                        {{ previewError }}
+                     </div>
+                     <div v-else class="insert-rows__preview-table">
+                        <table class="table">
+                           <thead>
+                              <tr>
+                                 <th v-for="field in fields" :key="field.name">
+                                    {{ field.name }}
+                                 </th>
+                              </tr>
+                           </thead>
+                           <tbody>
+                              <tr v-for="(row, i) in previewRows" :key="i">
+                                 <td
+                                    v-for="field in fields"
+                                    :key="field.name"
+                                    :class="{ 'insert-rows__hint': !(field.name in row) || row[field.name] === null }"
+                                    :title="previewCell(field, row)"
+                                 >
+                                    {{ previewCell(field, row) }}
+                                 </td>
+                              </tr>
+                           </tbody>
+                        </table>
+                     </div>
+                  </template>
+               </section>
             </div>
             <div class="modal-footer insert-rows__footer">
                <span
@@ -140,7 +198,7 @@ import BaseSelect from '@/components/BaseSelect.vue';
 import InsertRowsColumn from '@/components/InsertRowsColumn.vue';
 import { useFocusTrap } from '@/composables/useFocusTrap';
 import Tables from '@/ipc-api/Tables';
-import { autofillStates, blockingReason, buildInsertRow, ColumnState, initialStates } from '@/libs/insertRows';
+import { autofillStates, blockingReason, buildInsertRow, ColumnState, defaultHint, initialStates } from '@/libs/insertRows';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
@@ -203,25 +261,70 @@ const fieldLength = (field: TableField) => {
    return Number(field.length) || null;
 };
 
-const insertRows = async () => {
-   if (blocking.value) return;
-   isInserting.value = true;
-
+/** What the main process needs to generate the rows, for the insert and the preview */
+const rowParams = () => {
    const fieldTypes: Record<string, string> = {};
    props.fields.forEach(field => {
       fieldTypes[field.name] = field.type;
    });
 
+   return {
+      uid: selectedWorkspace.value,
+      schema: props.schema,
+      table: props.table,
+      row: buildInsertRow(props.fields, states.value, fieldLength),
+      fields: fieldTypes,
+      locale: fakerLocale.value
+   };
+};
+
+const previewRef: Ref<HTMLElement> = ref(null);
+const isPreviewOpen = ref(false);
+const isPreviewLoading = ref(false);
+const previewRows: Ref<Record<string, string | null>[]> = ref([]);
+const previewError = ref('');
+
+const loadPreview = async () => {
+   isPreviewLoading.value = true;
    try {
-      const { status, response } = await Tables.insertTableFakeRows({
-         uid: selectedWorkspace.value,
-         schema: props.schema,
-         table: props.table,
-         row: buildInsertRow(props.fields, states.value, fieldLength),
-         repeat: nInserts.value,
-         fields: fieldTypes,
-         locale: fakerLocale.value
-      });
+      const { status, response } = await Tables.generateTableFakeRows(rowParams());
+      previewError.value = status === 'success' ? '' : String(response);
+      previewRows.value = status === 'success' ? response : [];
+   }
+   catch (err) {
+      previewError.value = err.message;
+   }
+   isPreviewLoading.value = false;
+};
+
+const togglePreview = async () => {
+   isPreviewOpen.value = !isPreviewOpen.value;
+   if (!isPreviewOpen.value) return;
+   await loadPreview();
+   previewRef.value?.scrollIntoView({ block: 'nearest' });
+};
+
+/** A preview cell: the generated value, or what the database will put in a column left out of the INSERT */
+const previewCell = (field: TableField, row: Record<string, string | null>) => {
+   if (!(field.name in row)) return defaultHint(field) || '—';
+   return row[field.name] ?? 'NULL';
+};
+
+// The open preview follows every change of the columns and of the language: a stale one would mislead.
+// Debounced, so typing a value or the generator params doesn't regenerate at every key
+let previewTimer: ReturnType<typeof setTimeout> = null;
+watch([states, fakerLocale], () => {
+   clearTimeout(previewTimer);
+   if (!isPreviewOpen.value || blocking.value) return;
+   previewTimer = setTimeout(loadPreview, 300);
+}, { deep: true });
+
+const insertRows = async () => {
+   if (blocking.value) return;
+   isInserting.value = true;
+
+   try {
+      const { status, response } = await Tables.insertTableFakeRows({ ...rowParams(), repeat: nInserts.value });
 
       if (status === 'success') {
          closeModal();
@@ -262,6 +365,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
    window.removeEventListener('keydown', onKey);
+   clearTimeout(previewTimer);
 });
 </script>
 
@@ -400,5 +504,73 @@ onBeforeUnmount(() => {
   &__count {
     width: 5rem;
   }
+
+  &__preview {
+    padding: 0.4rem 0;
+  }
+
+  &__preview-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  &__preview-toggle {
+    display: flex;
+    align-items: center;
+    gap: 0.2rem;
+    padding-left: 0;
+    color: var(--text);
+  }
+
+  &__preview-error {
+    color: var(--error);
+    padding: 0.3rem 0;
+    white-space: pre-wrap;
+  }
+
+  &__preview-table {
+    overflow-x: auto;
+    border: 1px solid var(--divider);
+    border-radius: var(--radius);
+
+    .table {
+      width: auto;
+      min-width: 100%;
+    }
+
+    th,
+    td {
+      max-width: 14rem;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      padding: 0.2rem 0.5rem;
+      border-bottom: 1px solid var(--divider);
+      font-family: var(--editor-font-family);
+      font-size: 0.65rem;
+    }
+
+    th {
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    tbody tr:last-child td {
+      border-bottom: 0;
+    }
+  }
+
+  &__preview-table .insert-rows__hint {
+    font-style: italic;
+    color: var(--text-muted);
+  }
+}
+</style>
+
+<style lang="scss">
+/* Buttons of the dialog keep the focus after a click: no ring for mouse users (DESIGN.md, accessibility) */
+:root[data-input-modality="pointer"] .insert-rows .btn:focus {
+  box-shadow: none;
 }
 </style>

@@ -378,6 +378,8 @@ export const enUS = {
       rows: 'Rows',
       insertNRows: 'Insert {n} row | Insert {n} rows',
       fillWithFakeData: 'Fill with fake data',
+      previewSampleRows: 'Preview (3 sample rows)',
+      regenerate: 'Regenerate',
       commitMode: 'Commit mode',
       autoCommit: 'Auto commit',
       manualCommit: 'Manual commit',

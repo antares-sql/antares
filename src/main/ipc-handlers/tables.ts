@@ -1,13 +1,10 @@
-import { allFakers, faker } from '@faker-js/faker';
-import { DATE, DATETIME } from 'common/fieldTypes';
 import { InsertRowsParams } from 'common/interfaces/tableApis';
-import { formatDateTime } from 'common/libs/dates';
-import { FakeValue, fakeValue as generateFakeValue } from 'common/libs/fakerCustom';
 import { ipcMain } from 'electron';
 import * as fs from 'fs';
 
 import { DatabaseClient, requireCapability } from '../libs/db/core/contracts';
 import { formatValue, rowValueCondition, rowValueLiteral } from '../libs/db/core/formatValue';
+import { displayRow, generateRowValues, toSqlRow } from '../libs/fakeRows';
 import { validateSender } from '../libs/misc/validateSender';
 import { createHandle, IpcMainLike } from './handle';
 
@@ -180,50 +177,8 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
       const client = connections[params.uid];
 
       try {
-         const localeFaker = (params.locale && allFakers[params.locale as keyof typeof allFakers]) || faker;
-         const rows: Record<string, string | number | boolean | Date | Buffer>[] = [];
-
-         for (let i = 0; i < +params.repeat; i++) {
-            const insertObj: Record<string, string | number | boolean | Date | Buffer> = {};
-
-            for (const key in params.row) {
-               const type = params.fields[key];
-               let escapedParam;
-
-               if (!('group' in params.row[key]) || params.row[key].group === 'manual') { // Manual value
-                  escapedParam = formatValue(client.dialect, type, params.row[key].value, { readFile: fs.readFileSync }).sql;
-
-                  insertObj[key] = escapedParam;
-               }
-               else { // Faker value
-                  const parsedParams: Record<string, number> = {};
-                  let fakeValue: FakeValue;
-
-                  if (Object.keys(params.row[key].params).length) {
-                     Object.keys(params.row[key].params).forEach(param => {
-                        if (!isNaN(params.row[key].params[param]))// Converts string numerics params to number
-                           parsedParams[param] = Number(params.row[key].params[param]);
-                     });
-                     fakeValue = generateFakeValue(localeFaker, params.row[key].group, params.row[key].method, parsedParams);
-                  }
-                  else
-                     fakeValue = generateFakeValue(localeFaker, params.row[key].group, params.row[key].method);
-
-                  if (typeof fakeValue === 'string') {
-                     if (params.row[key].length)
-                        fakeValue = fakeValue.substring(0, params.row[key].length);
-
-                     fakeValue = client.dialect.quoteString(fakeValue);
-                  }
-                  else if ([...DATE, ...DATETIME].includes(type))
-                     fakeValue = `'${formatDateTime(fakeValue as Date | string | number, 'YYYY-MM-DD HH:mm:ss.SSSSSS')}'`;
-
-                  insertObj[key] = fakeValue;
-               }
-            }
-
-            rows.push(insertObj);
-         }
+         const rows = generateRowValues(params, +params.repeat)
+            .map(values => toSqlRow(client.dialect, params, values, fs.readFileSync));
 
          await connections[params.uid]
             .schema(params.schema)
@@ -236,6 +191,11 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
       catch (err) {
          return { status: 'error', response: err.toString() };
       }
+   });
+
+   /** Preview of the insert rows modal: three rows generated like `insert-table-fake-rows`, nothing inserted */
+   handle('generate-table-fake-rows', (params: Omit<InsertRowsParams, 'repeat'>) => {
+      return generateRowValues(params, 3).map(displayRow);
    });
 
    ipc.handle('get-foreign-list', async (event, { uid, schema, table, column, description }) => {
