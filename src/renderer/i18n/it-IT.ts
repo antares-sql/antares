@@ -497,7 +497,7 @@ export const itIT = {
       queryFailedAt: 'L\'istruzione {index} di {count} non è riuscita',
       showInEditor: 'Mostra nell\'editor',
       queryDoneAffected: '{affected} righe modificate, {duration} s',
-      saveOptions: 'Opzioni di salvataggio',
+      fileOptions: 'Opzioni file',
       noteOptions: 'Opzioni nota',
       connectedTo: 'Connesso a {name}',
       fileName: 'Nome file',

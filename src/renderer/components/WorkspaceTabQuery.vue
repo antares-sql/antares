@@ -191,22 +191,32 @@
                      <div class="dropdown">
                         <div class="btn-group">
                            <button
+                              v-if="filePath"
                               class="btn btn-dark btn-sm mr-0"
-                              :disabled="!query || lastSavedQuery === query"
+                              :disabled="!isChanged"
                               :title="t('application.saveFile')"
                               @click="saveFile()"
                            >
                               <BaseIcon icon-name="save+check" :size="24" />
                            </button>
                            <button
+                              v-else
+                              class="btn btn-dark btn-sm mr-0"
+                              :disabled="!query"
+                              :title="t('application.saveFileAs')"
+                              @click="saveFileAs()"
+                           >
+                              <BaseIcon icon-name="save+plus" :size="24" />
+                           </button>
+                           <button
                               class="btn btn-dark btn-sm dropdown-toggle px-0"
-                              :title="t('application.saveOptions')"
+                              :title="t('application.fileOptions')"
                               tabindex="0"
                            >
                               <BaseIcon icon-name="caret-down" :size="20" />
                            </button>
                            <ul class="menu text-left">
-                              <li class="menu-item">
+                              <li v-if="filePath" class="menu-item">
                                  <a
                                     v-button
                                     role="menuitem"
@@ -237,11 +247,11 @@
                         <div class="btn-group">
                            <button
                               class="btn btn-dark btn-sm mr-0"
-                              :disabled="isQuering || (isQuerySaved || query.length < 5)"
-                              :title="t('application.saveAsNote')"
-                              @click="saveQuery()"
+                              :disabled="isQuering"
+                              :title="t('database.savedQueries')"
+                              @click="openSavedModal()"
                            >
-                              <BaseIcon icon-name="heart+plus" :size="24" />
+                              <BaseIcon icon-name="notebook+heart" :size="24" />
                            </button>
                            <button
                               class="btn btn-dark btn-sm dropdown-toggle px-0"
@@ -257,10 +267,12 @@
                                     role="menuitem"
                                     tabindex="-1"
                                     class="c-hand"
-                                    @click="openSavedModal()"
+                                    :class="{'disabled': isQuering || isQuerySaved || query.length < 5}"
+                                    :aria-disabled="isQuering || isQuerySaved || query.length < 5"
+                                    @click="saveQuery()"
                                  >
-                                    <BaseIcon icon-name="notebook+heart" :size="18" />
-                                    {{ t('database.savedQueries') }}
+                                    <BaseIcon icon-name="heart+plus" :size="18" />
+                                    {{ t('application.saveAsNote') }}
                                  </a>
                               </li>
                            </ul>
@@ -275,14 +287,14 @@
                         <BaseIcon icon-name="history" :size="24" />
                      </button>
                      <template #menu>
-                        <li class="menu-item">
+                        <li v-if="filePath" class="menu-item">
                            <a
                               v-button
                               role="menuitem"
                               tabindex="-1"
                               class="c-hand"
-                              :class="{'disabled': !query || lastSavedQuery === query}"
-                              :aria-disabled="!query || lastSavedQuery === query"
+                              :class="{'disabled': !isChanged}"
+                              :aria-disabled="!isChanged"
                               @click="saveFile()"
                            >
                               <BaseIcon icon-name="save+check" :size="18" />
@@ -295,6 +307,8 @@
                               role="menuitem"
                               tabindex="-1"
                               class="c-hand"
+                              :class="{'disabled': !query}"
+                              :aria-disabled="!query"
                               @click="saveFileAs()"
                            >
                               <BaseIcon icon-name="save+plus" :size="18" />
@@ -320,12 +334,12 @@
                               role="menuitem"
                               tabindex="-1"
                               class="c-hand"
-                              :class="{'disabled': isQuering || isQuerySaved || query.length < 5}"
-                              :aria-disabled="isQuering || isQuerySaved || query.length < 5"
-                              @click="saveQuery()"
+                              :class="{'disabled': isQuering}"
+                              :aria-disabled="isQuering"
+                              @click="openSavedModal()"
                            >
-                              <BaseIcon icon-name="heart+plus" :size="18" />
-                              {{ t('application.saveAsNote') }}
+                              <BaseIcon icon-name="notebook+heart" :size="18" />
+                              {{ t('database.savedQueries') }}
                            </a>
                         </li>
                         <li class="menu-item">
@@ -334,12 +348,12 @@
                               role="menuitem"
                               tabindex="-1"
                               class="c-hand"
-                              :class="{'disabled': isQuering}"
-                              :aria-disabled="isQuering"
-                              @click="openSavedModal()"
+                              :class="{'disabled': isQuering || isQuerySaved || query.length < 5}"
+                              :aria-disabled="isQuering || isQuerySaved || query.length < 5"
+                              @click="saveQuery()"
                            >
-                              <BaseIcon icon-name="notebook+heart" :size="18" />
-                              {{ t('database.savedQueries') }}
+                              <BaseIcon icon-name="heart+plus" :size="18" />
+                              {{ t('application.saveAsNote') }}
                            </a>
                         </li>
                         <li class="divider" />
@@ -527,6 +541,9 @@
          :target="editorContext.target"
          :has-selection="editorContext.hasSelection"
          :has-query-at-cursor="editorContext.hasQueryAtCursor"
+         :has-file="!!filePath"
+         :is-changed="!!isChanged"
+         :is-empty="!query"
          @run="runQuery(query, { exact: true })"
          @run-selection="runQuery(queryEditor.getSelectedText(), { exact: true })"
          @run-at-cursor="runQueryAtCursor({ exact: true })"

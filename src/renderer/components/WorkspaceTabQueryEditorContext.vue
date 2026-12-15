@@ -56,7 +56,9 @@
       </div>
       <div class="context-separator" role="separator" />
       <div
+         v-if="props.hasFile"
          class="context-element"
+         :class="{ 'disabled': !props.isChanged }"
          @mousedown.prevent
          @click.stop="action('save-file')"
       >
@@ -69,6 +71,7 @@
       </div>
       <div
          class="context-element"
+         :class="{ 'disabled': props.isEmpty }"
          @mousedown.prevent
          @click.stop="action('save-file-as')"
       >
@@ -108,6 +111,11 @@ const props = defineProps<{
    target: HTMLElement;
    hasSelection: boolean;
    hasQueryAtCursor: boolean;
+   /** The tab is linked to a .sql file: "Save file" is offered only then */
+   hasFile: boolean;
+   /** The query or chart differs from the linked file */
+   isChanged: boolean;
+   isEmpty: boolean;
 }>();
 
 const emit = defineEmits(['close-context', 'run', 'run-selection', 'run-at-cursor', 'clear', 'save-file', 'save-file-as', 'open-file']);

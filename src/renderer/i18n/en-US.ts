@@ -510,7 +510,7 @@ export const enUS = {
       queryFailedAt: 'Statement {index} of {count} failed',
       showInEditor: 'Show in editor',
       queryDoneAffected: '{affected} affected rows, {duration} s',
-      saveOptions: 'Save options',
+      fileOptions: 'File options',
       noteOptions: 'Note options',
       connectedTo: 'Connected to {name}',
       fileName: 'File name',

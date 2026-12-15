@@ -451,7 +451,6 @@ export const esES = {
       queryEditor: 'Editor de consultas',
       queryDone: '{rows} filas, {duration} s',
       queryDoneAffected: '{affected} filas afectadas, {duration} s',
-      saveOptions: 'Guardar opciones',
       noteOptions: 'Opciones de nota',
       connectedTo: 'Conectado a {name}',
       fileName: 'Nombre de fichero',
