@@ -363,6 +363,7 @@ export const itIT = {
       noColumnsToInsert: 'Scegli un valore per almeno una colonna',
       rows: 'Righe',
       insertNRows: 'Inserisci {n} riga | Inserisci {n} righe',
+      fillWithFakeData: 'Compila con dati fake',
       commitMode: 'Modalità commit',
       autoCommit: 'Auto commit',
       manualCommit: 'Commit manuale',

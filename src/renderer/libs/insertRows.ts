@@ -1,8 +1,9 @@
 import FakerMethods from 'common/FakerMethods';
-import { BIT, BLOB, DATE, DATETIME, FLOAT, LONG_TEXT, NUMBER, STRUCTURED_TEXT, TEXT, TIME, UUID } from 'common/fieldTypes';
+import { BIT, DATE, DATETIME, FLOAT, LONG_TEXT, NUMBER, STRUCTURED_TEXT, TEXT, TIME } from 'common/fieldTypes';
 import { TableField } from 'common/interfaces/antares';
 import { InsertRowsParams } from 'common/interfaces/tableApis';
 import { dateTimePattern, formatDateTime } from 'common/libs/dates';
+import { fakerType, suggestGenerator } from 'common/libs/fakerAutofill';
 
 /**
  * Where the value of a column comes from in the insert rows modal:
@@ -132,17 +133,6 @@ export interface GeneratorGroup {
    methods: GeneratorOption[];
 }
 
-/** Kind of value of a column, as the fake data catalog (`FakerMethods`) classifies methods */
-export function fakerType (field: TableField): string {
-   if ([...TEXT, ...LONG_TEXT].includes(field.type)) return 'string';
-   if (NUMBER.includes(field.type)) return 'number';
-   if (FLOAT.includes(field.type)) return 'float';
-   if ([...DATE, ...DATETIME].includes(field.type)) return 'datetime';
-   if (TIME.includes(field.type)) return 'time';
-   if (UUID.includes(field.type) || (BLOB.includes(field.type) && field.key === 'pri')) return 'uuid';
-   return 'none';
-}
-
 /** Generators that fit the column, grouped by category, for a searchable select */
 export function generatorOptions (field: TableField, t: (key: string) => string): GeneratorGroup[] {
    const type = fakerType(field);
@@ -156,6 +146,35 @@ export function generatorOptions (field: TableField, t: (key: string) => string)
          ...('params' in method ? { params: method.params as string[] } : {})
       }))
    }));
+}
+
+/** Whether the user already chose something for the column, that filling with fake data must keep */
+const isSetByUser = ({ origin, value, method }: ColumnState) =>
+   origin === 'null' ||
+   (origin === 'value' && value !== '' && isSet(value)) ||
+   (origin === 'generate' && !!method);
+
+/**
+ * "Fill with fake data": a generator for every column the user didn't set, guessed from its name, or from its type
+ * when the column needs a value. Automatic columns and foreign keys are left as they are.
+ */
+export function autofillStates (
+   fields: TableField[],
+   states: Record<string, ColumnState>,
+   foreignKeys: string[]
+): Record<string, ColumnState> {
+   const filled = { ...states };
+
+   for (const field of fields) {
+      const current = states[field.name];
+      if (isAutomatic(field) || foreignKeys.includes(field.name) || isSetByUser(current)) continue;
+
+      const suggestion = suggestGenerator({ name: field.name, type: field.type, key: field.key, nullable: !isRequired(field) });
+      if (suggestion)
+         filled[field.name] = { ...current, origin: 'generate', group: suggestion.group, method: suggestion.method, params: {} };
+   }
+
+   return filled;
 }
 
 export function blockingReason (fields: TableField[], states: Record<string, ColumnState>): BlockingReason {

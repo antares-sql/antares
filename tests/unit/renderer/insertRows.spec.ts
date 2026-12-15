@@ -2,6 +2,7 @@ import { TableField } from 'common/interfaces/antares';
 import { describe, expect, it } from 'vitest';
 
 import {
+   autofillStates,
    availableOrigins,
    blockingReason,
    buildInsertRow,
@@ -115,6 +116,25 @@ describe('insertRows', () => {
       expect(numbers.find(group => group.group === 'internet')).toBeUndefined();
       const random = numbers.find(group => group.group === 'random');
       expect(random.methods.find(m => m.value === 'random.number').params).toEqual(['min', 'max']);
+   });
+
+   it('fills with fake data what the user did not set', () => {
+      const firstName = f({ name: 'first_name', type: 'VARCHAR', nullable: false, default: null });
+      const createDate = f({ name: 'create_date', type: 'DATETIME', nullable: false, default: null });
+      const all = [...fields, firstName, createDate];
+      const states = initialStates(all);
+      states.note = { ...states.note, origin: 'value', value: 'typed' };
+
+      const filled = autofillStates(all, states, ['store_id']);
+      expect(filled.email).toMatchObject({ origin: 'generate', group: 'internet', method: 'email' });
+      expect(filled.first_name).toMatchObject({ origin: 'generate', group: 'name', method: 'firstName' });
+      expect(filled.create_date).toMatchObject({ origin: 'generate', group: 'date', method: 'past' });
+      expect(filled.customer_id.origin).toBe('default'); // auto increment
+      expect(filled.last_update.origin).toBe('default'); // on update
+      expect(filled.active.origin).toBe('default'); // has a database default, name says nothing
+      expect(filled.note).toMatchObject({ origin: 'value', value: 'typed' }); // set by the user
+      expect(filled.store_id.origin).toBe('value'); // foreign key
+      expect(filled.meta.origin).toBe('default'); // nothing fits
    });
 
    it('builds the payload: Default omitted, NULL and values as manual, generators by method', () => {

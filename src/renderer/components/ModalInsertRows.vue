@@ -34,6 +34,18 @@
             </div>
             <div class="modal-body py-0">
                <div class="insert-rows__toolbar">
+                  <button
+                     class="btn btn-dark d-flex"
+                     :disabled="isInserting"
+                     @click.stop="fillWithFakeData"
+                  >
+                     <BaseIcon
+                        icon-name="wand"
+                        :size="18"
+                        class="mr-1"
+                     />
+                     <span>{{ t('database.fillWithFakeData') }}</span>
+                  </button>
                   <label class="insert-rows__field">
                      <span>{{ t('database.fakeDataLanguage') }}</span>
                      <BaseSelect
@@ -128,7 +140,7 @@ import BaseSelect from '@/components/BaseSelect.vue';
 import InsertRowsColumn from '@/components/InsertRowsColumn.vue';
 import { useFocusTrap } from '@/composables/useFocusTrap';
 import Tables from '@/ipc-api/Tables';
-import { blockingReason, buildInsertRow, ColumnState, initialStates } from '@/libs/insertRows';
+import { autofillStates, blockingReason, buildInsertRow, ColumnState, initialStates } from '@/libs/insertRows';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
@@ -179,6 +191,11 @@ watch(nInserts, (val) => {
 });
 
 const keyUsageOf = (field: TableField) => props.keyUsage.find(key => key.field === field.name) || null;
+
+const fillWithFakeData = () => {
+   states.value = autofillStates(props.fields, states.value, props.keyUsage.map(key => key.field));
+   if (nInserts.value === 1) nInserts.value = 50;
+};
 
 const fieldLength = (field: TableField) => {
    if ([...BLOB, ...LONG_TEXT, ...STRUCTURED_TEXT].includes(field.type)) return null;
@@ -350,6 +367,10 @@ onBeforeUnmount(() => {
 
     :deep(.insert-rows__dimmed .insert-rows__column) {
       opacity: 0.6;
+    }
+
+    :deep(.insert-rows__group) {
+      color: var(--text-muted);
     }
 
     :deep(.insert-rows__params) {

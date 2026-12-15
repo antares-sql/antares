@@ -60,7 +60,7 @@
                @update:model-value="setGenerator"
             >
                <template #value="{ option }">
-                  <span class="text-gray">{{ option.$data.groupLabel }} › </span>{{ option.label }}
+                  <span class="insert-rows__group">{{ option.$data.groupLabel }} › </span>{{ option.label }}
                </template>
             </BaseSelect>
             <div v-if="generatorParams.length" class="insert-rows__params">

@@ -377,6 +377,7 @@ export const enUS = {
       noColumnsToInsert: 'Choose a value for at least one column',
       rows: 'Rows',
       insertNRows: 'Insert {n} row | Insert {n} rows',
+      fillWithFakeData: 'Fill with fake data',
       commitMode: 'Commit mode',
       autoCommit: 'Auto commit',
       manualCommit: 'Manual commit',
