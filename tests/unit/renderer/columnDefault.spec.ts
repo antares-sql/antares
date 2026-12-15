@@ -1,0 +1,206 @@
+import { TableField } from 'common/interfaces/antares';
+import { describe, expect, it } from 'vitest';
+
+import {
+   applyDraft,
+   customLiteral,
+   DefaultDraft,
+   defaultPreview,
+   draftFromField,
+   expressionSuggestions,
+   hasOnUpdate,
+   quoteLiteral,
+   unquoteLiteral
+} from '@/libs/columnDefault';
+
+const f = (field: Partial<TableField>) => ({ name: 'col', ...field }) as TableField;
+
+const draft = (values: Partial<DefaultDraft>): DefaultDraft => ({
+   type: 'noval',
+   custom: '',
+   expression: '',
+   onUpdate: '',
+   generated: '',
+   storage: '',
+   ...values
+});
+
+describe('quoteLiteral', () => {
+   it('doubles the quotes inside the value', () => {
+      expect(quoteLiteral('l\'attesa')).toBe('\'l\'\'attesa\'');
+   });
+
+   it('quotes an empty string', () => {
+      expect(quoteLiteral('')).toBe('\'\'');
+   });
+});
+
+describe('unquoteLiteral', () => {
+   it('removes the outer quotes and halves the inner ones', () => {
+      expect(unquoteLiteral('\'l\'\'attesa\'')).toBe('l\'attesa');
+   });
+
+   it('ignores a PostgreSQL cast after the literal', () => {
+      expect(unquoteLiteral('\'abc\'::character varying')).toBe('abc');
+   });
+
+   it('reads an empty literal', () => {
+      expect(unquoteLiteral('\'\'')).toBe('');
+   });
+
+   it('leaves unquoted values as they are', () => {
+      expect(unquoteLiteral('CURRENT_TIMESTAMP')).toBe('CURRENT_TIMESTAMP');
+      expect(unquoteLiteral('5')).toBe('5');
+   });
+});
+
+describe('customLiteral', () => {
+   it('keeps numbers of numeric columns unquoted', () => {
+      expect(customLiteral('5', 'integer')).toBe('5');
+      expect(customLiteral('1.5', 'float')).toBe('1.5');
+   });
+
+   it('quotes numbers of other columns', () => {
+      expect(customLiteral('5', 'string')).toBe('\'5\'');
+   });
+
+   it('quotes dates', () => {
+      expect(customLiteral('2020-01-01', 'time')).toBe('\'2020-01-01\'');
+   });
+
+   it('quotes text on a numeric column', () => {
+      expect(customLiteral('abc', 'integer')).toBe('\'abc\'');
+   });
+
+   it('quotes an empty value', () => {
+      expect(customLiteral('', 'integer')).toBe('\'\'');
+   });
+});
+
+describe('draftFromField', () => {
+   it('reads a custom value without its quotes', () => {
+      const d = draftFromField(f({ defaultType: 'custom', default: '\'l\'\'attesa\'' }), []);
+      expect(d.type).toBe('custom');
+      expect(d.custom).toBe('l\'attesa');
+   });
+
+   it('reads an expression without its ON UPDATE part', () => {
+      const d = draftFromField(f({ defaultType: 'expression', default: 'CURRENT_TIMESTAMP on update CURRENT_TIMESTAMP' }), []);
+      expect(d.type).toBe('expression');
+      expect(d.expression).toBe('CURRENT_TIMESTAMP');
+   });
+
+   it('reads a generated column with its storage', () => {
+      expect(draftFromField(f({ generated: 'a+b', generatedStorage: 'STORED' }), ['VIRTUAL', 'STORED']))
+         .toMatchObject({ type: 'generated', generated: 'a+b', storage: 'STORED' });
+   });
+
+   it('uses the first storage when the column has none', () => {
+      expect(draftFromField(f({ generated: 'a+b' }), ['VIRTUAL', 'STORED']).storage).toBe('VIRTUAL');
+   });
+
+   it('has no value without a default type', () => {
+      expect(draftFromField(f({}), []).type).toBe('noval');
+   });
+
+   it('copies ON UPDATE, empty when missing', () => {
+      expect(draftFromField(f({ onUpdate: 'CURRENT_TIMESTAMP' }), []).onUpdate).toBe('CURRENT_TIMESTAMP');
+      expect(draftFromField(f({ onUpdate: null }), []).onUpdate).toBe('');
+   });
+});
+
+describe('applyDraft', () => {
+   it('quotes a custom value with an apostrophe', () => {
+      expect(applyDraft(f({}), draft({ type: 'custom', custom: 'l\'attesa' }), 'string')).toMatchObject({
+         default: '\'l\'\'attesa\'',
+         autoIncrement: false,
+         generated: undefined,
+         generatedStorage: undefined
+      });
+   });
+
+   it('writes no value, NULL and expressions', () => {
+      expect(applyDraft(f({ default: '1' }), draft({ type: 'noval' }), 'integer').default).toBeNull();
+      expect(applyDraft(f({}), draft({ type: 'null' }), 'string').default).toBe('NULL');
+      expect(applyDraft(f({}), draft({ type: 'expression', expression: 'NOW()' }), 'time').default).toBe('NOW()');
+   });
+
+   it('sets auto increment keeping the default', () => {
+      expect(applyDraft(f({ default: null }), draft({ type: 'autoincrement' }), 'integer'))
+         .toMatchObject({ autoIncrement: true, default: null });
+   });
+
+   it('writes a trimmed generated expression with no default', () => {
+      expect(applyDraft(f({ default: '1', autoIncrement: true }), draft({ type: 'generated', generated: ' a+b ', storage: 'STORED' }), 'integer'))
+         .toMatchObject({ generated: 'a+b', generatedStorage: 'STORED', default: null, autoIncrement: false });
+   });
+
+   it('drops a generated column with a blank expression', () => {
+      expect(applyDraft(f({}), draft({ type: 'generated', generated: '  ' }), 'integer').generated).toBeUndefined();
+   });
+
+   it('clears ON UPDATE for auto increment and generated columns', () => {
+      expect(applyDraft(f({ onUpdate: 'CURRENT_TIMESTAMP' }), draft({ type: 'autoincrement', onUpdate: 'CURRENT_TIMESTAMP' }), 'integer').onUpdate).toBeNull();
+      expect(applyDraft(f({ onUpdate: undefined }), draft({ type: 'generated', generated: 'a' }), 'integer').onUpdate).toBeUndefined();
+   });
+
+   it('writes ON UPDATE for the other types', () => {
+      expect(applyDraft(f({}), draft({ type: 'expression', expression: 'NOW()', onUpdate: 'NOW()' }), 'time').onUpdate).toBe('NOW()');
+      expect(applyDraft(f({ onUpdate: 'NOW()' }), draft({ type: 'noval', onUpdate: '' }), 'time').onUpdate).toBe('');
+   });
+
+   it('keeps an empty ON UPDATE as the column had it', () => {
+      expect(applyDraft(f({ onUpdate: null }), draft({ type: 'noval' }), 'time').onUpdate).toBeNull();
+      expect(applyDraft(f({ onUpdate: undefined }), draft({ type: 'noval' }), 'time').onUpdate).toBeUndefined();
+   });
+
+   it.each([
+      [f({ defaultType: 'custom', default: '\'abc\'' }), 'string'],
+      [f({ defaultType: 'custom', default: '5' }), 'integer'],
+      [f({ defaultType: 'expression', default: 'CURRENT_TIMESTAMP', onUpdate: 'CURRENT_TIMESTAMP' }), 'time'],
+      [f({ defaultType: 'null', default: 'NULL', onUpdate: null }), 'string']
+   ])('confirming without changes keeps %o', (field, group) => {
+      const patch = applyDraft(field, draftFromField(field, []), group);
+      expect(patch.default).toBe(field.default);
+      expect(patch.onUpdate).toBe(field.onUpdate);
+   });
+});
+
+describe('hasOnUpdate', () => {
+   it('is shown for the types that keep a default', () => {
+      expect(['noval', 'custom', 'null', 'expression'].every(t => hasOnUpdate(t as DefaultDraft['type']))).toBe(true);
+      expect(hasOnUpdate('autoincrement')).toBe(false);
+      expect(hasOnUpdate('generated')).toBe(false);
+   });
+});
+
+describe('defaultPreview', () => {
+   it('shows DEFAULT and ON UPDATE', () => {
+      expect(defaultPreview(f({ default: 'CURRENT_TIMESTAMP', onUpdate: 'CURRENT_TIMESTAMP' }), []))
+         .toBe('DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP');
+   });
+
+   it('shows the storage of a generated column only when there is a choice', () => {
+      expect(defaultPreview(f({ generated: 'a+b', generatedStorage: 'STORED' }), ['VIRTUAL', 'STORED'])).toBe('AS (a+b) STORED');
+      expect(defaultPreview(f({ generated: 'a+b', generatedStorage: 'STORED' }), ['STORED'])).toBe('AS (a+b)');
+   });
+
+   it('shows auto increment', () => {
+      expect(defaultPreview(f({ autoIncrement: true }), [])).toBe('AUTO_INCREMENT');
+   });
+
+   it('is empty without a default', () => {
+      expect(defaultPreview(f({ default: null, onUpdate: '' }), [])).toBe('');
+   });
+
+   it('shows ON UPDATE alone', () => {
+      expect(defaultPreview(f({ default: null, onUpdate: 'NOW()' }), [])).toBe('ON UPDATE NOW()');
+   });
+});
+
+describe('expressionSuggestions', () => {
+   it('suggests CURRENT_TIMESTAMP for date and time columns only', () => {
+      expect(expressionSuggestions('time')).toEqual(['CURRENT_TIMESTAMP']);
+      expect(expressionSuggestions('string')).toEqual([]);
+   });
+});
