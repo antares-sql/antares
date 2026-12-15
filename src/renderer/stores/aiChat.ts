@@ -182,6 +182,17 @@ export const useAiChatStore = defineStore('aiChat', {
          this.storeSaved();
       },
 
+      /** Deleted connection: its saved chats and the chat state of its workspace go away */
+      forgetConnection (uid: string) {
+         for (const map of [this.chats, this.chips, this.mentions, this.sessionAgents, this.working, this.schemas, this.chatIds])
+            delete map[uid];
+         turnAgents.delete(uid);
+
+         if (!this.saved.some((c: AiSavedChat) => c.connectionUid === uid)) return;
+         this.saved = this.saved.filter((c: AiSavedChat) => c.connectionUid !== uid);
+         this.storeSaved();
+      },
+
       clearSaved () {
          this.saved = [];
          this.chatIds = {};

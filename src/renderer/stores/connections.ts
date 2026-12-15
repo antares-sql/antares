@@ -11,6 +11,9 @@ import { defineStore } from 'pinia';
 
 import { i18n } from '@/i18n';
 import { sanitizeSvgBase64 } from '@/libs/sanitize';
+import { useAiChatStore } from '@/stores/aiChat';
+import { useHistoryStore } from '@/stores/history';
+import { useScratchpadStore } from '@/stores/scratchpad';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 import { useNotificationsStore } from './notifications';
@@ -256,7 +259,13 @@ export const useConnectionsStore = defineStore('connections', {
          this.connections = (this.connections as SidebarElement[]).filter(el => el.uid !== connection.uid);
          persistentStore.set('connections', this.connections);
          this.clearEmptyFolders();
+
+         if ('isFolder' in connection && connection.isFolder) return; // Its connections go back to the sidebar
+
          useWorkspacesStore().removeWorkspace(connection.uid);
+         useHistoryStore().deleteWorkspaceHistory(connection.uid);
+         useAiChatStore().forgetConnection(connection.uid);
+         useScratchpadStore().unlinkConnection(connection.uid);
       },
       editConnection (connection: ConnectionParams) {
          const editedConnections = (this.connections as ConnectionParams[]).map(conn => {

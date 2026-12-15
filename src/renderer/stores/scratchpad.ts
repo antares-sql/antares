@@ -65,6 +65,12 @@ export const useScratchpadStore = defineStore('scratchpad', {
          });
          persistentStore.set('connectionNotes', this.connectionNotes);
       },
+      /** Notes of a deleted connection are user content: they are kept, for all connections */
+      unlinkConnection (cUid: string) {
+         if (!(this.connectionNotes as ConnectionNote[]).some(n => n.cUid === cUid)) return;
+         this.connectionNotes = (this.connectionNotes as ConnectionNote[]).map(n => n.cUid === cUid ? { ...n, cUid: null } : n);
+         persistentStore.set('connectionNotes', this.connectionNotes);
+      },
       /** Debug only: adds (or replaces) the notes and saved queries of the debug connections */
       applyDebugNotes (notes: ConnectionNote[] = getDebugNotes()) {
          this.connectionNotes = [

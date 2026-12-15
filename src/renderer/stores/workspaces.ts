@@ -536,10 +536,12 @@ export const useWorkspacesStore = defineStore('workspaces', {
 
          this.workspaces.push(workspace);
       },
-      /** Removes the workspace of a deleted connection, closing its connection in main if open */
+      /** Removes the workspace of a deleted connection, closing its connection in main if open, and its saved tabs */
       removeWorkspace (uid: string) {
          if (this.getWorkspace(uid)?.connectionStatus === 'connected')
             Connection.disconnect(uid);
+
+         persistentStore.delete(uid);
 
          this.workspaces = this.workspaces.filter((w: Workspace) => w.uid !== uid);
          if (uid === this.selectedWorkspace) this.selectedWorkspace = 'NEW';

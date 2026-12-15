@@ -346,4 +346,23 @@ describe('AI chat history in the store', () => {
       store.clearSaved();
       expect(lastStored()).toEqual([]);
    });
+
+   it('a deleted connection loses its saved chats and chat state, the others keep theirs', async () => {
+      deps.chatDeps.loadChats.mockReturnValue([
+         { id: 'c1', connectionUid: 'w1', agentId: 'a', agentName: 'Agent', title: 'mine', createdAt: 1, updatedAt: 1, items: [] },
+         { id: 'c2', connectionUid: 'w2', agentId: 'a', agentName: 'Agent', title: 'other', createdAt: 0, updatedAt: 0, items: [] }
+      ]);
+      const store = useAiChatStore();
+      store.openSaved('w1', 'c1');
+      store.toggleChip('w1', 'tab');
+      store.forgetConnection('w1');
+      expect(lastStored().map(c => c.id)).toEqual(['c2']);
+      expect(store.currentChatId('w1')).toBeNull();
+      expect(store.chat('w1').items).toEqual([]);
+      expect(store.chipsOf('w1')).toEqual(['schema', 'tab']);
+
+      deps.chatDeps.storeChats.mockClear();
+      store.forgetConnection('w3');
+      expect(deps.chatDeps.storeChats).not.toHaveBeenCalled();
+   });
 });

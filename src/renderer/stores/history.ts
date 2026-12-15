@@ -56,6 +56,12 @@ export const useHistoryStore = defineStore('history', {
          this.history = {};
          persistentStore.set('history', this.history);
       },
+      /** Deletes the query history of a connection (deleted connection) */
+      deleteWorkspaceHistory (uid: string) {
+         if (!(uid in this.history)) return;
+         delete this.history[uid];
+         persistentStore.set('history', this.history);
+      },
       deleteQueryFromHistory (query: Partial<HistoryRecord> & { workspace: string}) {
          this.history[query.workspace] = (this.history[query.workspace] as HistoryRecord[]).filter(q => q.uid !== query.uid);
          persistentStore.set('history', this.history);
