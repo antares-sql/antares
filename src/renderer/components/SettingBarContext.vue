@@ -196,8 +196,6 @@ const filteredFolders = computed(() => folders.value.filter(f => !f.connections.
 const isInFolder = computed(() => folders.value.some(f => f.connections.includes(props.contextConnection.uid)));
 
 const confirmDeleteConnection = () => {
-   if (isConnected.value)
-      disconnectWorkspace(props.contextConnection.uid);
    deleteConnection(props.contextConnection);
    closeContext();
 };
