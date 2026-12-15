@@ -88,7 +88,7 @@ import { useI18n } from 'vue-i18n';
 
 import BaseSelect from '@/components/BaseSelect.vue';
 import InsertRowsValueInput from '@/components/InsertRowsValueInput.vue';
-import { availableOrigins, ColumnOrigin, ColumnState, defaultHint, generatorOptions, isRequired } from '@/libs/insertRows';
+import { availableOrigins, ColumnOrigin, ColumnState, defaultHint, FOREIGN_GENERATOR, foreignGeneratorState, generatorOptions, isRequired } from '@/libs/insertRows';
 
 const { t } = useI18n();
 
@@ -113,9 +113,9 @@ const originLabels: Record<ColumnOrigin, () => string> = {
    generate: () => t('database.originGenerate')
 };
 
-const originOptions = computed(() => availableOrigins(props.field).map(value => ({ value, label: originLabels[value]() })));
+const originOptions = computed(() => availableOrigins(props.field, !!props.keyUsage).map(value => ({ value, label: originLabels[value]() })));
 
-const generators = computed(() => generatorOptions(props.field, t).map(group => ({
+const generators = computed(() => generatorOptions(props.field, t, props.keyUsage).map(group => ({
    ...group,
    methods: group.methods.map(method => ({ ...method, groupLabel: group.label }))
 })));
@@ -136,6 +136,9 @@ const setOrigin = (origin: ColumnOrigin) => update({ origin });
 
 const setGenerator = (value: string) => {
    const [group, method] = value.split('.');
-   update({ group, method, params: {} });
+   if (group === FOREIGN_GENERATOR.group && props.keyUsage)
+      emit('update:state', foreignGeneratorState(props.state, props.keyUsage));
+   else
+      update({ group, method, params: {} });
 };
 </script>

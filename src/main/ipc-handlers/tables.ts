@@ -4,7 +4,7 @@ import * as fs from 'fs';
 
 import { DatabaseClient, requireCapability } from '../libs/db/core/contracts';
 import { formatValue, rowValueCondition, rowValueLiteral } from '../libs/db/core/formatValue';
-import { displayRow, generateRowValues, toSqlRow } from '../libs/fakeRows';
+import { displayRow, generateRowValues, loadForeignSamples, toSqlRow } from '../libs/fakeRows';
 import { validateSender } from '../libs/misc/validateSender';
 import { createHandle, IpcMainLike } from './handle';
 
@@ -177,7 +177,8 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
       const client = connections[params.uid];
 
       try {
-         const rows = generateRowValues(params, +params.repeat)
+         const foreignSamples = await loadForeignSamples(client, params.row);
+         const rows = generateRowValues(params, +params.repeat, foreignSamples)
             .map(values => toSqlRow(client.dialect, params, values, fs.readFileSync));
 
          await connections[params.uid]
@@ -194,8 +195,9 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
    });
 
    /** Preview of the insert rows modal: three rows generated like `insert-table-fake-rows`, nothing inserted */
-   handle('generate-table-fake-rows', (params: Omit<InsertRowsParams, 'repeat'>) => {
-      return generateRowValues(params, 3).map(displayRow);
+   handle('generate-table-fake-rows', async (params: Omit<InsertRowsParams, 'repeat'>) => {
+      const foreignSamples = await loadForeignSamples(connections[params.uid], params.row);
+      return generateRowValues(params, 3, foreignSamples).map(displayRow);
    });
 
    ipc.handle('get-foreign-list', async (event, { uid, schema, table, column, description }) => {

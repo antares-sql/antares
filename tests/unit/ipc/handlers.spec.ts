@@ -144,6 +144,39 @@ describe('IPC handlers', () => {
       expect(capture.lite.sql).toEqual([]);
    });
 
+   it('inserts foreign keys picked among the existing values of the referenced table', async () => {
+      const { ipc, connections } = setup();
+      const capture = captureRaw(connections.lite as never, sql => /FROM "main"\."store"/.test(sql) ? [{ FOREIGN_COLUMN: 7 }] : []);
+      const result = await ipc.invoke('insert-table-fake-rows', {
+         uid: 'lite',
+         schema: 'main',
+         table: 't',
+         row: { store_id: { group: 'foreign', method: 'existing', params: { refSchema: 'main', refTable: 'store', refField: 'id' }, value: null, length: null } },
+         repeat: 2,
+         fields: { store_id: 'INTEGER' },
+         locale: 'en'
+      });
+
+      expect(result).toEqual({ status: 'success' });
+      expect(capture.sql[0]).toMatch(/^SELECT "id" AS foreign_column FROM "main"\."store" GROUP BY "id" LIMIT 1000/);
+      expect(capture.sql[1]).toMatch(/^INSERT INTO "main"\."t" \("store_id"\) VALUES \(7\), ?\(7\)/);
+   });
+
+   it('explains that a foreign key cannot be generated when the referenced table is empty', async () => {
+      const { ipc } = setup();
+      const result = await ipc.invoke('generate-table-fake-rows', {
+         uid: 'lite',
+         schema: 'main',
+         table: 't',
+         row: { store_id: { group: 'foreign', method: 'existing', params: { refSchema: 'main', refTable: 'store', refField: 'id' }, value: null, length: null } },
+         fields: { store_id: 'INTEGER' },
+         locale: 'en'
+      }) as { status: string; response: string };
+
+      expect(result.status).toBe('error');
+      expect(result.response).toContain('store');
+   });
+
    // #1004: with a composite primary key the renderer sends no primary and a null id
    it('updates cells of tables with a composite primary key by every original value', async () => {
       const { ipc, capture } = setup();

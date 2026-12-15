@@ -1,4 +1,4 @@
-import { TableField } from 'common/interfaces/antares';
+import { TableField, TableForeign } from 'common/interfaces/antares';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -27,6 +27,8 @@ const meta = f({ name: 'meta', type: 'JSON', nullable: true });
 const fields = [customerId, storeId, email, active, lastUpdate, full, note, meta];
 const length = () => null as number | null;
 
+const storeFk = { field: 'store_id', refSchema: 'sakila', refTable: 'store', refField: 'store_id' } as TableForeign;
+
 describe('insertRows', () => {
    it('offers only the origins the column allows', () => {
       expect(availableOrigins(full)).toEqual(['default']);
@@ -39,6 +41,34 @@ describe('insertRows', () => {
          .toEqual(['default', 'null', 'value']);
       expect(availableOrigins(f({ name: 'picture', type: 'BLOB', nullable: false }))).toEqual(['value']);
       expect(availableOrigins(f({ name: 'id', type: 'VARBINARY', key: 'pri', nullable: false }))).toContain('generate');
+   });
+
+   it('offers Generate on foreign keys whatever their type: existing values of the referenced table', () => {
+      const codeFk = f({ name: 'code', type: 'CHAR-BINARY', nullable: false });
+      expect(availableOrigins(codeFk)).not.toContain('generate');
+      expect(availableOrigins(codeFk, true)).toContain('generate');
+   });
+
+   it('lists the existing values generator first on foreign keys', () => {
+      const t = (key: string) => key;
+      const options = generatorOptions(storeId, t, storeFk);
+      expect(options[0].group).toBe('foreign');
+      expect(options[0].methods).toEqual([{ value: 'foreign.existing', label: 'database.existingValueOf' }]);
+      expect(generatorOptions(storeId, t)[0].group).not.toBe('foreign');
+   });
+
+   it('leaves optional foreign keys to the database when filling with fake data', () => {
+      const langFk = { field: 'lang_id', refSchema: 'sakila', refTable: 'language', refField: 'language_id' } as TableForeign;
+      const langId = f({ name: 'lang_id', type: 'TINYINT', nullable: true, default: 'NULL' });
+      const filled = autofillStates([langId], initialStates([langId]), [langFk]);
+      expect(filled.lang_id.origin).toBe('default');
+   });
+
+   it('sends the referenced column of a foreign key generator', () => {
+      const states = initialStates([storeId]);
+      states.store_id = { ...states.store_id, origin: 'generate', group: 'foreign', method: 'existing', params: { refSchema: 'sakila', refTable: 'store', refField: 'store_id' } };
+      expect(buildInsertRow([storeId], states, length).store_id)
+         .toEqual({ group: 'foreign', method: 'existing', params: { refSchema: 'sakila', refTable: 'store', refField: 'store_id' }, value: null, length: null });
    });
 
    it('marks as required only columns without a database default', () => {
@@ -125,7 +155,7 @@ describe('insertRows', () => {
       const states = initialStates(all);
       states.note = { ...states.note, origin: 'value', value: 'typed' };
 
-      const filled = autofillStates(all, states, ['store_id']);
+      const filled = autofillStates(all, states, [storeFk]);
       expect(filled.email).toMatchObject({ origin: 'generate', group: 'internet', method: 'email' });
       expect(filled.first_name).toMatchObject({ origin: 'generate', group: 'name', method: 'firstName' });
       expect(filled.create_date).toMatchObject({ origin: 'generate', group: 'date', method: 'past' });
@@ -133,7 +163,7 @@ describe('insertRows', () => {
       expect(filled.last_update.origin).toBe('default'); // on update
       expect(filled.active.origin).toBe('default'); // has a database default, name says nothing
       expect(filled.note).toMatchObject({ origin: 'value', value: 'typed' }); // set by the user
-      expect(filled.store_id.origin).toBe('value'); // foreign key
+      expect(filled.store_id).toMatchObject({ origin: 'generate', group: 'foreign', method: 'existing', params: { refSchema: 'sakila', refTable: 'store', refField: 'store_id' } });
       expect(filled.meta.origin).toBe('default'); // nothing fits
    });
 

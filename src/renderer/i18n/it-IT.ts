@@ -366,6 +366,8 @@ export const itIT = {
       fillWithFakeData: 'Compila con dati fake',
       previewSampleRows: 'Anteprima (3 righe di esempio)',
       regenerate: 'Rigenera',
+      foreignKey: 'Chiave esterna',
+      existingValueOf: 'Valore esistente di {table}',
       commitMode: 'Modalità commit',
       autoCommit: 'Auto commit',
       manualCommit: 'Commit manuale',

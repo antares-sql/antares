@@ -251,7 +251,7 @@ watch(nInserts, (val) => {
 const keyUsageOf = (field: TableField) => props.keyUsage.find(key => key.field === field.name) || null;
 
 const fillWithFakeData = () => {
-   states.value = autofillStates(props.fields, states.value, props.keyUsage.map(key => key.field));
+   states.value = autofillStates(props.fields, states.value, props.keyUsage);
    if (nInserts.value === 1) nInserts.value = 50;
 };
 

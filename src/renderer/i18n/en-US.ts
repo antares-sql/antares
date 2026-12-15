@@ -380,6 +380,8 @@ export const enUS = {
       fillWithFakeData: 'Fill with fake data',
       previewSampleRows: 'Preview (3 sample rows)',
       regenerate: 'Regenerate',
+      foreignKey: 'Foreign key',
+      existingValueOf: 'Existing value of {table}',
       commitMode: 'Commit mode',
       autoCommit: 'Auto commit',
       manualCommit: 'Manual commit',

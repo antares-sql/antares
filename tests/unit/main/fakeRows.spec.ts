@@ -61,3 +61,20 @@ describe('toSqlRow', () => {
       expect(sql).toEqual({ m: 'NULL', s: '\'O\\\'Hara\'', d: '\'2024-01-02 03:04:05.006000\'', n: 7 });
    });
 });
+
+describe('foreign keys', () => {
+   const fkRow = { group: 'foreign', method: 'existing', params: { refSchema: 's', refTable: 'store', refField: 'store_id' }, value: null as unknown, length: null as number };
+
+   it('picks every value among the existing ones of the referenced table', () => {
+      const rows = generateRowValues({ row: { store_id: fkRow }, fields: { store_id: 'INT' }, locale: 'en' }, 20, { store_id: [1, 2] });
+      expect(rows).toHaveLength(20);
+      for (const row of rows)
+         expect([1, 2]).toContain(row.store_id);
+   });
+
+   it('renders the picked values as typed values', () => {
+      const { dialect } = offlineClient('mysql');
+      expect(toSqlRow(dialect, { row: { s: fkRow }, fields: { s: 'VARCHAR' } }, { s: 'A1' }, () => Buffer.alloc(0)))
+         .toEqual({ s: '\'A1\'' });
+   });
+});

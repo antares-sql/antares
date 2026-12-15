@@ -1,6 +1,6 @@
 import FakerMethods from 'common/FakerMethods';
 import { BIT, DATE, DATETIME, FLOAT, LONG_TEXT, NUMBER, STRUCTURED_TEXT, TEXT, TIME } from 'common/fieldTypes';
-import { TableField } from 'common/interfaces/antares';
+import { TableField, TableForeign } from 'common/interfaces/antares';
 import { InsertRowsParams } from 'common/interfaces/tableApis';
 import { dateTimePattern, formatDateTime } from 'common/libs/dates';
 import { fakerType, suggestGenerator } from 'common/libs/fakerAutofill';
@@ -38,14 +38,15 @@ export function isRequired (field: TableField): boolean {
    return !hasDbDefault(field);
 }
 
-export function availableOrigins (field: TableField): ColumnOrigin[] {
+/** `isForeignKey`: Generate is always offered, it picks existing values of the referenced table */
+export function availableOrigins (field: TableField, isForeignKey = false): ColumnOrigin[] {
    if (field.generated) return ['default'];
 
    const origins: ColumnOrigin[] = [];
    if (hasDbDefault(field)) origins.push('default');
    if (field.nullable) origins.push('null');
    origins.push('value');
-   if (FakerMethods.getGroupsByType(fakerType(field)).length) origins.push('generate');
+   if (isForeignKey || FakerMethods.getGroupsByType(fakerType(field)).length) origins.push('generate');
    return origins;
 }
 
@@ -133,11 +134,24 @@ export interface GeneratorGroup {
    methods: GeneratorOption[];
 }
 
-/** Generators that fit the column, grouped by category, for a searchable select */
-export function generatorOptions (field: TableField, t: (key: string) => string): GeneratorGroup[] {
+/** Generator of a foreign key: a random existing value of the referenced column, for every row */
+export const FOREIGN_GENERATOR = { group: 'foreign', method: 'existing' };
+
+const foreignParams = (keyUsage: TableForeign) =>
+   ({ refSchema: keyUsage.refSchema, refTable: keyUsage.refTable, refField: keyUsage.refField });
+
+/** State of a foreign key column on its generator */
+export const foreignGeneratorState = (state: ColumnState, keyUsage: TableForeign): ColumnState =>
+   ({ ...state, origin: 'generate', ...FOREIGN_GENERATOR, params: foreignParams(keyUsage) });
+
+/**
+ * Generators that fit the column, grouped by category, for a searchable select.
+ * With `keyUsage` (foreign key) the existing values of the referenced table come first.
+ */
+export function generatorOptions (field: TableField, t: (key: string, named?: Record<string, unknown>) => string, keyUsage?: TableForeign): GeneratorGroup[] {
    const type = fakerType(field);
 
-   return FakerMethods.getGroupsByType(type).map(({ name: group }) => ({
+   const groups: GeneratorGroup[] = FakerMethods.getGroupsByType(type).map(({ name: group }) => ({
       group,
       label: t(`faker.${group}`),
       methods: FakerMethods.getMethods({ type, group }).map(method => ({
@@ -146,6 +160,19 @@ export function generatorOptions (field: TableField, t: (key: string) => string)
          ...('params' in method ? { params: method.params as string[] } : {})
       }))
    }));
+
+   if (keyUsage) {
+      groups.unshift({
+         group: FOREIGN_GENERATOR.group,
+         label: t('database.foreignKey'),
+         methods: [{
+            value: `${FOREIGN_GENERATOR.group}.${FOREIGN_GENERATOR.method}`,
+            label: t('database.existingValueOf', { table: keyUsage.refTable })
+         }]
+      });
+   }
+
+   return groups;
 }
 
 /** Whether the user already chose something for the column, that filling with fake data must keep */
@@ -156,18 +183,25 @@ const isSetByUser = ({ origin, value, method }: ColumnState) =>
 
 /**
  * "Fill with fake data": a generator for every column the user didn't set, guessed from its name, or from its type
- * when the column needs a value. Automatic columns and foreign keys are left as they are.
+ * when the column needs a value. Required foreign keys get existing values of the referenced table, optional ones
+ * are left to the database. Automatic columns are left as they are.
  */
 export function autofillStates (
    fields: TableField[],
    states: Record<string, ColumnState>,
-   foreignKeys: string[]
+   keyUsage: TableForeign[]
 ): Record<string, ColumnState> {
    const filled = { ...states };
 
    for (const field of fields) {
       const current = states[field.name];
-      if (isAutomatic(field) || foreignKeys.includes(field.name) || isSetByUser(current)) continue;
+      if (isAutomatic(field) || isSetByUser(current)) continue;
+
+      const foreignKey = keyUsage.find(key => key.field === field.name);
+      if (foreignKey) {
+         if (isRequired(field)) filled[field.name] = foreignGeneratorState(current, foreignKey);
+         continue;
+      }
 
       const suggestion = suggestGenerator({ name: field.name, type: field.type, key: field.key, nullable: !isRequired(field) });
       if (suggestion)
