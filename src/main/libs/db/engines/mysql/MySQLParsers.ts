@@ -138,7 +138,7 @@ export interface TriggerDefinition {
 
 /** Parses SHOW CREATE TRIGGER: `CREATE DEFINER=x TRIGGER name {BEFORE|AFTER} {INSERT|UPDATE|DELETE} ON table FOR EACH ROW [{FOLLOWS|PRECEDES} other] body` */
 export function parseTrigger (statement: string, name: string): TriggerDefinition {
-   const header = statement.match(/\bTRIGGER\s+(?:`(?:[^`]|``)+`|\S+)(?:\.(?:`(?:[^`]|``)+`|\S+))?\s+(BEFORE|AFTER)\s+(INSERT|UPDATE|DELETE)\s+ON\s+(?:`((?:[^`]|``)+)`|(\S+))\s+FOR\s+EACH\s+ROW\s+(?:(?:FOLLOWS|PRECEDES)\s+(?:`(?:[^`]|``)+`|\S+)\s+)?/i);
+   const header = statement.match(/\bTRIGGER\s+(?:`(?:[^`]|``)+`|\S+)(?:\.(?:`(?:[^`]|``)+`|\S+))?\s+(BEFORE|AFTER)\s+(INSERT|UPDATE|DELETE)\s+ON\s+(?:`(?:[^`]|``)+`\.)?(?:`((?:[^`]|``)+)`|(\S+))\s+FOR\s+EACH\s+ROW\s+(?:(?:FOLLOWS|PRECEDES)\s+(?:`(?:[^`]|``)+`|\S+)\s+)?/i);
 
    if (!header)
       throw new Error(`Unable to parse trigger definition: ${statement}`);
@@ -147,7 +147,7 @@ export function parseTrigger (statement: string, name: string): TriggerDefinitio
       definer: match(statement, /(?<=DEFINER=).*?(?=\s)/s),
       sql: statement.slice(header.index + header[0].length).trim(),
       name,
-      table: header[3] ?? header[4],
+      table: header[3]?.replaceAll('``', '`') ?? header[4],
       activation: header[1].toUpperCase(),
       event: header[2].toUpperCase()
    };

@@ -172,7 +172,7 @@ export class MySQLConnections {
          }
 
          if (args.schema)
-            await connection.query(`USE \`${args.schema}\``);
+            await connection.query(`USE \`${args.schema.replaceAll('`', '``')}\``);
 
          return createLease(connection, () => {
             if (fromPool) (connection as mysql.PoolConnection).release();

@@ -2,26 +2,37 @@ import dataTypes from 'common/data-types/mariadb';
 import * as antares from 'common/interfaces/antares';
 
 import { DdlGenerator } from '../../core/DdlGenerator';
+import { MySQLDialect } from './MySQLDialect';
 
 /**
  * Builds DDL statements. Pure: returns SQL, never executes it.
  */
 export class MySQLDdl extends DdlGenerator {
+   private readonly _dialect = new MySQLDialect();
+
    constructor () {
       // MariaDB catalog: a superset of the MySQL one, so that both engines recognize every type
       super(dataTypes);
    }
 
+   private _q (name: string) {
+      return this._dialect.quoteIdentifier(name);
+   }
+
+   private _str (value: string) {
+      return this._dialect.quoteString(value);
+   }
+
    createSchema (params: { name: string; collation: string }): string {
-      return `CREATE DATABASE \`${params.name}\` COLLATE ${params.collation}`;
+      return `CREATE DATABASE ${this._q(params.name)} COLLATE ${params.collation}`;
    }
 
    alterSchema (params: { name: string; collation: string }): string {
-      return `ALTER DATABASE \`${params.name}\` COLLATE ${params.collation}`;
+      return `ALTER DATABASE ${this._q(params.name)} COLLATE ${params.collation}`;
    }
 
    dropSchema (params: { database: string }): string {
-      return `DROP DATABASE \`${params.database}\``;
+      return `DROP DATABASE ${this._q(params.database)}`;
    }
 
    createTable (params: antares.CreateTableParams): string {
@@ -38,7 +49,7 @@ export class MySQLDdl extends DdlGenerator {
       const newForeigns: string[] = [];
       const newChecks: string[] = [];
 
-      let sql = `CREATE TABLE \`${schema}\`.\`${options.name}\``;
+      let sql = `CREATE TABLE ${this._q(schema)}.${this._q(options.name)}`;
 
       // ADD FIELDS
       fields.forEach(field => {
@@ -49,21 +60,21 @@ export class MySQLDdl extends DdlGenerator {
          const typeInfo = this.getTypeInfo(field.type);
          const length = typeInfo.length ? field.enumValues || field.numLength || field.charLength || field.datePrecision : false;
 
-         newColumns.push(`\`${field.name}\` 
+         newColumns.push(`${this._q(field.name)} 
             ${field.type.toUpperCase()}${length ? `(${length}${field.numScale ? `,${field.numScale}` : ''})` : ''} 
             ${field.unsigned ? 'UNSIGNED' : ''} 
             ${field.zerofill ? 'ZEROFILL' : ''}
             ${field.nullable ? 'NULL' : 'NOT NULL'}
             ${field.autoIncrement ? 'AUTO_INCREMENT' : ''}
             ${field.default !== null ? `DEFAULT ${field.default || '\'\''}` : ''}
-            ${field.comment ? `COMMENT '${field.comment}'` : ''}
+            ${field.comment ? `COMMENT ${this._str(field.comment)}` : ''}
             ${field.collation ? `COLLATE ${field.collation}` : ''}
             ${field.onUpdate ? `ON UPDATE ${field.onUpdate}` : ''}`);
       });
 
       // ADD INDEX
       indexes.forEach(index => {
-         const fields = index.fields.map(field => `\`${field}\``).join(',');
+         const fields = index.fields.map(field => `${this._q(field)}`).join(',');
          let type = index.type;
 
          if (type === 'PRIMARY')
@@ -72,22 +83,22 @@ export class MySQLDdl extends DdlGenerator {
             if (type === 'UNIQUE')
                type = 'UNIQUE INDEX';
 
-            newIndexes.push(`${type} \`${index.name}\` (${fields})`);
+            newIndexes.push(`${type} ${this._q(index.name)} (${fields})`);
          }
       });
 
       // ADD FOREIGN KEYS
       foreigns.forEach(foreign => {
-         newForeigns.push(`CONSTRAINT \`${foreign.constraintName}\` FOREIGN KEY (\`${foreign.field}\`) REFERENCES \`${foreign.refTable}\` (\`${foreign.refField}\`) ON UPDATE ${foreign.onUpdate} ON DELETE ${foreign.onDelete}`);
+         newForeigns.push(`CONSTRAINT ${this._q(foreign.constraintName)} FOREIGN KEY (${this._q(foreign.field)}) REFERENCES ${this._q(foreign.refTable)} (${this._q(foreign.refField)}) ON UPDATE ${foreign.onUpdate} ON DELETE ${foreign.onDelete}`);
       });
 
       // ADD TABLE CHECKS
       checks.forEach(check => {
          if (!check.clause.trim().length) return;
-         newChecks.push(`${check.name ? `CONSTRAINT \`${check.name}\` ` : ''}CHECK (${check.clause})`);
+         newChecks.push(`${check.name ? `CONSTRAINT ${this._q(check.name)} ` : ''}CHECK (${check.clause})`);
       });
 
-      sql = `${sql} (${[...newColumns, ...newIndexes, ...newForeigns, ...newChecks].join(', ')}) COMMENT='${options.comment}', COLLATE='${options.collation}', ENGINE=${options.engine}`;
+      sql = `${sql} (${[...newColumns, ...newIndexes, ...newForeigns, ...newChecks].join(', ')}) COMMENT=${this._str(options.comment)}, COLLATE=${this._str(options.collation)}, ENGINE=${options.engine}`;
 
       return sql;
    }
@@ -106,7 +117,7 @@ export class MySQLDdl extends DdlGenerator {
          options
       } = params;
 
-      const sql = `ALTER TABLE \`${schema}\`.\`${table}\` `;
+      const sql = `ALTER TABLE ${this._q(schema)}.${this._q(table)} `;
       const alterOptions: string[] = [];
       const alterCheckDrops: string[] = [];
       const alterColumns: { name: string; clause: string }[] = [];
@@ -115,10 +126,10 @@ export class MySQLDdl extends DdlGenerator {
       const alterQueryes: string[] = [];
 
       // OPTIONS
-      if ('comment' in options) alterOptions.push(`COMMENT='${options.comment}'`);
+      if ('comment' in options) alterOptions.push(`COMMENT=${this._str(options.comment)}`);
       if ('engine' in options) alterOptions.push(`ENGINE=${options.engine}`);
       if ('autoIncrement' in options) alterOptions.push(`AUTO_INCREMENT=${+options.autoIncrement}`);
-      if ('collation' in options) alterOptions.push(`COLLATE='${options.collation}'`);
+      if ('collation' in options) alterOptions.push(`COLLATE=${this._str(options.collation)}`);
 
       // ADD FIELDS
       additions.forEach(addition => {
@@ -138,7 +149,7 @@ export class MySQLDdl extends DdlGenerator {
             const fields = (tableStructure?.fields || []).map(field => field.name);
             const i = fields.indexOf(change.name);
             const after = change.after !== undefined ? change.after : i > 0 ? fields[i - 1] : i === 0 ? false : undefined;
-            rebuiltDrops.push(`DROP COLUMN \`${change.orgName}\``);
+            rebuiltDrops.push(`DROP COLUMN ${this._q(change.orgName)}`);
             alterColumns.push({
                name: change.name,
                clause: `ADD COLUMN ${this.columnDefinition(change, 'add')}${this.columnPosition(after)}`
@@ -148,7 +159,7 @@ export class MySQLDdl extends DdlGenerator {
 
          alterColumns.push({
             name: change.name,
-            clause: `CHANGE COLUMN \`${change.orgName}\` ${this.columnDefinition(change, 'change')}${this.columnPosition(change.after)}`
+            clause: `CHANGE COLUMN ${this._q(change.orgName)} ${this.columnDefinition(change, 'change')}${this.columnPosition(change.after)}`
          });
       });
 
@@ -163,7 +174,7 @@ export class MySQLDdl extends DdlGenerator {
 
       // ADD INDEX
       indexChanges.additions.forEach(addition => {
-         const fields = addition.fields.map(field => `\`${field}\``).join(',');
+         const fields = addition.fields.map(field => `${this._q(field)}`).join(',');
          let type = addition.type;
 
          if (type === 'PRIMARY')
@@ -172,19 +183,19 @@ export class MySQLDdl extends DdlGenerator {
             if (type === 'UNIQUE')
                type = 'UNIQUE INDEX';
 
-            alterKeys.push(`ADD ${type} \`${addition.name}\` (${fields})`);
+            alterKeys.push(`ADD ${type} ${this._q(addition.name)} (${fields})`);
          }
       });
 
       // ADD FOREIGN KEYS
       foreignChanges.additions.forEach(addition => {
-         alterKeys.push(`ADD CONSTRAINT \`${addition.constraintName}\` FOREIGN KEY (\`${addition.field}\`) REFERENCES \`${addition.refTable}\` (\`${addition.refField}\`) ON UPDATE ${addition.onUpdate} ON DELETE ${addition.onDelete}`);
+         alterKeys.push(`ADD CONSTRAINT ${this._q(addition.constraintName)} FOREIGN KEY (${this._q(addition.field)}) REFERENCES ${this._q(addition.refTable)} (${this._q(addition.refField)}) ON UPDATE ${addition.onUpdate} ON DELETE ${addition.onDelete}`);
       });
 
       // ADD TABLE CHECKS
       checkChanges.additions.forEach(addition => {
          if (!addition.clause.trim().length) return;
-         alterKeys.push(`ADD ${addition.name ? `CONSTRAINT \`${addition.name}\` ` : ''}CHECK (${addition.clause})`);
+         alterKeys.push(`ADD ${addition.name ? `CONSTRAINT ${this._q(addition.name)} ` : ''}CHECK (${addition.clause})`);
       });
 
       // CHANGE INDEX
@@ -192,9 +203,9 @@ export class MySQLDdl extends DdlGenerator {
          if (change.oldType === 'PRIMARY')
             alterKeys.push('DROP PRIMARY KEY');
          else
-            alterKeys.push(`DROP INDEX \`${change.oldName}\``);
+            alterKeys.push(`DROP INDEX ${this._q(change.oldName)}`);
 
-         const fields = change.fields.map(field => `\`${field}\``).join(',');
+         const fields = change.fields.map(field => `${this._q(field)}`).join(',');
          let type = change.type;
 
          if (type === 'PRIMARY')
@@ -203,26 +214,26 @@ export class MySQLDdl extends DdlGenerator {
             if (type === 'UNIQUE')
                type = 'UNIQUE INDEX';
 
-            alterKeys.push(`ADD ${type} \`${change.name}\` (${fields})`);
+            alterKeys.push(`ADD ${type} ${this._q(change.name)} (${fields})`);
          }
       });
 
       // CHANGE FOREIGN KEYS
       foreignChanges.changes.forEach(change => {
-         alterKeys.push(`DROP FOREIGN KEY \`${change.oldName}\``);
-         alterKeys.push(`ADD CONSTRAINT \`${change.constraintName}\` FOREIGN KEY (\`${change.field}\`) REFERENCES \`${change.refTable}\` (\`${change.refField}\`) ON UPDATE ${change.onUpdate} ON DELETE ${change.onDelete}`);
+         alterKeys.push(`DROP FOREIGN KEY ${this._q(change.oldName)}`);
+         alterKeys.push(`ADD CONSTRAINT ${this._q(change.constraintName)} FOREIGN KEY (${this._q(change.field)}) REFERENCES ${this._q(change.refTable)} (${this._q(change.refField)}) ON UPDATE ${change.onUpdate} ON DELETE ${change.onDelete}`);
       });
 
       // CHANGE CHECK TABLE (dropped and re-added in the main statement: the new clause can use added or renamed columns)
       checkChanges.changes.forEach(change => {
-         alterCheckDrops.push(`DROP CONSTRAINT \`${change.oldName || change.name}\``);
+         alterCheckDrops.push(`DROP CONSTRAINT ${this._q(change.oldName || change.name)}`);
          if (!change.clause.trim().length) return; // emptied clause: drop only
-         alterKeys.push(`ADD ${change.name ? `CONSTRAINT \`${change.name}\` ` : ''}CHECK (${change.clause})`);
+         alterKeys.push(`ADD ${change.name ? `CONSTRAINT ${this._q(change.name)} ` : ''}CHECK (${change.clause})`);
       });
 
       // DROP FIELDS
       deletions.forEach(deletion => {
-         alterDrops.push(`DROP COLUMN \`${deletion.name}\``);
+         alterDrops.push(`DROP COLUMN ${this._q(deletion.name)}`);
       });
 
       // DROP INDEX
@@ -230,17 +241,17 @@ export class MySQLDdl extends DdlGenerator {
          if (deletion.type === 'PRIMARY')
             alterDrops.push('DROP PRIMARY KEY');
          else
-            alterDrops.push(`DROP INDEX \`${deletion.name}\``);
+            alterDrops.push(`DROP INDEX ${this._q(deletion.name)}`);
       });
 
       // DROP FOREIGN KEYS
       foreignChanges.deletions.forEach(deletion => {
-         alterDrops.push(`DROP FOREIGN KEY \`${deletion.constraintName}\``);
+         alterDrops.push(`DROP FOREIGN KEY ${this._q(deletion.constraintName)}`);
       });
 
       // DROP CHECK TABLE
       checkChanges.deletions.forEach(deletion => {
-         alterCheckDrops.push(`DROP CONSTRAINT \`${deletion.name}\``);
+         alterCheckDrops.push(`DROP CONSTRAINT ${this._q(deletion.name)}`);
       });
 
       // A single statement for checks, options, columns and keys: at most one table rebuild.
@@ -250,7 +261,7 @@ export class MySQLDdl extends DdlGenerator {
       if (alterDrops.length) alterQueryes.push(sql+alterDrops.join(', '));
 
       // RENAME
-      if (options.name) alterQueryes.push(`RENAME TABLE \`${schema}\`.\`${table}\` TO \`${schema}\`.\`${options.name}\``);
+      if (options.name) alterQueryes.push(`RENAME TABLE ${this._q(schema)}.${this._q(table)} TO ${this._q(schema)}.${this._q(options.name)}`);
 
       return alterQueryes.join(';');
    }
@@ -260,18 +271,18 @@ export class MySQLDdl extends DdlGenerator {
       const length = typeInfo.length ? field.enumValues || field.numLength || field.charLength || field.datePrecision : false;
       const collation = field.collation ? `COLLATE ${field.collation}` : '';
       const defaultValue = field.default !== null ? `DEFAULT ${field.default || '\'\''}` : '';
-      const comment = field.comment ? `COMMENT '${field.comment}'` : '';
+      const comment = field.comment ? `COMMENT ${this._str(field.comment)}` : '';
       // CHANGE COLUMN redefines the column: repeat its CHECK (or it is dropped), following a rename
       const check = mode === 'change' && field.check
          ? `\n            CHECK (${field.orgName && field.orgName !== field.name
-            ? field.check.replaceAll(`\`${field.orgName}\``, `\`${field.name}\``)
+            ? field.check.replaceAll(`${this._q(field.orgName)}`, `${this._q(field.name)}`)
             : field.check})`
          : '';
 
       // Generated columns: no DEFAULT, AUTO_INCREMENT or ON UPDATE; the collation belongs to the type
       if (field.generated) {
          return [
-            `\`${field.name}\` ${field.type.toUpperCase()}${length ? `(${length}${field.numScale ? `,${field.numScale}` : ''})` : ''}`,
+            `${this._q(field.name)} ${field.type.toUpperCase()}${length ? `(${length}${field.numScale ? `,${field.numScale}` : ''})` : ''}`,
             field.unsigned ? 'UNSIGNED' : '',
             field.zerofill ? 'ZEROFILL' : '',
             collation,
@@ -281,7 +292,7 @@ export class MySQLDdl extends DdlGenerator {
          ].filter(Boolean).join(' ') + check;
       }
 
-      return `\`${field.name}\`
+      return `${this._q(field.name)}
             ${field.type.toUpperCase()}${length ? `(${length}${field.numScale ? `,${field.numScale}` : ''})` : ''} 
             ${field.unsigned ? 'UNSIGNED' : ''} 
             ${field.zerofill ? 'ZEROFILL' : ''}
@@ -294,16 +305,16 @@ export class MySQLDdl extends DdlGenerator {
    /** `undefined` keeps the current position, `false` means FIRST */
    private columnPosition (after: string | false | undefined): string {
       if (after === undefined) return '';
-      return after ? `\n            AFTER \`${after}\`` : '\n            FIRST';
+      return after ? `\n            AFTER ${this._q(after)}` : '\n            FIRST';
    }
 
    duplicateTable (params: { schema: string; table: string }): string {
-      const sql = `CREATE TABLE \`${params.schema}\`.\`${params.table}_copy\` LIKE \`${params.schema}\`.\`${params.table}\``;
+      const sql = `CREATE TABLE ${this._q(params.schema)}.${this._q(`${params.table}_copy`)} LIKE ${this._q(params.schema)}.${this._q(params.table)}`;
       return sql;
    }
 
    truncateTable (params: { schema: string; table: string; force: boolean }): string {
-      let sql = `TRUNCATE TABLE \`${params.schema}\`.\`${params.table}\`;`;
+      let sql = `TRUNCATE TABLE ${this._q(params.schema)}.${this._q(params.table)};`;
       if (params.force) {
          sql = `
             SET @OLD_FOREIGN_KEY_CHECKS=@@FOREIGN_KEY_CHECKS, FOREIGN_KEY_CHECKS=0;
@@ -315,138 +326,138 @@ export class MySQLDdl extends DdlGenerator {
    }
 
    dropTable (params: { schema: string; table: string }): string {
-      const sql = `DROP TABLE \`${params.schema}\`.\`${params.table}\``;
+      const sql = `DROP TABLE ${this._q(params.schema)}.${this._q(params.table)}`;
       return sql;
    }
 
    dropView (params: { schema: string; view: string }): string {
-      const sql = `DROP VIEW \`${params.schema}\`.\`${params.view}\``;
+      const sql = `DROP VIEW ${this._q(params.schema)}.${this._q(params.view)}`;
       return sql;
    }
 
    alterView ({ view }: { view: antares.AlterViewParams }): string {
       let sql = `
-         USE \`${view.schema}\`; 
+         USE ${this._q(view.schema)}; 
          ALTER ALGORITHM = ${view.algorithm}${view.definer ? ` DEFINER=${view.definer}` : ''} 
          SQL SECURITY ${view.security} 
-         VIEW \`${view.schema}\`.\`${view.oldName}\` AS ${view.sql} ${view.updateOption ? `WITH ${view.updateOption} CHECK OPTION` : ''}
+         VIEW ${this._q(view.schema)}.${this._q(view.oldName)} AS ${view.sql} ${view.updateOption ? `WITH ${view.updateOption} CHECK OPTION` : ''}
       `;
 
       if (view.name !== view.oldName)
-         sql += `; RENAME TABLE \`${view.schema}\`.\`${view.oldName}\` TO \`${view.schema}\`.\`${view.name}\``;
+         sql += `; RENAME TABLE ${this._q(view.schema)}.${this._q(view.oldName)} TO ${this._q(view.schema)}.${this._q(view.name)}`;
 
       return sql;
    }
 
    createView (params: antares.CreateViewParams): string {
-      const sql = `CREATE ALGORITHM = ${params.algorithm} ${params.definer ? `DEFINER=${params.definer} ` : ''}SQL SECURITY ${params.security} VIEW \`${params.schema}\`.\`${params.name}\` AS ${params.sql} ${params.updateOption ? `WITH ${params.updateOption} CHECK OPTION` : ''}`;
+      const sql = `CREATE ALGORITHM = ${params.algorithm} ${params.definer ? `DEFINER=${params.definer} ` : ''}SQL SECURITY ${params.security} VIEW ${this._q(params.schema)}.${this._q(params.name)} AS ${params.sql} ${params.updateOption ? `WITH ${params.updateOption} CHECK OPTION` : ''}`;
       return sql;
    }
 
    dropTrigger (params: { schema: string; trigger: string }): string {
-      const sql = `DROP TRIGGER \`${params.schema}\`.\`${params.trigger}\``;
+      const sql = `DROP TRIGGER ${this._q(params.schema)}.${this._q(params.trigger)}`;
       return sql;
    }
 
    createTrigger (params: antares.CreateTriggerParams): string {
-      const sql = `CREATE ${params.definer ? `DEFINER=${params.definer} ` : ''}TRIGGER \`${params.schema}\`.\`${params.name}\` ${params.activation} ${params.event} ON \`${params.table}\` FOR EACH ROW ${params.sql}`;
+      const sql = `CREATE ${params.definer ? `DEFINER=${params.definer} ` : ''}TRIGGER ${this._q(params.schema)}.${this._q(params.name)} ${params.activation} ${params.event} ON ${this._q(params.table)} FOR EACH ROW ${params.sql}`;
       return sql;
    }
 
    dropRoutine (params: { schema: string; routine: string }): string {
-      const sql = `DROP PROCEDURE \`${params.schema}\`.\`${params.routine}\``;
+      const sql = `DROP PROCEDURE ${this._q(params.schema)}.${this._q(params.routine)}`;
       return sql;
    }
 
    createRoutine (params: antares.CreateRoutineParams): string {
       const parameters = 'parameters' in params
          ? params.parameters.reduce((acc: string[], curr) => {
-            acc.push(`${curr.context} \`${curr.name}\` ${curr.type}${curr.length ? `(${curr.length})` : ''}`);
+            acc.push(`${curr.context} ${this._q(curr.name)} ${curr.type}${curr.length ? `(${curr.length})` : ''}`);
             return acc;
          }, []).join(',')
          : '';
 
-      const sql = `CREATE ${params.definer ? `DEFINER=${params.definer} ` : ''}PROCEDURE \`${params.schema}\`.\`${params.name}\`(${parameters})
+      const sql = `CREATE ${params.definer ? `DEFINER=${params.definer} ` : ''}PROCEDURE ${this._q(params.schema)}.${this._q(params.name)}(${parameters})
          LANGUAGE SQL
          ${params.deterministic ? 'DETERMINISTIC' : 'NOT DETERMINISTIC'}
          ${params.dataAccess}
          SQL SECURITY ${params.security}
-         COMMENT '${params.comment}'
+         COMMENT ${this._str(params.comment)}
          ${params.sql}`;
 
       return sql;
    }
 
    dropFunction (params: { schema: string; func: string }): string {
-      const sql = `DROP FUNCTION \`${params.schema}\`.\`${params.func}\``;
+      const sql = `DROP FUNCTION ${this._q(params.schema)}.${this._q(params.func)}`;
       return sql;
    }
 
    createFunction (params: antares.CreateFunctionParams): string {
       const parameters = 'parameters' in params
          ? params.parameters.reduce((acc: string[], curr) => {
-            acc.push(`\`${curr.name}\` ${curr.type}${curr.length ? `(${curr.length})` : ''}`);
+            acc.push(`${this._q(curr.name)} ${curr.type}${curr.length ? `(${curr.length})` : ''}`);
             return acc;
          }, []).join(',')
          : '';
 
       const body = params.returns ? params.sql : 'BEGIN\n  RETURN 0;\nEND';
 
-      const sql = `CREATE ${params.definer ? `DEFINER=${params.definer} ` : ''}FUNCTION \`${params.schema}\`.\`${params.name}\`(${parameters}) RETURNS ${params.returns || 'SMALLINT'}${params.returnsLength ? `(${params.returnsLength})` : ''}
+      const sql = `CREATE ${params.definer ? `DEFINER=${params.definer} ` : ''}FUNCTION ${this._q(params.schema)}.${this._q(params.name)}(${parameters}) RETURNS ${params.returns || 'SMALLINT'}${params.returnsLength ? `(${params.returnsLength})` : ''}
          LANGUAGE SQL
          ${params.deterministic ? 'DETERMINISTIC' : 'NOT DETERMINISTIC'}
          ${params.dataAccess}
          SQL SECURITY ${params.security}
-         COMMENT '${params.comment}'
+         COMMENT ${this._str(params.comment)}
          ${body}`;
 
       return sql;
    }
 
    dropEvent (params: { schema: string; scheduler: string }): string {
-      const sql = `DROP EVENT \`${params.schema}\`.\`${params.scheduler}\``;
+      const sql = `DROP EVENT ${this._q(params.schema)}.${this._q(params.scheduler)}`;
       return sql;
    }
 
    alterEvent ({ scheduler }: { scheduler: antares.AlterEventParams }): string {
       if (scheduler.execution === 'EVERY' && scheduler.every[0].includes('-'))
-         scheduler.every[0] = `'${scheduler.every[0]}'`;
+         scheduler.every[0] = `${this._str(scheduler.every[0])}`;
 
-      const sql = `ALTER ${scheduler.definer ? ` DEFINER=${scheduler.definer}` : ''} EVENT \`${scheduler.schema}\`.\`${scheduler.oldName}\` 
+      const sql = `ALTER ${scheduler.definer ? ` DEFINER=${scheduler.definer}` : ''} EVENT ${this._q(scheduler.schema)}.${this._q(scheduler.oldName)} 
       ON SCHEDULE
          ${scheduler.execution === 'EVERY'
-      ? `EVERY ${scheduler.every.join(' ')}${scheduler.starts ? ` STARTS '${scheduler.starts}'` : ''}${scheduler.ends ? ` ENDS '${scheduler.ends}'` : ''}`
-      : `AT '${scheduler.at}'`}
+      ? `EVERY ${scheduler.every.join(' ')}${scheduler.starts ? ` STARTS ${this._str(scheduler.starts)}` : ''}${scheduler.ends ? ` ENDS ${this._str(scheduler.ends)}` : ''}`
+      : `AT ${this._str(scheduler.at)}`}
       ON COMPLETION${!scheduler.preserve ? ' NOT' : ''} PRESERVE
-      ${scheduler.name !== scheduler.oldName ? `RENAME TO \`${scheduler.schema}\`.\`${scheduler.name}\`` : ''}
+      ${scheduler.name !== scheduler.oldName ? `RENAME TO ${this._q(scheduler.schema)}.${this._q(scheduler.name)}` : ''}
       ${scheduler.state}
-      COMMENT '${scheduler.comment}'
+      COMMENT ${this._str(scheduler.comment)}
       DO ${scheduler.sql}`;
 
       return sql;
    }
 
    createEvent (params: antares.CreateEventParams): string {
-      const sql = `CREATE ${params.definer ? ` DEFINER=${params.definer}` : ''} EVENT \`${params.schema}\`.\`${params.name}\` 
+      const sql = `CREATE ${params.definer ? ` DEFINER=${params.definer}` : ''} EVENT ${this._q(params.schema)}.${this._q(params.name)} 
       ON SCHEDULE
          ${params.execution === 'EVERY'
-      ? `EVERY ${params.every.join(' ')}${params.starts ? ` STARTS '${params.starts}'` : ''}${params.ends ? ` ENDS '${params.ends}'` : ''}`
-      : `AT '${params.at}'`}
+      ? `EVERY ${params.every.join(' ')}${params.starts ? ` STARTS ${this._str(params.starts)}` : ''}${params.ends ? ` ENDS ${this._str(params.ends)}` : ''}`
+      : `AT ${this._str(params.at)}`}
       ON COMPLETION${!params.preserve ? ' NOT' : ''} PRESERVE
       ${params.state}
-      COMMENT '${params.comment}'
+      COMMENT ${this._str(params.comment)}
       DO ${params.sql}`;
 
       return sql;
    }
 
    enableEvent ({ schema, scheduler }: { schema: string; scheduler: string }): string {
-      const sql = `ALTER EVENT \`${schema}\`.\`${scheduler}\` ENABLE`;
+      const sql = `ALTER EVENT ${this._q(schema)}.${this._q(scheduler)} ENABLE`;
       return sql;
    }
 
    disableEvent ({ schema, scheduler }: { schema: string; scheduler: string }): string {
-      const sql = `ALTER EVENT \`${schema}\`.\`${scheduler}\` DISABLE`;
+      const sql = `ALTER EVENT ${this._q(schema)}.${this._q(scheduler)} DISABLE`;
       return sql;
    }
 

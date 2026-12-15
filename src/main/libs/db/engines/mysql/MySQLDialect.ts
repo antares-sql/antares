@@ -5,7 +5,7 @@ import { QueryDialect } from '../../core/QueryDialect';
 /** MySQL */
 export class MySQLDialect extends QueryDialect {
    quoteIdentifier (name: string) {
-      return `\`${name}\``;
+      return `\`${name.replaceAll('`', '``')}\``;
    }
 
    // MySQL treats backslash as an escape character inside string literals

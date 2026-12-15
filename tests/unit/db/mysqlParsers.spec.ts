@@ -63,6 +63,11 @@ describe('MySQL parseTrigger', () => {
       expect(trigger).toMatchObject({ sql: 'BEGIN\n  INSERT INTO log VALUES (NEW.id);\nEND', table: 'orders', activation: 'AFTER', event: 'UPDATE' });
    });
 
+   it('reads a schema-qualified table with spaces and backticks in its name (MariaDB)', () => {
+      const trigger = parseTrigger('CREATE DEFINER=`root`@`%` TRIGGER `db`.`a b_trg` AFTER INSERT ON `db`.`a ``b`` c` FOR EACH ROW SET @a = 1', 'a b_trg');
+      expect(trigger).toMatchObject({ table: 'a `b` c', activation: 'AFTER', event: 'INSERT', sql: 'SET @a = 1' });
+   });
+
    it('reads timing and event from the header, not from the body or the name', () => {
       const trigger = parseTrigger('CREATE DEFINER=`root`@`%` TRIGGER `AFTER_DELETE_x` BEFORE INSERT ON `t` FOR EACH ROW UPDATE other SET n = n + 1', 'AFTER_DELETE_x');
       expect(trigger).toMatchObject({ activation: 'BEFORE', event: 'INSERT', sql: 'UPDATE other SET n = n + 1' });

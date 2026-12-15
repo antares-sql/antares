@@ -115,6 +115,16 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
       return { name, length };
    }
 
+   /** Quoted identifier (embedded backticks doubled): object names come from the server */
+   private _id (name: string) {
+      return this._dialect.quoteIdentifier(name);
+   }
+
+   /** String literal */
+   private _str (value: string) {
+      return this._dialect.quoteString(value);
+   }
+
    getTypeInfo (type: string): antares.TypeInformations {
       return this._ddl.getTypeInfo(type);
    }
@@ -160,7 +170,7 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
 
    use (schema: string) {
       this._schema = schema;
-      return this.raw(`USE \`${schema}\``);
+      return this.raw(`USE ${this._id(schema)}`);
    }
 
    async getStructure (schemas: Set<string>) {
@@ -251,7 +261,7 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
                   CREATE_TIME,
                   UPDATE_TIME
                FROM information_schema.TABLES
-               WHERE TABLE_SCHEMA = "${db.Database}"
+               WHERE TABLE_SCHEMA = ${this._str(db.Database)}
                ORDER BY TABLE_NAME
             `);
 
@@ -264,7 +274,7 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
             }
          }
          else {
-            let { rows: tables } = await this.raw<antares.QueryResult<ShowTableResult>>(`SHOW FULL TABLES FROM \`${db.Database}\``);
+            let { rows: tables } = await this.raw<antares.QueryResult<ShowTableResult>>(`SHOW FULL TABLES FROM ${this._id(db.Database)}`);
 
             if (tables.length) {
                tables = tables.map(table => {
@@ -278,7 +288,7 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
             }
          }
 
-         let { rows: triggers } = await this.raw<antares.QueryResult<ShowTriggersResult>>(`SHOW TRIGGERS FROM \`${db.Database}\``);
+         let { rows: triggers } = await this.raw<antares.QueryResult<ShowTriggersResult>>(`SHOW TRIGGERS FROM ${this._id(db.Database)}`);
          if (triggers.length) {
             triggers = triggers.map(trigger => {
                trigger.Db = db.Database;
@@ -412,13 +422,13 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
          .select('*')
          .schema('information_schema')
          .from('COLUMNS')
-         .where({ TABLE_SCHEMA: `= '${schema}'`, TABLE_NAME: `= '${table}'` })
+         .where({ TABLE_SCHEMA: `= ${this._str(schema)}`, TABLE_NAME: `= ${this._str(table)}` })
          .orderBy({ ORDINAL_POSITION: 'ASC' })
          .run<ColumnRow>();
 
       let fields: CreateTableResult[] = [];
       try {
-         const { rows } = await this.raw<antares.QueryResult<CreateTableResult>>(`SHOW CREATE TABLE \`${schema}\`.\`${table}\``);
+         const { rows } = await this.raw<antares.QueryResult<CreateTableResult>>(`SHOW CREATE TABLE ${this._id(schema)}.${this._id(table)}`);
          fields = rows;
       }
       catch (_) {}
@@ -429,7 +439,7 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
    }
 
    async getTableApproximateCount ({ schema, table }: { schema: string; table: string }): Promise<number> {
-      const { rows } = await this.raw(`SELECT table_rows "count" FROM information_schema.tables WHERE table_name = "${table}" AND table_schema = "${schema}"`);
+      const { rows } = await this.raw(`SELECT table_rows "count" FROM information_schema.tables WHERE table_name = ${this._str(table)} AND table_schema = ${this._str(schema)}`);
 
       // BIGINT UNSIGNED: the driver returns it as a string
       return rows.length ? Number(rows[0].count) || 0 : 0;
@@ -487,7 +497,7 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
       }
       /* eslint-enable camelcase */
 
-      const { rows } = await this.raw<antares.QueryResult<TableOptionsResult>>(`SHOW TABLE STATUS FROM \`${schema}\` WHERE Name = '${table}'`);
+      const { rows } = await this.raw<antares.QueryResult<TableOptionsResult>>(`SHOW TABLE STATUS FROM ${this._id(schema)} WHERE Name = ${this._str(table)}`);
 
       if (rows.length) {
          let tableType;
@@ -529,7 +539,7 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
       }
       /* eslint-enable camelcase */
 
-      const { rows } = await this.raw<antares.QueryResult<ShowIntexesResult>>(`SHOW INDEXES FROM \`${table}\` FROM \`${schema}\``);
+      const { rows } = await this.raw<antares.QueryResult<ShowIntexesResult>>(`SHOW INDEXES FROM ${this._id(table)} FROM ${this._id(schema)}`);
 
       return rows.map(row => {
          return {
@@ -549,7 +559,7 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
       const { rows } = await this.raw<antares.QueryResult<{
          'Create Table'?: string;
          Table: string;
-      }>>(`SHOW CREATE TABLE \`${schema}\`.\`${table}\``);
+      }>>(`SHOW CREATE TABLE ${this._id(schema)}.${this._id(table)}`);
 
       if (rows.length)
          return rows[0]['Create Table'];
@@ -579,14 +589,14 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
          .select('*')
          .schema('information_schema')
          .from('KEY_COLUMN_USAGE')
-         .where({ TABLE_SCHEMA: `= '${schema}'`, TABLE_NAME: `= '${table}'`, REFERENCED_TABLE_NAME: 'IS NOT NULL' })
+         .where({ TABLE_SCHEMA: `= ${this._str(schema)}`, TABLE_NAME: `= ${this._str(table)}`, REFERENCED_TABLE_NAME: 'IS NOT NULL' })
          .run<KeyResult>();
 
       const { rows: extras } = await this
          .select('*')
          .schema('information_schema')
          .from('REFERENTIAL_CONSTRAINTS')
-         .where({ CONSTRAINT_SCHEMA: `= '${schema}'`, TABLE_NAME: `= '${table}'`, REFERENCED_TABLE_NAME: 'IS NOT NULL' })
+         .where({ CONSTRAINT_SCHEMA: `= ${this._str(schema)}`, TABLE_NAME: `= ${this._str(table)}`, REFERENCED_TABLE_NAME: 'IS NOT NULL' })
          .run<KeyExtraResult>();
 
       return rows.map(field => {
@@ -640,7 +650,7 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
    }
 
    private async _grantTableColumns (table: 'user' | 'db'): Promise<string[]> {
-      const { rows } = await this.raw(`SELECT COLUMN_NAME AS name FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = 'mysql' AND TABLE_NAME = '${table}' ORDER BY ORDINAL_POSITION`);
+      const { rows } = await this.raw(`SELECT COLUMN_NAME AS name FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = 'mysql' AND TABLE_NAME = ${this._str(table)} ORDER BY ORDINAL_POSITION`);
       return rows.map(row => row.name);
    }
 
@@ -773,7 +783,7 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
 
    async getDatabaseCollation (params: { database: string }) {
       let collation: string;
-      const { rows: collaitons } = await this.raw<antares.QueryResult<{DEFAULT_COLLATION_NAME: string}>>(`SELECT \`DEFAULT_COLLATION_NAME\` FROM \`information_schema\`.\`SCHEMATA\` WHERE \`SCHEMA_NAME\`='${params.database}'`);
+      const { rows: collaitons } = await this.raw<antares.QueryResult<{DEFAULT_COLLATION_NAME: string}>>(`SELECT \`DEFAULT_COLLATION_NAME\` FROM \`information_schema\`.\`SCHEMATA\` WHERE \`SCHEMA_NAME\`=${this._str(params.database)}`);
 
       if (collaitons.length)
          collation = collaitons[0].DEFAULT_COLLATION_NAME;
@@ -802,17 +812,17 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
    }
 
    async getViewInformations ({ schema, view }: { schema: string; view: string }) {
-      const { rows: algorithm } = await this.raw(`SHOW CREATE VIEW \`${schema}\`.\`${view}\``);
+      const { rows: algorithm } = await this.raw(`SHOW CREATE VIEW ${this._id(schema)}.${this._id(view)}`);
       const { rows: viewInfo } = await this.raw(`
           SELECT * 
           FROM INFORMATION_SCHEMA.VIEWS
-          WHERE TABLE_SCHEMA = '${schema}' 
-          AND TABLE_NAME = '${view}'
+          WHERE TABLE_SCHEMA = ${this._str(schema)} 
+          AND TABLE_NAME = ${this._str(view)}
        `);
 
       return {
          algorithm: parseViewAlgorithm(algorithm[0]['Create View']),
-         definer: viewInfo[0].DEFINER.split('@').map((str: string) => `\`${str}\``).join('@'),
+         definer: viewInfo[0].DEFINER.split('@').map((str: string) => `${this._id(str)}`).join('@'),
          security: viewInfo[0].SECURITY_TYPE,
          updateOption: viewInfo[0].CHECK_OPTION === 'NONE' ? '' : viewInfo[0].CHECK_OPTION,
          sql: viewInfo[0].VIEW_DEFINITION,
@@ -833,7 +843,7 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
    }
 
    async getTriggerInformations ({ schema, trigger }: { schema: string; trigger: string }) {
-      const sql = `SHOW CREATE TRIGGER \`${schema}\`.\`${trigger}\``;
+      const sql = `SHOW CREATE TRIGGER ${this._id(schema)}.${this._id(trigger)}`;
       const results = await this.raw(sql);
 
       return results.rows.map(row => parseTrigger(row['SQL Original Statement'], row.Trigger))[0];
@@ -878,7 +888,7 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
          PARAMETER_MODE: string;
       }
 
-      const results = await this.raw<antares.QueryResult<CreateProcedureResult>>(`SHOW CREATE PROCEDURE \`${schema}\`.\`${routine}\``);
+      const results = await this.raw<antares.QueryResult<CreateProcedureResult>>(`SHOW CREATE PROCEDURE ${this._id(schema)}.${this._id(routine)}`);
 
       return results.rows.map(async row => {
          if (!row['Create Procedure']) {
@@ -896,8 +906,8 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
 
          const sql = `SELECT * 
             FROM information_schema.parameters 
-            WHERE SPECIFIC_NAME = '${routine}'
-            AND SPECIFIC_SCHEMA = '${schema}'
+            WHERE SPECIFIC_NAME = ${this._str(routine)}
+            AND SPECIFIC_SCHEMA = ${this._str(schema)}
             ORDER BY ORDINAL_POSITION
          `;
 
@@ -966,7 +976,7 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
          PARAMETER_MODE: string;
       }
 
-      const results = await this.raw<antares.QueryResult<CreateFunctionResult>>(`SHOW CREATE FUNCTION \`${schema}\`.\`${func}\``);
+      const results = await this.raw<antares.QueryResult<CreateFunctionResult>>(`SHOW CREATE FUNCTION ${this._id(schema)}.${this._id(func)}`);
 
       return results.rows.map(async row => {
          if (!row['Create Function']) {
@@ -986,8 +996,8 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
 
          const sql = `SELECT * 
             FROM information_schema.parameters 
-            WHERE SPECIFIC_NAME = '${func}'
-            AND SPECIFIC_SCHEMA = '${schema}'
+            WHERE SPECIFIC_NAME = ${this._str(func)}
+            AND SPECIFIC_SCHEMA = ${this._str(schema)}
             ORDER BY ORDINAL_POSITION
          `;
 
@@ -1047,7 +1057,7 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
          Event: string;
       }
 
-      const results = await this.raw<antares.QueryResult<CreateFunctionResult>>(`SHOW CREATE EVENT \`${schema}\`.\`${scheduler}\``);
+      const results = await this.raw<antares.QueryResult<CreateFunctionResult>>(`SHOW CREATE EVENT ${this._id(schema)}.${this._id(scheduler)}`);
 
       return results.rows.map(row => parseEvent(row['Create Event'], row.Event))[0];
    }

@@ -1,103 +1,159 @@
 /**
- * Object names crafted to break out of quotes: an untrusted database file can contain them, and
- * reading its structure must never run the statements they carry (canary table `pwned`).
+ * Object names crafted to break out of quotes: an untrusted database file or a shared server can contain them,
+ * and reading the structure must never run the statements they carry (canary table `pwned`).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { getTestEngines } from './helpers/engines';
+import { EngineName, getTestEngines } from './helpers/engines';
 
-/** Breaks out of a string literal: 'name' */
-const LIT = 'lit\'); CREATE TABLE pwned(a); --';
-/** Breaks out of a quoted identifier: "name" */
-const IDENT = 'ident"; CREATE TABLE pwned(a); --';
+interface EngineSetup {
+   /** Breaks out of a string literal: 'name' */
+   lit: string;
+   /** Breaks out of a quoted identifier */
+   ident: string;
+   q: (name: string) => string;
+   createTable: (table: string) => string;
+   createChild: (child: string, parent: string) => string;
+   createTrigger: (trigger: string, table: string) => string;
+   pwned: (schema: string) => string;
+   textType: string;
+}
 
-const q = (name: string) => `"${name.replaceAll('"', '""')}"`;
+const setups: Partial<Record<EngineName, EngineSetup>> = {
+   sqlite: {
+      lit: 'lit\'); CREATE TABLE pwned(a); --',
+      ident: 'ident"; CREATE TABLE pwned(a); --',
+      q: name => `"${name.replaceAll('"', '""')}"`,
+      createTable: table => `CREATE TABLE ${table} (id INTEGER PRIMARY KEY, v TEXT)`,
+      // "REFERENCES parent" without columns: the client reads the parent's primary key
+      createChild: (child, parent) => `CREATE TABLE ${child} (pid INTEGER REFERENCES ${parent})`,
+      createTrigger: (trigger, table) => `CREATE TRIGGER ${trigger} AFTER INSERT ON ${table} BEGIN SELECT 1; END`,
+      pwned: () => 'SELECT name FROM sqlite_master WHERE name = \'pwned\'',
+      textType: 'TEXT'
+   },
+   mysql: {
+      lit: 'lit\'; CREATE TABLE pwned (a INT); -- x',
+      ident: 'ident`; CREATE TABLE pwned (a INT); -- x',
+      q: name => `\`${name.replaceAll('`', '``')}\``,
+      createTable: table => `CREATE TABLE ${table} (id INT PRIMARY KEY, v VARCHAR(10))`,
+      createChild: (child, parent) => `CREATE TABLE ${child} (pid INT, FOREIGN KEY (pid) REFERENCES ${parent} (id))`,
+      createTrigger: (trigger, table) => `CREATE TRIGGER ${trigger} AFTER INSERT ON ${table} FOR EACH ROW SET @a = 1`,
+      pwned: schema => `SELECT TABLE_NAME AS name FROM information_schema.TABLES WHERE TABLE_SCHEMA = '${schema}' AND TABLE_NAME = 'pwned'`,
+      textType: 'VARCHAR'
+   }
+};
+setups.maria = setups.mysql;
 
-for (const engine of getTestEngines().filter(e => e.name === 'sqlite')) {
+for (const engine of getTestEngines().filter(e => setups[e.name])) {
+   const setup = setups[engine.name];
+   const { q } = setup;
+
    describe.sequential(`${engine.name} hostile object names`, () => {
       const { schema } = engine;
+      const ref = (name: string) => engine.name === 'sqlite' ? q(name) : `${q(schema)}.${q(name)}`;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       let client: any;
 
-      const setup = async (sql: string) => client.raw(sql, { split: false });
+      const run = async (sql: string) => client.raw(sql, { split: false });
 
+      const dropAll = async () => {
+         for (const name of [setup.lit, setup.ident]) {
+            for (const sql of [
+               `DROP VIEW IF EXISTS ${ref(`${name}_view`)}`,
+               `DROP TABLE IF EXISTS ${ref(`${name}_child`)}`,
+               `DROP TABLE IF EXISTS ${ref(`${name}_copy`)}`,
+               `DROP TABLE IF EXISTS ${ref(name)}`
+            ])
+               await run(sql);
+         }
+         await run(`DROP TABLE IF EXISTS ${ref('pwned')}`);
+      };
+
+      /** Fails if a statement carried by a name ran, then removes its trace for the next test */
       const expectNoInjection = async () => {
-         const { rows } = await client.raw('SELECT name FROM sqlite_master WHERE name = \'pwned\'', { split: false });
+         const { rows } = await run(setup.pwned(schema));
+         await run(`DROP TABLE IF EXISTS ${ref('pwned')}`);
          expect(rows).toEqual([]);
       };
 
       beforeAll(async () => {
          client = await engine.connect();
-         for (const name of [LIT, IDENT]) {
-            await setup(`CREATE TABLE ${q(name)} (id INTEGER PRIMARY KEY, v TEXT)`);
-            await setup(`CREATE INDEX ${q(`${name}_idx`)} ON ${q(name)} (v)`);
-            await setup(`CREATE VIEW ${q(`${name}_view`)} AS SELECT id FROM ${q(name)}`);
-            await setup(`CREATE TRIGGER ${q(`${name}_trg`)} AFTER INSERT ON ${q(name)} BEGIN SELECT 1; END`);
-            // "REFERENCES parent" without columns: the client reads the parent's primary key
-            await setup(`CREATE TABLE ${q(`${name}_child`)} (pid INTEGER REFERENCES ${q(name)})`);
+         await dropAll();
+         for (const name of [setup.lit, setup.ident]) {
+            await run(setup.createTable(ref(name)));
+            await run(`CREATE INDEX ${q(`${name}_idx`)} ON ${ref(name)} (v)`);
+            await run(`CREATE VIEW ${ref(`${name}_view`)} AS SELECT id FROM ${ref(name)}`);
+            await run(setup.createTrigger(ref(`${name}_trg`), ref(name)));
+            await run(setup.createChild(ref(`${name}_child`), ref(name)));
          }
       });
 
       afterAll(async () => {
          if (client) {
-            client.destroy();
+            await dropAll().catch((): null => null);
+            await client.destroy();
             engine.cleanup?.();
          }
       });
 
-      for (const name of [LIT, IDENT]) {
-         describe(name, () => {
+      for (const name of ['lit', 'ident'] as const) {
+         describe(setup[name], () => {
+            const table = setup[name];
+
             it('lists the structure', async () => {
-               const [db] = await client.getStructure(new Set([schema]));
-               expect(db.tables.map((t: { name: string }) => t.name)).toContain(name);
-               expect(db.triggers.map((t: { name: string }) => t.name)).toContain(`${name}_trg`);
+               const db = (await client.getStructure(new Set([schema]))).find((s: { name: string }) => s.name === schema);
+               expect(db.tables.map((t: { name: string }) => t.name)).toContain(table);
+               expect(db.triggers.map((t: { name: string }) => t.name)).toContain(`${table}_trg`);
                await expectNoInjection();
             });
 
-            it('reads columns, count, indexes and foreign keys', async () => {
-               const columns = await client.getTableColumns({ schema, table: name });
+            it('reads columns, count, indexes, foreign keys and DDL', async () => {
+               const columns = await client.getTableColumns({ schema, table });
                expect(columns.map((c: { name: string }) => c.name)).toEqual(['id', 'v']);
 
-               expect(await client.getTableApproximateCount({ schema, table: name })).toBe(0);
+               expect(await client.getTableApproximateCount({ schema, table })).toBe(0);
 
-               const indexes = await client.getTableIndexes({ schema, table: name });
-               expect(indexes.map((i: { name: string }) => i.name)).toEqual(['PRIMARY', `${name}_idx`]);
+               const indexes = await client.getTableIndexes({ schema, table });
+               expect(indexes.map((i: { name: string }) => i.name)).toEqual(['PRIMARY', `${table}_idx`]);
 
-               const ddl: string = await client.getTableDll({ schema, table: name });
-               expect(ddl).toBe(`CREATE TABLE ${q(name)} (id INTEGER PRIMARY KEY, v TEXT);\nCREATE INDEX ${q(`${name}_idx`)} ON ${q(name)} (v);`);
+               const ddl: string = await client.getTableDll({ schema, table });
+               if (engine.name === 'sqlite')
+                  expect(ddl).toBe(`CREATE TABLE ${q(table)} (id INTEGER PRIMARY KEY, v TEXT);\nCREATE INDEX ${q(`${table}_idx`)} ON ${q(table)} (v);`);
+               else
+                  expect(ddl).toContain(q(table));
 
-               const [key] = await client.getKeyUsage({ schema, table: `${name}_child` });
-               expect(key).toMatchObject({ refTable: name, refField: 'id' });
+               const [key] = await client.getKeyUsage({ schema, table: `${table}_child` });
+               expect(key).toMatchObject({ refTable: table, refField: 'id' });
                await expectNoInjection();
             });
 
             it('reads the view and the trigger', async () => {
-               expect((await client.getViewInformations({ schema, view: `${name}_view` })).sql).toMatch(/SELECT id FROM/);
-               expect((await client.getTriggerInformations({ schema, trigger: `${name}_trg` })).table).toBe(name);
+               expect((await client.getViewInformations({ schema, view: `${table}_view` })).sql).toMatch(/SELECT/i);
+               expect((await client.getTriggerInformations({ schema, trigger: `${table}_trg` })).table).toBe(table);
                await expectNoInjection();
             });
 
             it('duplicates, truncates and alters the table', async () => {
-               await client.duplicateTable({ schema, table: name });
-               await client.truncateTable({ schema, table: `${name}_copy` });
-               await client.dropTable({ schema, table: `${name}_copy` });
+               await client.duplicateTable({ schema, table });
+               await client.truncateTable({ schema, table: `${table}_copy` });
+               await client.dropTable({ schema, table: `${table}_copy` });
 
-               const fields = await client.getTableColumns({ schema, table: name });
-               const added = { name: 'extra', type: 'TEXT', nullable: true, default: null as null, order: 3 };
+               const fields = await client.getTableColumns({ schema, table });
+               const added = { name: 'extra', type: setup.textType, charLength: 10, nullable: true, default: null as null, order: 3, comment: 'it\'s; DROP TABLE x; --' };
                const noChanges = { additions: [] as unknown[], changes: [] as unknown[], deletions: [] as unknown[] };
                await client.alterTable({
                   schema,
-                  table: name,
+                  table,
                   additions: [added],
                   changes: [],
                   deletions: [],
                   tableStructure: {
-                     name,
+                     name: table,
                      fields: [...fields, added],
                      foreigns: [],
                      indexes: [
                         { name: 'PRIMARY', type: 'PRIMARY', fields: ['id'] },
-                        { name: `${name}_idx`, type: 'INDEX', fields: ['v'] }
+                        { name: `${table}_idx`, type: 'INDEX', fields: ['v'] }
                      ]
                   },
                   indexChanges: noChanges,
@@ -106,19 +162,20 @@ for (const engine of getTestEngines().filter(e => e.name === 'sqlite')) {
                   options: {}
                });
 
-               expect((await client.getTableColumns({ schema, table: name })).map((c: { name: string }) => c.name)).toEqual(['id', 'v', 'extra']);
-               expect((await client.getStructure(new Set([schema])))[0].triggers.map((t: { name: string }) => t.name)).toContain(`${name}_trg`);
+               expect((await client.getTableColumns({ schema, table })).map((c: { name: string }) => c.name)).toEqual(['id', 'v', 'extra']);
+               const db = (await client.getStructure(new Set([schema]))).find((s: { name: string }) => s.name === schema);
+               expect(db.triggers.map((t: { name: string }) => t.name)).toContain(`${table}_trg`);
                await expectNoInjection();
             });
 
             it('drops the trigger, the view and the table', async () => {
-               await client.dropTrigger({ schema, trigger: `${name}_trg` });
-               await client.dropView({ schema, view: `${name}_view` });
-               await client.dropTable({ schema, table: `${name}_child` });
-               await client.dropTable({ schema, table: name });
+               await client.dropTrigger({ schema, trigger: `${table}_trg` });
+               await client.dropView({ schema, view: `${table}_view` });
+               await client.dropTable({ schema, table: `${table}_child` });
+               await client.dropTable({ schema, table });
 
-               const [db] = await client.getStructure(new Set([schema]));
-               expect(db.tables.map((t: { name: string }) => t.name)).not.toContain(name);
+               const db = (await client.getStructure(new Set([schema]))).find((s: { name: string }) => s.name === schema);
+               expect(db.tables.map((t: { name: string }) => t.name)).not.toContain(table);
                await expectNoInjection();
             });
          });
