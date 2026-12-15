@@ -84,6 +84,7 @@ import ModalSettingsDataExport from '@/components/ModalSettingsDataExport.vue';
 import ModalSettingsDataImport from '@/components/ModalSettingsDataImport.vue';
 import { useConnectionsStore } from '@/stores/connections';
 import { useNotificationsStore } from '@/stores/notifications';
+import { useScratchpadStore } from '@/stores/scratchpad';
 
 const { t } = useI18n();
 
@@ -93,6 +94,7 @@ const isDevelopment = process.env.NODE_ENV === 'development';
 
 const applyDebug = () => {
    useConnectionsStore().applyDebugConnections();
+   useScratchpadStore().applyDebugNotes();
    useNotificationsStore().addNotification({
       status: 'success',
       message: t('application.debugConnectionsApplied')

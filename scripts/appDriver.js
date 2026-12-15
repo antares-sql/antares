@@ -5,7 +5,7 @@
  * command connects over CDP, performs one action and exits, so the app stays open between commands.
  *
  *   node scripts/appDriver.js start [--build] [--fresh]
- *   node scripts/appDriver.js seed            # adds the docker test connections
+ *   node scripts/appDriver.js seed            # adds the docker test connections, notes and saved queries
  *   node scripts/appDriver.js open "Docker PostgreSQL"
  *   node scripts/appDriver.js ss after-connect
  *   node scripts/appDriver.js ss toolbar ".chart-toolbar" 3   # only that element, zoomed 3× (alignment checks)
@@ -174,12 +174,18 @@ const commands = {
       console.log(isAlive(readPid()) && await cdpVersion() ? `running on CDP port ${PORT}` : 'not running');
    },
 
-   /** Adds (or replaces) the connections to the docker test databases */
+   /** Adds (or replaces) the connections to the docker test databases, their notes and saved queries */
    async seed () {
       const page = await getPage();
       const names = await withStores(page, stores => {
          const connections = stores.get('connections');
          connections.applyDebugConnections();
+         // Pinia creates the notes store at its first use: opening the notes does it
+         if (!stores.has('scratchpad')) {
+            stores.get('application').showScratchpad();
+            stores.get('application').hideScratchpad();
+         }
+         stores.get('scratchpad').applyDebugNotes();
          return connections.connections.map(c => connections.getConnectionName(c.uid));
       });
       console.log('connections:', names.join(', '));

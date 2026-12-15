@@ -2,6 +2,8 @@ import { ChartConfig } from 'common/interfaces/charts';
 import Store from 'electron-store';
 import { defineStore } from 'pinia';
 
+import { DEBUG_NOTE_PREFIX, getDebugNotes } from '@/libs/debugNotes';
+
 export type TagCode = 'all' | 'note' | 'todo' | 'query'
 
 export interface ConnectionNote {
@@ -61,6 +63,14 @@ export const useScratchpadStore = defineStore('scratchpad', {
 
             return n;
          });
+         persistentStore.set('connectionNotes', this.connectionNotes);
+      },
+      /** Debug only: adds (or replaces) the notes and saved queries of the debug connections */
+      applyDebugNotes (notes: ConnectionNote[] = getDebugNotes()) {
+         this.connectionNotes = [
+            ...notes,
+            ...(this.connectionNotes as ConnectionNote[]).filter(n => !n.uid.startsWith(DEBUG_NOTE_PREFIX))
+         ];
          persistentStore.set('connectionNotes', this.connectionNotes);
       }
    }

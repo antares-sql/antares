@@ -54,6 +54,6 @@ node scripts/appDriver.js stop
 - **Isolated profile** (`<tmp>/antares-driver/profile`, override with `ANTARES_DRIVER_DIR`): the user's real connections are never touched, and it doesn't clash with the user's open Antares windows (the single-instance lock is per profile). It persists between `start`s; `--fresh` resets it.
 - **Hidden duplicates**: every open connection keeps its workspace in the DOM with `v-show`, so plain selectors match hidden copies. The driver always targets the first visible match.
 - **App shortcuts are native menu accelerators** (`src/main/libs/ShortcutRegister.ts`), which synthetic key events never reach. `press` finds the application menu item with that accelerator and clicks it (like the OS would); other keys go to the page.
-- The driver runs the **production** build, so dev-only UI (e.g. Settings → Data → Apply debug connections) is hidden there: use `seed`, which calls the same store action.
+- The driver runs the **production** build, so dev-only UI (e.g. Settings → Data → Apply debug data) is hidden there: use `seed`, which calls the same store action.
 - `seed`/`open`/`connections` reach the Pinia stores through `#app.__vue_app__`; everything else is plain UI interaction.
 - CDP port defaults to 9339 (`ANTARES_DRIVER_PORT`).

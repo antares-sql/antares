@@ -6,7 +6,7 @@
  *   MySQL gets the classicmodels, sakila and world_x databases, MariaDB the first two
  *   (world_x holds an X DevAPI document collection, MySQL-only),
  *   PostgreSQL gets the chinook, netflix and pagila schemas in antares_test;
- * - copies the SQLite ones into docker/samples/sqlite, where "Apply debug connections" finds them;
+ * - copies the SQLite ones into docker/samples/sqlite, where "Apply debug data" finds them;
  * - creates the Firebird database samples.fdb from the bookshop script;
  * - creates the SQL Server databases Northwind, pubs and AdventureWorksLT (restored from a backup).
  *
@@ -337,7 +337,7 @@ async function main () {
    if (selected.includes('sqlite')) copySqlite();
 
    if (failed.length) process.exit(1);
-   console.log('Done. In the app (development only): Settings → Data → Apply debug connections');
+   console.log('Done. In the app (development only): Settings → Data → Apply debug data');
 }
 
 main().catch(err => {

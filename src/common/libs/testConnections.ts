@@ -5,7 +5,7 @@ import * as path from 'path';
 
 /**
  * Connections to the test databases of docker/docker-compose.yml.
- * Shared by the integration tests and the debug-only "Apply debug connections" setting.
+ * Shared by the integration tests and the debug-only "Apply debug data" setting.
  * Every value can be overridden through environment variables (ANTARES_TEST_*).
  *
  * Profile `legacy` (ANTARES_TEST_PROFILE=legacy): the oldest supported servers of docker/docker-compose.legacy.yml,
