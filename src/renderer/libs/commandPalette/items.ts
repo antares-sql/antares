@@ -43,6 +43,7 @@ export interface PaletteTab {
    schema?: string;
    content?: string;
    aiTitle?: string;
+   filePath?: string;
 }
 
 export interface PaletteContext {
@@ -188,8 +189,10 @@ const firstLine = (text = '') => text.split('\n').map(line => line.trim()).find(
 
 /** Same name the tab bar shows */
 export const tabLabel = (tab: PaletteTab): string => {
-   if (tab.type === 'query')
-      return `${tab.aiTitle || tab.elementName || firstLine(tab.content) || 'Query'} #${tab.index}`;
+   if (tab.type === 'query') {
+      const name = tab.aiTitle || tab.elementName || firstLine(tab.content) || 'Query';
+      return tab.filePath ? name : `${name} #${tab.index}`;
+   }
    return tab.elementName || tab.type;
 };
 

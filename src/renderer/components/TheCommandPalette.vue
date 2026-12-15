@@ -155,7 +155,8 @@ const context = computed((): PaletteContext => {
                elementName: tab.elementName,
                schema: tab.schema,
                content: tab.content,
-               aiTitle: tab.ai?.title
+               aiTitle: tab.ai?.title,
+               filePath: tab.filePath
             })),
             structure: workspace.structure
                .filter(schema => workspace.loadedSchemas.has(schema.name))

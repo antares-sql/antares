@@ -175,6 +175,13 @@ describe('command palette items', () => {
       expect(byId(items, 'tab:t1')).toMatchObject({ label: 'SELECT * #1', action: { type: 'selectTab', uid: 'c1', tab: 't1' } });
    });
 
+   it('file tabs show the file name without the tab number', () => {
+      const items = buildItems(ctx({
+         selected: { ...ctx().selected, tabs: [{ uid: 't2', type: 'query', index: 2, elementName: 'report.sql', filePath: '/tmp/report.sql' }] }
+      }));
+      expect(byId(items, 'tab:t2')).toMatchObject({ label: 'report.sql' });
+   });
+
    it('tables come only from the selected workspace loaded structure', () => {
       const items = buildItems(ctx());
       expect(byId(items, 'table:c1:public.actor')).toMatchObject({

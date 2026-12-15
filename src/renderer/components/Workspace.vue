@@ -91,7 +91,7 @@
                            :size="18"
                         />
                         <span>
-                           <span>{{ cutText(element.ai?.title || element.elementName || element.content || 'Query', 20, true) }} #{{ element.index }}</span>
+                           <span :title="element.filePath && !element.ai && element.elementName?.length > 20 ? element.elementName : undefined">{{ cutText(element.ai?.title || element.elementName || element.content || 'Query', 20, true) }}<template v-if="!element.filePath"> #{{ element.index }}</template></span>
                            <span v-if="element.ai" class="text-assistive">{{ t('ai.aiTab') }}</span>
                            <span
                               class="btn btn-clear"
