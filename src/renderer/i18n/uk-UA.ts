@@ -58,7 +58,6 @@ export const ukUA = {
       format: 'Формат', // Форматування коду
       history: 'Історія',
       filter: 'Фільтр',
-      manualValue: 'Власне значення',
       selectAll: 'Вибрати все',
       pageNumber: 'Номер сторінки',
       directoryPath: 'Шлях до каталогу',
@@ -166,7 +165,6 @@ export const ukUA = {
       deleteRows: 'Видалити рядок | Видалити {count} рядків',
       confirmToDeleteRows: 'Ви підтверджуєте видалення одного рядка? | Ви підтверджуєте видалення {count} рядків?',
       addNewRow: 'Додати новий рядок',
-      numberOfInserts: 'Кількість вставок',
       affectedRows: 'Підпадають під дію рядки',
       createNewDatabase: 'Створити нову базу даних',
       databaseName: 'Назва бази даних',

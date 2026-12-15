@@ -256,7 +256,7 @@
             @update:hidden-columns="hiddenColumns = $event"
          />
       </div>
-      <ModalFakerRows
+      <ModalInsertRows
          v-if="isFakerModal"
          :fields="fields"
          :row-to-duplicate="rowToDuplicate"
@@ -281,7 +281,7 @@ import { useI18n } from 'vue-i18n';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseLoader from '@/components/BaseLoader.vue';
 import BaseToolbarOverflow from '@/components/BaseToolbarOverflow.vue';
-import ModalFakerRows from '@/components/ModalFakerRows.vue';
+import ModalInsertRows from '@/components/ModalInsertRows.vue';
 import WorkspaceTabQueryTable from '@/components/WorkspaceTabQueryTable.vue';
 import WorkspaceTabResultsBar from '@/components/WorkspaceTabResultsBar.vue';
 import WorkspaceTabTableColumns from '@/components/WorkspaceTabTableColumns.vue';

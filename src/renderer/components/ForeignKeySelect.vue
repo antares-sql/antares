@@ -43,7 +43,7 @@ const { getSelected: selectedWorkspace } = storeToRefs(workspacesStore);
 
 const editField: Ref<HTMLSelectElement> = ref(null);
 const foreignList = ref([]);
-const currentValue = ref(null);
+const currentValue = ref(props.modelValue ?? null);
 
 const isValidDefault = computed(() => {
    if (!foreignList.value.length) return true;

@@ -58,7 +58,6 @@ export const zhCN = {
       format: '格式码', // 格式码
       history: '历史',
       filter: '过滤器',
-      manualValue: '手动值',
       selectAll: '选择全部',
       pageNumber: '页数',
       directoryPath: '目录路径',
@@ -174,7 +173,6 @@ export const zhCN = {
       deleteRows: '删除行 | 删除 {count} 行',
       confirmToDeleteRows: '您是否确认要删除一行? | 您是否确认要删除 {count} 行?',
       addNewRow: '添加新行',
-      numberOfInserts: '插入的数量',
       affectedRows: '受影响的行',
       createNewDatabase: '创建新数据库',
       databaseName: '数据库名称',

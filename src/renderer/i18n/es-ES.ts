@@ -75,7 +75,6 @@ export const esES = {
       format: 'Formato', // Format code
       history: 'Histórico',
       filter: 'Filtro',
-      manualValue: 'Valor manual',
       selectAll: 'Seleccionar todo',
       pageNumber: 'Número de página',
       directoryPath: 'Ruta de directorio',
@@ -229,7 +228,6 @@ export const esES = {
       deleteRows: 'Eliminar fila | Eliminar {count} filas',
       confirmToDeleteRows: '¿Quiere realmente eliminar una fila? | ¿Quiere realmente eliminar {count} filas?',
       addNewRow: 'Añadir nueva fila',
-      numberOfInserts: 'Número de inserciones',
       affectedRows: 'Líneas afectadas',
       createNewDatabase: 'Crear nueva Base de Datos',
       databaseName: 'Nombre de Base de Datos',

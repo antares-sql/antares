@@ -1,0 +1,383 @@
+<template>
+   <Teleport to="#window-content">
+      <div class="modal active">
+         <a
+            class="modal-overlay"
+            aria-hidden="true"
+            @click.stop="closeModal"
+         />
+         <div ref="trapRef" class="modal-container insert-rows p-0">
+            <div class="modal-header pl-2">
+               <div class="modal-title h6">
+                  <div class="d-flex">
+                     <BaseIcon
+                        icon-name="list+plus"
+                        :size="24"
+                        class="mr-1"
+                     />
+                     <i18n-t
+                        keypath="database.insertRowsInto"
+                        tag="span"
+                        class="cut-text"
+                     >
+                        <template #table>
+                           <span class="insert-rows__table">{{ table }}</span>
+                        </template>
+                     </i18n-t>
+                  </div>
+               </div>
+               <a
+                  v-button="t('general.close')"
+                  class="btn btn-clear c-hand"
+                  @click.stop="closeModal"
+               />
+            </div>
+            <div class="modal-body py-0">
+               <div class="insert-rows__toolbar">
+                  <label class="insert-rows__field">
+                     <span>{{ t('database.fakeDataLanguage') }}</span>
+                     <BaseSelect
+                        v-model="fakerLocale"
+                        :options="locales"
+                        class="form-select"
+                        :disabled="!hasGenerators || isInserting"
+                        :aria-label="t('database.fakeDataLanguage')"
+                     />
+                  </label>
+               </div>
+               <fieldset :disabled="isInserting">
+                  <table class="table insert-rows__grid">
+                     <thead>
+                        <tr>
+                           <th scope="col">
+                              {{ t('database.field') }}
+                           </th>
+                           <th scope="col">
+                              {{ t('database.columnOrigin') }}
+                           </th>
+                           <th scope="col">
+                              {{ t('general.value') }}
+                           </th>
+                        </tr>
+                     </thead>
+                     <tbody>
+                        <InsertRowsColumn
+                           v-for="field in fieldsWithState"
+                           :key="field.name"
+                           v-model:state="states[field.name]"
+                           :field="field"
+                           :field-length="fieldLength(field)"
+                           :key-usage="keyUsageOf(field)"
+                        />
+                     </tbody>
+                  </table>
+               </fieldset>
+            </div>
+            <div class="modal-footer insert-rows__footer">
+               <span
+                  v-if="blocking"
+                  class="insert-rows__blocking"
+                  role="status"
+               >
+                  <BaseIcon
+                     icon-name="alert-triangle"
+                     :size="16"
+                     class="mr-1"
+                  />
+                  {{ blockingMessage }}
+               </span>
+               <span class="insert-rows__spacer" />
+               <label class="insert-rows__field">
+                  <span>{{ t('database.rows') }}</span>
+                  <input
+                     v-model.number="nInserts"
+                     type="number"
+                     class="form-input insert-rows__count"
+                     min="1"
+                     max="1000"
+                     :disabled="isInserting"
+                  >
+               </label>
+               <button
+                  class="btn btn-primary"
+                  :class="{ 'loading': isInserting }"
+                  :disabled="!!blocking"
+                  @click.stop="insertRows"
+               >
+                  {{ t('database.insertNRows', { n: nInserts }, nInserts) }}
+               </button>
+               <button class="btn btn-link" @click.stop="closeModal">
+                  {{ t('general.cancel') }}
+               </button>
+            </div>
+         </div>
+      </div>
+   </Teleport>
+</template>
+
+<script setup lang="ts">
+import { BLOB, LONG_TEXT, STRUCTURED_TEXT, TEXT } from 'common/fieldTypes';
+import { TableField, TableForeign } from 'common/interfaces/antares';
+import { fakerLocales } from 'common/libs/fakerLocales';
+import { storeToRefs } from 'pinia';
+import { computed, onBeforeUnmount, onMounted, Prop, Ref, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+import BaseIcon from '@/components/BaseIcon.vue';
+import BaseSelect from '@/components/BaseSelect.vue';
+import InsertRowsColumn from '@/components/InsertRowsColumn.vue';
+import { useFocusTrap } from '@/composables/useFocusTrap';
+import Tables from '@/ipc-api/Tables';
+import { blockingReason, buildInsertRow, ColumnState, initialStates } from '@/libs/insertRows';
+import { useNotificationsStore } from '@/stores/notifications';
+import { useWorkspacesStore } from '@/stores/workspaces';
+
+const { t } = useI18n();
+
+const props = defineProps({
+   tabUid: [String, Number],
+   schema: String,
+   table: String,
+   fields: Array as Prop<TableField[]>,
+   // eslint-disable-next-line @typescript-eslint/no-explicit-any
+   rowToDuplicate: Object as Prop<any>,
+   keyUsage: Array as Prop<TableForeign[]>
+});
+
+const emit = defineEmits(['reload', 'hide']);
+
+const { addNotification } = useNotificationsStore();
+const { getSelected: selectedWorkspace } = storeToRefs(useWorkspacesStore());
+
+const { trapRef } = useFocusTrap({ disableAutofocus: true });
+
+const states: Ref<Record<string, ColumnState>> = ref(initialStates(props.fields, props.rowToDuplicate));
+const nInserts = ref(1);
+const isInserting = ref(false);
+const fakerLocale = ref('en');
+const locales = fakerLocales;
+
+/** Fields rendered once their state exists */
+const fieldsWithState = computed(() => props.fields.filter(field => field.name in states.value));
+
+const hasGenerators = computed(() => Object.values(states.value).some(state => state.origin === 'generate'));
+
+const blocking = computed(() => blockingReason(props.fields, states.value));
+
+const blockingMessage = computed(() => {
+   if (!blocking.value) return '';
+   if (blocking.value.kind === 'empty') return t('database.noColumnsToInsert');
+   const n = blocking.value.columns.length;
+   return t('database.columnsWithoutValue', { n, columns: blocking.value.columns.join(', ') }, n);
+});
+
+watch(nInserts, (val) => {
+   if (!val || val < 1)
+      nInserts.value = 1;
+   else if (val > 1000)
+      nInserts.value = 1000;
+});
+
+const keyUsageOf = (field: TableField) => props.keyUsage.find(key => key.field === field.name) || null;
+
+const fieldLength = (field: TableField) => {
+   if ([...BLOB, ...LONG_TEXT, ...STRUCTURED_TEXT].includes(field.type)) return null;
+   else if (TEXT.includes(field.type)) return Number(field.charLength) || null;
+   return Number(field.length) || null;
+};
+
+const insertRows = async () => {
+   if (blocking.value) return;
+   isInserting.value = true;
+
+   const fieldTypes: Record<string, string> = {};
+   props.fields.forEach(field => {
+      fieldTypes[field.name] = field.type;
+   });
+
+   try {
+      const { status, response } = await Tables.insertTableFakeRows({
+         uid: selectedWorkspace.value,
+         schema: props.schema,
+         table: props.table,
+         row: buildInsertRow(props.fields, states.value, fieldLength),
+         repeat: nInserts.value,
+         fields: fieldTypes,
+         locale: fakerLocale.value
+      });
+
+      if (status === 'success') {
+         closeModal();
+         emit('reload');
+      }
+      else
+         addNotification({ status: 'error', message: response });
+   }
+   catch (err) {
+      addNotification({ status: 'error', message: err.stack });
+   }
+
+   isInserting.value = false;
+};
+
+const closeModal = () => {
+   emit('hide');
+};
+
+const onKey = (e: KeyboardEvent) => {
+   e.stopPropagation();
+   if (e.key === 'Escape')
+      closeModal();
+};
+
+/** Focuses the first text input of the grid (not a select: it would open its list) */
+const focusFirstField = () => {
+   const dialog = trapRef.value as HTMLElement;
+   if (!dialog) return;
+   const controls = [...dialog.querySelectorAll<HTMLElement>('.insert-rows__value input.form-input')];
+   controls.find(el => !(el as HTMLInputElement).disabled && el.tabIndex >= 0 && el.offsetParent !== null)?.focus();
+};
+
+onMounted(() => {
+   window.addEventListener('keydown', onKey);
+   setTimeout(focusFirstField, 50);
+});
+
+onBeforeUnmount(() => {
+   window.removeEventListener('keydown', onKey);
+});
+</script>
+
+<style lang="scss" scoped>
+.insert-rows {
+  max-width: 820px;
+
+  .modal-body {
+    max-height: 65vh;
+  }
+
+  &__table {
+    color: var(--primary-color);
+  }
+
+  &__toolbar {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.4rem 0;
+  }
+
+  &__field {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    color: var(--text-muted);
+    white-space: nowrap;
+
+    .form-select {
+      min-width: 9rem;
+    }
+  }
+
+  &__grid {
+    table-layout: fixed;
+
+    :deep(th),
+    :deep(td) {
+      padding: 0.25rem 0.4rem;
+      vertical-align: middle;
+      border-bottom: 1px solid var(--divider);
+    }
+
+    thead th:nth-child(1) {
+      width: 10rem;
+    }
+
+    thead th:nth-child(2) {
+      width: 7.5rem;
+    }
+
+    thead th {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      background: var(--bg-surface);
+      font-size: 0.6rem;
+      font-weight: 500;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    :deep(.insert-rows__column) {
+      text-align: left;
+      font-weight: normal;
+    }
+
+    :deep(.insert-rows__name) {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-family: var(--editor-font-family);
+    }
+
+    :deep(.insert-rows__required) {
+      color: var(--error);
+      margin-left: 0.1rem;
+    }
+
+    :deep(.insert-rows__type) {
+      display: flex;
+      align-items: center;
+      gap: 0.2rem;
+      font-size: 0.6rem;
+      font-family: var(--editor-font-family);
+      color: var(--text-muted);
+    }
+
+    :deep(.insert-rows__badge) {
+      padding: 0 0.2rem;
+      border-radius: var(--radius);
+      background: var(--bg-hover-strong);
+      font-size: 0.5rem;
+      line-height: 0.8rem;
+    }
+
+    :deep(.insert-rows__hint) {
+      font-family: var(--editor-font-family);
+      font-style: italic;
+      color: var(--text-muted);
+    }
+
+    :deep(.insert-rows__dimmed .insert-rows__column) {
+      opacity: 0.6;
+    }
+
+    :deep(.insert-rows__params) {
+      display: flex;
+      gap: 0.3rem;
+      margin-top: 0.2rem;
+    }
+  }
+
+  &__footer {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  &__spacer {
+    flex: 1;
+  }
+
+  &__blocking {
+    display: flex;
+    align-items: center;
+    color: var(--warning);
+    text-align: left;
+  }
+
+  &__count {
+    width: 5rem;
+  }
+}
+</style>

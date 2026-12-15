@@ -67,7 +67,6 @@ export const heIL = {
       format: 'פורמט', // Format code
       history: 'היסטוריה',
       filter: 'סינון',
-      manualValue: 'ערך ידני',
       selectAll: 'בחר הכל',
       pageNumber: 'מספר עמוד',
       directoryPath: 'נתיב תיקייה',
@@ -182,7 +181,6 @@ export const heIL = {
       deleteRows: 'מחק שורה | מחק {count} שורות',
       confirmToDeleteRows: 'האם אתה מאשר למחוק שורה אחת? | האם אתה מאשר למחוק {count} שורות?',
       addNewRow: 'הוסף שורה חדשה',
-      numberOfInserts: 'מספר הכנסות',
       affectedRows: 'שורות מושפעות',
       createNewDatabase: 'צור מסד נתונים חדש',
       databaseName: 'שם מסד הנתונים',

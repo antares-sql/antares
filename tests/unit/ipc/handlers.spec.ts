@@ -107,6 +107,24 @@ describe('IPC handlers', () => {
       expect(capture.lite.sql).toEqual(['UPDATE "main"."t" SET "name" = \'O\'\'Reilly\' WHERE "id" = \'it\'\'s\' LIMIT 1']);
    });
 
+   // Insert rows modal: a column on "Default" is absent from row, "NULL" is a manual null value
+   it('inserts only the columns sent, NULL as a manual null value', async () => {
+      const { ipc, capture } = setup();
+      const result = await ipc.invoke('insert-table-fake-rows', {
+         uid: 'lite',
+         schema: 'main',
+         table: 't',
+         row: { name: { group: 'manual', method: null, params: {}, value: null, length: null } },
+         repeat: 2,
+         fields: { id: 'INTEGER', name: 'TEXT' },
+         locale: 'en'
+      });
+
+      expect(result).toEqual({ status: 'success' });
+      expect(capture.lite.sql).toHaveLength(1);
+      expect(capture.lite.sql[0]).toMatch(/^INSERT INTO "main"\."t" \("name"\) VALUES \(NULL\), ?\(NULL\)/);
+   });
+
    // #1004: with a composite primary key the renderer sends no primary and a null id
    it('updates cells of tables with a composite primary key by every original value', async () => {
       const { ipc, capture } = setup();
