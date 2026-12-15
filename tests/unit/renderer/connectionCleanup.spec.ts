@@ -7,6 +7,7 @@ import { useWorkspacesStore } from '../../../src/renderer/stores/workspaces';
 
 const saved = vi.hoisted(() => new Map<string, unknown>());
 const disconnect = vi.hoisted(() => vi.fn());
+const connect = vi.hoisted(() => vi.fn());
 
 // In-memory electron-store shared by every store (keys of the files don't clash here)
 vi.mock('electron-store', () => ({
@@ -24,7 +25,7 @@ vi.mock('electron-store', () => ({
       }
    }
 }));
-vi.mock('@/ipc-api/Connection', () => ({ default: { disconnect } }));
+vi.mock('@/ipc-api/Connection', () => ({ default: { connect, disconnect } }));
 vi.mock('@/ipc-api/Schema', () => ({ default: {} }));
 vi.mock('@/ipc-api/Users', () => ({ default: {} }));
 vi.mock('@/stores/connections', () => ({ useConnectionsStore: () => ({}) }));
@@ -36,6 +37,7 @@ vi.mock('@/i18n', () => ({ i18n: { global: { t: (key: string) => key, locale: 'e
 beforeEach(() => {
    saved.clear();
    disconnect.mockClear();
+   connect.mockReset();
    setActivePinia(createPinia());
 });
 
@@ -55,6 +57,25 @@ describe('data of a deleted connection', () => {
       expect(store.selectedWorkspace).toBe('NEW');
       expect(saved.has('w1')).toBe(false);
       expect(saved.has('w2')).toBe(true);
+   });
+
+   it('a connection deleted while connecting is closed once main has opened it', async () => {
+      let opened: (r: unknown) => void;
+      connect.mockReturnValue(new Promise(resolve => {
+         opened = resolve;
+      }));
+      const store = useWorkspacesStore();
+      store.addWorkspace('w1');
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const connecting = store.connectWorkspace({ uid: 'w1', client: 'sqlite' } as any);
+
+      store.removeWorkspace('w1');
+      expect(disconnect).not.toHaveBeenCalled(); // main has no client yet
+      opened({ status: 'success', response: [] });
+
+      await expect(connecting).resolves.toBe(false);
+      expect(disconnect).toHaveBeenCalledWith('w1');
+      expect(store.workspaces).toEqual([]);
    });
 
    it('a disconnected workspace is removed without calling main', () => {

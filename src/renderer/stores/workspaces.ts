@@ -268,6 +268,11 @@ export const useWorkspacesStore = defineStore('workspaces', {
                   }
                   else if (status === 'abort')
                      return reject(new Error('Connection aborted by user'));
+                  else if (!this.getWorkspace(connection.uid)) {
+                     // Connection deleted while connecting: close the client main has just opened
+                     Connection.disconnect(connection.uid);
+                     return resolve(false);
+                  }
                   else {
                      connectionsStore.updateLastConnection(connection.uid);
 
