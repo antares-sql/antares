@@ -25,34 +25,36 @@
                />
             </div>
             <div class="modal-body pb-0">
-               <p class="attached-hint">
-                  {{ t('database.attachedHint') }}
-               </p>
                <ul v-if="databases.length" class="attached-list">
                   <li v-for="database in databases" :key="database.name">
                      <BaseIcon
-                        :icon-name="database.isAttached ? 'link' : 'link+off'"
-                        :size="18"
+                        :icon-name="database.icon"
+                        :stroke-width="THIN_STROKE"
+                        :size="24"
                         class="attached-icon"
+                        :class="{'is-detached': !database.isAttached}"
                      />
                      <div class="attached-info">
-                        <b class="cut-text">{{ database.name }}</b>
-                        <span class="attached-source cut-text" :title="database.source">
-                           <template v-if="!database.isAttached">{{ t('database.notAttached') }} · </template>{{ database.source }}
-                        </span>
+                        <span class="attached-name cut-text">{{ database.name }}</span>
+                        <span class="attached-source cut-text" :title="database.source">{{ database.source }}</span>
                      </div>
+                     <template v-if="!database.isAttached">
+                        <span class="attached-status">
+                           <BaseIcon icon-name="link+off" :size="18" />
+                           {{ t('database.notAttached') }}
+                        </span>
+                        <button
+                           type="button"
+                           class="btn btn-dark btn-sm"
+                           :disabled="isBusy"
+                           @click="retry(database.name)"
+                        >
+                           {{ t('database.attachAgain') }}
+                        </button>
+                     </template>
                      <button
-                        v-if="!database.isAttached"
                         type="button"
-                        class="btn btn-dark btn-sm"
-                        :disabled="isBusy"
-                        @click="retry(database.name)"
-                     >
-                        {{ t('database.attach') }}
-                     </button>
-                     <button
-                        type="button"
-                        class="btn btn-link btn-sm p-0 attached-remove"
+                        class="btn btn-link btn-sm attached-remove"
                         :disabled="isBusy"
                         :title="t('database.detachDatabase')"
                         :aria-label="`${t('database.detachDatabase')}: ${database.name}`"
@@ -62,24 +64,41 @@
                      </button>
                   </li>
                </ul>
-               <form class="form-horizontal" @submit.prevent="attach">
-                  <fieldset class="m-0" :disabled="isBusy">
+               <p v-else class="attached-hint">
+                  {{ t('database.attachedHint') }}
+               </p>
+               <form @submit.prevent="attach">
+                  <h3 v-if="databases.length" class="attached-title">
+                     {{ t('database.attachAnother') }}
+                  </h3>
+                  <fieldset class="modal-fields m-0" :disabled="isBusy">
                      <div class="form-group">
-                        <div class="col-3 col-sm-12">
-                           <label class="form-label">{{ t('database.database') }}</label>
-                        </div>
-                        <div class="col-9 col-sm-12 attached-field">
+                        <label class="form-label">{{ t('database.database') }}</label>
+                        <div class="attached-field">
                            <BaseSelect
                               :model-value="selected"
                               class="form-select"
                               :options="options"
+                              :option-disabled="(option: Option) => !!option.reason"
                               :placeholder="options.length ? t('database.chooseConnection') : t('database.chooseFile')"
                               :disabled="isBusy || !options.length"
                               @update:model-value="select"
-                           />
+                           >
+                              <template #option="{ option }">
+                                 <span class="attached-option">
+                                    <BaseIcon
+                                       :icon-name="option.$data.icon"
+                                       :stroke-width="THIN_STROKE"
+                                       :size="18"
+                                    />
+                                    <span>{{ option.label }}</span>
+                                    <small v-if="option.$data.reason">{{ option.$data.reason }}</small>
+                                 </span>
+                              </template>
+                           </BaseSelect>
                            <button
                               type="button"
-                              class="btn btn-gray"
+                              class="btn btn-dark"
                               :title="t('database.chooseFile')"
                               :aria-label="t('database.chooseFile')"
                               @click="chooseFile"
@@ -89,34 +108,33 @@
                         </div>
                      </div>
                      <div class="form-group">
-                        <div class="col-3 col-sm-12">
-                           <label class="form-label">{{ t('general.name') }}</label>
-                        </div>
-                        <div class="col-9 col-sm-12">
-                           <input
-                              v-model="name"
-                              class="form-input"
-                              :class="{'is-error': isNameTaken}"
-                              type="text"
-                              spellcheck="false"
-                              :aria-invalid="isNameTaken"
-                              aria-describedby="attached-name-hint"
-                           >
-                           <p
-                              id="attached-name-hint"
-                              class="attached-field-hint"
-                              :class="{'text-error': isNameTaken}"
-                           >
-                              <template v-if="isNameTaken">
-                                 {{ t('database.attachedNameTaken') }}
-                              </template>
-                              <template v-else-if="name.trim() && selected">
-                                 {{ t('database.attachedUsage') }} <code>{{ example }}</code>
-                              </template>
-                           </p>
-                        </div>
+                        <label class="form-label">{{ t('general.name') }}</label>
+                        <input
+                           v-model="name"
+                           class="form-input"
+                           :class="{'is-error': isNameTaken}"
+                           type="text"
+                           spellcheck="false"
+                           :aria-invalid="isNameTaken"
+                           aria-describedby="attached-name-hint"
+                        >
                      </div>
                   </fieldset>
+                  <div
+                     id="attached-name-hint"
+                     class="attached-notes"
+                     :class="{'has-error': error}"
+                  >
+                     <p v-if="isNameTaken" class="text-error">
+                        {{ t('database.attachedNameTaken') }}
+                     </p>
+                     <p v-else-if="name.trim() && selected">
+                        {{ t('database.attachedUsage') }} <code>{{ example }}</code>
+                     </p>
+                     <p v-if="needsDownload">
+                        {{ t('database.attachDownloadHint') }}
+                     </p>
+                  </div>
                </form>
                <p
                   v-if="error"
@@ -125,12 +143,6 @@
                   role="alert"
                >
                   {{ error }}
-               </p>
-               <p v-if="needsDownload" class="attached-hint">
-                  {{ t('database.attachDownloadHint') }}
-               </p>
-               <p v-if="hasExcluded" class="attached-hint">
-                  {{ t('database.attachExcluded') }}
                </p>
             </div>
             <div class="modal-footer">
@@ -152,9 +164,10 @@
 </template>
 
 <script setup lang="ts">
+import customizations from 'common/customizations';
 import { ConnectionParams } from 'common/interfaces/antares';
 import { AttachedDatabase, AttachedSource } from 'common/interfaces/attachedDatabases';
-import { attachableConnections, attachedNameOf, canBeAttached, takenNames } from 'common/libs/attachedDatabases';
+import { attachableConnections, attachedNameOf, attachObstacle, takenNames } from 'common/libs/attachedDatabases';
 import { fileName } from 'common/libs/fileDatabases';
 import { computed, nextTick, onBeforeUnmount, PropType, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -164,6 +177,7 @@ import BaseSelect from '@/components/BaseSelect.vue';
 import { useFocusTrap } from '@/composables/useFocusTrap';
 import Application from '@/ipc-api/Application';
 import Databases from '@/ipc-api/Databases';
+import { THIN_STROKE } from '@/libs/icons';
 import { useConnectionsStore } from '@/stores/connections';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
@@ -189,6 +203,11 @@ const name = ref('');
 const selected = ref<string>(null);
 const file = ref('');
 
+interface Option { value: string; label: string; icon: string; reason?: string }
+
+const FILE_ICON = 'database';
+const iconOf = (client: string) => customizations[client as keyof typeof customizations]?.connectionIcon ?? FILE_ICON;
+
 const saved = computed<AttachedSource[]>(() => connectionsStore.getConnectionByUid(props.connection.uid)?.attached ?? []);
 
 const sourceLabel = (source: AttachedSource) => source.connection
@@ -196,25 +215,37 @@ const sourceLabel = (source: AttachedSource) => source.connection
    : source.file;
 
 const databases = computed(() => {
-   const isAttached = (databaseName: string) => attached.value.some(database => database.name === databaseName);
+   const find = (databaseName: string) => attached.value.find(database => database.name === databaseName);
    return [
-      ...saved.value.map(source => ({ name: source.name, source: sourceLabel(source), isAttached: isAttached(source.name) })),
+      ...saved.value.map(source => ({
+         name: source.name,
+         source: sourceLabel(source),
+         icon: iconOf(connectionsStore.getConnectionByUid(source.connection)?.client ?? find(source.name)?.type),
+         isAttached: !!find(source.name)
+      })),
       // By a statement: it lasts until the disconnection
       ...attached.value
          .filter(database => !saved.value.some(source => source.name === database.name))
-         .map(database => ({ name: database.name, source: database.file ?? database.type, isAttached: true }))
+         .map(database => ({ name: database.name, source: database.file ?? database.type, icon: iconOf(database.type), isAttached: true }))
    ].sort((a, b) => Number(a.isAttached) - Number(b.isAttached)); // The ones to do something about first
 });
 
 const candidates = computed(() => attachableConnections(workspace.value.customizations, connectionsStore.connections, props.connection.uid));
-const hasExcluded = computed(() => candidates.value.some(connection => !canBeAttached(connection)));
 
-const options = computed(() => [
-   ...(file.value ? [{ value: file.value, label: fileName(file.value) }] : []),
+/** The connections that can't be attached come last, with the reason */
+const options = computed<Option[]>(() => [
+   ...(file.value ? [{ value: file.value, label: fileName(file.value), icon: FILE_ICON }] : []),
    ...candidates.value
-      .filter(canBeAttached)
-      .map(({ uid }) => ({ value: uid, label: connectionsStore.getConnectionName(uid) }))
-      .sort((a, b) => a.label.localeCompare(b.label))
+      .map(connection => {
+         const obstacle = attachObstacle(connection);
+         return {
+            value: connection.uid,
+            label: connectionsStore.getConnectionName(connection.uid),
+            icon: iconOf(connection.client),
+            ...(obstacle ? { reason: t('database.cantBeAttached', { reason: t(`connection.${obstacle}`) }) } : {})
+         };
+      })
+      .sort((a, b) => Number('reason' in a) - Number('reason' in b) || a.label.localeCompare(b.label))
 ]);
 
 const selectedConnection = computed(() => candidates.value.find(({ uid }) => uid === selected.value));
@@ -313,25 +344,34 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 
 <style scoped lang="scss">
 .attached-hint {
-  margin: 0 0 0.6rem;
-  opacity: 0.8;
+  margin: 0 0 0.8rem;
+  color: var(--text-muted);
 }
 
 .attached-list {
   list-style: none;
   margin: 0 0 0.8rem;
+  border: var(--border-width) solid var(--divider);
+  border-radius: $border-radius;
 
   li {
     display: flex;
     align-items: center;
     gap: 0.4rem;
     margin: 0;
-    padding: 0.2rem 0;
-    border-bottom: 1px solid var(--border);
+    padding: 0.3rem 0.4rem;
+
+    + li {
+      border-top: var(--border-width) solid var(--divider);
+    }
   }
 
   .attached-icon {
     flex: none;
+
+    &.is-detached {
+      opacity: 0.5;
+    }
   }
 
   .attached-info {
@@ -342,17 +382,38 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
     line-height: 1.3;
   }
 
+  .attached-name {
+    font-weight: 700;
+  }
+
   .attached-source {
-    font-size: 0.9em;
-    opacity: 0.8;
+    font-size: 0.7rem;
+    color: var(--text-muted);
+  }
+
+  .attached-status {
+    display: flex;
+    align-items: center;
+    gap: 0.2rem;
+    flex: none;
+    font-size: 0.7rem;
+    color: var(--warning);
   }
 
   .attached-remove {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 1.4rem;
+    flex: none;
+    padding: 0 0.2rem;
   }
+}
+
+.attached-title {
+  margin: 0 0 0.4rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.3;
 }
 
 .attached-field {
@@ -371,10 +432,32 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   }
 }
 
-.attached-field-hint {
-  margin: 0.2rem 0 0;
-  min-height: 1.2rem;
-  font-size: 0.9em;
+// Two lines: the dialog doesn't move when a database is chosen
+.attached-notes {
+  margin: 0.4rem 0 0;
+  min-height: 2.4rem;
+  font-size: 0.7rem;
+  line-height: 1.2rem;
+  color: var(--text-muted);
+
+  &.has-error {
+    min-height: 0;
+    margin-bottom: 0.4rem;
+  }
+
+  p {
+    margin: 0;
+  }
+}
+
+.attached-option {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+
+  small {
+    opacity: 0.8;
+  }
 }
 
 .attached-error {

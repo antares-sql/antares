@@ -26,70 +26,57 @@
                />
             </div>
             <div class="modal-body pb-0">
-               <form class="form-horizontal" @submit.prevent>
-                  <fieldset class="m-0" :disabled="isCreating">
+               <form @submit.prevent>
+                  <fieldset class="modal-fields m-0" :disabled="isCreating">
                      <div class="form-group">
-                        <div class="col-3 col-sm-12">
-                           <label class="form-label">{{ t('database.dataFile') }}</label>
-                        </div>
-                        <div class="col-9 col-sm-12">
-                           <BaseUploadInput
-                              :model-value="filePath"
-                              message=""
-                              :title="filePath"
-                              :accept="accept"
-                              :max-length="48"
-                              :clearable="false"
-                              @change="selectFile"
-                           />
-                        </div>
+                        <label class="form-label">{{ t('database.dataFile') }}</label>
+                        <BaseUploadInput
+                           :model-value="filePath"
+                           message=""
+                           :title="filePath"
+                           :accept="accept"
+                           :max-length="32"
+                           :clearable="false"
+                           @change="selectFile"
+                        />
                      </div>
                      <div class="form-group">
-                        <div class="col-3 col-sm-12">
-                           <label class="form-label">{{ t('general.name') }}</label>
-                        </div>
-                        <div class="col-9 col-sm-12">
-                           <input
-                              ref="nameInput"
-                              v-model="tableName"
-                              class="form-input"
-                              type="text"
-                              required
-                              @keydown.enter.prevent="createTable"
-                           >
-                        </div>
+                        <label class="form-label">{{ t('general.name') }}</label>
+                        <input
+                           ref="nameInput"
+                           v-model="tableName"
+                           class="form-input"
+                           type="text"
+                           required
+                           @keydown.enter.prevent="createTable"
+                        >
                      </div>
                      <template v-if="isCsvFile(filePath)">
                         <div class="form-group">
-                           <div class="col-3 col-sm-12">
-                              <label class="form-label">{{ t('database.fileEncoding') }}</label>
-                           </div>
-                           <div class="col-9 col-sm-12">
-                              <BaseSelect
-                                 :model-value="options.encoding"
-                                 class="form-select"
-                                 :options="encodings"
-                                 @update:model-value="setOptions({ encoding: $event })"
-                              />
-                           </div>
+                           <label class="form-label">{{ t('database.fileEncoding') }}</label>
+                           <BaseSelect
+                              :model-value="options.encoding"
+                              class="form-select"
+                              :options="encodings"
+                              @update:model-value="setOptions({ encoding: $event })"
+                           />
                         </div>
                         <div class="form-group">
-                           <div class="col-3 col-sm-12">
-                              <label class="form-label">{{ t('database.numbersFormat') }}</label>
-                           </div>
-                           <div class="col-9 col-sm-12">
-                              <BaseSelect
-                                 :model-value="options.decimal"
-                                 class="form-select"
-                                 :options="decimals"
-                                 @update:model-value="setOptions({ decimal: $event })"
-                              />
-                           </div>
+                           <label class="form-label">{{ t('database.numbersFormat') }}</label>
+                           <BaseSelect
+                              :model-value="options.decimal"
+                              class="form-select"
+                              :options="decimals"
+                              @update:model-value="setOptions({ decimal: $event })"
+                           />
                         </div>
                      </template>
                   </fieldset>
                </form>
                <div class="file-preview" :aria-busy="isLoading">
+                  <p class="file-preview-title">
+                     {{ t('database.filePreview') }}
+                  </p>
                   <p
                      v-if="error"
                      class="file-preview-error"
@@ -97,40 +84,15 @@
                   >
                      {{ error }}
                   </p>
-                  <div
+                  <BaseDataTable
                      v-else-if="preview"
-                     class="file-preview-scroll"
+                     class="file-preview-table"
                      :class="{'is-loading': isLoading}"
-                     tabindex="0"
-                     role="region"
-                     :aria-label="t('database.filePreview')"
-                  >
-                     <table>
-                        <thead>
-                           <tr>
-                              <th
-                                 v-for="column in preview.columns"
-                                 :key="column.name"
-                                 scope="col"
-                              >
-                                 {{ column.name }}
-                                 <span class="file-preview-type" :title="column.type">{{ cutText(column.type, 30) }}</span>
-                              </th>
-                           </tr>
-                        </thead>
-                        <tbody>
-                           <tr v-for="(row, i) in preview.rows" :key="i">
-                              <td
-                                 v-for="(value, j) in row"
-                                 :key="j"
-                                 :class="{'no-value': value === null}"
-                              >
-                                 {{ value === null ? 'NULL' : cutText(value, 60) }}
-                              </td>
-                           </tr>
-                        </tbody>
-                     </table>
-                  </div>
+                     :label="t('database.filePreview')"
+                     :columns="preview.columns"
+                     :rows="preview.rows"
+                     show-types
+                  />
                </div>
             </div>
             <div class="modal-footer">
@@ -159,10 +121,10 @@ import { webUtils } from 'electron';
 import { computed, onBeforeUnmount, onMounted, Ref, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import BaseDataTable from '@/components/BaseDataTable.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import BaseUploadInput from '@/components/BaseUploadInput.vue';
-import { useFilters } from '@/composables/useFilters';
 import { useFocusTrap } from '@/composables/useFocusTrap';
 import Schema from '@/ipc-api/Schema';
 import Tables from '@/ipc-api/Tables';
@@ -179,7 +141,6 @@ const props = defineProps({
 const emit = defineEmits(['close', 'created']);
 
 const { t } = useI18n();
-const { cutText } = useFilters();
 const { trapRef } = useFocusTrap({ disableAutofocus: true });
 const { addNotification } = useNotificationsStore();
 const { getWorkspace } = useWorkspacesStore();
@@ -295,50 +256,30 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 
 <style scoped lang="scss">
 .modal-container {
-  max-width: 640px;
+  max-width: 720px;
 }
 
 .file-preview {
-  margin-top: 0.6rem;
-  min-height: 190px; // Doesn't jump while the options change
+  margin-top: 0.8rem;
+  min-height: 210px; // Doesn't jump while the options change
 
-  .file-preview-scroll {
-    overflow: auto;
-    max-height: 240px;
+  .file-preview-title {
+    margin: 0 0 0.2rem;
+  }
+
+  .file-preview-table {
+    max-height: 280px;
     transition: opacity 0.15s;
 
     &.is-loading {
       opacity: 0.5;
     }
   }
-
-  table {
-    border-collapse: collapse;
-    white-space: nowrap;
-  }
-
-  th,
-  td {
-    padding: 0.15rem 0.5rem;
-    text-align: left;
-    border: 1px solid var(--border-color, rgb(128 128 128 / 30%));
-  }
-
-  .file-preview-type {
-    display: block;
-    font-size: 0.85em;
-    font-weight: 400;
-    opacity: 0.8;
-  }
-
-  .no-value {
-    opacity: 0.6;
-    font-style: italic;
-  }
 }
 
 .file-preview-error {
   margin: 0;
+  color: var(--error);
   max-height: 190px;
   overflow: auto;
   white-space: pre-wrap;

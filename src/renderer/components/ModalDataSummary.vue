@@ -15,7 +15,7 @@
                         class="mr-1"
                         :size="24"
                      />
-                     <span class="cut-text">{{ t('database.dataSummary') }}<template v-if="name">: {{ name }}</template></span>
+                     <span class="cut-text">{{ t('database.dataSummary') }}<span v-if="name" class="summary-name">{{ name }}</span></span>
                   </div>
                </div>
                <a
@@ -37,50 +37,16 @@
                </p>
                <template v-else-if="summary">
                   <p class="summary-counts">
-                     {{ t('database.row', 2) }}: <b>{{ localeString(summary.rows) }}</b>
-                     <span class="ml-2">{{ t('database.columns') }}: <b>{{ localeString(summary.columns.length) }}</b></span>
+                     <span>{{ t('database.row', 2) }}: <b>{{ localeString(summary.rows) }}</b></span>
+                     <span>{{ t('database.columns') }}: <b>{{ localeString(summary.columns.length) }}</b></span>
                   </p>
-                  <div
-                     class="summary-scroll"
-                     tabindex="0"
-                     role="region"
-                     :aria-label="t('database.dataSummary')"
-                  >
-                     <table>
-                        <thead>
-                           <tr>
-                              <th scope="col">
-                                 {{ t('database.summaryColumn') }}
-                              </th>
-                              <th
-                                 v-for="measure in measures"
-                                 :key="measure.key"
-                                 scope="col"
-                                 class="is-number"
-                                 :title="measure.hint"
-                              >
-                                 {{ measure.label }}
-                              </th>
-                           </tr>
-                        </thead>
-                        <tbody>
-                           <tr v-for="(column, i) in summary.columns" :key="i">
-                              <th scope="row" :title="`${column.name} (${column.type})`">
-                                 {{ cutText(column.name, 24) }}
-                                 <span class="summary-type">{{ cutText(column.type, 24) }}</span>
-                              </th>
-                              <td
-                                 v-for="measure in measures"
-                                 :key="measure.key"
-                                 class="is-number"
-                                 :title="titleOf(column, measure.key)"
-                              >
-                                 {{ cutText(textOf(column, measure.key), MAX_LENGTH) }}
-                              </td>
-                           </tr>
-                        </tbody>
-                     </table>
-                  </div>
+                  <BaseDataTable
+                     class="summary-table"
+                     :label="t('database.dataSummary')"
+                     :columns="columns"
+                     :rows="rows"
+                     row-names
+                  />
                </template>
             </div>
             <div class="modal-footer">
@@ -98,12 +64,14 @@ import { ColumnSummary, DataSummary, DataSummaryParams } from 'common/interfaces
 import { computed, onBeforeUnmount, PropType, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import BaseDataTable from '@/components/BaseDataTable.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseLoader from '@/components/BaseLoader.vue';
 import { useFilters } from '@/composables/useFilters';
 import { useFocusTrap } from '@/composables/useFocusTrap';
 import Schema from '@/ipc-api/Schema';
 import Tables from '@/ipc-api/Tables';
+import { DataTableCell, DataTableColumn } from '@/libs/dataTable';
 import { shortNumber } from '@/libs/shortNumber';
 
 /** What each column of a table or of a query result contains, over all the rows and not only the ones in the grid */
@@ -149,11 +117,34 @@ const textOf = (column: ColumnSummary, key: Measure): string => {
    return isValue && (column.average === null || !/e/i.test(column[key])) ? column[key] : shortNumber(column[key]);
 };
 
+/** Nothing to tell: what stands out are the other values */
+const isQuiet = (column: ColumnSummary, key: Measure) => column[key] === null || (key === 'nullPercentage' && column[key] === 0);
+
 /** The whole value, when the cell doesn't show it */
 const titleOf = (column: ColumnSummary, key: Measure) => {
    const value = column[key];
    return typeof value === 'string' && value !== cutText(textOf(column, key), MAX_LENGTH) ? value.slice(0, 1000) : undefined;
 };
+
+const columns = computed<DataTableColumn[]>(() => [
+   { name: t('database.summaryColumn') },
+   { name: t('database.type') },
+   ...measures.value.map(({ label, hint }) => ({ name: label, title: hint, isNumeric: true }))
+]);
+
+/** Measures of the column have its type, and so its color */
+const VALUES: Measure[] = ['min', 'max', 'average', 'q25', 'median', 'q75'];
+
+const rows = computed<DataTableCell[][]>(() => summary.value.columns.map(column => [
+   { text: column.name },
+   { text: cutText(column.type, 24), title: column.type, type: column.type },
+   ...measures.value.map(({ key }) => ({
+      text: cutText(textOf(column, key), MAX_LENGTH),
+      title: titleOf(column, key),
+      type: VALUES.includes(key) ? column.type : undefined,
+      isQuiet: isQuiet(column, key)
+   }))
+]));
 
 const load = async () => {
    const { status, response } = await Tables.getDataSummary({ ...props.params, uid: props.uid });
@@ -181,7 +172,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 
 <style scoped lang="scss">
 .summary-container {
+  width: auto; // As wide as the table
+  min-width: min(560px, 94vw);
   max-width: min(1180px, 94vw);
+}
+
+.summary-name {
+  margin-left: 0.4rem;
+  color: var(--primary-color);
+  text-transform: none;
 }
 
 // Only the table scrolls: its horizontal scrollbar has to stay in sight
@@ -189,6 +188,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  padding-bottom: 0;
 }
 
 .summary-loading {
@@ -197,59 +197,23 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 }
 
 .summary-counts {
+  display: flex;
+  gap: 0.8rem;
   margin: 0 0 0.4rem;
+  color: var(--text-muted);
+
+  b {
+    color: var(--text);
+  }
 }
 
-.summary-scroll {
-  overflow: auto;
+.summary-table {
   min-height: 0;
-  user-select: text;
-
-  table {
-    border-collapse: separate; // Borders stay with the sticky cells
-    border-spacing: 0;
-    white-space: nowrap;
-  }
-
-  th,
-  td {
-    padding: 0.2rem 0.4rem;
-    text-align: left;
-    border-bottom: 1px solid var(--border);
-
-    &.is-number {
-      text-align: right;
-      font-variant-numeric: tabular-nums;
-    }
-  }
-
-  thead th {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    background: var(--bg-surface);
-  }
-
-  th:first-child {
-    position: sticky;
-    left: 0;
-    background: var(--bg-surface);
-  }
-
-  thead th:first-child {
-    z-index: 2;
-  }
-
-  .summary-type {
-    display: block;
-    font-size: 0.85em;
-    font-weight: 400;
-    opacity: 0.8;
-  }
 }
 
 .summary-error {
   margin: 0;
+  color: var(--error);
   max-height: 50vh;
   overflow: auto;
   white-space: pre-wrap;

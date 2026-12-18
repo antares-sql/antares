@@ -3,13 +3,19 @@ import { AttachDatabaseParams, AttachedDatabase, AttachedSource } from 'common/i
 import { Customizations } from 'common/interfaces/customizations';
 import { fileName, isMemoryDatabase } from 'common/libs/fileDatabases';
 
-/** The engine reaches the server on its own, with the credentials saved: without tunnels, prompts and connection strings */
+/** Setting that prevents a connection from being attached: the engine reaches the server on its own, with the credentials saved */
+export const attachObstacle = ({ ssh, ask, connString }: ConnectionParams) => {
+   if (ssh) return 'sshTunnel';
+   if (ask) return 'askCredentials';
+   return connString ? 'connectionString' : null;
+};
+
 export const canBeAttached = (connection: ConnectionParams) =>
-   !connection.ssh && !connection.ask && !connection.connString && !isMemoryDatabase(connection.databasePath);
+   !attachObstacle(connection) && !isMemoryDatabase(connection.databasePath);
 
 /** Saved connections whose engine can be attached to the connected one */
 export const attachableConnections = ({ attachDatabases }: Pick<Customizations, 'attachDatabases'>, connections: ConnectionParams[], uid: string) =>
-   connections.filter(connection => connection.uid !== uid && !!attachDatabases?.includes(connection.client));
+   connections.filter(connection => connection.uid !== uid && !isMemoryDatabase(connection.databasePath) && !!attachDatabases?.includes(connection.client));
 
 /** What to attach: null if its connection was deleted or can't be attached anymore */
 export function resolveAttachedSource (source: AttachedSource, connections: ConnectionParams[]): AttachDatabaseParams | null {
