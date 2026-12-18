@@ -768,6 +768,24 @@ input.editable-field.form-input {
   line-height: inherit;
 }
 
+// The same for the selects, with the text as far from the side as in the cell
+.select.form-select.editable-field {
+  top: 0;
+  height: 100%;
+  max-height: none;
+  padding-top: 0;
+  padding-bottom: 0;
+  padding-left: 0.2rem;
+  line-height: inherit;
+
+  .select__search-input {
+    display: block;
+    height: auto;
+    padding: 0;
+    font: inherit;
+  }
+}
+
 // Right-aligned numbers stay right-aligned while edited
 .numbers-right .td.is-numeric input.editable-field.form-input {
   text-align: right;
