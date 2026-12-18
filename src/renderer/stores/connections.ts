@@ -405,7 +405,7 @@ export const useConnectionsStore = defineStore('connections', {
          this.customIcons = this.customIcons.filter((i: CustomIcon) => i.uid !== uid);
          persistentStore.set('custom_icons', this.customIcons);
       },
-      /** Debug only: adds (or replaces) the connections to the docker test databases in their own folder */
+      /** Debug only: adds (or replaces) the connections to the test databases, in folders of their own */
       applyDebugConnections (folders: DebugFolder[] = getDebugFolders()) {
          const isDebug = (uid: string) => uid.startsWith(DEBUG_CONNECTION_PREFIX);
          const folderUids = folders.map(folder => folder.uid);

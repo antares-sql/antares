@@ -171,6 +171,7 @@ export function getSampleFirebirdDatabase (): string {
 /** Fixed prefix: debug connections are recognized (and replaced) by uid */
 export const DEBUG_CONNECTION_PREFIX = 'CDEBUG';
 export const DEBUG_FOLDER_UID = 'FDEBUG';
+export const DEBUG_FILES_FOLDER_UID = 'FDEBUGFILES';
 export const DEBUG_LEGACY_FOLDER_UID = 'FDEBUGLEGACY';
 
 export interface DebugFolder {
@@ -203,11 +204,13 @@ const baseConnection = (): Omit<ConnectionParams, 'uid' | 'client' | 'host' | 'p
 
 /**
  * Debug connections by sidebar folder: the docker test databases (direct, through the SSH server and
- * one per sample database, see scripts/sampleDatabases.js) and the legacy ones (docker-compose.legacy.yml)
+ * one per sample database, see scripts/sampleDatabases.js), the sample files (none if not loaded)
+ * and the legacy servers (docker-compose.legacy.yml)
  */
 export function getDebugFolders (env: Env = process.env): DebugFolder[] {
    return [
       { uid: DEBUG_FOLDER_UID, name: 'Docker test DBs', color: '#2496ED', connections: getCurrentDebugConnections(env) },
+      { uid: DEBUG_FILES_FOLDER_UID, name: 'Local file DBs', color: '#2E9E6B', connections: getFileDebugConnections(env) },
       { uid: DEBUG_LEGACY_FOLDER_UID, name: 'Docker legacy DBs', color: '#8E8E8E', connections: getLegacyDebugConnections(env) }
    ];
 }
@@ -294,7 +297,12 @@ function getCurrentDebugConnections (env: Env): ConnectionParams[] {
       }
    }
 
-   const addFile = (client: ClientCode, label: string, name: string, databasePath: string) => connections.push({
+   return connections;
+}
+
+/** SQLite and DuckDB samples: they need no server */
+function getFileDebugConnections (env: Env): ConnectionParams[] {
+   const toConnection = (client: ClientCode, label: string, name: string, databasePath: string): ConnectionParams => ({
       ...baseConnection(),
       uid: `${DEBUG_CONNECTION_PREFIX}${client.toUpperCase()}${name.toUpperCase().replace(/[^A-Z0-9]/g, '')}`,
       name: `${label} ${name}`,
@@ -306,11 +314,11 @@ function getCurrentDebugConnections (env: Env): ConnectionParams[] {
       databasePath
    });
 
-   for (const file of getSampleSqliteFiles(env)) addFile('sqlite', 'SQLite', path.basename(file, '.db'), file);
-
    const duckdbFiles = getSampleDuckdbFiles(env);
-   for (const file of duckdbFiles) addFile('duckdb', 'DuckDB', path.basename(file, '.duckdb'), file);
-   if (duckdbFiles.length) addFile('duckdb', 'DuckDB', 'in memory', MEMORY_DATABASE); // To query the data files
-
-   return connections;
+   return [
+      ...getSampleSqliteFiles(env).map(file => toConnection('sqlite', 'SQLite', path.basename(file, '.db'), file)),
+      ...duckdbFiles.map(file => toConnection('duckdb', 'DuckDB', path.basename(file, '.duckdb'), file)),
+      // To query the data files
+      ...(duckdbFiles.length ? [toConnection('duckdb', 'DuckDB', 'in memory', MEMORY_DATABASE)] : [])
+   ];
 }
