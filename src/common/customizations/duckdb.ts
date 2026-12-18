@@ -25,6 +25,7 @@ export const customizations: Customizations = {
    parquetExport: true,
    dataSummary: true,
    attachDatabases: ['duckdb', 'sqlite', 'pg', 'mysql', 'maria'],
+   extensions: true,
    readOnlyMode: true,
    cancelQueries: true,
    // Structure

@@ -42,6 +42,7 @@ const uiFlags: Partial<Record<Capability, keyof Customizations>> = {
    users: 'usersManagement',
    userTypes: 'userTypes',
    sequences: 'sequences',
+   extensions: 'extensions',
    dataFiles: 'dataFiles',
    parquetExport: 'parquetExport',
    dataSummary: 'dataSummary',

@@ -1,5 +1,6 @@
 import { IpcResponse } from 'common/interfaces/antares';
 import { AttachDatabaseParams, AttachedDatabase } from 'common/interfaces/attachedDatabases';
+import { LoadExtensionParams, SavedExtension, ServerExtension } from 'common/interfaces/extensions';
 import { ipcRenderer } from 'electron';
 
 import { unproxify } from '../libs/unproxify';
@@ -19,5 +20,13 @@ export default class {
 
    static detachDatabase (params: { uid: string; name: string }): Promise<IpcResponse> {
       return ipcRenderer.invoke('detach-database', unproxify(params));
+   }
+
+   static getExtensions (uid: string): Promise<IpcResponse<ServerExtension[]>> {
+      return ipcRenderer.invoke('get-extensions', uid);
+   }
+
+   static loadExtension (params: { uid: string } & LoadExtensionParams): Promise<IpcResponse<SavedExtension>> {
+      return ipcRenderer.invoke('load-extension', unproxify(params));
    }
 }

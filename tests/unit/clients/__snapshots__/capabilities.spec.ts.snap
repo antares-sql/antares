@@ -13,6 +13,7 @@ exports[`client capabilities > duckdb capabilities 1`] = `
   "parquetExport",
   "dataSummary",
   "attachDatabases",
+  "extensions",
 ]
 `;
 

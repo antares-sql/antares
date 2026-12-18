@@ -34,6 +34,8 @@ export interface Customizations {
    dataSummary?: boolean;
    /** Clients whose databases can be attached to the connected one, to query them together */
    attachDatabases?: ClientCode[];
+   /** Extensions of the engine loaded for a connection, every time it connects */
+   extensions?: boolean;
    /** Recent engine support: "(Preview)" next to its name in the connection panels */
    preview?: boolean;
    cancelQueries?: boolean;

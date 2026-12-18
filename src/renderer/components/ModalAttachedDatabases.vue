@@ -25,21 +25,21 @@
                />
             </div>
             <div class="modal-body pb-0">
-               <ul v-if="databases.length" class="attached-list">
+               <ul v-if="databases.length" class="modal-list">
                   <li v-for="database in databases" :key="database.name">
                      <BaseIcon
                         :icon-name="database.icon"
                         :stroke-width="THIN_STROKE"
                         :size="24"
-                        class="attached-icon"
-                        :class="{'is-detached': !database.isAttached}"
+                        class="modal-list-icon"
+                        :class="{'is-off': !database.isAttached}"
                      />
-                     <div class="attached-info">
-                        <span class="attached-name cut-text">{{ database.name }}</span>
-                        <span class="attached-source cut-text" :title="database.source">{{ database.source }}</span>
+                     <div class="modal-list-info">
+                        <span class="modal-list-name cut-text">{{ database.name }}</span>
+                        <span class="modal-list-detail cut-text" :title="database.source">{{ database.source }}</span>
                      </div>
                      <template v-if="!database.isAttached">
-                        <span class="attached-status">
+                        <span class="modal-list-status">
                            <BaseIcon icon-name="link+off" :size="18" />
                            {{ t('database.notAttached') }}
                         </span>
@@ -54,7 +54,7 @@
                      </template>
                      <button
                         type="button"
-                        class="btn btn-link btn-sm attached-remove"
+                        class="btn btn-link btn-sm modal-list-remove"
                         :disabled="isBusy"
                         :title="t('database.detachDatabase')"
                         :aria-label="`${t('database.detachDatabase')}: ${database.name}`"
@@ -64,11 +64,11 @@
                      </button>
                   </li>
                </ul>
-               <p v-else class="attached-hint">
+               <p v-else class="modal-hint">
                   {{ t('database.attachedHint') }}
                </p>
-               <form @submit.prevent="attach">
-                  <h3 v-if="databases.length" class="attached-title">
+               <form id="attached-form" @submit.prevent="attach">
+                  <h3 v-if="databases.length" class="modal-list-title">
                      {{ t('database.attachAnother') }}
                   </h3>
                   <fieldset class="modal-fields m-0" :disabled="isBusy">
@@ -85,7 +85,7 @@
                               @update:model-value="select"
                            >
                               <template #option="{ option }">
-                                 <span class="attached-option">
+                                 <span class="modal-option">
                                     <BaseIcon
                                        :icon-name="option.$data.icon"
                                        :stroke-width="THIN_STROKE"
@@ -122,7 +122,7 @@
                   </fieldset>
                   <div
                      id="attached-name-hint"
-                     class="attached-notes"
+                     class="modal-notes"
                      :class="{'has-error': error}"
                   >
                      <p v-if="isNameTaken" class="text-error">
@@ -139,7 +139,7 @@
                <p
                   v-if="error"
                   ref="errorElement"
-                  class="attached-error"
+                  class="modal-error"
                   role="alert"
                >
                   {{ error }}
@@ -147,10 +147,11 @@
             </div>
             <div class="modal-footer">
                <button
+                  type="submit"
+                  form="attached-form"
                   class="btn btn-primary mr-2"
                   :class="{'loading': isBusy}"
                   :disabled="!canAttach"
-                  @click.stop="attach"
                >
                   {{ t('database.attach') }}
                </button>
@@ -343,79 +344,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 </script>
 
 <style scoped lang="scss">
-.attached-hint {
-  margin: 0 0 0.8rem;
-  color: var(--text-muted);
-}
-
-.attached-list {
-  list-style: none;
-  margin: 0 0 0.8rem;
-  border: var(--border-width) solid var(--divider);
-  border-radius: $border-radius;
-
-  li {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    margin: 0;
-    padding: 0.3rem 0.4rem;
-
-    + li {
-      border-top: var(--border-width) solid var(--divider);
-    }
-  }
-
-  .attached-icon {
-    flex: none;
-
-    &.is-detached {
-      opacity: 0.5;
-    }
-  }
-
-  .attached-info {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    min-width: 0;
-    line-height: 1.3;
-  }
-
-  .attached-name {
-    font-weight: 700;
-  }
-
-  .attached-source {
-    font-size: 0.7rem;
-    color: var(--text-muted);
-  }
-
-  .attached-status {
-    display: flex;
-    align-items: center;
-    gap: 0.2rem;
-    flex: none;
-    font-size: 0.7rem;
-    color: var(--warning);
-  }
-
-  .attached-remove {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex: none;
-    padding: 0 0.2rem;
-  }
-}
-
-.attached-title {
-  margin: 0 0 0.4rem;
-  font-size: 0.8rem;
-  font-weight: 700;
-  line-height: 1.3;
-}
-
 .attached-field {
   display: flex;
   gap: 0.2rem;
@@ -430,43 +358,5 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
     align-items: center;
     flex: none;
   }
-}
-
-// Two lines: the dialog doesn't move when a database is chosen
-.attached-notes {
-  margin: 0.4rem 0 0;
-  min-height: 2.4rem;
-  font-size: 0.7rem;
-  line-height: 1.2rem;
-  color: var(--text-muted);
-
-  &.has-error {
-    min-height: 0;
-    margin-bottom: 0.4rem;
-  }
-
-  p {
-    margin: 0;
-  }
-}
-
-.attached-option {
-  display: flex;
-  align-items: center;
-  gap: 0.3rem;
-
-  small {
-    opacity: 0.8;
-  }
-}
-
-.attached-error {
-  margin: 0 0 0.6rem;
-  color: var(--error);
-  max-height: 20vh;
-  overflow: auto;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  user-select: text;
 }
 </style>

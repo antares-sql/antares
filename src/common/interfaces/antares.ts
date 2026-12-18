@@ -3,6 +3,7 @@ import * as mysql from 'mysql2/promise';
 import * as pg from 'pg';
 import { AiConnectionPolicy } from 'src/common/interfaces/ai';
 import { AttachedSource } from 'src/common/interfaces/attachedDatabases';
+import { SavedExtension } from 'src/common/interfaces/extensions';
 import { BaseExporter } from 'src/main/libs/exporters/BaseExporter';
 import { BaseImporter } from 'src/main/libs/importers/BaseImporter';
 
@@ -92,6 +93,8 @@ export interface ConnectionParams {
    ai?: Partial<AiConnectionPolicy>;
    /** Databases to attach when it connects (customizations.attachDatabases) */
    attached?: AttachedSource[];
+   /** Extensions to load when it connects (customizations.extensions) */
+   extensions?: SavedExtension[];
 }
 
 /** Server of a connection, read once on connect (client.serverVersion) */

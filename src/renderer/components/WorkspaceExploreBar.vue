@@ -88,6 +88,22 @@
                            <span>{{ t('database.attachedDatabases') }}</span>
                         </a>
                      </li>
+                     <li v-if="customizations.extensions" class="menu-item">
+                        <a
+                           v-button
+                           role="menuitem"
+                           tabindex="-1"
+                           class="c-hand p-vcentered"
+                           @click="emit('show-extensions')"
+                        >
+                           <BaseIcon
+                              icon-name="puzzle"
+                              :size="18"
+                              class="mr-1"
+                           />
+                           <span>{{ t('database.extensions') }}</span>
+                        </a>
+                     </li>
                      <li v-if="customizations.processesList" class="menu-item">
                         <a
                            v-button
@@ -333,7 +349,7 @@ const props = defineProps({
 });
 
 /** The modals of the tools are in the workspace: the command palette opens them too */
-const emit = defineEmits(['show-users', 'show-processes', 'show-variables', 'show-attached-databases', 'open-data-file']);
+const emit = defineEmits(['show-users', 'show-processes', 'show-variables', 'show-attached-databases', 'show-extensions', 'open-data-file']);
 
 const { getConnectionName } = useConnectionsStore();
 const { addNotification } = useNotificationsStore();
@@ -491,6 +507,7 @@ const refresh = async () => {
 const hasTools = computed(() => customizations.value?.processesList ||
    customizations.value?.usersManagement ||
    customizations.value?.attachDatabases ||
+   customizations.value?.extensions ||
    customizations.value?.variables);
 
 const focusExplorebar = (event: MouseEvent) => {

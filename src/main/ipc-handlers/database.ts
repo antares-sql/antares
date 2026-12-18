@@ -1,4 +1,5 @@
 import { AttachDatabaseParams } from 'common/interfaces/attachedDatabases';
+import { LoadExtensionParams } from 'common/interfaces/extensions';
 import { ipcMain } from 'electron';
 
 import { DatabaseClient, requireCapability } from '../libs/db/core/contracts';
@@ -18,4 +19,9 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
 
    handle('detach-database', ({ uid, name }: { uid: string; name: string }) =>
       requireCapability(connections[uid], 'attachDatabases').detachDatabase({ name }));
+
+   handle('get-extensions', (uid: string) => requireCapability(connections[uid], 'extensions').getExtensions());
+
+   handle('load-extension', ({ uid, ...params }: { uid: string } & LoadExtensionParams) =>
+      requireCapability(connections[uid], 'extensions').loadExtension(params));
 };

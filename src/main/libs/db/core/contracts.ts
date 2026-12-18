@@ -2,6 +2,7 @@ import * as antares from 'common/interfaces/antares';
 import { AttachDatabaseParams, AttachedDatabase } from 'common/interfaces/attachedDatabases';
 import { DataFileParams, DataFilePreview, TableFromFileParams } from 'common/interfaces/dataFiles';
 import { DataSummary } from 'common/interfaces/dataSummary';
+import { LoadExtensionParams, SavedExtension, ServerExtension } from 'common/interfaces/extensions';
 
 import { QueryBuilder, QueryExecutor } from './QueryBuilder';
 import { Clause, QueryDialect } from './QueryDialect';
@@ -213,6 +214,12 @@ export interface AttachDatabasesCapability {
    detachDatabase (params: { name: string }): Promise<void>;
 }
 
+export interface ExtensionsCapability {
+   getExtensions (): Promise<ServerExtension[]>;
+   /** Loads an extension until the disconnection, and returns what it is */
+   loadExtension (params: LoadExtensionParams): Promise<SavedExtension>;
+}
+
 export interface Capabilities {
    schemas: SchemasCapability;
    databases: DatabasesCapability;
@@ -234,6 +241,7 @@ export interface Capabilities {
    parquetExport: ParquetExportCapability;
    dataSummary: DataSummaryCapability;
    attachDatabases: AttachDatabasesCapability;
+   extensions: ExtensionsCapability;
 }
 
 export type Capability = keyof Capabilities;
@@ -259,7 +267,8 @@ export const capabilityMethods: { [K in Capability]: (keyof Capabilities[K])[] }
    dataFiles: ['getDataFileQuery', 'previewDataFile', 'createTableFromFile'],
    parquetExport: ['exportParquet'],
    dataSummary: ['getDataSummary'],
-   attachDatabases: ['getAttachedDatabases', 'attachDatabase', 'detachDatabase']
+   attachDatabases: ['getAttachedDatabases', 'attachDatabase', 'detachDatabase'],
+   extensions: ['getExtensions', 'loadExtension']
 };
 
 export function hasCapability<K extends Capability> (client: DatabaseClient, capability: K): client is DatabaseClient & Capabilities[K] {

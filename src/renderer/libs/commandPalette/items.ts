@@ -65,7 +65,7 @@ export interface PaletteContext {
       /** Loaded schemas only */
       structure: { name: string; tables: { name: string; type: string }[] }[];
       /** Tools of the workspace tools menu the engine has (customizations) */
-      tools: { usersManagement: boolean; processesList: boolean; variables: boolean; attachedDatabases: boolean };
+      tools: { usersManagement: boolean; processesList: boolean; variables: boolean; attachedDatabases: boolean; extensions: boolean };
       readonly: boolean;
       /** Schema selected in the explorer (breadcrumbs), null when none is */
       schema: string | null;
@@ -165,7 +165,8 @@ const TOOL_COMMANDS: { event: string; tool: keyof Selected['tools']; i18n: strin
    { event: 'open-users-management', tool: 'usersManagement', i18n: 'database.manageUsers', icon: 'users' },
    { event: 'open-processes-list', tool: 'processesList', i18n: 'database.processesList', icon: 'chip' },
    { event: 'open-variables', tool: 'variables', i18n: 'database.variables', icon: 'shapes' },
-   { event: 'open-attached-databases', tool: 'attachedDatabases', i18n: 'database.attachedDatabases', icon: 'link' }
+   { event: 'open-attached-databases', tool: 'attachedDatabases', i18n: 'database.attachedDatabases', icon: 'link' },
+   { event: 'open-extensions', tool: 'extensions', i18n: 'database.extensions', icon: 'puzzle' }
 ];
 
 /**

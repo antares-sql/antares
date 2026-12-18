@@ -31,7 +31,7 @@ const ctx = (fields: Partial<PaletteContext> = {}): PaletteContext => ({
       tabs: [{ uid: 't1', type: 'query', index: 1, content: 'SELECT *\nFROM actor' }],
       hasClosedTabs: false,
       structure: [{ name: 'public', tables: [{ name: 'actor', type: 'table' }, { name: 'actor_info', type: 'view' }] }],
-      tools: { usersManagement: true, processesList: true, variables: false, attachedDatabases: false },
+      tools: { usersManagement: true, processesList: true, variables: false, attachedDatabases: false, extensions: false },
       readonly: false,
       schema: 'public',
       isAttachedSchema: false,

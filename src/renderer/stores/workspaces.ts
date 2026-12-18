@@ -18,6 +18,7 @@ import {
 import { AttachDatabaseParams, AttachedDatabase, AttachedSource } from 'common/interfaces/attachedDatabases';
 import { ChartConfig, ResultView } from 'common/interfaces/charts';
 import { Customizations } from 'common/interfaces/customizations';
+import { SavedExtension } from 'common/interfaces/extensions';
 import { TableFilterState } from 'common/interfaces/tableApis';
 import { lostDatabases, resolveAttachedSource } from 'common/libs/attachedDatabases';
 import { pgTypeIdentifier } from 'common/libs/pgIdentifiers';
@@ -46,7 +47,7 @@ import { useConnectionsStore } from '@/stores/connections';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useSettingsStore } from '@/stores/settings';
 
-/** How long a connection waits for its attached databases: the others are added when they answer */
+/** How long a connection waits for its extensions and attached databases: the others are added when they answer */
 const ATTACH_WAIT = 5000;
 
 /** Schemas being loaded by ensureSchemaLoaded, by `uid\0schema` */
@@ -343,6 +344,9 @@ export const useWorkspacesStore = defineStore('workspaces', {
                         });
                      }
 
+                     if (clientCustomizations.extensions)
+                        await this.loadSavedExtensions(connection.uid);
+
                      const structure = clientCustomizations.attachDatabases
                         ? await this.structureWithAttached(connection.uid, response)
                         : response;
@@ -397,6 +401,39 @@ export const useWorkspacesStore = defineStore('workspaces', {
                }
             })();
          });
+      },
+      async loadSavedExtensions (uid: string) {
+         const saved: SavedExtension[] = useConnectionsStore().getConnectionByUid(uid)?.extensions ?? [];
+         if (!saved.length) return;
+
+         // The code of third parties is downloaded only when the user asks for it
+         const loading = Promise.all(saved.map(async ({ name, isCommunity }) => {
+            const { status, response } = await Databases.loadExtension({ uid, name, isCommunity, canDownload: !isCommunity });
+            if (status !== 'error' || this.getWorkspace(uid)?.connectionStatus === 'disconnected') return;
+            useNotificationsStore().addNotification({
+               status: 'warning',
+               message: `${i18n.global.t('database.extensionFailed', { name })} ${response}`
+            });
+         }));
+         await Promise.race([loading, new Promise(resolve => setTimeout(resolve, ATTACH_WAIT))]);
+      },
+      /** Loads an extension, now and every time it connects: resolves to the error, if any */
+      async addExtension ({ uid, extension }: { uid: string; extension: SavedExtension }): Promise<string | null> {
+         const { status, response } = await Databases.loadExtension({ uid, ...extension, canDownload: true });
+         if (status === 'error') return String(response);
+
+         const connectionsStore = useConnectionsStore();
+         const connection = connectionsStore.getConnectionByUid(uid);
+         const saved: SavedExtension[] = connection.extensions ?? [];
+         const loaded = response as SavedExtension;
+         connectionsStore.editConnection({ ...connection, extensions: [...saved.filter(({ name }) => name !== loaded.name), loaded] });
+         return null;
+      },
+      /** It stays loaded until the disconnection */
+      removeExtension ({ uid, name }: { uid: string; name: string }) {
+         const connectionsStore = useConnectionsStore();
+         const connection = connectionsStore.getConnectionByUid(uid);
+         connectionsStore.editConnection({ ...connection, extensions: connection.extensions.filter((extension: SavedExtension) => extension.name !== name) });
       },
       /** Attaches the databases saved with the connection, and returns the structure with their schemas */
       async structureWithAttached (uid: string, structure: WorkspaceStructure[]): Promise<WorkspaceStructure[]> {

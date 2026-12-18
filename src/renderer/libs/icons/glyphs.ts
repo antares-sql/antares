@@ -144,6 +144,7 @@ export const glyphs: Record<string, string> = {
    shield: '<path class="f" d="M12 3l7 3v5.5c0 4.5-3 8-7 9.5-4-1.5-7-5-7-9.5V6z"/>',
    bug: '<rect class="f" x="7" y="7" width="10" height="13" rx="5"/><path d="M9.5 7a2.5 2.5 0 0 1 5 0M3 13.5h4M17 13.5h4M4 8.5l3.2 1.6M20 8.5l-3.2 1.6M4 19l3.2-1.6M20 19l-3.2-1.6M12 11v9"/>',
    cloud: '<path class="f" d="M7 19h10a4.5 4.5 0 0 0 .6-8.96A6 6 0 0 0 6.1 11.1 4 4 0 0 0 7 19z"/>',
+   puzzle: '<path class="t" d="M9.5 6.5v-1a2 2 0 0 1 4 0v1H17A1.5 1.5 0 0 1 18.5 8v3h1a2 2 0 0 1 0 4h-1v3.5A1.5 1.5 0 0 1 17 20H6a1.5 1.5 0 0 1-1.5-1.5V15h1a2 2 0 0 0 0-4h-1V8A1.5 1.5 0 0 1 6 6.5z"/>',
    plug: '<path d="M9 3v4M15 3v4M12 15.5V21"/><path class="f" d="M6.5 7h11v3a5.5 5.5 0 0 1-11 0z"/>',
    chip: '<rect class="t" x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9.5 3v3M14.5 3v3M9.5 18v3M14.5 18v3M3 9.5h3M3 14.5h3M18 9.5h3M18 14.5h3"/>',
    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/>',

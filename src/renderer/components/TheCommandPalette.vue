@@ -166,7 +166,8 @@ const context = computed((): PaletteContext => {
                usersManagement: !!workspace.customizations?.usersManagement,
                processesList: !!workspace.customizations?.processesList,
                variables: !!workspace.customizations?.variables,
-               attachedDatabases: !!workspace.customizations?.attachDatabases
+               attachedDatabases: !!workspace.customizations?.attachDatabases,
+               extensions: !!workspace.customizations?.extensions
             },
             readonly: !!connectionsStore.getConnectionByUid(workspace.uid)?.readonly,
             schema: workspace.breadcrumbs?.schema || null,

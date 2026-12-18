@@ -3,13 +3,14 @@ import * as antares from 'common/interfaces/antares';
 import { AttachDatabaseParams, AttachedDatabase } from 'common/interfaces/attachedDatabases';
 import { CsvOptions, DataFileParams, DataFilePreview, TableFromFileParams } from 'common/interfaces/dataFiles';
 import { DataSummary } from 'common/interfaces/dataSummary';
+import { LoadExtensionParams, SavedExtension, ServerExtension } from 'common/interfaces/extensions';
 import { isCsvFile } from 'common/libs/fileDatabases';
 import { removeComments } from 'common/libs/sqlUtils';
 import { uidGen } from 'common/libs/uidGen';
 import { existsSync } from 'fs';
 import { open } from 'fs/promises';
 
-import { AttachDatabasesCapability, CancelQueriesCapability, DatabaseClient, DataFilesCapability, DataSummaryCapability, DbConfigCapability, FunctionsCapability, ParquetExportCapability, SchemasCapability, SequencesCapability, TableCheckCapability, TableDdlCapability, TableRef } from '../db/core/contracts';
+import { AttachDatabasesCapability, CancelQueriesCapability, DatabaseClient, DataFilesCapability, DataSummaryCapability, DbConfigCapability, ExtensionsCapability, FunctionsCapability, ParquetExportCapability, SchemasCapability, SequencesCapability, TableCheckCapability, TableDdlCapability, TableRef } from '../db/core/contracts';
 import { errorMessage } from '../db/core/errorLocation';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
@@ -56,7 +57,7 @@ export interface Macro {
 /** A scalar and a table macro can have the same name: in the structure the second one has this suffix */
 const TABLE_MACRO_SUFFIX = ' (table)';
 
-export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, FunctionsCapability, SequencesCapability, DataFilesCapability, ParquetExportCapability, DataSummaryCapability, AttachDatabasesCapability {
+export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, FunctionsCapability, SequencesCapability, DataFilesCapability, ParquetExportCapability, DataSummaryCapability, AttachDatabasesCapability, ExtensionsCapability {
    protected readonly _dialect = new DuckDBDialect();
    protected readonly _ddl = new DuckDBDdl(this._dialect);
    private readonly _connections: DuckDBConnections;
@@ -144,6 +145,39 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
    /** Queries of the app are schema-qualified, the ones of the tabs get their schema with each run */
    use (): void {
       return null;
+   }
+
+   // Extensions
+
+   async getExtensions (): Promise<ServerExtension[]> {
+      const { rows } = await this.raw<antares.QueryResult<Omit<ServerExtension, 'aliases'> & { aliases: string }>>(`
+         SELECT extension_name AS name, description, to_json(aliases)::VARCHAR AS aliases, loaded AS "isLoaded", installed AS "isInstalled",
+            install_mode = 'STATICALLY_LINKED' AS "isBuiltIn", installed_from = 'community' AS "isCommunity"
+         FROM duckdb_extensions() ORDER BY name
+      `);
+      return rows.map(row => ({
+         ...row,
+         description: row.description ?? '',
+         aliases: JSON.parse(row.aliases ?? '[]'),
+         isCommunity: !!row.isCommunity
+      }));
+   }
+
+   /** It's loaded in the database, so for every connection to it: DuckDB can't unload it */
+   async loadExtension ({ name, isCommunity, canDownload }: LoadExtensionParams): Promise<SavedExtension> {
+      const wanted = name.trim().toLowerCase();
+      if (!/^\w+$/.test(wanted)) throw new Error(`"${name}" is not the name of an extension`); // A path would load any file
+
+      // DuckDB lists all of its own ones, and the others only once downloaded
+      const known = (await this.getExtensions()).find(extension => extension.name === wanted || extension.aliases.includes(wanted));
+      const extension: SavedExtension = { name: known?.name ?? wanted, ...((known?.isCommunity ?? isCommunity) ? { isCommunity: true } : {}) };
+
+      if (!known?.isInstalled) {
+         if (!canDownload) throw new Error('Download it again from the Extensions window');
+         await this.raw(`INSTALL ${extension.name}${extension.isCommunity ? ' FROM community' : ''}`, { split: false });
+      }
+      if (!known?.isLoaded) await this.raw(`LOAD ${extension.name}`, { split: false });
+      return extension;
    }
 
    // Attached databases
