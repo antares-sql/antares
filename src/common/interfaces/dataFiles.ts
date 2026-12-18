@@ -29,8 +29,8 @@ export interface TableFromFileParams extends DataFileParams {
    tabUid?: string;
 }
 
-/** Rows to export: the ones of a table tab, with its filters, order and columns, or the result of a query */
-export type ParquetSource =
+/** Rows to export or to summarize: the ones of a table tab, with its filters, order and columns, or the result of a query */
+export type RowsSource =
    | { type: 'query'; query: string }
    | {
       type: 'table';
@@ -43,7 +43,7 @@ export type ParquetSource =
    };
 
 export interface ParquetExportParams {
-   source: ParquetSource;
+   source: RowsSource;
    file: string;
    overwrite: boolean;
    schema?: string;

@@ -1,5 +1,6 @@
 import * as antares from 'common/interfaces/antares';
 import { DataFileParams, DataFilePreview, TableFromFileParams } from 'common/interfaces/dataFiles';
+import { DataSummary } from 'common/interfaces/dataSummary';
 
 import { QueryBuilder, QueryExecutor } from './QueryBuilder';
 import { Clause, QueryDialect } from './QueryDialect';
@@ -192,6 +193,11 @@ export interface ParquetExportCapability {
    exportParquet (params: { query: string; file: string } & antares.QueryParams): Promise<number>;
 }
 
+export interface DataSummaryCapability {
+   /** What each column of the result of a query contains */
+   getDataSummary (params: { query: string } & antares.QueryParams): Promise<DataSummary>;
+}
+
 export interface Capabilities {
    schemas: SchemasCapability;
    databases: DatabasesCapability;
@@ -210,6 +216,7 @@ export interface Capabilities {
    userTypes: UserTypesCapability;
    dataFiles: DataFilesCapability;
    parquetExport: ParquetExportCapability;
+   dataSummary: DataSummaryCapability;
 }
 
 export type Capability = keyof Capabilities;
@@ -232,7 +239,8 @@ export const capabilityMethods: { [K in Capability]: (keyof Capabilities[K])[] }
    users: ['getUsersManagementInfo', 'getUsersList', 'getUserDetails', 'createUser', 'alterUser', 'dropUser'],
    userTypes: ['getUserTypeInformations', 'createUserType', 'alterUserType', 'dropUserType'],
    dataFiles: ['getDataFileQuery', 'previewDataFile', 'createTableFromFile'],
-   parquetExport: ['exportParquet']
+   parquetExport: ['exportParquet'],
+   dataSummary: ['getDataSummary']
 };
 
 export function hasCapability<K extends Capability> (client: DatabaseClient, capability: K): client is DatabaseClient & Capabilities[K] {

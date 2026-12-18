@@ -411,6 +411,12 @@
             :disabled="!hasResults"
             :parquet="!!workspace.customizations.parquetExport && resultsWithRows.length > 0"
             :exporting="isExporting"
+            :summary="!!workspace.customizations.dataSummary && resultsWithRows.length > 0"
+            @copy="copyTable"
+            @export="downloadTable"
+            @export-parquet="downloadParquet"
+            @cancel-export="askCancelExport"
+            @summary="showSummary"
          >
             <div class="d-flex" :title="t('database.queryDuration')">
                <BaseIcon
@@ -523,6 +529,12 @@
             @delete-selected="deleteSelected"
          />
       </div>
+      <ModalDataSummary
+         v-if="summaryParams"
+         :uid="connection.uid"
+         :params="summaryParams"
+         @close="summaryParams = null"
+      />
       <ConfirmModal
          v-if="isCancelExportAsked && isExporting"
          :confirm-text="t('database.cancelExport')"
@@ -580,6 +592,7 @@
 <script setup lang="ts">
 import { AiTabState } from 'common/interfaces/ai';
 import { ClientCode, ConnectionParams, QueryResult, ScriptErrorContext } from 'common/interfaces/antares';
+import { DataSummaryParams } from 'common/interfaces/dataSummary';
 import { extractChartComment, writeChartComment } from 'common/libs/charts/chartComment';
 import { chartForResults, validateChartConfig } from 'common/libs/charts/chartConfig';
 import { tableNameOf } from 'common/libs/fileDatabases';
@@ -598,6 +611,7 @@ import BaseLoader from '@/components/BaseLoader.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import BaseToolbarOverflow from '@/components/BaseToolbarOverflow.vue';
 import ModalAiRunConfirm from '@/components/ModalAiRunConfirm.vue';
+import ModalDataSummary from '@/components/ModalDataSummary.vue';
 import ModalHistory from '@/components/ModalHistory.vue';
 import ModalSaveQueryNote from '@/components/ModalSaveQueryNote.vue';
 import QueryEditor from '@/components/QueryEditor.vue';
@@ -1182,6 +1196,13 @@ const isCancelExportAsked = ref(false);
 const askCancelExport = () => {
    if (autocommit.value) cancelExport();
    else isCancelExportAsked.value = true;
+};
+
+const summaryParams = ref<DataSummaryParams>(null);
+
+const showSummary = () => {
+   const shown = shownStatement();
+   if (shown) summaryParams.value = { ...shown.tab, source: { type: 'query', query: shown.statement } };
 };
 
 const copyTable = (format: ExportFormat) => {

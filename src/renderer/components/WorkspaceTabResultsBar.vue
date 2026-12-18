@@ -5,6 +5,17 @@
       </div>
       <div class="workspace-results-actions">
          <slot name="actions" />
+         <button
+            v-if="summary"
+            :disabled="disabled || exporting"
+            class="btn btn-dark btn-sm results-summary"
+            :title="t('database.dataSummaryHint')"
+            aria-haspopup="dialog"
+            @click="emit('summary')"
+         >
+            <BaseIcon icon-name="chart-kpi" :size="20" />
+            <span class="results-action-label">{{ t('database.summary') }}</span>
+         </button>
          <div class="dropdown dropdown-right table-dropdown">
             <button
                :disabled="disabled"
@@ -101,12 +112,14 @@ import { ExportFormat } from '@/libs/exportRows';
  * Bar above a results grid (query and table data tabs): what describes or acts on the results
  * (duration, counts, pagination in the default slot; copy and export on the right, after the `actions` slot).
  * `parquet`: the engine can write all the rows to a Parquet file, not only the ones shown; it can take a while (`exporting`).
+ * `summary`: the engine can summarize the columns, over all the rows.
  * `copy-items` and `export-items`: more menu items after the formats (e.g. the chart image)
  */
 const props = defineProps({
    disabled: { type: Boolean, default: false },
    parquet: { type: Boolean, default: false },
-   exporting: { type: Boolean, default: false }
+   exporting: { type: Boolean, default: false },
+   summary: { type: Boolean, default: false }
 });
 
 const emit = defineEmits<{
@@ -114,6 +127,7 @@ const emit = defineEmits<{
    export: [format: ExportFormat];
    'export-parquet': [];
    'cancel-export': [];
+   summary: [];
 }>();
 
 const { t } = useI18n();
@@ -172,7 +186,8 @@ const formats = computed<{ value: ExportFormat; label: string }[]>(() => [
       padding-right: 0.1rem;
     }
 
-    .cancel-export {
+    .cancel-export,
+    .results-summary {
       padding-right: 0.4rem;
     }
 
@@ -184,6 +199,12 @@ const formats = computed<{ value: ExportFormat; label: string }[]>(() => [
   }
 
   // Narrow tab: icons only
+  @container (max-width: 800px) {
+    .results-summary .results-action-label {
+      display: none;
+    }
+  }
+
   @container (max-width: 560px) {
     .results-action-label {
       display: none;

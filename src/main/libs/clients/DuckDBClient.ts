@@ -1,12 +1,13 @@
 import type { DuckDBConnection, DuckDBMaterializedResult, DuckDBResult, DuckDBType, DuckDBValue } from '@duckdb/node-api';
 import * as antares from 'common/interfaces/antares';
 import { CsvOptions, DataFileParams, DataFilePreview, TableFromFileParams } from 'common/interfaces/dataFiles';
+import { DataSummary } from 'common/interfaces/dataSummary';
 import { isCsvFile } from 'common/libs/fileDatabases';
 import { removeComments } from 'common/libs/sqlUtils';
 import { uidGen } from 'common/libs/uidGen';
 import { open } from 'fs/promises';
 
-import { CancelQueriesCapability, DatabaseClient, DataFilesCapability, DbConfigCapability, ParquetExportCapability, SchemasCapability, TableCheckCapability, TableDdlCapability, TableRef } from '../db/core/contracts';
+import { CancelQueriesCapability, DatabaseClient, DataFilesCapability, DataSummaryCapability, DbConfigCapability, ParquetExportCapability, SchemasCapability, TableCheckCapability, TableDdlCapability, TableRef } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
 import { DuckDBConnections, DuckDBParams } from '../db/engines/duckdb/DuckDBConnections';
@@ -38,7 +39,7 @@ interface ConstraintRow {
 }
 /* eslint-enable camelcase */
 
-export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, DataFilesCapability, ParquetExportCapability {
+export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, DataFilesCapability, ParquetExportCapability, DataSummaryCapability {
    protected readonly _dialect = new DuckDBDialect();
    protected readonly _ddl = new DuckDBDdl(this._dialect);
    private readonly _connections: DuckDBConnections;
@@ -495,6 +496,34 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
       await this._checkSyntax(sql);
       const { report } = await this.raw(sql, { ...args, split: false });
       return report.affectedRows;
+   }
+
+   async getDataSummary ({ query, ...args }: { query: string } & antares.QueryParams): Promise<DataSummary> {
+      const sql = `SUMMARIZE\n${query}`;
+      await this._checkSyntax(sql);
+      const { rows } = await this.raw(sql, { ...args, split: false });
+      const total = Number(rows[0]?.count ?? 0);
+
+      return {
+         rows: total,
+         columns: rows.map(row => {
+            const nullPercentage = row.null_percentage === null || !total ? null : Number(row.null_percentage);
+            const values = Math.round(total * (1 - (nullPercentage ?? 0) / 100));
+            return {
+               name: row.column_name,
+               type: row.column_type,
+               nullPercentage,
+               distinct: Math.min(Number(row.approx_unique), values), // The estimate can exceed the number of values
+               min: row.min,
+               max: row.max,
+               average: row.avg,
+               deviation: row.std,
+               q25: row.q25,
+               median: row.q50,
+               q75: row.q75
+            };
+         })
+      };
    }
 
    /** Out of the connection of the tab, where even a syntax error (not every query can be wrapped) aborts the transaction */

@@ -166,10 +166,12 @@
             :disabled="isQuering"
             :parquet="!!customizations.parquetExport"
             :exporting="isExporting"
+            :summary="!!customizations.dataSummary"
             @copy="copyTable"
             @export="downloadTable"
             @export-parquet="downloadParquet"
             @cancel-export="cancelExport"
+            @summary="showSummary"
          >
             <div
                v-if="results.length"
@@ -260,6 +262,13 @@
             @update:hidden-columns="hiddenColumns = $event"
          />
       </div>
+      <ModalDataSummary
+         v-if="summaryParams"
+         :uid="connection.uid"
+         :name="table"
+         :params="summaryParams"
+         @close="summaryParams = null"
+      />
       <ModalInsertRows
          v-if="isFakerModal"
          :fields="fields"
@@ -276,6 +285,8 @@
 
 <script setup lang="ts">
 import { ConnectionParams } from 'common/interfaces/antares';
+import { RowsSource } from 'common/interfaces/dataFiles';
+import { DataSummaryParams } from 'common/interfaces/dataSummary';
 import { TableFilterOperator, TableFilterState } from 'common/interfaces/tableApis';
 import { uidGen } from 'common/libs/uidGen';
 import { ipcRenderer } from 'electron';
@@ -286,6 +297,7 @@ import { useI18n } from 'vue-i18n';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseLoader from '@/components/BaseLoader.vue';
 import BaseToolbarOverflow from '@/components/BaseToolbarOverflow.vue';
+import ModalDataSummary from '@/components/ModalDataSummary.vue';
 import ModalInsertRows from '@/components/ModalInsertRows.vue';
 import WorkspaceTabQueryTable from '@/components/WorkspaceTabQueryTable.vue';
 import WorkspaceTabResultsBar from '@/components/WorkspaceTabResultsBar.vue';
@@ -541,19 +553,24 @@ const downloadTable = (format: ExportFormat) => {
 const { isExporting, exportParquet, cancelExport } = useParquetExport(props.connection.uid);
 
 /** Every page of the table, as it is shown: filters, order and visible columns */
-const downloadParquet = () => exportParquet(props.table, {
-   tabUid: uidGen('T'),
-   source: {
-      type: 'table',
-      schema: props.schema,
-      table: props.table,
-      where: [...filters.value],
-      sortParams: { ...sortParams.value },
-      columns: hiddenColumns.value.length
-         ? knownFields.value.map(field => field.name).filter(name => !hiddenColumns.value.includes(name))
-         : undefined
-   }
+const shownRows = (): RowsSource => ({
+   type: 'table',
+   schema: props.schema,
+   table: props.table,
+   where: [...filters.value],
+   sortParams: { ...sortParams.value },
+   columns: hiddenColumns.value.length
+      ? knownFields.value.map(field => field.name).filter(name => !hiddenColumns.value.includes(name))
+      : undefined
 });
+
+const downloadParquet = () => exportParquet(props.table, { tabUid: uidGen('T'), source: shownRows() });
+
+const summaryParams = ref<DataSummaryParams>(null);
+
+const showSummary = () => {
+   summaryParams.value = { tabUid: uidGen('T'), source: { ...shownRows(), sortParams: undefined } as RowsSource };
+};
 
 const copyTable = (format: ExportFormat) => {
    queryTable.value.copyTable(format, props.table);

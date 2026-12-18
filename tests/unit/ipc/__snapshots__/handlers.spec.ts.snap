@@ -49,6 +49,7 @@ exports[`IPC handlers > registers every channel once 1`] = `
   "generate-table-fake-rows",
   "get-collations",
   "get-data-file-query",
+  "get-data-summary",
   "get-databases",
   "get-default-collation",
   "get-engines",

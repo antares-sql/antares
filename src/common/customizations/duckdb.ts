@@ -23,6 +23,7 @@ export const customizations: Customizations = {
    memoryDatabase: true,
    dataFiles: ['parquet', ...['csv', 'tsv', 'json', 'jsonl', 'ndjson'].flatMap(type => [type, `${type}.gz`, `${type}.zst`])],
    parquetExport: true,
+   dataSummary: true,
    readOnlyMode: true,
    cancelQueries: true,
    // Structure

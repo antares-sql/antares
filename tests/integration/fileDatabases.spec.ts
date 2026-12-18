@@ -271,20 +271,58 @@ describe.runIf(hasEngine('duckdb'))('duckdb parquet export', () => {
    });
 });
 
-describe.runIf(hasEngine('duckdb'))('duckdb parquet export in a transaction', () => {
-   it('never loses the changes not yet committed and never changes the data', async () => {
-      const db = await connect('duckdb', MEMORY_DATABASE);
-      const ipc = fakeIpc();
-      tables({ db } as never, ipc.ipc);
-      const tab = { tabUid: 'T:manual', autocommit: false };
-      await db.raw('CREATE TABLE t AS SELECT range AS id FROM range(10)');
-      await db.raw('INSERT INTO t VALUES (50)', tab);
-      const file = path.join(dir, 'transaction.parquet');
-      for (const query of ['INSERT INTO t VALUES (1) RETURNING *', 'WITH d AS (DELETE FROM t RETURNING *) SELECT * FROM d', 'CALL pragma_version()']) {
-         expect(await ipc.invoke('export-parquet', { uid: 'db', file, overwrite: true, schema: 'main', source: { type: 'query', query }, ...tab }), query).toMatchObject({ status: 'error' });
-         expect((await db.raw('SELECT count(*)::INTEGER AS n FROM t', tab)).rows, query).toEqual([{ n: 11 }]);
+describe.runIf(hasEngine('duckdb'))('duckdb data summary', () => {
+   // eslint-disable-next-line @typescript-eslint/no-explicit-any
+   let db: any;
+   const ipc = fakeIpc();
+   const tab = { tabUid: 'T:manual', autocommit: false };
+   // eslint-disable-next-line @typescript-eslint/no-explicit-any
+   const summary = (source: object, more = {}): Promise<any> => ipc.invoke('get-data-summary', { uid: 'db', tabUid: 'T:summary', schema: 'main', source, ...more });
+   const query = (sql: string) => ({ type: 'query', query: sql });
+   const count = async (args = {}) => (await db.raw('SELECT count(*)::INTEGER AS n FROM t', args)).rows[0].n;
+
+   beforeAll(async () => {
+      db = await connect('duckdb', MEMORY_DATABASE);
+      tables({ db }, ipc.ipc);
+      await db.raw('CREATE TABLE t AS SELECT range::INTEGER AS id, CASE WHEN range % 4 > 0 THEN \'n\' || range % 3 END AS "my name" FROM range(1000)');
+   });
+   afterAll(() => db.destroy());
+
+   it('of a table, with its filters and visible columns', async () => {
+      const table = { type: 'table', schema: 'main', table: 't' };
+      const { response } = await summary(table);
+      expect(response).toMatchObject({
+         rows: 1000,
+         columns: [
+            { name: 'id', type: 'INTEGER', nullPercentage: 0, min: '0', max: '999', average: '499.5' },
+            { name: 'my name', type: 'VARCHAR', nullPercentage: 25, distinct: 3, min: 'n0', max: 'n2', average: null, median: null }
+         ]
+      });
+      expect(response.columns[0].distinct).toBeLessThanOrEqual(1000);
+
+      const filtered = await summary({ ...table, where: ['"id" < 10'], columns: ['id'] });
+      expect(filtered.response).toMatchObject({ rows: 10, columns: [{ name: 'id', max: '9' }] });
+      const none = await summary({ ...table, where: ['"id" < 0'], columns: ['id'] });
+      expect(none.response).toMatchObject({ rows: 0, columns: [{ name: 'id', nullPercentage: null, distinct: 0, min: null }] });
+   });
+
+   it.each(['FROM t', 'WITH x AS (SELECT * FROM t) SELECT * FROM x -- all', 'DESCRIBE t', 'VALUES (1)'])('of a query: %s', async sql => {
+      expect(await summary(query(sql))).toMatchObject({ status: 'success' });
+   });
+
+   it('sees the changes not yet committed, never loses them and never changes the data', async () => {
+      await db.raw('INSERT INTO t VALUES (5000, NULL)', tab);
+      expect((await summary(query('SELECT id FROM t'), tab)).response).toMatchObject({ rows: 1001, columns: [{ max: '5000' }] });
+
+      const file = path.join(dir, 'never.parquet');
+      const refused = ['INSERT INTO t VALUES (1, NULL) RETURNING *', 'WITH d AS (DELETE FROM t RETURNING *) SELECT * FROM d', 'CALL pragma_version()'];
+      for (const sql of refused) {
+         expect(await summary(query(sql), tab), sql).toMatchObject({ status: 'error' });
+         expect(await ipc.invoke('export-parquet', { uid: 'db', file, overwrite: true, schema: 'main', source: query(sql), ...tab }), sql).toMatchObject({ status: 'error' });
+         expect(await count(tab), sql).toBe(1001);
       }
       expect(fs.existsSync(file)).toBe(false);
-      await db.destroy();
+      await db.destroyConnectionToCommit(tab.tabUid);
+      expect(await count()).toBe(1000);
    });
 });

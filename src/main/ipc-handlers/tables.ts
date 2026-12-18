@@ -1,5 +1,6 @@
 import { QueryParams } from 'common/interfaces/antares';
-import { ParquetExportParams, ParquetSource } from 'common/interfaces/dataFiles';
+import { ParquetExportParams, RowsSource } from 'common/interfaces/dataFiles';
+import { DataSummaryParams } from 'common/interfaces/dataSummary';
 import { InsertRowsParams } from 'common/interfaces/tableApis';
 import { changesData } from 'common/libs/sqlStatementSummary';
 import { ipcMain } from 'electron';
@@ -12,7 +13,7 @@ import { validateSender } from '../libs/misc/validateSender';
 import { createHandle, IpcMainLike } from './handle';
 
 /** The rows of a table tab, all the pages */
-const tableQuery = (client: DatabaseClient, { schema, table, where, sortParams, columns }: Extract<ParquetSource, { type: 'table' }>) => {
+const tableQuery = (client: DatabaseClient, { schema, table, where, sortParams, columns }: Extract<RowsSource, { type: 'table' }>) => {
    const query = client
       .select(...(columns?.length ? columns.map(name => client.dialect.quoteIdentifier(name)) : ['*']))
       .schema(schema)
@@ -25,7 +26,7 @@ const tableQuery = (client: DatabaseClient, { schema, table, where, sortParams, 
 /** Runs a read of all the rows of a tab: in its connection for a query, in one of its own, then closed, for a table */
 const runOnSource = async <T>(
    client: DatabaseClient,
-   { source, tabUid, schema, autocommit }: Omit<ParquetExportParams, 'file' | 'overwrite'>,
+   { source, tabUid, schema, autocommit }: DataSummaryParams,
    run: (params: { query: string } & QueryParams) => Promise<T>
 ) => {
    if (source.type === 'query') {
@@ -287,6 +288,11 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
       if (!overwrite && fs.existsSync(file)) throw new Error(`The file "${file}" already exists`);
 
       return await runOnSource(client, { source, tabUid, schema, autocommit }, params => client.exportParquet({ ...params, file }));
+   });
+
+   handle('get-data-summary', async ({ uid, ...params }: DataSummaryParams & { uid: string }) => {
+      const client = requireCapability(connections[uid], 'dataSummary');
+      return await runOnSource(client, params, query => client.getDataSummary(query));
    });
 
    handle('alter-table', async (params) => {

@@ -30,6 +30,8 @@ export interface Customizations {
    dataFiles?: string[];
    /** The engine writes tables and query results to Parquet files */
    parquetExport?: boolean;
+   /** Summary of the columns of tables and query results: minimum, maximum, average, distinct values, nulls... */
+   dataSummary?: boolean;
    /** Recent engine support: "(Preview)" next to its name in the connection panels */
    preview?: boolean;
    cancelQueries?: boolean;
