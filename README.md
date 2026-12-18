@@ -28,35 +28,46 @@ Antares is still under active development and new features arrive with every rel
 ### Connections
 
 - Keep several connections open at the same time, each one in its own workspace.
-- Connect through SSL or an SSH tunnel (MySQL/MariaDB and PostgreSQL), or with a PostgreSQL connection string.
+- Connect through SSL or an SSH tunnel (MySQL/MariaDB, PostgreSQL and SQL Server), or with a PostgreSQL connection string.
 - Read-only mode, to browse a database without the risk of changing it.
 - Organize connections in folders, with custom colors and icons.
-- Export and import your saved connections as a password-encrypted file.
+- Export and import your connections, notes, saved queries and settings as a password-encrypted file.
 
 ### Database structure
 
 - Create, edit and delete databases, schemas and tables, including indexes, foreign keys, check constraints and comments.
 - Manage views (and PostgreSQL materialized views), triggers, stored procedures, functions and scheduled events.
-- Import and export SQL dumps (MySQL/MariaDB and PostgreSQL).
+- See the tables of a schema and their relations in a diagram.
+- Import and export SQL dumps.
+- Manage the users of the server and their privileges (all engines except SQLite).
 - Generate large amounts of fake data to fill tables for testing.
 
 ### Data and queries
 
 - Browse and edit table data, and jump to the row a foreign key points to.
-- Query editor with suggestions and autocompletion: run the whole script, the selected text or just the query under the cursor.
+- Query editor with formatting and autocompletion that knows your schema: run the whole script, the selected text or just the query under the cursor.
+- Turn query results into charts, and save them as images or together with the query.
 - Open and save `.sql` files directly from query tabs.
-- Export results as JSON, CSV, PHP array or SQL INSERT statements.
+- Copy or export results as JSON, CSV, Markdown, PHP array or SQL INSERT statements.
 - Manual commit mode to control transactions yourself.
-- Query history with search through the last 1000 queries of each connection.
+- Searchable query history for each connection.
 - A scratchpad to save named queries, notes and to-dos.
-- View the running processes and kill them (MySQL/MariaDB and PostgreSQL).
+- View the running processes and kill them (MySQL/MariaDB, PostgreSQL and SQL Server).
+
+### AI agents (optional)
+
+- Chat with Claude, GitHub Copilot or a local model through Ollama, next to your queries.
+- Agents read the structure of the database and write SQL in query tabs, but they never run it: you review it and decide.
+- Each connection has to allow them, and you can hide single tables. [Read the guide](https://antares-sql.app/docs/ai-agents/).
 
 ### Workspace
 
-- A clean tab system: keep open every kind of tab you need and restore your previous session at startup.
+- A clean tab system: keep open every kind of tab you need, split them side by side and restore your previous session at startup.
+- A command palette to reach connections, tables and commands from the keyboard.
 - Customizable keyboard shortcuts.
-- Dark and light themes, plus several editor themes.
-- Available in 21 languages.
+- Dark and light themes, and a [gallery of themes](https://github.com/antares-sql/themes) for the whole interface, code editor included, to install from the settings. You can also make your own with the [web theme editor](https://antares-sql.app/theme-editor).
+- Usable with the keyboard alone and with screen readers, with high contrast and color-blind safe themes in the gallery.
+- Available in 21 languages, some of them partially translated.
 
 ## Philosophy
 
@@ -71,7 +82,7 @@ Since Antares SQL is free software, we have no budget for code-signing certifica
 
 ### Linux
 
-Download and run the `.AppImage`, or install Antares from Flathub, the Snap Store, the AUR or our [PPA repository](https://github.com/antares-sql/antares-ppa).
+Download and run the `.AppImage`, install the `.deb` package, or install Antares from Flathub, the Snap Store, the AUR or our [PPA repository](https://github.com/antares-sql/antares-ppa).
 
 ### Windows
 
@@ -122,7 +133,8 @@ Older server versions may connect, but some features may not work (Antares shows
 ## How to contribute
 
 - 🌍 [Translate Antares](https://github.com/antares-sql/antares/wiki/Translate-Antares)
-- 📖 [Contributors Guide](https://github.com/antares-sql/antares/wiki/Contributors-Guide)
+- 📖 [Contributors Guide](CONTRIBUTING.md)
+- 🎨 [Publish a theme](https://github.com/antares-sql/themes#publish-a-theme)
 - 🚧 [Project Board](https://github.com/orgs/antares-sql/projects/3/views/2)
 
 ## Contributors ✨
