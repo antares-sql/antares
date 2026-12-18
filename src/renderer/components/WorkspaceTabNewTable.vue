@@ -230,6 +230,7 @@ import WorkspaceTabPropsTableForeignModal from '@/components/WorkspaceTabPropsTa
 import WorkspaceTabPropsTableIndexesModal from '@/components/WorkspaceTabPropsTableIndexesModal.vue';
 import { useSchemaTables } from '@/composables/useSchemaTables';
 import Tables from '@/ipc-api/Tables';
+import { progressiveName } from '@/libs/progressiveName';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
@@ -369,10 +370,9 @@ const clearChanges = () => {
 };
 
 const addField = () => {
-   const uid = uidGen();
    localFields.value.push({
-      _antares_id: uid,
-      name: `${t('database.field', 1)}_${uid.substring(0, 4)}`,
+      _antares_id: uidGen(),
+      name: progressiveName(t('database.field', 1), localFields.value.map(field => field.name)),
       key: '',
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       type: (workspace.value.dataTypes[0] as any).types[0].name,
