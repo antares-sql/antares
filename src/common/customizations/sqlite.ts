@@ -17,7 +17,9 @@ export const customizations: Customizations = {
       'NO ACTION'
    ],
    // Core
+   // No memoryDatabase: tabs with autocommit off, exports and imports open the file again and would find an empty database
    fileConnection: true,
+   newDatabaseFile: ['db', 'sqlite', 'sqlite3'],
    // Structure
    schemas: false,
    tables: true,

@@ -157,7 +157,10 @@ const FEATURES: [keyof Customizations, string][] = [
    ['sshConnection', 'SSH tunnel'],
    ['sslConnection', 'SSL connection'],
    ['connectionString', 'Connection string'],
-   ['readOnlyMode', 'Read-only connections']
+   ['readOnlyMode', 'Read-only connections'],
+   ['memoryDatabase', 'In-memory databases (checkbox in the connection panel; lost when disconnecting)'],
+   ['newDatabaseFile', 'Create a new database file (New button in the connection panel)'],
+   ['dataFiles', 'Query data files (CSV, JSON, Parquet) in place: drop them on the workspace, or "Open data file" above the database explorer']
 ];
 
 const ENGINE_NAMES: Record<ClientCode, string> = {
@@ -175,7 +178,7 @@ function featuresHelp (engine: { client: ClientCode; version: string } | null) {
    if (!engine || !base) return { note: 'Engine of this connection unknown: features vary by engine.' };
 
    const resolved = applyVersion(base, engine.version.replace(/^[^\d]*/, ''));
-   const has = (flag: keyof Customizations) => resolved[flag] === true;
+   const has = (flag: keyof Customizations) => resolved[flag] === true || Array.isArray(resolved[flag]);
 
    return {
       engine: ENGINE_NAMES[engine.client] ?? engine.client,

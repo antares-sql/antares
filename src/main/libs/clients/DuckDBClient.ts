@@ -1,6 +1,7 @@
 import type { DuckDBConnection, DuckDBMaterializedResult, DuckDBResult, DuckDBType, DuckDBValue } from '@duckdb/node-api';
 import * as antares from 'common/interfaces/antares';
 import { removeComments } from 'common/libs/sqlUtils';
+import { uidGen } from 'common/libs/uidGen';
 
 import { CancelQueriesCapability, DatabaseClient, DbConfigCapability, SchemasCapability, TableCheckCapability, TableDdlCapability, TableRef } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
@@ -42,6 +43,8 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
 
    constructor (args: antares.ClientParams) {
       super(args);
+      // Connecting again (e.g. after a reload of the window) finds the same database in memory
+      this._params = { ...this._params, memoryId: this._params.memoryId ?? args.uid ?? uidGen() };
       this._connections = new DuckDBConnections(this._params, this._dialect);
    }
 
@@ -85,7 +88,8 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
    }
 
    async getDbConfig () {
-      return { databasePath: this._params.databasePath, readonly: this._params.readonly };
+      const { databasePath, readonly, memoryId } = this._params;
+      return { databasePath, readonly, memoryId };
    }
 
    ping () {

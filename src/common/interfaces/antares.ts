@@ -41,7 +41,7 @@ export interface ClientParams {
    params:
       mysql.ConnectionOptions & {schema: string; ssl?: mysql.SslOptions; ssh?: SSHConfig; readonly: boolean}
       | pg.ClientConfig & {schema: string; ssl?: mysql.SslOptions; ssh?: SSHConfig; readonly: boolean}
-      | { databasePath: string; readonly: boolean };
+      | { databasePath: string; readonly: boolean; memoryId?: string };
    poolSize?: number;
    logger?: () => void;
    querySplitter?: (sql: string, clieng?: string) => string[];

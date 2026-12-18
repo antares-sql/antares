@@ -34,7 +34,7 @@ const ctx = (fields: Partial<PaletteContext> = {}): PaletteContext => ({
       tools: { usersManagement: true, processesList: true, variables: false },
       readonly: false,
       schema: 'public',
-      explorer: { schemas: true, schemaExport: true, schemaImport: true },
+      explorer: { schemas: true, schemaExport: true, schemaImport: true, dataFiles: true },
       creatable: ['table', 'view', 'trigger-function']
    },
    notes: [],
@@ -89,7 +89,7 @@ describe('command palette items', () => {
 
    it('explorer actions on the connection and on the current schema', () => {
       const all = commandsWith({});
-      expect(all).toEqual(expect.arrayContaining(['refresh-structure', 'disconnect-workspace', 'create-new-schema', 'open-schema-diagram', 'export-schema', 'import-schema']));
+      expect(all).toEqual(expect.arrayContaining(['refresh-structure', 'disconnect-workspace', 'create-new-schema', 'open-data-file', 'open-schema-diagram', 'export-schema', 'import-schema']));
 
       const noSchema = commandsWith({ schema: null });
       expect(noSchema).toEqual(expect.arrayContaining(['refresh-structure', 'disconnect-workspace', 'create-new-schema']));
@@ -97,8 +97,9 @@ describe('command palette items', () => {
       expect(noSchema).not.toContain('export-schema');
 
       expect(commandsWith({ readonly: true })).not.toContain('import-schema');
-      const limited = commandsWith({ explorer: { schemas: false, schemaExport: false, schemaImport: false } });
+      const limited = commandsWith({ explorer: { schemas: false, schemaExport: false, schemaImport: false, dataFiles: false } });
       expect(limited).not.toContain('create-new-schema');
+      expect(limited).not.toContain('open-data-file');
       expect(limited).not.toContain('export-schema');
       expect(limited).not.toContain('import-schema');
       expect(commandsWith({ connected: false })).not.toContain('refresh-structure');

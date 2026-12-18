@@ -19,6 +19,10 @@ export const customizations: Customizations = {
    ],
    // Core
    fileConnection: true,
+   newDatabaseFile: ['duckdb', 'db'],
+   memoryDatabase: true,
+   dataFiles: ['parquet', ...['csv', 'tsv', 'json', 'jsonl', 'ndjson'].flatMap(type => [type, `${type}.gz`, `${type}.zst`])],
+   dataFileQuery: 'SELECT * FROM {file}',
    readOnlyMode: true,
    cancelQueries: true,
    // Structure

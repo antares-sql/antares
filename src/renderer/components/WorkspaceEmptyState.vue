@@ -1,7 +1,11 @@
 <template>
    <div class="column col-12 empty">
       <div class="empty-icon">
-         <img :src="logos[appearance]" width="200">
+         <img
+            :src="logos[appearance]"
+            width="200"
+            draggable="false"
+         >
       </div>
       <p class="h6 empty-subtitle">
          {{ t('application.noOpenTabs') }}
@@ -15,6 +19,19 @@
             />
             {{ t('application.openNewTab') }}
          </button>
+         <template v-if="workspace.customizations.dataFiles">
+            <button class="btn btn-gray d-flex mt-2" @click="emit('open-data-file')">
+               <BaseIcon
+                  icon-name="file-text+arrow"
+                  :size="24"
+                  class="mr-2"
+               />
+               {{ t('database.openDataFile') }}
+            </button>
+            <p class="empty-drop-hint">
+               {{ t('database.dropDataFileHint') }}
+            </p>
+         </template>
       </div>
    </div>
 </template>
@@ -29,7 +46,7 @@ import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
 
-const emit = defineEmits(['new-tab']);
+const emit = defineEmits(['new-tab', 'open-data-file']);
 
 const logos = {
    light: require('../images/logo-light.svg') as string,
@@ -61,5 +78,16 @@ changeBreadcrumbs({ schema: workspace.value.breadcrumbs.schema });
     align-items: center;
     margin-left: auto;
     margin-right: auto;
+
+    .empty-action {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .empty-drop-hint {
+      margin: 0.4rem 0 0;
+      opacity: 0.8;
+    }
   }
 </style>

@@ -35,6 +35,15 @@
                      @click="showNewDBModal"
                   />
                </div>
+               <div v-if="customizations.dataFiles" :title="t('database.openDataFile')">
+                  <BaseIcon
+                     v-button="t('database.openDataFile')"
+                     icon-name="file-text+arrow"
+                     :size="18"
+                     class="c-hand mr-2"
+                     @click="emit('open-data-file')"
+                  />
+               </div>
                <div v-if="hasTools" class="dropdown tools-dropdown">
                   <a
                      class="dropdown-toggle c-hand mr-2"
@@ -288,7 +297,7 @@ const props = defineProps({
 });
 
 /** The modals of the tools are in the workspace: the command palette opens them too */
-const emit = defineEmits(['show-users', 'show-processes', 'show-variables']);
+const emit = defineEmits(['show-users', 'show-processes', 'show-variables', 'open-data-file']);
 
 const { getConnectionName } = useConnectionsStore();
 const { addNotification } = useNotificationsStore();
@@ -518,6 +527,7 @@ const paletteListeners: [string, () => void][] = [
    ['refresh-structure', () => refresh()],
    ['disconnect-workspace', () => disconnectWorkspace(props.connection.uid)],
    ['create-new-schema', showNewDBModal],
+   ['open-data-file', () => emit('open-data-file')],
    ['open-schema-diagram', () => currentSchema() && openSchemaDiagramTab(currentSchema())],
    ['export-schema', () => currentSchema() && showExportModal(currentSchema())],
    ['import-schema', () => currentSchema() && importSchema(currentSchema())],

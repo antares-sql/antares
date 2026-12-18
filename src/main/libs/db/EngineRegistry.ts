@@ -22,6 +22,8 @@ export interface EngineDefinition {
    createExporter? (client: DatabaseClient, tables: exporter.TableParams[], options: exporter.ExportOptions): antares.Exporter;
    /** SQL file import (import worker) */
    createImporter? (client: DatabaseClient, options: importer.ImportOptions): Promise<antares.Importer>;
+   /** Creates an empty database file, where there is none yet */
+   createDatabaseFile? (databasePath: string): Promise<void>;
    /** Exports and imports run in the main process: a worker thread could not open the database file again */
    transfersInMain?: boolean;
 }

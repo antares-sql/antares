@@ -1,4 +1,4 @@
-import { ConnectionParams, IpcResponse } from 'common/interfaces/antares';
+import { ClientCode, ConnectionParams, IpcResponse } from 'common/interfaces/antares';
 import { ipcRenderer } from 'electron';
 
 import { unproxify } from '../libs/unproxify';
@@ -22,6 +22,11 @@ export default class {
 
    static disconnect (uid: string): Promise<void> {
       return ipcRenderer.invoke('disconnect', uid);
+   }
+
+   /** Creates an empty database file; the response is `exists` when the file is already there (left as it is) */
+   static createDatabaseFile (params: { client: ClientCode; databasePath: string }): Promise<IpcResponse<'created' | 'exists'>> {
+      return ipcRenderer.invoke('create-database-file', params);
    }
 
    /** Answer to an `ssh-host-key-request` of main: true trusts the SSH server's key */

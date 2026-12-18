@@ -1,5 +1,19 @@
 <template>
-   <div v-show="isSelected" class="workspace column columns col-gapless">
+   <div
+      v-show="isSelected"
+      class="workspace column columns col-gapless"
+      @dragover.capture="onFilesDragover"
+      @dragleave="onFilesDragleave"
+      @drop.capture="onFilesDrop"
+   >
+      <div
+         v-if="isDraggingFiles"
+         class="workspace-files-drop"
+         aria-hidden="true"
+      >
+         <BaseIcon icon-name="file-text+arrow" :size="48" />
+         <span>{{ t('database.dropToQuery') }}</span>
+      </div>
       <WorkspaceTabsContext
          v-if="isTabContext"
          :context-event="contextEvent"
@@ -25,6 +39,7 @@
          @show-users="showUsersModal"
          @show-processes="showProcessesModal"
          @show-variables="showVariablesModal"
+         @open-data-file="openDataFile"
       />
       <div class="workspace-tabs column" role="main">
          <div
@@ -166,6 +181,7 @@
                v-if="!draggableTabs.length"
                class="workspace-tab-pane"
                @new-tab="addQueryTab()"
+               @open-data-file="openDataFile"
             />
             <!-- One list for both groups: moving a tab to the other group doesn't remount it -->
             <div
@@ -435,6 +451,7 @@ import WorkspaceTabSchemaDiagram from '@/components/WorkspaceTabSchemaDiagram.vu
 import WorkspaceTabsContext from '@/components/WorkspaceTabsContext.vue';
 import WorkspaceTabsMenu from '@/components/WorkspaceTabsMenu.vue';
 import WorkspaceTabTable from '@/components/WorkspaceTabTable.vue';
+import { useDataFiles } from '@/composables/useDataFiles';
 import Connection from '@/ipc-api/Connection';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { aiTabState } from '@/libs/ai/tabActionsDeps';
@@ -485,6 +502,8 @@ const { aiEnabled, aiPanelOpen } = storeToRefs(settingsStore);
 const props = defineProps({
    connection: Object as Prop<ConnectionParams>
 });
+
+const { isDraggingFiles, openDataFile, onFilesDragover, onFilesDragleave, onFilesDrop } = useDataFiles(props.connection.uid);
 
 const wheelBars = new WeakSet<HTMLElement>();
 const isProcessesModal = ref(false);
@@ -1011,6 +1030,23 @@ body.is-resizing-tab-groups {
 .workspace {
   padding: 0;
   margin: 0;
+  position: relative;
+
+  // The drag goes on to the elements below: scripts can still be dropped on the code editors
+  .workspace-files-drop {
+    position: absolute;
+    inset: 0;
+    z-index: 100; // over the tools of the query editor
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    font-size: 1rem;
+    border: 2px dashed var(--primary-color);
+    background: color-mix(in srgb, var(--bg-app) 90%, transparent);
+  }
 
   // Tabs and console share the height, like the panel of VS Code: the console is below the tabs, not over them
   .workspace-tabs {

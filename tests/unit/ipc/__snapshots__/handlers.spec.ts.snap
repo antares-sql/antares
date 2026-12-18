@@ -17,6 +17,7 @@ exports[`IPC handlers > registers every channel once 1`] = `
   "check-connection",
   "commit-tab",
   "connect",
+  "create-database-file",
   "create-function",
   "create-materialized-view",
   "create-routine",

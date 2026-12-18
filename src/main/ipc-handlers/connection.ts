@@ -1,11 +1,13 @@
 import * as antares from 'common/interfaces/antares';
 import { ipcMain } from 'electron';
+import * as fs from 'fs';
 
 import { buildClientParams } from '../libs/db/core/connectionParams';
 import { DatabaseClient } from '../libs/db/core/contracts';
-import { createClient } from '../libs/db/EngineRegistry';
+import { createClient, getEngine } from '../libs/db/EngineRegistry';
 import { validateSender } from '../libs/misc/validateSender';
-import { IpcMainLike } from './handle';
+import { createHandle, IpcMainLike } from './handle';
+
 const isAborting: Record<string, boolean> = {};
 
 /** Closes a client (pool, tab connections, SSH tunnel) without letting a closing error replace the real one */
@@ -134,6 +136,13 @@ export default (
          else
             return { status: 'abort', response: 'Connection aborted' };
       }
+   });
+
+   // A file already there is never replaced, whatever the user answered to the system dialog
+   createHandle(ipc)('create-database-file', async ({ client, databasePath }: { client: antares.ClientCode; databasePath: string }) => {
+      if (fs.existsSync(databasePath)) return 'exists';
+      await getEngine(client).createDatabaseFile(databasePath);
+      return 'created';
    });
 
    ipc.on('abort-connection', (event, uid) => {

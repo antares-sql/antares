@@ -1,5 +1,6 @@
 import type { DuckDBConnection, DuckDBInstance } from '@duckdb/node-api';
 import * as antares from 'common/interfaces/antares';
+import { isMemoryDatabase, MEMORY_DATABASE } from 'common/libs/fileDatabases';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -9,6 +10,8 @@ import { DuckDBDialect } from './DuckDBDialect';
 export interface DuckDBParams {
    databasePath: string;
    readonly: boolean;
+   /** Which database in memory: clients with the same id share it */
+   memoryId?: string;
 }
 
 interface SharedInstance {
@@ -23,13 +26,16 @@ interface SharedInstance {
  */
 const instances = new Map<string, SharedInstance>();
 
-const instanceKey = (databasePath: string) => {
+const instanceKey = ({ databasePath, memoryId }: DuckDBParams) => {
+   if (isMemoryDatabase(databasePath)) return `${MEMORY_DATABASE}${memoryId}`;
+
    const resolved = path.resolve(databasePath);
    return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
 };
 
-async function openInstance ({ databasePath, readonly }: DuckDBParams): Promise<DuckDBInstance> {
-   const key = instanceKey(databasePath);
+async function openInstance (params: DuckDBParams): Promise<DuckDBInstance> {
+   const { databasePath, readonly } = params;
+   const key = instanceKey(params);
    let shared = instances.get(key);
 
    if (shared && shared.readonly !== !!readonly) {
@@ -38,7 +44,7 @@ async function openInstance ({ databasePath, readonly }: DuckDBParams): Promise<
    }
 
    if (!shared) {
-      if (!fs.existsSync(databasePath)) // DuckDB would create an empty database
+      if (!isMemoryDatabase(databasePath) && !fs.existsSync(databasePath)) // DuckDB would create an empty database
          throw new Error(`Cannot open database "${databasePath}": the file does not exist`);
 
       // Loaded on the first connection: the native library is over 60 MB
@@ -60,13 +66,18 @@ async function openInstance ({ databasePath, readonly }: DuckDBParams): Promise<
    }
 }
 
-async function releaseInstance (databasePath: string) {
-   const key = instanceKey(databasePath);
+async function releaseInstance (params: DuckDBParams) {
+   const key = instanceKey(params);
    const shared = instances.get(key);
    if (!shared || --shared.users > 0) return;
 
    instances.delete(key);
    (await shared.instance).closeSync();
+}
+
+export async function createDatabaseFile (databasePath: string) {
+   const duckdb = await import('@duckdb/node-api');
+   (await duckdb.DuckDBInstance.create(databasePath)).closeSync();
 }
 
 /** A DuckDB connection runs one query at a time: the others wait for their turn */
@@ -270,7 +281,7 @@ export class DuckDBConnections {
          await Promise.all(pool.map(session => session.close()));
       }
       finally {
-         await releaseInstance(this._params.databasePath);
+         await releaseInstance(this._params);
       }
    }
 }

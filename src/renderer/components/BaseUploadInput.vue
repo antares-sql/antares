@@ -7,7 +7,8 @@
       <span class="file-uploader-message">
          <BaseIcon
             icon-name="folder-open"
-            class="mr-1 mt-1"
+            class="mt-1"
+            :class="{'mr-1': message}"
             :size="18"
          />{{ message }}
       </span>

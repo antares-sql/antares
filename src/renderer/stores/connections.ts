@@ -1,5 +1,6 @@
 import customizations from 'common/customizations';
 import { ConnectionParams } from 'common/interfaces/antares';
+import { isMemoryDatabase } from 'common/libs/fileDatabases';
 import { DEBUG_CONNECTION_PREFIX, DebugFolder, getDebugFolders } from 'common/libs/testConnections';
 import { uidGen } from 'common/libs/uidGen';
 import * as crypto from 'crypto';
@@ -170,6 +171,8 @@ export const useConnectionsStore = defineStore('connections', {
                connectionName = connection.name;
             else if (connection.ask)
                connectionName = `${connection.host}:${connection.port}`;
+            else if (isMemoryDatabase(connection.databasePath))
+               connectionName = i18n.global.t('connection.memoryDatabase');
             else if (connection.databasePath) {
                let string = connection.databasePath.split(/[/\\]+/).pop();
 
