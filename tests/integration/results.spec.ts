@@ -33,6 +33,35 @@ for (const engine of getTestEngines()) {
          }
       });
 
+      // SQLite returned none: foreign keys had no select in the grid and no mark in the insert rows modal
+      it('returns the foreign keys of the table', async () => {
+         const client = await engine.connect();
+         const q = (id: string) => engine.name === 'mysql' || engine.name === 'maria' ? `\`${id}\`` : `"${id}"`;
+         const table = (id: string) => ['firebird', 'sqlite'].includes(engine.name) ? q(id) : `${q(engine.schema)}.${q(id)}`;
+         const drop = async () => {
+            for (const id of ['it_fk_child', 'it_fk_parent'])
+               await client.raw(`DROP TABLE ${table(id)}`).catch((): null => null);
+         };
+         try {
+            await drop();
+            await client.raw(`CREATE TABLE ${table('it_fk_parent')} (${q('id')} INTEGER NOT NULL PRIMARY KEY)`);
+            await client.raw(`CREATE TABLE ${table('it_fk_child')} (
+               ${q('id')} INTEGER NOT NULL PRIMARY KEY,
+               ${q('parent_id')} INTEGER,
+               FOREIGN KEY (${q('parent_id')}) REFERENCES ${table('it_fk_parent')} (${q('id')})
+            )`);
+
+            // Same query as the table data tab (ipc-handlers/tables.ts)
+            const { keys } = await client.select('*').schema(engine.schema).from('it_fk_child').run({ details: true, schema: engine.schema });
+            expect(keys).toHaveLength(1);
+            expect(keys[0]).toMatchObject({ field: 'parent_id', refTable: 'it_fk_parent', refField: 'id' });
+         }
+         finally {
+            await drop();
+            await client.destroy();
+         }
+      });
+
       // #1040: only the first result set of a procedure was shown
       it('returns every result set of a procedure', async ({ skip }) => {
          if (engine.name !== 'mysql' && engine.name !== 'maria') skip();

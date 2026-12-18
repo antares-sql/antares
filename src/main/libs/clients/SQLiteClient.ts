@@ -679,6 +679,9 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
 
                            return field;
                         });
+
+                        // Key usage (foreign keys)
+                        keysArr.push(...await this.getKeyUsage(paramObj) as unknown as antares.QueryForeign[]);
                      }
                      catch (err) {
                         reject(err);
