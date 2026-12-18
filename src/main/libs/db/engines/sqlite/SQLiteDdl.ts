@@ -112,6 +112,11 @@ export class SQLiteDdl extends DdlGenerator {
       return sql;
    }
 
+   renameTable (params: { schema: string; table: string; name: string }): string {
+      const sql = `ALTER TABLE ${this._ref(params.schema, params.table)} RENAME TO ${this._q(params.name)}`;
+      return sql;
+   }
+
    dropTable (params: { schema: string; table: string }): string {
       const sql = `DROP TABLE ${this._ref(params.schema, params.table)}`;
       return sql;

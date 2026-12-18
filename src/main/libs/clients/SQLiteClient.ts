@@ -391,12 +391,16 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
 
       await this.dropTable(params);
 
+      // A new name is set at the end by RENAME, which updates the foreign keys of the other tables.
+      // Not if only its case changes: RENAME refuses it, and the foreign keys still match
+      const isRenamed = tableStructure.name.toLowerCase() !== table.toLowerCase();
+
       const createTableParams = {
          schema: schema,
          fields: tableStructure.fields,
          foreigns: tableStructure.foreigns,
          indexes: tableStructure.indexes.filter(index => !index.name.includes('sqlite_autoindex')),
-         options: { name: tableStructure.name }
+         options: { name: isRenamed ? table : tableStructure.name }
       };
       await this.createTable(createTableParams);
       const insertFields = createTableParams.fields
@@ -432,6 +436,9 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
       // Recreates triggers
       for (const trigger of remappedTriggers)
          await this.createTrigger(trigger);
+
+      if (isRenamed)
+         await this.raw(this._ddl.renameTable({ schema, table, name: tableStructure.name }), { split: false });
 
       if (violations) {
          for (const [name, count] of violations) {

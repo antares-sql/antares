@@ -8,7 +8,8 @@ import { getTestEngines } from './helpers/engines';
 
 const PARENT = 'it_fk_genres';
 const CHILDREN = { 'NO ACTION': 'it_fk_tracks', CASCADE: 'it_fk_tracks_cascade', 'SET NULL': 'it_fk_tracks_null' };
-const NAMES = [...Object.values(CHILDREN), PARENT];
+const RENAMED = 'it_fk_styles';
+const NAMES = [...Object.values(CHILDREN), PARENT, RENAMED];
 
 for (const engine of getTestEngines().filter(e => e.name === 'sqlite')) {
    describe.sequential(`${engine.name} alter table referenced by foreign keys`, () => {
@@ -87,6 +88,50 @@ for (const engine of getTestEngines().filter(e => e.name === 'sqlite')) {
             await expect(client.raw(`INSERT INTO "${child}" VALUES (13, 99)`)).rejects.toThrow(/FOREIGN KEY/);
          });
       }
+
+      for (const enabled of [1, 0]) {
+         it(`renames the table in the foreign keys of the other tables (foreign_keys = ${enabled})`, async () => {
+            const child = await createChild('CASCADE');
+            const before = await rowsOf(child);
+            await client.raw(`PRAGMA foreign_keys = ${enabled}`);
+
+            await addNote(PARENT, { name: RENAMED });
+
+            expect(await columnNames(PARENT)).toEqual([]);
+            expect(await rowsOf(RENAMED)).toHaveLength(2);
+            expect(await rowsOf(child)).toEqual(before);
+            expect((await client.getKeyUsage({ schema, table: child }))[0].refTable).toBe(RENAMED);
+            expect(await foreignKeys()).toBe(enabled);
+         });
+      }
+
+      it('renames a table that references itself, with indexes, triggers and AUTOINCREMENT', async () => {
+         await client.raw(`DROP TABLE "${PARENT}"`);
+         await client.raw(`CREATE TABLE "${PARENT}" (id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, parent_id INTEGER REFERENCES "${PARENT}" (id))`);
+         await client.raw(`INSERT INTO "${PARENT}" VALUES (1, NULL), (2, 1), (3, 1)`);
+         await client.raw(`DELETE FROM "${PARENT}" WHERE id = 3`);
+         await client.raw(`CREATE TRIGGER it_fk_trigger AFTER INSERT ON "${PARENT}" BEGIN UPDATE "${PARENT}" SET parent_id = 1 WHERE id = NEW.id; END`, { split: false });
+         const foreigns = [{ constraintName: 'it_fk', field: 'parent_id', refTable: PARENT, refField: 'id', onUpdate: 'NO ACTION', onDelete: 'NO ACTION' }];
+         const indexes = [PRIMARY, { name: 'it_fk_index', type: 'INDEX', fields: ['parent_id'] }];
+
+         await addNote(PARENT, { name: RENAMED, foreigns, indexes });
+
+         expect((await client.getKeyUsage({ schema, table: RENAMED }))[0].refTable).toBe(RENAMED);
+         expect((await client.getTableIndexes({ schema, table: RENAMED })).map((i: { name: string }) => i.name)).toContain('it_fk_index');
+         await client.raw(`INSERT INTO "${RENAMED}" (parent_id) VALUES (NULL)`);
+         expect((await rowsOf(RENAMED)).pop()).toMatchObject({ id: 4, parent_id: 1 }); // Next id kept, trigger run
+      });
+
+      it('changes only the case of the name', async () => {
+         const child = await createChild('CASCADE');
+         const before = await rowsOf(child);
+
+         await addNote(PARENT, { name: PARENT.toUpperCase() });
+
+         const { rows } = await client.raw(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = '${PARENT}' COLLATE NOCASE`);
+         expect(rows).toEqual([{ name: PARENT.toUpperCase() }]);
+         expect(await rowsOf(child)).toEqual(before);
+      });
 
       it('leaves the foreign keys disabled if they were', async () => {
          await createChild('CASCADE');
