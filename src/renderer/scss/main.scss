@@ -475,7 +475,7 @@ option:checked {
 
 .select__option--highlight {
   background: var(--primary-color);
-  text-shadow: 0 0 15px #000;
+  color: var(--primary-color-text);
 }
 
 .form-input {
