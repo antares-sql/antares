@@ -29,6 +29,7 @@ const ctx = (fields: Partial<PaletteContext> = {}): PaletteContext => ({
       connected: true,
       selectedTabType: 'query',
       tabs: [{ uid: 't1', type: 'query', index: 1, content: 'SELECT *\nFROM actor' }],
+      hasClosedTabs: false,
       structure: [{ name: 'public', tables: [{ name: 'actor', type: 'table' }, { name: 'actor_info', type: 'view' }] }],
       tools: { usersManagement: true, processesList: true, variables: false },
       readonly: false,
@@ -124,6 +125,9 @@ describe('command palette items', () => {
 
       const twoTabs = commandsWith({ tabs: [...ctx().selected.tabs, { uid: 't2', type: 'data', elementName: 'actor' }] });
       expect(twoTabs).toEqual(expect.arrayContaining(['next-tab', 'prev-tab']));
+
+      expect(oneTab).not.toContain('reopen-closed-tab');
+      expect(commandsWith({ selectedTabType: null, tabs: [], hasClosedTabs: true })).toContain('reopen-closed-tab');
 
       const noTab = commandsWith({ selectedTabType: null, tabs: [] });
       expect(noTab).toContain('open-new-tab');

@@ -479,6 +479,7 @@ export const itIT = {
       mainNavigation: 'Navigazione principale',
       openTabs: 'Schede aperte',
       recentlyClosed: 'Chiuse di recente',
+      reopenClosedTab: 'Riapri l\'ultima scheda chiusa',
       databaseExplorer: 'Esplora database',
       minimize: 'Riduci a icona',
       maximize: 'Ingrandisci',

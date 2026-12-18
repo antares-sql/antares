@@ -503,6 +503,7 @@ export const enUS = {
       mainNavigation: 'Main navigation',
       openTabs: 'Open tabs',
       recentlyClosed: 'Recently closed',
+      reopenClosedTab: 'Reopen the last closed tab',
       databaseExplorer: 'Database explorer',
       minimize: 'Minimize',
       maximize: 'Maximize',

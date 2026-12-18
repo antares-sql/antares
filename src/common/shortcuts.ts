@@ -3,6 +3,7 @@ export const shortcutEvents: Record<string, { i18n: string; i18nParam?: string |
    'run-query-at-cursor': { i18n: 'application.runQueryAtCursor', context: 'tab' },
    'open-new-tab': { i18n: 'application.openNewTab', context: 'tab' },
    'close-tab': { i18n: 'application.closeTab', context: 'tab' },
+   'reopen-closed-tab': { i18n: 'application.reopenClosedTab' },
    'format-query': { i18n: 'database.formatQuery', context: 'tab' },
    'kill-query': { i18n: 'database.killQuery', context: 'tab' },
    'query-history': { i18n: 'database.queryHistory', context: 'tab' },
@@ -113,6 +114,11 @@ const shortcuts: ShortcutRecord[] = [
    {
       event: 'close-tab',
       keys: ['CommandOrControl+W'],
+      os: ['darwin', 'linux', 'win32']
+   },
+   {
+      event: 'reopen-closed-tab',
+      keys: ['Shift+CommandOrControl+T'],
       os: ['darwin', 'linux', 'win32']
    },
    {

@@ -963,6 +963,7 @@ const onCloseTab = () => {
 const tabShortcutListeners: [string, () => void][] = [
    ['open-new-tab', () => addQueryTab()],
    ['close-tab', onCloseTab],
+   ['reopen-closed-tab', () => reopenTab({ uid: props.connection.uid })],
    ['next-tab', () => selectNextTab({ uid: props.connection.uid })],
    ['prev-tab', () => selectPrevTab({ uid: props.connection.uid })],
    // Emitted by the command palette

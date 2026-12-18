@@ -148,6 +148,7 @@ const context = computed((): PaletteContext => {
             uid: workspace.uid,
             connected: workspace.connectionStatus === 'connected',
             selectedTabType: workspace.tabs.find(tab => tab.uid === workspace.selectedTab)?.type ?? null,
+            hasClosedTabs: workspacesStore.getClosedTabs(workspace.uid).length > 0,
             tabs: workspace.tabs.map(tab => ({
                uid: tab.uid,
                type: tab.type,

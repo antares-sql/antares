@@ -58,6 +58,8 @@ export interface PaletteContext {
       /** Type of the selected tab, null without tabs */
       selectedTabType: string | null;
       tabs: PaletteTab[];
+      /** Some closed tab can be opened again */
+      hasClosedTabs: boolean;
       /** Loaded schemas only */
       structure: { name: string; tables: { name: string; type: string }[] }[];
       /** Tools of the workspace tools menu the engine has (customizations) */
@@ -96,6 +98,7 @@ const isEditTab = (s: Selected) => !!s.selectedTabType && /^new-|-props$/.test(b
 const WORKSPACE_COMMANDS: Record<string, (s: Selected) => boolean> = {
    'open-new-tab': () => true,
    'close-tab': s => !!s.selectedTabType,
+   'reopen-closed-tab': s => s.hasClosedTabs,
    'next-tab': s => s.tabs.length > 1,
    'prev-tab': s => s.tabs.length > 1,
    'run-or-reload': s => isQueryTab(s) || isDataTab(s) || s.selectedTabType === 'schema-diagram',
@@ -123,6 +126,7 @@ const COMMAND_ICONS: Record<string, string> = {
    'run-query-at-cursor': 'play',
    'open-new-tab': 'plus',
    'close-tab': 'x',
+   'reopen-closed-tab': 'undo',
    'format-query': 'brush',
    'kill-query': 'power',
    'query-history': 'history',
