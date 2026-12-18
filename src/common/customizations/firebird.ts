@@ -47,6 +47,13 @@ export const customizations: Customizations = {
    // Settings
    elementsWrapper: '"',
    stringsWrapper: '\'',
+   currentDefaults: {
+      DATE: 'CURRENT_DATE',
+      TIME: 'CURRENT_TIME',
+      TIMESTAMP: 'CURRENT_TIMESTAMP',
+      'TIME WITH TIME ZONE': 'CURRENT_TIME',
+      'TIMESTAMP WITH TIME ZONE': 'CURRENT_TIMESTAMP'
+   },
    tableAdd: true,
    tableSettings: true,
    tableRealCount: true,

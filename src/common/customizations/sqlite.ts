@@ -26,6 +26,11 @@ export const customizations: Customizations = {
    // Settings
    elementsWrapper: '"',
    stringsWrapper: '\'',
+   currentDefaults: {
+      DATE: 'CURRENT_DATE',
+      TIME: 'CURRENT_TIME',
+      DATETIME: 'CURRENT_TIMESTAMP'
+   },
    tableAdd: true,
    tableDuplicate: true,
    viewAdd: true,
