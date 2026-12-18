@@ -1,4 +1,5 @@
-import { TableField } from 'common/interfaces/antares';
+import { resolveCustomizations } from 'common/customizations/resolve';
+import { ClientCode, TableField } from 'common/interfaces/antares';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -254,8 +255,32 @@ describe('defaultPreview', () => {
 });
 
 describe('expressionSuggestions', () => {
-   it('suggests CURRENT_TIMESTAMP for date and time columns only', () => {
-      expect(expressionSuggestions('time')).toEqual(['CURRENT_TIMESTAMP']);
-      expect(expressionSuggestions('string')).toEqual([]);
+   const suggest = (client: ClientCode, version: string, field: Partial<TableField>) =>
+      expressionSuggestions(f(field), resolveCustomizations(client, version));
+
+   it('suggests the current date, time or timestamp by column type', () => {
+      expect(suggest('pg', '16.0', { type: 'DATE' })).toEqual(['CURRENT_DATE']);
+      expect(suggest('pg', '16.0', { type: 'TIME WITHOUT TIME ZONE' })).toEqual(['CURRENT_TIME']);
+      expect(suggest('pg', '16.0', { type: 'TIMESTAMP WITH TIME ZONE' })).toEqual(['CURRENT_TIMESTAMP']);
+      expect(suggest('mssql', '16.0', { type: 'DATE' })).toEqual(['CURRENT_TIMESTAMP']); // No CURRENT_DATE
+   });
+
+   it('suggests nothing for types without a current value', () => {
+      expect(suggest('pg', '16.0', { type: 'INTERVAL' })).toEqual([]);
+      expect(suggest('pg', '16.0', { type: 'TIMESTAMP WITH TIME ZONE', isArray: true })).toEqual([]);
+      expect(suggest('mysql', '8.4.0', { type: 'VARCHAR' })).toEqual([]);
+   });
+
+   it('uses expression defaults on MySQL only where supported', () => {
+      expect(suggest('mysql', '8.0.13', { type: 'DATE' })).toEqual(['(CURRENT_DATE)']);
+      expect(suggest('mysql', '8.0.12', { type: 'DATE' })).toEqual([]);
+      expect(suggest('mysql', '5.7.44', { type: 'DATETIME' })).toEqual(['CURRENT_TIMESTAMP']);
+      expect(suggest('maria', '10.3.0', { type: 'DATE' })).toEqual(['(CURRENT_DATE)']);
+   });
+
+   it('repeats the precision of the column on MySQL', () => {
+      expect(suggest('mysql', '8.4.0', { type: 'DATETIME', datePrecision: 3 })).toEqual(['CURRENT_TIMESTAMP(3)']);
+      expect(suggest('mysql', '8.4.0', { type: 'DATETIME', datePrecision: 0 })).toEqual(['CURRENT_TIMESTAMP']);
+      expect(suggest('pg', '16.0', { type: 'TIMESTAMP WITH TIME ZONE', datePrecision: 6 })).toEqual(['CURRENT_TIMESTAMP']);
    });
 });

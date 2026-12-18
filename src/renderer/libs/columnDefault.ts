@@ -1,4 +1,5 @@
 import { TableField } from 'common/interfaces/antares';
+import { Customizations } from 'common/interfaces/customizations';
 
 /** What the default of a column is, as chosen in the default modal of the table editor */
 export type DefaultKind = 'noval' | 'custom' | 'null' | 'autoincrement' | 'expression' | 'generated';
@@ -133,5 +134,14 @@ export const defaultPreview = (patch: DefaultPatch, storages: string[]) => {
    return parts.join(' ');
 };
 
-/** Standard expressions that work on every engine */
-export const expressionSuggestions = (group: string) => group === 'time' ? ['CURRENT_TIMESTAMP'] : [];
+/** Expressions the server accepts as default of the column, from its type */
+export const expressionSuggestions = (field: TableField, customizations: Customizations) => {
+   const typeName = field.type?.toUpperCase();
+   const expression = customizations.currentDefaults?.[typeName];
+   if (!expression || field.isArray) return [];
+
+   // As in the DDL, which writes the precision only of the types that have a length
+   const hasLength = customizations.dataTypes?.some(group => group.types.some(type => type.name === typeName && type.length));
+   const precision = hasLength && Number(field.datePrecision) ? `(${field.datePrecision})` : '';
+   return [expression.replace('{precision}', precision)];
+};

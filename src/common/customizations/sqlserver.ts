@@ -47,6 +47,14 @@ export const customizations: Customizations = {
    // Misc
    elementsWrapper: '"',
    stringsWrapper: '\'',
+   currentDefaults: {
+      DATE: 'CURRENT_TIMESTAMP',
+      TIME: 'CURRENT_TIMESTAMP',
+      DATETIME: 'CURRENT_TIMESTAMP',
+      DATETIME2: 'CURRENT_TIMESTAMP',
+      SMALLDATETIME: 'CURRENT_TIMESTAMP',
+      DATETIMEOFFSET: 'CURRENT_TIMESTAMP'
+   },
    stringsPrefix: 'N',
    blobLiteral: '0x{hex}',
    tableAdd: true,

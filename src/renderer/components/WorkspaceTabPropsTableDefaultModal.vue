@@ -188,7 +188,7 @@ const patch = computed(() => applyDraft(props.field, draft.value, props.group, b
 const preview = computed(() => defaultPreview(patch.value, props.storages));
 /** Fits the tallest kind, so the dialog doesn't change size with the selection: two fields and the preview, or one */
 const splitHeight = computed(() => props.customizations.onUpdate || props.storages.length > 1 ? '19rem' : '15rem');
-const suggestions = computed(() => expressionSuggestions(props.group));
+const suggestions = computed(() => expressionSuggestions(props.field, props.customizations));
 
 const confirm = () => {
    emit('confirm', patch.value);

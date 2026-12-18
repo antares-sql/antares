@@ -99,6 +99,11 @@ export interface Customizations {
    collation?: boolean;
    definer?: boolean;
    onUpdate?: boolean;
+   /**
+    * Default expressions that set the current date/time, by column type, suggested by the column default modal.
+    * `{precision}` becomes the precision of the column, e.g. `(3)`, where the server wants it repeated
+    */
+   currentDefaults?: Record<string, string>;
    viewAlgorithm?: boolean;
    viewSqlSecurity?: boolean;
    /** SQL SECURITY (definer/invoker) of procedures and functions */

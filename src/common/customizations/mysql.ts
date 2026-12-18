@@ -3,6 +3,19 @@ import mysqlTypes from '../data-types/mysql';
 import { Customizations } from '../interfaces/customizations';
 import { defaults } from './defaults';
 
+const currentTimestamps = {
+   DATETIME: 'CURRENT_TIMESTAMP{precision}',
+   TIMESTAMP: 'CURRENT_TIMESTAMP{precision}'
+};
+
+/** Types that don't accept CURRENT_TIMESTAMP need an expression default: MySQL 8.0.13, MariaDB 10.2 */
+const currentExpressions = {
+   ...currentTimestamps,
+   DATE: '(CURRENT_DATE)',
+   TIME: '(CURRENT_TIME)',
+   YEAR: '(YEAR(CURRENT_DATE))'
+};
+
 export const customizations: Customizations = {
    ...defaults,
    // Defaults
@@ -82,6 +95,7 @@ export const customizations: Customizations = {
    collation: true,
    definer: true,
    onUpdate: true,
+   currentDefaults: currentTimestamps,
    viewAlgorithm: true,
    viewSqlSecurity: true,
    viewUpdateOption: true,
@@ -103,7 +117,8 @@ export const customizations: Customizations = {
    functionCall: 'SELECT `{name}` ({params})',
    versionOverrides: [
       // CHECK constraints are parsed and ignored before 8.0.16
-      { maxVersion: '8.0.16', customizations: { tableCheck: false } }
+      { maxVersion: '8.0.16', customizations: { tableCheck: false } },
+      { minVersion: '8.0.13', customizations: { currentDefaults: currentExpressions } }
    ]
 };
 
@@ -114,6 +129,7 @@ export const mariaCustomizations: Customizations = {
    formatterLanguage: 'mariadb',
    minSupportedVersion: '10.3',
    dataTypes: mariaTypes,
+   currentDefaults: currentExpressions,
    // CHECK constraints exist since 10.2.1: the MySQL overrides do not apply
    versionOverrides: []
 };

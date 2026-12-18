@@ -42,6 +42,13 @@ export const customizations: Customizations = {
    // Misc
    elementsWrapper: '"',
    stringsWrapper: '\'',
+   currentDefaults: {
+      'TIMESTAMP WITHOUT TIME ZONE': 'CURRENT_TIMESTAMP',
+      'TIMESTAMP WITH TIME ZONE': 'CURRENT_TIMESTAMP',
+      DATE: 'CURRENT_DATE',
+      'TIME WITHOUT TIME ZONE': 'CURRENT_TIME',
+      'TIME WITH TIME ZONE': 'CURRENT_TIME'
+   },
    blobLiteral: 'decode(\'{hex}\', \'hex\')',
    tableAdd: true,
    tableDuplicate: true,

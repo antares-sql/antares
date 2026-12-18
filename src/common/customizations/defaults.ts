@@ -85,6 +85,7 @@ export const defaults: Customizations = {
    collation: false,
    definer: false,
    onUpdate: false,
+   currentDefaults: {},
    viewAlgorithm: false,
    viewSqlSecurity: false,
    routineSecurity: true,
