@@ -25,42 +25,84 @@
          @keydown="onKeydown"
       >
          <li
-            v-for="tab of tabs"
-            :key="tab.uid"
-            class="menu-item"
-            :class="{'is-current': tab.uid === shownTab}"
+            v-if="tabs.length"
+            class="tabs-menu-section"
             role="none"
-            @mousedown.middle.prevent
-            @mouseup.middle="emit('close-tab', tab)"
          >
-            <a
-               class="tabs-menu-item c-hand"
-               role="menuitem"
-               tabindex="-1"
-               :data-menu-tab="tab.uid"
-               :aria-current="tab.uid === shownTab ? 'true' : undefined"
-               :title="labels[tab.uid]?.title"
-               @click="selectTab(tab)"
-            >
-               <span class="tabs-menu-icon" :class="{'badge': tab.isChanged}">
-                  <BaseIcon :icon-name="labels[tab.uid]?.icon" :size="18" />
-               </span>
-               <span
-                  class="tabs-menu-name"
-                  :class="{'text-italic': labels[tab.uid]?.isTemp}"
-                  dir="auto"
-               >{{ labels[tab.uid]?.name }}</span>
-               <span v-if="labels[tab.uid]?.index">#{{ labels[tab.uid].index }}</span>
-            </a>
-            <!-- For the mouse: from the keyboard Delete closes the focused tab, as in the tab bar -->
-            <button
-               class="btn btn-clear"
-               type="button"
-               tabindex="-1"
-               aria-hidden="true"
-               :title="t('application.closeTab')"
-               @click="emit('close-tab', tab)"
-            />
+            <div class="tabs-menu-heading" aria-hidden="true">
+               {{ t('application.openTabs') }}
+            </div>
+            <ul role="group" :aria-label="t('application.openTabs')">
+               <li
+                  v-for="tab of tabs"
+                  :key="tab.uid"
+                  class="menu-item"
+                  :class="{'is-current': tab.uid === shownTab}"
+                  role="none"
+                  @mousedown.middle.prevent
+                  @mouseup.middle="emit('close-tab', tab)"
+               >
+                  <a
+                     class="tabs-menu-item c-hand"
+                     role="menuitem"
+                     tabindex="-1"
+                     :data-menu-tab="tab.uid"
+                     :aria-current="tab.uid === shownTab ? 'true' : undefined"
+                     :title="labels[tab.uid]?.title"
+                     @click="selectTab(tab)"
+                  >
+                     <span class="tabs-menu-icon" :class="{'badge': tab.isChanged}">
+                        <BaseIcon :icon-name="labels[tab.uid]?.icon" :size="18" />
+                     </span>
+                     <span
+                        class="tabs-menu-name"
+                        :class="{'text-italic': labels[tab.uid]?.isTemp}"
+                        dir="auto"
+                     >{{ labels[tab.uid]?.name }}</span>
+                     <span v-if="labels[tab.uid]?.index">#{{ labels[tab.uid].index }}</span>
+                  </a>
+                  <!-- For the mouse: from the keyboard Delete closes the focused tab, as in the tab bar -->
+                  <button
+                     class="btn btn-clear"
+                     type="button"
+                     tabindex="-1"
+                     aria-hidden="true"
+                     :title="t('application.closeTab')"
+                     @click="emit('close-tab', tab)"
+                  />
+               </li>
+            </ul>
+         </li>
+         <li
+            v-if="closedTabs.length"
+            class="tabs-menu-section tabs-menu-closed"
+            role="none"
+         >
+            <div class="tabs-menu-heading" aria-hidden="true">
+               {{ t('application.recentlyClosed') }}
+            </div>
+            <ul role="group" :aria-label="t('application.recentlyClosed')">
+               <li
+                  v-for="tab of closedTabs"
+                  :key="tab.uid"
+                  class="menu-item"
+                  role="none"
+               >
+                  <a
+                     class="tabs-menu-item c-hand"
+                     role="menuitem"
+                     tabindex="-1"
+                     :title="labels[tab.uid]?.title"
+                     @click="reopenTab(tab)"
+                  >
+                     <span class="tabs-menu-icon">
+                        <BaseIcon :icon-name="labels[tab.uid]?.icon" :size="18" />
+                     </span>
+                     <span class="tabs-menu-name" dir="auto">{{ labels[tab.uid]?.name }}</span>
+                     <span v-if="labels[tab.uid]?.index">#{{ labels[tab.uid].index }}</span>
+                  </a>
+               </li>
+            </ul>
          </li>
       </ul>
    </div>
@@ -75,11 +117,13 @@ import { useAnchoredPopover } from '@/composables/useAnchoredPopover';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { WorkspaceTab } from '@/stores/workspaces';
 
-/** List of the open tabs of a tab bar: reaches the ones out of sight without scrolling it */
+/** List of the open tabs of a tab bar, to reach the ones out of sight without scrolling it, and of the closed ones */
 const { t } = useI18n();
 
 const props = defineProps({
    tabs: { type: Array as PropType<WorkspaceTab[]>, required: true },
+   /** Closed tabs of the connection, newest first */
+   closedTabs: { type: Array as PropType<WorkspaceTab[]>, required: true },
    /** Icon, name and tooltip of the tabs, by uid */
    labels: { type: Object as PropType<Record<string, { icon: string; name: string; index?: number; isTemp: boolean; title: string }>>, required: true },
    /** Tab shown by the bar */
@@ -87,7 +131,7 @@ const props = defineProps({
    label: String
 });
 
-const emit = defineEmits(['select-tab', 'close-tab']);
+const emit = defineEmits(['select-tab', 'close-tab', 'reopen-tab']);
 
 // Not a `.dropdown`: it stays open while tabs are closed one after the other
 const { id, isOpen, popover, open, close } = useAnchoredPopover('tabs-menu');
@@ -131,6 +175,11 @@ const selectTab = (tab: WorkspaceTab) => {
    emit('select-tab', tab);
 };
 
+const reopenTab = (tab: WorkspaceTab) => {
+   close();
+   emit('reopen-tab', tab);
+};
+
 const closeFocused = async (index: number) => {
    const tab = props.tabs[index];
    emit('close-tab', tab);
@@ -138,8 +187,8 @@ const closeFocused = async (index: number) => {
    if (tab.isChanged) return;
    await nextTick();
    if (!menuEl()) return;
-   const items = menuItems();
-   items[Math.min(index, items.length - 1)]?.focus();
+   // Among the open tabs, so Delete can be pressed again; the closed ones follow them
+   menuItems()[Math.max(0, Math.min(index, props.tabs.length - 1))]?.focus();
 };
 
 const onKeydown = (event: KeyboardEvent) => {
@@ -164,7 +213,7 @@ const onKeydown = (event: KeyboardEvent) => {
          items[index]?.click();
          break;
       case 'Delete':
-         if (index >= 0) closeFocused(index);
+         if (props.tabs[index]) closeFocused(index); // not a closed one
          break;
       case 'Escape':
          close();
@@ -229,6 +278,30 @@ const onKeydown = (event: KeyboardEvent) => {
     max-width: 18rem;
     max-height: 50vh;
     overflow-y: auto;
+
+    .tabs-menu-section {
+      margin: 0;
+
+      &:not(:first-child) {
+        margin-top: 0.3rem;
+        border-top: var(--border-width) solid var(--divider);
+      }
+
+      ul {
+        margin: 0;
+        list-style: none;
+      }
+    }
+
+    .tabs-menu-heading {
+      padding: 0.3rem 0.8rem 0.1rem;
+      color: var(--text-muted);
+      font-size: 0.6rem;
+    }
+
+    .tabs-menu-closed .menu-item .tabs-menu-item {
+      padding-right: 0.4rem; // no close button
+    }
 
     .menu-item {
       position: relative;

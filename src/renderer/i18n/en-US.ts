@@ -502,6 +502,7 @@ export const enUS = {
       settings: 'Settings',
       mainNavigation: 'Main navigation',
       openTabs: 'Open tabs',
+      recentlyClosed: 'Recently closed',
       databaseExplorer: 'Database explorer',
       minimize: 'Minimize',
       maximize: 'Maximize',

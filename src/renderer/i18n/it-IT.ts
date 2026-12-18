@@ -478,6 +478,7 @@ export const itIT = {
       settings: 'Impostazioni',
       mainNavigation: 'Navigazione principale',
       openTabs: 'Schede aperte',
+      recentlyClosed: 'Chiuse di recente',
       databaseExplorer: 'Esplora database',
       minimize: 'Riduci a icona',
       maximize: 'Ingrandisci',

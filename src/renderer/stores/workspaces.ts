@@ -27,6 +27,7 @@ import { i18n } from '@/i18n';
 import Connection from '@/ipc-api/Connection';
 import Schema from '@/ipc-api/Schema';
 import Users from '@/ipc-api/Users';
+import { addClosedTab, isEmptyQuery, isSameElement } from '@/libs/closedTabs';
 import { restoreTabs } from '@/libs/restoredTabs';
 import {
    activeGroup,
@@ -136,7 +137,9 @@ const tabIndex: Record<string, number> = {};
 export const useWorkspacesStore = defineStore('workspaces', {
    state: () => ({
       workspaces: [] as Workspace[],
-      selectedWorkspace: null as string
+      selectedWorkspace: null as string,
+      /** Tabs closed by the user in this session, by connection (never saved) */
+      closedTabs: {} as Record<string, WorkspaceTab[]>
    }),
    getters: {
       getSelected: state => {
@@ -196,6 +199,15 @@ export const useWorkspacesStore = defineStore('workspaces', {
       }
    },
    actions: {
+      /** Closed tabs that can be opened again: the ones of the current database, as the open tabs */
+      getClosedTabs (uid: string): WorkspaceTab[] {
+         const workspace = (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid);
+         const closed = (this.closedTabs as Record<string, WorkspaceTab[]>)[uid] || [];
+         if (!workspace) return [];
+         return closed.filter(tab => !isEmptyQuery(tab) &&
+            (tab.type === 'query' || !workspace.customizations?.database || tab.database === workspace.database) &&
+            !workspace.tabs.some(open => isSameElement(open, tab)));
+      },
       /** Tabs saved for a connection (restored at its next connection) */
       getStoredTabs (uid: string): WorkspaceTab[] {
          const workspace = (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid);
@@ -547,6 +559,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
             Connection.disconnect(uid);
 
          persistentStore.delete(uid);
+         delete this.closedTabs[uid];
 
          this.workspaces = this.workspaces.filter((w: Workspace) => w.uid !== uid);
          if (uid === this.selectedWorkspace) this.selectedWorkspace = 'NEW';
@@ -951,8 +964,22 @@ export const useWorkspacesStore = defineStore('workspaces', {
       },
       updateTabContent ({ uid, tab, type, schema, content, elementName, filePath, chart }: WorkspaceTab) {
          this._replaceTab({ uid, tab, type, schema, content, elementName, filePath, chart });
+
+         // The editor saves the text a moment later: the last keys before closing a tab arrive when it is closed
+         if (this.closedTabs[uid]) {
+            this.closedTabs[uid] = (this.closedTabs[uid] as WorkspaceTab[]).map(closed => closed.uid === tab
+               ? { ...closed, schema, content, elementName, filePath }
+               : closed);
+         }
       },
       renameTabs ({ uid, schema, elementName, elementNewName }: WorkspaceTab) {
+         if (this.closedTabs[uid]) {
+            this.closedTabs[uid] = (this.closedTabs[uid] as WorkspaceTab[]).map(tab =>
+               tab.type !== 'query' && tab.elementName === elementName && tab.schema === schema
+                  ? { ...tab, elementName: elementNewName }
+                  : tab);
+         }
+
          this.workspaces = (this.workspaces as Workspace[]).map(workspace => {
             if (workspace.uid === uid) {
                return {
@@ -975,6 +1002,31 @@ export const useWorkspacesStore = defineStore('workspaces', {
 
          persistentStore.set(uid, (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid).tabs);
       },
+      /** Closes a tab as the user asked: it can be opened again. `removeTab` is for the tabs with nothing left to show */
+      closeTab ({ uid, tab: tUid }: {uid: string; tab: string}) {
+         const tab = (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid)?.tabs.find(tab => tab.uid === tUid);
+         if (!tab) return;
+         this.closedTabs[uid] = addClosedTab((this.closedTabs[uid] || []) as WorkspaceTab[], tab);
+         this.removeTab({ uid, tab: tUid });
+      },
+      /** Opens a closed tab again, the last one without `tab`, in `group` or in the group in use */
+      reopenTab ({ uid, tab: tUid, group }: {uid: string; tab?: string; group?: TabGroup}) {
+         const workspace = (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid);
+         const closed: WorkspaceTab[] = this.getClosedTabs(uid);
+         const reopened = tUid ? closed.find(tab => tab.uid === tUid) : closed[0];
+         if (!reopened) return;
+
+         this.closedTabs[uid] = (this.closedTabs[uid] as WorkspaceTab[]).filter(tab => tab.uid !== reopened.uid);
+
+         // A new uid: in main the old one can still be closing its connection
+         const tab: WorkspaceTab = { ...reopened, uid: uidGen('T') };
+         if ((group ?? activeGroup(workspace.tabs, workspace.selectedTab)) === 1) tab.group = 1;
+         const tabs = normalizeGroups([...workspace.tabs, tab]);
+
+         this.workspaces = (this.workspaces as Workspace[]).map(workspace => workspace.uid === uid ? { ...workspace, tabs } : workspace);
+         persistentStore.set(uid, tabs);
+         this.selectTab({ uid, tab: tab.uid });
+      },
       removeTab ({ uid, tab: tUid }: {uid: string; tab: string}) {
          let closedGroup: TabGroup = 0;
          this.workspaces = (this.workspaces as Workspace[]).map(workspace => {
@@ -994,6 +1046,14 @@ export const useWorkspacesStore = defineStore('workspaces', {
       },
       removeTabs ({ uid, schema, elementName, elementType }: WorkspaceTab) { // Multiple tabs based on schema and element name
          if (elementType === 'procedure') elementType = 'routine'; // TODO: pass directly "routine"
+
+         // The element is gone: its closed tabs too
+         if (this.closedTabs[uid]) {
+            this.closedTabs[uid] = (this.closedTabs[uid] as WorkspaceTab[]).filter(tab =>
+               tab.schema !== schema ||
+               tab.elementName !== elementName ||
+               tab.elementType !== elementType);
+         }
 
          this.workspaces = (this.workspaces as Workspace[]).map(workspace => {
             if (workspace.uid === uid) {

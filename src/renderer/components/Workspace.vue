@@ -56,13 +56,15 @@
                :class="`group-${group}`"
             >
                <WorkspaceTabsMenu
-                  v-if="barTabs(group).length"
+                  v-if="barTabs(group).length || closedTabs.length"
                   :tabs="barTabs(group)"
+                  :closed-tabs="closedTabs"
                   :labels="tabLabels"
                   :shown-tab="shownTabs[group]"
                   :label="barLabel(group)"
                   @select-tab="selectTab({uid: connection.uid, tab: $event.uid})"
                   @close-tab="closeTab($event)"
+                  @reopen-tab="reopenTab({uid: connection.uid, tab: $event.uid, group: isSplitView ? group : undefined})"
                />
                <div class="workspace-tab-bar-scroll has-overlay-scrollbar">
                   <Draggable
@@ -461,7 +463,9 @@ const {
    selectTab,
    setTabAccess,
    newTab,
-   removeTab,
+   closeTab: closeWorkspaceTab,
+   reopenTab,
+   getClosedTabs,
    updateGroupTabs,
    moveTabToGroup,
    joinTabGroups,
@@ -505,8 +509,11 @@ const draggableTabs = computed<WorkspaceTab[]>(() => {
       return workspace.value.tabs;
 });
 
+/** Closed in this session, newest first */
+const closedTabs = computed<WorkspaceTab[]>(() => getClosedTabs(props.connection.uid));
+
 /** Icon, name and tooltip of the tabs. The tooltip has the whole name, cut in the narrow tabs */
-const tabLabels = computed(() => Object.fromEntries(draggableTabs.value.map(tab => {
+const tabLabels = computed(() => Object.fromEntries([...draggableTabs.value, ...closedTabs.value].map(tab => {
    const { icon, nameKey, index, isTemp, prefixKey, typeKey, ...label } = tabLabel(tab);
    const name = nameKey ? t(nameKey) : label.name;
    const kind = typeKey ? `${prefixKey ? `${t(prefixKey).toUpperCase()}: ` : ''}${t(typeKey)}` : '';
@@ -800,7 +807,7 @@ const closeTab = (tab: WorkspaceTab, force = false) => {
       return;
    }
 
-   removeTab({ uid: props.connection.uid, tab: tab.uid });
+   closeWorkspaceTab({ uid: props.connection.uid, tab: tab.uid });
 };
 
 const focusTab = (uid: string) => {
@@ -863,14 +870,14 @@ const onTabKeydown = (event: KeyboardEvent, tab: WorkspaceTab, group: TabGroup) 
 
 const closeAllTabs = () => {
    for (const tab of draggableTabs.value)
-      removeTab({ uid: props.connection.uid, tab: tab.uid });
+      closeWorkspaceTab({ uid: props.connection.uid, tab: tab.uid });
 };
 
 const closeOtherTabs = () => {
    const otherTabs = contextGroupTabs().filter(t => t.uid !== selectedContextTab.value.uid);
 
    for (const tab of otherTabs)
-      removeTab({ uid: props.connection.uid, tab: tab.uid });
+      closeWorkspaceTab({ uid: props.connection.uid, tab: tab.uid });
 };
 
 const closeTabsToLeft = () => {
@@ -879,7 +886,7 @@ const closeTabsToLeft = () => {
    const leftTabs = tabs.filter((t, i) => i < tabIndex);
 
    for (const tab of leftTabs)
-      removeTab({ uid: props.connection.uid, tab: tab.uid });
+      closeWorkspaceTab({ uid: props.connection.uid, tab: tab.uid });
 };
 
 const closeTabsToRight = () => {
@@ -888,7 +895,7 @@ const closeTabsToRight = () => {
    const leftTabs = tabs.filter((t, i) => i > tabIndex);
 
    for (const tab of leftTabs)
-      removeTab({ uid: props.connection.uid, tab: tab.uid });
+      closeWorkspaceTab({ uid: props.connection.uid, tab: tab.uid });
 };
 
 const showProcessesModal = () => {
