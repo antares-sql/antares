@@ -781,7 +781,7 @@ export const enUS = {
       importData: 'Import data',
       importDataExplanation: 'Imports an .antares file with connections and the other data included in it. You will need to enter the password defined during export.',
       debugConnections: 'Debug data',
-      debugConnectionsExplanation: 'Adds the connections to the test databases of docker/docker-compose.yml (start them with "npm run test:db:up", load the sample databases with "npm run test:db:samples") and to the SQLite sample databases, with notes, TODOs and saved queries with charts on them. Existing debug connections and notes are replaced, the others are kept. Available only in development.',
+      debugConnectionsExplanation: 'Adds the connections to the test databases of docker/docker-compose.yml (start them with "npm run test:db:up", load the sample databases with "npm run test:db:samples") and to the SQLite and DuckDB sample databases, with notes, TODOs and saved queries with charts on them. Existing debug connections and notes are replaced, the others are kept. Available only in development.',
       applyDebugConnections: 'Apply debug data',
       debugConnectionsApplied: 'Debug data applied',
       includeConnectionPasswords: 'Include connection passwords',

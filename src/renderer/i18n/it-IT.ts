@@ -728,7 +728,7 @@ export const itIT = {
       importData: 'Importa dati',
       importDataExplanation: 'Importa un file .antares con le connessioni e gli altri dati inclusi. Dovrai inserire la password definita durante l\'esportazione.',
       debugConnections: 'Dati di debug',
-      debugConnectionsExplanation: 'Aggiunge le connessioni ai database di test di docker/docker-compose.yml (avviali con "npm run test:db:up", carica i database di esempio con "npm run test:db:samples") e ai database di esempio SQLite, con note, TODO e query salvate con grafici. Le connessioni e le note di debug esistenti vengono sostituite, le altre restano. Disponibile solo in sviluppo.',
+      debugConnectionsExplanation: 'Aggiunge le connessioni ai database di test di docker/docker-compose.yml (avviali con "npm run test:db:up", carica i database di esempio con "npm run test:db:samples") e ai database di esempio SQLite e DuckDB, con note, TODO e query salvate con grafici. Le connessioni e le note di debug esistenti vengono sostituite, le altre restano. Disponibile solo in sviluppo.',
       applyDebugConnections: 'Applica dati di debug',
       debugConnectionsApplied: 'Dati di debug applicati',
       includeConnectionPasswords: 'Includi le password delle connessioni',

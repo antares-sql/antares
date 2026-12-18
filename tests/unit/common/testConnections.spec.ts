@@ -4,7 +4,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 
-const noSamples = { ANTARES_TEST_SQLITE_DIR: path.join(os.tmpdir(), 'antares-no-samples') };
+const missing = path.join(os.tmpdir(), 'antares-no-samples');
+const noSamples = { ANTARES_TEST_SQLITE_DIR: missing, ANTARES_TEST_DUCKDB_DIR: missing };
 
 describe('getDebugConnections', () => {
    it('creates a direct connection per engine and an SSH one only where SSH is supported, samples next to their engine', () => {
@@ -54,7 +55,7 @@ describe('getDebugConnections', () => {
       ]);
    });
 
-   describe('SQLite samples', () => {
+   describe('file samples', () => {
       let dir: string;
 
       afterEach(() => {
@@ -71,6 +72,20 @@ describe('getDebugConnections', () => {
          expect(sqlite.map(c => [c.uid, c.name, c.databasePath])).toEqual([
             ['CDEBUGSQLITECHINOOK', 'SQLite chinook', path.join(dir, 'chinook.db')],
             ['CDEBUGSQLITENORTHWIND', 'SQLite northwind', path.join(dir, 'northwind.db')]
+         ]);
+      });
+
+      it('adds a connection per .duckdb file, and one in memory for the data files', () => {
+         dir = fs.mkdtempSync(path.join(os.tmpdir(), 'antares-samples-'));
+         for (const file of ['showcase.duckdb', 'showcase.duckdb.wal', 'chinook.duckdb'])
+            fs.writeFileSync(path.join(dir, file), '');
+
+         const duckdb = getDebugConnections({ ...noSamples, ANTARES_TEST_DUCKDB_DIR: dir }).filter(c => c.client === 'duckdb');
+
+         expect(duckdb.map(c => [c.uid, c.name, c.databasePath])).toEqual([
+            ['CDEBUGDUCKDBCHINOOK', 'DuckDB chinook', path.join(dir, 'chinook.duckdb')],
+            ['CDEBUGDUCKDBSHOWCASE', 'DuckDB showcase', path.join(dir, 'showcase.duckdb')],
+            ['CDEBUGDUCKDBINMEMORY', 'DuckDB in memory', ':memory:']
          ]);
       });
    });

@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest';
 
 import { DEBUG_NOTE_PREFIX, getDebugNotes } from '@/libs/debugNotes';
 
-// The SQLite debug connections exist only for the sample files found: fake the two of the samples
-const sqliteUids = ['chinook', 'northwind'].map(name => `${DEBUG_CONNECTION_PREFIX}SQLITE${name.toUpperCase()}`);
+// The connections to files exist only for the samples found: fake them
+const fileUids = ['SQLITECHINOOK', 'SQLITENORTHWIND', 'DUCKDBSHOWCASE', 'DUCKDBINMEMORY'].map(name => `${DEBUG_CONNECTION_PREFIX}${name}`);
 
 describe('getDebugNotes', () => {
    const notes = getDebugNotes(new Date(2026, 11, 15, 12));
@@ -19,7 +19,7 @@ describe('getDebugNotes', () => {
    it('belongs to all connections or to a debug connection', () => {
       const known = new Set([
          ...getDebugConnections({ ANTARES_TEST_SQLITE_DIR: path.join('missing', 'dir') }).map(c => c.uid),
-         ...sqliteUids
+         ...fileUids
       ]);
       for (const note of notes)
          expect(note.cUid === null || known.has(note.cUid), note.uid).toBe(true);
