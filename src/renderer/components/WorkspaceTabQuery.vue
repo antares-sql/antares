@@ -1389,7 +1389,10 @@ onBeforeUnmount(() => {
 // Toolbar above the editor: a border parts it from the editor (some themes give both the same background);
 // the results bar touches the editor, whose bottom border is enough
 .workspace-query-tab.toolbar-top {
-  .workspace-query-runner-footer {
+  .workspace-query-runner .workspace-query-runner-footer {
+    // Same space above and below: at the bottom the resizer takes part of the one above
+    padding-top: 0.35rem;
+    padding-bottom: 0.35rem;
     border-bottom: var(--border-width) solid var(--separator);
   }
 
