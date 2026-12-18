@@ -812,7 +812,7 @@ watch(queryName, (val) => {
 
 watch(() => props.isActive, (val) => {
    if (val) {
-      changeBreadcrumbs({ schema: selectedSchema.value, query: `${aiState.value?.title || 'Query'} #${props.tab.index}` });
+      changeBreadcrumbs({ schema: selectedSchema.value, query: aiState.value?.title || `Query #${props.tab.index}` });
       setTimeout(() => {
          if (queryEditor.value)
             queryEditor.value.focus();
@@ -821,7 +821,7 @@ watch(() => props.isActive, (val) => {
 });
 
 watch(selectedSchema, () => {
-   changeBreadcrumbs({ schema: selectedSchema.value, query: `${aiState.value?.title || 'Query'} #${props.tab.index}` });
+   changeBreadcrumbs({ schema: selectedSchema.value, query: aiState.value?.title || `Query #${props.tab.index}` });
 });
 
 watch(databaseSchemas, () => {

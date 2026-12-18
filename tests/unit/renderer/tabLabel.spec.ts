@@ -15,8 +15,9 @@ describe('tabLabel', () => {
       expect(tabLabel({ type: 'query', content: 'x'.repeat(5000) }).name).toHaveLength(200);
    });
 
-   it('shows no number on file tabs', () => {
+   it('shows no number on file and AI tabs', () => {
       expect(tabLabel({ type: 'query', index: 3, elementName: 'a.sql', filePath: '/a.sql' })).toMatchObject({ icon: 'file+code', index: undefined });
+      expect(tabLabel({ type: 'query', index: 3, ai: { title: 'Top films' } }).index).toBeUndefined();
    });
 
    it('tells data, settings and new element tabs apart', () => {

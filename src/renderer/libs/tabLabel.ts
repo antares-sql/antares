@@ -4,7 +4,7 @@ export interface TabLabel {
    name?: string;
    /** Name of the tabs of new elements */
    nameKey?: string;
-   /** Number of the query tabs, shown also when the name is cut */
+   /** Number of the query tabs without a title of their own (no file, not named by the AI agent), shown also when the name is cut */
    index?: number;
    /** Temporary tab: the next element opened replaces it */
    isTemp: boolean;
@@ -55,7 +55,7 @@ export const tabLabel = (tab: LabelledTab): TabLabel => {
       return {
          icon: tab.ai ? 'chat+spark' : tab.filePath ? 'file+code' : 'code',
          name: cleanName(tab.ai?.title || tab.elementName || tab.content) || 'Query',
-         index: tab.filePath ? undefined : tab.index,
+         index: tab.filePath || tab.ai?.title ? undefined : tab.index,
          isTemp
       };
    }

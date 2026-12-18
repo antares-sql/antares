@@ -186,6 +186,13 @@ describe('command palette items', () => {
       expect(byId(items, 'tab:t2')).toMatchObject({ label: 'report.sql' });
    });
 
+   it('tabs named by the AI agent show their title without the tab number', () => {
+      const items = buildItems(ctx({
+         selected: { ...ctx().selected, tabs: [{ uid: 't3', type: 'query', index: 3, aiTitle: 'Top films', content: 'SELECT 1' }] }
+      }));
+      expect(byId(items, 'tab:t3')).toMatchObject({ label: 'Top films' });
+   });
+
    it('tables come only from the selected workspace loaded structure', () => {
       const items = buildItems(ctx());
       expect(byId(items, 'table:c1:public.actor')).toMatchObject({

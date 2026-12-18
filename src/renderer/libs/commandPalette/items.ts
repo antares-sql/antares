@@ -195,7 +195,7 @@ const firstLine = (text = '') => text.split('\n').map(line => line.trim()).find(
 export const tabLabel = (tab: PaletteTab): string => {
    if (tab.type === 'query') {
       const name = tab.aiTitle || tab.elementName || firstLine(tab.content) || 'Query';
-      return tab.filePath ? name : `${name} #${tab.index}`;
+      return tab.filePath || tab.aiTitle ? name : `${name} #${tab.index}`;
    }
    return tab.elementName || tab.type;
 };
