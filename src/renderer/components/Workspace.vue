@@ -52,83 +52,94 @@
             <div
                v-for="group in barGroups"
                :key="group"
-               class="workspace-tab-bar-wrapper has-overlay-scrollbar"
+               class="workspace-tab-bar-wrapper"
                :class="`group-${group}`"
             >
-               <Draggable
-                  :ref="(el: unknown) => setTabWrap(group, el)"
-                  :model-value="barTabs(group)"
-                  tag="ul"
-                  item-key="uid"
-                  group="tabs"
-                  class="tab tab-block workspace-tab-bar hide-scrollbar"
-                  :class="[`group-${group}`, {'is-active-group': !isSplitView || group === currentGroup, 'is-inactive-group': isSplitView && group !== currentGroup}]"
-                  draggable=".tab-draggable"
-                  role="tablist"
-                  :aria-label="barLabel(group)"
-                  @update:model-value="setBarTabs(group, $event)"
-                  @start="onTabDragStart"
-                  @end="onTabDragEnd"
-                  @mouseover="addWheelEvent(group)"
-               >
-                  <template #item="{element}">
-                     <li
-                        class="tab-item tab-draggable"
-                        :draggable="true"
-                        :class="{'active': isShownInBar(group, element), 'ai-working': aiChat.isWorking(connection.uid, element.uid)}"
-                        role="tab"
-                        :data-tab-uid="element.uid"
-                        :aria-selected="isShownInBar(group, element)"
-                        :tabindex="isShownInBar(group, element) ? 0 : -1"
-                        @keydown="onTabKeydown($event, element, group)"
-                        @mousedown.left="pressTab(element)"
-                        @mousedown.middle.prevent
-                        @mouseup.middle="closeTab(element)"
-                        @contextmenu.prevent="contextMenu($event, element)"
-                     >
-                        <WorkspaceAiWaves v-if="aiChat.isWorking(connection.uid, element.uid)" />
-                        <a
-                           class="tab-link"
-                           :class="{'ai-tab': element.ai}"
-                           :title="tabLabels[element.uid]?.title"
-                           @dblclick="openAsPermanentTab(element)"
+               <WorkspaceTabsMenu
+                  v-if="barTabs(group).length"
+                  :tabs="barTabs(group)"
+                  :labels="tabLabels"
+                  :shown-tab="shownTabs[group]"
+                  :label="barLabel(group)"
+                  @select-tab="selectTab({uid: connection.uid, tab: $event.uid})"
+                  @close-tab="closeTab($event)"
+               />
+               <div class="workspace-tab-bar-scroll has-overlay-scrollbar">
+                  <Draggable
+                     :ref="(el: unknown) => setTabWrap(group, el)"
+                     :model-value="barTabs(group)"
+                     tag="ul"
+                     item-key="uid"
+                     group="tabs"
+                     class="tab tab-block workspace-tab-bar hide-scrollbar"
+                     :class="[`group-${group}`, {'is-active-group': !isSplitView || group === currentGroup, 'is-inactive-group': isSplitView && group !== currentGroup}]"
+                     draggable=".tab-draggable"
+                     role="tablist"
+                     :aria-label="barLabel(group)"
+                     @update:model-value="setBarTabs(group, $event)"
+                     @start="onTabDragStart"
+                     @end="onTabDragEnd"
+                     @mouseover="addWheelEvent(group)"
+                  >
+                     <template #item="{element}">
+                        <li
+                           class="tab-item tab-draggable"
+                           :draggable="true"
+                           :class="{'active': isShownInBar(group, element), 'ai-working': aiChat.isWorking(connection.uid, element.uid)}"
+                           role="tab"
+                           :data-tab-uid="element.uid"
+                           :aria-selected="isShownInBar(group, element)"
+                           :tabindex="isShownInBar(group, element) ? 0 : -1"
+                           @keydown="onTabKeydown($event, element, group)"
+                           @mousedown.left="pressTab(element)"
+                           @mousedown.middle.prevent
+                           @mouseup.middle="closeTab(element)"
+                           @contextmenu.prevent="contextMenu($event, element)"
                         >
-                           <span class="tab-icon" :class="{'badge': element.isChanged}">
-                              <BaseIcon :icon-name="tabLabels[element.uid]?.icon" :size="18" />
-                           </span>
-                           <span
-                              class="tab-name"
-                              :class="{'text-italic': tabLabels[element.uid]?.isTemp}"
-                              dir="auto"
-                           >{{ tabLabels[element.uid]?.name }}</span>
-                           <span v-if="tabLabels[element.uid]?.index" class="tab-index">#{{ tabLabels[element.uid].index }}</span>
-                           <span v-if="element.ai" class="text-assistive">{{ t('ai.aiTab') }}</span>
-                           <span class="tab-close">
+                           <WorkspaceAiWaves v-if="aiChat.isWorking(connection.uid, element.uid)" />
+                           <a
+                              class="tab-link"
+                              :class="{'ai-tab': element.ai}"
+                              :title="tabLabels[element.uid]?.title"
+                              @dblclick="openAsPermanentTab(element)"
+                           >
+                              <span class="tab-icon" :class="{'badge': element.isChanged}">
+                                 <BaseIcon :icon-name="tabLabels[element.uid]?.icon" :size="18" />
+                              </span>
                               <span
-                                 class="btn btn-clear"
-                                 :title="t('general.close')"
-                                 aria-hidden="true"
-                                 @mousedown.left.stop
-                                 @click.stop="closeTab(element)"
-                              />
-                           </span>
-                        </a>
-                     </li>
-                  </template>
-                  <template #footer>
-                     <li class="tab-item tab-add-item" role="none">
-                        <a
-                           v-button="t('application.openNewTab')"
-                           class="tab-add"
-                           :title="t('application.openNewTab')"
-                           @click="addQueryTab(group)"
-                        >
-                           <BaseIcon icon-name="plus" :size="24" />
-                        </a>
-                     </li>
-                  </template>
-               </Draggable>
-               <BaseOverlayScrollbar :target="() => tabWraps[group]?.$el" />
+                                 class="tab-name"
+                                 :class="{'text-italic': tabLabels[element.uid]?.isTemp}"
+                                 dir="auto"
+                              >{{ tabLabels[element.uid]?.name }}</span>
+                              <span v-if="tabLabels[element.uid]?.index" class="tab-index">#{{ tabLabels[element.uid].index }}</span>
+                              <span v-if="element.ai" class="text-assistive">{{ t('ai.aiTab') }}</span>
+                              <span class="tab-close">
+                                 <span
+                                    class="btn btn-clear"
+                                    :title="t('general.close')"
+                                    aria-hidden="true"
+                                    @mousedown.left.stop
+                                    @click.stop="closeTab(element)"
+                                 />
+                              </span>
+                           </a>
+                        </li>
+                     </template>
+                     <template #footer>
+                        <li class="tab-item tab-add-item" role="none">
+                           <a
+                              v-button="t('application.openNewTab')"
+                              class="tab-add"
+                              :title="t('application.openNewTab')"
+                              @click="addQueryTab(group)"
+                           >
+                              <BaseIcon icon-name="plus" :size="24" />
+                           </a>
+                        </li>
+                     </template>
+                  </Draggable>
+                  <BaseOverlayScrollbar :target="() => tabWraps[group]?.$el" />
+               </div>
             </div>
             <!-- While a tab is dragged: drop it on a group's content to move it there, on the right half to split -->
             <template v-if="draggedTab">
@@ -420,6 +431,7 @@ import WorkspaceTabPropsView from '@/components/WorkspaceTabPropsView.vue';
 import WorkspaceTabQuery from '@/components/WorkspaceTabQuery.vue';
 import WorkspaceTabSchemaDiagram from '@/components/WorkspaceTabSchemaDiagram.vue';
 import WorkspaceTabsContext from '@/components/WorkspaceTabsContext.vue';
+import WorkspaceTabsMenu from '@/components/WorkspaceTabsMenu.vue';
 import WorkspaceTabTable from '@/components/WorkspaceTabTable.vue';
 import Connection from '@/ipc-api/Connection';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
@@ -1070,7 +1082,13 @@ body.is-resizing-tab-groups {
       }
 
       .workspace-tab-bar-wrapper {
+        display: flex;
         grid-row: 1;
+
+        .workspace-tab-bar-scroll {
+          flex: 1 1 auto;
+          min-width: 0;
+        }
       }
 
       // Drop zones: over the contents (same grid cells), only while a tab is dragged
