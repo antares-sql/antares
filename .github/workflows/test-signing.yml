@@ -36,52 +36,14 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Read version
-        id: package
-        shell: bash
-        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
-
-      # SignPath takes the files from GitHub, not from the runner
-      - name: Upload unsigned executables
-        id: upload-unsigned
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-unsigned
-          path: build/*.exe
-          if-no-files-found: error
-          retention-days: 3
-
-      - name: Sign with SignPath
-        uses: signpath/github-action-submit-signing-request@v3
+      # The test certificate is not trusted by Windows
+      - name: Sign Windows executables
+        uses: ./.github/actions/sign-windows
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: 89515bf1-7fe6-40fc-ab59-672cc2155aa1
           project-slug: ${{ inputs.project-slug }}
           signing-policy-slug: ${{ inputs.signing-policy-slug }}
-          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
-          parameters: |
-            version: ${{ toJSON(steps.package.outputs.version) }}
-          wait-for-completion-timeout-in-seconds: 3600
-          output-artifact-directory: signed
-
-      # The test certificate is not trusted by Windows, so "Valid" can't be required here
-      - name: Check signatures
-        shell: pwsh
-        run: |
-          $unsigned = @(Get-ChildItem build/*.exe)
-          foreach ($file in $unsigned) {
-            $signed = Join-Path signed $file.Name
-            if (-not (Test-Path $signed)) { throw "$($file.Name) was not returned by SignPath" }
-            $signature = Get-AuthenticodeSignature $signed
-            Write-Host "$($file.Name): $($signature.Status), $($signature.SignerCertificate.Subject)"
-            if (-not $signature.SignerCertificate -or $signature.Status -eq 'HashMismatch') {
-              throw "$($file.Name) is not correctly signed"
-            }
-          }
-          Copy-Item signed/*.exe build -Force
-
-      - name: Update latest.yml and blockmap
-        run: node scripts/updateSignedArtifacts.js
+          require-trusted: 'false'
 
       - name: Upload signed files
         uses: actions/upload-artifact@v4
