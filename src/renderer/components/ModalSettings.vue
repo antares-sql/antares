@@ -90,6 +90,7 @@
                                                 >
                                                 <span v-else class="locale-flag locale-flag--missing" />
                                                 {{ option.label }}
+                                                <span class="locale-coverage">{{ localesCoverage[option.value] }}%</span>
                                              </span>
                                           </template>
                                        </BaseSelect>
@@ -411,7 +412,8 @@ import ModalSettingsShortcuts from '@/components/ModalSettingsShortcuts.vue';
 import ModalSettingsThemes from '@/components/ModalSettingsThemes.vue';
 import ModalSettingsUpdate from '@/components/ModalSettingsUpdate.vue';
 import { useFocusTrap } from '@/composables/useFocusTrap';
-import { AvailableLocale } from '@/i18n';
+import { AvailableLocale, i18n } from '@/i18n';
+import { translationCoverage } from '@/i18n/coverage';
 import { localeFlag } from '@/i18n/locale-flags';
 import { localesNames } from '@/i18n/supported-locales';
 import { SETTINGS_TABS } from '@/libs/settingsTabs';
@@ -511,6 +513,12 @@ const locales = computed(() => {
    return locales.sort((a, b) => (a.name.localeCompare(b.name)));
 });
 
+/** Percentage of the interface translated in each language, rounded down: 100% only when nothing is missing */
+const localesCoverage = Object.fromEntries(Object.keys(localesNames).map(locale => [
+   locale,
+   Math.floor(translationCoverage(i18n.global.messages.value['en-US'], i18n.global.messages.value[locale as AvailableLocale]).percentage)
+]));
+
 const copyTypes = computed(() => [
    { code: 'cell', name: t('database.cell') },
    { code: 'html', name: t('database.table') },
@@ -576,9 +584,16 @@ onBeforeUnmount(() => {
 
 <style lang="scss">
 .locale-option {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 0.4rem;
+
+  .locale-coverage {
+    margin-left: auto;
+    padding-left: 0.4rem;
+    font-size: 85%;
+    opacity: 0.7;
+  }
 
   .locale-flag {
     width: 20px;
