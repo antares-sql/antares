@@ -351,6 +351,7 @@ emit('folder-sort');// To apply changes on component key change
          max-width: initial;
          max-height: initial;
          background: transparent;
+         scroll-margin: 0.55rem 0; // scrolled into view with the space around it in the folder
 
          // Dragged inside the folder: icon and name stay where they are at rest
          &.ghost {
