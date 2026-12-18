@@ -1771,10 +1771,25 @@ exports[`sqlite client SQL generation > alterTable 1`] = `
 {
   "queries": [
     {
-      "sql": "BEGIN TRANSACTION",
+      "sql": "PRAGMA foreign_keys",
     },
     {
       "sql": "PRAGMA foreign_keys = 0",
+    },
+    {
+      "sql": "BEGIN TRANSACTION",
+    },
+    {
+      "args": {
+        "split": false,
+      },
+      "sql": "SELECT DISTINCT m.name FROM "test_schema".sqlite_master m JOIN "test_schema".pragma_foreign_key_list(m.name) f WHERE m.type = 'table' AND f."table" = 'products' COLLATE NOCASE",
+    },
+    {
+      "args": {
+        "split": false,
+      },
+      "sql": "SELECT COUNT(*) AS violations FROM "test_schema".pragma_foreign_key_check('products')",
     },
     {
       "args": {
@@ -1816,10 +1831,16 @@ exports[`sqlite client SQL generation > alterTable 1`] = `
       "sql": "CREATE TRIGGER "test_schema"."products_bi" BEFORE INSERT ON "products" FOR EACH ROW BEGIN SELECT 1; END",
     },
     {
-      "sql": "PRAGMA foreign_keys = 1",
+      "args": {
+        "split": false,
+      },
+      "sql": "SELECT COUNT(*) AS violations FROM "test_schema".pragma_foreign_key_check('products')",
     },
     {
       "sql": "COMMIT",
+    },
+    {
+      "sql": "PRAGMA foreign_keys = 1",
     },
   ],
 }

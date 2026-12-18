@@ -116,6 +116,8 @@ const responder = (sql: string) => {
          sql: 'CREATE TRIGGER `products_bi` BEFORE INSERT ON `products` BEGIN SELECT 1; END'
       }];
    }
+   if (sql === 'PRAGMA foreign_keys') // SQLite alterTable restores its value
+      return [{ foreign_keys: 1 }];
    return undefined;
 };
 

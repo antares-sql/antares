@@ -340,6 +340,32 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
    }
 
    async alterTable (params: antares.AlterTableParams) {
+      // With foreign keys enabled, dropping the table deletes its rows first: it fails, or runs the ON DELETE
+      // actions of the tables that reference it. The pragma is ignored inside a transaction.
+      const { rows: [pragma] } = await this.raw('PRAGMA foreign_keys');
+      const enforceForeignKeys = !!pragma?.foreign_keys;
+      if (enforceForeignKeys)
+         await this.raw('PRAGMA foreign_keys = 0');
+
+      try {
+         await this.raw('BEGIN TRANSACTION'); // If it fails the transaction is not ours: no rollback
+         try {
+            await this._rebuildTable(params, enforceForeignKeys);
+            await this.raw('COMMIT');
+         }
+         catch (err) {
+            await this.raw('ROLLBACK').catch((): null => null); // SQLite may have already rolled back: keep the first error
+            throw err;
+         }
+      }
+      finally {
+         if (enforceForeignKeys)
+            await this.raw('PRAGMA foreign_keys = 1');
+      }
+   }
+
+   /** Recreates the table with its new structure and copies its rows. Runs in the transaction of alterTable() */
+   private async _rebuildTable (params: antares.AlterTableParams, checkForeignKeys: boolean) {
       const {
          table,
          schema,
@@ -349,73 +375,91 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
          tableStructure
       } = params;
 
-      try {
-         await this.raw('BEGIN TRANSACTION');
-         await this.raw('PRAGMA foreign_keys = 0');
+      const violations = checkForeignKeys ? await this._getForeignKeyViolations(schema, table) : null;
 
-         const tmpName = `Antares_${table}_tmp`;
-         await this.raw(`CREATE TABLE ${this._id(tmpName)} AS SELECT * FROM ${this._id(table)}`, { split: false });
+      const tmpName = `Antares_${table}_tmp`;
+      await this.raw(`CREATE TABLE ${this._id(tmpName)} AS SELECT * FROM ${this._id(table)}`, { split: false });
 
-         // AUTOINCREMENT counter, deleted with the table
-         const sequence = await this.raw(`SELECT seq FROM ${this._id(schema)}.sqlite_sequence WHERE name = ${this._str(table)}`, { split: false })
-            .then(({ rows }) => rows[0]?.seq ?? null)
-            .catch((): null => null); // No sqlite_sequence table: no AUTOINCREMENT in the database
+      // AUTOINCREMENT counter, deleted with the table
+      const sequence = await this.raw(`SELECT seq FROM ${this._id(schema)}.sqlite_sequence WHERE name = ${this._str(table)}`, { split: false })
+         .then(({ rows }) => rows[0]?.seq ?? null)
+         .catch((): null => null); // No sqlite_sequence table: no AUTOINCREMENT in the database
 
-         // Get table triggers before drop
-         const { rows: triggers } = await this.raw(`SELECT * FROM ${this._id(schema)}.sqlite_master WHERE type='trigger' AND tbl_name = ${this._str(table)}`, { split: false });
-         const remappedTriggers = triggers.map(row => ({ schema, ...parseTrigger(row.sql, row.name) }));
+      // Get table triggers before drop
+      const { rows: triggers } = await this.raw(`SELECT * FROM ${this._id(schema)}.sqlite_master WHERE type='trigger' AND tbl_name = ${this._str(table)}`, { split: false });
+      const remappedTriggers = triggers.map(row => ({ schema, ...parseTrigger(row.sql, row.name) }));
 
-         await this.dropTable(params);
+      await this.dropTable(params);
 
-         const createTableParams = {
-            schema: schema,
-            fields: tableStructure.fields,
-            foreigns: tableStructure.foreigns,
-            indexes: tableStructure.indexes.filter(index => !index.name.includes('sqlite_autoindex')),
-            options: { name: tableStructure.name }
-         };
-         await this.createTable(createTableParams);
-         const insertFields = createTableParams.fields
-            .filter(field => {
-               return (
-                  !field.generated && // Computed by the new table
-                  additions.every(add => add.name !== field.name) &&
-                  deletions.every(del => del.name !== field.name)
-               );
-            })
-            .reduce((acc, curr) => {
-               acc.push(this._id(curr.name));
-               return acc;
-            }, []);
+      const createTableParams = {
+         schema: schema,
+         fields: tableStructure.fields,
+         foreigns: tableStructure.foreigns,
+         indexes: tableStructure.indexes.filter(index => !index.name.includes('sqlite_autoindex')),
+         options: { name: tableStructure.name }
+      };
+      await this.createTable(createTableParams);
+      const insertFields = createTableParams.fields
+         .filter(field => {
+            return (
+               !field.generated && // Computed by the new table
+               additions.every(add => add.name !== field.name) &&
+               deletions.every(del => del.name !== field.name)
+            );
+         })
+         .reduce((acc, curr) => {
+            acc.push(this._id(curr.name));
+            return acc;
+         }, []);
 
-         const selectFields = insertFields.map(field => {
-            const renamedField = changes.find(change => this._id(change.name) === field);
-            if (renamedField)
-               return this._id(renamedField.orgName);
-            return field;
-         });
+      const selectFields = insertFields.map(field => {
+         const renamedField = changes.find(change => this._id(change.name) === field);
+         if (renamedField)
+            return this._id(renamedField.orgName);
+         return field;
+      });
 
-         await this.raw(`INSERT INTO ${this._id(createTableParams.options.name)} (${insertFields.join(',')}) SELECT ${selectFields.join(',')} FROM ${this._id(tmpName)}`, { split: false });
+      await this.raw(`INSERT INTO ${this._id(createTableParams.options.name)} (${insertFields.join(',')}) SELECT ${selectFields.join(',')} FROM ${this._id(tmpName)}`, { split: false });
 
-         await this.dropTable({ schema: schema, table: tmpName });
+      await this.dropTable({ schema: schema, table: tmpName });
 
-         if (sequence !== null && tableStructure.fields.some(field => field.autoIncrement)) {
-            const name = this._str(createTableParams.options.name);
-            await this.raw(`DELETE FROM ${this._id(schema)}.sqlite_sequence WHERE name = ${name}`, { split: false });
-            await this.raw(`INSERT INTO ${this._id(schema)}.sqlite_sequence (name, seq) VALUES (${name}, ${Number(sequence)})`, { split: false });
+      if (sequence !== null && tableStructure.fields.some(field => field.autoIncrement)) {
+         const name = this._str(createTableParams.options.name);
+         await this.raw(`DELETE FROM ${this._id(schema)}.sqlite_sequence WHERE name = ${name}`, { split: false });
+         await this.raw(`INSERT INTO ${this._id(schema)}.sqlite_sequence (name, seq) VALUES (${name}, ${Number(sequence)})`, { split: false });
+      }
+
+      // Recreates triggers
+      for (const trigger of remappedTriggers)
+         await this.createTrigger(trigger);
+
+      if (violations) {
+         for (const [name, count] of violations) {
+            if (count === null) continue;
+            const checked = name === table ? tableStructure.name : name;
+            if (await this._countForeignKeyViolations(schema, checked) > count)
+               throw new Error(`FOREIGN KEY constraint failed: rows of table "${checked}" would reference missing rows`);
          }
-
-         // Recreates triggers
-         for (const trigger of remappedTriggers)
-            await this.createTrigger(trigger);
-
-         await this.raw('PRAGMA foreign_keys = 1');
-         await this.raw('COMMIT');
       }
-      catch (err) {
-         await this.raw('ROLLBACK');
-         return Promise.reject(err);
-      }
+   }
+
+   /**
+    * Rows violating a foreign key in the table and in the ones that reference it, by table name.
+    * null: the table can't be checked (its foreign keys point to columns that are not a key)
+    */
+   private async _getForeignKeyViolations (schema: string, table: string) {
+      const { rows } = await this.raw<antares.QueryResult<{ name: string }>>(`SELECT DISTINCT m.name FROM ${this._id(schema)}.sqlite_master m JOIN ${this._id(schema)}.pragma_foreign_key_list(m.name) f WHERE m.type = 'table' AND f."table" = ${this._str(table)} COLLATE NOCASE`, { split: false });
+
+      const violations = new Map<string, number | null>();
+      for (const name of new Set([table, ...rows.map(row => row.name)]))
+         violations.set(name, await this._countForeignKeyViolations(schema, name).catch((): null => null));
+
+      return violations;
+   }
+
+   private async _countForeignKeyViolations (schema: string, table: string) {
+      const { rows } = await this.raw<antares.QueryResult<{ violations: number }>>(`SELECT COUNT(*) AS violations FROM ${this._id(schema)}.pragma_foreign_key_check(${this._str(table)})`, { split: false });
+      return Number(rows[0]?.violations ?? 0);
    }
 
    async duplicateTable (params: { schema: string; table: string }) {
