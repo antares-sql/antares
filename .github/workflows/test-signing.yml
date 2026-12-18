@@ -55,7 +55,7 @@ jobs:
         uses: signpath/github-action-submit-signing-request@v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: df85b092-485d-48f6-bc9b-1e0efdab4532
+          organization-id: 89515bf1-7fe6-40fc-ab59-672cc2155aa1
           project-slug: ${{ inputs.project-slug }}
           signing-policy-slug: ${{ inputs.signing-policy-slug }}
           github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
