@@ -8,12 +8,13 @@ const MARGIN = 24;
 
 /**
  * How far a scrolling tab bar must scroll (added to its scrollLeft, which moves the view the same way in
- * both directions) to bring a tab into sight. `cover` is an element fixed over one edge of the bar
- * (the tools menu), whose part doesn't count as in sight.
+ * both directions) to bring a tab into sight. `covers` are the elements fixed over the edges of the bar
+ * (the tools menu, the new tab button), whose part doesn't count as in sight.
  */
-export const revealDelta = (bar: Span, tab: Span, cover?: Span | null): number => {
+export const revealDelta = (bar: Span, tab: Span, covers: Span[] = []): number => {
    let { left, right } = bar;
-   if (cover && cover.right > cover.left) {
+   for (const cover of covers) {
+      if (cover.right <= cover.left) continue;
       if (cover.left <= left + 1 && cover.right > left) left = cover.right;
       else if (cover.right >= right - 1 && cover.left < right) right = cover.left;
    }
@@ -29,7 +30,7 @@ export const revealTab = (bar: HTMLElement, uid: string) => {
    const tab = bar.querySelector(`[data-tab-uid="${CSS.escape(uid)}"]`);
    if (!tab) return;
 
-   const cover = bar.querySelector('.tools-dropdown')?.getBoundingClientRect();
-   const delta = revealDelta(bar.getBoundingClientRect(), tab.getBoundingClientRect(), cover);
+   const covers = [...bar.querySelectorAll('.tools-dropdown, .tab-add-item')].map(el => el.getBoundingClientRect());
+   const delta = revealDelta(bar.getBoundingClientRect(), tab.getBoundingClientRect(), covers);
    if (delta) bar.scrollLeft += delta;
 };

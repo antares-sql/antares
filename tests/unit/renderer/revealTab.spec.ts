@@ -18,11 +18,18 @@ describe('revealDelta', () => {
    });
 
    it('does not count the part of the bar covered by a fixed element (the tools menu)', () => {
-      expect(revealDelta(bar, { left: 120, right: 200 }, { left: 100, right: 156 })).toBe(120 - 156 - 24);
+      expect(revealDelta(bar, { left: 120, right: 200 }, [{ left: 100, right: 156 }])).toBe(120 - 156 - 24);
       // Covering the right edge, as in right-to-left layouts
-      expect(revealDelta(bar, { left: 400, right: 470 }, { left: 444, right: 500 })).toBe(470 - 444 + 24);
+      expect(revealDelta(bar, { left: 400, right: 470 }, [{ left: 444, right: 500 }])).toBe(470 - 444 + 24);
       // An element in the middle of the bar covers nothing
-      expect(revealDelta(bar, { left: 200, right: 300 }, { left: 250, right: 280 })).toBe(0);
+      expect(revealDelta(bar, { left: 200, right: 300 }, [{ left: 250, right: 280 }])).toBe(0);
+   });
+
+   it('reveals tabs between two covered edges (tools menu and new tab button)', () => {
+      const covers = [{ left: 100, right: 156 }, { left: 460, right: 500 }];
+      expect(revealDelta(bar, { left: 200, right: 300 }, covers)).toBe(0);
+      expect(revealDelta(bar, { left: 120, right: 200 }, covers)).toBe(120 - 156 - 24);
+      expect(revealDelta(bar, { left: 400, right: 480 }, covers)).toBe(480 - 460 + 24);
    });
 
    it('shows the start of a tab wider than the bar', () => {

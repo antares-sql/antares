@@ -560,7 +560,7 @@
                      </li>
                   </template>
                   <template #footer>
-                     <li class="tab-item" role="none">
+                     <li class="tab-item tab-add-item" role="none">
                         <a
                            v-button="t('application.openNewTab')"
                            class="tab-add"
@@ -1242,7 +1242,9 @@ const focusTab = (uid: string) => {
    const el = groupsWrap.value?.querySelector(`[data-tab-uid="${uid}"]`) as HTMLElement;
    if (el) {
       el.tabIndex = 0;
-      el.focus();
+      // The scroll of the browser could leave it under the tools menu or the "+"
+      el.focus({ preventScroll: true });
+      revealTab(el.closest('.workspace-tab-bar'), uid);
    }
 };
 
@@ -1672,6 +1674,26 @@ body.is-resizing-tab-groups {
 
         &.tools-dropdown + .tab-item {
           margin-left: 56px;
+        }
+
+        // After the last tab while there is room, then fixed on the end of the bar with the tabs passing under it
+        &.tab-add-item {
+          flex: none;
+          position: sticky;
+          right: 0;
+          z-index: 8;
+
+          // The tabs fade out before it (over the padding of the last one when nothing is under it)
+          &::before {
+            content: "";
+            position: absolute;
+            top: 0;
+            bottom: var(--border-width-lg); // not over the underline of the active tab
+            right: 100%;
+            width: 10px;
+            background: linear-gradient(to left, var(--bg-tabbar), transparent);
+            pointer-events: none;
+          }
         }
 
         .workspace-tools-link {
