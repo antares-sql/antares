@@ -109,11 +109,15 @@
                         @click="sort(field)"
                         @contextmenu.prevent="openHeaderContext($event, field)"
                      >
-                        <div v-if="field.key" :title="keyName(field.key)">
+                        <div
+                           v-if="field.key"
+                           class="table-column-key"
+                           :title="keyName(field.key)"
+                        >
                            <BaseIcon
                               icon-name="key"
                               :size="14"
-                              class="column-key c-help mt-1 mr-1"
+                              class="column-key c-help mr-1"
                               :class="`key-${field.key}`"
                            />
                         </div>
@@ -1361,6 +1365,12 @@ onUnmounted(() => {
    // A narrowed column cuts its name with an ellipsis (the full name is in the tooltip); icons keep their size
    > * {
       flex-shrink: 0;
+   }
+
+   // Centered on the name, not on the baseline of a line box
+   > .table-column-key {
+      display: flex;
+      margin-bottom: 1px; // an even icon in an odd line: without it, it's drawn half a pixel lower
    }
 
    > .table-column-name {
