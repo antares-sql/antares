@@ -38,6 +38,7 @@ export const defaults: Customizations = {
    functions: false,
    schedulers: false,
    userTypes: false,
+   sequences: false,
    // Misc
    elementsWrapper: '',
    stringsWrapper: '"',
@@ -53,6 +54,7 @@ export const defaults: Customizations = {
    functionAdd: false,
    schedulerAdd: false,
    userTypeAdd: false,
+   sequenceAdd: false,
    databaseEdit: false,
    schemaEdit: false,
    schemaDrop: false,
@@ -100,6 +102,8 @@ export const defaults: Customizations = {
    functionDeterministic: false,
    functionDataAccess: false,
    functionSql: null,
+   functionTerm: 'function',
+   functionHeaderInSql: false,
    functionContext: false,
    functionLanguage: false,
    triggerSql: null,
@@ -122,5 +126,6 @@ export const defaults: Customizations = {
    sqlDialect: 'sql',
    formatterLanguage: 'sql',
    procedureCall: 'CALL `{name}`({params})',
-   functionCall: 'SELECT `{name}` ({params})'
+   functionCall: 'SELECT `{name}` ({params})',
+   tableFunctionCall: null
 };

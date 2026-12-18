@@ -171,3 +171,129 @@ export function mapDuckDBSettings (rows: SettingRow[]): ServerVariablesResult {
       rows.map(row => ({ name: row.name, value: row.value ?? '', description: row.description ?? undefined }))
    );
 }
+
+export interface MacroParam {
+   name: string;
+   /** null when the parameter has no declared type */
+   type: string | null;
+   default?: string;
+}
+
+/** One of the definitions of a macro: it can have several, with different parameters */
+export interface MacroOverload {
+   parameters: MacroParam[];
+   body: string;
+}
+
+/** Position of the first comma or closing parenthesis out of quotes and brackets */
+function endOfArgument (text: string, start: number): number {
+   let depth = 0;
+   let quote = '';
+
+   for (let i = start; i < text.length; i++) {
+      const char = text[i];
+      if (quote) {
+         if (char === quote) quote = '';
+      }
+      else if (char === '\'' || char === '"') quote = char;
+      else if ('([{'.includes(char)) depth++;
+      else if (depth && ')]}'.includes(char)) depth--;
+      else if (!depth && (char === ',' || char === ')')) return i;
+   }
+   return -1;
+}
+
+/**
+ * Default values of the parameters of a macro. The catalog doesn't have them: DuckDB lists them only in the error of a call
+ * with wrong arguments, `Candidate macros:\n\tname(a, b INTEGER := 5)`, one line per overload. Names are not quoted there,
+ * so it's read with the parameters known from the catalog. null when it doesn't match them.
+ */
+export function parseMacroDefaults (message: string, macro: string, overloads: Omit<MacroParam, 'default'>[][]): MacroParam[][] | null {
+   const header = /Candidate macros:\n/.exec(message);
+   if (!header) return null;
+
+   let position = header.index + header[0].length;
+   const accept = (text: string) => {
+      if (!message.startsWith(text, position)) return false;
+      position += text.length;
+      return true;
+   };
+
+   const result: MacroParam[][] = [];
+   for (const parameters of overloads) {
+      if (!accept('\t') || !(accept(`"${macro.replaceAll('"', '""')}"(`) || accept(`${macro}(`))) return null;
+
+      const parsed: MacroParam[] = [];
+      for (const [i, parameter] of parameters.entries()) {
+         if (i && !accept(', ')) return null;
+         if (!accept(parameter.name) || (parameter.type && !accept(` ${parameter.type}`))) return null;
+         if (!accept(' := ')) {
+            parsed.push(parameter);
+            continue;
+         }
+         const end = endOfArgument(message, position);
+         if (end === -1) return null;
+         parsed.push({ ...parameter, default: message.slice(position, end) });
+         position = end;
+      }
+      if (!accept(')')) return null;
+      accept('\n');
+      result.push(parsed);
+   }
+   return result;
+}
+
+/** What follows the name in the CREATE MACRO: `(a, b := 5) AS a + b`, with every overload */
+export function macroSql (overloads: MacroOverload[], isTable: boolean, quoteName: (name: string) => string): string {
+   return overloads.map(({ parameters, body }) => {
+      const params = parameters
+         .map(({ name, type, default: value }) => [quoteName(name), type && ` ${type}`, value !== undefined && ` := ${value}`].filter(Boolean).join(''))
+         .join(', ');
+      const unwrapped = unwrapParentheses(body);
+      if (isTable) return `(${params}) AS TABLE\n${overloads.length > 1 ? `(${unwrapped})` : unwrapped}`;
+      // A scalar subquery needs its parentheses
+      return `(${params}) AS ${/^(SELECT|WITH|FROM|VALUES|PIVOT|UNPIVOT|DESCRIBE|SUMMARIZE)\b/i.test(unwrapped) ? `(${unwrapped})` : unwrapped}`;
+   }).join(',\n');
+}
+
+/** Whether a definition like `(a) AS TABLE SELECT ...` makes a table macro */
+export function isTableMacro (sql: string): boolean {
+   const text = sql.replace(/'(?:[^']|'')*'|"(?:[^"]|"")*"|--[^\n]*|\/\*[\s\S]*?\*\//g, match => /^['"]/.test(match) ? 'x' : ' ').trim();
+   let depth = 0;
+   for (let i = 0; i < text.length; i++) {
+      if (text[i] === '(') depth++;
+      else if (text[i] === ')' && --depth === 0) return /^\s*AS\s+TABLE\b/i.test(text.slice(i + 1));
+   }
+   return false;
+}
+
+const NEXTVAL = /\bnextval\('((?:[^']|'')+)'\)/gi;
+
+/** Parts of a name like `"my schema".seq` */
+const nameParts = (name: string) => [...name.matchAll(/"((?:[^"]|"")*)"|[^."]+/g)].map(([text, quoted]) => quoted?.replaceAll('""', '"') ?? text);
+
+/** Changes the names of the sequences in the nextval() calls of an expression */
+export function replaceSequences (expression: string, replace: (parts: string[], name: string) => string): string {
+   return expression.replace(NEXTVAL, (_, text: string) => {
+      const name = text.replaceAll('\'\'', '\'');
+      return `nextval('${replace(nameParts(name), name).replaceAll('\'', '\'\'')}')`;
+   });
+}
+
+/** Whether the expression takes values from a sequence: a name without schema is of the schema of the table */
+export function usesSequence (expression: string, { catalog, schema, name }: { catalog: string; schema: string; name: string }, tableSchema: string): boolean {
+   let isUsed = false;
+   const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+   replaceSequences(expression, (parts, text) => {
+      const [sequence, sequenceSchema = tableSchema, sequenceCatalog = catalog] = [...parts].reverse();
+      if (same(sequence, name) && same(sequenceSchema, schema) && same(sequenceCatalog, catalog)) isUsed = true;
+      return text;
+   });
+   return isUsed;
+}
+
+/** The advice to use CASCADE is left out: it would drop the tables too */
+export function withoutCascadeHint (err: unknown): Error {
+   return new Error(errorMessage(err).replace(/\s*Use DROP\.\.\.CASCADE to drop all dependents\.?/, ''));
+}

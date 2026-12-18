@@ -109,6 +109,141 @@ describe.runIf(getTestEngines().some(engine => engine.name === 'duckdb'))('duckd
       });
    });
 
+   describe.sequential('macros', () => {
+      const names = async () => (await client.getStructure(new Set(['macros'])))
+         .find(({ name }: { name: string }) => name === 'macros').functions.map(({ name }: { name: string }) => name);
+      const info = (func: string) => client.getFunctionInformations({ schema: 'macros', func });
+
+      beforeAll(async () => {
+         await client.raw(`CREATE SCHEMA macros; CREATE TYPE macros.mood AS ENUM ('a', 'b');
+            CREATE MACRO macros.plain(a, b) AS a + b;
+            CREATE MACRO macros.defaults(a, b INTEGER := 5, "select" := 'it''s, (x) := 1', d DECIMAL(10,2) := NULL, e := [1, 2], m macros.mood := NULL) AS a || b || "select";
+            CREATE MACRO macros.many(a) AS a, (a, b := 2) AS (SELECT a + b);
+            CREATE MACRO macros.many(n := 3) AS TABLE (SELECT i FROM range(n) t(i)), (n, m) AS TABLE (SELECT n AS i);
+            CREATE MACRO macros."We ird"("my p") AS "my p" + 1;
+            CREATE MACRO macros.none() AS 42`);
+      });
+
+      it('lists them, also a scalar and a table one with the same name', async () => {
+         expect(await names()).toEqual(['We ird', 'defaults', 'many', 'many (table)', 'none', 'plain']);
+      });
+
+      it('reads what is needed to create them again', async () => {
+         expect(await info('plain')).toMatchObject({ sql: '(a, b) AS a + b', returns: '', parameters: [{ name: 'a', type: null }, { name: 'b' }] });
+         expect((await info('defaults')).sql).toMatchInlineSnapshot('"(a, b INTEGER := 5, "select" := \'it\'\'s, (x) := 1\', d DECIMAL(10,2) := NULL, e := "system".main.list_value(1, 2), m ENUM(\'a\', \'b\') := NULL) AS (a || b) || "select""');
+         expect((await info('many')).sql).toMatchInlineSnapshot(`
+           "(a) AS a,
+           (a, b := 2) AS (SELECT (a + b))"
+         `);
+         expect(await info('many (table)')).toMatchObject({ name: 'many', returns: 'TABLE' });
+         expect((await info('many (table)')).sql).toMatchInlineSnapshot(`
+           "(n := 3) AS TABLE
+           (SELECT i FROM "range"(n) AS t(i)),
+           (n, m) AS TABLE
+           (SELECT n AS i)"
+         `);
+         expect((await info('We ird')).sql).toBe('("my p") AS "my p" + 1');
+         expect((await info('none')).sql).toBe('() AS 42');
+      });
+
+      it('saves every macro as it was read', async () => {
+         for (const name of await names()) {
+            const before = await info(name);
+            await client.alterFunction({ func: { ...before, schema: 'macros', oldName: before.name, comment: 'it\'s me' } });
+            expect(await info(name)).toEqual({ ...before, comment: 'it\'s me' });
+         }
+         expect((await client.raw('SELECT macros.many(1, b := 5) AS n')).rows).toEqual([{ n: 6 }]);
+      });
+
+      it('renames a macro and makes it return a table', async () => {
+         const before = await info('plain');
+         await client.alterFunction({ func: { ...before, schema: 'macros', name: 'renamed', oldName: 'plain', sql: '(a) -- as table\n AS TABLE SELECT a AS x' } });
+         expect(await names()).not.toContain('plain');
+         expect(await info('renamed')).toMatchObject({ returns: 'TABLE', parameters: [{ name: 'a' }] });
+      });
+
+      it('changes nothing when the new definition is wrong', async () => {
+         const before = await info('renamed');
+         await expect(client.alterFunction({ func: { ...before, schema: 'macros', oldName: 'renamed', sql: '(a) AS a +' } })).rejects.toThrow(/syntax error/i);
+         expect(await info('renamed')).toEqual(before);
+      });
+
+      it('deletes them', async () => {
+         await client.dropFunction({ schema: 'macros', func: 'many (table)' });
+         expect(await names()).toContain('many');
+         await client.dropFunction({ schema: 'macros', func: 'many' });
+         expect(await names()).not.toContain('many');
+      });
+   });
+
+   describe.sequential('sequences', () => {
+      const schema = 'seqs';
+      const info = (sequence: string) => client.getSequenceInformations({ schema, sequence });
+      const next = async (sequence: string) => Number((await client.raw(`SELECT nextval('seqs.${sequence}') AS n`)).rows[0].n);
+
+      beforeAll(async () => {
+         await client.raw('CREATE SCHEMA seqs');
+         await client.createSequence({ schema, name: 'plain', comment: '', nextValue: '', increment: '1', minValue: '', maxValue: '', cycle: false });
+         await client.createSequence({ schema, name: 'ids', comment: 'it\'s ids', nextValue: '10', increment: '5', minValue: '-9223372036854775807', maxValue: '9223372036854775806', cycle: true });
+         await client.raw(`CREATE TABLE seqs.t (id INTEGER DEFAULT nextval('seqs.ids') PRIMARY KEY, other INTEGER DEFAULT (nextval('"seqs"."ids"') * 2), x INTEGER);
+            CREATE INDEX t_x ON seqs.t (x); INSERT INTO seqs.t (x) VALUES (1);
+            CREATE TABLE u (id INTEGER DEFAULT nextval('seqs.ids'), ids INTEGER)`);
+      });
+
+      it('lists and reads them', async () => {
+         const structure = await client.getStructure(new Set([schema]));
+         expect(structure.find(({ name }: { name: string }) => name === schema).sequences).toEqual([{ name: 'ids' }, { name: 'plain' }]);
+         expect(await info('plain')).toMatchObject({ nextValue: '1', increment: '1', minValue: '1', maxValue: '9223372036854775807', cycle: false, usedBy: [] });
+         expect(await info('ids')).toEqual({
+            schema,
+            name: 'ids',
+            comment: 'it\'s ids',
+            nextValue: '20',
+            increment: '5',
+            minValue: '-9223372036854775807',
+            maxValue: '9223372036854775806',
+            cycle: true,
+            usedBy: ['main.u.id', 't.id', 't.other']
+         });
+      });
+
+      it('changes only the comment without creating it again', async () => {
+         const original = await info('plain');
+         await client.alterSequence({ sequence: { ...original, comment: 'new' }, original });
+         expect(await info('plain')).toEqual({ ...original, comment: 'new' });
+      });
+
+      it('restarts and renames one used by tables', async () => {
+         const original = await info('ids');
+         await client.alterSequence({ sequence: { ...original, name: 'new ids', nextValue: '100' }, original });
+         await client.raw('INSERT INTO seqs.t (x) VALUES (2); INSERT INTO u (ids) VALUES (1)');
+         expect((await client.raw('SELECT id, other FROM seqs.t ORDER BY x')).rows[1]).toEqual({ id: 100, other: 210 });
+         expect((await client.raw('SELECT id FROM u')).rows).toEqual([{ id: 110 }]);
+         expect(await info('new ids')).toMatchObject({ comment: 'it\'s ids', usedBy: ['main.u.id', 't.id', 't.other'] });
+      });
+
+      it('goes on from the last value, also if taken after it was read', async () => {
+         const original = await info('plain');
+         expect(await next('plain')).toBe(1);
+         await client.alterSequence({ sequence: { ...original, maxValue: '1000' }, original });
+         expect(await next('plain')).toBe(2);
+      });
+
+      it('refuses wrong numbers and leaves the sequence as it was when a change fails', async () => {
+         const original = await info('plain');
+         await expect(client.alterSequence({ sequence: { ...original, increment: '1; DROP TABLE u' }, original })).rejects.toThrow(/whole number/);
+         await expect(client.alterSequence({ sequence: { ...original, increment: '0' }, original })).rejects.toThrow();
+         expect(await info('plain')).toEqual(original);
+      });
+
+      it('refuses to delete one used by tables, without suggesting to delete them too', async () => {
+         const error = await client.dropSequence({ schema, sequence: 'new ids' }).catch((err: Error) => err);
+         expect(error.message).toMatch(/table "t" depends on/);
+         expect(error.message).not.toMatch(/CASCADE/);
+         await client.dropSequence({ schema, sequence: 'plain' });
+      });
+   });
+
    describe.sequential('origin of the result columns', () => {
       const fieldsOf = async (sql: string) => {
          const { fields } = await client.raw(sql, { nest: true, details: true, schema: 'main' });

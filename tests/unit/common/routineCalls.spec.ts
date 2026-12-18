@@ -1,5 +1,5 @@
 import customizations from 'common/customizations';
-import { buildFunctionCall, buildProcedureCall, formatRoutineArgument } from 'common/libs/routineCalls';
+import { buildFunctionCall, buildProcedureCall, buildRoutineArguments, formatRoutineArgument } from 'common/libs/routineCalls';
 import { describe, expect, it } from 'vitest';
 
 describe('routine calls', () => {
@@ -22,6 +22,32 @@ describe('routine calls', () => {
    it('keeps "$" in names (valid in PostgreSQL identifiers)', () => {
       expect(buildFunctionCall('pg', 'calc$total', ['1'])).toBe('SELECT calc$total(1)');
       expect(buildProcedureCall('pg', 'p$&', [])).toBe('CALL p$&()');
+   });
+});
+
+describe('functions that return a table', () => {
+   it('are read like tables where the engine wants it', () => {
+      expect(buildFunctionCall('mssql', 'f', ['1'], 'dbo', true)).toBe('SELECT * FROM [dbo].[f](1)');
+      expect(buildFunctionCall('duckdb', 'f', ['1'], 'main', true)).toBe('SELECT * FROM "main"."f"(1)');
+      expect(buildFunctionCall('pg', 'f', ['1'], 'public', true)).toBe('SELECT f(1)');
+   });
+});
+
+describe('buildRoutineArguments', () => {
+   const params = [{ name: 'a', type: null as string }, { name: 'b', type: 'VARCHAR', default: '\'x\'' }, { name: 'c d', type: 'INTEGER', default: '3' }];
+
+   it('leaves out the last arguments not given', () => {
+      expect(buildRoutineArguments('duckdb', params, ['1'])).toEqual(['1']);
+      expect(buildRoutineArguments('duckdb', params, [])).toEqual([]);
+      expect(buildRoutineArguments('duckdb', params, ['one', '', ''])).toEqual(['\'one\'']);
+   });
+
+   it('passes by name the ones after a default left out', () => {
+      expect(buildRoutineArguments('duckdb', params, ['1', undefined, '7'])).toEqual(['1', '"c d" := 7']);
+   });
+
+   it('keeps the position of the others when one without a default is missing', () => {
+      expect(buildRoutineArguments('pg', [{ name: 'a', type: 'INTEGER' }, { name: 'b', type: 'INTEGER' }], [undefined, '2'])).toEqual(['NULL', '2']);
    });
 });
 

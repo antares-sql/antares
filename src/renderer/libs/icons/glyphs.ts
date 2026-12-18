@@ -105,6 +105,7 @@ export const glyphs: Record<string, string> = {
    fit: '<path d="M4 9V6.5A2.5 2.5 0 0 1 6.5 4H9M15 4h2.5A2.5 2.5 0 0 1 20 6.5V9M20 15v2.5a2.5 2.5 0 0 1-2.5 2.5H15M9 20H6.5A2.5 2.5 0 0 1 4 17.5V15"/><rect class="f" x="8.5" y="8.5" width="7" height="7" rx="1.5"/>',
    apps: '<rect class="t" x="4" y="4" width="6.5" height="6.5" rx="2"/><rect class="t" x="13.5" y="4" width="6.5" height="6.5" rx="2"/><rect class="t" x="4" y="13.5" width="6.5" height="6.5" rx="2"/><rect class="t" x="13.5" y="13.5" width="6.5" height="6.5" rx="2"/>',
    shapes: '<path d="M12 3l4.2 7H7.8z"/><circle class="f" cx="7" cy="17" r="4"/><rect x="13" y="13" width="8" height="8" rx="1.5"/>',
+   number: '<path d="M10 4L7 20M17 4l-3 16M5 9.5h15M4 14.5h15"/>',
    'window-minimize': '<path d="M5 12h14"/>',
    'window-maximize': '<rect x="4" y="4" width="16" height="16" rx="2.5"/>',
    'window-restore': '<path d="M8 8V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2"/><rect x="4" y="8" width="12" height="12" rx="2"/>',

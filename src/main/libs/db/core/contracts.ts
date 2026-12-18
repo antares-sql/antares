@@ -173,6 +173,13 @@ export interface UserTypesCapability {
    dropUserType (params: { schema: string; userType: string }): Promise<void>;
 }
 
+export interface SequencesCapability {
+   getSequenceInformations (params: { schema: string; sequence: string }): Promise<antares.SequenceDetails>;
+   createSequence (params: antares.SequenceDetails): Promise<void>;
+   alterSequence (params: antares.AlterSequenceParams): Promise<void>;
+   dropSequence (params: { schema: string; sequence: string }): Promise<void>;
+}
+
 export interface UsersCapability {
    getUsersManagementInfo (): Promise<antares.UsersManagementInfo>;
    getUsersList (): Promise<antares.UserAccount[]>;
@@ -222,6 +229,7 @@ export interface Capabilities {
    schedulers: SchedulersCapability;
    users: UsersCapability;
    userTypes: UserTypesCapability;
+   sequences: SequencesCapability;
    dataFiles: DataFilesCapability;
    parquetExport: ParquetExportCapability;
    dataSummary: DataSummaryCapability;
@@ -247,6 +255,7 @@ export const capabilityMethods: { [K in Capability]: (keyof Capabilities[K])[] }
    schedulers: ['getEventInformations', 'createEvent', 'alterEvent', 'dropEvent', 'enableEvent', 'disableEvent'],
    users: ['getUsersManagementInfo', 'getUsersList', 'getUserDetails', 'createUser', 'alterUser', 'dropUser'],
    userTypes: ['getUserTypeInformations', 'createUserType', 'alterUserType', 'dropUserType'],
+   sequences: ['getSequenceInformations', 'createSequence', 'alterSequence', 'dropSequence'],
    dataFiles: ['getDataFileQuery', 'previewDataFile', 'createTableFromFile'],
    parquetExport: ['exportParquet'],
    dataSummary: ['getDataSummary'],

@@ -216,7 +216,10 @@ schemaSql.duckdb = {
       `COMMENT ON COLUMN ${S}.products.name IS 'Product name'`,
       `CREATE INDEX products_price_idx ON ${S}.products (price, "name")`,
       `CREATE VIEW ${S}.cheap_products AS SELECT id, name FROM ${S}.products WHERE price < 10`,
-      `CREATE TRIGGER products_bi AFTER INSERT ON ${S}.products FOR EACH STATEMENT UPDATE ${S}.categories SET name = name`
+      `CREATE TRIGGER products_bi AFTER INSERT ON ${S}.products FOR EACH STATEMENT UPDATE ${S}.categories SET name = name`,
+      // Without parameters: reading their defaults needs a connection, which the replay doesn't have
+      `CREATE MACRO ${S}.product_price() AS TABLE SELECT id, price FROM ${S}.products`,
+      `COMMENT ON MACRO TABLE ${S}.product_price IS 'Prices'`
    ],
    teardown: [`DROP SCHEMA IF EXISTS ${S} CASCADE`]
 };
@@ -241,7 +244,8 @@ const callsFor = (engine: EngineName, schema: string): [string, unknown[], strin
    ['getUserTypeInformations', [{ schema, userType: 'product_status' }], 'userTypes'],
    ['getUserTypeInformations', [{ schema, userType: 'Weight' }], 'userTypes'],
    ['getUserTypeInformations', [{ schema, userType: 'dimensions' }], 'userTypes'],
-   ['getUserTypeInformations', [{ schema, userType: 'price_range' }], 'userTypes']
+   ['getUserTypeInformations', [{ schema, userType: 'price_range' }], 'userTypes'],
+   ['getSequenceInformations', [{ schema, sequence: 'products_seq' }], 'sequences']
 ];
 
 /** Sets are not JSON: params are stored as arrays and rebuilt by the replay */

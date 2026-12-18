@@ -179,7 +179,8 @@ const context = computed((): PaletteContext => {
             },
             creatable: CREATABLE_ELEMENTS
                .filter(({ flag }) => !!workspace.customizations?.[flag as keyof typeof workspace.customizations])
-               .map(({ element }) => element)
+               .map(({ element }) => element),
+            functionTerm: workspace.customizations?.functionTerm
          }
          : null,
       notes: connectionNotes.value,
@@ -258,6 +259,7 @@ const runAction = (action: PaletteAction) => {
             triggerFunction: null,
             materializedView: null,
             userType: null,
+            sequence: null,
             view: null,
             schema: action.schema,
             [action.elementType]: action.name

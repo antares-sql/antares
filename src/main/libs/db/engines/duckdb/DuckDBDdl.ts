@@ -7,6 +7,16 @@ import { DuckDBDialect } from './DuckDBDialect';
 type TypedField = Pick<antares.TableField, 'type' | 'numLength' | 'numPrecision' | 'numScale'>;
 type TriggerDefinition = Pick<antares.CreateTriggerParams, 'name' | 'activation' | 'event' | 'table' | 'sql'> & { schema?: string };
 
+type SequenceDefinition = Omit<antares.SequenceDetails, 'schema'> & { schema?: string };
+
+/** Column with a default that uses a sequence */
+export interface SequenceUser {
+   schema: string;
+   table: string;
+   name: string;
+   default: string;
+}
+
 /** A table as it is in the database, to change it */
 export interface CurrentTable {
    columns: antares.TableField[];
@@ -323,6 +333,59 @@ export class DuckDBDdl extends DdlGenerator {
 
    dropTrigger (params: { schema: string; table: string; name: string }): string {
       return `DROP TRIGGER ${this._q(params.name)} ON ${this._ref(params.schema, params.table)}`;
+   }
+
+   /** `sql` is everything after the name: parameters and definition */
+   createMacro (params: { schema?: string; name: string; sql: string }): string {
+      return `CREATE MACRO ${this._ref(params.schema, params.name)}${params.sql.trim()}`;
+   }
+
+   dropMacro (params: { schema?: string; name: string; isTable: boolean }): string {
+      return `DROP MACRO ${params.isTable ? 'TABLE ' : ''}${this._ref(params.schema, params.name)}`;
+   }
+
+   commentMacro (params: { schema?: string; name: string; isTable: boolean; comment: string }): string {
+      return `COMMENT ON MACRO ${params.isTable ? 'TABLE ' : ''}${this._ref(params.schema, params.name)} IS ${this._commentValue(params.comment)}`;
+   }
+
+   createSequence (sequence: SequenceDefinition): string {
+      const option = (name: string, value: string) => {
+         const number = value?.trim();
+         if (!number) return '';
+         if (!/^[+-]?\d+$/.test(number)) throw new Error(`"${number}" is not a whole number`);
+         return ` ${name} ${number}`;
+      };
+      return [
+         `CREATE SEQUENCE ${this._ref(sequence.schema, sequence.name)}`,
+         option('INCREMENT BY', sequence.increment),
+         option('MINVALUE', sequence.minValue),
+         option('MAXVALUE', sequence.maxValue),
+         option('START', sequence.nextValue),
+         sequence.cycle ? ' CYCLE' : ''
+      ].join('');
+   }
+
+   dropSequence (params: { schema?: string; name: string }): string {
+      return `DROP SEQUENCE ${this._ref(params.schema, params.name)}`;
+   }
+
+   commentSequence (schema: string | undefined, sequence: string, comment: string): string {
+      return `COMMENT ON SEQUENCE ${this._ref(schema, sequence)} IS ${this._commentValue(comment)}`;
+   }
+
+   /**
+    * Sequences can't be altered: the new one takes the place of the old one, which can't be dropped while the
+    * default of a column uses it. To run in a transaction.
+    */
+   rebuildSequence (sequence: SequenceDefinition, oldName: string, users: SequenceUser[]): string[] {
+      const column = ({ schema, table, name }: SequenceUser) => `ALTER TABLE ${this._ref(schema, table)} ALTER COLUMN ${this._q(name)}`;
+      return [
+         ...users.map(user => `${column(user)} DROP DEFAULT`),
+         this.dropSequence({ schema: sequence.schema, name: oldName }),
+         this.createSequence(sequence),
+         ...(sequence.comment ? [this.commentSequence(sequence.schema, sequence.name, sequence.comment)] : []),
+         ...users.map(user => `${column(user)} SET DEFAULT ${user.default}`)
+      ];
    }
 
    createSchema (params: { name: string }): string {

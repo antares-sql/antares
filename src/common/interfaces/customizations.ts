@@ -55,6 +55,7 @@ export interface Customizations {
    functions?: boolean;
    schedulers?: boolean;
    userTypes?: boolean;
+   sequences?: boolean;
    // Misc
    elementsWrapper: string;
    stringsWrapper: string;
@@ -80,6 +81,7 @@ export interface Customizations {
    functionAdd?: boolean;
    schedulerAdd?: boolean;
    userTypeAdd?: boolean;
+   sequenceAdd?: boolean;
    databaseEdit?: boolean;
    schemaEdit?: boolean;
    schemaDrop?: boolean;
@@ -130,6 +132,10 @@ export interface Customizations {
    functionDeterministic?: boolean;
    functionDataAccess?: boolean;
    functionSql?: string;
+   /** What the engine calls its functions, for the labels of the app */
+   functionTerm?: 'function' | 'macro';
+   /** Parameters and kind of result are written in the editor, with the body */
+   functionHeaderInSql?: boolean;
    functionContext?: boolean;
    functionLanguage?: boolean;
    triggerSql?: string;
@@ -161,6 +167,8 @@ export interface Customizations {
    procedureCall?: string;
    /** SQL to call a function: {schema}, {name} and {params} placeholders */
    functionCall?: string;
+   /** SQL to call a function that returns a table, if it's not the same: {schema}, {name} and {params} placeholders */
+   tableFunctionCall?: string;
    // Versions
    /**
     * Customizations that apply only to a range of server versions, applied in order over

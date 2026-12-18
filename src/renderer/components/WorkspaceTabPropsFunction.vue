@@ -44,7 +44,11 @@
                      />
                      <span>{{ t('general.run') }}</span>
                   </button>
-                  <button class="btn btn-dark btn-sm" @click="showParamsModal">
+                  <button
+                     v-if="!customizations.functionHeaderInSql"
+                     class="btn btn-dark btn-sm"
+                     @click="showParamsModal"
+                  >
                      <BaseIcon
                         class="mr-1"
                         icon-name="dots"
@@ -107,7 +111,7 @@
                   />
                </div>
             </div>
-            <div class="column col-auto">
+            <div v-if="!customizations.functionHeaderInSql" class="column col-auto">
                <div class="form-group">
                   <label class="form-label">
                      {{ t('database.returns') }}
@@ -182,7 +186,10 @@
       </div>
       <div class="workspace-query-results column col-12 mt-2 p-relative">
          <BaseLoader v-if="isLoading" />
-         <label class="form-label ml-2">{{ t('database.functionBody') }}</label>
+         <label class="form-label ml-2">
+            {{ t(functionTermKey('database.functionBody', customizations)) }}
+            <small v-if="customizations.functionHeaderInSql" class="text-gray ml-2">{{ t('database.macroDefinitionInfo') }}</small>
+         </label>
          <QueryEditor
             v-show="isVisible"
             ref="queryEditor"
@@ -230,6 +237,7 @@ import WorkspaceTabPropsFunctionParamsModal from '@/components/WorkspaceTabProps
 import { useFillHeight } from '@/composables/useFillHeight';
 import Functions from '@/ipc-api/Functions';
 import { EditorApi } from '@/libs/editorApi';
+import { functionTermKey } from '@/libs/functionTerm';
 import { isCurrentTabLoad, isTabChanged } from '@/libs/tabGroups';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore } from '@/stores/workspaces';
@@ -332,8 +340,10 @@ const getFunctionData = async () => {
          sqlProxy.value = localFunction.value.sql;
          hasLoaded.value = true;
       }
-      else
+      else {
+         lastFunction.value = null; // Read again when the tab is shown
          addNotification({ status: 'error', message: response });
+      }
    }
    catch (err) {
       if (!isCurrentRequest()) return;
@@ -412,7 +422,7 @@ const runFunctionCheck = () => {
 const runFunction = (params?: string[]) => {
    if (!params) params = [];
 
-   const sql = buildFunctionCall(props.connection.client, originalFunction.value.name, params, props.schema);
+   const sql = buildFunctionCall(props.connection.client, originalFunction.value.name, params, props.schema, originalFunction.value.returns === 'TABLE');
 
    newTab({ uid: props.connection.uid, content: sql, type: 'query', autorun: true });
 };
@@ -465,8 +475,10 @@ watch(() => props.isVisible, async (val) => {
          resizeQueryEditor();
       }, 200);
 
-      if (lastFunction.value !== props.function)
-         getFunctionData();
+      if (lastFunction.value !== props.function) {
+         await getFunctionData();
+         queryEditor.value.setValue(localFunction.value.sql);
+      }
    }
 });
 

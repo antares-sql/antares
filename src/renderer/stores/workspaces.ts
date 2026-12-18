@@ -7,6 +7,7 @@ import {
    EventInfos,
    FunctionInfos,
    RoutineInfos,
+   SequenceInfos,
    ServerVersion,
    TableInfos,
    TriggerFunctionInfos,
@@ -96,6 +97,7 @@ export interface WorkspaceStructure {
    triggers: TriggerInfos[];
    triggerFunctions: TriggerFunctionInfos[];
    userTypes?: UserTypeInfos[];
+   sequences?: SequenceInfos[];
    size: number;
 }
 
@@ -109,6 +111,7 @@ export interface Breadcrumb {
    trigger?: string;
    triggerFunction?: string;
    userType?: string;
+   sequence?: string;
    view?: string;
    materializedView?: string;
 }
@@ -704,6 +707,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
             trigger: null,
             triggerFunction: null,
             userType: null,
+            sequence: null,
             routine: null,
             function: null,
             scheduler: null,
@@ -847,6 +851,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
             case 'new-routine':
             case 'new-scheduler':
             case 'new-user-type':
+            case 'new-sequence':
                tabUid = uidGen('T');
                this._addTab({
                   uid,
@@ -867,7 +872,8 @@ export const useWorkspacesStore = defineStore('workspaces', {
             case 'temp-function-props':
             case 'temp-routine-props':
             case 'temp-scheduler-props':
-            case 'temp-user-type-props': {
+            case 'temp-user-type-props':
+            case 'temp-sequence-props': {
                const existentTab = workspaceTabs
                   ? workspaceTabs.tabs.find(tab =>
                      tab.schema === schema &&
@@ -960,6 +966,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
             case 'routine-props':
             case 'scheduler-props':
             case 'user-type-props':
+            case 'sequence-props':
             case 'schema-diagram': {
                const existentTab = workspaceTabs
                   ? workspaceTabs.tabs.find(tab =>

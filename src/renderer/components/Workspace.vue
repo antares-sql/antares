@@ -373,6 +373,16 @@
                   :user-type="tab.type === 'new-user-type' ? null : tab.elementName"
                   :schema="tab.schema"
                />
+               <WorkspaceTabPropsSequence
+                  v-else-if="['new-sequence', 'temp-sequence-props', 'sequence-props'].includes(tab.type)"
+                  :tab-uid="tab.uid"
+                  :tab="tab"
+                  :connection="connection"
+                  :is-visible="isTabVisible(tab)"
+                  :is-active="isTabActive(tab)"
+                  :sequence="tab.type === 'new-sequence' ? null : tab.elementName"
+                  :schema="tab.schema"
+               />
                <WorkspaceTabSchemaDiagram
                   v-else-if="tab.type === 'schema-diagram'"
                   :tab-uid="tab.uid"
@@ -449,6 +459,7 @@ import WorkspaceTabNewView from '@/components/WorkspaceTabNewView.vue';
 import WorkspaceTabPropsFunction from '@/components/WorkspaceTabPropsFunction.vue';
 import WorkspaceTabPropsRoutine from '@/components/WorkspaceTabPropsRoutine.vue';
 import WorkspaceTabPropsScheduler from '@/components/WorkspaceTabPropsScheduler.vue';
+import WorkspaceTabPropsSequence from '@/components/WorkspaceTabPropsSequence.vue';
 import WorkspaceTabPropsTable from '@/components/WorkspaceTabPropsTable.vue';
 import WorkspaceTabPropsTrigger from '@/components/WorkspaceTabPropsTrigger.vue';
 import WorkspaceTabPropsTriggerFunction from '@/components/WorkspaceTabPropsTriggerFunction.vue';
@@ -463,6 +474,7 @@ import { useDataFiles } from '@/composables/useDataFiles';
 import Connection from '@/ipc-api/Connection';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { aiTabState } from '@/libs/ai/tabActionsDeps';
+import { functionTermKey } from '@/libs/functionTerm';
 import { getTabGroupsRatio } from '@/libs/resizePanels';
 import { revealTab } from '@/libs/revealTab';
 import { activeGroup, groupTabs, isSplit, isSplitLayout, shownTab, TabGroup, tabGroup } from '@/libs/tabGroups';
@@ -543,8 +555,9 @@ const closedTabs = computed<WorkspaceTab[]>(() => getClosedTabs(props.connection
 /** Icon, name and tooltip of the tabs. The tooltip has the whole name, cut in the narrow tabs */
 const tabLabels = computed(() => Object.fromEntries([...draggableTabs.value, ...closedTabs.value].map(tab => {
    const { icon, nameKey, index, isTemp, prefixKey, typeKey, ...label } = tabLabel(tab);
-   const name = nameKey ? t(nameKey) : label.name;
-   const kind = typeKey ? `${prefixKey ? `${t(prefixKey).toUpperCase()}: ` : ''}${t(typeKey)}` : '';
+   const term = (key: string) => t(functionTermKey(key, workspace.value?.customizations));
+   const name = nameKey ? term(nameKey) : label.name;
+   const kind = typeKey ? `${prefixKey ? `${t(prefixKey).toUpperCase()}: ` : ''}${term(typeKey)}` : '';
    const title = [`${name}${index ? ` #${index}` : ''}`, kind].filter(Boolean).join('\n');
    return [tab.uid, { icon, name, index, isTemp, title }];
 })));
@@ -819,7 +832,8 @@ const openAsPermanentTab = (tab: WorkspaceTab) => {
       routine: 'routine-props',
       procedure: 'routine-props',
       scheduler: 'scheduler-props',
-      userType: 'user-type-props'
+      userType: 'user-type-props',
+      sequence: 'sequence-props'
    } as Record<string, string>;
 
    newTab({

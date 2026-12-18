@@ -393,7 +393,7 @@
                      icon-name="folder-open"
                      :size="18"
                   />
-                  <span>{{ t('database.function', 2) }}</span>
+                  <span>{{ t(functionTermKey('database.function', customizations), 2) }}</span>
                </summary>
                <div class="accordion-body">
                   <div>
@@ -476,6 +476,56 @@
             </details>
          </div>
 
+         <div v-if="filteredSequences.length && customizations.sequences" class="database-misc">
+            <details class="accordion">
+               <summary
+                  tabindex="-1"
+                  class="accordion-header misc-name"
+                  :class="{'text-bold': breadcrumbs.schema === database.name && breadcrumbs.sequence}"
+                  @contextmenu.prevent="showMiscFolderContext($event, 'sequence')"
+               >
+                  <BaseIcon
+                     class="misc-icon mr-1"
+                     icon-name="folder"
+                     :size="18"
+                  />
+                  <BaseIcon
+                     class="misc-icon open-folder mr-1"
+                     icon-name="folder-open"
+                     :size="18"
+                  />
+                  <span>{{ t('database.sequence', 2) }}</span>
+               </summary>
+               <div class="accordion-body">
+                  <div>
+                     <ul class="menu menu-nav pt-0">
+                        <li
+                           v-for="sequence of filteredSequences"
+                           :key="sequence.name"
+                           class="menu-item"
+                           tabindex="-1"
+                           data-tree-item
+                           :class="{'selected': breadcrumbs.schema === database.name && breadcrumbs.sequence === sequence.name}"
+                           @mousedown.left="selectMisc({schema: database.name, misc: sequence, type: 'sequence'})"
+                           @dblclick="openMiscPermanentTab({schema: database.name, misc: sequence, type: 'sequence'})"
+                           @contextmenu.prevent="showMiscContext($event, {...sequence, type: 'sequence'})"
+                        >
+                           <a class="table-name">
+                              <BaseIcon
+                                 class="misc-icon mr-1"
+                                 icon-name="number"
+                                 :size="18"
+                                 :style="`min-width: 18px`"
+                              />
+                              <span v-html="highlightElement(sequence.name)" />
+                           </a>
+                        </li>
+                     </ul>
+                  </div>
+               </div>
+            </details>
+         </div>
+
          <div v-if="filteredSchedulers.length && customizations.schedulers" class="database-misc">
             <details class="accordion">
                <summary
@@ -542,7 +592,7 @@
 </template>
 
 <script setup lang="ts">
-import { EventInfos, FunctionInfos, RoutineInfos, TableInfos, TriggerFunctionInfos, TriggerInfos, UserTypeInfos, UserTypeKind } from 'common/interfaces/antares';
+import { EventInfos, FunctionInfos, RoutineInfos, SequenceInfos, TableInfos, TriggerFunctionInfos, TriggerInfos, UserTypeInfos, UserTypeKind } from 'common/interfaces/antares';
 import { isTableExcluded, resolveAiPolicy } from 'common/libs/aiPolicy';
 import { formatBytes } from 'common/libs/formatBytes';
 import { storeToRefs } from 'pinia';
@@ -552,6 +602,7 @@ import { useI18n } from 'vue-i18n';
 import BaseIcon from '@/components/BaseIcon.vue';
 import { isAiAllowed } from '@/libs/ai/agentSettings';
 import { elementMatches, highlightElementName, highlightSchemaName, parseExplorebarSearch, schemaNameMatches } from '@/libs/explorebarSearch';
+import { functionTermKey } from '@/libs/functionTerm';
 import { useConnectionsStore } from '@/stores/connections';
 import { useSettingsStore } from '@/stores/settings';
 import { Breadcrumb, useWorkspacesStore, WorkspaceStructure } from '@/stores/workspaces';
@@ -631,6 +682,8 @@ const filteredSchedulers = computed(() => props.database.schedulers.filter(sched
 
 const filteredUserTypes = computed(() => (props.database.userTypes || []).filter(userType => matchesSearch(userType.name)));
 
+const filteredSequences = computed(() => (props.database.sequences || []).filter(sequence => matchesSearch(sequence.name)));
+
 const userTypeIcons: Record<UserTypeKind, string> = {
    enum: 'list-bullets',
    composite: 'braces',
@@ -704,11 +757,12 @@ const selectTable = ({ schema, table }: { schema: string; table: TableInfos }) =
    setBreadcrumbs({ schema, [table.type]: table.name });
 };
 
-type MiscType = 'trigger' | 'triggerFunction' | 'function' | 'routine' | 'scheduler' | 'userType';
+type MiscType = 'trigger' | 'triggerFunction' | 'function' | 'routine' | 'scheduler' | 'userType' | 'sequence';
 
 const selectMisc = ({ schema, misc, type }: { schema: string; misc: { name: string }; type: MiscType }) => {
    const miscTempTabs = {
       userType: 'temp-user-type-props',
+      sequence: 'temp-sequence-props',
       trigger: 'temp-trigger-props',
       triggerFunction: 'temp-trigger-function-props',
       function: 'temp-function-props',
@@ -741,6 +795,7 @@ const openDataTab = ({ schema, table }: { schema: string; table: TableInfos }) =
 const openMiscPermanentTab = ({ schema, misc, type }: { schema: string; misc: { name: string }; type: MiscType }) => {
    const miscTabs = {
       userType: 'user-type-props',
+      sequence: 'sequence-props',
       trigger: 'trigger-props',
       triggerFunction: 'trigger-function-props',
       function: 'function-props',
@@ -766,7 +821,7 @@ const showTableContext = (event: MouseEvent, table: TableInfos) => {
    emit('show-table-context', { event, schema: props.database.name, table });
 };
 
-const showMiscContext = (event: MouseEvent, misc: TriggerInfos | TriggerFunctionInfos | RoutineInfos | FunctionInfos | EventInfos | UserTypeInfos) => {
+const showMiscContext = (event: MouseEvent, misc: TriggerInfos | TriggerFunctionInfos | RoutineInfos | FunctionInfos | EventInfos | UserTypeInfos | SequenceInfos) => {
    emit('show-misc-context', { event, schema: props.database.name, misc });
 };
 
@@ -792,6 +847,7 @@ const setBreadcrumbs = (payload: Breadcrumb) => {
       triggerFunction: null,
       materializedView: null,
       userType: null,
+      sequence: null,
       view: null,
       ...payload
    };

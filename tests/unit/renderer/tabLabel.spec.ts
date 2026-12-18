@@ -33,7 +33,7 @@ describe('tabLabel', () => {
       expect(tabLabel({ type: 'schema-diagram', elementType: 'schema', schema: 'public' })).toMatchObject({ icon: 'diagram', name: 'public' });
    });
 
-   it.each(['table', 'view', 'materialized-view', 'trigger', 'trigger-function', 'routine', 'function', 'scheduler', 'user-type'])(
+   it.each(['table', 'view', 'materialized-view', 'trigger', 'trigger-function', 'routine', 'function', 'scheduler', 'user-type', 'sequence'])(
       'has the texts of a new %s tab', elementType => {
          const { nameKey, prefixKey, typeKey } = tabLabel({ type: `new-${elementType}`, elementType });
          expect([nameKey, prefixKey, typeKey].filter(key => !hasKey(key))).toEqual([]);

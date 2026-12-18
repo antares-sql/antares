@@ -11,6 +11,15 @@ import { DataColumn, SqlExporter } from './SqlExporter';
 /** Names in the nextval() calls of a default */
 const sequenceNames = (value: string) => [...value.matchAll(/nextval\('((?:[^']|'')+)'\)/gi)].map(match => match[1].replaceAll('\'\'', '\''));
 
+interface DumpObject {
+   type: 'macro' | 'view';
+   name: string;
+   /** Definition, to look for the names of the objects it uses */
+   text: string;
+   sql: string;
+   isWritten?: boolean;
+}
+
 /**
  * DuckDB dump. Names are not qualified with the schema, to import it in another one.
  * Foreign keys can be created only with their table: the tables they reference come first.
@@ -20,6 +29,8 @@ export default class DuckDBExporter extends SqlExporter {
    /** Connection of the dump: a transaction keeps all the reads on the same snapshot */
    private _connection?: DuckDBConnection;
    private readonly _definitions = new Map<string, TableDefinition>();
+   /** Macros and views, that can use each other: undefined until the first of them is written */
+   private _objects?: DumpObject[];
 
    constructor (client: DuckDBClient, tables: exporter.TableParams[], options: exporter.ExportOptions) {
       super(tables, options);
@@ -116,10 +127,10 @@ export default class DuckDBExporter extends SqlExporter {
             `SELECT table_name AS table, column_default AS value FROM duckdb_columns() WHERE ${this._inSchema} AND NOT internal AND column_default LIKE '%nextval(%'`
          );
          // Their SQL starts them from the next value
-         const sequences = await this._all<{ name: string; sql: string }>(
-            `SELECT sequence_name AS name, sql FROM duckdb_sequences() WHERE ${this._inSchema} AND NOT temporary ORDER BY sequence_oid`
+         const sequences = await this._all<{ name: string; sql: string; comment: string | null }>(
+            `SELECT sequence_name AS name, sql, comment FROM duckdb_sequences() WHERE ${this._inSchema} AND NOT temporary ORDER BY sequence_oid`
          );
-         for (const { name, sql } of sequences) {
+         for (const { name, sql, comment } of sequences) {
             const users = defaults.filter(({ value }) => sequenceNames(value).some(used => used === name || used.endsWith(`.${name}`) || used.endsWith(this.quoteName(name))));
             const isShared = users.some(({ table }) => !this._definitions.has(table));
             if (isShared && users.every(({ table }) => !this._definitions.has(table))) continue;
@@ -128,14 +139,8 @@ export default class DuckDBExporter extends SqlExporter {
                statements.push(`DROP SEQUENCE IF EXISTS ${this.quoteName(name)};`);
             const options = /\bINCREMENT BY\b.*$/is.exec(sql)?.[0].replace(/[;\s]+$/, '') ?? '';
             statements.push(`CREATE SEQUENCE IF NOT EXISTS ${this.quoteName(name)} ${options};`);
+            if (comment) statements.push(`${this._client.ddl.commentSequence(undefined, name, comment)};`);
          }
-
-         const macros = await this._all<{ name: string; type: string; parameters: string[]; definition: string }>(
-            `SELECT function_name AS name, function_type AS type, parameters, macro_definition AS definition FROM duckdb_functions() WHERE ${this._inSchema} AND NOT internal AND macro_definition IS NOT NULL ORDER BY function_oid`
-         );
-         // After the tables: table macros read them
-         for (const { name, type, parameters, definition } of macros)
-            this._postTablesSql += `CREATE OR REPLACE MACRO ${this.quoteName(name)}(${parameters.map(p => this.quoteName(p)).join(', ')}) AS ${type === 'table_macro' ? 'TABLE ' : ''}${definition};\n`;
       }
 
       return [await super.getSqlHeader(), ...statements].join('\n\n').replaceAll(';\n\n', ';\n');
@@ -174,19 +179,62 @@ export default class DuckDBExporter extends SqlExporter {
       }
    }
 
-   async getViews () {
+   private async _loadObjects (): Promise<DumpObject[]> {
+      const { includes } = this._options;
+      return [
+         ...(includes.functions ? await this._getMacros() : []),
+         ...(includes.views ? await this._getViews() : [])
+      ];
+   }
+
+   /** Objects of a type not written yet, each one after the macros and the views it uses */
+   private async _writeObjects (type: DumpObject['type']) {
+      const objects = this._objects ??= await this._loadObjects();
+      const uses = ({ text }: DumpObject, { name }: DumpObject) =>
+         new RegExp(`(?<!\\w)${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\w)`, 'i').test(text);
+
+      let sql = '';
+      const write = (object: DumpObject) => {
+         if (object.isWritten) return;
+         object.isWritten = true;
+         objects.filter(other => other !== object && uses(object, other)).forEach(write);
+         sql += object.sql;
+      };
+      objects.filter(object => object.type === type).forEach(write);
+      return sql;
+   }
+
+   getFunctions () {
+      return this._writeObjects('macro');
+   }
+
+   getViews () {
+      return this._writeObjects('view');
+   }
+
+   private async _getMacros (): Promise<DumpObject[]> {
+      const { ddl } = this._client;
+      return (await this._client.getMacros(this.schemaName)).map(({ name, isTable, comment, sql }) => ({
+         type: 'macro',
+         name,
+         text: sql,
+         sql: `${ddl.createMacro({ name, sql }).replace('CREATE MACRO', 'CREATE OR REPLACE MACRO')};\n${comment ? `${ddl.commentMacro({ name, isTable, comment })};\n` : ''}\n`
+      }));
+   }
+
+   private async _getViews (): Promise<DumpObject[]> {
       const views = await this._all<{ name: string; comment: string | null }>(
          `SELECT view_name AS name, comment FROM duckdb_views() WHERE ${this._inSchema} AND NOT internal AND NOT temporary ORDER BY view_oid`
       );
 
-      let sql = '';
+      const objects: DumpObject[] = [];
       for (const { name, comment } of views) {
          const view = await this._client.getViewInformations({ schema: this.schemaName, view: name });
-         sql += `DROP VIEW IF EXISTS ${this.quoteName(name)};\n${this._client.ddl.createView(view)};\n`;
+         let sql = `DROP VIEW IF EXISTS ${this.quoteName(name)};\n${this._client.ddl.createView(view)};\n`;
          if (comment) sql += `${this._client.ddl.commentView(undefined, name, comment)};\n`;
-         sql += '\n';
+         objects.push({ type: 'view', name, text: view.sql, sql: `${sql}\n` });
       }
-      return sql;
+      return objects;
    }
 
    async getTriggers () {

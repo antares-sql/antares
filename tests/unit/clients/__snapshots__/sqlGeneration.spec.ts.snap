@@ -1,5 +1,36 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`duckdb client SQL generation > alterFunction 1`] = `
+{
+  "queries": [
+    {
+      "args": {
+        "autocommit": false,
+        "split": false,
+        "tabUid": "ddl-1",
+      },
+      "sql": "DROP MACRO "test_schema"."product_price_old"",
+    },
+    {
+      "args": {
+        "autocommit": false,
+        "split": false,
+        "tabUid": "ddl-1",
+      },
+      "sql": "CREATE MACRO "test_schema"."product_price"BEGIN RETURN (SELECT price FROM products WHERE id = p_id); END",
+    },
+    {
+      "args": {
+        "autocommit": false,
+        "split": false,
+        "tabUid": "ddl-1",
+      },
+      "sql": "COMMENT ON MACRO "test_schema"."product_price" IS 'Price of a product'",
+    },
+  ],
+}
+`;
+
 exports[`duckdb client SQL generation > alterSchema 1`] = `
 {
   "queries": [],
@@ -144,6 +175,29 @@ exports[`duckdb client SQL generation > alterView 1`] = `
 }
 `;
 
+exports[`duckdb client SQL generation > createFunction 1`] = `
+{
+  "queries": [
+    {
+      "args": {
+        "autocommit": false,
+        "split": false,
+        "tabUid": "ddl-1",
+      },
+      "sql": "CREATE MACRO "test_schema"."product_price"BEGIN RETURN (SELECT price FROM products WHERE id = p_id); END",
+    },
+    {
+      "args": {
+        "autocommit": false,
+        "split": false,
+        "tabUid": "ddl-1",
+      },
+      "sql": "COMMENT ON MACRO "test_schema"."product_price" IS 'Price of a product'",
+    },
+  ],
+}
+`;
+
 exports[`duckdb client SQL generation > createSchema 1`] = `
 {
   "queries": [
@@ -235,6 +289,17 @@ exports[`duckdb client SQL generation > delete builder 1`] = `
   "queries": [
     {
       "sql": "DELETE FROM "test_schema"."products" WHERE "id" = 1",
+    },
+  ],
+}
+`;
+
+exports[`duckdb client SQL generation > dropFunction 1`] = `
+{
+  "error": "Error: Macro "product_price" not found",
+  "queries": [
+    {
+      "sql": "SELECT function_name AS name, function_type = 'table_macro' AS "isTable", comment, macro_definition AS body, to_json(parameters)::VARCHAR AS parameters, to_json(parameter_types)::VARCHAR AS types FROM duckdb_functions() WHERE database_name = '' AND schema_name = 'test_schema' AND NOT internal AND function_type IN ('macro', 'table_macro') AND function_name = 'product_price' ORDER BY function_oid",
     },
   ],
 }

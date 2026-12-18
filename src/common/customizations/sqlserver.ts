@@ -100,5 +100,6 @@ export const customizations: Customizations = {
    formatterLanguage: 'transactsql',
    procedureCall: 'EXEC [{schema}].[{name}] {params}',
    // Scalar functions are called with their schema
-   functionCall: 'SELECT [{schema}].[{name}]({params})'
+   functionCall: 'SELECT [{schema}].[{name}]({params})',
+   tableFunctionCall: 'SELECT * FROM [{schema}].[{name}]({params})'
 };

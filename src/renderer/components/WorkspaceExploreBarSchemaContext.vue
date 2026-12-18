@@ -98,7 +98,7 @@
                      class="mt-1 mr-1"
                      icon-name="function+plus"
                      :size="18"
-                  /> {{ t('database.function', 1) }}</span>
+                  /> {{ t(functionTermKey('database.function', workspace.customizations), 1) }}</span>
             </div>
             <div
                v-if="workspace.customizations.triggerFunctionAdd"
@@ -135,6 +135,18 @@
                      icon-name="shapes+plus"
                      :size="18"
                   /> {{ t('database.userType', 1) }}</span>
+            </div>
+            <div
+               v-if="workspace.customizations.sequenceAdd"
+               class="context-element"
+               @click="emit('open-create-sequence-tab')"
+            >
+               <span class="d-flex">
+                  <BaseIcon
+                     class="mt-1 mr-1"
+                     icon-name="number+plus"
+                     :size="18"
+                  /> {{ t('database.sequence', 1) }}</span>
             </div>
          </div>
       </div>
@@ -274,6 +286,7 @@ import BaseIcon from '@/components/BaseIcon.vue';
 import ModalEditSchema from '@/components/ModalEditSchema.vue';
 import Schema from '@/ipc-api/Schema';
 import { copyText } from '@/libs/copyText';
+import { functionTermKey } from '@/libs/functionTerm';
 import { useConnectionsStore } from '@/stores/connections';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useSchemaExportStore } from '@/stores/schemaExport';
@@ -297,6 +310,7 @@ const emit = defineEmits([
    'open-create-trigger-function-tab',
    'open-create-scheduler-tab',
    'open-create-user-type-tab',
+   'open-create-sequence-tab',
    'open-schema-diagram-tab',
    'import-schema',
    'close-context',

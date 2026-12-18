@@ -602,7 +602,12 @@ fileScenarios.duckdb = {
          (3, 6, 0, 1, 1, 1e300, 1e10, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
             '0044-03-15 (BC)', NULL, '1500-01-01', NULL, NULL, NULL, NULL, NULL, NULL, NULL)`,
       'CREATE VIEW a_view AS SELECT id, t FROM child',
-      'CREATE MACRO twice(x) AS x * 2',
+      'CREATE MACRO twice(x, y INTEGER := 2) AS x * y, (x, y, z := \'a, (b)\') AS x || y || z',
+      'COMMENT ON MACRO twice IS \'it\'\'s a macro\'',
+      // Sorted by type it would come before the view it reads
+      'CREATE MACRO rows_of(n) AS TABLE SELECT id FROM a_view WHERE id <= twice(n, 1)',
+      'CREATE VIEW b_view AS SELECT * FROM rows_of(2)',
+      'COMMENT ON SEQUENCE seq_a IS \'ids\'',
       'CREATE TRIGGER tr AFTER INSERT ON z_parent FOR EACH STATEMENT UPDATE child SET f = f WHERE id = 1'
    ],
    checks: [
@@ -610,7 +615,10 @@ fileScenarios.duckdb = {
       'SELECT COLUMNS(*)::VARCHAR FROM child ORDER BY 1',
       'SELECT * FROM z_parent ORDER BY id',
       'SELECT * FROM a_view ORDER BY id',
-      'SELECT twice(4) AS n',
+      'SELECT twice(4) AS n, twice(1, 2, z := 3) AS t',
+      'SELECT * FROM b_view ORDER BY id',
+      'SELECT function_name, comment, macro_definition FROM duckdb_functions() WHERE NOT internal ORDER BY ALL',
+      'SELECT sequence_name, comment FROM duckdb_sequences()',
       'SELECT table_name, comment FROM duckdb_tables() ORDER BY table_name',
       'SELECT table_name, column_name, data_type, column_default, is_nullable, generation_expression, comment FROM duckdb_columns() WHERE NOT internal ORDER BY table_name, column_index',
       'SELECT table_name, constraint_type, constraint_text FROM duckdb_constraints() ORDER BY ALL',
@@ -621,7 +629,7 @@ fileScenarios.duckdb = {
       ['INSERT INTO z_parent (name) VALUES (\'new\')', undefined],
       ['SELECT max(id) AS id FROM z_parent', [{ id: 7 }]]
    ],
-   includes: { views: true, triggers: true }
+   includes: { functions: true, views: true, triggers: true }
 };
 
 for (const engine of getTestEngines().filter(e => fileScenarios[e.name])) {

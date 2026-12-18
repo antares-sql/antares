@@ -30,9 +30,13 @@
                   <span>{{ t('general.restore') }}</span>
                </button>
 
-               <div class="divider-vert py-3" />
+               <div v-if="!customizations.functionHeaderInSql" class="divider-vert py-3" />
 
-               <button class="btn btn-dark btn-sm" @click="showParamsModal">
+               <button
+                  v-if="!customizations.functionHeaderInSql"
+                  class="btn btn-dark btn-sm"
+                  @click="showParamsModal"
+               >
                   <BaseIcon
                      class="mr-1"
                      icon-name="dots"
@@ -93,7 +97,7 @@
                   />
                </div>
             </div>
-            <div class="column col-auto">
+            <div v-if="!customizations.functionHeaderInSql" class="column col-auto">
                <div class="form-group">
                   <label class="form-label">
                      {{ t('database.returns') }}
@@ -168,7 +172,10 @@
       </div>
       <div class="workspace-query-results column col-12 mt-2 p-relative">
          <BaseLoader v-if="isLoading" />
-         <label class="form-label ml-2">{{ t('database.functionBody') }}</label>
+         <label class="form-label ml-2">
+            {{ t(functionTermKey('database.functionBody', customizations)) }}
+            <small v-if="customizations.functionHeaderInSql" class="text-gray ml-2">{{ t('database.macroDefinitionInfo') }}</small>
+         </label>
          <QueryEditor
             v-show="isVisible"
             ref="queryEditor"
@@ -205,6 +212,7 @@ import WorkspaceTabPropsFunctionParamsModal from '@/components/WorkspaceTabProps
 import { useFillHeight } from '@/composables/useFillHeight';
 import Functions from '@/ipc-api/Functions';
 import { EditorApi } from '@/libs/editorApi';
+import { functionTermKey } from '@/libs/functionTerm';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
@@ -336,7 +344,7 @@ originalFunction.value = {
    dataAccess: 'CONTAINS SQL',
    deterministic: false,
    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-   returns: workspace.value.dataTypes.length ? (workspace.value.dataTypes[0] as any).types[0].name : null
+   returns: !customizations.value.functionHeaderInSql && workspace.value.dataTypes.length ? (workspace.value.dataTypes[0] as any).types[0].name : null
 };
 
 localFunction.value = JSON.parse(JSON.stringify(originalFunction.value));

@@ -2,8 +2,10 @@
  * Items of the command palette, built from a snapshot of the app state (PaletteContext).
  * Items bound to a connection (tabs, tables, saved queries, tab commands) come only from the selected workspace.
  */
+import { Customizations } from 'common/interfaces/customizations';
 import { FUNCTION_EVENTS, FunctionEvent, shortcutEvents, ShortcutRecord } from 'common/shortcuts';
 
+import { functionTermKey } from '@/libs/functionTerm';
 import { noteTitle } from '@/libs/notes';
 import { SETTINGS_TABS } from '@/libs/settingsTabs';
 import type { ConnectionNote } from '@/stores/scratchpad';
@@ -73,6 +75,8 @@ export interface PaletteContext {
       explorer: { schemas: boolean; schemaExport: boolean; schemaImport: boolean; dataFiles: boolean };
       /** Element types the engine can create (customizations <element>Add), see CREATABLE_ELEMENTS */
       creatable: string[];
+      /** What the engine calls its functions (customizations) */
+      functionTerm?: Customizations['functionTerm'];
    };
    notes: ConnectionNote[];
    /** The settings modal hides its update tab */
@@ -189,7 +193,8 @@ export const CREATABLE_ELEMENTS: { element: string; i18n: string; icon: string; 
    { element: 'function', i18n: 'database.newFunction', icon: 'function+plus', flag: 'functionAdd' },
    { element: 'trigger-function', i18n: 'database.newTriggerFunction', icon: 'function+plus', flag: 'triggerFunctionAdd' },
    { element: 'scheduler', i18n: 'database.newScheduler', icon: 'scheduler+plus', flag: 'schedulerAdd' },
-   { element: 'user-type', i18n: 'database.newUserType', icon: 'shapes+plus', flag: 'userTypeAdd' }
+   { element: 'user-type', i18n: 'database.newUserType', icon: 'shapes+plus', flag: 'userTypeAdd' },
+   { element: 'sequence', i18n: 'database.newSequence', icon: 'number+plus', flag: 'sequenceAdd' }
 ];
 
 const SCRATCHPAD_TAGS: ScratchpadTag[] = ['all', 'note', 'todo', 'query'];
@@ -266,7 +271,7 @@ const createItems = (ctx: PaletteContext): PaletteItem[] => {
          id: `command:create-element-${element}`,
          group: 'commands' as const,
          icon,
-         label: ctx.t(i18n),
+         label: ctx.t(functionTermKey(i18n, selected)),
          detail: selected.schema,
          action: { type: 'event' as const, event: `create-element-${element}`, isFunction: false }
       }));

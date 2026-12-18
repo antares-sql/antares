@@ -41,6 +41,7 @@ const uiFlags: Partial<Record<Capability, keyof Customizations>> = {
    cancelQueries: 'cancelQueries',
    users: 'usersManagement',
    userTypes: 'userTypes',
+   sequences: 'sequences',
    dataFiles: 'dataFiles',
    parquetExport: 'parquetExport',
    dataSummary: 'dataSummary',

@@ -61,7 +61,7 @@
                class="mt-1 mr-1"
                icon-name="function+plus"
                :size="18"
-            /> {{ t('database.createNewFunction') }}</span>
+            /> {{ t(functionTermKey('database.createNewFunction', customizations)) }}</span>
       </div>
       <div
          v-if="props.selectedMisc === 'triggerFunction'"
@@ -99,14 +99,29 @@
                :size="18"
             /> {{ t('database.createNewUserType') }}</span>
       </div>
+      <div
+         v-if="props.selectedMisc === 'sequence'"
+         class="context-element"
+         @click="emit('open-create-sequence-tab')"
+      >
+         <span class="d-flex">
+            <BaseIcon
+               class="mt-1 mr-1"
+               icon-name="number+plus"
+               :size="18"
+            /> {{ t('database.createNewSequence') }}</span>
+      </div>
    </BaseContextMenu>
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseContextMenu from '@/components/BaseContextMenu.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
+import { functionTermKey } from '@/libs/functionTerm';
+import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
 
@@ -125,8 +140,12 @@ const emit = defineEmits([
    'open-create-trigger-function-tab',
    'open-create-scheduler-tab',
    'open-create-user-type-tab',
+   'open-create-sequence-tab',
    'close-context'
 ]);
+
+const workspacesStore = useWorkspacesStore();
+const customizations = computed(() => workspacesStore.getWorkspace(workspacesStore.getSelected).customizations);
 
 const closeContext = () => {
    emit('close-context');

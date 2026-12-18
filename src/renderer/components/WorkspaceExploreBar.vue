@@ -246,6 +246,7 @@
          @open-create-trigger-function-tab="openCreateElementTab('trigger-function')"
          @open-create-scheduler-tab="openCreateElementTab('scheduler')"
          @open-create-user-type-tab="openCreateElementTab('user-type')"
+         @open-create-sequence-tab="openCreateElementTab('sequence')"
          @open-schema-diagram-tab="openSchemaDiagramTab"
          @import-schema="importSchema(selectedSchema)"
          @reload="refresh"
@@ -281,6 +282,7 @@
          @open-create-function-tab="openCreateElementTab('function')"
          @open-create-scheduler-tab="openCreateElementTab('scheduler')"
          @open-create-user-type-tab="openCreateElementTab('user-type')"
+         @open-create-sequence-tab="openCreateElementTab('sequence')"
          @close-context="closeMiscFolderContext"
          @reload="refresh"
       />

@@ -9,15 +9,16 @@ import { uidGen } from 'common/libs/uidGen';
 import { existsSync } from 'fs';
 import { open } from 'fs/promises';
 
-import { AttachDatabasesCapability, CancelQueriesCapability, DatabaseClient, DataFilesCapability, DataSummaryCapability, DbConfigCapability, ParquetExportCapability, SchemasCapability, TableCheckCapability, TableDdlCapability, TableRef } from '../db/core/contracts';
+import { AttachDatabasesCapability, CancelQueriesCapability, DatabaseClient, DataFilesCapability, DataSummaryCapability, DbConfigCapability, FunctionsCapability, ParquetExportCapability, SchemasCapability, SequencesCapability, TableCheckCapability, TableDdlCapability, TableRef } from '../db/core/contracts';
+import { errorMessage } from '../db/core/errorLocation';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
 import { attachedSchemaNames, attachFile, attachServer, checkAttachedName, isServerType, isSystemSchema, isSystemTable, serverCount, serverQuery } from '../db/engines/duckdb/DuckDBAttached';
 import { DuckDBConnections, DuckDBParams } from '../db/engines/duckdb/DuckDBConnections';
 import { DataFileColumn, dataFileSource, DEFAULT_CSV, hasDecimalComma, isEncodingError, otherEncodings, SAMPLE_ROWS, THOUSANDS_SAMPLE_ROWS } from '../db/engines/duckdb/DuckDBDataFiles';
-import { CurrentTable, DuckDBDdl, TableDefinition } from '../db/engines/duckdb/DuckDBDdl';
+import { CurrentTable, DuckDBDdl, SequenceUser, TableDefinition } from '../db/engines/duckdb/DuckDBDdl';
 import { DuckDBDialect, SchemaRef } from '../db/engines/duckdb/DuckDBDialect';
-import { duckdbErrorHints, mapDuckDBSettings, parseColumnType, parseGeneratedExpression, parseIndexExpression, parseOrigin, parseTriggerBody, parseViewSelect, resolveColumns, SettingRow, uniqueConstraintNames, unwrapParentheses } from '../db/engines/duckdb/DuckDBParsers';
+import { duckdbErrorHints, isTableMacro, MacroParam, macroSql, mapDuckDBSettings, parseColumnType, parseGeneratedExpression, parseIndexExpression, parseMacroDefaults, parseOrigin, parseTriggerBody, parseViewSelect, replaceSequences, resolveColumns, SettingRow, uniqueConstraintNames, unwrapParentheses, usesSequence, withoutCascadeHint } from '../db/engines/duckdb/DuckDBParsers';
 import { convertValue, hasTime, resultType } from '../db/engines/duckdb/DuckDBValues';
 import { BaseClient } from './BaseClient';
 
@@ -42,7 +43,20 @@ interface ConstraintRow {
 }
 /* eslint-enable camelcase */
 
-export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, DataFilesCapability, ParquetExportCapability, DataSummaryCapability, AttachDatabasesCapability {
+/** A macro, with the definitions of all its overloads */
+export interface Macro {
+   name: string;
+   isTable: boolean;
+   comment: string;
+   /** What follows the name in its CREATE MACRO */
+   sql: string;
+   overloads: MacroParam[][];
+}
+
+/** A scalar and a table macro can have the same name: in the structure the second one has this suffix */
+const TABLE_MACRO_SUFFIX = ' (table)';
+
+export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, FunctionsCapability, SequencesCapability, DataFilesCapability, ParquetExportCapability, DataSummaryCapability, AttachDatabasesCapability {
    protected readonly _dialect = new DuckDBDialect();
    protected readonly _ddl = new DuckDBDdl(this._dialect);
    private readonly _connections: DuckDBConnections;
@@ -218,6 +232,11 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
          trigger_name: string;
          table_name: string;
       }
+
+      interface MacroRow extends SchemaRow {
+         name: string;
+         is_table: boolean;
+      }
       /* eslint-enable camelcase */
 
       this._attached = await this.getAttachedDatabases();
@@ -233,6 +252,8 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
 
       let tables: TableRow[] = [];
       let triggers: TriggerRow[] = [];
+      let macros: MacroRow[] = [];
+      let sequences: (SchemaRow & { name: string })[] = [];
 
       if (schemas.size) {
          const filter = `(${[...schemas].map(schema => `(${this._inSchema(schema)})`).join(' OR ')})`;
@@ -244,6 +265,13 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
          `);
          triggers = await this._catalogRows<TriggerRow>(
             `SELECT database_name, schema_name, trigger_name, table_name FROM duckdb_triggers() WHERE ${filter} ORDER BY table_name, trigger_name`
+         );
+         macros = await this._catalogRows<MacroRow>(`
+            SELECT DISTINCT database_name, schema_name, function_name AS name, function_type = 'table_macro' AS is_table
+            FROM duckdb_functions() WHERE ${filter} AND NOT internal AND function_type IN ('macro', 'table_macro') ORDER BY name, is_table
+         `);
+         sequences = await this._catalogRows<SchemaRow & { name: string }>(
+            `SELECT database_name, schema_name, sequence_name AS name FROM duckdb_sequences() WHERE ${filter} ORDER BY name`
          );
       }
 
@@ -262,9 +290,14 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
             collation: '',
             engine: ''
          })),
-         functions: [] as null[],
+         // Nothing can be changed in an attached database, and these have nothing else to show
+         functions: attached
+            ? []
+            : macros.filter(isIn(ref)).map((macro, i, list) => ({
+               name: macro.is_table && list[i - 1]?.name === macro.name ? `${macro.name}${TABLE_MACRO_SUFFIX}` : macro.name
+            })),
          procedures: [] as null[],
-         // Nothing can be changed in an attached database, and a trigger has nothing else to show
+         sequences: attached ? [] : sequences.filter(isIn(ref)).map(({ name }) => ({ name })),
          triggers: attached
             ? []
             : triggers.filter(isIn(ref)).map(trigger => ({
@@ -757,6 +790,190 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
       const info = await this._findTrigger(schema, trigger);
       if (!info) throw new Error(`Trigger "${trigger}" not found`);
       return await this.raw(this._ddl.dropTrigger({ schema, table: info.table, name: info.name }), { split: false });
+   }
+
+   // Macros
+
+   /** Macros of a schema in creation order, or the ones with a name */
+   async getMacros (schema: string, name?: string): Promise<Macro[]> {
+      const rows = await this._catalogRows<{ name: string; isTable: boolean; comment: string | null; parameters: string; types: string; body: string }>(`
+         SELECT function_name AS name, function_type = 'table_macro' AS "isTable", comment, macro_definition AS body,
+            to_json(parameters)::VARCHAR AS parameters, to_json(parameter_types)::VARCHAR AS types
+         FROM duckdb_functions() WHERE ${this._inSchema(schema)} AND NOT internal AND function_type IN ('macro', 'table_macro')
+            ${name === undefined ? '' : `AND function_name = ${this._str(name)}`}
+         ORDER BY function_oid
+      `);
+      if (!rows.length) return [];
+
+      const params = [...new Set(rows.flatMap(({ parameters }) => (JSON.parse(parameters ?? '[]') as string[])).map(param => param.toLowerCase()))];
+      const keywords = params.length
+         ? await this._catalogRows<{ word: string }>(
+            `SELECT keyword_name AS word FROM duckdb_keywords() WHERE keyword_category <> 'unreserved' AND keyword_name IN (${params.map(param => this._str(param)).join(', ')})`
+         )
+         : [];
+      const reserved = new Set(keywords.map(({ word }) => word));
+      const quoteName = (param: string) => /^[a-z_]\w*$/i.test(param) && !reserved.has(param.toLowerCase()) ? param : this._dialect.quoteIdentifier(param);
+
+      const groups = new Map<string, typeof rows>();
+      for (const row of rows) {
+         const key = `${row.isTable} ${row.name}`;
+         groups.set(key, [...groups.get(key) ?? [], row]);
+      }
+
+      const macros: Macro[] = [];
+      for (const definitions of groups.values()) {
+         const [{ name, isTable, comment }] = definitions;
+         const overloads = await this._macroParameters({ schema, name, isTable }, definitions.map(({ parameters, types }) => {
+            const paramTypes = JSON.parse(types ?? '[]') as (string | null)[];
+            return (JSON.parse(parameters ?? '[]') as string[]).map((param, i) => ({ name: param, type: paramTypes[i] ?? null }));
+         }));
+         const sql = macroSql(definitions.map(({ body }, i) => ({ parameters: overloads[i], body })), isTable, quoteName);
+         macros.push({ name, isTable, comment: comment ?? '', overloads, sql });
+      }
+      return macros;
+   }
+
+   /** The parameters with their default values: without them, saving the macro would remove the defaults */
+   private async _macroParameters ({ schema, name, isTable }: { schema: string; name: string; isTable: boolean }, overloads: MacroParam[][]) {
+      if (overloads.every(parameters => !parameters.length)) return overloads;
+
+      // Out of the connections of the tabs: an error aborts their transaction
+      const lease = await this._connections.acquire();
+      try {
+         await lease.connection.run(`SELECT ${isTable ? '* FROM ' : ''}${this._dialect.objectRef(schema, name)}(__antares_unknown := 0)`);
+      }
+      catch (err) {
+         const parsed = parseMacroDefaults(errorMessage(err), name, overloads);
+         if (parsed) return parsed;
+      }
+      finally {
+         lease.release();
+      }
+      throw new Error(`Can't read the parameters of the macro "${name}"`);
+   }
+
+   /** The macro of an element of the structure */
+   private async _findMacro (schema: string, element: string): Promise<Macro> {
+      const macro = (await this.getMacros(schema, element)).sort((a, b) => Number(a.isTable) - Number(b.isTable))[0] ??
+         (element.endsWith(TABLE_MACRO_SUFFIX)
+            ? (await this.getMacros(schema, element.slice(0, -TABLE_MACRO_SUFFIX.length))).find(({ isTable }) => isTable)
+            : undefined);
+      if (!macro) throw new Error(`Macro "${element}" not found`);
+      return macro;
+   }
+
+   async getFunctionInformations ({ schema, func }: { schema: string; func: string }) {
+      const { name, isTable, comment, sql, overloads } = await this._findMacro(schema, func);
+      const longest = overloads.reduce((a, b) => b.length > a.length ? b : a);
+      return {
+         name,
+         comment,
+         sql,
+         returns: isTable ? 'TABLE' : '',
+         parameters: longest.map(param => ({ ...param, length: '', context: 'IN' }))
+      };
+   }
+
+   private _createMacro ({ schema, name, sql, comment }: Pick<antares.CreateFunctionParams, 'schema' | 'name' | 'sql' | 'comment'>) {
+      return [
+         this._ddl.createMacro({ schema, name, sql }),
+         ...(comment ? [this._ddl.commentMacro({ schema, name, isTable: isTableMacro(sql), comment })] : [])
+      ];
+   }
+
+   async createFunction (params: antares.CreateFunctionParams) {
+      await this._transaction(this._createMacro(params));
+   }
+
+   /** Macros can't be altered, nor renamed */
+   async alterFunction ({ func }: { func: antares.AlterFunctionParams }) {
+      const { schema } = func;
+      const old = { schema, name: func.oldName ?? func.name, isTable: func.returns === 'TABLE' };
+      await this._transaction([this._ddl.dropMacro(old), ...this._createMacro(func)]).catch(err => {
+         throw withoutCascadeHint(err);
+      });
+   }
+
+   async dropFunction ({ schema, func }: { schema: string; func: string }) {
+      const { name, isTable } = await this._findMacro(schema, func);
+      await this.raw(this._ddl.dropMacro({ schema, name, isTable }), { split: false }).catch(err => {
+         throw withoutCascadeHint(err);
+      });
+   }
+
+   // Sequences
+
+   /** Columns of any schema with a default that uses the sequence */
+   private async _getSequenceUsers (schema: string, sequence: string): Promise<SequenceUser[]> {
+      const rows = await this._catalogRows<SequenceUser>(`
+         SELECT schema_name AS schema, table_name AS table, column_name AS name, column_default AS default
+         FROM duckdb_columns() WHERE database_name = ${this._str(this.catalog)} AND NOT internal AND NOT is_generated AND column_default ILIKE '%nextval(%'
+         ORDER BY schema_name, table_name, column_index
+      `);
+      return rows.filter(row => usesSequence(row.default, { catalog: this.catalog, schema, name: sequence }, row.schema));
+   }
+
+   async getSequenceInformations ({ schema, sequence }: { schema: string; sequence: string }): Promise<antares.SequenceDetails> {
+      const [row] = await this._catalogRows<{ increment: string; min: string; max: string; cycle: boolean; comment: string | null; sql: string }>(`
+         SELECT increment_by::VARCHAR AS increment, min_value::VARCHAR AS min, max_value::VARCHAR AS max, cycle, comment, sql
+         FROM duckdb_sequences() WHERE ${this._inSchema(schema)} AND sequence_name = ${this._str(sequence)}
+      `);
+      if (!row) throw new Error(`Sequence "${sequence}" not found`);
+
+      const users = await this._getSequenceUsers(schema, sequence);
+      return {
+         schema,
+         name: sequence,
+         comment: row.comment ?? '',
+         nextValue: /\bSTART (-?\d+) (?:NO )?CYCLE\b[;\s]*$/i.exec(row.sql)?.[1] ?? '', // Its SQL goes on from the last value
+         increment: row.increment,
+         minValue: row.min,
+         maxValue: row.max,
+         cycle: row.cycle,
+         usedBy: users.map(user => `${user.schema === schema ? '' : `${user.schema}.`}${user.table}.${user.name}`)
+      };
+   }
+
+   async createSequence (sequence: antares.SequenceDetails) {
+      const { schema, name, comment } = sequence;
+      await this._transaction([
+         this._ddl.createSequence(sequence),
+         ...(comment ? [this._ddl.commentSequence(schema, name, comment)] : [])
+      ]);
+   }
+
+   async alterSequence ({ sequence, original }: antares.AlterSequenceParams) {
+      const { schema } = original;
+      const isChanged = (['name', 'nextValue', 'increment', 'minValue', 'maxValue', 'cycle'] as const).some(key => sequence[key] !== original[key]);
+      if (!isChanged) {
+         await this.raw(this._ddl.commentSequence(schema, original.name, sequence.comment), { split: false });
+         return;
+      }
+
+      // Values can have been taken since the sequence was read
+      const nextValue = sequence.nextValue === original.nextValue
+         ? (await this.getSequenceInformations({ schema, sequence: original.name })).nextValue
+         : sequence.nextValue;
+      const users = await this._getSequenceUsers(schema, original.name);
+      const renamed = this._dialect.objectRef(schema, sequence.name);
+      const newDefault = (user: SequenceUser) => sequence.name === original.name
+         ? user.default
+         : replaceSequences(user.default, (_, text) =>
+            usesSequence(`nextval('${text.replaceAll('\'', '\'\'')}')`, { catalog: this.catalog, schema, name: original.name }, user.schema) ? renamed : text);
+
+      await this._transaction(this._ddl.rebuildSequence(
+         { ...sequence, schema, nextValue },
+         original.name,
+         users.map(user => ({ ...user, default: newDefault(user) }))
+      )).catch(err => {
+         throw withoutCascadeHint(err);
+      });
+   }
+
+   async dropSequence ({ schema, sequence }: { schema: string; sequence: string }) {
+      await this.raw(this._ddl.dropSequence({ schema, name: sequence }), { split: false }).catch(err => {
+         throw withoutCascadeHint(err);
+      });
    }
 
    // Server
