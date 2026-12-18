@@ -201,12 +201,21 @@
          :selected-schema="importSchemaName"
          @close="importSchemaName = ''"
       />
+      <ModalTableFromFile
+         v-if="tableFile"
+         :uid="connection.uid"
+         :schema="tableFile.schema"
+         :file="tableFile.path"
+         @close="tableFile = null"
+         @created="onTableFromFile"
+      />
       <DatabaseContext
          v-if="isDatabaseContext"
          :selected-schema="selectedSchema"
          :context-event="databaseContextEvent"
          @close-context="closeDatabaseContext"
          @open-create-table-tab="openCreateElementTab('table')"
+         @create-table-from-file="createTableFromFile()"
          @open-create-view-tab="openCreateElementTab('view')"
          @open-create-materialized-view-tab="openCreateElementTab('materialized-view')"
          @open-create-trigger-tab="openCreateElementTab('trigger')"
@@ -267,11 +276,13 @@ import BaseIcon from '@/components/BaseIcon.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import ModalImportSchema from '@/components/ModalImportSchema.vue';
 import ModalNewSchema from '@/components/ModalNewSchema.vue';
+import ModalTableFromFile from '@/components/ModalTableFromFile.vue';
 import MiscContext from '@/components/WorkspaceExploreBarMiscContext.vue';
 import MiscFolderContext from '@/components/WorkspaceExploreBarMiscFolderContext.vue';
 import WorkspaceExploreBarSchema from '@/components/WorkspaceExploreBarSchema.vue';
 import DatabaseContext from '@/components/WorkspaceExploreBarSchemaContext.vue';
 import TableContext from '@/components/WorkspaceExploreBarTableContext.vue';
+import { useDataFiles } from '@/composables/useDataFiles';
 import { useTreeNavigation } from '@/composables/useTreeNavigation';
 import Application from '@/ipc-api/Application';
 import Databases from '@/ipc-api/Databases';
@@ -519,6 +530,24 @@ const importSchema = async (schema: string) => {
    }
 };
 
+const { chooseDataFiles } = useDataFiles(props.connection.uid);
+/** Data file a table is being created from */
+const tableFile = ref<{ schema: string; path: string }>(null);
+
+const createTableFromFile = async (schema = selectedSchema.value) => {
+   closeDatabaseContext();
+   const [path] = await chooseDataFiles(t('database.newTableFromFile'));
+   if (path) tableFile.value = { schema, path };
+};
+
+/** The new table is shown in the explorer and opened */
+const onTableFromFile = async (table: string) => {
+   const { schema } = tableFile.value;
+   tableFile.value = null;
+   await refresh();
+   newTab({ uid: props.connection.uid, schema, elementName: table, elementType: 'table', type: 'data' });
+};
+
 /** Schema the command palette acts on: the one selected in the explorer */
 const currentSchema = () => workspace.value.breadcrumbs.schema;
 
@@ -529,6 +558,7 @@ const paletteListeners: [string, () => void][] = [
    ['create-new-schema', showNewDBModal],
    ['open-data-file', () => emit('open-data-file')],
    ['open-schema-diagram', () => currentSchema() && openSchemaDiagramTab(currentSchema())],
+   ['create-table-from-file', () => currentSchema() && createTableFromFile(currentSchema())],
    ['export-schema', () => currentSchema() && showExportModal(currentSchema())],
    ['import-schema', () => currentSchema() && importSchema(currentSchema())],
    ...CREATABLE_ELEMENTS.map(({ element }): [string, () => void] =>

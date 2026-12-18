@@ -1,5 +1,5 @@
 import customizations from 'common/customizations';
-import { buildDataFileQuery, isDataFile, isMemoryDatabase } from 'common/libs/fileDatabases';
+import { isCsvFile, isDataFile, isMemoryDatabase, tableNameOf } from 'common/libs/fileDatabases';
 import { describe, expect, it } from 'vitest';
 
 const { duckdb, sqlite } = customizations;
@@ -16,8 +16,15 @@ describe('data files', () => {
       expect(isDataFile(sqlite, 'a.csv')).toBe(false);
    });
 
-   it('query with the quoted path, special replacement patterns included', () => {
-      expect(buildDataFileQuery(duckdb, 'C:\\dati\\l\'anno $& $1 {file}.csv')).toBe('SELECT * FROM \'C:\\dati\\l\'\'anno $& $1 {file}.csv\'');
+   it('csv and tsv have options, compressed or not', () => {
+      expect(['a.csv', 'A.TSV', 'a.csv.gz'].every(isCsvFile)).toBe(true);
+      expect(['a.parquet', 'a.json', 'csv.json'].some(isCsvFile)).toBe(false);
+   });
+
+   it('name of the table', () => {
+      expect(tableNameOf(duckdb, 'C:\\dati\\Vendite 2024 (1).csv.gz')).toBe('Vendite_2024_1');
+      expect(tableNameOf(duckdb, '/tmp/città.v2.parquet')).toBe('città_v2');
+      expect(tableNameOf(duckdb, '/tmp/().csv')).toBe('data');
    });
 });
 

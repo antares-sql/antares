@@ -1,12 +1,16 @@
 import type { DuckDBConnection, DuckDBMaterializedResult, DuckDBResult, DuckDBType, DuckDBValue } from '@duckdb/node-api';
 import * as antares from 'common/interfaces/antares';
+import { CsvOptions, DataFileParams, DataFilePreview, TableFromFileParams } from 'common/interfaces/dataFiles';
+import { isCsvFile } from 'common/libs/fileDatabases';
 import { removeComments } from 'common/libs/sqlUtils';
 import { uidGen } from 'common/libs/uidGen';
+import { open } from 'fs/promises';
 
-import { CancelQueriesCapability, DatabaseClient, DbConfigCapability, SchemasCapability, TableCheckCapability, TableDdlCapability, TableRef } from '../db/core/contracts';
+import { CancelQueriesCapability, DatabaseClient, DataFilesCapability, DbConfigCapability, SchemasCapability, TableCheckCapability, TableDdlCapability, TableRef } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
 import { DuckDBConnections, DuckDBParams } from '../db/engines/duckdb/DuckDBConnections';
+import { DataFileColumn, dataFileSource, DEFAULT_CSV, hasDecimalComma, isEncodingError, otherEncodings, SAMPLE_ROWS, THOUSANDS_SAMPLE_ROWS } from '../db/engines/duckdb/DuckDBDataFiles';
 import { CurrentTable, DuckDBDdl, TableDefinition } from '../db/engines/duckdb/DuckDBDdl';
 import { DuckDBDialect } from '../db/engines/duckdb/DuckDBDialect';
 import { duckdbErrorHints, mapDuckDBSettings, parseColumnType, parseGeneratedExpression, parseIndexExpression, parseOrigin, parseTriggerBody, parseViewSelect, resolveColumns, SettingRow, uniqueConstraintNames, unwrapParentheses } from '../db/engines/duckdb/DuckDBParsers';
@@ -34,7 +38,7 @@ interface ConstraintRow {
 }
 /* eslint-enable camelcase */
 
-export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability {
+export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, DataFilesCapability {
    protected readonly _dialect = new DuckDBDialect();
    protected readonly _ddl = new DuckDBDdl(this._dialect);
    private readonly _connections: DuckDBConnections;
@@ -383,6 +387,106 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
 
    async dropTable (params: TableRef) {
       return await this.raw(this._ddl.dropTable(params), { split: false });
+   }
+
+   // Data files
+
+   private async _describe (source: string): Promise<DataFileColumn[]> {
+      // eslint-disable-next-line camelcase
+      const { rows } = await this.raw<antares.QueryResult<{ column_name: string; column_type: string }>>(
+         `DESCRIBE SELECT * FROM ${source}`, { split: false }
+      );
+      return rows.map(row => ({ name: row.column_name, type: row.column_type }));
+   }
+
+   /** What to select from to read the file, with the types of the numbers DuckDB doesn't recognize in long files */
+   private async _fileSource (file: string, options: CsvOptions | null): Promise<string> {
+      const source = dataFileSource(this._dialect, file, options);
+      if (options?.decimal !== ',') return source;
+
+      const columns = await this._describe(source);
+      const sampled = await this._describe(dataFileSource(this._dialect, file, options, { sampleRows: THOUSANDS_SAMPLE_ROWS }));
+      const numbers = columns
+         .filter(({ type }, i) => type === 'VARCHAR' && sampled[i]?.type === 'DOUBLE')
+         .map(({ name }) => name);
+      if (!numbers.length) return source;
+
+      const typed = dataFileSource(this._dialect, file, options, { numbers });
+      try {
+         const values = numbers.map(name => `max(${this._dialect.quoteIdentifier(name)})`).join(', ');
+         await this.raw(`SELECT ${values} FROM (SELECT * FROM ${typed} LIMIT ${SAMPLE_ROWS})`, { split: false });
+         return typed;
+      }
+      catch {
+         return source; // Some are texts, further on
+      }
+   }
+
+   /** Encoding and number format of a CSV: DuckDB detects separators, quotes and dates, not these */
+   private async _detectCsvOptions (file: string): Promise<CsvOptions> {
+      const candidates = [DEFAULT_CSV.encoding];
+      let columns: DataFileColumn[];
+      let encoding = DEFAULT_CSV.encoding;
+
+      while (!columns) {
+         encoding = candidates.shift();
+         try {
+            columns = await this._describe(dataFileSource(this._dialect, file, { ...DEFAULT_CSV, encoding }));
+         }
+         catch (err) {
+            if (!isEncodingError(err)) throw err;
+            if (encoding === DEFAULT_CSV.encoding) candidates.push(...otherEncodings(await this._firstBytes(file)));
+            if (!candidates.length) throw err;
+         }
+      }
+
+      const withComma = await this._fileSource(file, { encoding, decimal: ',' })
+         .then(source => this._describe(source))
+         .catch((): DataFileColumn[] => []);
+      const isComma = hasDecimalComma(columns, withComma);
+      return { encoding, decimal: isComma ? ',' : '.' };
+   }
+
+   private async _firstBytes (file: string) {
+      const handle = await open(file);
+      try {
+         return (await handle.read(Buffer.alloc(2), 0, 2, 0)).buffer;
+      }
+      finally {
+         await handle.close();
+      }
+   }
+
+   private async _fileOptions ({ file, options }: DataFileParams) {
+      if (!isCsvFile(file)) return null;
+      return options ?? await this._detectCsvOptions(file);
+   }
+
+   async getDataFileQuery (params: DataFileParams) {
+      const source = await this._fileOptions(params)
+         .then(options => this._fileSource(params.file, options))
+         .catch(() => dataFileSource(this._dialect, params.file));
+      return `SELECT * FROM ${source}`;
+   }
+
+   async previewDataFile (params: DataFileParams): Promise<DataFilePreview> {
+      const options = await this._fileOptions(params);
+      const source = await this._fileSource(params.file, options);
+      const columns = await this._describe(source);
+      const { rows } = await this.raw<antares.QueryResult<Record<string, string | null>>>(
+         `SELECT COLUMNS(*)::VARCHAR FROM ${source} LIMIT 5`, { split: false }
+      );
+      return { options, columns, rows: rows.map(row => columns.map(({ name }) => row[name] ?? null)) };
+   }
+
+   async createTableFromFile (params: TableFromFileParams) {
+      const source = await this._fileSource(params.file, await this._fileOptions(params));
+      try {
+         return await this.raw(this._ddl.createTableFrom(params, source), { split: false, tabUid: params.tabUid, autocommit: true });
+      }
+      finally {
+         if (params.tabUid) await this.destroyConnectionToCommit(params.tabUid);
+      }
    }
 
    // Schemas

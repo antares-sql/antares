@@ -240,6 +240,14 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
       await connections[params.uid].createTable(params);
    });
 
+   handle('get-data-file-query', ({ uid, ...params }) => requireCapability(connections[uid], 'dataFiles').getDataFileQuery(params));
+
+   handle('preview-data-file', ({ uid, ...params }) => requireCapability(connections[uid], 'dataFiles').previewDataFile(params));
+
+   handle('create-table-from-file', async ({ uid, ...params }) => {
+      await requireCapability(connections[uid], 'dataFiles').createTableFromFile(params);
+   });
+
    handle('alter-table', async (params) => {
       await connections[params.uid].alterTable(params);
    });

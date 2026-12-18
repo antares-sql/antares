@@ -1,9 +1,10 @@
-import { buildDataFileQuery, isDataFile } from 'common/libs/fileDatabases';
+import { fileName, isDataFile } from 'common/libs/fileDatabases';
 import { webUtils } from 'electron';
 import { computed, ref } from 'vue';
 
 import { i18n } from '@/i18n';
 import Application from '@/ipc-api/Application';
+import Tables from '@/ipc-api/Tables';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
@@ -20,40 +21,53 @@ export function useDataFiles (uid: string) {
    const canOpenDataFiles = computed(() => workspace.value?.connectionStatus === 'connected' && !!workspace.value.customizations.dataFiles);
    const isDraggingFiles = ref(false);
 
-   const openFiles = (paths: string[]) => {
-      const { customizations, breadcrumbs } = workspace.value;
+   const openFiles = async (paths: string[]) => {
+      const { customizations } = workspace.value;
       const supported = paths.filter(path => isDataFile(customizations, path));
 
-      for (const path of supported) {
+      for (const file of supported) {
+         const { status, response } = await Tables.getDataFileQuery({ uid, file });
+         if (!canOpenDataFiles.value) return; // Disconnected in the meantime
+         if (status === 'error') {
+            addNotification({ status: 'error', message: String(response) });
+            continue;
+         }
+
          newTab({
             uid,
             type: 'query',
-            schema: breadcrumbs.schema,
-            elementName: path.split(/[\\/]/).pop(),
-            content: buildDataFileQuery(customizations, path),
+            schema: workspace.value.breadcrumbs.schema,
+            elementName: fileName(file),
+            content: response,
             autorun: true
          });
       }
 
       if (supported.length < paths.length) {
          const formats = customizations.dataFiles.filter(extension => !extension.includes('.')).map(extension => extension.toUpperCase());
-         const files = paths.filter(path => !supported.includes(path)).map(path => path.split(/[\\/]/).pop());
+         const files = paths.filter(path => !supported.includes(path)).map(fileName);
          addNotification({ status: 'error', message: t('database.unsupportedDataFile', { files: files.join(', '), formats: formats.join(', ') }) });
       }
    };
 
-   const openDataFile = async () => {
-      if (!canOpenDataFiles.value) return;
+   /** Files chosen by the user, none if they cancel */
+   const chooseDataFiles = async (title: string, multiple = false): Promise<string[]> => {
+      if (!canOpenDataFiles.value) return [];
       const { canceled, filePaths } = await Application.showOpenDialog({
-         title: t('database.openDataFile'),
-         properties: ['openFile', 'multiSelections'],
+         title,
+         properties: multiple ? ['openFile', 'multiSelections'] : ['openFile'],
          // The dialogs of the systems match the last extension only (.csv.gz)
          filters: [{
             name: t('database.dataFiles'),
             extensions: [...new Set(workspace.value.customizations.dataFiles.map(extension => extension.split('.').pop()))]
          }]
       });
-      if (!canceled) openFiles(filePaths);
+      return canceled ? [] : filePaths;
+   };
+
+   const openDataFile = async () => {
+      const files = await chooseDataFiles(t('database.openDataFile'), true);
+      if (files.length) openFiles(files);
    };
 
    const isFileDrag = (event: DragEvent) => canOpenDataFiles.value && event.dataTransfer.types.includes('Files');
@@ -83,5 +97,5 @@ export function useDataFiles (uid: string) {
       openFiles(files.map(file => webUtils.getPathForFile(file)));
    };
 
-   return { canOpenDataFiles, isDraggingFiles, openDataFile, onFilesDragover, onFilesDragleave, onFilesDrop };
+   return { isDraggingFiles, chooseDataFiles, openDataFile, onFilesDragover, onFilesDragleave, onFilesDrop };
 }

@@ -26,10 +26,8 @@ export interface Customizations {
    newDatabaseFile?: string[];
    /** A connection can have its database in memory, without a file */
    memoryDatabase?: boolean;
-   /** Extensions of the data files (CSV, Parquet...) the engine can query in place */
+   /** Extensions of the data files (CSV, Parquet...) the engine can query in place and create tables from */
    dataFiles?: string[];
-   /** Query that reads a data file: {file} is replaced by the quoted path */
-   dataFileQuery?: string;
    /** Recent engine support: "(Preview)" next to its name in the connection panels */
    preview?: boolean;
    cancelQueries?: boolean;

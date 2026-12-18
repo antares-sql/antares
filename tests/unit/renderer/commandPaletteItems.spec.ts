@@ -94,9 +94,12 @@ describe('command palette items', () => {
       const noSchema = commandsWith({ schema: null });
       expect(noSchema).toEqual(expect.arrayContaining(['refresh-structure', 'disconnect-workspace', 'create-new-schema']));
       expect(noSchema).not.toContain('open-schema-diagram');
+      expect(noSchema).not.toContain('create-table-from-file');
       expect(noSchema).not.toContain('export-schema');
 
+      expect(all).toContain('create-table-from-file');
       expect(commandsWith({ readonly: true })).not.toContain('import-schema');
+      expect(commandsWith({ readonly: true })).not.toContain('create-table-from-file');
       const limited = commandsWith({ explorer: { schemas: false, schemaExport: false, schemaImport: false, dataFiles: false } });
       expect(limited).not.toContain('create-new-schema');
       expect(limited).not.toContain('open-data-file');

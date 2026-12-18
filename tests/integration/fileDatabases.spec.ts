@@ -1,7 +1,6 @@
 /** New database files, databases in memory and data files */
-import customizations from 'common/customizations';
 import { ClientCode } from 'common/interfaces/antares';
-import { buildDataFileQuery, MEMORY_DATABASE } from 'common/libs/fileDatabases';
+import { MEMORY_DATABASE } from 'common/libs/fileDatabases';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -116,9 +115,87 @@ describe.runIf(hasEngine('duckdb'))('duckdb in memory', () => {
          else if (/json$/i.test(name)) fs.writeFileSync(file, '[{"id":1,"nome":"Anna"}]');
          else await db.raw(`COPY (SELECT 1::BIGINT AS id, 'Anna' AS nome) TO '${file.replace(/'/g, '\'\'')}'`);
 
-         const { rows } = await db.raw(buildDataFileQuery(customizations.duckdb, file), { tabUid: 'T:1', autocommit: true });
+         const { rows } = await db.raw(await db.getDataFileQuery({ file }), { tabUid: 'T:1', autocommit: true });
          expect(rows.map((row: { id: unknown; nome: string }) => [Number(row.id), row.nome]), name).toEqual([[1, 'Anna']]);
       }
       await db.destroy();
+   });
+});
+
+describe.runIf(hasEngine('duckdb'))('duckdb table from file', () => {
+   // eslint-disable-next-line @typescript-eslint/no-explicit-any
+   let db: any;
+   const write = (name: string, content: string | Buffer) => {
+      const file = path.join(dir, name);
+      fs.writeFileSync(file, content);
+      return file;
+   };
+
+   beforeAll(async () => {
+      db = await connect('duckdb', MEMORY_DATABASE);
+   });
+   afterAll(() => db.destroy());
+
+   it('detects the decimal comma and Latin-1, and creates the table with them', async () => {
+      const file = write('excel.csv', Buffer.from('nome;prezzo;data\nCaffè;1.234,50;31/12/2024\nTè;2,30;01/02/2025\n', 'latin1'));
+      const preview = await db.previewDataFile({ file });
+      expect(preview).toEqual({
+         options: { encoding: 'latin-1', decimal: ',' },
+         columns: [{ name: 'nome', type: 'VARCHAR' }, { name: 'prezzo', type: 'DOUBLE' }, { name: 'data', type: 'DATE' }],
+         rows: [['Caffè', '1234.5', '2024-12-31'], ['Tè', '2.3', '2025-02-01']]
+      });
+
+      await db.createTableFromFile({ schema: 'main', table: 'l"excel', file, options: preview.options, tabUid: 'T:new' });
+      expect((await db.raw('SELECT prezzo FROM "l""excel" ORDER BY 1')).rows).toEqual([{ prezzo: 2.3 }, { prezzo: 1234.5 }]);
+      await expect(db.createTableFromFile({ schema: 'main', table: 'l"excel', file })).rejects.toThrow(/already exists/);
+   });
+
+   it('numbers with thousands in a long file, which DuckDB takes for texts', async () => {
+      const prices = Array.from({ length: 3000 }, (_, i) => `${i};1.${String(i % 1000).padStart(3, '0')},25`);
+      const file = write('long.csv', ['id;prezzo l\'anno', ...prices].join('\n'));
+      const preview = await db.previewDataFile({ file });
+      expect(preview.options.decimal).toBe(',');
+      expect(preview.columns[1]).toEqual({ name: 'prezzo l\'anno', type: 'DOUBLE' });
+      await db.createTableFromFile({ schema: 'main', table: 'long', file, options: preview.options });
+      expect((await db.raw('SELECT max("prezzo l\'anno") AS top FROM long')).rows).toEqual([{ top: 1999.25 }]);
+
+      // A text after the rows with the numbers: it stays readable
+      const mixed = write('mixed.csv', ['id;prezzo', ...prices, '3000;n.d.'].join('\n'));
+      expect((await db.previewDataFile({ file: mixed })).columns[1].type).toBe('VARCHAR');
+      expect((await db.raw(await db.getDataFileQuery({ file: mixed }))).rows).toHaveLength(3001);
+   });
+
+   it('detects UTF-16 and keeps the options of the user', async () => {
+      const file = write('u16.csv', Buffer.concat([Buffer.from([0xFF, 0xFE]), Buffer.from('a;b\nè;1,5\n', 'utf16le')]));
+      expect((await db.previewDataFile({ file })).options).toEqual({ encoding: 'utf-16', decimal: ',' });
+      const asText = await db.previewDataFile({ file, options: { encoding: 'utf-16', decimal: '.' } });
+      expect(asText.columns[1].type).toBe('VARCHAR');
+      expect(asText.rows).toEqual([['è', '1,5']]);
+   });
+
+   it('leaves ordinary files alone', async () => {
+      const csv = write('plain.csv', 'a,b,c\n1,1.5,x\n2,,y\n');
+      expect(await db.getDataFileQuery({ file: csv })).toBe(`SELECT * FROM '${csv}'`);
+      expect((await db.previewDataFile({ file: csv })).rows).toEqual([['1', '1.5', 'x'], ['2', null, 'y']]);
+      const json = write('nested.json', '[{"a":1,"b":{"c":[1,2]}}]');
+      expect(await db.previewDataFile({ file: json })).toMatchObject({ options: null, columns: [{ type: 'BIGINT' }, { type: 'STRUCT(c BIGINT[])' }] });
+   });
+
+   it('a file that is missing or broken: error in the preview, query anyway', async () => {
+      const file = path.join(dir, 'missing.csv');
+      await expect(db.previewDataFile({ file })).rejects.toThrow();
+      expect(await db.getDataFileQuery({ file })).toBe(`SELECT * FROM '${file}'`);
+      await expect(db.previewDataFile({ file: write('broken.parquet', 'no') })).rejects.toThrow();
+   });
+
+   it('can be cancelled, leaving no table', async () => {
+      const file = path.join(dir, 'big.parquet');
+      await db.raw(`COPY (SELECT range AS id, md5(range::VARCHAR) AS s FROM range(5000000)) TO '${file.replace(/'/g, '\'\'')}'`);
+      const creation = db.createTableFromFile({ schema: 'main', table: 'big', file, tabUid: 'T:big' });
+      const outcome = creation.then(() => 'created', (err: Error) => String(err));
+      const cancelling = setInterval(() => db.killTabQuery('T:big'), 5);
+      expect(await outcome).toMatch(/interrupt/i);
+      clearInterval(cancelling);
+      await expect(db.raw('SELECT 1 FROM big')).rejects.toThrow(/does not exist/);
    });
 });

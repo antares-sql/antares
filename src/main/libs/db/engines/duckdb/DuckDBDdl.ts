@@ -46,6 +46,11 @@ export class DuckDBDdl extends DdlGenerator {
       return this._dialect.objectRef(schema, name);
    }
 
+   /** Table with the columns and the rows of a data file */
+   createTableFrom ({ schema, table }: { schema: string; table: string }, source: string): string {
+      return `CREATE TABLE ${this._ref(schema, table)} AS SELECT * FROM ${source}`;
+   }
+
    typeSql (field: TypedField): string {
       const precision = field.numLength || field.numPrecision;
       if (field.type.toUpperCase() !== 'DECIMAL' || !precision) return field.type; // Types hold names and labels: case matters

@@ -1,4 +1,5 @@
 import { AlterTableParams, CreateTableParams, IpcResponse } from 'common/interfaces/antares';
+import { DataFileParams, DataFilePreview, TableFromFileParams } from 'common/interfaces/dataFiles';
 import { InsertRowsParams } from 'common/interfaces/tableApis';
 import { ipcRenderer } from 'electron';
 
@@ -102,6 +103,18 @@ export default class {
 
    static createTable (params: CreateTableParams): Promise<IpcResponse> {
       return ipcRenderer.invoke('create-table', unproxify(params));
+   }
+
+   static getDataFileQuery (params: DataFileParams & { uid: string }): Promise<IpcResponse<string>> {
+      return ipcRenderer.invoke('get-data-file-query', unproxify(params));
+   }
+
+   static previewDataFile (params: DataFileParams & { uid: string }): Promise<IpcResponse<DataFilePreview>> {
+      return ipcRenderer.invoke('preview-data-file', unproxify(params));
+   }
+
+   static createTableFromFile (params: TableFromFileParams & { uid: string }): Promise<IpcResponse> {
+      return ipcRenderer.invoke('create-table-from-file', unproxify(params));
    }
 
    static alterTable (params: AlterTableParams): Promise<IpcResponse> {

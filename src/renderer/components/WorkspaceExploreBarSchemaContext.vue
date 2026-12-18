@@ -29,6 +29,18 @@
                   /> {{ t('database.table') }}</span>
             </div>
             <div
+               v-if="workspace.customizations.dataFiles"
+               class="context-element"
+               @click="emit('create-table-from-file')"
+            >
+               <span class="d-flex">
+                  <BaseIcon
+                     class="mt-1 mr-1"
+                     icon-name="table+down"
+                     :size="18"
+                  /> {{ t('database.tableFromFile') }}</span>
+            </div>
+            <div
                v-if="workspace.customizations.viewAdd"
                class="context-element"
                @click="openCreateViewTab"
@@ -256,6 +268,7 @@ const props = defineProps({
 
 const emit = defineEmits([
    'open-create-table-tab',
+   'create-table-from-file',
    'open-create-view-tab',
    'open-create-materialized-view-tab',
    'open-create-trigger-tab',

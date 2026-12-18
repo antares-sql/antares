@@ -170,6 +170,7 @@ const EXPLORER_COMMANDS: { event: string; i18n: string; icon: string; onSchema?:
    { event: 'disconnect-workspace', i18n: 'connection.disconnect', icon: 'power' },
    { event: 'create-new-schema', i18n: 'database.createNewSchema', icon: 'database+plus', available: s => s.explorer.schemas },
    { event: 'open-data-file', i18n: 'database.openDataFile', icon: 'file-text+arrow', available: s => s.explorer.dataFiles },
+   { event: 'create-table-from-file', i18n: 'database.newTableFromFile', icon: 'table+down', onSchema: true, available: s => s.explorer.dataFiles && !s.readonly },
    { event: 'open-schema-diagram', i18n: 'database.schemaDiagram', icon: 'diagram', onSchema: true },
    { event: 'export-schema', i18n: 'database.exportSchema', icon: 'database+up', onSchema: true, available: s => s.explorer.schemaExport },
    { event: 'import-schema', i18n: 'database.importSchema', icon: 'database+down', onSchema: true, available: s => s.explorer.schemaImport && !s.readonly }

@@ -1,4 +1,5 @@
 import * as antares from 'common/interfaces/antares';
+import { DataFileParams, DataFilePreview, TableFromFileParams } from 'common/interfaces/dataFiles';
 
 import { QueryBuilder, QueryExecutor } from './QueryBuilder';
 import { Clause, QueryDialect } from './QueryDialect';
@@ -179,6 +180,13 @@ export interface UsersCapability {
    dropUser (user: antares.UserIdentity): Promise<void>;
 }
 
+export interface DataFilesCapability {
+   /** Query with the content of a data file (also when it can't be read: the query tells why) */
+   getDataFileQuery (params: DataFileParams): Promise<string>;
+   previewDataFile (params: DataFileParams): Promise<DataFilePreview>;
+   createTableFromFile (params: TableFromFileParams): Promise<unknown>;
+}
+
 export interface Capabilities {
    schemas: SchemasCapability;
    databases: DatabasesCapability;
@@ -195,6 +203,7 @@ export interface Capabilities {
    schedulers: SchedulersCapability;
    users: UsersCapability;
    userTypes: UserTypesCapability;
+   dataFiles: DataFilesCapability;
 }
 
 export type Capability = keyof Capabilities;
@@ -215,7 +224,8 @@ export const capabilityMethods: { [K in Capability]: (keyof Capabilities[K])[] }
    triggerFunctions: ['createTriggerFunction', 'alterTriggerFunction'],
    schedulers: ['getEventInformations', 'createEvent', 'alterEvent', 'dropEvent', 'enableEvent', 'disableEvent'],
    users: ['getUsersManagementInfo', 'getUsersList', 'getUserDetails', 'createUser', 'alterUser', 'dropUser'],
-   userTypes: ['getUserTypeInformations', 'createUserType', 'alterUserType', 'dropUserType']
+   userTypes: ['getUserTypeInformations', 'createUserType', 'alterUserType', 'dropUserType'],
+   dataFiles: ['getDataFileQuery', 'previewDataFile', 'createTableFromFile']
 };
 
 export function hasCapability<K extends Capability> (client: DatabaseClient, capability: K): client is DatabaseClient & Capabilities[K] {

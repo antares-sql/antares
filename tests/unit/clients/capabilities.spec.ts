@@ -40,7 +40,8 @@ const uiFlags: Partial<Record<Capability, keyof Customizations>> = {
    tableDdl: 'tableDdl',
    cancelQueries: 'cancelQueries',
    users: 'usersManagement',
-   userTypes: 'userTypes'
+   userTypes: 'userTypes',
+   dataFiles: 'dataFiles'
 };
 
 const capabilitiesOf = (client: DatabaseClient) =>
