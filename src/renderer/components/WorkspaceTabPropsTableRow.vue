@@ -638,15 +638,22 @@ onMounted(() => {
   align-items: center;
 }
 
+// As tall as a line of text and centered in it, so it doesn't depend on how the cell is aligned
 .form-checkbox {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 1lh;
+  min-height: auto;
   padding: 0;
   margin: 0;
-  line-height: 1;
-  min-height: auto;
+  line-height: inherit;
 
   .form-icon {
-    top: -0.65rem;
-    left: calc(50% - 8px);
+    position: relative;
+    top: auto;
+    left: auto;
+    flex: none;
   }
 }
 
