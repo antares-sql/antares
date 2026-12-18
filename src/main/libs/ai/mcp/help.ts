@@ -162,7 +162,8 @@ const FEATURES: [keyof Customizations, string][] = [
    ['newDatabaseFile', 'Create a new database file (New button in the connection panel)'],
    ['dataFiles', 'Query data files (CSV, JSON, Parquet) in place: drop them on the workspace, or "Open data file" above the database explorer; right-click a schema > Add > Table from file to create a table with a preview, encoding and numbers format'],
    ['parquetExport', 'Export a whole table or query result to a Parquet file (Export menu above the results; the other formats export the rows shown)'],
-   ['dataSummary', 'Summary of every column of a table or query result, over all the rows: nulls, distinct values, minimum, maximum, average, quartiles (Summary button above the results)']
+   ['dataSummary', 'Summary of every column of a table or query result, over all the rows: nulls, distinct values, minimum, maximum, average, quartiles (Summary button above the results)'],
+   ['attachDatabases', 'Query other databases together with the connected one, read-only: "Attached databases" in the tools menu above the database explorer attaches a database file or another saved connection; its tables are `name.table` or `name.schema.table`. AI agents do not see the structure of attached databases']
 ];
 
 const ENGINE_NAMES: Record<ClientCode, string> = {

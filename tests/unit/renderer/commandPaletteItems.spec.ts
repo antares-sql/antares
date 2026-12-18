@@ -31,9 +31,10 @@ const ctx = (fields: Partial<PaletteContext> = {}): PaletteContext => ({
       tabs: [{ uid: 't1', type: 'query', index: 1, content: 'SELECT *\nFROM actor' }],
       hasClosedTabs: false,
       structure: [{ name: 'public', tables: [{ name: 'actor', type: 'table' }, { name: 'actor_info', type: 'view' }] }],
-      tools: { usersManagement: true, processesList: true, variables: false },
+      tools: { usersManagement: true, processesList: true, variables: false, attachedDatabases: false },
       readonly: false,
       schema: 'public',
+      isAttachedSchema: false,
       explorer: { schemas: true, schemaExport: true, schemaImport: true, dataFiles: true },
       creatable: ['table', 'view', 'trigger-function']
    },
@@ -106,6 +107,11 @@ describe('command palette items', () => {
       expect(limited).not.toContain('export-schema');
       expect(limited).not.toContain('import-schema');
       expect(commandsWith({ connected: false })).not.toContain('refresh-structure');
+
+      const attached = commandsWith({ isAttachedSchema: true });
+      expect(attached).toContain('refresh-structure');
+      for (const command of ['open-schema-diagram', 'export-schema', 'import-schema', 'create-table-from-file', 'create-element-table'])
+         expect(attached).not.toContain(command);
 
       const diagram = buildItems(ctx()).find(item => item.id === 'command:open-schema-diagram');
       expect(diagram.detail).toBe('public');

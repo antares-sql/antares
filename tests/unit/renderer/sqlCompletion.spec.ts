@@ -20,7 +20,9 @@ const schemas: Record<string, SqlEntity[]> = {
       { name: 'film_list', type: 'view' },
       { name: 'last_day()', type: 'function' }
    ],
-   film: [{ name: 'not_a_table', type: 'table' }] // a schema named as a table of the current one
+   film: [{ name: 'not_a_table', type: 'table' }], // a schema named as a table of the current one
+   remote: [{ name: 'public', type: 'schema' }], // an attached database, and one of its schemas
+   'remote.public': [{ name: 'people', type: 'table' }]
 };
 
 const provider: SqlCompletionProvider = {
@@ -39,6 +41,11 @@ const complete = async (sql: string) => {
 };
 
 describe('afterDotSource', () => {
+   it('offers the schemas of an attached database, then their tables', async () => {
+      expect((await complete('SELECT * FROM remote.|')).labels).toEqual(['public:schema']);
+      expect((await complete('SELECT * FROM remote.public.pe|')).labels).toEqual(['people:table']);
+   });
+
    it('offers the tables, views and routines of a schema after its name', async () => {
       expect(await complete('SELECT * FROM pagila.fi|')).toEqual({
          from: 21,

@@ -24,6 +24,7 @@ export const customizations: Customizations = {
    dataFiles: ['parquet', ...['csv', 'tsv', 'json', 'jsonl', 'ndjson'].flatMap(type => [type, `${type}.gz`, `${type}.zst`])],
    parquetExport: true,
    dataSummary: true,
+   attachDatabases: ['duckdb', 'sqlite', 'pg', 'mysql', 'maria'],
    readOnlyMode: true,
    cancelQueries: true,
    // Structure

@@ -63,10 +63,12 @@ export interface PaletteContext {
       /** Loaded schemas only */
       structure: { name: string; tables: { name: string; type: string }[] }[];
       /** Tools of the workspace tools menu the engine has (customizations) */
-      tools: { usersManagement: boolean; processesList: boolean; variables: boolean };
+      tools: { usersManagement: boolean; processesList: boolean; variables: boolean; attachedDatabases: boolean };
       readonly: boolean;
       /** Schema selected in the explorer (breadcrumbs), null when none is */
       schema: string | null;
+      /** It's of an attached database: nothing to do on it but reading */
+      isAttachedSchema: boolean;
       /** Explorer features the engine has (customizations) */
       explorer: { schemas: boolean; schemaExport: boolean; schemaImport: boolean; dataFiles: boolean };
       /** Element types the engine can create (customizations <element>Add), see CREATABLE_ELEMENTS */
@@ -158,7 +160,8 @@ const COMMAND_ICONS: Record<string, string> = {
 const TOOL_COMMANDS: { event: string; tool: keyof Selected['tools']; i18n: string; icon: string }[] = [
    { event: 'open-users-management', tool: 'usersManagement', i18n: 'database.manageUsers', icon: 'users' },
    { event: 'open-processes-list', tool: 'processesList', i18n: 'database.processesList', icon: 'chip' },
-   { event: 'open-variables', tool: 'variables', i18n: 'database.variables', icon: 'shapes' }
+   { event: 'open-variables', tool: 'variables', i18n: 'database.variables', icon: 'shapes' },
+   { event: 'open-attached-databases', tool: 'attachedDatabases', i18n: 'database.attachedDatabases', icon: 'link' }
 ];
 
 /**
@@ -241,7 +244,7 @@ const explorerItems = (ctx: PaletteContext): PaletteItem[] => {
    if (!selected?.connected) return [];
 
    return EXPLORER_COMMANDS
-      .filter(({ onSchema, available }) => (!onSchema || !!selected.schema) && (!available || available(selected)))
+      .filter(({ onSchema, available }) => (!onSchema || (!!selected.schema && !selected.isAttachedSchema)) && (!available || available(selected)))
       .map(({ event, i18n, icon, onSchema }) => ({
          id: `command:${event}`,
          group: 'commands' as const,
@@ -255,7 +258,7 @@ const explorerItems = (ctx: PaletteContext): PaletteItem[] => {
 /** New element tabs in the current schema (events create-element-<type>, handled by WorkspaceExploreBar.vue) */
 const createItems = (ctx: PaletteContext): PaletteItem[] => {
    const selected = ctx.selected;
-   if (!selected?.connected || !selected.schema || selected.readonly) return [];
+   if (!selected?.connected || !selected.schema || selected.isAttachedSchema || selected.readonly) return [];
 
    return CREATABLE_ELEMENTS
       .filter(({ element }) => selected.creatable.includes(element))

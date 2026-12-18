@@ -1,4 +1,5 @@
 import * as antares from 'common/interfaces/antares';
+import { AttachDatabaseParams, AttachedDatabase } from 'common/interfaces/attachedDatabases';
 import { DataFileParams, DataFilePreview, TableFromFileParams } from 'common/interfaces/dataFiles';
 import { DataSummary } from 'common/interfaces/dataSummary';
 
@@ -198,6 +199,13 @@ export interface DataSummaryCapability {
    getDataSummary (params: { query: string } & antares.QueryParams): Promise<DataSummary>;
 }
 
+export interface AttachDatabasesCapability {
+   getAttachedDatabases (): Promise<AttachedDatabase[]>;
+   /** Adds another database to the connected one, to read only: the structure gets its schemas too */
+   attachDatabase (params: AttachDatabaseParams): Promise<void>;
+   detachDatabase (params: { name: string }): Promise<void>;
+}
+
 export interface Capabilities {
    schemas: SchemasCapability;
    databases: DatabasesCapability;
@@ -217,6 +225,7 @@ export interface Capabilities {
    dataFiles: DataFilesCapability;
    parquetExport: ParquetExportCapability;
    dataSummary: DataSummaryCapability;
+   attachDatabases: AttachDatabasesCapability;
 }
 
 export type Capability = keyof Capabilities;
@@ -240,7 +249,8 @@ export const capabilityMethods: { [K in Capability]: (keyof Capabilities[K])[] }
    userTypes: ['getUserTypeInformations', 'createUserType', 'alterUserType', 'dropUserType'],
    dataFiles: ['getDataFileQuery', 'previewDataFile', 'createTableFromFile'],
    parquetExport: ['exportParquet'],
-   dataSummary: ['getDataSummary']
+   dataSummary: ['getDataSummary'],
+   attachDatabases: ['getAttachedDatabases', 'attachDatabase', 'detachDatabase']
 };
 
 export function hasCapability<K extends Capability> (client: DatabaseClient, capability: K): client is DatabaseClient & Capabilities[K] {

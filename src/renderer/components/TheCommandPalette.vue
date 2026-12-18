@@ -165,10 +165,12 @@ const context = computed((): PaletteContext => {
             tools: {
                usersManagement: !!workspace.customizations?.usersManagement,
                processesList: !!workspace.customizations?.processesList,
-               variables: !!workspace.customizations?.variables
+               variables: !!workspace.customizations?.variables,
+               attachedDatabases: !!workspace.customizations?.attachDatabases
             },
             readonly: !!connectionsStore.getConnectionByUid(workspace.uid)?.readonly,
             schema: workspace.breadcrumbs?.schema || null,
+            isAttachedSchema: !!workspacesStore.getAttachedDatabase(workspace.uid, workspace.breadcrumbs?.schema),
             explorer: {
                schemas: !!workspace.customizations?.schemas,
                schemaExport: !!workspace.customizations?.schemaExport,

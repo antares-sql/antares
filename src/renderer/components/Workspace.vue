@@ -39,6 +39,7 @@
          @show-users="showUsersModal"
          @show-processes="showProcessesModal"
          @show-variables="showVariablesModal"
+         @show-attached-databases="showAttachedModal"
          @open-data-file="openDataFile"
       />
       <div class="workspace-tabs column" role="main">
@@ -393,6 +394,11 @@
          :connection="connection"
          @close="hideProcessesModal"
       />
+      <ModalAttachedDatabases
+         v-if="isAttachedModal"
+         :connection="connection"
+         @close="isAttachedModal = false"
+      />
       <ModalServerVariables
          v-if="isVariablesModal"
          :connection="connection"
@@ -423,6 +429,7 @@ import * as Draggable from 'vuedraggable';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseOverlayScrollbar from '@/components/BaseOverlayScrollbar.vue';
 import DebugConsole from '@/components/DebugConsole.vue';
+import ModalAttachedDatabases from '@/components/ModalAttachedDatabases.vue';
 import ModalDiscardChanges from '@/components/ModalDiscardChanges.vue';
 import ModalProcessesList from '@/components/ModalProcessesList.vue';
 import ModalServerVariables from '@/components/ModalServerVariables.vue';
@@ -509,6 +516,7 @@ const { isDraggingFiles, openDataFile, onFilesDragover, onFilesDragleave, onFile
 const wheelBars = new WeakSet<HTMLElement>();
 const isProcessesModal = ref(false);
 const isVariablesModal = ref(false);
+const isAttachedModal = ref(false);
 const isUsersModal = ref(false);
 const unsavedTab = ref(null);
 const groupsWrap = ref<HTMLElement>(null);
@@ -930,6 +938,10 @@ const hideProcessesModal = () => {
    isProcessesModal.value = false;
 };
 
+const showAttachedModal = () => {
+   isAttachedModal.value = true;
+};
+
 const showVariablesModal = () => {
    isVariablesModal.value = true;
 };
@@ -994,6 +1006,7 @@ const tabShortcutListeners: [string, () => void][] = [
    ['open-users-management', showUsersModal],
    ['open-processes-list', showProcessesModal],
    ['open-variables', showVariablesModal],
+   ['open-attached-databases', showAttachedModal],
    ...Array.from({ length: 9 }, (_, i): [string, () => void] => [`select-tab-${i + 1}`, () => {
       const tabs = getActiveGroupTabs(props.connection.uid);
       if (tabs[i])

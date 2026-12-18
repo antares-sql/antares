@@ -36,7 +36,7 @@
             /> {{ t('general.copyName') }}</span>
       </div>
       <div
-         v-if="isTable && customizations.tableDdl"
+         v-if="isTable && customizations.tableDdl && !isAttached"
          class="context-element"
          @click="copyDdl"
       >
@@ -48,7 +48,7 @@
             /> {{ t('database.copyDdl') }}</span>
       </div>
       <div
-         v-if="isTable && customizations.schemaExport"
+         v-if="isTable && customizations.schemaExport && !isAttached"
          class="context-element"
          @click="showTableExportModal"
       >
@@ -73,7 +73,7 @@
          </div>
       </template>
 
-      <template v-if="!connection.readonly">
+      <template v-if="!connection.readonly && !isAttached">
          <template v-if="isTable && customizations.tableDuplicate">
             <div class="context-separator" role="separator" />
             <div class="context-element" @click="duplicateTable">
@@ -212,9 +212,12 @@ const customizations = computed(() => workspace.value && workspace.value.customi
 const connection = computed(() => getConnectionByUid(selectedWorkspace.value));
 
 const isTable = computed(() => props.selectedTable?.type === 'table');
+/** In an attached database, where the tables can only be read */
+const isAttached = computed(() => !!workspacesStore.getAttachedDatabase(selectedWorkspace.value, props.selectedSchema));
 
 /** "Edit table" / "Edit view": the tab with its structure or definition, if the engine has one */
 const editAction = computed(() => {
+   if (isAttached.value) return null;
    const type = props.selectedTable?.type;
    if (type === 'table' && customizations.value?.tableSettings)
       return { label: t('database.editTable'), open: openTableSettingTab };
@@ -257,7 +260,7 @@ const copyDdl = async () => {
 };
 
 /* Tables hidden from the AI agent: the same list as in the connection form */
-const aiAllowed = computed(() => aiEnabled.value && !!props.selectedTable && isAiAllowed(connection.value?.ai));
+const aiAllowed = computed(() => aiEnabled.value && !isAttached.value && !!props.selectedTable && isAiAllowed(connection.value?.ai));
 const hiddenFromAi = computed(() => !!props.selectedTable &&
    isTableExcluded(resolveAiPolicy(connection.value?.ai), props.selectedSchema, props.selectedTable.name));
 

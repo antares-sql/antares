@@ -14,9 +14,11 @@ import {
    TypesGroup,
    UserTypeInfos
 } from 'common/interfaces/antares';
+import { AttachDatabaseParams, AttachedDatabase, AttachedSource } from 'common/interfaces/attachedDatabases';
 import { ChartConfig, ResultView } from 'common/interfaces/charts';
 import { Customizations } from 'common/interfaces/customizations';
 import { TableFilterState } from 'common/interfaces/tableApis';
+import { lostDatabases, resolveAttachedSource } from 'common/libs/attachedDatabases';
 import { pgTypeIdentifier } from 'common/libs/pgIdentifiers';
 import { uidGen } from 'common/libs/uidGen';
 import { featuresVersion } from 'common/libs/versionUtils';
@@ -25,6 +27,7 @@ import { defineStore } from 'pinia';
 
 import { i18n } from '@/i18n';
 import Connection from '@/ipc-api/Connection';
+import Databases from '@/ipc-api/Databases';
 import Schema from '@/ipc-api/Schema';
 import Users from '@/ipc-api/Users';
 import { addClosedTab, isEmptyQuery, isSameElement } from '@/libs/closedTabs';
@@ -41,6 +44,9 @@ import {
 import { useConnectionsStore } from '@/stores/connections';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useSettingsStore } from '@/stores/settings';
+
+/** How long a connection waits for its attached databases: the others are added when they answer */
+const ATTACH_WAIT = 5000;
 
 /** Schemas being loaded by ensureSchemaLoaded, by `uid\0schema` */
 const schemaLoads = new Map<string, Promise<void>>();
@@ -81,6 +87,8 @@ export interface WorkspaceTab {
 
 export interface WorkspaceStructure {
    name: string;
+   /** Schemas of another database, attached to the connected one: they can only be read */
+   attached?: AttachedDatabase;
    functions: FunctionInfos[];
    procedures: RoutineInfos[];
    schedulers: EventInfos[];
@@ -139,7 +147,9 @@ export const useWorkspacesStore = defineStore('workspaces', {
       workspaces: [] as Workspace[],
       selectedWorkspace: null as string,
       /** Tabs closed by the user in this session, by connection (never saved) */
-      closedTabs: {} as Record<string, WorkspaceTab[]>
+      closedTabs: {} as Record<string, WorkspaceTab[]>,
+      /** Databases being attached now */
+      attaching: [] as { uid: string; name: string }[]
    }),
    getters: {
       getSelected: state => {
@@ -173,6 +183,17 @@ export const useWorkspacesStore = defineStore('workspaces', {
             .filter(workspace => workspace.connectionStatus === 'connected')
             .map(workspace => workspace.uid);
       },
+      /** The attached database a schema belongs to, none for the schemas of the connected one */
+      getAttachedDatabase: state => (uid: string, schema: string): AttachedDatabase | undefined => {
+         return state.workspaces.find(workspace => workspace.uid === uid)?.structure.find(({ name }) => name === schema)?.attached;
+      },
+      /** Databases saved with the connection that are not attached now */
+      getDetachedDatabases: state => (uid: string): AttachedSource[] => {
+         const structure = (state.workspaces as Workspace[]).find(workspace => workspace.uid === uid)?.structure ?? [];
+         const saved: AttachedSource[] = useConnectionsStore().getConnectionByUid(uid)?.attached ?? [];
+         return saved.filter(({ name }) => !structure.some(({ attached }) => attached?.name === name));
+      },
+      isAttaching: state => (uid: string, name: string) => state.attaching.some(database => database.uid === uid && database.name === name),
       getLoadedSchemas: state => (uid: string) => {
          return state.workspaces.find(workspace => workspace.uid === uid).loadedSchemas;
       },
@@ -319,6 +340,15 @@ export const useWorkspacesStore = defineStore('workspaces', {
                         });
                      }
 
+                     const structure = clientCustomizations.attachDatabases
+                        ? await this.structureWithAttached(connection.uid, response)
+                        : response;
+
+                     if (args?.signal?.aborted || !this.getWorkspace(connection.uid)) { // While attaching
+                        Connection.disconnect(connection.uid);
+                        return resolve(false);
+                     }
+
                      const cachedTabs: WorkspaceTab[] = settingsStore.restoreTabs ? restoreTabs(persistentStore.get(connection.uid, []) as WorkspaceTab[]) : [];
 
                      if (cachedTabs.length) {
@@ -342,7 +372,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
                            indexTypes,
                            customizations: clientCustomizations,
                            database: connection.database,
-                           structure: response,
+                           structure,
                            connectionStatus: 'connected',
                            tabs: cachedTabs,
                            selectedTab,
@@ -365,6 +395,98 @@ export const useWorkspacesStore = defineStore('workspaces', {
             })();
          });
       },
+      /** Attaches the databases saved with the connection, and returns the structure with their schemas */
+      async structureWithAttached (uid: string, structure: WorkspaceStructure[]): Promise<WorkspaceStructure[]> {
+         const saved = useConnectionsStore().getConnectionByUid(uid)?.attached ?? [];
+         // Already there if the window was reloaded
+         const missing = saved.filter((source: AttachedSource) => !structure.some(({ attached }) => attached?.name === source.name));
+         if (!missing.length) return structure;
+
+         const attaching = Promise.all(missing.map((source: AttachedSource) => this.attachSavedDatabase(uid, source))).then(() => true);
+         const isDone = await Promise.race([attaching, new Promise<boolean>(resolve => setTimeout(() => resolve(false), ATTACH_WAIT))]);
+         if (!isDone) {
+            attaching.then(() => {
+               if (this.getWorkspace(uid)?.connectionStatus === 'connected') this.refreshStructure(uid);
+            });
+            return structure;
+         }
+
+         const { status, response } = await Schema.getStructure({ uid, schemas: new Set() });
+         return status === 'success' ? response : structure;
+      },
+      async runAttach (params: { uid: string } & AttachDatabaseParams) {
+         const { uid, name } = params;
+         this.attaching.push({ uid, name });
+         try {
+            return await Databases.attachDatabase(params);
+         }
+         finally {
+            this.attaching = this.attaching.filter((database: { uid: string; name: string }) => database.uid !== uid || database.name !== name);
+         }
+      },
+      async attachSavedDatabase (uid: string, source: AttachedSource) {
+         const connectionsStore = useConnectionsStore();
+         const params = resolveAttachedSource(source, connectionsStore.connections);
+         const { status, response } = params
+            ? await this.runAttach({ uid, ...params })
+            : { status: 'error', response: i18n.global.t('database.attachedUnavailable') };
+         if (status !== 'error') return;
+
+         useNotificationsStore().addNotification({
+            status: 'warning',
+            message: `${i18n.global.t('database.attachFailed', { name: source.name })} ${response}`
+         });
+         // Its connection was deleted: it can't come back
+         const connection = connectionsStore.getConnectionByUid(uid);
+         if (connection && source.connection && !connectionsStore.getConnectionByUid(source.connection))
+            connectionsStore.editConnection({ ...connection, attached: connection.attached.filter(({ name }: AttachedSource) => name !== source.name) });
+      },
+      /** Attaches a database to a connection, now and every time it connects: resolves to the error, if any */
+      async attachDatabase ({ uid, source }: { uid: string; source: AttachedSource }): Promise<string | null> {
+         const connectionsStore = useConnectionsStore();
+         const params = resolveAttachedSource(source, connectionsStore.connections);
+         if (!params) return i18n.global.t('database.attachedUnavailable');
+
+         const { status, response } = await this.runAttach({ uid, ...params });
+         if (status === 'error') return String(response);
+
+         const connection = connectionsStore.getConnectionByUid(uid);
+         const saved: AttachedSource[] = connection.attached ?? [];
+         connectionsStore.editConnection({ ...connection, attached: [...saved.filter(({ name }) => name !== source.name), source] });
+         await this.refreshStructure(uid);
+         return null;
+      },
+      async detachDatabase ({ uid, name }: { uid: string; name: string }): Promise<string | null> {
+         const { status, response } = await Databases.detachDatabase({ uid, name });
+         if (status === 'error') return String(response);
+
+         const connectionsStore = useConnectionsStore();
+         const connection = connectionsStore.getConnectionByUid(uid);
+         if (connection.attached?.some((source: AttachedSource) => source.name === name))
+            connectionsStore.editConnection({ ...connection, attached: connection.attached.filter((source: AttachedSource) => source.name !== name) });
+
+         // As for the elements that are deleted, their tabs are closed
+         const workspace = (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid);
+         const schemas = workspace.structure.filter(({ attached }) => attached?.name === name).map(schema => schema.name);
+         for (const { schema, elementName, elementType } of workspace.tabs.filter(tab => tab.type !== 'query' && schemas.includes(tab.schema)))
+            this.removeTabs({ uid, schema, elementName, elementType });
+
+         this.forgetAttached(uid, [name]);
+         await this.refreshStructure(uid);
+         return null;
+      },
+      /** Removes the schemas of databases not attached anymore */
+      forgetAttached (uid: string, names: string[]) {
+         const workspace = (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid);
+         if (!workspace) return;
+         const isGone = ({ attached }: WorkspaceStructure) => !!attached && names.includes(attached.name);
+
+         for (const { name } of workspace.structure.filter(isGone)) {
+            workspace.loadedSchemas.delete(name);
+            if (workspace.breadcrumbs.schema === name) workspace.breadcrumbs = {};
+         }
+         workspace.structure = workspace.structure.filter(schema => !isGone(schema));
+      },
       async refreshStructure (uid: string) {
          const notificationsStore = useNotificationsStore();
 
@@ -374,6 +496,12 @@ export const useWorkspacesStore = defineStore('workspaces', {
             if (status === 'error')
                notificationsStore.addNotification({ status, message: response });
             else {
+               const lost = lostDatabases(this.getWorkspace(uid)?.structure ?? [], response);
+               if (lost.length) {
+                  this.forgetAttached(uid, lost);
+                  notificationsStore.addNotification({ status: 'warning', message: i18n.global.t('database.attachedLost', { name: lost.join(', ') }) });
+               }
+
                this.workspaces = (this.workspaces as Workspace[]).map(workspace => workspace.uid === uid
                   ? {
                      ...workspace,
@@ -398,6 +526,11 @@ export const useWorkspacesStore = defineStore('workspaces', {
             }
             else {
                const schemaElements = (response as WorkspaceStructure[]).find(_schema => _schema.name === schema);
+               if (lostDatabases(this.getWorkspace(uid)?.structure ?? [], response).length) {
+                  await this.refreshStructure(uid);
+                  if (!schemaElements) return false;
+               }
+
                this.workspaces = (this.workspaces as Workspace[]).map(workspace => {
                   if (workspace.uid === uid) {
                      const schemaIndex = workspace.structure.findIndex(s => s.name === schema);

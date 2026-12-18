@@ -3,7 +3,7 @@
       :context-event="contextEvent"
       @close-context="closeContext"
    >
-      <div v-if="!connection.readonly" class="context-element">
+      <div v-if="!isReadonly" class="context-element">
          <span class="d-flex">
             <BaseIcon
                class="mt-1 mr-1"
@@ -138,7 +138,11 @@
             </div>
          </div>
       </div>
-      <div class="context-element" @click="openSchemaDiagramTab">
+      <div
+         v-if="!attached"
+         class="context-element"
+         @click="openSchemaDiagramTab"
+      >
          <span class="d-flex">
             <BaseIcon
                class="mt-1 mr-1"
@@ -146,7 +150,11 @@
                :size="18"
             /> {{ t('database.schemaDiagram') }}</span>
       </div>
-      <div class="context-separator" role="separator" />
+      <div
+         v-if="!attached"
+         class="context-separator"
+         role="separator"
+      />
       <div class="context-element" @click="copyName(selectedSchema)">
          <span class="d-flex">
             <BaseIcon
@@ -156,7 +164,19 @@
             /> {{ t('general.copyName') }}</span>
       </div>
       <div
-         v-if="workspace.customizations.schemaExport"
+         v-if="attached"
+         class="context-element"
+         @click="detach"
+      >
+         <span class="d-flex">
+            <BaseIcon
+               class="mt-1 mr-1"
+               icon-name="link+minus"
+               :size="18"
+            /> {{ t('database.detachDatabase') }}</span>
+      </div>
+      <div
+         v-if="workspace.customizations.schemaExport && !attached"
          class="context-element"
          @click="showExportSchemaModal"
       >
@@ -168,7 +188,7 @@
             /> {{ t('database.export') }}</span>
       </div>
       <div
-         v-if="workspace.customizations.schemaImport && !connection.readonly"
+         v-if="workspace.customizations.schemaImport && !isReadonly"
          class="context-element"
          @click="importSchema"
       >
@@ -180,12 +200,12 @@
             /> {{ t('database.import') }}</span>
       </div>
       <div
-         v-if="workspace.customizations.schemaEdit && !connection.readonly"
+         v-if="workspace.customizations.schemaEdit && !isReadonly"
          class="context-separator"
          role="separator"
       />
       <div
-         v-if="workspace.customizations.schemaEdit && !connection.readonly"
+         v-if="workspace.customizations.schemaEdit && !isReadonly"
          class="context-element"
          @click="showEditModal"
       >
@@ -197,12 +217,12 @@
             /> {{ t('database.editSchema') }}</span>
       </div>
       <div
-         v-if="workspace.customizations.schemaDrop && !connection.readonly"
+         v-if="workspace.customizations.schemaDrop && !isReadonly"
          class="context-separator"
          role="separator"
       />
       <div
-         v-if="workspace.customizations.schemaDrop && !connection.readonly"
+         v-if="workspace.customizations.schemaDrop && !isReadonly"
          class="context-element is-danger"
          @click="showDeleteModal"
       >
@@ -302,6 +322,8 @@ const isEditModal = ref(false);
 
 const workspace = computed(() => getWorkspace(selectedWorkspace.value));
 const connection = computed(() => getConnectionByUid(selectedWorkspace.value));
+const attached = computed(() => workspacesStore.getAttachedDatabase(selectedWorkspace.value, props.selectedSchema));
+const isReadonly = computed(() => connection.value.readonly || !!attached.value);
 
 const openCreateTableTab = () => {
    emit('open-create-table-tab');
@@ -342,6 +364,13 @@ const openSchemaDiagramTab = () => {
 const copyName = (name: string) => {
    copyText(name);
    closeContext();
+};
+
+const detach = async () => {
+   const { name } = attached.value;
+   closeContext();
+   const error = await workspacesStore.detachDatabase({ uid: selectedWorkspace.value, name });
+   if (error) addNotification({ status: 'error', message: error });
 };
 
 const showDeleteModal = () => {

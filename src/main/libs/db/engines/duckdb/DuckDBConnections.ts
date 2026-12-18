@@ -18,6 +18,8 @@ interface SharedInstance {
    instance: Promise<DuckDBInstance>;
    readonly: boolean;
    users: number;
+   /** Database files attached to this one, by name */
+   attached: Map<string, string>;
 }
 
 /**
@@ -26,12 +28,13 @@ interface SharedInstance {
  */
 const instances = new Map<string, SharedInstance>();
 
-const instanceKey = ({ databasePath, memoryId }: DuckDBParams) => {
-   if (isMemoryDatabase(databasePath)) return `${MEMORY_DATABASE}${memoryId}`;
-
-   const resolved = path.resolve(databasePath);
+const fileKey = (file: string) => {
+   const resolved = path.resolve(file);
    return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
 };
+
+const instanceKey = ({ databasePath, memoryId }: DuckDBParams) =>
+   isMemoryDatabase(databasePath) ? `${MEMORY_DATABASE}${memoryId}` : fileKey(databasePath);
 
 async function openInstance (params: DuckDBParams): Promise<DuckDBInstance> {
    const { databasePath, readonly } = params;
@@ -44,15 +47,19 @@ async function openInstance (params: DuckDBParams): Promise<DuckDBInstance> {
    }
 
    if (!shared) {
-      if (!isMemoryDatabase(databasePath) && !fs.existsSync(databasePath)) // DuckDB would create an empty database
-         throw new Error(`Cannot open database "${databasePath}": the file does not exist`);
+      if (!isMemoryDatabase(databasePath)) {
+         if (!fs.existsSync(databasePath)) // DuckDB would create an empty database
+            throw new Error(`Cannot open database "${databasePath}": the file does not exist`);
+         if (!readonly && [...instances.values()].some(({ attached }) => [...attached.values()].includes(key)))
+            throw new Error(`"${path.basename(databasePath)}" is attached to another connection: detach it first, or connect in read-only mode`);
+      }
 
       // Loaded on the first connection: the native library is over 60 MB
       const instance = import('@duckdb/node-api').then(duckdb =>
          // eslint-disable-next-line camelcase
          duckdb.DuckDBInstance.create(databasePath, { access_mode: readonly ? 'READ_ONLY' : 'READ_WRITE' })
       );
-      shared = { instance, readonly: !!readonly, users: 0 };
+      shared = { instance, readonly: !!readonly, users: 0, attached: new Map() };
       instances.set(key, shared);
    }
 
@@ -84,6 +91,8 @@ export async function createDatabaseFile (databasePath: string) {
 class Session {
    /** Schema set by the app, to not override at every query the one the user sets with USE */
    schema?: string;
+   /** A database was detached: it could be the current one of this connection */
+   recheck = false;
    readonly connection: DuckDBConnection;
    private _last: Promise<void> = Promise.resolve();
 
@@ -152,8 +161,47 @@ export class DuckDBConnections {
       return connection;
    }
 
-   private _useSql (schema: string) {
-      return `USE ${this._dialect.quoteIdentifier(this._dialect.catalog)}.${this._dialect.quoteIdentifier(schema)}`;
+   private _useSql (name: string) {
+      const { catalog, schema } = this._dialect.schemaRef(name);
+      return `USE ${this._dialect.quoteIdentifier(catalog)}.${this._dialect.quoteIdentifier(schema)}`;
+   }
+
+   /** Refuses a file open for writing by another connection: only one can open it, unless they all only read */
+   checkAttachable (file: string) {
+      const key = fileKey(file);
+      const shared = instances.get(key);
+      if (key === instanceKey(this._params)) throw new Error('This is the connected database');
+      if (shared && !shared.readonly)
+         throw new Error(`"${path.basename(file)}" is already open in another connection: disconnect it first`);
+   }
+
+   fileAttached (name: string, file: string) {
+      instances.get(instanceKey(this._params))?.attached.set(name, fileKey(file));
+   }
+
+   /**
+    * After a DETACH, of the app or of the user. The connections that were using a detached database go back to the
+    * connected one at their next query.
+    */
+   async detached (remaining: string[]) {
+      const attached = instances.get(instanceKey(this._params))?.attached;
+      for (const name of [...attached?.keys() ?? []])
+         if (!remaining.includes(name)) attached.delete(name);
+
+      for (const session of [...this._pool, ...await Promise.all(this._tabs.values())])
+         session.recheck = true;
+   }
+
+   private async _recheck (session: Session) {
+      session.recheck = false;
+      try {
+         await session.connection.run('SELECT current_database()');
+      }
+      catch (err) {
+         if (!/does not exist/i.test(String(err))) return; // e.g. an aborted transaction: the query will tell
+         session.schema = undefined;
+         await session.connection.run(this._useSql('main'));
+      }
    }
 
    private _tab (tabUid: string): Promise<Session> {
@@ -178,13 +226,17 @@ export class DuckDBConnections {
          lease.release();
          this._idle.push(session);
       });
-      return this._useSchema(session, shared, schema);
+      // Not left on an attached database: if it stopped answering, the queries on the connected one would fail too
+      return this._useSchema(session, shared, schema ?? (session.schema && 'main'));
    }
 
    private async _useSchema (session: Session, lease: ConnectionLease<DuckDBConnection>, schema?: string) {
       try {
+         if (session.recheck) await this._recheck(session);
          if (schema && schema !== session.schema) {
-            await lease.connection.run(this._useSql(schema));
+            await lease.connection.run(this._useSql(schema)).catch(err => {
+               throw /No catalog \+ schema/i.test(String(err)) ? new Error(`Schema "${schema}" not found`) : err;
+            });
             session.schema = schema;
          }
          return lease;

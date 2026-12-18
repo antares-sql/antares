@@ -93,7 +93,7 @@
                      </template>
                   </button>
                   <button
-                     v-if="isTable && !connection.readonly"
+                     v-if="isTable && !connection.readonly && !isAttached"
                      class="btn btn-dark btn-sm"
                      :disabled="isQuering"
                      @click="showFakerModal()"
@@ -116,6 +116,7 @@
                   /><b>{{ schema }}</b>
                </div>
                <button
+                  v-if="!isAttached"
                   class="btn btn-dark btn-sm mr-0 ml-2"
                   :disabled="isQuering"
                   :title="t('application.settings')"
@@ -734,6 +735,9 @@ const hasApproximately = computed(() => {
       results.value[0].rows.length === limit.value &&
       results.value[0].rows.length < approximateCount.value;
 });
+
+/** In an attached database, where the tables can only be read */
+const isAttached = computed(() => !!workspacesStore.getAttachedDatabase(props.connection.uid, props.schema));
 
 const openTableSettingTab = () => {
    newTab({

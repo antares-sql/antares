@@ -13,22 +13,33 @@
       ],
       "queries": [
         {
-          "sql": "SELECT schema_name AS name FROM duckdb_schemas() WHERE database_name = 'antares-it' ORDER BY schema_name",
+          "sql": "SELECT database_name AS name, type, path FROM duckdb_databases() WHERE NOT internal AND database_name <> 'antares-it' ORDER BY name",
           "result": {
-            "rows": [
-              {
-                "name": "antares_fixtures"
-              },
-              {
-                "name": "main"
-              }
-            ],
+            "rows": [],
             "report": null,
             "fields": [
               {
                 "name": "name",
                 "alias": "name",
                 "orgName": "name",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "type",
+                "alias": "type",
+                "orgName": "type",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "path",
+                "alias": "path",
+                "orgName": "path",
                 "table": null,
                 "tableAlias": null,
                 "orgTable": null,
@@ -40,10 +51,65 @@
           }
         },
         {
-          "sql": "SELECT schema_name, table_name AS name, 'table' AS type, comment, estimated_size FROM duckdb_tables() WHERE database_name = 'antares-it' AND schema_name IN ('antares_fixtures') AND NOT internal UNION ALL SELECT schema_name, view_name, 'view', comment, NULL FROM duckdb_views() WHERE database_name = 'antares-it' AND schema_name IN ('antares_fixtures') AND NOT internal ORDER BY name",
+          "sql": "SELECT database_name, schema_name FROM duckdb_schemas() ORDER BY database_name, schema_name",
           "result": {
             "rows": [
               {
+                "database_name": "antares-it",
+                "schema_name": "antares_fixtures"
+              },
+              {
+                "database_name": "antares-it",
+                "schema_name": "main"
+              },
+              {
+                "database_name": "system",
+                "schema_name": "information_schema"
+              },
+              {
+                "database_name": "system",
+                "schema_name": "main"
+              },
+              {
+                "database_name": "system",
+                "schema_name": "pg_catalog"
+              },
+              {
+                "database_name": "temp",
+                "schema_name": "main"
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "database_name",
+                "alias": "database_name",
+                "orgName": "database_name",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "schema_name",
+                "alias": "schema_name",
+                "orgName": "schema_name",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              }
+            ],
+            "keys": [],
+            "duration": 1
+          }
+        },
+        {
+          "sql": "SELECT database_name, schema_name, table_name AS name, 'table' AS type, comment, estimated_size FROM duckdb_tables() WHERE ((database_name = 'antares-it' AND schema_name = 'antares_fixtures')) AND NOT internal UNION ALL SELECT database_name, schema_name, view_name, 'view', comment, NULL FROM duckdb_views() WHERE ((database_name = 'antares-it' AND schema_name = 'antares_fixtures')) AND NOT internal ORDER BY name",
+          "result": {
+            "rows": [
+              {
+                "database_name": "antares-it",
                 "schema_name": "antares_fixtures",
                 "name": "categories",
                 "type": "table",
@@ -51,6 +117,7 @@
                 "estimated_size": 0
               },
               {
+                "database_name": "antares-it",
                 "schema_name": "antares_fixtures",
                 "name": "cheap_products",
                 "type": "view",
@@ -58,6 +125,7 @@
                 "estimated_size": null
               },
               {
+                "database_name": "antares-it",
                 "schema_name": "antares_fixtures",
                 "name": "products",
                 "type": "table",
@@ -67,6 +135,15 @@
             ],
             "report": null,
             "fields": [
+              {
+                "name": "database_name",
+                "alias": "database_name",
+                "orgName": "database_name",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
               {
                 "name": "schema_name",
                 "alias": "schema_name",
@@ -118,10 +195,11 @@
           }
         },
         {
-          "sql": "SELECT schema_name, trigger_name, table_name FROM duckdb_triggers() WHERE database_name = 'antares-it' AND schema_name IN ('antares_fixtures') ORDER BY table_name, trigger_name",
+          "sql": "SELECT database_name, schema_name, trigger_name, table_name FROM duckdb_triggers() WHERE ((database_name = 'antares-it' AND schema_name = 'antares_fixtures')) ORDER BY table_name, trigger_name",
           "result": {
             "rows": [
               {
+                "database_name": "antares-it",
                 "schema_name": "antares_fixtures",
                 "trigger_name": "products_bi",
                 "table_name": "products"
@@ -129,6 +207,15 @@
             ],
             "report": null,
             "fields": [
+              {
+                "name": "database_name",
+                "alias": "database_name",
+                "orgName": "database_name",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
               {
                 "name": "schema_name",
                 "alias": "schema_name",
@@ -158,7 +245,7 @@
               }
             ],
             "keys": [],
-            "duration": 6
+            "duration": 7
           }
         }
       ],
@@ -885,7 +972,7 @@
               }
             ],
             "keys": [],
-            "duration": 2
+            "duration": 1
           }
         },
         {
@@ -969,7 +1056,7 @@
               }
             ],
             "keys": [],
-            "duration": 1
+            "duration": 2
           }
         },
         {
@@ -1053,7 +1140,7 @@
               }
             ],
             "keys": [],
-            "duration": 2
+            "duration": 1
           }
         }
       ],
@@ -1186,7 +1273,7 @@
               }
             ],
             "keys": [],
-            "duration": 2
+            "duration": 1
           }
         }
       ],
@@ -1236,7 +1323,7 @@
               }
             ],
             "keys": [],
-            "duration": 1
+            "duration": 0
           }
         }
       ],
@@ -1275,7 +1362,7 @@
               }
             ],
             "keys": [],
-            "duration": 1
+            "duration": 0
           }
         }
       ],
@@ -1466,7 +1553,7 @@
               }
             ],
             "keys": [],
-            "duration": 2
+            "duration": 1
           }
         }
       ],
@@ -1695,7 +1782,7 @@
               }
             ],
             "keys": [],
-            "duration": 2
+            "duration": 1
           }
         },
         {
@@ -2081,7 +2168,7 @@
               }
             ],
             "keys": [],
-            "duration": 1
+            "duration": 0
           }
         },
         {

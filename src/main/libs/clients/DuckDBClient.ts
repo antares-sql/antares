@@ -1,19 +1,22 @@
 import type { DuckDBConnection, DuckDBMaterializedResult, DuckDBResult, DuckDBType, DuckDBValue } from '@duckdb/node-api';
 import * as antares from 'common/interfaces/antares';
+import { AttachDatabaseParams, AttachedDatabase } from 'common/interfaces/attachedDatabases';
 import { CsvOptions, DataFileParams, DataFilePreview, TableFromFileParams } from 'common/interfaces/dataFiles';
 import { DataSummary } from 'common/interfaces/dataSummary';
 import { isCsvFile } from 'common/libs/fileDatabases';
 import { removeComments } from 'common/libs/sqlUtils';
 import { uidGen } from 'common/libs/uidGen';
+import { existsSync } from 'fs';
 import { open } from 'fs/promises';
 
-import { CancelQueriesCapability, DatabaseClient, DataFilesCapability, DataSummaryCapability, DbConfigCapability, ParquetExportCapability, SchemasCapability, TableCheckCapability, TableDdlCapability, TableRef } from '../db/core/contracts';
+import { AttachDatabasesCapability, CancelQueriesCapability, DatabaseClient, DataFilesCapability, DataSummaryCapability, DbConfigCapability, ParquetExportCapability, SchemasCapability, TableCheckCapability, TableDdlCapability, TableRef } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
+import { attachedSchemaNames, attachFile, attachServer, checkAttachedName, isServerType, isSystemSchema, isSystemTable, serverCount, serverQuery } from '../db/engines/duckdb/DuckDBAttached';
 import { DuckDBConnections, DuckDBParams } from '../db/engines/duckdb/DuckDBConnections';
 import { DataFileColumn, dataFileSource, DEFAULT_CSV, hasDecimalComma, isEncodingError, otherEncodings, SAMPLE_ROWS, THOUSANDS_SAMPLE_ROWS } from '../db/engines/duckdb/DuckDBDataFiles';
 import { CurrentTable, DuckDBDdl, TableDefinition } from '../db/engines/duckdb/DuckDBDdl';
-import { DuckDBDialect } from '../db/engines/duckdb/DuckDBDialect';
+import { DuckDBDialect, SchemaRef } from '../db/engines/duckdb/DuckDBDialect';
 import { duckdbErrorHints, mapDuckDBSettings, parseColumnType, parseGeneratedExpression, parseIndexExpression, parseOrigin, parseTriggerBody, parseViewSelect, resolveColumns, SettingRow, uniqueConstraintNames, unwrapParentheses } from '../db/engines/duckdb/DuckDBParsers';
 import { convertValue, hasTime, resultType } from '../db/engines/duckdb/DuckDBValues';
 import { BaseClient } from './BaseClient';
@@ -39,11 +42,13 @@ interface ConstraintRow {
 }
 /* eslint-enable camelcase */
 
-export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, DataFilesCapability, ParquetExportCapability, DataSummaryCapability {
+export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, DataFilesCapability, ParquetExportCapability, DataSummaryCapability, AttachDatabasesCapability {
    protected readonly _dialect = new DuckDBDialect();
    protected readonly _ddl = new DuckDBDdl(this._dialect);
    private readonly _connections: DuckDBConnections;
    private _transactions = 0;
+   /** Databases attached when the structure was read */
+   private _attached: AttachedDatabase[] = [];
    _params: DuckDBParams;
 
    constructor (args: antares.ClientParams) {
@@ -71,8 +76,25 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
    }
 
    /** Objects of a schema in the duckdb_*() catalog functions, which list every attached database */
-   private _inSchema (schema: string) {
-      return `database_name = ${this._str(this.catalog)} AND schema_name = ${this._str(schema)}`;
+   private _inSchema (name: string) {
+      const { catalog, schema } = this._dialect.schemaRef(name);
+      return `database_name = ${this._str(catalog)} AND schema_name = ${this._str(schema)}`;
+   }
+
+   /**
+    * Reads the catalog functions. They go through every attached database, so one that can't be reached anymore would
+    * make the connected one unusable too: it's detached.
+    */
+   private async _catalogRows<T> (sql: string): Promise<T[]> {
+      const hasAttached = this._attached.length > 0;
+      try {
+         return (await this.raw<antares.QueryResult<T>>(sql)).rows;
+      }
+      catch (err) {
+         if (!hasAttached) throw err;
+         await this._detachUnreachable();
+         return (await this.raw<antares.QueryResult<T>>(sql)).rows;
+      }
    }
 
    private _inTable ({ schema, table }: TableRef) {
@@ -110,53 +132,131 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
       return null;
    }
 
+   // Attached databases
+
+   async getAttachedDatabases (): Promise<AttachedDatabase[]> {
+      const { rows } = await this.raw<antares.QueryResult<{ name: string; type: string; path: string | null }>>(
+         `SELECT database_name AS name, type, path FROM duckdb_databases() WHERE NOT internal AND database_name <> ${this._str(this.catalog)} ORDER BY name`
+      );
+      return rows.map(({ name, type, path }) => ({ name, type, ...(path && !isServerType(type) ? { file: path } : {}) }));
+   }
+
+   async attachDatabase ({ name, file, connection }: AttachDatabaseParams) {
+      const { rows } = await this.raw<antares.QueryResult<{ name: string }>>(
+         `SELECT schema_name AS name FROM duckdb_schemas() WHERE database_name = ${this._str(this.catalog)}`
+      );
+      const attached = await this.getAttachedDatabases();
+      checkAttachedName(name, [this.catalog, ...rows.map(row => row.name), ...attached.map(database => database.name)]);
+
+      if (file) {
+         // DuckDB attaches a missing SQLite file without errors, then every query on the structure fails
+         if (!existsSync(file)) throw new Error(`Cannot open database "${file}": the file does not exist`);
+         this._connections.checkAttachable(file);
+         await this.raw(attachFile(this._dialect, name, file), { split: false }).catch(err => {
+            // What DuckDB answers to the types of files it would read as data (e.g. JSON)
+            throw /in-memory database in read-only/i.test(String(err)) ? new Error(`"${file}" is not a database`) : err;
+         });
+         this._connections.fileAttached(name, file);
+      }
+      else {
+         const { createSecret, attach, dropSecret } = attachServer(this._dialect, name, connection);
+         try {
+            await this.raw(createSecret, { split: false, logContent: createSecret.replace(/ \(TYPE.*/s, ' (...)') });
+            await this.raw(attach, { split: false });
+         }
+         finally {
+            await this.raw(dropSecret, { split: false });
+         }
+      }
+
+      try { // Not every database that can be attached can be read
+         await this.raw(`SELECT COUNT(*) FROM duckdb_columns() WHERE database_name = ${this._str(name)}`);
+      }
+      catch (err) {
+         await this.detachDatabase({ name });
+         throw err;
+      }
+   }
+
+   async detachDatabase ({ name }: { name: string }) {
+      // From the connected database: the current one of a connection can't be detached by itself
+      await this.raw(`DETACH DATABASE IF EXISTS ${this._dialect.quoteIdentifier(name)}`, { split: false, schema: 'main' });
+   }
+
+   private async _detachUnreachable () {
+      for (const { name, type, file } of await this.getAttachedDatabases()) {
+         const isReachable = isServerType(type)
+            ? await this.raw(serverQuery(this._dialect, type, name, 'SELECT 1')).then(() => true, () => false)
+            : !file || existsSync(file);
+         if (!isReachable) await this.detachDatabase({ name });
+      }
+   }
+
+   /** DuckDB reads the structure of a server once, until asked to do it again */
+   private async _refreshAttached () {
+      for (const type of new Set(this._attached.map(database => database.type).filter(isServerType)))
+         await this.raw(`CALL ${type}_clear_cache()`, { split: false });
+   }
+
    // Structure
 
    async getStructure (schemas: Set<string>) {
       /* eslint-disable camelcase */
-      interface TableRow {
+      interface SchemaRow {
+         database_name: string;
          schema_name: string;
+      }
+
+      interface TableRow extends SchemaRow {
          name: string;
          type: string;
          comment: string | null;
          estimated_size: number | null;
       }
 
-      interface TriggerRow {
-         schema_name: string;
+      interface TriggerRow extends SchemaRow {
          trigger_name: string;
          table_name: string;
       }
       /* eslint-enable camelcase */
 
-      const database = `database_name = ${this._str(this.catalog)}`;
-      const { rows: names } = await this.raw<antares.QueryResult<{ name: string }>>(
-         `SELECT schema_name AS name FROM duckdb_schemas() WHERE ${database} ORDER BY schema_name`
-      );
+      this._attached = await this.getAttachedDatabases();
+      if (!schemas.size || [...schemas].some(schema => this._dialect.attachedSchemas.has(schema)))
+         await this._refreshAttached();
+
+      const allSchemas = await this._catalogRows<SchemaRow>('SELECT database_name, schema_name FROM duckdb_schemas() ORDER BY database_name, schema_name');
+      const local = allSchemas.filter(row => row.database_name === this.catalog).map(row => row.schema_name);
+      const typeOf = (catalog: string) => this._attached.find(({ name }) => name === catalog)?.type;
+      this._dialect.attachedSchemas = attachedSchemaNames(allSchemas
+         .filter(row => typeOf(row.database_name) && !isSystemSchema(typeOf(row.database_name), row.schema_name))
+         .map(row => ({ catalog: row.database_name, schema: row.schema_name })), local);
 
       let tables: TableRow[] = [];
       let triggers: TriggerRow[] = [];
 
       if (schemas.size) {
-         const filter = `${database} AND schema_name IN (${[...schemas].map(schema => this._str(schema)).join(', ')})`;
-         ({ rows: tables } = await this.raw<antares.QueryResult<TableRow>>(`
-            SELECT schema_name, table_name AS name, 'table' AS type, comment, estimated_size FROM duckdb_tables() WHERE ${filter} AND NOT internal
+         const filter = `(${[...schemas].map(schema => `(${this._inSchema(schema)})`).join(' OR ')})`;
+         tables = await this._catalogRows<TableRow>(`
+            SELECT database_name, schema_name, table_name AS name, 'table' AS type, comment, estimated_size FROM duckdb_tables() WHERE ${filter} AND NOT internal
             UNION ALL
-            SELECT schema_name, view_name, 'view', comment, NULL FROM duckdb_views() WHERE ${filter} AND NOT internal
+            SELECT database_name, schema_name, view_name, 'view', comment, NULL FROM duckdb_views() WHERE ${filter} AND NOT internal
             ORDER BY name
-         `));
-         ({ rows: triggers } = await this.raw<antares.QueryResult<TriggerRow>>(
-            `SELECT schema_name, trigger_name, table_name FROM duckdb_triggers() WHERE ${filter} ORDER BY table_name, trigger_name`
-         ));
+         `);
+         triggers = await this._catalogRows<TriggerRow>(
+            `SELECT database_name, schema_name, trigger_name, table_name FROM duckdb_triggers() WHERE ${filter} ORDER BY table_name, trigger_name`
+         );
       }
 
-      return names.map(({ name }) => ({
+      const isIn = ({ catalog, schema }: SchemaRef) => (row: SchemaRow) => row.database_name === catalog && row.schema_name === schema;
+      const schemaElements = (name: string, ref: SchemaRef, attached?: AttachedDatabase) => ({
          name,
+         ...(attached ? { attached } : {}),
          size: 0,
-         tables: tables.filter(table => table.schema_name === name).map(table => ({
+         tables: tables.filter(isIn(ref)).filter(table => !isSystemTable(attached?.type, table.name)).map(table => ({
             name: table.name,
             type: table.type,
-            rows: table.type === 'table' ? Number(table.estimated_size) : false as const,
+            // DuckDB doesn't know how many they are in the other engines
+            rows: table.type === 'table' && (!attached || attached.type === 'duckdb') ? Number(table.estimated_size) : false as const,
             size: false,
             comment: table.comment ?? '',
             collation: '',
@@ -164,13 +264,22 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
          })),
          functions: [] as null[],
          procedures: [] as null[],
-         triggers: triggers.filter(trigger => trigger.schema_name === name).map(trigger => ({
-            name: `${trigger.table_name}.${trigger.trigger_name}`,
-            orgName: trigger.trigger_name,
-            table: trigger.table_name
-         })),
+         // Nothing can be changed in an attached database, and a trigger has nothing else to show
+         triggers: attached
+            ? []
+            : triggers.filter(isIn(ref)).map(trigger => ({
+               name: `${trigger.table_name}.${trigger.trigger_name}`,
+               orgName: trigger.trigger_name,
+               table: trigger.table_name
+            })),
          schedulers: [] as null[]
-      }));
+      });
+
+      return [
+         ...local.map(name => schemaElements(name, { catalog: this.catalog, schema: name })),
+         ...[...this._dialect.attachedSchemas].map(([name, ref]) =>
+            schemaElements(name, ref, this._attached.find(database => database.name === ref.catalog)))
+      ];
    }
 
    async getTableColumns ({ schema, table }: TableRef) {
@@ -187,7 +296,7 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
       }
       /* eslint-enable camelcase */
 
-      const { rows } = await this.raw<antares.QueryResult<ColumnRow>>(`
+      const rows = await this._catalogRows<ColumnRow>(`
          SELECT column_name, column_index, data_type, column_default, is_nullable, is_generated, generation_expression, comment
          FROM duckdb_columns() WHERE ${this._inTable({ schema, table })} ORDER BY column_index
       `);
@@ -222,17 +331,21 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
 
    /** Rows are counted from the metadata of the table: it's fast whatever its size */
    async getTableApproximateCount ({ schema, table }: TableRef): Promise<number> {
-      const { rows } = await this.raw(`SELECT COUNT(*) AS count FROM ${this._dialect.objectRef(schema, table)}`);
+      const ref = this._dialect.schemaRef(schema);
+      const type = this._attached.find(({ name }) => name === ref.catalog)?.type;
+      const { rows } = await this.raw(isServerType(type)
+         ? serverCount(this._dialect, type, ref, table)
+         : `SELECT COUNT(*) AS count FROM ${this._dialect.objectRef(schema, table)}`);
       return rows.length ? Number(rows[0].count) : 0;
    }
 
    async getTableOptions ({ schema, table }: TableRef) {
-      const { rows } = await this.raw<antares.QueryResult<{ comment: string | null }>>(`SELECT comment FROM duckdb_tables() WHERE ${this._inTable({ schema, table })}`);
+      const rows = await this._catalogRows<{ comment: string | null }>(`SELECT comment FROM duckdb_tables() WHERE ${this._inTable({ schema, table })}`);
       return { name: table, comment: rows[0]?.comment ?? '' };
    }
 
    private async _getConstraints (ref: TableRef, type: string): Promise<ConstraintRow[]> {
-      const { rows } = await this.raw<antares.QueryResult<Record<string, string>>>(`
+      const rows = await this._catalogRows<Record<string, string>>(`
          SELECT constraint_name, constraint_type, expression, constraint_text AS sql, referenced_table,
             to_json(constraint_column_names)::VARCHAR AS columns, to_json(referenced_column_names)::VARCHAR AS referenced_columns
          FROM duckdb_constraints() WHERE ${this._inTable(ref)} AND constraint_type = ${this._str(type)} ORDER BY constraint_index
@@ -250,7 +363,7 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
    }
 
    async getTableIndexes (ref: TableRef) {
-      const { rows: indexes } = await this.raw<antares.QueryResult<{ name: string; unique: boolean; expressions: string }>>(`
+      const indexes = await this._catalogRows<{ name: string; unique: boolean; expressions: string }>(`
          SELECT index_name AS name, is_unique AS unique, to_json(expressions::VARCHAR[])::VARCHAR AS expressions
          FROM duckdb_indexes() WHERE ${this._inTable(ref)} ORDER BY index_name
       `);
@@ -369,7 +482,7 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
 
    /** A table referenced by the foreign keys of other tables can't be dropped, so not even rebuilt */
    private async _checkRebuildable ({ schema, table }: TableRef) {
-      const { rows } = await this.raw<antares.QueryResult<{ name: string }>>(`
+      const rows = await this._catalogRows<{ name: string }>(`
          SELECT DISTINCT table_name AS name FROM duckdb_constraints()
          WHERE ${this._inSchema(schema)} AND constraint_type = 'FOREIGN KEY' AND referenced_table = ${this._str(table)} AND table_name <> ${this._str(table)}
          ORDER BY name
@@ -555,7 +668,7 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
    // Views
 
    async getViewInformations ({ schema, view }: { schema: string; view: string }) {
-      const { rows } = await this.raw<antares.QueryResult<{ sql: string }>>(
+      const rows = await this._catalogRows<{ sql: string }>(
          `SELECT sql FROM duckdb_views() WHERE ${this._inSchema(schema)} AND view_name = ${this._str(view)}`
       );
       return rows.map(row => ({ name: view, sql: parseViewSelect(row.sql, view) }))[0];
@@ -567,7 +680,7 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
 
    async alterView ({ view }: { view: antares.AlterViewParams }) {
       const oldName = view.oldName ?? view.name;
-      const { rows } = await this.raw<antares.QueryResult<{ comment: string | null }>>(
+      const rows = await this._catalogRows<{ comment: string | null }>(
          `SELECT comment FROM duckdb_views() WHERE ${this._inSchema(view.schema)} AND view_name = ${this._str(oldName)}`
       );
 
@@ -586,7 +699,7 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
 
    /** Triggers of a schema, with `UPDATE OF columns` in their event */
    async getTriggers (schema: string) {
-      const { rows } = await this.raw<antares.QueryResult<{ name: string; table: string; activation: string; event: string; columns: string; sql: string }>>(`
+      const rows = await this._catalogRows<{ name: string; table: string; activation: string; event: string; columns: string; sql: string }>(`
          SELECT trigger_name AS name, table_name AS table, action_timing AS activation, event_manipulation AS event, to_json(columns)::VARCHAR AS columns, sql
          FROM duckdb_triggers() WHERE ${this._inSchema(schema)} ORDER BY trigger_oid
       `);
@@ -814,6 +927,8 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
                : connection.run(query) as Promise<DuckDBMaterializedResult>
             ).catch(onError);
 
+            if (/^\s*DETACH\b/i.test(query)) await this._databaseDetached(connection);
+
             if (result.returnType as number !== QUERY_RESULT) {
                const affectedRows = result.returnType as number === CHANGED_ROWS ? result.rowsChanged : 0;
                resultsArr.push({ rows: [], report: { affectedRows }, fields: [], keys: [], duration: Date.now() - timeStart });
@@ -870,6 +985,11 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
 
       const result = resultsArr.length === 1 ? resultsArr[0] : resultsArr;
       return result as unknown as T;
+   }
+
+   private async _databaseDetached (connection: DuckDBConnection) {
+      const result = await connection.runAndReadAll('SELECT database_name FROM duckdb_databases()');
+      await this._connections.detached(result.getRows().map(([name]) => String(name)));
    }
 
    /** Most digits of the fractional seconds in a column: the types don't have a precision */

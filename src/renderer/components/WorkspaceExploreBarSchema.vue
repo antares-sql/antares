@@ -22,6 +22,14 @@
          />
          <div class="">
             <span v-html="highlightSchema(database.name)" />
+            <span
+               v-if="database.attached"
+               class="attached-icon"
+               :title="t('database.attachedDatabase')"
+            >
+               <BaseIcon icon-name="link" :size="14" />
+               <span class="text-assistive">{{ t('database.attachedDatabase') }}</span>
+            </span>
             <div
                v-if="database.size"
                class="schema-size tooltip tooltip-left mr-1"
@@ -752,6 +760,7 @@ const showMiscContext = (event: MouseEvent, misc: TriggerInfos | TriggerFunction
 };
 
 const showMiscFolderContext = (event: MouseEvent, type: string) => {
+   if (props.database.attached) return; // Nothing can be added
    emit('show-misc-folder-context', { event, schema: props.database.name, type });
 };
 
@@ -867,6 +876,13 @@ defineExpose({ selectSchema, schemaAccordion });
       margin-left: 0.3rem;
       opacity: 0.6;
     }
+  }
+
+  .attached-icon {
+    display: inline-flex;
+    vertical-align: middle;
+    margin-left: 0.3rem;
+    opacity: 0.6;
   }
 
   .misc-name {

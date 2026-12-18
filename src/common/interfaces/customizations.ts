@@ -1,4 +1,4 @@
-import { TypesGroup } from './antares';
+import { ClientCode, TypesGroup } from './antares';
 import { TableFilterOperator } from './tableApis';
 
 export interface Customizations {
@@ -32,6 +32,8 @@ export interface Customizations {
    parquetExport?: boolean;
    /** Summary of the columns of tables and query results: minimum, maximum, average, distinct values, nulls... */
    dataSummary?: boolean;
+   /** Clients whose databases can be attached to the connected one, to query them together */
+   attachDatabases?: ClientCode[];
    /** Recent engine support: "(Preview)" next to its name in the connection panels */
    preview?: boolean;
    cancelQueries?: boolean;

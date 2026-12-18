@@ -72,6 +72,22 @@
                            <span>{{ t('database.manageUsers') }}</span>
                         </a>
                      </li>
+                     <li v-if="customizations.attachDatabases" class="menu-item">
+                        <a
+                           v-button
+                           role="menuitem"
+                           tabindex="-1"
+                           class="c-hand p-vcentered"
+                           @click="emit('show-attached-databases')"
+                        >
+                           <BaseIcon
+                              icon-name="link"
+                              :size="18"
+                              class="mr-1"
+                           />
+                           <span>{{ t('database.attachedDatabases') }}</span>
+                        </a>
+                     </li>
                      <li v-if="customizations.processesList" class="menu-item">
                         <a
                            v-button
@@ -188,6 +204,12 @@
                @show-misc-context="openMiscContext"
                @show-misc-folder-context="openMiscFolderContext"
             />
+            <WorkspaceExploreBarDetached
+               v-for="source of detachedDatabases"
+               :key="source.name"
+               :uid="connection.uid"
+               :source="source"
+            />
          </div>
       </div>
       <ModalNewSchema
@@ -277,6 +299,7 @@ import BaseSelect from '@/components/BaseSelect.vue';
 import ModalImportSchema from '@/components/ModalImportSchema.vue';
 import ModalNewSchema from '@/components/ModalNewSchema.vue';
 import ModalTableFromFile from '@/components/ModalTableFromFile.vue';
+import WorkspaceExploreBarDetached from '@/components/WorkspaceExploreBarDetached.vue';
 import MiscContext from '@/components/WorkspaceExploreBarMiscContext.vue';
 import MiscFolderContext from '@/components/WorkspaceExploreBarMiscFolderContext.vue';
 import WorkspaceExploreBarSchema from '@/components/WorkspaceExploreBarSchema.vue';
@@ -291,7 +314,7 @@ import Views from '@/ipc-api/Views';
 import { announce } from '@/libs/a11y/announce';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { CREATABLE_ELEMENTS } from '@/libs/commandPalette/items';
-import { isSchemaVisible, parseExplorebarSearch } from '@/libs/explorebarSearch';
+import { isSchemaVisible, parseExplorebarSearch, schemaNameMatches } from '@/libs/explorebarSearch';
 import { getExplorebarWidth } from '@/libs/resizePanels';
 import { useConnectionsStore } from '@/stores/connections';
 import { useConsoleStore } from '@/stores/console';
@@ -308,7 +331,7 @@ const props = defineProps({
 });
 
 /** The modals of the tools are in the workspace: the command palette opens them too */
-const emit = defineEmits(['show-users', 'show-processes', 'show-variables', 'open-data-file']);
+const emit = defineEmits(['show-users', 'show-processes', 'show-variables', 'show-attached-databases', 'open-data-file']);
 
 const { getConnectionName } = useConnectionsStore();
 const { addNotification } = useNotificationsStore();
@@ -381,6 +404,11 @@ const filteredSchemas = computed(() => {
 
    const loadedSchemas = workspace.value.loadedSchemas;
    return workspace.value.structure.filter(schema => isSchemaVisible(search, schema, loadedSchemas.has(schema.name)));
+});
+
+const detachedDatabases = computed(() => {
+   const search = parseExplorebarSearch(workspace.value.searchTerm);
+   return workspacesStore.getDetachedDatabases(props.connection.uid).filter(({ name }) => schemaNameMatches(search, name));
 });
 
 watch(localWidth, (val: number) => {
@@ -460,6 +488,7 @@ const refresh = async () => {
 // Keeps the type-to-search active after a click, without stealing the focus from the clicked tree item
 const hasTools = computed(() => customizations.value?.processesList ||
    customizations.value?.usersManagement ||
+   customizations.value?.attachDatabases ||
    customizations.value?.variables);
 
 const focusExplorebar = (event: MouseEvent) => {
