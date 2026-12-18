@@ -227,20 +227,6 @@ watch(() => props.modelValue, (value) => {
    .settingbar-element {
       border-radius: var(--radius-lg)!important;
       background: color-mix(in srgb, var(--settingbar-text) 10%, transparent);
-
-      .settingbar-element-name {
-         position: absolute;
-         bottom: 5px;
-         left: 3px!important;
-         text-align: center!important;
-         font-size: 65%;
-         font-style: normal;
-         display: block;
-         overflow: hidden;
-         white-space: nowrap;
-         text-overflow: ellipsis;
-         line-height: 1;
-      }
    }
 }
 

@@ -352,8 +352,17 @@ emit('folder-sort');// To apply changes on component key change
          max-height: initial;
          background: transparent;
 
+         // Dragged inside the folder: icon and name stay where they are at rest
          &.ghost {
+            align-items: flex-start;
+            margin: 0 0 3px;
+            padding: 0;
             background: var(--bg-settingbar);
+
+            .folder-element-name {
+               bottom: 0;
+            }
+
             &.selected::before {
                height: 0;
                position: absolute;
