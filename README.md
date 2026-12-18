@@ -78,7 +78,7 @@ Antares is designed around minimalism and simplicity: features where you expect 
 ## Installation
 
 Each operating system offers one or more distribution formats, so you can pick the one you prefer.  
-Since Antares SQL is free software, we have no budget for code-signing certificates or yearly developer licenses. On some platforms this means a few extra steps are needed to install the app.
+Since Antares SQL is free software, we have no budget for yearly developer licenses. On some platforms this means a few extra steps are needed to install the app.
 
 ### Linux
 
@@ -86,7 +86,7 @@ Download and run the `.AppImage`, install the `.deb` package, or install Antares
 
 ### Windows
 
-Install Antares from the Microsoft Store, or download the `.exe` from our [website](https://antares-sql.app/downloads) or from the [GitHub releases](https://github.com/antares-sql/antares/releases/latest). Builds outside the Microsoft Store are not signed with a certificate, so when SmartScreen shows its warning click "More info" and then "Run anyway".
+Install Antares from the Microsoft Store, or download the `.exe` from our [website](https://antares-sql.app/downloads) or from the [GitHub releases](https://github.com/antares-sql/antares/releases/latest). Versions up to 1.0.0 downloaded outside the Microsoft Store are not signed; later ones are (see the [code signing policy](#code-signing-policy)). If SmartScreen shows its warning, click "More info" and then "Run anyway".
 
 ### macOS
 
@@ -96,6 +96,17 @@ Download the `.dmg` for your Mac (`arm64` for Apple Silicon, `x64` for Intel) an
 
 [<img height='56' alt='Download on Flathub' src='https://dl.flathub.org/assets/badges/flathub-badge-en.svg'/>](https://flathub.org/apps/it.fabiodistasio.AntaresSQL) [![Get it from the Snap Store](https://snapcraft.io/static/images/badges/en/snap-store-black.svg)](https://snapcraft.io/antares) [![Get it from AUR](https://raw.githubusercontent.com/antares-sql/antares/master/docs/aur-badge.svg)](https://aur.archlinux.org/packages/antares-sql-bin) [<img src="https://developer.microsoft.com/store/badges/images/English_get-it-from-MS.png" style="height: 56px">](https://www.microsoft.com/p/antares-sql-client/9nhtb9sq51r1?cid=storebadge&ocid=badge&rtc=1&activetab=pivot:overviewtab)  
 🚀 **[Other Downloads](https://github.com/antares-sql/antares/releases/latest)**
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+This applies to the Windows installer and the portable version published in the [GitHub releases](https://github.com/antares-sql/antares/releases). They are built from the source code in this repository by [GitHub Actions](https://github.com/antares-sql/antares/actions), and every release is approved by hand before it is signed.
+
+- Committers and reviewers: [Fabio286](https://github.com/Fabio286)
+- Approvers: [Fabio286](https://github.com/Fabio286)
+
+**Privacy**: Antares collects no personal data or usage statistics, see the [privacy policy](https://antares-sql.app/_privacy). Besides the databases you connect to, it contacts GitHub to check for updates when it starts (and to download them), to show the release notes and to open the theme gallery. The optional AI agents send data only to the agent you choose.
 
 ## Currently supported
 
