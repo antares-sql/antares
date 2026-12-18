@@ -589,8 +589,25 @@ const barLabel = (group: TabGroup) => isSplitView.value
    ? `${t('application.openTabs')}, ${t(group === 1 ? 'application.rightGroup' : 'application.leftGroup')}`
    : t('application.openTabs');
 
+const barWidths = new WeakMap<Element, number>();
+
+// A bar that gets narrower (AI chat opened, explorer or window resized, split) keeps its shown tab in sight
+const barsObserver = new ResizeObserver(entries => {
+   for (const { target } of entries) {
+      const isResized = barWidths.has(target) && barWidths.get(target) !== target.clientWidth;
+      barWidths.set(target, target.clientWidth);
+      if (isResized && target.clientWidth) revealShownTabs();
+   }
+});
+
 const setTabWrap = (group: TabGroup, el: unknown) => {
-   if (el) tabWraps[group] = el as { $el: HTMLElement };
+   if (el) {
+      tabWraps[group] = el as { $el: HTMLElement };
+      if (!barWidths.has(tabWraps[group].$el)) {
+         barWidths.set(tabWraps[group].$el, tabWraps[group].$el.clientWidth);
+         barsObserver.observe(tabWraps[group].$el);
+      }
+   }
    else delete tabWraps[group];
 };
 
@@ -717,10 +734,6 @@ const contextGroupTabs = () => isSplitView.value
    ? groupTabs(draggableTabs.value, contextTabGroup.value)
    : draggableTabs.value;
 
-const queryTabs = computed(() => {
-   return workspace.value ? workspace.value.tabs.filter(tab => tab.type === 'query') : [];
-});
-
 const revealShownTabs = () => {
    if (draggedTab.value) return; // the bar would scroll under the mouse
    shownTabs.value.forEach((uid, group) => {
@@ -751,15 +764,6 @@ watch(() => isSelected.value && workspace.value?.connectionStatus === 'connected
    if (!shown) return;
    if (isTabPressed) revealTimeout = setTimeout(revealShownTabs, DOUBLE_CLICK_TIME);
    else nextTick(revealShownTabs);
-});
-
-watch(queryTabs, (newVal, oldVal) => {
-   if (newVal.length > oldVal.length) {
-      setTimeout(() => {
-         const scroller = tabWraps[currentGroup.value];
-         if (scroller) scroller.$el.scrollLeft = scroller.$el.scrollWidth;
-      }, 0);
-   }
 });
 
 /** New query tab in the active group, or in `group` (the bar whose "+" was clicked) */
@@ -990,6 +994,7 @@ watch(isSelected, toggleTabShortcuts, { immediate: true });
 
 // A workspace is unmounted when its connection is deleted: its listeners must go with it
 onBeforeUnmount(() => {
+   barsObserver.disconnect();
    toggleTabShortcuts(false);
    stopGroupsResize();
    clearTimeout(revealTimeout);
