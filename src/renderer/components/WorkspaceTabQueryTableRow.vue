@@ -786,6 +786,11 @@ input.editable-field.form-input {
   }
 }
 
+// No spin buttons in the grid: they would push right-aligned numbers aside (the arrow keys still change the value)
+.td[role="gridcell"] input.editable-field.form-input::-webkit-inner-spin-button {
+  display: none;
+}
+
 // Right-aligned numbers stay right-aligned while edited
 .numbers-right .td.is-numeric input.editable-field.form-input {
   text-align: right;
