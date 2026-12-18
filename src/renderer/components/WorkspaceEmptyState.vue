@@ -19,7 +19,7 @@
             />
             {{ t('application.openNewTab') }}
          </button>
-         <template v-if="workspace.customizations.dataFiles">
+         <template v-if="customizations?.dataFiles">
             <button class="btn btn-gray d-flex mt-2" @click="emit('open-data-file')">
                <BaseIcon
                   icon-name="file-text+arrow"
@@ -36,8 +36,9 @@
    </div>
 </template>
 <script setup lang="ts">
+import { Customizations } from 'common/interfaces/customizations';
 import { storeToRefs } from 'pinia';
-import { computed } from 'vue';
+import { computed, PropType } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
@@ -45,6 +46,9 @@ import { useThemesStore } from '@/stores/themes';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
+
+/** Of the connection of this workspace, which stays mounted while another one is selected */
+defineProps({ customizations: Object as PropType<Customizations> });
 
 const emit = defineEmits(['new-tab', 'open-data-file']);
 

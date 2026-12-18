@@ -180,6 +180,7 @@
             <WorkspaceEmptyState
                v-if="!draggableTabs.length"
                class="workspace-tab-pane"
+               :customizations="workspace.customizations"
                @new-tab="addQueryTab()"
                @open-data-file="openDataFile"
             />
