@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+   SignPath artifact configuration. Reference copy: the one in use is in the SignPath project
+   (Artifact configurations), so paste any change there too.
+   The root is a ZIP because GitHub workflow artifacts are ZIP files.
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+   <parameters>
+      <parameter name="version" required="true" />
+   </parameters>
+   <zip-file>
+      <pe-file-set product-name="Antares" product-version="${version}">
+         <include path="Antares-${version}-win_x64.exe" />
+         <include path="Antares-${version}-portable.exe" />
+         <for-each>
+            <authenticode-sign />
+         </for-each>
+      </pe-file-set>
+   </zip-file>
+</artifact-configuration>

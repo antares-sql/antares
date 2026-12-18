@@ -1,0 +1,95 @@
+name: Test code signing [WINDOWS]
+
+# Builds the Windows executables and has SignPath sign them with the test certificate.
+# Publishes nothing: the signed files are only a workflow artifact.
+on:
+  workflow_dispatch:
+    inputs:
+      project-slug:
+        description: SignPath project slug
+        required: true
+        default: antares
+      signing-policy-slug:
+        description: SignPath signing policy slug
+        required: true
+        default: test-signing
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  sign:
+    runs-on: windows-latest
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@v4
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Read version
+        id: package
+        shell: bash
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      # SignPath takes the files from GitHub, not from the runner
+      - name: Upload unsigned executables
+        id: upload-unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-unsigned
+          path: build/*.exe
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Sign with SignPath
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: df85b092-485d-48f6-bc9b-1e0efdab4532
+          project-slug: ${{ inputs.project-slug }}
+          signing-policy-slug: ${{ inputs.signing-policy-slug }}
+          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+          parameters: |
+            version: ${{ toJSON(steps.package.outputs.version) }}
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed
+
+      # The test certificate is not trusted by Windows, so "Valid" can't be required here
+      - name: Check signatures
+        shell: pwsh
+        run: |
+          $unsigned = @(Get-ChildItem build/*.exe)
+          foreach ($file in $unsigned) {
+            $signed = Join-Path signed $file.Name
+            if (-not (Test-Path $signed)) { throw "$($file.Name) was not returned by SignPath" }
+            $signature = Get-AuthenticodeSignature $signed
+            Write-Host "$($file.Name): $($signature.Status), $($signature.SignerCertificate.Subject)"
+            if (-not $signature.SignerCertificate -or $signature.Status -eq 'HashMismatch') {
+              throw "$($file.Name) is not correctly signed"
+            }
+          }
+          Copy-Item signed/*.exe build -Force
+
+      - name: Update latest.yml and blockmap
+        run: node scripts/updateSignedArtifacts.js
+
+      - name: Upload signed files
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-signed
+          path: |
+            build/*.exe
+            build/*.exe.blockmap
+            build/latest.yml
+          if-no-files-found: error
+          retention-days: 3
