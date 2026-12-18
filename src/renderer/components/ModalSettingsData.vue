@@ -44,6 +44,8 @@
          </div>
       </div>
 
+      <div class="data-divider" role="separator" />
+
       <div class="columns mt-4 mb-2">
          <div class="column col-12 h6 text-uppercase mb-2 mt-4">
             {{ t('database.queryHistory') }}
@@ -67,27 +69,6 @@
          </div>
       </div>
 
-      <div v-if="isDevelopment" class="columns mt-4 mb-2">
-         <div class="column col-12 h6 text-uppercase mb-2 mt-4">
-            {{ t('application.debugConnections') }}
-         </div>
-         <div class="column col-12">
-            {{ t('application.debugConnectionsExplanation') }}
-         </div>
-         <div class="column col-12 text-right">
-            <button
-               class="btn btn-dark d-inline-flex ml-auto"
-               @click="applyDebug"
-            >
-               <BaseIcon
-                  icon-name="brand:docker"
-                  class="mr-2"
-                  :size="24"
-               />
-               <span>{{ t('application.applyDebugConnections') }}</span>
-            </button>
-         </div>
-      </div>
       <div class="columns mt-4 mb-2">
          <div class="column col-12 h6 text-uppercase mb-2 mt-4">
             {{ t('application.clearAppData') }}
@@ -106,6 +87,28 @@
                   :size="24"
                />
                <span>{{ t('application.clearAppData') }}</span>
+            </button>
+         </div>
+      </div>
+
+      <div v-if="isDevelopment" class="columns mt-4 mb-2">
+         <div class="column col-12 h6 text-uppercase mb-2 mt-4">
+            {{ t('application.debugConnections') }}
+         </div>
+         <div class="column col-12">
+            {{ t('application.debugConnectionsExplanation') }}
+         </div>
+         <div class="column col-12 text-right">
+            <button
+               class="btn btn-dark d-inline-flex ml-auto"
+               @click="applyDebug"
+            >
+               <BaseIcon
+                  icon-name="brand:docker"
+                  class="mr-2"
+                  :size="24"
+               />
+               <span>{{ t('application.applyDebugConnections') }}</span>
             </button>
          </div>
       </div>
@@ -208,3 +211,13 @@ const applyDebug = () => {
 };
 
 </script>
+
+<style lang="scss" scoped>
+// Between moving the data (export, import) and deleting it
+.data-divider {
+  width: 4rem;
+  height: 1px;
+  margin: 1.6rem auto 0;
+  background: var(--separator);
+}
+</style>
