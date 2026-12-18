@@ -19,6 +19,9 @@ import { toAcpPrompt } from './promptBlocks';
 
 const AUTH_REQUIRED = -32000;
 
+/** Time allowed for the exit event of an agent whose connection has closed */
+const EXIT_GRACE_MS = 2000;
+
 export interface AcpSessionOptions {
    agent: AiAgentConfig;
    mcp: McpSessionContext;
@@ -61,6 +64,7 @@ export class AcpSession {
    agentInfo: AgentInfo | null = null;
    private readonly proc: AgentProcess;
    private readonly connection: ClientConnection;
+   private readonly exited: Promise<void>;
    private endpoint: McpEndpoint | null = null;
    private modelConfig: ModelConfig | null = null;
    private onModels: AcpSessionOptions['onModels'];
@@ -68,6 +72,12 @@ export class AcpSession {
    private constructor (proc: AgentProcess, connection: ClientConnection) {
       this.proc = proc;
       this.connection = connection;
+      this.exited = new Promise(resolve => {
+         proc.onExit(() => {
+            this.handleExit();
+            resolve();
+         });
+      });
    }
 
    get pid () {
@@ -106,8 +116,6 @@ export class AcpSession {
       ));
       session = new AcpSession(proc, connection);
       session.onModels = opts.onModels;
-
-      proc.onExit(() => session.handleExit());
 
       try {
          const exited = new Promise<never>((_resolve, reject) => {
@@ -156,15 +164,36 @@ export class AcpSession {
          if (opts.agent.model) await session.setModel(opts.agent.model).catch((): void => undefined);
          return session;
       }
-      catch (err) {
+      catch (startErr) {
+         // Before stop(), which would hide that the agent ended by itself
+         const err = await session.endedErrorOr(startErr);
          await session.stop();
          if (err instanceof AiError) throw err;
-         throw new AiError('agent-protocol', `${opts.agent.name}: ${err?.message ?? err}`, proc.pid);
+         throw new AiError('agent-protocol', `${opts.agent.name}: ${(err as Error)?.message ?? err}`, proc.pid);
       }
    }
 
    private exitError () {
       return new AiError('agent-exited', `The agent process exited.\n${this.proc.stderrTail()}`.trim(), this.proc.pid);
+   }
+
+   /**
+    * The exit of the agent if that's why a request failed, otherwise `err`.
+    * When an agent dies, its stdout ends (closing the connection) before or after the exit event.
+    */
+   private async endedErrorOr (err: unknown) {
+      if (err instanceof AiError) return err;
+      if (this.connection.signal.aborted && !this.endedError && !this.stopping) {
+         let timer: NodeJS.Timeout;
+         await Promise.race([
+            this.exited,
+            new Promise<void>(resolve => {
+               timer = setTimeout(resolve, EXIT_GRACE_MS);
+            })
+         ]);
+         clearTimeout(timer);
+      }
+      return this.endedError ?? err;
    }
 
    private handleExit () {
@@ -189,8 +218,13 @@ export class AcpSession {
    async setModel (model: string) {
       const config = this.modelConfig;
       if (!config || !this.sessionId || config.state.current === model || !config.state.options.some(o => o.id === model)) return;
-      const { configOptions } = await this.connection.agent.request('session/set_config_option', { sessionId: this.sessionId, configId: config.configId, value: model });
-      this.setModelConfig(modelConfigOf(configOptions) ?? { ...config, state: { ...config.state, current: model } });
+      try {
+         const { configOptions } = await this.connection.agent.request('session/set_config_option', { sessionId: this.sessionId, configId: config.configId, value: model });
+         this.setModelConfig(modelConfigOf(configOptions) ?? { ...config, state: { ...config.state, current: model } });
+      }
+      catch (err) {
+         throw await this.endedErrorOr(err);
+      }
    }
 
    /** Called once if the agent ends by itself (crash, exit), not after stop() */
@@ -208,15 +242,13 @@ export class AcpSession {
          });
          return { stopReason };
       }
-      catch (err) {
-         // Give the exit handler a chance to run when the stream closed because the agent died
-         await new Promise(resolve => setTimeout(resolve, 50));
-         if (this.endedError) throw this.endedError;
+      catch (requestErr) {
+         const err = await this.endedErrorOr(requestErr);
          if (err instanceof AiError) throw err;
          // JSON-RPC errors carry the detail in `data` (the message alone is often just "Internal error")
          const data = (err as { data?: unknown })?.data;
          const detail = data ? `: ${JSON.stringify(data).slice(0, 1000)}` : '';
-         throw new AiError('agent-protocol', `${String(err?.message ?? err)}${detail}`, this.proc.pid);
+         throw new AiError('agent-protocol', `${String((err as Error)?.message ?? err)}${detail}`, this.proc.pid);
       }
    }
 

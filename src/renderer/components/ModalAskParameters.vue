@@ -30,12 +30,13 @@
                   <div class="col-8">
                      <div class="input-group">
                         <input
-                           :ref="i === 0 ? 'firstInput' : ''"
                            v-model="values[`${i}-${parameter.name}`]"
                            class="form-input"
                            type="text"
+                           :placeholder="parameter.default"
                         >
                         <span
+                           v-if="parameter.type"
                            :title="`${parameter.type} ${parameter.length}`"
                            class="input-group-addon field-type cut-text"
                            :class="typeClass(parameter.type)"
@@ -53,7 +54,7 @@
 
 <script setup lang="ts">
 import { ClientCode, FunctionInfos, RoutineInfos } from 'common/interfaces/antares';
-import { formatRoutineArgument } from 'common/libs/routineCalls';
+import { buildRoutineArguments } from 'common/libs/routineCalls';
 import { computed, onBeforeUnmount, PropType, Ref, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -72,7 +73,6 @@ const props = defineProps({
 
 const emit = defineEmits(['confirm', 'close']);
 
-const firstInput: Ref<HTMLInputElement[]> = ref(null);
 const values: Ref<Record<string, string>> = ref({});
 
 const inParameters = computed(() => {
@@ -86,13 +86,8 @@ const typeClass = (type: string) => {
 };
 
 const runRoutine = () => {
-   const valArr = Object.keys(values.value).reduce((acc, curr, i) => {
-      const param = props.localRoutine.parameters.find(param => `${i}-${param.name}` === curr);
-      acc.push(formatRoutineArgument(props.client as ClientCode, param.type, values.value[curr]));
-      return acc;
-   }, []);
-
-   emit('confirm', valArr);
+   const typed = inParameters.value.map((param, i) => values.value[`${i}-${param.name}`]);
+   emit('confirm', buildRoutineArguments(props.client as ClientCode, inParameters.value, typed));
 };
 
 const closeModal = () => emit('close');
@@ -109,10 +104,6 @@ window.addEventListener('keydown', onKey);
 onBeforeUnmount(() => {
    window.removeEventListener('keydown', onKey);
 });
-
-setTimeout(() => {
-   firstInput.value[0].focus();
-}, 20);
 </script>
 
 <style scoped>

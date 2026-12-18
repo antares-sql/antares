@@ -11,6 +11,7 @@ import { createHandle } from '../../../src/main/ipc-handlers/handle';
 import routines from '../../../src/main/ipc-handlers/routines';
 import schedulers from '../../../src/main/ipc-handlers/schedulers';
 import schema from '../../../src/main/ipc-handlers/schema';
+import sequences from '../../../src/main/ipc-handlers/sequences';
 import tables from '../../../src/main/ipc-handlers/tables';
 import triggers from '../../../src/main/ipc-handlers/triggers';
 import users from '../../../src/main/ipc-handlers/users';
@@ -32,7 +33,7 @@ function setup () {
    };
    const ipc = fakeIpc();
 
-   for (const register of [connection, tables, views, triggers, routines, functions, schedulers, database, schema, users, userTypes])
+   for (const register of [connection, tables, views, triggers, routines, functions, schedulers, database, schema, users, userTypes, sequences])
       register(connections, ipc.ipc);
 
    return { connections, capture, ipc };

@@ -1,0 +1,2614 @@
+{
+  "engine": "duckdb",
+  "server": "{\"number\":\"2.0.1\",\"name\":\"DuckDB\",\"arch\":\"x64\",\"os\":\"Windows_NT 10.0.26320\"}",
+  "calls": [
+    {
+      "method": "getStructure",
+      "params": [
+        {
+          "$set": [
+            "antares_fixtures"
+          ]
+        }
+      ],
+      "queries": [
+        {
+          "sql": "SELECT database_name AS name, type, path FROM duckdb_databases() WHERE NOT internal AND database_name <> 'antares-it' ORDER BY name",
+          "result": {
+            "rows": [],
+            "report": null,
+            "fields": [
+              {
+                "name": "name",
+                "alias": "name",
+                "orgName": "name",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "type",
+                "alias": "type",
+                "orgName": "type",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "path",
+                "alias": "path",
+                "orgName": "path",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              }
+            ],
+            "keys": [],
+            "duration": 1
+          }
+        },
+        {
+          "sql": "SELECT database_name, schema_name FROM duckdb_schemas() ORDER BY database_name, schema_name",
+          "result": {
+            "rows": [
+              {
+                "database_name": "antares-it",
+                "schema_name": "antares_fixtures"
+              },
+              {
+                "database_name": "antares-it",
+                "schema_name": "main"
+              },
+              {
+                "database_name": "system",
+                "schema_name": "information_schema"
+              },
+              {
+                "database_name": "system",
+                "schema_name": "main"
+              },
+              {
+                "database_name": "system",
+                "schema_name": "pg_catalog"
+              },
+              {
+                "database_name": "temp",
+                "schema_name": "main"
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "database_name",
+                "alias": "database_name",
+                "orgName": "database_name",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "schema_name",
+                "alias": "schema_name",
+                "orgName": "schema_name",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              }
+            ],
+            "keys": [],
+            "duration": 1
+          }
+        },
+        {
+          "sql": "SELECT database_name, schema_name, table_name AS name, 'table' AS type, comment, estimated_size FROM duckdb_tables() WHERE ((database_name = 'antares-it' AND schema_name = 'antares_fixtures')) AND NOT internal UNION ALL SELECT database_name, schema_name, view_name, 'view', comment, NULL FROM duckdb_views() WHERE ((database_name = 'antares-it' AND schema_name = 'antares_fixtures')) AND NOT internal ORDER BY name",
+          "result": {
+            "rows": [
+              {
+                "database_name": "antares-it",
+                "schema_name": "antares_fixtures",
+                "name": "categories",
+                "type": "table",
+                "comment": "Categories",
+                "estimated_size": 0
+              },
+              {
+                "database_name": "antares-it",
+                "schema_name": "antares_fixtures",
+                "name": "cheap_products",
+                "type": "view",
+                "comment": null,
+                "estimated_size": null
+              },
+              {
+                "database_name": "antares-it",
+                "schema_name": "antares_fixtures",
+                "name": "products",
+                "type": "table",
+                "comment": null,
+                "estimated_size": 0
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "database_name",
+                "alias": "database_name",
+                "orgName": "database_name",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "schema_name",
+                "alias": "schema_name",
+                "orgName": "schema_name",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "name",
+                "alias": "name",
+                "orgName": "name",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "type",
+                "alias": "type",
+                "orgName": "type",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "comment",
+                "alias": "comment",
+                "orgName": "comment",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "estimated_size",
+                "alias": "estimated_size",
+                "orgName": "estimated_size",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "BIGINT"
+              }
+            ],
+            "keys": [],
+            "duration": 3
+          }
+        },
+        {
+          "sql": "SELECT database_name, schema_name, trigger_name, table_name FROM duckdb_triggers() WHERE ((database_name = 'antares-it' AND schema_name = 'antares_fixtures')) ORDER BY table_name, trigger_name",
+          "result": {
+            "rows": [
+              {
+                "database_name": "antares-it",
+                "schema_name": "antares_fixtures",
+                "trigger_name": "products_bi",
+                "table_name": "products"
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "database_name",
+                "alias": "database_name",
+                "orgName": "database_name",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "schema_name",
+                "alias": "schema_name",
+                "orgName": "schema_name",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "trigger_name",
+                "alias": "trigger_name",
+                "orgName": "trigger_name",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "table_name",
+                "alias": "table_name",
+                "orgName": "table_name",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              }
+            ],
+            "keys": [],
+            "duration": 6
+          }
+        },
+        {
+          "sql": "SELECT DISTINCT database_name, schema_name, function_name AS name, function_type = 'table_macro' AS is_table FROM duckdb_functions() WHERE ((database_name = 'antares-it' AND schema_name = 'antares_fixtures')) AND NOT internal AND function_type IN ('macro', 'table_macro') ORDER BY name, is_table",
+          "result": {
+            "rows": [
+              {
+                "database_name": "antares-it",
+                "schema_name": "antares_fixtures",
+                "name": "product_price",
+                "is_table": true
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "database_name",
+                "alias": "database_name",
+                "orgName": "database_name",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "schema_name",
+                "alias": "schema_name",
+                "orgName": "schema_name",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "name",
+                "alias": "name",
+                "orgName": "name",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "is_table",
+                "alias": "is_table",
+                "orgName": "is_table",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "BOOLEAN"
+              }
+            ],
+            "keys": [],
+            "duration": 27
+          }
+        },
+        {
+          "sql": "SELECT database_name, schema_name, sequence_name AS name FROM duckdb_sequences() WHERE ((database_name = 'antares-it' AND schema_name = 'antares_fixtures')) ORDER BY name",
+          "result": {
+            "rows": [
+              {
+                "database_name": "antares-it",
+                "schema_name": "antares_fixtures",
+                "name": "products_seq"
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "database_name",
+                "alias": "database_name",
+                "orgName": "database_name",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "schema_name",
+                "alias": "schema_name",
+                "orgName": "schema_name",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "name",
+                "alias": "name",
+                "orgName": "name",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              }
+            ],
+            "keys": [],
+            "duration": 1
+          }
+        }
+      ],
+      "output": [
+        {
+          "name": "antares_fixtures",
+          "size": 0,
+          "tables": [
+            {
+              "name": "categories",
+              "type": "table",
+              "rows": 0,
+              "size": false,
+              "comment": "Categories",
+              "collation": "",
+              "engine": ""
+            },
+            {
+              "name": "cheap_products",
+              "type": "view",
+              "rows": false,
+              "size": false,
+              "comment": "",
+              "collation": "",
+              "engine": ""
+            },
+            {
+              "name": "products",
+              "type": "table",
+              "rows": 0,
+              "size": false,
+              "comment": "",
+              "collation": "",
+              "engine": ""
+            }
+          ],
+          "functions": [
+            {
+              "name": "product_price"
+            }
+          ],
+          "procedures": [],
+          "sequences": [
+            {
+              "name": "products_seq"
+            }
+          ],
+          "triggers": [
+            {
+              "name": "products.products_bi",
+              "orgName": "products_bi",
+              "table": "products"
+            }
+          ],
+          "schedulers": []
+        },
+        {
+          "name": "main",
+          "size": 0,
+          "tables": [],
+          "functions": [],
+          "procedures": [],
+          "sequences": [],
+          "triggers": [],
+          "schedulers": []
+        }
+      ]
+    },
+    {
+      "method": "getDefaultCollation",
+      "params": [],
+      "queries": [],
+      "output": null
+    },
+    {
+      "method": "getTableColumns",
+      "params": [
+        {
+          "schema": "antares_fixtures",
+          "table": "products"
+        }
+      ],
+      "queries": [
+        {
+          "sql": "SELECT column_name, column_index, data_type, column_default, is_nullable, is_generated, generation_expression, comment FROM duckdb_columns() WHERE database_name = 'antares-it' AND schema_name = 'antares_fixtures' AND table_name = 'products' ORDER BY column_index",
+          "result": {
+            "rows": [
+              {
+                "column_name": "id",
+                "column_index": 1,
+                "data_type": "BIGINT",
+                "column_default": "nextval('antares_fixtures.products_seq')",
+                "is_nullable": false,
+                "is_generated": false,
+                "generation_expression": null,
+                "comment": null
+              },
+              {
+                "column_name": "name",
+                "column_index": 2,
+                "data_type": "VARCHAR",
+                "column_default": "'unnamed'",
+                "is_nullable": false,
+                "is_generated": false,
+                "generation_expression": null,
+                "comment": "Product name"
+              },
+              {
+                "column_name": "price",
+                "column_index": 3,
+                "data_type": "DECIMAL(10,2)",
+                "column_default": "0",
+                "is_nullable": false,
+                "is_generated": false,
+                "generation_expression": null,
+                "comment": null
+              },
+              {
+                "column_name": "tags",
+                "column_index": 4,
+                "data_type": "VARCHAR[]",
+                "column_default": null,
+                "is_nullable": true,
+                "is_generated": false,
+                "generation_expression": null,
+                "comment": null
+              },
+              {
+                "column_name": "size",
+                "column_index": 5,
+                "data_type": "STRUCT(width INTEGER, unit VARCHAR)",
+                "column_default": null,
+                "is_nullable": true,
+                "is_generated": false,
+                "generation_expression": null,
+                "comment": null
+              },
+              {
+                "column_name": "attributes",
+                "column_index": 6,
+                "data_type": "MAP(VARCHAR, INTEGER)",
+                "column_default": null,
+                "is_nullable": true,
+                "is_generated": false,
+                "generation_expression": null,
+                "comment": null
+              },
+              {
+                "column_name": "created_at",
+                "column_index": 7,
+                "data_type": "TIMESTAMP",
+                "column_default": "current_localtimestamp()",
+                "is_nullable": true,
+                "is_generated": false,
+                "generation_expression": null,
+                "comment": null
+              },
+              {
+                "column_name": "category_id",
+                "column_index": 8,
+                "data_type": "INTEGER",
+                "column_default": null,
+                "is_nullable": true,
+                "is_generated": false,
+                "generation_expression": null,
+                "comment": null
+              },
+              {
+                "column_name": "data",
+                "column_index": 9,
+                "data_type": "JSON",
+                "column_default": null,
+                "is_nullable": true,
+                "is_generated": false,
+                "generation_expression": null,
+                "comment": null
+              },
+              {
+                "column_name": "status",
+                "column_index": 10,
+                "data_type": "ENUM('draft', 'it''s over')",
+                "column_default": null,
+                "is_nullable": true,
+                "is_generated": false,
+                "generation_expression": null,
+                "comment": null
+              },
+              {
+                "column_name": "total",
+                "column_index": 11,
+                "data_type": "DECIMAL(12,2)",
+                "column_default": "CAST((price * 2) AS DECIMAL(12, 2))",
+                "is_nullable": true,
+                "is_generated": true,
+                "generation_expression": "CAST((price * 2) AS DECIMAL(12, 2))",
+                "comment": null
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "column_name",
+                "alias": "column_name",
+                "orgName": "column_name",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "column_index",
+                "alias": "column_index",
+                "orgName": "column_index",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "INTEGER"
+              },
+              {
+                "name": "data_type",
+                "alias": "data_type",
+                "orgName": "data_type",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "column_default",
+                "alias": "column_default",
+                "orgName": "column_default",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "is_nullable",
+                "alias": "is_nullable",
+                "orgName": "is_nullable",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "BOOLEAN"
+              },
+              {
+                "name": "is_generated",
+                "alias": "is_generated",
+                "orgName": "is_generated",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "BOOLEAN"
+              },
+              {
+                "name": "generation_expression",
+                "alias": "generation_expression",
+                "orgName": "generation_expression",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "comment",
+                "alias": "comment",
+                "orgName": "comment",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              }
+            ],
+            "keys": [],
+            "duration": 2
+          }
+        }
+      ],
+      "output": [
+        {
+          "name": "id",
+          "key": null,
+          "type": "BIGINT",
+          "schema": "antares_fixtures",
+          "table": "products",
+          "numPrecision": null,
+          "numLength": null,
+          "numScale": null,
+          "datePrecision": null,
+          "charLength": null,
+          "nullable": false,
+          "unsigned": null,
+          "zerofill": null,
+          "order": 1,
+          "default": "nextval('antares_fixtures.products_seq')",
+          "charset": null,
+          "collation": null,
+          "autoIncrement": false,
+          "onUpdate": null,
+          "comment": ""
+        },
+        {
+          "name": "name",
+          "key": null,
+          "type": "VARCHAR",
+          "schema": "antares_fixtures",
+          "table": "products",
+          "numPrecision": null,
+          "numLength": null,
+          "numScale": null,
+          "datePrecision": null,
+          "charLength": null,
+          "nullable": false,
+          "unsigned": null,
+          "zerofill": null,
+          "order": 2,
+          "default": "'unnamed'",
+          "charset": null,
+          "collation": null,
+          "autoIncrement": false,
+          "onUpdate": null,
+          "comment": "Product name"
+        },
+        {
+          "name": "price",
+          "key": null,
+          "type": "DECIMAL",
+          "schema": "antares_fixtures",
+          "table": "products",
+          "numPrecision": 10,
+          "numLength": 10,
+          "numScale": 2,
+          "datePrecision": null,
+          "charLength": null,
+          "nullable": false,
+          "unsigned": null,
+          "zerofill": null,
+          "order": 3,
+          "default": "0",
+          "charset": null,
+          "collation": null,
+          "autoIncrement": false,
+          "onUpdate": null,
+          "comment": ""
+        },
+        {
+          "name": "tags",
+          "key": null,
+          "type": "VARCHAR[]",
+          "schema": "antares_fixtures",
+          "table": "products",
+          "numPrecision": null,
+          "numLength": null,
+          "numScale": null,
+          "datePrecision": null,
+          "charLength": null,
+          "nullable": true,
+          "unsigned": null,
+          "zerofill": null,
+          "order": 4,
+          "default": null,
+          "charset": null,
+          "collation": null,
+          "autoIncrement": false,
+          "onUpdate": null,
+          "comment": ""
+        },
+        {
+          "name": "size",
+          "key": null,
+          "type": "STRUCT(width INTEGER, unit VARCHAR)",
+          "schema": "antares_fixtures",
+          "table": "products",
+          "numPrecision": null,
+          "numLength": null,
+          "numScale": null,
+          "datePrecision": null,
+          "charLength": null,
+          "nullable": true,
+          "unsigned": null,
+          "zerofill": null,
+          "order": 5,
+          "default": null,
+          "charset": null,
+          "collation": null,
+          "autoIncrement": false,
+          "onUpdate": null,
+          "comment": ""
+        },
+        {
+          "name": "attributes",
+          "key": null,
+          "type": "MAP(VARCHAR, INTEGER)",
+          "schema": "antares_fixtures",
+          "table": "products",
+          "numPrecision": null,
+          "numLength": null,
+          "numScale": null,
+          "datePrecision": null,
+          "charLength": null,
+          "nullable": true,
+          "unsigned": null,
+          "zerofill": null,
+          "order": 6,
+          "default": null,
+          "charset": null,
+          "collation": null,
+          "autoIncrement": false,
+          "onUpdate": null,
+          "comment": ""
+        },
+        {
+          "name": "created_at",
+          "key": null,
+          "type": "TIMESTAMP",
+          "schema": "antares_fixtures",
+          "table": "products",
+          "numPrecision": null,
+          "numLength": null,
+          "numScale": null,
+          "datePrecision": null,
+          "charLength": null,
+          "nullable": true,
+          "unsigned": null,
+          "zerofill": null,
+          "order": 7,
+          "default": "current_localtimestamp()",
+          "charset": null,
+          "collation": null,
+          "autoIncrement": false,
+          "onUpdate": null,
+          "comment": ""
+        },
+        {
+          "name": "category_id",
+          "key": null,
+          "type": "INTEGER",
+          "schema": "antares_fixtures",
+          "table": "products",
+          "numPrecision": null,
+          "numLength": null,
+          "numScale": null,
+          "datePrecision": null,
+          "charLength": null,
+          "nullable": true,
+          "unsigned": null,
+          "zerofill": null,
+          "order": 8,
+          "default": null,
+          "charset": null,
+          "collation": null,
+          "autoIncrement": false,
+          "onUpdate": null,
+          "comment": ""
+        },
+        {
+          "name": "data",
+          "key": null,
+          "type": "JSON",
+          "schema": "antares_fixtures",
+          "table": "products",
+          "numPrecision": null,
+          "numLength": null,
+          "numScale": null,
+          "datePrecision": null,
+          "charLength": null,
+          "nullable": true,
+          "unsigned": null,
+          "zerofill": null,
+          "order": 9,
+          "default": null,
+          "charset": null,
+          "collation": null,
+          "autoIncrement": false,
+          "onUpdate": null,
+          "comment": ""
+        },
+        {
+          "name": "status",
+          "key": null,
+          "type": "ENUM('draft', 'it''s over')",
+          "schema": "antares_fixtures",
+          "table": "products",
+          "numPrecision": null,
+          "numLength": null,
+          "numScale": null,
+          "datePrecision": null,
+          "charLength": null,
+          "nullable": true,
+          "unsigned": null,
+          "zerofill": null,
+          "order": 10,
+          "default": null,
+          "charset": null,
+          "collation": null,
+          "autoIncrement": false,
+          "onUpdate": null,
+          "comment": ""
+        },
+        {
+          "name": "total",
+          "key": null,
+          "type": "DECIMAL",
+          "schema": "antares_fixtures",
+          "table": "products",
+          "numPrecision": 12,
+          "numLength": 12,
+          "numScale": 2,
+          "datePrecision": null,
+          "charLength": null,
+          "nullable": true,
+          "unsigned": null,
+          "zerofill": null,
+          "order": 11,
+          "default": null,
+          "charset": null,
+          "collation": null,
+          "autoIncrement": false,
+          "onUpdate": null,
+          "comment": "",
+          "generated": "price * 2",
+          "generatedStorage": "VIRTUAL"
+        }
+      ]
+    },
+    {
+      "method": "getTableColumns",
+      "params": [
+        {
+          "schema": "antares_fixtures",
+          "table": "categories"
+        }
+      ],
+      "queries": [
+        {
+          "sql": "SELECT column_name, column_index, data_type, column_default, is_nullable, is_generated, generation_expression, comment FROM duckdb_columns() WHERE database_name = 'antares-it' AND schema_name = 'antares_fixtures' AND table_name = 'categories' ORDER BY column_index",
+          "result": {
+            "rows": [
+              {
+                "column_name": "id",
+                "column_index": 1,
+                "data_type": "INTEGER",
+                "column_default": null,
+                "is_nullable": false,
+                "is_generated": false,
+                "generation_expression": null,
+                "comment": null
+              },
+              {
+                "column_name": "name",
+                "column_index": 2,
+                "data_type": "VARCHAR",
+                "column_default": null,
+                "is_nullable": false,
+                "is_generated": false,
+                "generation_expression": null,
+                "comment": null
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "column_name",
+                "alias": "column_name",
+                "orgName": "column_name",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "column_index",
+                "alias": "column_index",
+                "orgName": "column_index",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "INTEGER"
+              },
+              {
+                "name": "data_type",
+                "alias": "data_type",
+                "orgName": "data_type",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "column_default",
+                "alias": "column_default",
+                "orgName": "column_default",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "is_nullable",
+                "alias": "is_nullable",
+                "orgName": "is_nullable",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "BOOLEAN"
+              },
+              {
+                "name": "is_generated",
+                "alias": "is_generated",
+                "orgName": "is_generated",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "BOOLEAN"
+              },
+              {
+                "name": "generation_expression",
+                "alias": "generation_expression",
+                "orgName": "generation_expression",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "comment",
+                "alias": "comment",
+                "orgName": "comment",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              }
+            ],
+            "keys": [],
+            "duration": 1
+          }
+        }
+      ],
+      "output": [
+        {
+          "name": "id",
+          "key": null,
+          "type": "INTEGER",
+          "schema": "antares_fixtures",
+          "table": "categories",
+          "numPrecision": null,
+          "numLength": null,
+          "numScale": null,
+          "datePrecision": null,
+          "charLength": null,
+          "nullable": false,
+          "unsigned": null,
+          "zerofill": null,
+          "order": 1,
+          "default": null,
+          "charset": null,
+          "collation": null,
+          "autoIncrement": false,
+          "onUpdate": null,
+          "comment": ""
+        },
+        {
+          "name": "name",
+          "key": null,
+          "type": "VARCHAR",
+          "schema": "antares_fixtures",
+          "table": "categories",
+          "numPrecision": null,
+          "numLength": null,
+          "numScale": null,
+          "datePrecision": null,
+          "charLength": null,
+          "nullable": false,
+          "unsigned": null,
+          "zerofill": null,
+          "order": 2,
+          "default": null,
+          "charset": null,
+          "collation": null,
+          "autoIncrement": false,
+          "onUpdate": null,
+          "comment": ""
+        }
+      ]
+    },
+    {
+      "method": "getTableIndexes",
+      "params": [
+        {
+          "schema": "antares_fixtures",
+          "table": "products"
+        }
+      ],
+      "queries": [
+        {
+          "sql": "SELECT index_name AS name, is_unique AS unique, to_json(expressions::VARCHAR[])::VARCHAR AS expressions FROM duckdb_indexes() WHERE database_name = 'antares-it' AND schema_name = 'antares_fixtures' AND table_name = 'products' ORDER BY index_name",
+          "result": {
+            "rows": [
+              {
+                "name": "products_price_idx",
+                "unique": false,
+                "expressions": "[\"price\",\"\\\"name\\\"\"]"
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "name",
+                "alias": "name",
+                "orgName": "name",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "unique",
+                "alias": "unique",
+                "orgName": "unique",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "BOOLEAN"
+              },
+              {
+                "name": "expressions",
+                "alias": "expressions",
+                "orgName": "expressions",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              }
+            ],
+            "keys": [],
+            "duration": 1
+          }
+        },
+        {
+          "sql": "SELECT constraint_name, constraint_type, expression, constraint_text AS sql, referenced_table, to_json(constraint_column_names)::VARCHAR AS columns, to_json(referenced_column_names)::VARCHAR AS referenced_columns FROM duckdb_constraints() WHERE database_name = 'antares-it' AND schema_name = 'antares_fixtures' AND table_name = 'products' AND constraint_type = 'PRIMARY KEY' ORDER BY constraint_index",
+          "result": {
+            "rows": [
+              {
+                "constraint_name": "products_id_pkey",
+                "constraint_type": "PRIMARY KEY",
+                "expression": null,
+                "sql": "PRIMARY KEY(id)",
+                "referenced_table": null,
+                "columns": "[\"id\"]",
+                "referenced_columns": "[]"
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "constraint_name",
+                "alias": "constraint_name",
+                "orgName": "constraint_name",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "constraint_type",
+                "alias": "constraint_type",
+                "orgName": "constraint_type",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "expression",
+                "alias": "expression",
+                "orgName": "expression",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "sql",
+                "alias": "sql",
+                "orgName": "sql",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "referenced_table",
+                "alias": "referenced_table",
+                "orgName": "referenced_table",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "columns",
+                "alias": "columns",
+                "orgName": "columns",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "referenced_columns",
+                "alias": "referenced_columns",
+                "orgName": "referenced_columns",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              }
+            ],
+            "keys": [],
+            "duration": 2
+          }
+        },
+        {
+          "sql": "SELECT constraint_name, constraint_type, expression, constraint_text AS sql, referenced_table, to_json(constraint_column_names)::VARCHAR AS columns, to_json(referenced_column_names)::VARCHAR AS referenced_columns FROM duckdb_constraints() WHERE database_name = 'antares-it' AND schema_name = 'antares_fixtures' AND table_name = 'products' AND constraint_type = 'UNIQUE' ORDER BY constraint_index",
+          "result": {
+            "rows": [
+              {
+                "constraint_name": "products_name_key",
+                "constraint_type": "UNIQUE",
+                "expression": null,
+                "sql": "UNIQUE(\"name\")",
+                "referenced_table": null,
+                "columns": "[\"name\"]",
+                "referenced_columns": "[]"
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "constraint_name",
+                "alias": "constraint_name",
+                "orgName": "constraint_name",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "constraint_type",
+                "alias": "constraint_type",
+                "orgName": "constraint_type",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "expression",
+                "alias": "expression",
+                "orgName": "expression",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "sql",
+                "alias": "sql",
+                "orgName": "sql",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "referenced_table",
+                "alias": "referenced_table",
+                "orgName": "referenced_table",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "columns",
+                "alias": "columns",
+                "orgName": "columns",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "referenced_columns",
+                "alias": "referenced_columns",
+                "orgName": "referenced_columns",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              }
+            ],
+            "keys": [],
+            "duration": 2
+          }
+        }
+      ],
+      "output": [
+        {
+          "name": "PRIMARY",
+          "column": "id",
+          "type": "PRIMARY",
+          "indexType": null,
+          "cardinality": null,
+          "comment": "",
+          "indexComment": ""
+        },
+        {
+          "name": "products_name_key",
+          "column": "name",
+          "type": "UNIQUE",
+          "indexType": null,
+          "cardinality": null,
+          "comment": "",
+          "indexComment": ""
+        },
+        {
+          "name": "products_price_idx",
+          "column": "price",
+          "type": "INDEX",
+          "indexType": null,
+          "cardinality": null,
+          "comment": "",
+          "indexComment": ""
+        },
+        {
+          "name": "products_price_idx",
+          "column": "name",
+          "type": "INDEX",
+          "indexType": null,
+          "cardinality": null,
+          "comment": "",
+          "indexComment": ""
+        }
+      ]
+    },
+    {
+      "method": "getKeyUsage",
+      "params": [
+        {
+          "schema": "antares_fixtures",
+          "table": "products"
+        }
+      ],
+      "queries": [
+        {
+          "sql": "SELECT constraint_name, constraint_type, expression, constraint_text AS sql, referenced_table, to_json(constraint_column_names)::VARCHAR AS columns, to_json(referenced_column_names)::VARCHAR AS referenced_columns FROM duckdb_constraints() WHERE database_name = 'antares-it' AND schema_name = 'antares_fixtures' AND table_name = 'products' AND constraint_type = 'FOREIGN KEY' ORDER BY constraint_index",
+          "result": {
+            "rows": [
+              {
+                "constraint_name": "products_category_id_id_fkey",
+                "constraint_type": "FOREIGN KEY",
+                "expression": null,
+                "sql": "FOREIGN KEY (category_id) REFERENCES antares_fixtures.categories(id)",
+                "referenced_table": "categories",
+                "columns": "[\"category_id\"]",
+                "referenced_columns": "[\"id\"]"
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "constraint_name",
+                "alias": "constraint_name",
+                "orgName": "constraint_name",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "constraint_type",
+                "alias": "constraint_type",
+                "orgName": "constraint_type",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "expression",
+                "alias": "expression",
+                "orgName": "expression",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "sql",
+                "alias": "sql",
+                "orgName": "sql",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "referenced_table",
+                "alias": "referenced_table",
+                "orgName": "referenced_table",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "columns",
+                "alias": "columns",
+                "orgName": "columns",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "referenced_columns",
+                "alias": "referenced_columns",
+                "orgName": "referenced_columns",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              }
+            ],
+            "keys": [],
+            "duration": 2
+          }
+        }
+      ],
+      "output": [
+        {
+          "schema": "antares_fixtures",
+          "table": "products",
+          "field": "category_id",
+          "position": 1,
+          "constraintPosition": 1,
+          "constraintName": "products_category_id_id_fkey",
+          "refSchema": "antares_fixtures",
+          "refTable": "categories",
+          "refField": "id",
+          "onUpdate": "NO ACTION",
+          "onDelete": "NO ACTION"
+        }
+      ]
+    },
+    {
+      "method": "getTableOptions",
+      "params": [
+        {
+          "schema": "antares_fixtures",
+          "table": "products"
+        }
+      ],
+      "queries": [
+        {
+          "sql": "SELECT comment FROM duckdb_tables() WHERE database_name = 'antares-it' AND schema_name = 'antares_fixtures' AND table_name = 'products'",
+          "result": {
+            "rows": [
+              {
+                "comment": null
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "comment",
+                "alias": "comment",
+                "orgName": "comment",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              }
+            ],
+            "keys": [],
+            "duration": 1
+          }
+        }
+      ],
+      "output": {
+        "name": "products",
+        "comment": ""
+      }
+    },
+    {
+      "method": "getViewInformations",
+      "params": [
+        {
+          "schema": "antares_fixtures",
+          "view": "cheap_products"
+        }
+      ],
+      "queries": [
+        {
+          "sql": "SELECT sql FROM duckdb_views() WHERE database_name = 'antares-it' AND schema_name = 'antares_fixtures' AND view_name = 'cheap_products'",
+          "result": {
+            "rows": [
+              {
+                "sql": "CREATE VIEW antares_fixtures.cheap_products AS SELECT id, \"name\" FROM antares_fixtures.products WHERE (price < 10);"
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "sql",
+                "alias": "sql",
+                "orgName": "sql",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              }
+            ],
+            "keys": [],
+            "duration": 1
+          }
+        }
+      ],
+      "output": {
+        "name": "cheap_products",
+        "sql": "SELECT id, \"name\" FROM antares_fixtures.products WHERE (price < 10)"
+      }
+    },
+    {
+      "method": "getTriggerInformations",
+      "params": [
+        {
+          "schema": "antares_fixtures",
+          "trigger": "products.products_bi"
+        }
+      ],
+      "queries": [
+        {
+          "sql": "SELECT trigger_name AS name, table_name AS table, action_timing AS activation, event_manipulation AS event, to_json(columns)::VARCHAR AS columns, sql FROM duckdb_triggers() WHERE database_name = 'antares-it' AND schema_name = 'antares_fixtures' ORDER BY trigger_oid",
+          "result": {
+            "rows": [
+              {
+                "name": "products_bi",
+                "table": "products",
+                "activation": "AFTER",
+                "event": "INSERT",
+                "columns": "[]",
+                "sql": "CREATE TRIGGER products_bi AFTER INSERT ON antares_fixtures.products FOR EACH STATEMENT UPDATE antares_fixtures.categories SET \"name\" = \"name\";"
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "name",
+                "alias": "name",
+                "orgName": "name",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "table",
+                "alias": "table",
+                "orgName": "table",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "activation",
+                "alias": "activation",
+                "orgName": "activation",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "event",
+                "alias": "event",
+                "orgName": "event",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "columns",
+                "alias": "columns",
+                "orgName": "columns",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "sql",
+                "alias": "sql",
+                "orgName": "sql",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              }
+            ],
+            "keys": [],
+            "duration": 2
+          }
+        }
+      ],
+      "output": {
+        "name": "products_bi",
+        "table": "products",
+        "activation": "AFTER",
+        "event": "INSERT",
+        "sql": "FOR EACH STATEMENT UPDATE antares_fixtures.categories SET \"name\" = \"name\""
+      }
+    },
+    {
+      "method": "getTableChecks",
+      "params": [
+        {
+          "schema": "antares_fixtures",
+          "table": "products"
+        }
+      ],
+      "queries": [
+        {
+          "sql": "SELECT constraint_name, constraint_type, expression, constraint_text AS sql, referenced_table, to_json(constraint_column_names)::VARCHAR AS columns, to_json(referenced_column_names)::VARCHAR AS referenced_columns FROM duckdb_constraints() WHERE database_name = 'antares-it' AND schema_name = 'antares_fixtures' AND table_name = 'products' AND constraint_type = 'CHECK' ORDER BY constraint_index",
+          "result": {
+            "rows": [
+              {
+                "constraint_name": "products_price_check",
+                "constraint_type": "CHECK",
+                "expression": "(price >= 0)",
+                "sql": "CHECK((price >= 0))",
+                "referenced_table": null,
+                "columns": "[\"price\"]",
+                "referenced_columns": "[]"
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "constraint_name",
+                "alias": "constraint_name",
+                "orgName": "constraint_name",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "constraint_type",
+                "alias": "constraint_type",
+                "orgName": "constraint_type",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "expression",
+                "alias": "expression",
+                "orgName": "expression",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "sql",
+                "alias": "sql",
+                "orgName": "sql",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "referenced_table",
+                "alias": "referenced_table",
+                "orgName": "referenced_table",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "columns",
+                "alias": "columns",
+                "orgName": "columns",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "referenced_columns",
+                "alias": "referenced_columns",
+                "orgName": "referenced_columns",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              }
+            ],
+            "keys": [],
+            "duration": 1
+          }
+        }
+      ],
+      "output": [
+        {
+          "name": "products_price_check",
+          "clause": "price >= 0"
+        }
+      ]
+    },
+    {
+      "method": "getTableDll",
+      "params": [
+        {
+          "schema": "antares_fixtures",
+          "table": "products"
+        }
+      ],
+      "queries": [
+        {
+          "sql": "SELECT index_name AS name, is_unique AS unique, to_json(expressions::VARCHAR[])::VARCHAR AS expressions FROM duckdb_indexes() WHERE database_name = 'antares-it' AND schema_name = 'antares_fixtures' AND table_name = 'products' ORDER BY index_name",
+          "result": {
+            "rows": [
+              {
+                "name": "products_price_idx",
+                "unique": false,
+                "expressions": "[\"price\",\"\\\"name\\\"\"]"
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "name",
+                "alias": "name",
+                "orgName": "name",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "unique",
+                "alias": "unique",
+                "orgName": "unique",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "BOOLEAN"
+              },
+              {
+                "name": "expressions",
+                "alias": "expressions",
+                "orgName": "expressions",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              }
+            ],
+            "keys": [],
+            "duration": 1
+          }
+        },
+        {
+          "sql": "SELECT constraint_name, constraint_type, expression, constraint_text AS sql, referenced_table, to_json(constraint_column_names)::VARCHAR AS columns, to_json(referenced_column_names)::VARCHAR AS referenced_columns FROM duckdb_constraints() WHERE database_name = 'antares-it' AND schema_name = 'antares_fixtures' AND table_name = 'products' AND constraint_type = 'PRIMARY KEY' ORDER BY constraint_index",
+          "result": {
+            "rows": [
+              {
+                "constraint_name": "products_id_pkey",
+                "constraint_type": "PRIMARY KEY",
+                "expression": null,
+                "sql": "PRIMARY KEY(id)",
+                "referenced_table": null,
+                "columns": "[\"id\"]",
+                "referenced_columns": "[]"
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "constraint_name",
+                "alias": "constraint_name",
+                "orgName": "constraint_name",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "constraint_type",
+                "alias": "constraint_type",
+                "orgName": "constraint_type",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "expression",
+                "alias": "expression",
+                "orgName": "expression",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "sql",
+                "alias": "sql",
+                "orgName": "sql",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "referenced_table",
+                "alias": "referenced_table",
+                "orgName": "referenced_table",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "columns",
+                "alias": "columns",
+                "orgName": "columns",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "referenced_columns",
+                "alias": "referenced_columns",
+                "orgName": "referenced_columns",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              }
+            ],
+            "keys": [],
+            "duration": 2
+          }
+        },
+        {
+          "sql": "SELECT constraint_name, constraint_type, expression, constraint_text AS sql, referenced_table, to_json(constraint_column_names)::VARCHAR AS columns, to_json(referenced_column_names)::VARCHAR AS referenced_columns FROM duckdb_constraints() WHERE database_name = 'antares-it' AND schema_name = 'antares_fixtures' AND table_name = 'products' AND constraint_type = 'UNIQUE' ORDER BY constraint_index",
+          "result": {
+            "rows": [
+              {
+                "constraint_name": "products_name_key",
+                "constraint_type": "UNIQUE",
+                "expression": null,
+                "sql": "UNIQUE(\"name\")",
+                "referenced_table": null,
+                "columns": "[\"name\"]",
+                "referenced_columns": "[]"
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "constraint_name",
+                "alias": "constraint_name",
+                "orgName": "constraint_name",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "constraint_type",
+                "alias": "constraint_type",
+                "orgName": "constraint_type",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "expression",
+                "alias": "expression",
+                "orgName": "expression",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "sql",
+                "alias": "sql",
+                "orgName": "sql",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "referenced_table",
+                "alias": "referenced_table",
+                "orgName": "referenced_table",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "columns",
+                "alias": "columns",
+                "orgName": "columns",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "referenced_columns",
+                "alias": "referenced_columns",
+                "orgName": "referenced_columns",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              }
+            ],
+            "keys": [],
+            "duration": 2
+          }
+        },
+        {
+          "sql": "SELECT column_name, column_index, data_type, column_default, is_nullable, is_generated, generation_expression, comment FROM duckdb_columns() WHERE database_name = 'antares-it' AND schema_name = 'antares_fixtures' AND table_name = 'products' ORDER BY column_index",
+          "result": {
+            "rows": [
+              {
+                "column_name": "id",
+                "column_index": 1,
+                "data_type": "BIGINT",
+                "column_default": "nextval('antares_fixtures.products_seq')",
+                "is_nullable": false,
+                "is_generated": false,
+                "generation_expression": null,
+                "comment": null
+              },
+              {
+                "column_name": "name",
+                "column_index": 2,
+                "data_type": "VARCHAR",
+                "column_default": "'unnamed'",
+                "is_nullable": false,
+                "is_generated": false,
+                "generation_expression": null,
+                "comment": "Product name"
+              },
+              {
+                "column_name": "price",
+                "column_index": 3,
+                "data_type": "DECIMAL(10,2)",
+                "column_default": "0",
+                "is_nullable": false,
+                "is_generated": false,
+                "generation_expression": null,
+                "comment": null
+              },
+              {
+                "column_name": "tags",
+                "column_index": 4,
+                "data_type": "VARCHAR[]",
+                "column_default": null,
+                "is_nullable": true,
+                "is_generated": false,
+                "generation_expression": null,
+                "comment": null
+              },
+              {
+                "column_name": "size",
+                "column_index": 5,
+                "data_type": "STRUCT(width INTEGER, unit VARCHAR)",
+                "column_default": null,
+                "is_nullable": true,
+                "is_generated": false,
+                "generation_expression": null,
+                "comment": null
+              },
+              {
+                "column_name": "attributes",
+                "column_index": 6,
+                "data_type": "MAP(VARCHAR, INTEGER)",
+                "column_default": null,
+                "is_nullable": true,
+                "is_generated": false,
+                "generation_expression": null,
+                "comment": null
+              },
+              {
+                "column_name": "created_at",
+                "column_index": 7,
+                "data_type": "TIMESTAMP",
+                "column_default": "current_localtimestamp()",
+                "is_nullable": true,
+                "is_generated": false,
+                "generation_expression": null,
+                "comment": null
+              },
+              {
+                "column_name": "category_id",
+                "column_index": 8,
+                "data_type": "INTEGER",
+                "column_default": null,
+                "is_nullable": true,
+                "is_generated": false,
+                "generation_expression": null,
+                "comment": null
+              },
+              {
+                "column_name": "data",
+                "column_index": 9,
+                "data_type": "JSON",
+                "column_default": null,
+                "is_nullable": true,
+                "is_generated": false,
+                "generation_expression": null,
+                "comment": null
+              },
+              {
+                "column_name": "status",
+                "column_index": 10,
+                "data_type": "ENUM('draft', 'it''s over')",
+                "column_default": null,
+                "is_nullable": true,
+                "is_generated": false,
+                "generation_expression": null,
+                "comment": null
+              },
+              {
+                "column_name": "total",
+                "column_index": 11,
+                "data_type": "DECIMAL(12,2)",
+                "column_default": "CAST((price * 2) AS DECIMAL(12, 2))",
+                "is_nullable": true,
+                "is_generated": true,
+                "generation_expression": "CAST((price * 2) AS DECIMAL(12, 2))",
+                "comment": null
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "column_name",
+                "alias": "column_name",
+                "orgName": "column_name",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "column_index",
+                "alias": "column_index",
+                "orgName": "column_index",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "INTEGER"
+              },
+              {
+                "name": "data_type",
+                "alias": "data_type",
+                "orgName": "data_type",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "column_default",
+                "alias": "column_default",
+                "orgName": "column_default",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "is_nullable",
+                "alias": "is_nullable",
+                "orgName": "is_nullable",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "BOOLEAN"
+              },
+              {
+                "name": "is_generated",
+                "alias": "is_generated",
+                "orgName": "is_generated",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "BOOLEAN"
+              },
+              {
+                "name": "generation_expression",
+                "alias": "generation_expression",
+                "orgName": "generation_expression",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "comment",
+                "alias": "comment",
+                "orgName": "comment",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              }
+            ],
+            "keys": [],
+            "duration": 1
+          }
+        },
+        {
+          "sql": "SELECT constraint_name, constraint_type, expression, constraint_text AS sql, referenced_table, to_json(constraint_column_names)::VARCHAR AS columns, to_json(referenced_column_names)::VARCHAR AS referenced_columns FROM duckdb_constraints() WHERE database_name = 'antares-it' AND schema_name = 'antares_fixtures' AND table_name = 'products' AND constraint_type = 'FOREIGN KEY' ORDER BY constraint_index",
+          "result": {
+            "rows": [
+              {
+                "constraint_name": "products_category_id_id_fkey",
+                "constraint_type": "FOREIGN KEY",
+                "expression": null,
+                "sql": "FOREIGN KEY (category_id) REFERENCES antares_fixtures.categories(id)",
+                "referenced_table": "categories",
+                "columns": "[\"category_id\"]",
+                "referenced_columns": "[\"id\"]"
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "constraint_name",
+                "alias": "constraint_name",
+                "orgName": "constraint_name",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "constraint_type",
+                "alias": "constraint_type",
+                "orgName": "constraint_type",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "expression",
+                "alias": "expression",
+                "orgName": "expression",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "sql",
+                "alias": "sql",
+                "orgName": "sql",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "referenced_table",
+                "alias": "referenced_table",
+                "orgName": "referenced_table",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "columns",
+                "alias": "columns",
+                "orgName": "columns",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "referenced_columns",
+                "alias": "referenced_columns",
+                "orgName": "referenced_columns",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              }
+            ],
+            "keys": [],
+            "duration": 2
+          }
+        },
+        {
+          "sql": "SELECT constraint_name, constraint_type, expression, constraint_text AS sql, referenced_table, to_json(constraint_column_names)::VARCHAR AS columns, to_json(referenced_column_names)::VARCHAR AS referenced_columns FROM duckdb_constraints() WHERE database_name = 'antares-it' AND schema_name = 'antares_fixtures' AND table_name = 'products' AND constraint_type = 'CHECK' ORDER BY constraint_index",
+          "result": {
+            "rows": [
+              {
+                "constraint_name": "products_price_check",
+                "constraint_type": "CHECK",
+                "expression": "(price >= 0)",
+                "sql": "CHECK((price >= 0))",
+                "referenced_table": null,
+                "columns": "[\"price\"]",
+                "referenced_columns": "[]"
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "constraint_name",
+                "alias": "constraint_name",
+                "orgName": "constraint_name",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "constraint_type",
+                "alias": "constraint_type",
+                "orgName": "constraint_type",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "expression",
+                "alias": "expression",
+                "orgName": "expression",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "sql",
+                "alias": "sql",
+                "orgName": "sql",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "referenced_table",
+                "alias": "referenced_table",
+                "orgName": "referenced_table",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "columns",
+                "alias": "columns",
+                "orgName": "columns",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "referenced_columns",
+                "alias": "referenced_columns",
+                "orgName": "referenced_columns",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              }
+            ],
+            "keys": [],
+            "duration": 2
+          }
+        },
+        {
+          "sql": "SELECT comment FROM duckdb_tables() WHERE database_name = 'antares-it' AND schema_name = 'antares_fixtures' AND table_name = 'products'",
+          "result": {
+            "rows": [
+              {
+                "comment": null
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "comment",
+                "alias": "comment",
+                "orgName": "comment",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              }
+            ],
+            "keys": [],
+            "duration": 1
+          }
+        },
+        {
+          "sql": "SELECT constraint_name, constraint_type, expression, constraint_text AS sql, referenced_table, to_json(constraint_column_names)::VARCHAR AS columns, to_json(referenced_column_names)::VARCHAR AS referenced_columns FROM duckdb_constraints() WHERE database_name = 'antares-it' AND schema_name = 'antares_fixtures' AND table_name = 'products' AND constraint_type = 'UNIQUE' ORDER BY constraint_index",
+          "result": {
+            "rows": [
+              {
+                "constraint_name": "products_name_key",
+                "constraint_type": "UNIQUE",
+                "expression": null,
+                "sql": "UNIQUE(\"name\")",
+                "referenced_table": null,
+                "columns": "[\"name\"]",
+                "referenced_columns": "[]"
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "constraint_name",
+                "alias": "constraint_name",
+                "orgName": "constraint_name",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "constraint_type",
+                "alias": "constraint_type",
+                "orgName": "constraint_type",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "expression",
+                "alias": "expression",
+                "orgName": "expression",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "sql",
+                "alias": "sql",
+                "orgName": "sql",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "referenced_table",
+                "alias": "referenced_table",
+                "orgName": "referenced_table",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "columns",
+                "alias": "columns",
+                "orgName": "columns",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "referenced_columns",
+                "alias": "referenced_columns",
+                "orgName": "referenced_columns",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              }
+            ],
+            "keys": [],
+            "duration": 1
+          }
+        }
+      ],
+      "output": "CREATE TABLE \"antares_fixtures\".\"products\" (\n   \"id\" BIGINT NOT NULL DEFAULT nextval('antares_fixtures.products_seq'),\n   \"name\" VARCHAR NOT NULL DEFAULT 'unnamed',\n   \"price\" DECIMAL(10,2) NOT NULL DEFAULT 0,\n   \"tags\" VARCHAR[],\n   \"size\" STRUCT(width INTEGER, unit VARCHAR),\n   \"attributes\" MAP(VARCHAR, INTEGER),\n   \"created_at\" TIMESTAMP DEFAULT current_localtimestamp(),\n   \"category_id\" INTEGER,\n   \"data\" JSON,\n   \"status\" ENUM('draft', 'it''s over'),\n   \"total\" DECIMAL(12,2) GENERATED ALWAYS AS (price * 2) VIRTUAL,\n   PRIMARY KEY (\"id\"),\n   UNIQUE (\"name\"),\n   FOREIGN KEY (\"category_id\") REFERENCES \"antares_fixtures\".\"categories\" (\"id\"),\n   CHECK (price >= 0)\n);\nCREATE INDEX \"products_price_idx\" ON \"antares_fixtures\".\"products\" (\"price\", \"name\");\nCOMMENT ON COLUMN \"antares_fixtures\".\"products\".\"name\" IS 'Product name';"
+    },
+    {
+      "method": "getFunctionInformations",
+      "params": [
+        {
+          "schema": "antares_fixtures",
+          "func": "product_price"
+        }
+      ],
+      "queries": [
+        {
+          "sql": "SELECT function_name AS name, function_type = 'table_macro' AS \"isTable\", comment, macro_definition AS body, to_json(parameters)::VARCHAR AS parameters, to_json(parameter_types)::VARCHAR AS types FROM duckdb_functions() WHERE database_name = 'antares-it' AND schema_name = 'antares_fixtures' AND NOT internal AND function_type IN ('macro', 'table_macro') AND function_name = 'product_price' ORDER BY function_oid",
+          "result": {
+            "rows": [
+              {
+                "name": "product_price",
+                "isTable": true,
+                "comment": "Prices",
+                "body": "SELECT id, price FROM antares_fixtures.products",
+                "parameters": "[]",
+                "types": "[]"
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "name",
+                "alias": "name",
+                "orgName": "name",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "isTable",
+                "alias": "isTable",
+                "orgName": "isTable",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "BOOLEAN"
+              },
+              {
+                "name": "comment",
+                "alias": "comment",
+                "orgName": "comment",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "body",
+                "alias": "body",
+                "orgName": "body",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "parameters",
+                "alias": "parameters",
+                "orgName": "parameters",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "types",
+                "alias": "types",
+                "orgName": "types",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              }
+            ],
+            "keys": [],
+            "duration": 20
+          }
+        }
+      ],
+      "output": {
+        "name": "product_price",
+        "comment": "Prices",
+        "sql": "() AS TABLE\nSELECT id, price FROM antares_fixtures.products",
+        "returns": "TABLE",
+        "parameters": []
+      }
+    },
+    {
+      "method": "getSequenceInformations",
+      "params": [
+        {
+          "schema": "antares_fixtures",
+          "sequence": "products_seq"
+        }
+      ],
+      "queries": [
+        {
+          "sql": "SELECT increment_by::VARCHAR AS increment, min_value::VARCHAR AS min, max_value::VARCHAR AS max, cycle, comment, sql FROM duckdb_sequences() WHERE database_name = 'antares-it' AND schema_name = 'antares_fixtures' AND sequence_name = 'products_seq'",
+          "result": {
+            "rows": [
+              {
+                "increment": "1",
+                "min": "1",
+                "max": "9223372036854775807",
+                "cycle": false,
+                "comment": null,
+                "sql": "CREATE SEQUENCE products_seq INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START 1 NO CYCLE;"
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "increment",
+                "alias": "increment",
+                "orgName": "increment",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "min",
+                "alias": "min",
+                "orgName": "min",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "max",
+                "alias": "max",
+                "orgName": "max",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "cycle",
+                "alias": "cycle",
+                "orgName": "cycle",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "BOOLEAN"
+              },
+              {
+                "name": "comment",
+                "alias": "comment",
+                "orgName": "comment",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "sql",
+                "alias": "sql",
+                "orgName": "sql",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              }
+            ],
+            "keys": [],
+            "duration": 1
+          }
+        },
+        {
+          "sql": "SELECT schema_name AS schema, table_name AS table, column_name AS name, column_default AS default FROM duckdb_columns() WHERE database_name = 'antares-it' AND NOT internal AND NOT is_generated AND column_default ILIKE '%nextval(%' ORDER BY schema_name, table_name, column_index",
+          "result": {
+            "rows": [
+              {
+                "schema": "antares_fixtures",
+                "table": "products",
+                "name": "id",
+                "default": "nextval('antares_fixtures.products_seq')"
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "schema",
+                "alias": "schema",
+                "orgName": "schema",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "table",
+                "alias": "table",
+                "orgName": "table",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "name",
+                "alias": "name",
+                "orgName": "name",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              },
+              {
+                "name": "default",
+                "alias": "default",
+                "orgName": "default",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              }
+            ],
+            "keys": [],
+            "duration": 2
+          }
+        }
+      ],
+      "output": {
+        "schema": "antares_fixtures",
+        "name": "products_seq",
+        "comment": "",
+        "nextValue": "1",
+        "increment": "1",
+        "minValue": "1",
+        "maxValue": "9223372036854775807",
+        "cycle": false,
+        "usedBy": [
+          "products.id"
+        ]
+      }
+    }
+  ]
+}

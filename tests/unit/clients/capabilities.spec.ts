@@ -2,6 +2,7 @@ import customizations from 'common/customizations';
 import { Customizations } from 'common/interfaces/customizations';
 import { describe, expect, it } from 'vitest';
 
+import { DuckDBClient } from '../../../src/main/libs/clients/DuckDBClient';
 import { FirebirdSQLClient } from '../../../src/main/libs/clients/FirebirdSQLClient';
 import { MySQLClient } from '../../../src/main/libs/clients/MySQLClient';
 import { PostgreSQLClient } from '../../../src/main/libs/clients/PostgreSQLClient';
@@ -22,7 +23,8 @@ const engines: [keyof typeof customizations, () => DatabaseClient][] = [
    ['pg', () => new PostgreSQLClient({ client: 'pg', uid: 'test', params: {} as never })],
    ['sqlite', () => new SQLiteClient({ client: 'sqlite', uid: 'test', params: {} as never })],
    ['firebird', () => new FirebirdSQLClient({ client: 'firebird', uid: 'test', params: {} as never })],
-   ['mssql', () => new SQLServerClient({ client: 'mssql', uid: 'test', params: {} as never })]
+   ['mssql', () => new SQLServerClient({ client: 'mssql', uid: 'test', params: {} as never })],
+   ['duckdb', () => new DuckDBClient({ client: 'duckdb', uid: 'test', params: {} as never })]
 ];
 
 /** Capabilities backing a UI feature flag: if the UI enables the feature, the client must implement it */
@@ -38,7 +40,13 @@ const uiFlags: Partial<Record<Capability, keyof Customizations>> = {
    tableDdl: 'tableDdl',
    cancelQueries: 'cancelQueries',
    users: 'usersManagement',
-   userTypes: 'userTypes'
+   userTypes: 'userTypes',
+   sequences: 'sequences',
+   extensions: 'extensions',
+   dataFiles: 'dataFiles',
+   parquetExport: 'parquetExport',
+   dataSummary: 'dataSummary',
+   attachDatabases: 'attachDatabases'
 };
 
 const capabilitiesOf = (client: DatabaseClient) =>

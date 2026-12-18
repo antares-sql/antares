@@ -19,7 +19,7 @@ import { completionScope } from './clause';
 import { SqlDialectDefinition } from './dialects';
 
 /** Kind of a completion: also selects its icon (`cm-completionIcon-<type>`) */
-export type SqlEntityType = 'table' | 'view' | 'materializedView' | 'trigger' | 'routine' | 'function' | 'scheduler' | 'column';
+export type SqlEntityType = 'table' | 'view' | 'materializedView' | 'trigger' | 'routine' | 'function' | 'scheduler' | 'schema' | 'column';
 
 export interface SqlEntity {
    name: string;
@@ -33,7 +33,10 @@ export interface SqlCompletionProvider {
    getQueryColumns: (query: string) => Promise<string[]>;
    /** Columns of a table (of the current schema if not given), when its name or alias is followed by a dot; null if it's not a table */
    getTableColumns: (table: string, schema?: string) => Promise<string[] | null>;
-   /** Tables, views and routines of a schema, when its name is followed by a dot; null if it's not a schema */
+   /**
+    * Tables, views and routines of a schema, when its name is followed by a dot; null if it's not a schema.
+    * The schemas of an attached database are `database.schema`, and what follows `database.` are those schemas too
+    */
    getSchemaElements: (schema: string) => Promise<SqlEntity[] | null>;
 }
 
@@ -60,7 +63,7 @@ const targetColumns = async (provider: SqlCompletionProvider, target: AliasTarge
 
 /**
  * After a dot: `alias.` or `table.` → the columns of that table, `schema.` → the elements of that schema,
- * `schema.table.` → the columns of that table
+ * `schema.table.` → the columns of that table, `database.schema.` → the elements of that schema
  */
 export const afterDotSource = (provider: SqlCompletionProvider): CompletionSource => async (context: CompletionContext) => {
    const match = context.matchBefore(afterDot);
@@ -70,16 +73,20 @@ export const afterDotSource = (provider: SqlCompletionProvider): CompletionSourc
       ? { from: context.pos - partial.length, options, validFor: identifier }
       : null;
 
-   if (qualifier)
-      return result((await provider.getTableColumns(name, qualifier))?.map(columnOption));
+   const elementOptions = async (schema: string) => (await provider.getSchemaElements(schema))
+      ?.map(entity => ({ label: entity.name, type: entity.type, detail: entity.type, boost: entityBoost }));
+
+   if (qualifier) {
+      const elements = await elementOptions(`${qualifier}.${name}`);
+      return result(elements ?? (await provider.getTableColumns(name, qualifier))?.map(columnOption));
+   }
 
    // An alias of the statement hides a table with the same name, as in SQL; a table hides a schema
    const target = resolveTableAlias(context.state.doc.toString(), context.pos, name) ?? { table: name };
    const columns = await targetColumns(provider, target);
    if (columns?.length) return result(columns.map(columnOption));
 
-   const elements = await provider.getSchemaElements(name);
-   return result(elements?.map(entity => ({ label: entity.name, type: entity.type, detail: entity.type, boost: entityBoost })));
+   return result(await elementOptions(name));
 };
 
 /** Sources that never answer right after `something.` */

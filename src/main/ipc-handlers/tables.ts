@@ -1,4 +1,8 @@
+import { QueryParams } from 'common/interfaces/antares';
+import { ParquetExportParams, RowsSource } from 'common/interfaces/dataFiles';
+import { DataSummaryParams } from 'common/interfaces/dataSummary';
 import { InsertRowsParams } from 'common/interfaces/tableApis';
+import { changesData } from 'common/libs/sqlStatementSummary';
 import { ipcMain } from 'electron';
 import * as fs from 'fs';
 
@@ -7,6 +11,37 @@ import { formatValue, rowValueCondition, rowValueLiteral } from '../libs/db/core
 import { displayRow, generateRowValues, loadForeignSamples, toSqlRow } from '../libs/fakeRows';
 import { validateSender } from '../libs/misc/validateSender';
 import { createHandle, IpcMainLike } from './handle';
+
+/** The rows of a table tab, all the pages */
+const tableQuery = (client: DatabaseClient, { schema, table, where, sortParams, columns }: Extract<RowsSource, { type: 'table' }>) => {
+   const query = client
+      .select(...(columns?.length ? columns.map(name => client.dialect.quoteIdentifier(name)) : ['*']))
+      .schema(schema)
+      .from(table);
+   if (sortParams?.field && sortParams.dir) query.orderBy({ [sortParams.field]: sortParams.dir.toUpperCase() });
+   if (where?.length) query.where(where as never);
+   return query.toSQL();
+};
+
+/** Runs a read of all the rows of a tab: in its connection for a query, in one of its own, then closed, for a table */
+const runOnSource = async <T>(
+   client: DatabaseClient,
+   { source, tabUid, schema, autocommit }: DataSummaryParams,
+   run: (params: { query: string } & QueryParams) => Promise<T>
+) => {
+   if (source.type === 'query') {
+      if (changesData(source.query, client._client))
+         throw new Error('This query changes the data: it is not run again');
+      return await run({ query: source.query, tabUid, schema, autocommit });
+   }
+
+   try {
+      return await run({ query: tableQuery(client, source), tabUid, schema: source.schema });
+   }
+   finally {
+      await client.destroyConnectionToCommit(tabUid);
+   }
+};
 
 export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = ipcMain) => {
    const handle = createHandle(ipc);
@@ -238,6 +273,26 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
 
    handle('create-table', async (params) => {
       await connections[params.uid].createTable(params);
+   });
+
+   handle('get-data-file-query', ({ uid, ...params }) => requireCapability(connections[uid], 'dataFiles').getDataFileQuery(params));
+
+   handle('preview-data-file', ({ uid, ...params }) => requireCapability(connections[uid], 'dataFiles').previewDataFile(params));
+
+   handle('create-table-from-file', async ({ uid, ...params }) => {
+      await requireCapability(connections[uid], 'dataFiles').createTableFromFile(params);
+   });
+
+   handle('export-parquet', async ({ uid, file, overwrite, source, tabUid, schema, autocommit }: ParquetExportParams & { uid: string }) => {
+      const client = requireCapability(connections[uid], 'parquetExport');
+      if (!overwrite && fs.existsSync(file)) throw new Error(`The file "${file}" already exists`);
+
+      return await runOnSource(client, { source, tabUid, schema, autocommit }, params => client.exportParquet({ ...params, file }));
+   });
+
+   handle('get-data-summary', async ({ uid, ...params }: DataSummaryParams & { uid: string }) => {
+      const client = requireCapability(connections[uid], 'dataSummary');
+      return await runOnSource(client, params, query => client.getDataSummary(query));
    });
 
    handle('alter-table', async (params) => {

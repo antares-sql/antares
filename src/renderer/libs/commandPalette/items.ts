@@ -2,8 +2,10 @@
  * Items of the command palette, built from a snapshot of the app state (PaletteContext).
  * Items bound to a connection (tabs, tables, saved queries, tab commands) come only from the selected workspace.
  */
+import { Customizations } from 'common/interfaces/customizations';
 import { FUNCTION_EVENTS, FunctionEvent, shortcutEvents, ShortcutRecord } from 'common/shortcuts';
 
+import { functionTermKey } from '@/libs/functionTerm';
 import { noteTitle } from '@/libs/notes';
 import { SETTINGS_TABS } from '@/libs/settingsTabs';
 import type { ConnectionNote } from '@/stores/scratchpad';
@@ -63,14 +65,18 @@ export interface PaletteContext {
       /** Loaded schemas only */
       structure: { name: string; tables: { name: string; type: string }[] }[];
       /** Tools of the workspace tools menu the engine has (customizations) */
-      tools: { usersManagement: boolean; processesList: boolean; variables: boolean };
+      tools: { usersManagement: boolean; processesList: boolean; variables: boolean; attachedDatabases: boolean; extensions: boolean };
       readonly: boolean;
       /** Schema selected in the explorer (breadcrumbs), null when none is */
       schema: string | null;
+      /** It's of an attached database: nothing to do on it but reading */
+      isAttachedSchema: boolean;
       /** Explorer features the engine has (customizations) */
-      explorer: { schemas: boolean; schemaExport: boolean; schemaImport: boolean };
+      explorer: { schemas: boolean; schemaExport: boolean; schemaImport: boolean; dataFiles: boolean };
       /** Element types the engine can create (customizations <element>Add), see CREATABLE_ELEMENTS */
       creatable: string[];
+      /** What the engine calls its functions (customizations) */
+      functionTerm?: Customizations['functionTerm'];
    };
    notes: ConnectionNote[];
    /** The settings modal hides its update tab */
@@ -158,7 +164,9 @@ const COMMAND_ICONS: Record<string, string> = {
 const TOOL_COMMANDS: { event: string; tool: keyof Selected['tools']; i18n: string; icon: string }[] = [
    { event: 'open-users-management', tool: 'usersManagement', i18n: 'database.manageUsers', icon: 'users' },
    { event: 'open-processes-list', tool: 'processesList', i18n: 'database.processesList', icon: 'chip' },
-   { event: 'open-variables', tool: 'variables', i18n: 'database.variables', icon: 'shapes' }
+   { event: 'open-variables', tool: 'variables', i18n: 'database.variables', icon: 'shapes' },
+   { event: 'open-attached-databases', tool: 'attachedDatabases', i18n: 'database.attachedDatabases', icon: 'link' },
+   { event: 'open-extensions', tool: 'extensions', i18n: 'database.extensions', icon: 'puzzle' }
 ];
 
 /**
@@ -169,6 +177,8 @@ const EXPLORER_COMMANDS: { event: string; i18n: string; icon: string; onSchema?:
    { event: 'refresh-structure', i18n: 'commandPalette.refreshStructure', icon: 'refresh' },
    { event: 'disconnect-workspace', i18n: 'connection.disconnect', icon: 'power' },
    { event: 'create-new-schema', i18n: 'database.createNewSchema', icon: 'database+plus', available: s => s.explorer.schemas },
+   { event: 'open-data-file', i18n: 'database.openDataFile', icon: 'file-text+arrow', available: s => s.explorer.dataFiles },
+   { event: 'create-table-from-file', i18n: 'database.newTableFromFile', icon: 'table+down', onSchema: true, available: s => s.explorer.dataFiles && !s.readonly },
    { event: 'open-schema-diagram', i18n: 'database.schemaDiagram', icon: 'diagram', onSchema: true },
    { event: 'export-schema', i18n: 'database.exportSchema', icon: 'database+up', onSchema: true, available: s => s.explorer.schemaExport },
    { event: 'import-schema', i18n: 'database.importSchema', icon: 'database+down', onSchema: true, available: s => s.explorer.schemaImport && !s.readonly }
@@ -184,7 +194,8 @@ export const CREATABLE_ELEMENTS: { element: string; i18n: string; icon: string; 
    { element: 'function', i18n: 'database.newFunction', icon: 'function+plus', flag: 'functionAdd' },
    { element: 'trigger-function', i18n: 'database.newTriggerFunction', icon: 'function+plus', flag: 'triggerFunctionAdd' },
    { element: 'scheduler', i18n: 'database.newScheduler', icon: 'scheduler+plus', flag: 'schedulerAdd' },
-   { element: 'user-type', i18n: 'database.newUserType', icon: 'shapes+plus', flag: 'userTypeAdd' }
+   { element: 'user-type', i18n: 'database.newUserType', icon: 'shapes+plus', flag: 'userTypeAdd' },
+   { element: 'sequence', i18n: 'database.newSequence', icon: 'number+plus', flag: 'sequenceAdd' }
 ];
 
 const SCRATCHPAD_TAGS: ScratchpadTag[] = ['all', 'note', 'todo', 'query'];
@@ -239,7 +250,7 @@ const explorerItems = (ctx: PaletteContext): PaletteItem[] => {
    if (!selected?.connected) return [];
 
    return EXPLORER_COMMANDS
-      .filter(({ onSchema, available }) => (!onSchema || !!selected.schema) && (!available || available(selected)))
+      .filter(({ onSchema, available }) => (!onSchema || (!!selected.schema && !selected.isAttachedSchema)) && (!available || available(selected)))
       .map(({ event, i18n, icon, onSchema }) => ({
          id: `command:${event}`,
          group: 'commands' as const,
@@ -253,7 +264,7 @@ const explorerItems = (ctx: PaletteContext): PaletteItem[] => {
 /** New element tabs in the current schema (events create-element-<type>, handled by WorkspaceExploreBar.vue) */
 const createItems = (ctx: PaletteContext): PaletteItem[] => {
    const selected = ctx.selected;
-   if (!selected?.connected || !selected.schema || selected.readonly) return [];
+   if (!selected?.connected || !selected.schema || selected.isAttachedSchema || selected.readonly) return [];
 
    return CREATABLE_ELEMENTS
       .filter(({ element }) => selected.creatable.includes(element))
@@ -261,7 +272,7 @@ const createItems = (ctx: PaletteContext): PaletteItem[] => {
          id: `command:create-element-${element}`,
          group: 'commands' as const,
          icon,
-         label: ctx.t(i18n),
+         label: ctx.t(functionTermKey(i18n, selected)),
          detail: selected.schema,
          action: { type: 'event' as const, event: `create-element-${element}`, isFunction: false }
       }));

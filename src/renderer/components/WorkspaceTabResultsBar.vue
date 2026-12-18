@@ -5,6 +5,17 @@
       </div>
       <div class="workspace-results-actions">
          <slot name="actions" />
+         <button
+            v-if="summary"
+            :disabled="disabled || exporting"
+            class="btn btn-dark btn-sm results-summary"
+            :title="t('database.dataSummaryHint')"
+            aria-haspopup="dialog"
+            @click="emit('summary')"
+         >
+            <BaseIcon icon-name="chart-kpi" :size="20" />
+            <span class="results-action-label">{{ t('database.summary') }}</span>
+         </button>
          <div class="dropdown dropdown-right table-dropdown">
             <button
                :disabled="disabled"
@@ -33,8 +44,23 @@
                <slot name="copy-items" />
             </ul>
          </div>
-         <div class="dropdown dropdown-right table-dropdown">
+         <button
+            v-if="exporting"
+            ref="cancelButton"
+            class="btn btn-dark btn-sm cancel-export"
+            :title="t('database.cancelExport')"
+            @click="emit('cancel-export')"
+         >
+            <BaseIcon
+               icon-name="refresh"
+               class="rotate"
+               :size="20"
+            />
+            <span class="results-action-label">{{ t('general.cancel') }}</span>
+         </button>
+         <div v-else class="dropdown dropdown-right table-dropdown">
             <button
+               ref="exportButton"
                :disabled="disabled"
                class="btn btn-dark btn-sm dropdown-toggle"
                :title="t('database.export')"
@@ -58,6 +84,15 @@
                      @click="emit('export', format.value)"
                   >{{ format.label }}</a>
                </li>
+               <li v-if="parquet" class="menu-item">
+                  <a
+                     v-button
+                     role="menuitem"
+                     tabindex="-1"
+                     class="c-hand"
+                     @click="emit('export-parquet')"
+                  >{{ t('database.parquetAllRows') }}</a>
+               </li>
                <slot name="export-items" />
             </ul>
          </div>
@@ -66,27 +101,47 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, nextTick, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
+import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { ExportFormat } from '@/libs/exportRows';
 
 /**
  * Bar above a results grid (query and table data tabs): what describes or acts on the results
  * (duration, counts, pagination in the default slot; copy and export on the right, after the `actions` slot).
+ * `parquet`: the engine can write all the rows to a Parquet file, not only the ones shown; it can take a while (`exporting`).
+ * `summary`: the engine can summarize the columns, over all the rows.
  * `copy-items` and `export-items`: more menu items after the formats (e.g. the chart image)
  */
-defineProps({
-   disabled: { type: Boolean, default: false }
+const props = defineProps({
+   disabled: { type: Boolean, default: false },
+   parquet: { type: Boolean, default: false },
+   exporting: { type: Boolean, default: false },
+   summary: { type: Boolean, default: false }
 });
 
 const emit = defineEmits<{
    copy: [format: ExportFormat];
    export: [format: ExportFormat];
+   'export-parquet': [];
+   'cancel-export': [];
+   summary: [];
 }>();
 
 const { t } = useI18n();
+
+const exportButton = useTemplateRef<HTMLButtonElement>('exportButton');
+const cancelButton = useTemplateRef<HTMLButtonElement>('cancelButton');
+
+// The two buttons replace each other: the keyboard focus goes from one to the other
+watch(() => props.exporting, async exporting => {
+   const replaced = exporting ? exportButton.value?.parentElement : cancelButton.value;
+   if (!isKeyboardModality() || !replaced?.contains(document.activeElement)) return;
+   await nextTick();
+   (exporting ? cancelButton : exportButton).value?.focus();
+});
 
 const formats = computed<{ value: ExportFormat; label: string }[]>(() => [
    { value: 'json', label: 'JSON' },
@@ -131,6 +186,11 @@ const formats = computed<{ value: ExportFormat; label: string }[]>(() => [
       padding-right: 0.1rem;
     }
 
+    .cancel-export,
+    .results-summary {
+      padding-right: 0.4rem;
+    }
+
     // Grid | Chart: no caret, same padding on both sides
     .result-view .btn {
       padding-right: 0.3rem;
@@ -139,6 +199,12 @@ const formats = computed<{ value: ExportFormat; label: string }[]>(() => [
   }
 
   // Narrow tab: icons only
+  @container (max-width: 800px) {
+    .results-summary .results-action-label {
+      display: none;
+    }
+  }
+
   @container (max-width: 560px) {
     .results-action-label {
       display: none;

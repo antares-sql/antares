@@ -1,7 +1,11 @@
 <template>
    <div class="column col-12 empty">
       <div class="empty-icon">
-         <img :src="logos[appearance]" width="200">
+         <img
+            :src="logos[appearance]"
+            width="200"
+            draggable="false"
+         >
       </div>
       <p class="h6 empty-subtitle">
          {{ t('application.noOpenTabs') }}
@@ -15,12 +19,26 @@
             />
             {{ t('application.openNewTab') }}
          </button>
+         <template v-if="customizations?.dataFiles">
+            <button class="btn btn-gray d-flex mt-2" @click="emit('open-data-file')">
+               <BaseIcon
+                  icon-name="file-text+arrow"
+                  :size="24"
+                  class="mr-2"
+               />
+               {{ t('database.openDataFile') }}
+            </button>
+            <p class="empty-drop-hint">
+               {{ t('database.dropDataFileHint') }}
+            </p>
+         </template>
       </div>
    </div>
 </template>
 <script setup lang="ts">
+import { Customizations } from 'common/interfaces/customizations';
 import { storeToRefs } from 'pinia';
-import { computed } from 'vue';
+import { computed, PropType } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
@@ -29,7 +47,10 @@ import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
 
-const emit = defineEmits(['new-tab']);
+/** Of the connection of this workspace, which stays mounted while another one is selected */
+defineProps({ customizations: Object as PropType<Customizations> });
+
+const emit = defineEmits(['new-tab', 'open-data-file']);
 
 const logos = {
    light: require('../images/logo-light.svg') as string,
@@ -61,5 +82,16 @@ changeBreadcrumbs({ schema: workspace.value.breadcrumbs.schema });
     align-items: center;
     margin-left: auto;
     margin-right: auto;
+
+    .empty-action {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .empty-drop-hint {
+      margin: 0.4rem 0 0;
+      opacity: 0.8;
+    }
   }
 </style>

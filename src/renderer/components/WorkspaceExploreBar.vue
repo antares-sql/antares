@@ -35,6 +35,15 @@
                      @click="showNewDBModal"
                   />
                </div>
+               <div v-if="customizations.dataFiles" :title="t('database.openDataFile')">
+                  <BaseIcon
+                     v-button="t('database.openDataFile')"
+                     icon-name="file-text+arrow"
+                     :size="18"
+                     class="c-hand mr-2"
+                     @click="emit('open-data-file')"
+                  />
+               </div>
                <div v-if="hasTools" class="dropdown tools-dropdown">
                   <a
                      class="dropdown-toggle c-hand mr-2"
@@ -61,6 +70,38 @@
                               class="mr-1"
                            />
                            <span>{{ t('database.manageUsers') }}</span>
+                        </a>
+                     </li>
+                     <li v-if="customizations.attachDatabases" class="menu-item">
+                        <a
+                           v-button
+                           role="menuitem"
+                           tabindex="-1"
+                           class="c-hand p-vcentered"
+                           @click="emit('show-attached-databases')"
+                        >
+                           <BaseIcon
+                              icon-name="link"
+                              :size="18"
+                              class="mr-1"
+                           />
+                           <span>{{ t('database.attachedDatabases') }}</span>
+                        </a>
+                     </li>
+                     <li v-if="customizations.extensions" class="menu-item">
+                        <a
+                           v-button
+                           role="menuitem"
+                           tabindex="-1"
+                           class="c-hand p-vcentered"
+                           @click="emit('show-extensions')"
+                        >
+                           <BaseIcon
+                              icon-name="puzzle"
+                              :size="18"
+                              class="mr-1"
+                           />
+                           <span>{{ t('database.extensions') }}</span>
                         </a>
                      </li>
                      <li v-if="customizations.processesList" class="menu-item">
@@ -179,6 +220,12 @@
                @show-misc-context="openMiscContext"
                @show-misc-folder-context="openMiscFolderContext"
             />
+            <WorkspaceExploreBarDetached
+               v-for="source of detachedDatabases"
+               :key="source.name"
+               :uid="connection.uid"
+               :source="source"
+            />
          </div>
       </div>
       <ModalNewSchema
@@ -192,12 +239,21 @@
          :selected-schema="importSchemaName"
          @close="importSchemaName = ''"
       />
+      <ModalTableFromFile
+         v-if="tableFile"
+         :uid="connection.uid"
+         :schema="tableFile.schema"
+         :file="tableFile.path"
+         @close="tableFile = null"
+         @created="onTableFromFile"
+      />
       <DatabaseContext
          v-if="isDatabaseContext"
          :selected-schema="selectedSchema"
          :context-event="databaseContextEvent"
          @close-context="closeDatabaseContext"
          @open-create-table-tab="openCreateElementTab('table')"
+         @create-table-from-file="createTableFromFile()"
          @open-create-view-tab="openCreateElementTab('view')"
          @open-create-materialized-view-tab="openCreateElementTab('materialized-view')"
          @open-create-trigger-tab="openCreateElementTab('trigger')"
@@ -206,6 +262,7 @@
          @open-create-trigger-function-tab="openCreateElementTab('trigger-function')"
          @open-create-scheduler-tab="openCreateElementTab('scheduler')"
          @open-create-user-type-tab="openCreateElementTab('user-type')"
+         @open-create-sequence-tab="openCreateElementTab('sequence')"
          @open-schema-diagram-tab="openSchemaDiagramTab"
          @import-schema="importSchema(selectedSchema)"
          @reload="refresh"
@@ -241,6 +298,7 @@
          @open-create-function-tab="openCreateElementTab('function')"
          @open-create-scheduler-tab="openCreateElementTab('scheduler')"
          @open-create-user-type-tab="openCreateElementTab('user-type')"
+         @open-create-sequence-tab="openCreateElementTab('sequence')"
          @close-context="closeMiscFolderContext"
          @reload="refresh"
       />
@@ -258,11 +316,14 @@ import BaseIcon from '@/components/BaseIcon.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import ModalImportSchema from '@/components/ModalImportSchema.vue';
 import ModalNewSchema from '@/components/ModalNewSchema.vue';
+import ModalTableFromFile from '@/components/ModalTableFromFile.vue';
+import WorkspaceExploreBarDetached from '@/components/WorkspaceExploreBarDetached.vue';
 import MiscContext from '@/components/WorkspaceExploreBarMiscContext.vue';
 import MiscFolderContext from '@/components/WorkspaceExploreBarMiscFolderContext.vue';
 import WorkspaceExploreBarSchema from '@/components/WorkspaceExploreBarSchema.vue';
 import DatabaseContext from '@/components/WorkspaceExploreBarSchemaContext.vue';
 import TableContext from '@/components/WorkspaceExploreBarTableContext.vue';
+import { useDataFiles } from '@/composables/useDataFiles';
 import { useTreeNavigation } from '@/composables/useTreeNavigation';
 import Application from '@/ipc-api/Application';
 import Databases from '@/ipc-api/Databases';
@@ -271,7 +332,7 @@ import Views from '@/ipc-api/Views';
 import { announce } from '@/libs/a11y/announce';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { CREATABLE_ELEMENTS } from '@/libs/commandPalette/items';
-import { isSchemaVisible, parseExplorebarSearch } from '@/libs/explorebarSearch';
+import { isSchemaVisible, parseExplorebarSearch, schemaNameMatches } from '@/libs/explorebarSearch';
 import { getExplorebarWidth } from '@/libs/resizePanels';
 import { useConnectionsStore } from '@/stores/connections';
 import { useConsoleStore } from '@/stores/console';
@@ -288,7 +349,7 @@ const props = defineProps({
 });
 
 /** The modals of the tools are in the workspace: the command palette opens them too */
-const emit = defineEmits(['show-users', 'show-processes', 'show-variables']);
+const emit = defineEmits(['show-users', 'show-processes', 'show-variables', 'show-attached-databases', 'show-extensions', 'open-data-file']);
 
 const { getConnectionName } = useConnectionsStore();
 const { addNotification } = useNotificationsStore();
@@ -361,6 +422,11 @@ const filteredSchemas = computed(() => {
 
    const loadedSchemas = workspace.value.loadedSchemas;
    return workspace.value.structure.filter(schema => isSchemaVisible(search, schema, loadedSchemas.has(schema.name)));
+});
+
+const detachedDatabases = computed(() => {
+   const search = parseExplorebarSearch(workspace.value.searchTerm);
+   return workspacesStore.getDetachedDatabases(props.connection.uid).filter(({ name }) => schemaNameMatches(search, name));
 });
 
 watch(localWidth, (val: number) => {
@@ -440,6 +506,8 @@ const refresh = async () => {
 // Keeps the type-to-search active after a click, without stealing the focus from the clicked tree item
 const hasTools = computed(() => customizations.value?.processesList ||
    customizations.value?.usersManagement ||
+   customizations.value?.attachDatabases ||
+   customizations.value?.extensions ||
    customizations.value?.variables);
 
 const focusExplorebar = (event: MouseEvent) => {
@@ -510,6 +578,24 @@ const importSchema = async (schema: string) => {
    }
 };
 
+const { chooseDataFiles } = useDataFiles(props.connection.uid);
+/** Data file a table is being created from */
+const tableFile = ref<{ schema: string; path: string }>(null);
+
+const createTableFromFile = async (schema = selectedSchema.value) => {
+   closeDatabaseContext();
+   const [path] = await chooseDataFiles(t('database.newTableFromFile'));
+   if (path) tableFile.value = { schema, path };
+};
+
+/** The new table is shown in the explorer and opened */
+const onTableFromFile = async (table: string) => {
+   const { schema } = tableFile.value;
+   tableFile.value = null;
+   await refresh();
+   newTab({ uid: props.connection.uid, schema, elementName: table, elementType: 'table', type: 'data' });
+};
+
 /** Schema the command palette acts on: the one selected in the explorer */
 const currentSchema = () => workspace.value.breadcrumbs.schema;
 
@@ -518,7 +604,9 @@ const paletteListeners: [string, () => void][] = [
    ['refresh-structure', () => refresh()],
    ['disconnect-workspace', () => disconnectWorkspace(props.connection.uid)],
    ['create-new-schema', showNewDBModal],
+   ['open-data-file', () => emit('open-data-file')],
    ['open-schema-diagram', () => currentSchema() && openSchemaDiagramTab(currentSchema())],
+   ['create-table-from-file', () => currentSchema() && createTableFromFile(currentSchema())],
    ['export-schema', () => currentSchema() && showExportModal(currentSchema())],
    ['import-schema', () => currentSchema() && importSchema(currentSchema())],
    ...CREATABLE_ELEMENTS.map(({ element }): [string, () => void] =>

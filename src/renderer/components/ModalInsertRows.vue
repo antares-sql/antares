@@ -117,29 +117,12 @@
                      <div v-if="previewError" class="insert-rows__preview-error">
                         {{ previewError }}
                      </div>
-                     <div v-else class="insert-rows__preview-table">
-                        <table class="table">
-                           <thead>
-                              <tr>
-                                 <th v-for="field in fields" :key="field.name">
-                                    {{ field.name }}
-                                 </th>
-                              </tr>
-                           </thead>
-                           <tbody>
-                              <tr v-for="(row, i) in previewRows" :key="i">
-                                 <td
-                                    v-for="field in fields"
-                                    :key="field.name"
-                                    :class="{ 'insert-rows__hint': !(field.name in row) || row[field.name] === null }"
-                                    :title="previewCell(field, row)"
-                                 >
-                                    {{ previewCell(field, row) }}
-                                 </td>
-                              </tr>
-                           </tbody>
-                        </table>
-                     </div>
+                     <BaseDataTable
+                        v-else
+                        :label="t('database.previewSampleRows')"
+                        :columns="fields"
+                        :rows="previewCells"
+                     />
                   </template>
                </section>
             </div>
@@ -193,6 +176,7 @@ import { storeToRefs } from 'pinia';
 import { computed, onBeforeUnmount, onMounted, Prop, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import BaseDataTable from '@/components/BaseDataTable.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import InsertRowsColumn from '@/components/InsertRowsColumn.vue';
@@ -304,11 +288,11 @@ const togglePreview = async () => {
    previewRef.value?.scrollIntoView({ block: 'nearest' });
 };
 
-/** A preview cell: the generated value, or what the database will put in a column left out of the INSERT */
-const previewCell = (field: TableField, row: Record<string, string | null>) => {
-   if (!(field.name in row)) return defaultHint(field) || '—';
-   return row[field.name] ?? 'NULL';
-};
+/** Generated values, or what the database will put in a column left out of the INSERT */
+const previewCells = computed(() => previewRows.value.map(row => props.fields.map(field => field.name in row
+   ? row[field.name]
+   : { text: defaultHint(field) || '—', isQuiet: true }
+)));
 
 // The open preview follows every change of the columns and of the language: a stale one would mislead.
 // Debounced, so typing a value or the generator params doesn't regenerate at every key
@@ -379,6 +363,7 @@ onBeforeUnmount(() => {
 
   &__table {
     color: var(--primary-color);
+    text-transform: none;
   }
 
   &__toolbar {
@@ -541,43 +526,6 @@ onBeforeUnmount(() => {
     color: var(--error);
     padding: 0.3rem 0;
     white-space: pre-wrap;
-  }
-
-  &__preview-table {
-    overflow-x: auto;
-    border: 1px solid var(--divider);
-    border-radius: var(--radius);
-
-    .table {
-      width: auto;
-      min-width: 100%;
-    }
-
-    th,
-    td {
-      max-width: 14rem;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      padding: 0.2rem 0.5rem;
-      border-bottom: 1px solid var(--divider);
-      font-family: var(--editor-font-family);
-      font-size: 0.65rem;
-    }
-
-    th {
-      color: var(--text-muted);
-      font-weight: 500;
-    }
-
-    tbody tr:last-child td {
-      border-bottom: 0;
-    }
-  }
-
-  &__preview-table .insert-rows__hint {
-    font-style: italic;
-    color: var(--text-muted);
   }
 }
 </style>

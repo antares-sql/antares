@@ -1,4 +1,4 @@
-import { TypesGroup } from './antares';
+import { ClientCode, TypesGroup } from './antares';
 import { TableFilterOperator } from './tableApis';
 
 export interface Customizations {
@@ -22,6 +22,20 @@ export interface Customizations {
    sslConnection?: boolean;
    sshConnection?: boolean;
    fileConnection?: boolean;
+   /** New database files can be created from the connection panels: extensions offered, the first is the default */
+   newDatabaseFile?: string[];
+   /** A connection can have its database in memory, without a file */
+   memoryDatabase?: boolean;
+   /** Extensions of the data files (CSV, Parquet...) the engine can query in place and create tables from */
+   dataFiles?: string[];
+   /** The engine writes tables and query results to Parquet files */
+   parquetExport?: boolean;
+   /** Summary of the columns of tables and query results: minimum, maximum, average, distinct values, nulls... */
+   dataSummary?: boolean;
+   /** Clients whose databases can be attached to the connected one, to query them together */
+   attachDatabases?: ClientCode[];
+   /** Extensions of the engine loaded for a connection, every time it connects */
+   extensions?: boolean;
    /** Recent engine support: "(Preview)" next to its name in the connection panels */
    preview?: boolean;
    cancelQueries?: boolean;
@@ -43,6 +57,7 @@ export interface Customizations {
    functions?: boolean;
    schedulers?: boolean;
    userTypes?: boolean;
+   sequences?: boolean;
    // Misc
    elementsWrapper: string;
    stringsWrapper: string;
@@ -68,6 +83,7 @@ export interface Customizations {
    functionAdd?: boolean;
    schedulerAdd?: boolean;
    userTypeAdd?: boolean;
+   sequenceAdd?: boolean;
    databaseEdit?: boolean;
    schemaEdit?: boolean;
    schemaDrop?: boolean;
@@ -118,6 +134,10 @@ export interface Customizations {
    functionDeterministic?: boolean;
    functionDataAccess?: boolean;
    functionSql?: string;
+   /** What the engine calls its functions, for the labels of the app */
+   functionTerm?: 'function' | 'macro';
+   /** Parameters and kind of result are written in the editor, with the body */
+   functionHeaderInSql?: boolean;
    functionContext?: boolean;
    functionLanguage?: boolean;
    triggerSql?: string;
@@ -142,13 +162,15 @@ export interface Customizations {
    connectionString?: boolean;
    // Editor
    /** SQL dialect of the query editor (highlighting and autocompletion), see renderer/libs/editor/sql/dialects.ts */
-   sqlDialect?: 'mysql' | 'mariadb' | 'postgresql' | 'sqlite' | 'firebird' | 'sqlserver' | 'sql';
+   sqlDialect?: 'mysql' | 'mariadb' | 'postgresql' | 'sqlite' | 'firebird' | 'sqlserver' | 'duckdb' | 'sql';
    /** sql-formatter language used by "format query" */
-   formatterLanguage?: 'mysql' | 'mariadb' | 'postgresql' | 'transactsql' | 'sql';
+   formatterLanguage?: 'mysql' | 'mariadb' | 'postgresql' | 'transactsql' | 'duckdb' | 'sql';
    /** SQL to run a stored procedure: {schema}, {name} and {params} placeholders */
    procedureCall?: string;
    /** SQL to call a function: {schema}, {name} and {params} placeholders */
    functionCall?: string;
+   /** SQL to call a function that returns a table, if it's not the same: {schema}, {name} and {params} placeholders */
+   tableFunctionCall?: string;
    // Versions
    /**
     * Customizations that apply only to a range of server versions, applied in order over

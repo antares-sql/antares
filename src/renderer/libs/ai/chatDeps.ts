@@ -79,7 +79,8 @@ export const chatDeps: AiChatDeps = {
          connection: { uid, name: useConnectionsStore().getConnectionName(uid), client: stored.client, ai: stored.ai },
          engine: workspace.client ?? stored.client,
          version: workspace.version ? `${workspace.version.name} ${workspace.version.number}`.trim() : '',
-         schema: workspace.breadcrumbs?.schema ?? null,
+         // The agent doesn't know the attached databases
+         schema: useWorkspacesStore().getAttachedDatabase(uid, workspace.breadcrumbs?.schema) ? null : workspace.breadcrumbs?.schema ?? null,
          tab: tab?.type === 'query'
             ? { uid: tab.uid, name: tab.elementName || 'Query', content: tab.content ?? '' }
             : null,

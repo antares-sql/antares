@@ -29,7 +29,7 @@ export interface StructureReader {
    describeTable (schema: string, table: string): Promise<AiTableDescription | null>;
 }
 
-interface StructureRow { name: string; tables: { name: string; type: string; comment?: string }[] }
+interface StructureRow { name: string; attached?: unknown; tables: { name: string; type: string; comment?: string }[] }
 interface IndexRow { name: string; column: string; type: string }
 
 /** Groups rows by `key`, keeping first-seen order */
@@ -53,7 +53,8 @@ export function clientStructureReader (client: DatabaseClient): StructureReader 
       if (!schemaNames) {
          schemaNames = (async () => {
             const structure = await client.getStructure(new Set()) as StructureRow[];
-            return (structure || []).map(s => s.name);
+            // An attached database belongs to another connection, with an AI policy of its own
+            return (structure || []).filter(s => !s.attached).map(s => s.name);
          })();
       }
       return schemaNames;

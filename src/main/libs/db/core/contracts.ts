@@ -1,4 +1,8 @@
 import * as antares from 'common/interfaces/antares';
+import { AttachDatabaseParams, AttachedDatabase } from 'common/interfaces/attachedDatabases';
+import { DataFileParams, DataFilePreview, TableFromFileParams } from 'common/interfaces/dataFiles';
+import { DataSummary } from 'common/interfaces/dataSummary';
+import { LoadExtensionParams, SavedExtension, ServerExtension } from 'common/interfaces/extensions';
 
 import { QueryBuilder, QueryExecutor } from './QueryBuilder';
 import { Clause, QueryDialect } from './QueryDialect';
@@ -170,6 +174,13 @@ export interface UserTypesCapability {
    dropUserType (params: { schema: string; userType: string }): Promise<void>;
 }
 
+export interface SequencesCapability {
+   getSequenceInformations (params: { schema: string; sequence: string }): Promise<antares.SequenceDetails>;
+   createSequence (params: antares.SequenceDetails): Promise<void>;
+   alterSequence (params: antares.AlterSequenceParams): Promise<void>;
+   dropSequence (params: { schema: string; sequence: string }): Promise<void>;
+}
+
 export interface UsersCapability {
    getUsersManagementInfo (): Promise<antares.UsersManagementInfo>;
    getUsersList (): Promise<antares.UserAccount[]>;
@@ -177,6 +188,36 @@ export interface UsersCapability {
    createUser (params: antares.SaveUserParams): Promise<void>;
    alterUser (params: antares.SaveUserParams): Promise<void>;
    dropUser (user: antares.UserIdentity): Promise<void>;
+}
+
+export interface DataFilesCapability {
+   /** Query with the content of a data file (also when it can't be read: the query tells why) */
+   getDataFileQuery (params: DataFileParams): Promise<string>;
+   previewDataFile (params: DataFileParams): Promise<DataFilePreview>;
+   createTableFromFile (params: TableFromFileParams): Promise<unknown>;
+}
+
+export interface ParquetExportCapability {
+   /** Writes the result of a query to a file, replacing it: returns the number of rows */
+   exportParquet (params: { query: string; file: string } & antares.QueryParams): Promise<number>;
+}
+
+export interface DataSummaryCapability {
+   /** What each column of the result of a query contains */
+   getDataSummary (params: { query: string } & antares.QueryParams): Promise<DataSummary>;
+}
+
+export interface AttachDatabasesCapability {
+   getAttachedDatabases (): Promise<AttachedDatabase[]>;
+   /** Adds another database to the connected one, to read only: the structure gets its schemas too */
+   attachDatabase (params: AttachDatabaseParams): Promise<void>;
+   detachDatabase (params: { name: string }): Promise<void>;
+}
+
+export interface ExtensionsCapability {
+   getExtensions (): Promise<ServerExtension[]>;
+   /** Loads an extension until the disconnection, and returns what it is */
+   loadExtension (params: LoadExtensionParams): Promise<SavedExtension>;
 }
 
 export interface Capabilities {
@@ -195,6 +236,12 @@ export interface Capabilities {
    schedulers: SchedulersCapability;
    users: UsersCapability;
    userTypes: UserTypesCapability;
+   sequences: SequencesCapability;
+   dataFiles: DataFilesCapability;
+   parquetExport: ParquetExportCapability;
+   dataSummary: DataSummaryCapability;
+   attachDatabases: AttachDatabasesCapability;
+   extensions: ExtensionsCapability;
 }
 
 export type Capability = keyof Capabilities;
@@ -215,7 +262,13 @@ export const capabilityMethods: { [K in Capability]: (keyof Capabilities[K])[] }
    triggerFunctions: ['createTriggerFunction', 'alterTriggerFunction'],
    schedulers: ['getEventInformations', 'createEvent', 'alterEvent', 'dropEvent', 'enableEvent', 'disableEvent'],
    users: ['getUsersManagementInfo', 'getUsersList', 'getUserDetails', 'createUser', 'alterUser', 'dropUser'],
-   userTypes: ['getUserTypeInformations', 'createUserType', 'alterUserType', 'dropUserType']
+   userTypes: ['getUserTypeInformations', 'createUserType', 'alterUserType', 'dropUserType'],
+   sequences: ['getSequenceInformations', 'createSequence', 'alterSequence', 'dropSequence'],
+   dataFiles: ['getDataFileQuery', 'previewDataFile', 'createTableFromFile'],
+   parquetExport: ['exportParquet'],
+   dataSummary: ['getDataSummary'],
+   attachDatabases: ['getAttachedDatabases', 'attachDatabase', 'detachDatabase'],
+   extensions: ['getExtensions', 'loadExtension']
 };
 
 export function hasCapability<K extends Capability> (client: DatabaseClient, capability: K): client is DatabaseClient & Capabilities[K] {

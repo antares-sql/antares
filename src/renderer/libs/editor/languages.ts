@@ -40,7 +40,8 @@ export const loadLanguage = async (mode: string): Promise<Extension> => {
       case 'postgresql':
       case 'sqlite':
       case 'firebird':
-      case 'sqlserver': {
+      case 'sqlserver':
+      case 'duckdb': {
          const { getSqlDialect } = await import('./sql/dialects');
          return getSqlDialect(mode).dialect;
       }

@@ -13,7 +13,9 @@ const CONNECTIONS = {
    mysql: `${DEBUG_CONNECTION_PREFIX}MYSQL`,
    maria: `${DEBUG_CONNECTION_PREFIX}MARIA`,
    pg: `${DEBUG_CONNECTION_PREFIX}PG`,
-   mssqlNorthwind: `${DEBUG_CONNECTION_PREFIX}MSSQLNORTHWIND`
+   mssqlNorthwind: `${DEBUG_CONNECTION_PREFIX}MSSQLNORTHWIND`,
+   duckdbShowcase: `${DEBUG_CONNECTION_PREFIX}DUCKDBSHOWCASE`,
+   duckdbMemory: `${DEBUG_CONNECTION_PREFIX}DUCKDBINMEMORY`
 };
 
 const chart = (config: Omit<ChartConfig, 'v'>): ChartConfig => ({ v: 1, ...config });
@@ -106,7 +108,7 @@ const NOTES: DebugNote[] = [
       type: 'todo',
       title: 'TODO: check the charts on every engine',
       daysAgo: 0,
-      note: '- [ ] SQLite\n- [ ] MySQL and MariaDB\n- [ ] PostgreSQL\n- [ ] SQL Server'
+      note: '- [ ] SQLite\n- [ ] MySQL and MariaDB\n- [ ] PostgreSQL\n- [ ] SQL Server\n- [ ] DuckDB'
    },
    {
       key: 'TODOCONN',
@@ -250,6 +252,42 @@ const NOTES: DebugNote[] = [
       daysAgo: 4,
       note: 'SELECT COUNT(*) AS orders FROM Orders;\n\nSELECT e.LastName AS employee, CAST(SUM(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS DECIMAL(12, 2)) AS sales\nFROM Orders o\nJOIN [Order Details] od ON od.OrderID = o.OrderID\nJOIN Employees e ON e.EmployeeID = o.EmployeeID\nGROUP BY e.LastName\nORDER BY sales DESC;',
       chart: chart({ type: 'bar', x: 'employee', y: ['sales'], resultIndex: 1 })
+   },
+   {
+      key: 'QDUCKDBSERIES',
+      cUid: CONNECTIONS.duckdbShowcase,
+      type: 'query',
+      title: 'Revenue by month and category (line, series by column)',
+      daysAgo: 0,
+      note: 'SELECT month, category, revenue\nFROM reports.monthly_sales\nORDER BY month, category;',
+      chart: chart({ type: 'line', x: 'month', y: ['revenue'], seriesBy: 'category' })
+   },
+   {
+      key: 'QDUCKDBMACRO',
+      cUid: CONNECTIONS.duckdbShowcase,
+      type: 'query',
+      title: 'Top customers (bar on a table macro)',
+      daysAgo: 1,
+      note: 'SELECT name, spent\nFROM shop.top_customers(how_many := 15);',
+      chart: chart({ type: 'bar', x: 'name', y: ['spent'], horizontal: true })
+   },
+   {
+      key: 'QDUCKDBPARQUET',
+      cUid: CONNECTIONS.duckdbMemory,
+      type: 'query',
+      title: 'Orders by status in a Parquet file (pie)',
+      daysAgo: 0,
+      note: 'SELECT status, COUNT(*) AS orders\nFROM \'docker/samples/duckdb/files/orders.parquet\'\nGROUP BY status;',
+      chart: chart({ type: 'pie', x: 'status', y: ['orders'] })
+   },
+   {
+      key: 'QDUCKDBCSV',
+      cUid: CONNECTIONS.duckdbMemory,
+      type: 'query',
+      title: 'Average temperatures in a compressed CSV file (line, series by column)',
+      daysAgo: 2,
+      note: 'SELECT date_trunc(\'hour\', measured_at) AS hour, sensor, round(avg(temperature), 2) AS degrees\nFROM \'docker/samples/duckdb/files/temperatures.csv.gz\'\nGROUP BY ALL\nORDER BY hour, sensor;',
+      chart: chart({ type: 'line', x: 'hour', y: ['degrees'], seriesBy: 'sensor' })
    }
 ];
 

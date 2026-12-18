@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { summarizeStatements, summaryCounts } from '../../../src/common/libs/sqlStatementSummary';
+import { changesData, summarizeStatements, summaryCounts } from '../../../src/common/libs/sqlStatementSummary';
 
 const one = (sql: string, client: 'pg' | 'mysql' | 'mssql' | 'sqlite' = 'pg') => summarizeStatements(sql, client)[0];
 
@@ -80,4 +80,25 @@ describe('SQL statement summary', () => {
       const infos = summarizeStatements('DROP TABLE a; UPDATE b SET x = 1; UPDATE c SET y = 1; SELECT 1;', 'pg');
       expect(summaryCounts(infos)).toEqual({ DROP: 1, 'UPDATE without WHERE': 2, SELECT: 1 });
    });
+});
+
+describe('changesData', () => {
+   it.each([
+      'DELETE FROM t RETURNING *',
+      'insert into t values (1) returning *',
+      'INSERT OR REPLACE INTO t VALUES (1) RETURNING *',
+      'WITH d AS (DELETE FROM t RETURNING *) SELECT * FROM d',
+      'WITH d AS MATERIALIZED (\n  UPDATE t SET a = 1 RETURNING *) SELECT * FROM d',
+      'WITH d AS (/* x */ DELETE FROM t RETURNING *) SELECT * FROM d',
+      'WITH d AS (UPDATE "my t" SET a = 1 RETURNING *) SELECT * FROM d',
+      'WITH x AS (SELECT 1) DELETE FROM t RETURNING *'
+   ])('%s', sql => expect(changesData(sql, 'duckdb')).toBe(true));
+
+   it.each([
+      'SELECT \'(DELETE FROM t\' AS s',
+      'SELECT replace(a, \'x\', \'y\'), "(delete from" FROM t',
+      'SELECT * FROM t -- (DELETE FROM t)',
+      'SELECT (updated) FROM t',
+      'FROM t'
+   ])('not: %s', sql => expect(changesData(sql, 'duckdb')).toBe(false));
 });

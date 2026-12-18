@@ -1,5 +1,6 @@
 import customizations from 'common/customizations';
 import { ClientCode, ConnectionParams } from 'common/interfaces/antares';
+import { MEMORY_DATABASE } from 'common/libs/fileDatabases';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -137,12 +138,16 @@ export function getSampleSqliteDir (env: Env = process.env): string {
    return env.ANTARES_TEST_SQLITE_DIR ?? path.resolve('docker', 'samples', 'sqlite');
 }
 
-/** SQLite sample database files (sorted), empty if the samples were not loaded */
-export function getSampleSqliteFiles (env: Env = process.env): string[] {
-   const dir = getSampleSqliteDir(env);
+/** Folder of the DuckDB sample databases and of the data files in `files`, created by `npm run test:db:samples` */
+export function getSampleDuckdbDir (env: Env = process.env): string {
+   return env.ANTARES_TEST_DUCKDB_DIR ?? path.resolve('docker', 'samples', 'duckdb');
+}
+
+/** Files of a folder with an extension (sorted), empty if the samples were not loaded */
+function sampleFiles (dir: string, extension: string): string[] {
    try {
       return fs.readdirSync(dir)
-         .filter(file => file.endsWith('.db'))
+         .filter(file => file.endsWith(extension))
          .sort()
          .map(file => path.join(dir, file));
    }
@@ -150,6 +155,10 @@ export function getSampleSqliteFiles (env: Env = process.env): string[] {
       return [];
    }
 }
+
+export const getSampleSqliteFiles = (env: Env = process.env): string[] => sampleFiles(getSampleSqliteDir(env), '.db');
+
+export const getSampleDuckdbFiles = (env: Env = process.env): string[] => sampleFiles(getSampleDuckdbDir(env), '.duckdb');
 
 /** SQL Server sample databases, created by `npm run test:db:samples` */
 export const SAMPLE_SQLSERVER_DATABASES = ['Northwind', 'pubs', 'AdventureWorksLT'];
@@ -162,6 +171,7 @@ export function getSampleFirebirdDatabase (): string {
 /** Fixed prefix: debug connections are recognized (and replaced) by uid */
 export const DEBUG_CONNECTION_PREFIX = 'CDEBUG';
 export const DEBUG_FOLDER_UID = 'FDEBUG';
+export const DEBUG_FILES_FOLDER_UID = 'FDEBUGFILES';
 export const DEBUG_LEGACY_FOLDER_UID = 'FDEBUGLEGACY';
 
 export interface DebugFolder {
@@ -194,11 +204,13 @@ const baseConnection = (): Omit<ConnectionParams, 'uid' | 'client' | 'host' | 'p
 
 /**
  * Debug connections by sidebar folder: the docker test databases (direct, through the SSH server and
- * one per sample database, see scripts/sampleDatabases.js) and the legacy ones (docker-compose.legacy.yml)
+ * one per sample database, see scripts/sampleDatabases.js), the sample files (none if not loaded)
+ * and the legacy servers (docker-compose.legacy.yml)
  */
 export function getDebugFolders (env: Env = process.env): DebugFolder[] {
    return [
       { uid: DEBUG_FOLDER_UID, name: 'Docker test DBs', color: '#2496ED', connections: getCurrentDebugConnections(env) },
+      { uid: DEBUG_FILES_FOLDER_UID, name: 'Local file DBs', color: '#2E9E6B', connections: getFileDebugConnections(env) },
       { uid: DEBUG_LEGACY_FOLDER_UID, name: 'Docker legacy DBs', color: '#8E8E8E', connections: getLegacyDebugConnections(env) }
    ];
 }
@@ -285,20 +297,28 @@ function getCurrentDebugConnections (env: Env): ConnectionParams[] {
       }
    }
 
-   for (const databasePath of getSampleSqliteFiles(env)) {
-      const name = path.basename(databasePath, '.db');
-      connections.push({
-         ...baseConnection(),
-         uid: `${DEBUG_CONNECTION_PREFIX}SQLITE${name.toUpperCase().replace(/[^A-Z0-9]/g, '')}`,
-         name: `SQLite ${name}`,
-         client: 'sqlite',
-         host: '127.0.0.1',
-         port: null,
-         user: '',
-         password: '',
-         databasePath
-      });
-   }
-
    return connections;
+}
+
+/** SQLite and DuckDB samples: they need no server */
+function getFileDebugConnections (env: Env): ConnectionParams[] {
+   const toConnection = (client: ClientCode, label: string, name: string, databasePath: string): ConnectionParams => ({
+      ...baseConnection(),
+      uid: `${DEBUG_CONNECTION_PREFIX}${client.toUpperCase()}${name.toUpperCase().replace(/[^A-Z0-9]/g, '')}`,
+      name: `${label} ${name}`,
+      client,
+      host: '127.0.0.1',
+      port: null,
+      user: '',
+      password: '',
+      databasePath
+   });
+
+   const duckdbFiles = getSampleDuckdbFiles(env);
+   return [
+      ...getSampleSqliteFiles(env).map(file => toConnection('sqlite', 'SQLite', path.basename(file, '.db'), file)),
+      ...duckdbFiles.map(file => toConnection('duckdb', 'DuckDB', path.basename(file, '.duckdb'), file)),
+      // To query the data files
+      ...(duckdbFiles.length ? [toConnection('duckdb', 'DuckDB', 'in memory', MEMORY_DATABASE)] : [])
+   ];
 }

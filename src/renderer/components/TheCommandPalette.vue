@@ -165,18 +165,23 @@ const context = computed((): PaletteContext => {
             tools: {
                usersManagement: !!workspace.customizations?.usersManagement,
                processesList: !!workspace.customizations?.processesList,
-               variables: !!workspace.customizations?.variables
+               variables: !!workspace.customizations?.variables,
+               attachedDatabases: !!workspace.customizations?.attachDatabases,
+               extensions: !!workspace.customizations?.extensions
             },
             readonly: !!connectionsStore.getConnectionByUid(workspace.uid)?.readonly,
             schema: workspace.breadcrumbs?.schema || null,
+            isAttachedSchema: !!workspacesStore.getAttachedDatabase(workspace.uid, workspace.breadcrumbs?.schema),
             explorer: {
                schemas: !!workspace.customizations?.schemas,
                schemaExport: !!workspace.customizations?.schemaExport,
-               schemaImport: !!workspace.customizations?.schemaImport
+               schemaImport: !!workspace.customizations?.schemaImport,
+               dataFiles: !!workspace.customizations?.dataFiles
             },
             creatable: CREATABLE_ELEMENTS
                .filter(({ flag }) => !!workspace.customizations?.[flag as keyof typeof workspace.customizations])
-               .map(({ element }) => element)
+               .map(({ element }) => element),
+            functionTerm: workspace.customizations?.functionTerm
          }
          : null,
       notes: connectionNotes.value,
@@ -255,6 +260,7 @@ const runAction = (action: PaletteAction) => {
             triggerFunction: null,
             materializedView: null,
             userType: null,
+            sequence: null,
             view: null,
             schema: action.schema,
             [action.elementType]: action.name

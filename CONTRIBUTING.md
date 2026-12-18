@@ -173,7 +173,7 @@ Every feature must work with the keyboard alone and have a name for screen reade
 
 The project follows [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/), enforced by commitlint.
 Keep **single scoped commits with a type prefix** (`feat`, `fix`, `docs`, `chore`, `style`, `refactor`, `build`, `ci`, `test`, `revert`, `perf`), because releases and the [CHANGELOG.md](https://github.com/antares-sql/antares/blob/master/CHANGELOG.md) are generated from them with [standard-version](https://github.com/conventional-changelog/standard-version).
-Common scopes: `UI`, `core`, `MySQL`, `PostgreSQL`, `SQLite`, `Firebird SQL`, `SQL Server`, `Windows`, `Linux`, `MacOS`, `translation`, `deps`, `Flatpak`.
+Common scopes: `UI`, `core`, `MySQL`, `PostgreSQL`, `SQLite`, `Firebird SQL`, `SQL Server`, `DuckDB`, `Windows`, `Linux`, `MacOS`, `translation`, `deps`, `Flatpak`.
 
 ```text
 feat(PostgreSQL): support materialized views refresh

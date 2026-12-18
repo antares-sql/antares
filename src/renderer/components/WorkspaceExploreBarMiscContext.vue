@@ -124,9 +124,11 @@ import ModalAskParameters from '@/components/ModalAskParameters.vue';
 import Functions from '@/ipc-api/Functions';
 import Routines from '@/ipc-api/Routines';
 import Schedulers from '@/ipc-api/Schedulers';
+import Sequences from '@/ipc-api/Sequences';
 import Triggers from '@/ipc-api/Triggers';
 import UserTypes from '@/ipc-api/UserTypes';
 import { copyText } from '@/libs/copyText';
+import { functionTermKey } from '@/libs/functionTerm';
 import { useConnectionsStore } from '@/stores/connections';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore } from '@/stores/workspaces';
@@ -181,12 +183,15 @@ const deleteMessage = computed(() => {
       case 'procedure':
          return t('database.deleteRoutine');
       case 'function':
+         return t(functionTermKey('database.deleteFunction', customizations.value));
       case 'triggerFunction':
          return t('database.deleteFunction');
       case 'scheduler':
          return t('database.deleteScheduler');
       case 'userType':
          return t('database.deleteUserType');
+      case 'sequence':
+         return t('database.deleteSequence');
       default:
          return '';
    }
@@ -258,6 +263,13 @@ const deleteMisc = async () => {
                uid: selectedWorkspace.value,
                schema: props.selectedSchema,
                userType: props.selectedMisc.name
+            });
+            break;
+         case 'sequence':
+            res = await Sequences.dropSequence({
+               uid: selectedWorkspace.value,
+               schema: props.selectedSchema,
+               sequence: props.selectedMisc.name
             });
             break;
       }
@@ -364,7 +376,7 @@ const runFunctionCheck = async () => {
 const runFunction = (params?: string[]) => {
    if (!params) params = [];
 
-   const sql = buildFunctionCall(workspace.value.client, localElement.value.name, params, props.selectedSchema);
+   const sql = buildFunctionCall(workspace.value.client, localElement.value.name, params, props.selectedSchema, localElement.value.returns === 'TABLE');
 
    newTab({
       uid: workspace.value.uid,

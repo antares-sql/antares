@@ -36,7 +36,8 @@ const elementIcons: Record<string, string> = {
    function: 'function',
    triggerFunction: 'function',
    scheduler: 'scheduler',
-   userType: 'shapes'
+   userType: 'shapes',
+   sequence: 'number'
 };
 
 /** New element tabs have kebab-case types (`trigger-function`), the others camelCase (`triggerFunction`) */

@@ -430,6 +430,23 @@ const fileDatabases: Partial<Record<EngineName, (name: string) => Promise<FileDa
    }
 };
 
+fileDatabases.duckdb = async name => {
+   const databasePath = path.join(os.tmpdir(), `antares-${name}-${process.pid}.duckdb`);
+   const remove = () => [databasePath, `${databasePath}.wal`].forEach(file => fs.rmSync(file, { force: true }));
+   remove();
+   const { DuckDBInstance } = await import('@duckdb/node-api');
+   (await DuckDBInstance.create(databasePath)).closeSync();
+   const client = createClient({ client: 'duckdb', uid: name, params: { databasePath, readonly: false } as never });
+   await client.connect();
+   return {
+      client,
+      drop: async () => {
+         await client.destroy();
+         remove();
+      }
+   };
+};
+
 const quoted = (text: string) => `'${text.replaceAll('\'', '\'\'')}'`;
 const longText = 'àé\'"x'.repeat(4000); // 20000 characters: split in several literals
 const longBinary = Buffer.from(Array.from({ length: 20000 }, (_, i) => i % 256));
@@ -555,6 +572,64 @@ const fileScenarios: Partial<Record<EngineName, Scenario & { schema: string; aft
          checks: ['SELECT TRIM(RDB$INDEX_NAME) AS NAME, RDB$UNIQUE_FLAG AS U, RDB$CONDITION_SOURCE AS COND FROM RDB$INDICES WHERE RDB$INDEX_NAME = \'IX_CHILD_PARTIAL\'']
       }]
    }
+};
+
+fileScenarios.duckdb = {
+   schema: 'main',
+   rerun: true,
+   setup: [
+      'CREATE TYPE mood AS ENUM (\'ok\', \'it\'\'s bad\')',
+      'CREATE SEQUENCE seq_a START 5',
+      // Sorted by name the child would come before its parent
+      'CREATE TABLE z_parent (id INTEGER DEFAULT nextval(\'seq_a\') PRIMARY KEY, name VARCHAR NOT NULL UNIQUE)',
+      `CREATE TABLE child (id INTEGER PRIMARY KEY, parent_id INTEGER REFERENCES z_parent (id), big BIGINT, huge HUGEINT, d DECIMAL(38, 10),
+         f DOUBLE, r FLOAT, flag BOOLEAN, t VARCHAR, b BLOB, bits BIT, u UUID, j JSON, m mood,
+         dt DATE, tm TIME, ts TIMESTAMP, tns TIMESTAMP_NS, tz TIMESTAMPTZ, iv INTERVAL,
+         l VARCHAR[], arr INTEGER[3], s STRUCT(a INTEGER, "b c" VARCHAR), mp MAP(VARCHAR, INTEGER),
+         g INTEGER GENERATED ALWAYS AS (id * 2) VIRTUAL, CHECK (id > 0))`,
+      'COMMENT ON TABLE child IS \'it\'\'s a child\'',
+      'COMMENT ON COLUMN child.t IS \'text\'',
+      'CREATE INDEX child_parent ON child (parent_id)',
+      'CREATE UNIQUE INDEX child_big ON child (big, lower(t))',
+      'INSERT INTO z_parent (name) VALUES (\'a\'), (\'it\'\'s\')',
+      `INSERT INTO child VALUES
+         (1, 5, 9223372036854775807, 170141183460469231731687303715884105727, 1234567890123456789012345678.0123456789,
+            0.1, 0.1, true, ${quoted('line1\nline2 \'q\' "x" \\ ; -- à')}, '\\x00\\xFF'::BLOB, '10101', '123e4567-e89b-12d3-a456-426614174000', '{"a": "it''s"}', 'it''s bad',
+            '2024-02-29', '23:59:59.999999', '2024-01-01 10:00:00.123456', '2024-01-01 10:00:00.123456789', '2024-01-01 10:00:00.123456+02', INTERVAL '1 month 2 days 3 seconds',
+            ['a', 'it''s, "b"', NULL], [1, 2, 3], {'a': 1, 'b c': 'x''y'}, MAP {'k''1': 1, 'k2': NULL}),
+         (2, NULL, -1, NULL, NULL, 'infinity', 'nan', false, '', ''::BLOB, '0', NULL, 'null', 'ok',
+            'infinity', NULL, '-infinity', NULL, NULL, NULL, [], NULL, {'a': NULL, 'b c': NULL}, MAP {}),
+         (3, 6, 0, 1, 1, 1e300, 1e10, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+            '0044-03-15 (BC)', NULL, '1500-01-01', NULL, NULL, NULL, NULL, NULL, NULL, NULL)`,
+      'CREATE VIEW a_view AS SELECT id, t FROM child',
+      'CREATE MACRO twice(x, y INTEGER := 2) AS x * y, (x, y, z := \'a, (b)\') AS x || y || z',
+      'COMMENT ON MACRO twice IS \'it\'\'s a macro\'',
+      // Sorted by type it would come before the view it reads
+      'CREATE MACRO rows_of(n) AS TABLE SELECT id FROM a_view WHERE id <= twice(n, 1)',
+      'CREATE VIEW b_view AS SELECT * FROM rows_of(2)',
+      'COMMENT ON SEQUENCE seq_a IS \'ids\'',
+      'CREATE TRIGGER tr AFTER INSERT ON z_parent FOR EACH STATEMENT UPDATE child SET f = f WHERE id = 1'
+   ],
+   checks: [
+      'SELECT * REPLACE (b::VARCHAR AS b, huge::VARCHAR AS huge, big::VARCHAR AS big) FROM child ORDER BY id',
+      'SELECT COLUMNS(*)::VARCHAR FROM child ORDER BY 1',
+      'SELECT * FROM z_parent ORDER BY id',
+      'SELECT * FROM a_view ORDER BY id',
+      'SELECT twice(4) AS n, twice(1, 2, z := 3) AS t',
+      'SELECT * FROM b_view ORDER BY id',
+      'SELECT function_name, comment, macro_definition FROM duckdb_functions() WHERE NOT internal ORDER BY ALL',
+      'SELECT sequence_name, comment FROM duckdb_sequences()',
+      'SELECT table_name, comment FROM duckdb_tables() ORDER BY table_name',
+      'SELECT table_name, column_name, data_type, column_default, is_nullable, generation_expression, comment FROM duckdb_columns() WHERE NOT internal ORDER BY table_name, column_index',
+      'SELECT table_name, constraint_type, constraint_text FROM duckdb_constraints() ORDER BY ALL',
+      'SELECT index_name, is_unique, expressions FROM duckdb_indexes() ORDER BY index_name',
+      'SELECT trigger_name, table_name, event_manipulation FROM duckdb_triggers()'
+   ],
+   afterChecks: [
+      ['INSERT INTO z_parent (name) VALUES (\'new\')', undefined],
+      ['SELECT max(id) AS id FROM z_parent', [{ id: 7 }]]
+   ],
+   includes: { functions: true, views: true, triggers: true }
 };
 
 for (const engine of getTestEngines().filter(e => fileScenarios[e.name])) {

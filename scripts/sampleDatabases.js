@@ -7,11 +7,14 @@
  *   (world_x holds an X DevAPI document collection, MySQL-only),
  *   PostgreSQL gets the chinook, netflix and pagila schemas in antares_test;
  * - copies the SQLite ones into docker/samples/sqlite, where "Apply debug data" finds them;
+ * - creates the DuckDB databases chinook and showcase in docker/samples/duckdb, with some data files next to them;
  * - creates the Firebird database samples.fdb from the bookshop script;
  * - creates the SQL Server databases Northwind, pubs and AdventureWorksLT (restored from a backup).
  *
  * Running it again resets the samples to their original content.
- * Usage: npm run test:db:samples [-- mysql maria pg firebird sqlserver sqlite]
+ * Usage: npm run test:db:samples [-- mysql maria pg firebird sqlserver sqlite duckdb]
+ *
+ * ANTARES_TEST_SAMPLES_SOURCE=<folder>: reads the dumps from a local clone of the repo above, to try changes to them.
  *
  * --if-missing (run by `npm run test:db:up`): loads only the engines whose samples are not there yet,
  * so running containers keep their changes. ANTARES_TEST_NO_SAMPLES=1 turns it off (CI).
@@ -21,13 +24,16 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const SAMPLES_REPO = 'antares-sql/test-databases';
-const SAMPLES_REF = '45c2082c46f57b9c82324a72352121c2d77fddaf';
+const SAMPLES_REF = '57063e7c71cb89b196376f17f3e721e13e87b638';
 
 const ROOT = path.resolve(__dirname, '..');
 const COMPOSE_FILE = path.join(ROOT, 'docker', 'docker-compose.yml');
 const SAMPLES_DIR = path.join(ROOT, 'docker', 'samples');
 const CACHE_DIR = path.join(SAMPLES_DIR, '.cache');
 const SQLITE_DIR = process.env.ANTARES_TEST_SQLITE_DIR || path.join(SAMPLES_DIR, 'sqlite');
+
+const DUCKDB_DIR = process.env.ANTARES_TEST_DUCKDB_DIR || path.join(SAMPLES_DIR, 'duckdb');
+const LOCAL_SOURCE = process.env.ANTARES_TEST_SAMPLES_SOURCE && path.resolve(process.env.ANTARES_TEST_SAMPLES_SOURCE);
 
 const mysqlDumps = [
    'docker/mysql/init-sql/01-classicmodels.sql',
@@ -71,6 +77,12 @@ const dockerEngines = {
 
 const sqliteFiles = ['sqlite/chinook.db', 'sqlite/northwind.db'];
 
+/** DuckDB databases, created by their script: the showcase one also writes data files (Parquet, CSV, JSON) */
+const duckdbScripts = {
+   'chinook.duckdb': 'duckdb/01-chinook.sql',
+   'showcase.duckdb': 'duckdb/02-showcase.sql'
+};
+
 /** Firebird has no schemas: the samples are a database of their own, created by isql */
 const firebirdSample = {
    service: 'firebird',
@@ -93,11 +105,12 @@ const sqlserverSample = {
    ]
 };
 
-const cachePath = file => path.join(CACHE_DIR, ...file.split('/'));
+const cachePath = file => path.join(LOCAL_SOURCE || CACHE_DIR, ...file.split('/'));
 
 async function download (file) {
    const target = cachePath(file);
    if (fs.existsSync(target)) return;
+   if (LOCAL_SOURCE) throw new Error(`${target} not found`);
 
    const url = `https://raw.githubusercontent.com/${SAMPLES_REPO}/${SAMPLES_REF}/${file}`;
    console.log(`Downloading ${file}`);
@@ -208,6 +221,8 @@ function hasSamples (name) {
    }
    if (name === 'sqlite')
       return sqliteFiles.every(file => fs.existsSync(path.join(SQLITE_DIR, path.basename(file))));
+   if (name === 'duckdb')
+      return Object.keys(duckdbScripts).every(file => fs.existsSync(path.join(DUCKDB_DIR, file)));
    return false;
 }
 
@@ -264,8 +279,51 @@ function copySqlite () {
    }
 }
 
+async function createDuckdb () {
+   console.log('Creating the DuckDB samples...');
+   const { DuckDBInstance } = require('@duckdb/node-api');
+   const previousDir = process.cwd();
+   fs.mkdirSync(path.join(DUCKDB_DIR, 'files'), { recursive: true });
+   process.chdir(DUCKDB_DIR); // The scripts write their data files in ./files
+
+   try {
+      for (const [file, script] of Object.entries(duckdbScripts)) {
+         // Created aside, so an error leaves the previous one
+         const part = `${file}.part`;
+         for (const old of [part, `${part}.wal`]) fs.rmSync(old, { force: true });
+
+         const instance = await DuckDBInstance.create(part);
+         const connection = await instance.connect();
+         try {
+            const statements = await connection.extractStatements(fs.readFileSync(cachePath(script), 'utf8'));
+            for (let i = 0; i < statements.count; i++) {
+               const statement = await statements.prepare(i);
+               await statement.run();
+               statement.destroySync();
+            }
+         }
+         finally {
+            connection.closeSync();
+            instance.closeSync();
+         }
+
+         fs.rmSync(`${file}.wal`, { force: true });
+         try {
+            fs.renameSync(part, file);
+         }
+         catch (err) {
+            throw ['EPERM', 'EBUSY', 'EACCES'].includes(err.code) ? new Error(`${file} is in use: disconnect from it and try again`) : err;
+         }
+         console.log(`DuckDB sample ready: ${path.join(DUCKDB_DIR, file)}`);
+      }
+   }
+   finally {
+      process.chdir(previousDir);
+   }
+}
+
 async function main () {
-   const all = [...Object.keys(dockerEngines), 'firebird', 'sqlserver', 'sqlite'];
+   const all = [...Object.keys(dockerEngines), 'firebird', 'sqlserver', 'sqlite', 'duckdb'];
    const args = process.argv.slice(2);
    const ifMissing = args.includes('--if-missing');
    const requested = args.filter(arg => arg !== '--if-missing');
@@ -299,18 +357,19 @@ async function main () {
    });
 
    if (ifMissing) {
-      const present = [...toLoad, ...customToLoad, 'sqlite'].filter(name => selected.includes(name) && hasSamples(name));
+      const present = [...toLoad, ...customToLoad, 'sqlite', 'duckdb'].filter(name => selected.includes(name) && hasSamples(name));
       if (present.length)
          console.log(`Samples already loaded: ${present.join(', ')} (npm run test:db:samples resets them)`);
       toLoad = toLoad.filter(name => !present.includes(name));
       customToLoad = customToLoad.filter(name => !present.includes(name));
       selected = selected.filter(name => !present.includes(name));
-      if (!toLoad.length && !customToLoad.length && !selected.includes('sqlite')) return;
+      if (!toLoad.length && !customToLoad.length && !selected.includes('sqlite') && !selected.includes('duckdb')) return;
    }
 
    const files = new Set(toLoad.flatMap(name => dockerEngines[name].dumps));
    customToLoad.forEach(name => custom[name][2].forEach(f => files.add(f)));
    if (selected.includes('sqlite')) sqliteFiles.forEach(f => files.add(f));
+   if (selected.includes('duckdb')) Object.values(duckdbScripts).forEach(f => files.add(f));
    for (const file of files) await download(file);
 
    const failed = [];
@@ -335,6 +394,15 @@ async function main () {
    }
 
    if (selected.includes('sqlite')) copySqlite();
+   if (selected.includes('duckdb')) {
+      try {
+         await createDuckdb();
+      }
+      catch (err) {
+         failed.push('duckdb');
+         console.error(`Failed to create the DuckDB samples:\n${err.message}`);
+      }
+   }
 
    if (failed.length) process.exit(1);
    console.log('Done. In the app (development only): Settings → Data → Apply debug data');

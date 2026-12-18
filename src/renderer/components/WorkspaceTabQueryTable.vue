@@ -1307,7 +1307,8 @@ defineExpose({
    resetSort,
    resizeResults,
    downloadTable,
-   copyTable
+   copyTable,
+   resultsetIndex
 });
 
 watch(() => props.results, () => {

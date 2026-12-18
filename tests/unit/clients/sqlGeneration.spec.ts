@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
+import { DuckDBClient } from '../../../src/main/libs/clients/DuckDBClient';
 import { FirebirdSQLClient } from '../../../src/main/libs/clients/FirebirdSQLClient';
 import { MySQLClient } from '../../../src/main/libs/clients/MySQLClient';
 import { PostgreSQLClient } from '../../../src/main/libs/clients/PostgreSQLClient';
@@ -25,11 +26,12 @@ const engines = [
    { name: 'pg', create: () => new PostgreSQLClient({ client: 'pg', uid: 'test', params: {} as never }), types: engineTypes.pg },
    { name: 'sqlite', create: () => new SQLiteClient({ client: 'sqlite', uid: 'test', params: {} as never }), types: engineTypes.sqlite },
    { name: 'firebird', create: () => new FirebirdSQLClient({ client: 'firebird', uid: 'test', params: {} as never }), types: engineTypes.firebird },
-   { name: 'mssql', create: () => new SQLServerClient({ client: 'mssql', uid: 'test', params: {} as never }), types: engineTypes.mssql }
+   { name: 'mssql', create: () => new SQLServerClient({ client: 'mssql', uid: 'test', params: {} as never }), types: engineTypes.mssql },
+   { name: 'duckdb', create: () => new DuckDBClient({ client: 'duckdb', uid: 'test', params: {} as never }), types: engineTypes.duckdb }
 ] as const;
 
-/** Trigger name as the structure lists it: PostgreSQL triggers belong to a table (`table.trigger`) */
-const triggerId = (c: AnyClient, f: Fixtures) => c instanceof PostgreSQLClient ? `${f.trigger.table}.${f.trigger.name}` : f.trigger.name;
+/** Trigger name as the structure lists it: PostgreSQL and DuckDB triggers belong to a table (`table.trigger`) */
+const triggerId = (c: AnyClient, f: Fixtures) => c instanceof PostgreSQLClient || c instanceof DuckDBClient ? `${f.trigger.table}.${f.trigger.name}` : f.trigger.name;
 
 interface Operation {
    /** Client method that must exist for the case to run */

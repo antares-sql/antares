@@ -238,6 +238,7 @@ A list on the left that picks what the rest of the view shows (settings sections
 
 - Results use `.workspace-query-results .table` with `.th`/`.td` divs, virtualized with [BaseVirtualScroll.vue](src/renderer/components/BaseVirtualScroll.vue). Never render unbounded row lists without virtualization.
 - Cells: `0.7rem`, ellipsis, a fixed max-width, the value colored by data type, `NULL` shown distinctly.
+- A few rows to read in a dialog (previews, summaries) use [BaseDataTable.vue](src/renderer/components/BaseDataTable.vue): the look of the results, with the same settings (colors by data type, numbers alignment). Never style another table for data.
 - Editing happens in place. Pending changes are highlighted until saved or cleared.
 
 ### Status indicators

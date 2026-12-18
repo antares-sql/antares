@@ -2,10 +2,12 @@ import SSHConfig from '@fabio286/ssh2-promise/lib/sshConfig';
 import * as mysql from 'mysql2/promise';
 import * as pg from 'pg';
 import { AiConnectionPolicy } from 'src/common/interfaces/ai';
+import { AttachedSource } from 'src/common/interfaces/attachedDatabases';
+import { SavedExtension } from 'src/common/interfaces/extensions';
 import { BaseExporter } from 'src/main/libs/exporters/BaseExporter';
 import { BaseImporter } from 'src/main/libs/importers/BaseImporter';
 
-export type ClientCode = 'mysql' | 'maria' | 'pg' | 'sqlite' | 'firebird' | 'mssql'
+export type ClientCode = 'mysql' | 'maria' | 'pg' | 'sqlite' | 'firebird' | 'mssql' | 'duckdb'
 export type Exporter = BaseExporter
 export type Importer = BaseImporter
 
@@ -41,7 +43,7 @@ export interface ClientParams {
    params:
       mysql.ConnectionOptions & {schema: string; ssl?: mysql.SslOptions; ssh?: SSHConfig; readonly: boolean}
       | pg.ClientConfig & {schema: string; ssl?: mysql.SslOptions; ssh?: SSHConfig; readonly: boolean}
-      | { databasePath: string; readonly: boolean };
+      | { databasePath: string; readonly: boolean; memoryId?: string };
    poolSize?: number;
    logger?: () => void;
    querySplitter?: (sql: string, clieng?: string) => string[];
@@ -89,6 +91,10 @@ export interface ConnectionParams {
    sshKeepAliveInterval?: number;
    /** AI agent policy, missing = AI disabled on this connection */
    ai?: Partial<AiConnectionPolicy>;
+   /** Databases to attach when it connects (customizations.attachDatabases) */
+   attached?: AttachedSource[];
+   /** Extensions to load when it connects (customizations.extensions) */
+   extensions?: SavedExtension[];
 }
 
 /** Server of a connection, read once on connect (client.serverVersion) */
@@ -344,8 +350,11 @@ export interface FunctionParam {
    _antares_id: string;
    context: string;
    name: string;
+   /** null when it can be of any type */
    type: string;
    length: number | string;
+   /** Value used when the argument is omitted, as SQL */
+   default?: string;
 }
 
 export interface RoutineInfos {
@@ -468,6 +477,35 @@ export interface AlterUserTypeParams {
    original: UserTypeDetails;
 }
 
+// Sequences
+
+/** Item of the explorer structure */
+export interface SequenceInfos {
+   name: string;
+}
+
+/** Numbers are strings: they can be bigger than the ones of JavaScript. Empty ones take the default of the engine */
+export interface SequenceDetails {
+   schema: string;
+   name: string;
+   comment: string;
+   /** First value of a new sequence, next one of an existing sequence */
+   nextValue: string;
+   increment: string;
+   minValue: string;
+   maxValue: string;
+   /** Starts again after the last value */
+   cycle: boolean;
+   /** Columns with a default that takes its values, as `table.column` */
+   usedBy?: string[];
+}
+
+export interface AlterSequenceParams {
+   sequence: SequenceDetails;
+   /** Details read from the server before the changes */
+   original: SequenceDetails;
+}
+
 // Schema
 export interface SchemaInfos {
    name: string;
@@ -478,6 +516,7 @@ export interface SchemaInfos {
    triggers: TriggerInfos[];
    schedulers: EventInfos[];
    userTypes?: UserTypeInfos[];
+   sequences?: SequenceInfos[];
 }
 
 export interface CollationInfos {

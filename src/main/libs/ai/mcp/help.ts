@@ -142,6 +142,7 @@ const FEATURES: [keyof Customizations, string][] = [
    ['functions', 'Functions'],
    ['schedulers', 'Schedulers (events)'],
    ['userTypes', 'User-defined types'],
+   ['sequences', 'Sequences'],
    ['indexes', 'Indexes'],
    ['foreigns', 'Foreign keys'],
    ['generatedColumns', 'Generated columns'],
@@ -157,7 +158,14 @@ const FEATURES: [keyof Customizations, string][] = [
    ['sshConnection', 'SSH tunnel'],
    ['sslConnection', 'SSL connection'],
    ['connectionString', 'Connection string'],
-   ['readOnlyMode', 'Read-only connections']
+   ['readOnlyMode', 'Read-only connections'],
+   ['memoryDatabase', 'In-memory databases (checkbox in the connection panel; lost when disconnecting)'],
+   ['newDatabaseFile', 'Create a new database file (New button in the connection panel)'],
+   ['dataFiles', 'Query data files (CSV, JSON, Parquet) in place: drop them on the workspace, or "Open data file" above the database explorer; right-click a schema > Add > Table from file to create a table with a preview, encoding and numbers format'],
+   ['parquetExport', 'Export a whole table or query result to a Parquet file (Export menu above the results; the other formats export the rows shown)'],
+   ['dataSummary', 'Summary of every column of a table or query result, over all the rows: nulls, distinct values, minimum, maximum, average, quartiles (Summary button above the results)'],
+   ['attachDatabases', 'Query other databases together with the connected one, read-only: "Attached databases" in the tools menu above the database explorer attaches a database file or another saved connection; its tables are `name.table` or `name.schema.table`. AI agents do not see the structure of attached databases'],
+   ['extensions', 'Load extensions of the engine (functions, types, file formats) every time the connection connects, also the ones of the community: "Extensions" in the tools menu above the database explorer']
 ];
 
 const ENGINE_NAMES: Record<ClientCode, string> = {
@@ -166,7 +174,8 @@ const ENGINE_NAMES: Record<ClientCode, string> = {
    pg: 'PostgreSQL',
    sqlite: 'SQLite',
    firebird: 'Firebird SQL',
-   mssql: 'SQL Server'
+   mssql: 'SQL Server',
+   duckdb: 'DuckDB'
 } as Record<ClientCode, string>;
 
 function featuresHelp (engine: { client: ClientCode; version: string } | null) {
@@ -174,7 +183,7 @@ function featuresHelp (engine: { client: ClientCode; version: string } | null) {
    if (!engine || !base) return { note: 'Engine of this connection unknown: features vary by engine.' };
 
    const resolved = applyVersion(base, engine.version.replace(/^[^\d]*/, ''));
-   const has = (flag: keyof Customizations) => resolved[flag] === true;
+   const has = (flag: keyof Customizations) => resolved[flag] === true || Array.isArray(resolved[flag]);
 
    return {
       engine: ENGINE_NAMES[engine.client] ?? engine.client,
@@ -186,8 +195,8 @@ function featuresHelp (engine: { client: ClientCode; version: string } | null) {
 }
 
 const OVERVIEW = [
-   'Antares SQL is a free, open source (GPL-3.0) SQL client for MySQL, MariaDB, PostgreSQL, SQLite, Firebird SQL and SQL Server.',
-   'Window: the left bar holds the saved connections (in folders); a tab on its edge (shown on hover) or the command palette widens it over the explorer to show their full names. The database explorer lists schemas and their tables, views, triggers, routines, functions and schedulers: right-click an element for its actions. The buttons above it create a schema, refresh, open the tools (users, processes list, console, variables, as the engine allows) and disconnect.',
+   'Antares SQL is a free, open source (GPL-3.0) SQL client for MySQL, MariaDB, PostgreSQL, SQLite, Firebird SQL, SQL Server and DuckDB (preview).',
+   'Window: the left bar holds the saved connections (in folders); a tab on its edge (shown on hover) or the command palette widens it over the explorer to show their full names. The database explorer lists schemas and their tables, views, triggers, routines, functions (macros in DuckDB), sequences and schedulers: right-click an element for its actions. The buttons above it create a schema, refresh, open the tools (users, processes list, console, variables, as the engine allows) and disconnect.',
    'Tabs: query tabs (SQL editor and results), data tabs (browse, filter and edit rows) and tabs to edit the structure of elements. Tabs can be split into two groups side by side. The arrow at the start of a tab bar lists its open tabs, to reach or close them without scrolling, and the tabs closed recently (until Antares is closed), to open them again.',
    'Charts: above the results of a query tab, Grid | Chart switches the view without running the query again. Antares proposes a chart from the columns (line for a date and numbers, bar for a text and numbers, scatter for two numbers, a single value for one row with one number; pie on request): the user picks the type (types the result does not suit are disabled with the reason), X, Y columns, an optional "series from column" and, for lines and bars, Area, Stacked and Horizontal. Running another query keeps the chart view, with a chart proposed for the new result when the columns changed. Long axes get a zoom slider (Ctrl + wheel zooms inside the chart). Aggregations go in the SQL; the chart uses the first 1,000 rows. Charts are saved with the tab, in saved queries (Notes) and in .sql files as a trailing "-- antares:chart" comment; the Copy and Export menus of the results bar copy the chart image or save it as PNG or SVG. Agents set a chart with set_chart.',
    'The console at the bottom logs the queries Antares runs. The command palette in the title bar searches connections, tables and commands. Notes keep SQL snippets.',

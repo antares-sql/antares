@@ -1,4 +1,4 @@
-import { querySplitter, removeComments, splitStatements } from 'common/libs/sqlScanner';
+import { querySplitter, removeComments, splitStatements, statementOfResult } from 'common/libs/sqlScanner';
 import { describe, expect, it } from 'vitest';
 
 describe('querySplitter', () => {
@@ -251,5 +251,14 @@ describe('SQL Server batches', () => {
 
    it('keeps comments inside [identifiers]', () => {
       expect(removeComments('SELECT [a--b], 1 -- x', 'mssql')).toBe('SELECT [a--b], 1 ');
+   });
+});
+
+describe('statementOfResult', () => {
+   it('finds the statement of a result, without comments and terminator', () => {
+      expect(statementOfResult('-- not; a statement\nSELECT 1 ;\nSELECT 2', 'duckdb', 0)).toBe('SELECT 1');
+      expect(statementOfResult('SELECT 1; SELECT \';\' AS a -- end', 'duckdb', 1)).toBe('SELECT \';\' AS a');
+      expect(statementOfResult('SELECT 1', 'duckdb', 1)).toBeUndefined();
+      expect(statementOfResult('SELECT 1', 'duckdb', -1)).toBeUndefined();
    });
 });

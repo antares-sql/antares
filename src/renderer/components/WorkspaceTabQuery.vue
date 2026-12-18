@@ -409,8 +409,14 @@
          <WorkspaceTabResultsBar
             v-if="results.length && !isQuering"
             :disabled="!hasResults"
+            :parquet="!!workspace.customizations.parquetExport && resultsWithRows.length > 0"
+            :exporting="isExporting"
+            :summary="!!workspace.customizations.dataSummary && resultsWithRows.length > 0"
             @copy="copyTable"
             @export="downloadTable"
+            @export-parquet="downloadParquet"
+            @cancel-export="askCancelExport"
+            @summary="showSummary"
          >
             <div class="d-flex" :title="t('database.queryDuration')">
                <BaseIcon
@@ -523,6 +529,26 @@
             @delete-selected="deleteSelected"
          />
       </div>
+      <ModalDataSummary
+         v-if="summaryParams"
+         :uid="connection.uid"
+         :params="summaryParams"
+         @close="summaryParams = null"
+      />
+      <ConfirmModal
+         v-if="isCancelExportAsked && isExporting"
+         :confirm-text="t('database.cancelExport')"
+         :cancel-text="t('database.keepExporting')"
+         @confirm="cancelExport"
+         @hide="isCancelExportAsked = false"
+      >
+         <template #header>
+            {{ t('database.cancelExport') }}
+         </template>
+         <template #body>
+            {{ t('database.cancelExportRollback') }}
+         </template>
+      </ConfirmModal>
       <ModalAiRunConfirm
          v-if="aiConfirm"
          :sql="aiConfirm.sql"
@@ -566,9 +592,12 @@
 <script setup lang="ts">
 import { AiTabState } from 'common/interfaces/ai';
 import { ClientCode, ConnectionParams, QueryResult, ScriptErrorContext } from 'common/interfaces/antares';
+import { DataSummaryParams } from 'common/interfaces/dataSummary';
 import { extractChartComment, writeChartComment } from 'common/libs/charts/chartComment';
 import { chartForResults, validateChartConfig } from 'common/libs/charts/chartConfig';
+import { tableNameOf } from 'common/libs/fileDatabases';
 import { sortedQuery } from 'common/libs/sortedQuery';
+import { statementOfResult } from 'common/libs/sqlScanner';
 import { querySplitter } from 'common/libs/sqlUtils';
 import { uidGen } from 'common/libs/uidGen';
 import { ipcRenderer } from 'electron';
@@ -576,11 +605,13 @@ import { storeToRefs } from 'pinia';
 import { Component, computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, Prop, Ref, ref, toRaw, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import ConfirmModal from '@/components/BaseConfirmModal.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseLoader from '@/components/BaseLoader.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import BaseToolbarOverflow from '@/components/BaseToolbarOverflow.vue';
 import ModalAiRunConfirm from '@/components/ModalAiRunConfirm.vue';
+import ModalDataSummary from '@/components/ModalDataSummary.vue';
 import ModalHistory from '@/components/ModalHistory.vue';
 import ModalSaveQueryNote from '@/components/ModalSaveQueryNote.vue';
 import QueryEditor from '@/components/QueryEditor.vue';
@@ -590,6 +621,7 @@ import WorkspaceTabQueryError from '@/components/WorkspaceTabQueryError.vue';
 import WorkspaceTabQueryTable from '@/components/WorkspaceTabQueryTable.vue';
 import WorkspaceTabResultsBar from '@/components/WorkspaceTabResultsBar.vue';
 import { useFilters } from '@/composables/useFilters';
+import { useParquetExport } from '@/composables/useParquetExport';
 import { useResultTables } from '@/composables/useResultTables';
 import Application from '@/ipc-api/Application';
 import Schema from '@/ipc-api/Schema';
@@ -713,6 +745,8 @@ const queryName = ref('');
 const query = ref('');
 const filePath = ref('');
 const lastQuery = ref('');
+/** Order the results were asked in, from their headers */
+const lastSort = ref<QuerySort>(null);
 const lastSavedQuery = ref('');
 /** Chart written in the file with the query (its JSON, '' without one): changing only the chart changes the file */
 const lastSavedChart = ref('');
@@ -920,6 +954,7 @@ const runQuery = async (query: string, { rerun = false, sort, exact = false }: {
    }
 
    isQuering.value = false;
+   lastSort.value = sort ?? null;
    if (!rerun) lastQuery.value = query;
 };
 
@@ -1126,6 +1161,48 @@ const clear = () => {
 
 const downloadTable = (format: ExportFormat) => {
    queryTable.value.downloadTable(format, `${props.tab.type}-${props.tab.index}`);
+};
+
+const { isExporting, exportParquet, cancelExport } = useParquetExport(props.connection.uid);
+
+/** The statement of the shown result, to run it again, whole, on the connection of the tab */
+const shownStatement = () => {
+   const client = workspace.value.client as ClientCode;
+   const result = resultsWithRows.value[queryTable.value.resultsetIndex];
+   const statement = statementOfResult(lastQuery.value, client, (results.value as QueryResult[]).indexOf(result));
+   if (!statement) return null;
+
+   const sort = lastSort.value;
+   return {
+      statement,
+      sorted: (sort && sortedQuery(statement, client, sort.position, sort.dir)) || statement,
+      tab: { tabUid: props.tab.uid, schema: selectedSchema.value, autocommit: autocommit.value }
+   };
+};
+
+const downloadParquet = async () => {
+   const shown = shownStatement();
+   if (!shown) return;
+
+   const name = props.tab.elementName ? tableNameOf(workspace.value.customizations, props.tab.elementName).replace(/_sql$/i, '') : `query-${props.tab.index}`;
+   const outcome = await exportParquet(name, { ...shown.tab, source: { type: 'query', query: shown.sorted } });
+   // An interrupted query aborts the transaction: the tab can go on only after a rollback
+   if (outcome?.cancelled && !shown.tab.autocommit) rollbackTab();
+};
+
+const isCancelExportAsked = ref(false);
+
+/** With manual commit, stopping it undoes the changes of the tab not yet committed */
+const askCancelExport = () => {
+   if (autocommit.value) cancelExport();
+   else isCancelExportAsked.value = true;
+};
+
+const summaryParams = ref<DataSummaryParams>(null);
+
+const showSummary = () => {
+   const shown = shownStatement();
+   if (shown) summaryParams.value = { ...shown.tab, source: { type: 'query', query: shown.statement } };
 };
 
 const copyTable = (format: ExportFormat) => {

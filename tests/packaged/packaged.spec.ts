@@ -215,3 +215,49 @@ test.describe('SQLite import and export (worker threads)', () => {
       expect(dump).toMatch(/'pear'/);
    });
 });
+
+/** Its library is a package of its own for each platform, chosen when packaging (scripts/duckdbBindings.js) */
+test('opens and exports a DuckDB database', async () => {
+   const uid = 'PACKAGEDDUCKDB';
+   const databasePath = path.join(tmpDir, 'packaged.duckdb');
+   const outputFile = path.join(tmpDir, 'duckdb.sql');
+
+   const bindings = await electronApp.evaluate(async ({ app }, file) => {
+      const nodeRequire = process.mainModule.require;
+      const fs = nodeRequire('fs');
+      const path = nodeRequire('path');
+      const { createRequire } = nodeRequire('module');
+      const { DuckDBInstance } = createRequire(path.join(app.getAppPath(), 'dist/main.js'))('@duckdb/node-api');
+      (await DuckDBInstance.create(file)).closeSync();
+      return fs.readdirSync(path.join(process.resourcesPath, 'app.asar.unpacked/node_modules/@duckdb'))
+         .filter((name: string) => name.startsWith('node-bindings-'));
+   }, databasePath);
+   expect(bindings).toEqual([`node-bindings-${process.platform}-${process.arch}`]);
+
+   const connected = await invoke('connect', {
+      uid, client: 'duckdb', databasePath, host: '127.0.0.1', port: null, user: '', password: '', ask: false, readonly: false, singleConnectionMode: false, ssl: false, ssh: false
+   });
+   expect(connected.status, JSON.stringify(connected.response)).toBe('success');
+
+   try {
+      const seed = await invoke('raw-query', { uid, schema: 'main', query: 'CREATE TABLE fruits AS SELECT 1 AS id, \'apple\' AS name' });
+      expect(seed.status, JSON.stringify(seed.response)).toBe('success');
+
+      const exported = await invoke('export', {
+         uid,
+         type: 'duckdb',
+         schema: 'main',
+         outputFile,
+         outputFormat: 'sql',
+         sqlInsertAfter: 250,
+         sqlInsertDivider: 'bytes',
+         includes: {},
+         tables: [{ table: 'fruits', includeStructure: true, includeContent: true, includeDropStatement: true }]
+      });
+      expect(exported.status, JSON.stringify(exported.response)).toBe('success');
+      expect(fs.readFileSync(outputFile, 'utf-8')).toMatch(/\(1, 'apple'\)/);
+   }
+   finally {
+      await invoke('disconnect', uid);
+   }
+});

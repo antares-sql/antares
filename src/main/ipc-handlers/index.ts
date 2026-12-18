@@ -15,6 +15,7 @@ import functions from './functions';
 import routines from './routines';
 import schedulers from './schedulers';
 import schema from './schema';
+import sequences from './sequences';
 import tables from './tables';
 import triggers from './triggers';
 import updates from './updates';
@@ -74,6 +75,7 @@ export default () => {
    schema(connections);
    users(connections);
    userTypes(connections);
+   sequences(connections);
    updates();
    application();
 };

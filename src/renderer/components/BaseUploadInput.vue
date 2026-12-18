@@ -7,15 +7,16 @@
       <span class="file-uploader-message">
          <BaseIcon
             icon-name="folder-open"
-            class="mr-1 mt-1"
+            class="mt-1"
+            :class="{'mr-1': message}"
             :size="18"
          />{{ message }}
       </span>
       <span :id="`value_${id}`" class="text-ellipsis file-uploader-value">
-         {{ lastPart(modelValue, 19) }}
+         {{ lastPart(modelValue, maxLength) }}
       </span>
       <BaseIcon
-         v-if="modelValue"
+         v-if="modelValue && clearable"
          v-button="t('general.clear')"
          class="file-upload-icon-clear"
          icon-name="x"
@@ -58,6 +59,15 @@ defineProps({
    modelValue: {
       default: '',
       type: String
+   },
+   /** Characters of the file name shown, the last ones */
+   maxLength: {
+      default: 19,
+      type: Number
+   },
+   clearable: {
+      default: true,
+      type: Boolean
    }
 });
 

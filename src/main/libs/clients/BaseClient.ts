@@ -12,7 +12,7 @@ import { ipcLogger, LoggerLevel } from '../misc/ipcLogger';
 export abstract class BaseClient {
    _client: antares.ClientCode;
    protected _cUid: string
-   protected _params: mysql.ConnectionOptions | pg.ClientConfig | { databasePath: string; readonly: boolean};
+   protected _params: mysql.ConnectionOptions | pg.ClientConfig | { databasePath: string; readonly: boolean; memoryId?: string };
    protected _poolSize: number;
    protected _logger: (args: {content: string; cUid: string; level: LoggerLevel}) => void;
    protected _querySplitter: (sql: string, client: antares.ClientCode) => string[];

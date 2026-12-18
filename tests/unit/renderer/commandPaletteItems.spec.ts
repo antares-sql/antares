@@ -31,10 +31,11 @@ const ctx = (fields: Partial<PaletteContext> = {}): PaletteContext => ({
       tabs: [{ uid: 't1', type: 'query', index: 1, content: 'SELECT *\nFROM actor' }],
       hasClosedTabs: false,
       structure: [{ name: 'public', tables: [{ name: 'actor', type: 'table' }, { name: 'actor_info', type: 'view' }] }],
-      tools: { usersManagement: true, processesList: true, variables: false },
+      tools: { usersManagement: true, processesList: true, variables: false, attachedDatabases: false, extensions: false },
       readonly: false,
       schema: 'public',
-      explorer: { schemas: true, schemaExport: true, schemaImport: true },
+      isAttachedSchema: false,
+      explorer: { schemas: true, schemaExport: true, schemaImport: true, dataFiles: true },
       creatable: ['table', 'view', 'trigger-function']
    },
    notes: [],
@@ -89,19 +90,28 @@ describe('command palette items', () => {
 
    it('explorer actions on the connection and on the current schema', () => {
       const all = commandsWith({});
-      expect(all).toEqual(expect.arrayContaining(['refresh-structure', 'disconnect-workspace', 'create-new-schema', 'open-schema-diagram', 'export-schema', 'import-schema']));
+      expect(all).toEqual(expect.arrayContaining(['refresh-structure', 'disconnect-workspace', 'create-new-schema', 'open-data-file', 'open-schema-diagram', 'export-schema', 'import-schema']));
 
       const noSchema = commandsWith({ schema: null });
       expect(noSchema).toEqual(expect.arrayContaining(['refresh-structure', 'disconnect-workspace', 'create-new-schema']));
       expect(noSchema).not.toContain('open-schema-diagram');
+      expect(noSchema).not.toContain('create-table-from-file');
       expect(noSchema).not.toContain('export-schema');
 
+      expect(all).toContain('create-table-from-file');
       expect(commandsWith({ readonly: true })).not.toContain('import-schema');
-      const limited = commandsWith({ explorer: { schemas: false, schemaExport: false, schemaImport: false } });
+      expect(commandsWith({ readonly: true })).not.toContain('create-table-from-file');
+      const limited = commandsWith({ explorer: { schemas: false, schemaExport: false, schemaImport: false, dataFiles: false } });
       expect(limited).not.toContain('create-new-schema');
+      expect(limited).not.toContain('open-data-file');
       expect(limited).not.toContain('export-schema');
       expect(limited).not.toContain('import-schema');
       expect(commandsWith({ connected: false })).not.toContain('refresh-structure');
+
+      const attached = commandsWith({ isAttachedSchema: true });
+      expect(attached).toContain('refresh-structure');
+      for (const command of ['open-schema-diagram', 'export-schema', 'import-schema', 'create-table-from-file', 'create-element-table'])
+         expect(attached).not.toContain(command);
 
       const diagram = buildItems(ctx()).find(item => item.id === 'command:open-schema-diagram');
       expect(diagram.detail).toBe('public');

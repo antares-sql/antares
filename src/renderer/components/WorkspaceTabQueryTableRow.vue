@@ -35,7 +35,7 @@
             <span
                v-if="!isInlineEditor[cKey] && fields[cKey]"
                class="cell-content"
-               :class="`${isNull(col)} ${typeClass(fields[cKey].type)}`"
+               :class="`${isNull(col)} ${columnTypeClass(fields[cKey].type)}`"
                @dblclick="editON(cKey)"
             >{{ cutText(plainNumber(typeFormat(col, fields[cKey].type.toLowerCase(), fields[cKey].length)) as string, 250) }}</span>
             <ForeignKeySelect
@@ -285,6 +285,7 @@ import BaseSelect from '@/components/BaseSelect.vue';
 import TextEditor from '@/components/BaseTextEditor.vue';
 import ForeignKeySelect from '@/components/ForeignKeySelect.vue';
 import { useFilters } from '@/composables/useFilters';
+import { columnTypeClass } from '@/libs/columnType';
 
 const { t } = useI18n();
 const { cutText } = useFilters();
@@ -444,12 +445,6 @@ const isForeignKey = (key: string) => {
 
 const isNull = (value: null | string | number) => {
    return value === null ? ' is-null' : '';
-};
-
-const typeClass = (type: string) => {
-   if (type)
-      return `type-${type.toLowerCase().replaceAll(' ', '_').replaceAll('"', '')}`;
-   return '';
 };
 
 const editON = async (field: string) => {

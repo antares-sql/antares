@@ -24,6 +24,7 @@ export interface SearchableSchema {
    triggerFunctions?: { name: string }[];
    schedulers: { name: string }[];
    userTypes?: { name: string }[];
+   sequences?: { name: string }[];
 }
 
 export const parseExplorebarSearch = (input: string): ExplorebarSearch => {
@@ -59,7 +60,8 @@ const schemaElements = (schema: SearchableSchema) => [
    ...schema.functions,
    ...(schema.triggerFunctions || []),
    ...schema.schedulers,
-   ...(schema.userTypes || [])
+   ...(schema.userTypes || []),
+   ...(schema.sequences || [])
 ];
 
 export const isSchemaVisible = (search: ExplorebarSearch, schema: SearchableSchema, loaded: boolean): boolean => {

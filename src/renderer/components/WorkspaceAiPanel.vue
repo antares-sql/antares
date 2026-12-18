@@ -411,7 +411,10 @@ const agentOptions = computed(() => aiAgents.value
 const loginCommand = computed(() => AGENT_PRESETS.find(p => p.id === agent.value?.preset)?.login ?? '');
 const connectionAllowed = computed(() => isAiAllowed(connectionsStore.getConnectionByUid(props.connection.uid)?.ai));
 const dialect = computed(() => workspace.value?.customizations?.sqlDialect as string | undefined);
-const schema = computed(() => workspace.value?.breadcrumbs?.schema ?? null);
+const schema = computed(() => {
+   const name = workspace.value?.breadcrumbs?.schema ?? null;
+   return workspacesStore.getAttachedDatabase(props.connection.uid, name) ? null : name;
+});
 const activeTab = computed(() => workspace.value?.tabs.find(tab => tab.uid === workspace.value.selectedTab));
 
 watch(aiAgentId, id => {
@@ -463,7 +466,9 @@ let loadingSchema = false;
 
 // Tables hidden from the agent can't be mentioned either
 const aiPolicy = computed(() => resolveAiPolicy(connectionsStore.getConnectionByUid(props.connection.uid)?.ai));
-const loadedTables = computed(() => (workspace.value?.structure ?? []).flatMap(s =>
+// The agent doesn't know the attached databases: they belong to connections with a policy of their own
+const ownStructure = computed(() => (workspace.value?.structure ?? []).filter(s => !s.attached));
+const loadedTables = computed(() => ownStructure.value.flatMap(s =>
    s.tables
       .filter(table => !isTableExcluded(aiPolicy.value, s.name, table.name))
       .map(table => ({ schema: s.name, name: table.name }))));
@@ -494,7 +499,7 @@ const updateSuggestions = () => {
             updateSuggestions();
          });
       }
-      const schemas = (workspace.value?.structure ?? []).map(s => s.name);
+      const schemas = ownStructure.value.map(s => s.name);
       // The active tab is in the context already when its chip is on
       const tabInContext = activeChips.value.some(c => c.id === 'tab') ? activeTab.value?.uid : null;
       const tabs = (workspace.value?.tabs ?? [])

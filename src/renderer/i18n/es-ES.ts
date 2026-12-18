@@ -554,7 +554,7 @@ export const esES = {
       importData: 'Importar datos',
       importDataExplanation: 'Importará un fichero con extensión .antares que contiene conexiones. Necesitará la contraseña con la que se encriptó el mismo.',
       debugConnections: 'Datos de depuración',
-      debugConnectionsExplanation: 'Añade las conexiones a las bases de datos de prueba de docker/docker-compose.yml (inícialas con "npm run test:db:up", carga las bases de datos de ejemplo con "npm run test:db:samples") y a las bases de datos de ejemplo de SQLite, con notas, TODO y consultas guardadas con gráficos. Las conexiones y notas de depuración existentes se reemplazan, las demás se mantienen. Disponible solo en desarrollo.',
+      debugConnectionsExplanation: 'Añade las conexiones a las bases de datos de prueba de docker/docker-compose.yml (inícialas con "npm run test:db:up", carga las bases de datos de ejemplo con "npm run test:db:samples") y a las bases de datos de ejemplo de SQLite y DuckDB, con notas, TODO y consultas guardadas con gráficos. Las conexiones y notas de depuración existentes se reemplazan, las demás se mantienen. Disponible solo en desarrollo.',
       applyDebugConnections: 'Aplicar datos de depuración',
       debugConnectionsApplied: 'Datos de depuración aplicados',
       includeConnectionPasswords: 'Incluir contraseñas de conexión',

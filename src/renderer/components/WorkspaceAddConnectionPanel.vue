@@ -110,19 +110,14 @@
                               >
                            </div>
                         </div>
-                        <div v-if="clientCustomizations.fileConnection" class="form-group columns">
-                           <div class="column col-5 col-sm-12">
-                              <label class="form-label cut-text">{{ t('database.database') }}</label>
-                           </div>
-                           <div class="column col-7 col-sm-12">
-                              <BaseUploadInput
-                                 :model-value="connection.databasePath"
-                                 :message="t('general.browse')"
-                                 @clear="pathClear('databasePath')"
-                                 @change="pathSelection($event, 'databasePath')"
-                              />
-                           </div>
-                        </div>
+                        <ConnectionDatabaseFile
+                           v-if="clientCustomizations.fileConnection"
+                           v-model:database-path="connection.databasePath"
+                           v-model:readonly="connection.readonly"
+                           :client="connection.client"
+                           :client-name="clients.find(({ slug }) => slug === connection.client)?.name"
+                           :customizations="clientCustomizations"
+                        />
                         <div v-if="!clientCustomizations.fileConnection" class="form-group columns">
                            <div class="column col-5 col-sm-12">
                               <label class="form-label cut-text">{{ t('connection.port') }}</label>
@@ -226,7 +221,7 @@
                               >
                            </div>
                         </div>
-                        <div v-if="clientCustomizations.readOnlyMode" class="form-group columns mb-0">
+                        <div v-if="clientCustomizations.readOnlyMode && !isMemoryDatabase(connection.databasePath)" class="form-group columns mb-0">
                            <div class="column col-5 col-sm-12" />
                            <div class="column col-7 col-sm-12">
                               <label class="form-checkbox form-inline my-0">
@@ -519,6 +514,7 @@
 import customizations from 'common/customizations';
 import { ConnectionParams } from 'common/interfaces/antares';
 import { authFields, AuthType, authTypeLabels } from 'common/libs/connectionAuth';
+import { isMemoryDatabase } from 'common/libs/fileDatabases';
 import { uidGen } from 'common/libs/uidGen';
 import { webUtils } from 'electron';
 import { storeToRefs } from 'pinia';
@@ -528,6 +524,7 @@ import { useI18n } from 'vue-i18n';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import BaseUploadInput from '@/components/BaseUploadInput.vue';
+import ConnectionDatabaseFile from '@/components/ConnectionDatabaseFile.vue';
 import DebugConsole from '@/components/DebugConsole.vue';
 import ModalAskCredentials from '@/components/ModalAskCredentials.vue';
 import WorkspaceConnectionAiSettings from '@/components/WorkspaceConnectionAiSettings.vue';
@@ -554,7 +551,8 @@ const clients = computed(() => [
    { name: 'PostgreSQL', slug: 'pg' },
    { name: 'SQLite', slug: 'sqlite' },
    { name: 'Firebird SQL', slug: 'firebird' },
-   { name: 'SQL Server', slug: 'mssql' }
+   { name: 'SQL Server', slug: 'mssql' },
+   { name: 'DuckDB', slug: 'duckdb' }
 ].map(client => customizations[client.slug as keyof typeof customizations].preview
    ? { ...client, name: `${client.name} (${t('connection.preview')})` }
    : client));
@@ -612,6 +610,12 @@ const authFieldsOf = computed(() => authFields(connection.value?.authType));
 watch(() => connection.value?.authType, authType => {
    if (authFields(authType).user !== 'connection.user' && connection.value.user === clientCustomizations.value.defaultUser)
       connection.value.user = '';
+});
+
+/** A database in memory is not offered by every engine */
+watch(() => connection.value.client, () => {
+   if (isMemoryDatabase(connection.value.databasePath) && !clientCustomizations.value.memoryDatabase)
+      connection.value.databasePath = '';
 });
 
 const isBusy = computed(() => {

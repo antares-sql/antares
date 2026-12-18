@@ -1,4 +1,6 @@
 import { AlterTableParams, CreateTableParams, IpcResponse } from 'common/interfaces/antares';
+import { DataFileParams, DataFilePreview, ParquetExportParams, TableFromFileParams } from 'common/interfaces/dataFiles';
+import { DataSummary, DataSummaryParams } from 'common/interfaces/dataSummary';
 import { InsertRowsParams } from 'common/interfaces/tableApis';
 import { ipcRenderer } from 'electron';
 
@@ -102,6 +104,27 @@ export default class {
 
    static createTable (params: CreateTableParams): Promise<IpcResponse> {
       return ipcRenderer.invoke('create-table', unproxify(params));
+   }
+
+   static getDataFileQuery (params: DataFileParams & { uid: string }): Promise<IpcResponse<string>> {
+      return ipcRenderer.invoke('get-data-file-query', unproxify(params));
+   }
+
+   static previewDataFile (params: DataFileParams & { uid: string }): Promise<IpcResponse<DataFilePreview>> {
+      return ipcRenderer.invoke('preview-data-file', unproxify(params));
+   }
+
+   static createTableFromFile (params: TableFromFileParams & { uid: string }): Promise<IpcResponse> {
+      return ipcRenderer.invoke('create-table-from-file', unproxify(params));
+   }
+
+   /** Number of rows written */
+   static exportParquet (params: ParquetExportParams & { uid: string }): Promise<IpcResponse<number>> {
+      return ipcRenderer.invoke('export-parquet', unproxify(params));
+   }
+
+   static getDataSummary (params: DataSummaryParams & { uid: string }): Promise<IpcResponse<DataSummary>> {
+      return ipcRenderer.invoke('get-data-summary', unproxify(params));
    }
 
    static alterTable (params: AlterTableParams): Promise<IpcResponse> {

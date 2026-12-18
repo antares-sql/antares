@@ -1,5 +1,9 @@
 <template>
-   <details ref="schemaAccordion" class="accordion workspace-explorebar-database">
+   <details
+      ref="schemaAccordion"
+      class="accordion workspace-explorebar-database"
+      @mouseover="titleCutName"
+   >
       <summary
          tabindex="-1"
          class="accordion-header database-name"
@@ -20,8 +24,23 @@
             icon-name="database"
             :size="18"
          />
-         <div class="">
-            <span v-html="highlightSchema(database.name)" />
+         <div class="schema-label" :class="{'has-size': database.size}">
+            <div class="schema-name">
+               <span
+                  v-if="nameParts.database"
+                  class="schema-database"
+                  v-html="highlightSchema(nameParts.database)"
+               />
+               <span v-html="highlightSchema(nameParts.schema)" />
+            </div>
+            <span
+               v-if="database.attached"
+               class="attached-icon"
+               :title="t('database.attachedDatabase')"
+            >
+               <BaseIcon icon-name="link" :size="14" />
+               <span class="text-assistive">{{ t('database.attachedDatabase') }}</span>
+            </span>
             <div
                v-if="database.size"
                class="schema-size tooltip tooltip-left mr-1"
@@ -95,7 +114,7 @@
                      icon-name="folder-open"
                      :size="18"
                   />
-                  {{ t('database.view', 2) }}
+                  <span>{{ t('database.view', 2) }}</span>
                </summary>
                <div class="accordion-body">
                   <div>
@@ -153,7 +172,7 @@
                      icon-name="folder-open"
                      :size="18"
                   />
-                  {{ t('database.materializedView', 2) }}
+                  <span>{{ t('database.materializedView', 2) }}</span>
                </summary>
                <div class="accordion-body">
                   <div>
@@ -211,7 +230,7 @@
                      icon-name="folder-open"
                      :size="18"
                   />
-                  {{ t('database.trigger', 2) }}
+                  <span>{{ t('database.trigger', 2) }}</span>
                </summary>
                <div class="accordion-body">
                   <div>
@@ -274,7 +293,7 @@
                      icon-name="folder-open"
                      :size="18"
                   />
-                  {{ t('database.storedRoutine', 2) }}
+                  <span>{{ t('database.storedRoutine', 2) }}</span>
                </summary>
                <div class="accordion-body">
                   <div>
@@ -325,7 +344,7 @@
                      icon-name="folder-open"
                      :size="18"
                   />
-                  {{ t('database.triggerFunction', 2) }}
+                  <span>{{ t('database.triggerFunction', 2) }}</span>
                </summary>
                <div class="accordion-body">
                   <div>
@@ -374,7 +393,7 @@
                      icon-name="folder-open"
                      :size="18"
                   />
-                  {{ t('database.function', 2) }}
+                  <span>{{ t(functionTermKey('database.function', customizations), 2) }}</span>
                </summary>
                <div class="accordion-body">
                   <div>
@@ -424,7 +443,7 @@
                      icon-name="folder-open"
                      :size="18"
                   />
-                  {{ t('database.userType', 2) }}
+                  <span>{{ t('database.userType', 2) }}</span>
                </summary>
                <div class="accordion-body">
                   <div>
@@ -457,6 +476,56 @@
             </details>
          </div>
 
+         <div v-if="filteredSequences.length && customizations.sequences" class="database-misc">
+            <details class="accordion">
+               <summary
+                  tabindex="-1"
+                  class="accordion-header misc-name"
+                  :class="{'text-bold': breadcrumbs.schema === database.name && breadcrumbs.sequence}"
+                  @contextmenu.prevent="showMiscFolderContext($event, 'sequence')"
+               >
+                  <BaseIcon
+                     class="misc-icon mr-1"
+                     icon-name="folder+number"
+                     :size="18"
+                  />
+                  <BaseIcon
+                     class="misc-icon open-folder mr-1"
+                     icon-name="folder-open"
+                     :size="18"
+                  />
+                  <span>{{ t('database.sequence', 2) }}</span>
+               </summary>
+               <div class="accordion-body">
+                  <div>
+                     <ul class="menu menu-nav pt-0">
+                        <li
+                           v-for="sequence of filteredSequences"
+                           :key="sequence.name"
+                           class="menu-item"
+                           tabindex="-1"
+                           data-tree-item
+                           :class="{'selected': breadcrumbs.schema === database.name && breadcrumbs.sequence === sequence.name}"
+                           @mousedown.left="selectMisc({schema: database.name, misc: sequence, type: 'sequence'})"
+                           @dblclick="openMiscPermanentTab({schema: database.name, misc: sequence, type: 'sequence'})"
+                           @contextmenu.prevent="showMiscContext($event, {...sequence, type: 'sequence'})"
+                        >
+                           <a class="table-name">
+                              <BaseIcon
+                                 class="misc-icon mr-1"
+                                 icon-name="number"
+                                 :size="18"
+                                 :style="`min-width: 18px`"
+                              />
+                              <span v-html="highlightElement(sequence.name)" />
+                           </a>
+                        </li>
+                     </ul>
+                  </div>
+               </div>
+            </details>
+         </div>
+
          <div v-if="filteredSchedulers.length && customizations.schedulers" class="database-misc">
             <details class="accordion">
                <summary
@@ -475,7 +544,7 @@
                      icon-name="folder-open"
                      :size="18"
                   />
-                  {{ t('database.scheduler', 2) }}
+                  <span>{{ t('database.scheduler', 2) }}</span>
                </summary>
                <div class="accordion-body">
                   <div>
@@ -523,7 +592,7 @@
 </template>
 
 <script setup lang="ts">
-import { EventInfos, FunctionInfos, RoutineInfos, TableInfos, TriggerFunctionInfos, TriggerInfos, UserTypeInfos, UserTypeKind } from 'common/interfaces/antares';
+import { EventInfos, FunctionInfos, RoutineInfos, SequenceInfos, TableInfos, TriggerFunctionInfos, TriggerInfos, UserTypeInfos, UserTypeKind } from 'common/interfaces/antares';
 import { isTableExcluded, resolveAiPolicy } from 'common/libs/aiPolicy';
 import { formatBytes } from 'common/libs/formatBytes';
 import { storeToRefs } from 'pinia';
@@ -533,6 +602,7 @@ import { useI18n } from 'vue-i18n';
 import BaseIcon from '@/components/BaseIcon.vue';
 import { isAiAllowed } from '@/libs/ai/agentSettings';
 import { elementMatches, highlightElementName, highlightSchemaName, parseExplorebarSearch, schemaNameMatches } from '@/libs/explorebarSearch';
+import { functionTermKey } from '@/libs/functionTerm';
 import { useConnectionsStore } from '@/stores/connections';
 import { useSettingsStore } from '@/stores/settings';
 import { Breadcrumb, useWorkspacesStore, WorkspaceStructure } from '@/stores/workspaces';
@@ -612,6 +682,8 @@ const filteredSchedulers = computed(() => props.database.schedulers.filter(sched
 
 const filteredUserTypes = computed(() => (props.database.userTypes || []).filter(userType => matchesSearch(userType.name)));
 
+const filteredSequences = computed(() => (props.database.sequences || []).filter(sequence => matchesSearch(sequence.name)));
+
 const userTypeIcons: Record<UserTypeKind, string> = {
    enum: 'list-bullets',
    composite: 'braces',
@@ -685,11 +757,12 @@ const selectTable = ({ schema, table }: { schema: string; table: TableInfos }) =
    setBreadcrumbs({ schema, [table.type]: table.name });
 };
 
-type MiscType = 'trigger' | 'triggerFunction' | 'function' | 'routine' | 'scheduler' | 'userType';
+type MiscType = 'trigger' | 'triggerFunction' | 'function' | 'routine' | 'scheduler' | 'userType' | 'sequence';
 
 const selectMisc = ({ schema, misc, type }: { schema: string; misc: { name: string }; type: MiscType }) => {
    const miscTempTabs = {
       userType: 'temp-user-type-props',
+      sequence: 'temp-sequence-props',
       trigger: 'temp-trigger-props',
       triggerFunction: 'temp-trigger-function-props',
       function: 'temp-function-props',
@@ -722,6 +795,7 @@ const openDataTab = ({ schema, table }: { schema: string; table: TableInfos }) =
 const openMiscPermanentTab = ({ schema, misc, type }: { schema: string; misc: { name: string }; type: MiscType }) => {
    const miscTabs = {
       userType: 'user-type-props',
+      sequence: 'sequence-props',
       trigger: 'trigger-props',
       triggerFunction: 'trigger-function-props',
       function: 'function-props',
@@ -747,11 +821,12 @@ const showTableContext = (event: MouseEvent, table: TableInfos) => {
    emit('show-table-context', { event, schema: props.database.name, table });
 };
 
-const showMiscContext = (event: MouseEvent, misc: TriggerInfos | TriggerFunctionInfos | RoutineInfos | FunctionInfos | EventInfos | UserTypeInfos) => {
+const showMiscContext = (event: MouseEvent, misc: TriggerInfos | TriggerFunctionInfos | RoutineInfos | FunctionInfos | EventInfos | UserTypeInfos | SequenceInfos) => {
    emit('show-misc-context', { event, schema: props.database.name, misc });
 };
 
 const showMiscFolderContext = (event: MouseEvent, type: string) => {
+   if (props.database.attached) return; // Nothing can be added
    emit('show-misc-folder-context', { event, schema: props.database.name, type });
 };
 
@@ -772,6 +847,7 @@ const setBreadcrumbs = (payload: Breadcrumb) => {
       triggerFunction: null,
       materializedView: null,
       userType: null,
+      sequence: null,
       view: null,
       ...payload
    };
@@ -782,6 +858,23 @@ const setBreadcrumbs = (payload: Breadcrumb) => {
 };
 
 const highlightSchema = (name: string) => highlightSchemaName(search.value, name);
+
+/** `database.schema` of an attached database: when there isn't room for both, it's the database that is cut */
+const nameParts = computed(() => {
+   const { name, attached } = props.database;
+   return attached && name.startsWith(`${attached.name}.`)
+      ? { database: attached.name, schema: name.slice(attached.name.length) }
+      : { database: '', schema: name };
+});
+
+/** A name that doesn't fit is shown whole by its tooltip */
+const titleCutName = (event: MouseEvent) => {
+   const label = (event.target as HTMLElement).closest<HTMLElement>('.schema-name, .table-name > span:not([class]), .misc-name > span');
+   if (!label) return;
+   const isCut = [label, ...label.children].some(el => el.scrollWidth > el.clientWidth && el.clientWidth > 0);
+   if (isCut) label.title = label.textContent;
+   else label.removeAttribute('title');
+};
 
 const highlightElement = (name: string) => highlightElementName(search.value, props.database.name, name);
 
@@ -811,6 +904,36 @@ defineExpose({ selectSchema, schemaAccordion });
       line-height: 1rem;
     }
 
+    .schema-label {
+      display: flex;
+      align-items: center;
+      flex: 1;
+      min-width: 0;
+
+      &.has-size {
+        padding-right: 1.1rem;
+      }
+    }
+
+    .schema-name {
+      display: flex;
+      min-width: 0;
+
+      > span {
+        flex: 0 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      // Gives its room to the name of the schema, which tells the ones of the same database apart
+      > .schema-database {
+        flex-shrink: 1000;
+        min-width: 1.5rem;
+      }
+    }
+
     .schema-size {
       visibility: hidden;
       width: 22.5px;
@@ -826,9 +949,14 @@ defineExpose({ selectSchema, schemaAccordion });
   a.table-name {
     display: flex;
     align-items: center;
-    padding: 0.1rem 1rem 0.1rem 0.1rem;
+    padding: 0.1rem 0.2rem 0.1rem 0.1rem;
     cursor: pointer;
     font-size: 0.7rem;
+
+    > svg,
+    > .loading {
+      flex-shrink: 0;
+    }
 
     > span {
       overflow: hidden;
@@ -869,10 +997,22 @@ defineExpose({ selectSchema, schemaAccordion });
     }
   }
 
+  .attached-icon {
+    display: flex;
+    flex-shrink: 0;
+    margin-left: 0.3rem;
+    opacity: 0.6;
+  }
+
   .misc-name {
     line-height: 1;
-    padding: 0.1rem 1rem 0.1rem 0.1rem;
+    padding: 0.1rem 0.2rem 0.1rem 0.1rem;
     position: relative;
+
+    // Taller than the line, or the overflow would cut the descenders
+    > span {
+      line-height: 1.2;
+    }
   }
 
   .database-name,
@@ -886,9 +1026,19 @@ defineExpose({ selectSchema, schemaAccordion });
     }
   }
 
+  // The minimum width of the menus would push names and marks out of a narrow bar
+  .menu {
+    min-width: 0;
+  }
+
   .menu-item {
     line-height: 1.2;
     position: relative;
+
+    // Room for the mark on the right, only where there is one
+    &:has(> .table-size, > .disabled-indicator) > a.table-name {
+      padding-right: 1.1rem;
+    }
 
     &:hover,
     &.selected {

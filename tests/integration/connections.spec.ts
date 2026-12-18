@@ -83,7 +83,7 @@ for (const engine of getTestEngines()) {
 
       it('cancels a running tab query', async ({ skip }) => {
          if (!hasCapability(client, 'cancelQueries')) skip();
-         const sleep = engine.name === 'pg' ? 'SELECT pg_sleep(20)' : engine.name === 'mssql' ? 'WAITFOR DELAY \'00:00:20\'' : 'SELECT SLEEP(20)';
+         const sleep = engine.name === 'pg' ? 'SELECT pg_sleep(20)' : engine.name === 'mssql' ? 'WAITFOR DELAY \'00:00:20\'' : engine.name === 'duckdb' ? 'SELECT max(a.range * b.range) FROM range(10000000) a, range(1000000) b' : 'SELECT SLEEP(20)';
          const started = Date.now();
          const running = client.raw(sleep, { autocommit: true, tabUid: 'slow' }).catch((err: Error) => err);
 
@@ -219,7 +219,7 @@ describe.skipIf(sshTargets.length === 0)('SSH tunnels', () => {
 
 // Host key verification against the real SSH server (the verifier main registers runs in the ssh2 handshake)
 describe.skipIf(sshTargets.length === 0)('SSH host keys', () => {
-   const { remote } = sshTargets[0];
+   const { remote } = sshTargets[0] ?? { remote: [] }; // Runs also when skipped
    // ssh2-promise reuses an open SSH connection to the same user@host:port: a uniqueId of their own forces a handshake
    const ssh = (uniqueId: string) => ({ ...getTestSsh(), uniqueId });
 

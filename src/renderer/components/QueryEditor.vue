@@ -160,11 +160,15 @@ const completionProvider: SqlCompletionProvider = {
       return fetchColumns(table);
    },
    getSchemaElements: async (schema: string) => {
-      if (!props.workspace?.structure.some(s => s.name === schema)) return null;
+      const structure = props.workspace?.structure ?? [];
+      const innerSchemas = structure
+         .filter(s => s.attached?.name === schema && s.name.startsWith(`${schema}.`))
+         .map(s => ({ name: s.name.slice(schema.length + 1), type: 'schema' as const }));
+      if (!structure.some(s => s.name === schema)) return innerSchemas.length ? innerSchemas : null;
       // The explorer loads the elements of a schema only when it is opened
       await ensureSchemaLoaded({ uid: props.workspace.uid, schema });
       const loaded = props.workspace.structure.find(s => s.name === schema);
-      return loaded ? schemaElements(loaded) : null;
+      return [...loaded ? schemaElements(loaded) : [], ...innerSchemas];
    },
    getQueryColumns: async (query: string) => {
       if (!props.workspace) return [];

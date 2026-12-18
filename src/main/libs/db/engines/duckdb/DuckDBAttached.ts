@@ -1,0 +1,109 @@
+import { ConnectionParams } from 'common/interfaces/antares';
+
+import { DuckDBDialect, SchemaRef } from './DuckDBDialect';
+
+/** Seconds: without it an unreachable server would block for minutes */
+const CONNECT_TIMEOUT = 10;
+
+/** Databases read through a server, with the schemas that are not of the user */
+const SERVER_SYSTEM_SCHEMAS: Record<string, RegExp> = {
+   postgres: /^(?:pg_catalog|information_schema|pg_toast.*|pg_temp.*)$/,
+   mysql: /^(?:information_schema|performance_schema|mysql|sys)$/i
+};
+
+const RESERVED_NAMES = ['main', 'temp', 'system', 'pg_catalog', 'information_schema'];
+
+export const isServerType = (type: string) => type in SERVER_SYSTEM_SCHEMAS;
+
+export const isSystemSchema = (type: string, schema: string) => !!SERVER_SYSTEM_SCHEMAS[type]?.test(schema);
+
+/** Tables SQLite keeps for itself */
+export const isSystemTable = (type: string, table: string) => type === 'sqlite' && /^sqlite_/i.test(table);
+
+/**
+ * Names the schemas of the attached databases have in the app: the one of the database for its default schema,
+ * `database.schema` for the others. They never hide the schemas of the connected database.
+ */
+export function attachedSchemaNames (refs: SchemaRef[], localSchemas: string[]): Map<string, SchemaRef> {
+   const names = new Map<string, SchemaRef>();
+   const isTaken = (name: string) => names.has(name) || localSchemas.includes(name);
+
+   for (const ref of refs) {
+      const fullName = `${ref.catalog}.${ref.schema}`;
+      const name = ref.schema === 'main' && !isTaken(ref.catalog) ? ref.catalog : fullName;
+      if (!isTaken(name)) names.set(name, ref);
+   }
+   return names;
+}
+
+/** In `"a"."b"`, "a" can be a database or a schema: DuckDB refuses the references that could be both */
+export function checkAttachedName (name: string, taken: string[]) {
+   if (!name?.trim()) throw new Error('The attached database needs a name');
+   if ([...RESERVED_NAMES, ...taken].some(other => other.toLowerCase() === name.toLowerCase()))
+      throw new Error(`"${name}" is already the name of a database or of a schema: choose another one`);
+}
+
+/** Connection string of libpq */
+const connectionString = (values: Record<string, string>) => Object.entries(values)
+   .filter(([, value]) => value)
+   .map(([key, value]) => `${key}='${value.replaceAll('\\', '\\\\').replaceAll('\'', '\\\'')}'`)
+   .join(' ');
+
+function postgresSsl ({ ssl, untrustedConnection, cert, key, ca }: ConnectionParams): Record<string, string> {
+   if (!ssl) return {};
+   return {
+      sslmode: untrustedConnection ? 'require' : 'verify-full',
+      sslcert: cert,
+      sslkey: key,
+      // With a certificate authority `require` verifies it too
+      sslrootcert: untrustedConnection ? '' : ca || 'system'
+   };
+}
+
+function mysqlSsl ({ ssl, untrustedConnection, cert, key, ca }: ConnectionParams): Record<string, string> {
+   if (!ssl) return {};
+   return { SSL_MODE: untrustedConnection ? 'required' : 'verify_identity', SSL_CERT: cert, SSL_KEY: key, SSL_CA: ca };
+}
+
+/**
+ * Statements to attach the server of a saved connection. The credentials are in a secret, needed only to attach: the
+ * connection string ends in the errors and in duckdb_databases().
+ */
+export function attachServer (dialect: DuckDBDialect, name: string, connection: ConnectionParams) {
+   const isPostgres = connection.client === 'pg';
+   const type = isPostgres ? 'postgres' : 'mysql';
+   const secret = dialect.quoteIdentifier(`antares_${name}`);
+
+   const options = Object.entries({
+      HOST: connection.host,
+      PORT: String(+connection.port),
+      USER: connection.user,
+      PASSWORD: connection.password,
+      // Without a database every function would fail on a connection that uses a MySQL schema: this one is always there
+      ...(isPostgres ? { DATABASE: connection.database || 'postgres' } : { DATABASE: 'information_schema', ...mysqlSsl(connection) })
+   })
+      .filter(([, value]) => value)
+      .map(([key, value]) => `, ${key} ${dialect.quoteString(value)}`)
+      .join('');
+
+   const path = `connect_timeout=${CONNECT_TIMEOUT} ${isPostgres ? connectionString(postgresSsl(connection)) : ''}`.trim();
+
+   return {
+      createSecret: `CREATE OR REPLACE TEMPORARY SECRET ${secret} (TYPE ${type}${options})`,
+      attach: `ATTACH ${dialect.quoteString(path)} AS ${dialect.quoteIdentifier(name)} (TYPE ${type}, READ_ONLY, SECRET ${secret})`,
+      dropSecret: `DROP TEMPORARY SECRET IF EXISTS ${secret}`
+   };
+}
+
+export const attachFile = (dialect: DuckDBDialect, name: string, file: string) =>
+   `ATTACH ${dialect.quoteString(file)} AS ${dialect.quoteIdentifier(name)} (READ_ONLY)`;
+
+/** Runs a query on the server itself, instead of reading its tables from there */
+export const serverQuery = (dialect: DuckDBDialect, type: string, name: string, sql: string) =>
+   `SELECT * FROM ${type}_query(${dialect.quoteString(name)}, ${dialect.quoteString(sql)})`;
+
+/** Counting the rows here would read them all from the server */
+export function serverCount (dialect: DuckDBDialect, type: string, { catalog, schema }: SchemaRef, table: string) {
+   const quote = (name: string) => type === 'mysql' ? `\`${name.replaceAll('`', '``')}\`` : dialect.quoteIdentifier(name);
+   return serverQuery(dialect, type, catalog, `SELECT COUNT(*) AS count FROM ${quote(schema)}.${quote(table)}`);
+}
