@@ -51,6 +51,8 @@ export function useParquetExport (uid: string) {
          addNotification({ status: 'success', message: t('database.rowsExported', { rows: localeString(response), file: fileName(file) }, response) });
       else if (!isCancelled)
          addNotification({ status: 'error', message: String(response) });
+
+      return { cancelled: isCancelled && status !== 'success' };
    };
 
    /** The file is not written, one that was there stays as it was */

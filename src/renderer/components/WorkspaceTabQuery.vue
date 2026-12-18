@@ -411,10 +411,6 @@
             :disabled="!hasResults"
             :parquet="!!workspace.customizations.parquetExport && resultsWithRows.length > 0"
             :exporting="isExporting"
-            @copy="copyTable"
-            @export="downloadTable"
-            @export-parquet="downloadParquet"
-            @cancel-export="cancelExport"
          >
             <div class="d-flex" :title="t('database.queryDuration')">
                <BaseIcon
@@ -527,6 +523,20 @@
             @delete-selected="deleteSelected"
          />
       </div>
+      <ConfirmModal
+         v-if="isCancelExportAsked && isExporting"
+         :confirm-text="t('database.cancelExport')"
+         :cancel-text="t('database.keepExporting')"
+         @confirm="cancelExport"
+         @hide="isCancelExportAsked = false"
+      >
+         <template #header>
+            {{ t('database.cancelExport') }}
+         </template>
+         <template #body>
+            {{ t('database.cancelExportRollback') }}
+         </template>
+      </ConfirmModal>
       <ModalAiRunConfirm
          v-if="aiConfirm"
          :sql="aiConfirm.sql"
@@ -582,6 +592,7 @@ import { storeToRefs } from 'pinia';
 import { Component, computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, Prop, Ref, ref, toRaw, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import ConfirmModal from '@/components/BaseConfirmModal.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseLoader from '@/components/BaseLoader.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
@@ -1140,22 +1151,37 @@ const downloadTable = (format: ExportFormat) => {
 
 const { isExporting, exportParquet, cancelExport } = useParquetExport(props.connection.uid);
 
-/** The shown result, whole: its statement runs again on the connection of the tab */
-const downloadParquet = () => {
+/** The statement of the shown result, to run it again, whole, on the connection of the tab */
+const shownStatement = () => {
    const client = workspace.value.client as ClientCode;
    const result = resultsWithRows.value[queryTable.value.resultsetIndex];
    const statement = statementOfResult(lastQuery.value, client, (results.value as QueryResult[]).indexOf(result));
-   if (!statement) return;
+   if (!statement) return null;
 
    const sort = lastSort.value;
-   const query = (sort && sortedQuery(statement, client, sort.position, sort.dir)) || statement;
+   return {
+      statement,
+      sorted: (sort && sortedQuery(statement, client, sort.position, sort.dir)) || statement,
+      tab: { tabUid: props.tab.uid, schema: selectedSchema.value, autocommit: autocommit.value }
+   };
+};
+
+const downloadParquet = async () => {
+   const shown = shownStatement();
+   if (!shown) return;
+
    const name = props.tab.elementName ? tableNameOf(workspace.value.customizations, props.tab.elementName).replace(/_sql$/i, '') : `query-${props.tab.index}`;
-   return exportParquet(name, {
-      tabUid: props.tab.uid,
-      schema: selectedSchema.value,
-      autocommit: autocommit.value,
-      source: { type: 'query', query }
-   });
+   const outcome = await exportParquet(name, { ...shown.tab, source: { type: 'query', query: shown.sorted } });
+   // An interrupted query aborts the transaction: the tab can go on only after a rollback
+   if (outcome?.cancelled && !shown.tab.autocommit) rollbackTab();
+};
+
+const isCancelExportAsked = ref(false);
+
+/** With manual commit, stopping it undoes the changes of the tab not yet committed */
+const askCancelExport = () => {
+   if (autocommit.value) cancelExport();
+   else isCancelExportAsked.value = true;
 };
 
 const copyTable = (format: ExportFormat) => {

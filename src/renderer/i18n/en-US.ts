@@ -349,6 +349,8 @@ export const enUS = {
       openDataFile: 'Open data file',
       parquetAllRows: 'Parquet (all rows)',
       cancelExport: 'Cancel export',
+      keepExporting: 'Keep exporting',
+      cancelExportRollback: 'The export runs in the transaction of this tab: cancelling it also undoes the changes not yet committed.',
       rowsExported: '{rows} row exported to {file} | {rows} rows exported to {file}',
       dataFiles: 'Data files',
       dataFile: 'Data file',

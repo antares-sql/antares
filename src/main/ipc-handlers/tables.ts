@@ -1,5 +1,7 @@
+import { QueryParams } from 'common/interfaces/antares';
 import { ParquetExportParams, ParquetSource } from 'common/interfaces/dataFiles';
 import { InsertRowsParams } from 'common/interfaces/tableApis';
+import { changesData } from 'common/libs/sqlStatementSummary';
 import { ipcMain } from 'electron';
 import * as fs from 'fs';
 
@@ -18,6 +20,26 @@ const tableQuery = (client: DatabaseClient, { schema, table, where, sortParams, 
    if (sortParams?.field && sortParams.dir) query.orderBy({ [sortParams.field]: sortParams.dir.toUpperCase() });
    if (where?.length) query.where(where as never);
    return query.toSQL();
+};
+
+/** Runs a read of all the rows of a tab: in its connection for a query, in one of its own, then closed, for a table */
+const runOnSource = async <T>(
+   client: DatabaseClient,
+   { source, tabUid, schema, autocommit }: Omit<ParquetExportParams, 'file' | 'overwrite'>,
+   run: (params: { query: string } & QueryParams) => Promise<T>
+) => {
+   if (source.type === 'query') {
+      if (changesData(source.query, client._client))
+         throw new Error('This query changes the data: it is not run again');
+      return await run({ query: source.query, tabUid, schema, autocommit });
+   }
+
+   try {
+      return await run({ query: tableQuery(client, source), tabUid, schema: source.schema });
+   }
+   finally {
+      await client.destroyConnectionToCommit(tabUid);
+   }
 };
 
 export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = ipcMain) => {
@@ -264,15 +286,7 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
       const client = requireCapability(connections[uid], 'parquetExport');
       if (!overwrite && fs.existsSync(file)) throw new Error(`The file "${file}" already exists`);
 
-      if (source.type === 'query')
-         return await client.exportParquet({ query: source.query, file, tabUid, schema, autocommit });
-
-      try {
-         return await client.exportParquet({ query: tableQuery(client, source), file, tabUid, schema: source.schema });
-      }
-      finally {
-         await client.destroyConnectionToCommit(tabUid);
-      }
+      return await runOnSource(client, { source, tabUid, schema, autocommit }, params => client.exportParquet({ ...params, file }));
    });
 
    handle('alter-table', async (params) => {

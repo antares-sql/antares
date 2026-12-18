@@ -181,6 +181,15 @@ export function summarizeStatements (sql: string, client: ClientCode): Statement
    return querySplitter(sql, client).flatMap(statement => classify(statement, client));
 }
 
+/**
+ * The text writes rows, also in a WITH clause (`WITH d AS (DELETE ... RETURNING *) SELECT * FROM d`):
+ * the query of a result that does it can't run again
+ */
+export function changesData (sql: string, client: ClientCode): boolean {
+   const { code } = mask(sql, client);
+   return /(?:^|[();])\s*(?:(?:INSERT|REPLACE|MERGE)\s+(?:OR\s+\w+\s+)?INTO\b|DELETE\s+FROM\b|UPDATE\s+\w)/i.test(code);
+}
+
 /** Counts for the summary line, e.g. { DROP: 1, 'UPDATE without WHERE': 2 } */
 export function summaryCounts (infos: StatementInfo[]): Record<string, number> {
    const counts: Record<string, number> = {};

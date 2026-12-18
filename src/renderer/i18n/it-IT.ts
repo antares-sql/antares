@@ -324,6 +324,8 @@ export const itIT = {
       openDataFile: 'Apri file di dati',
       parquetAllRows: 'Parquet (tutte le righe)',
       cancelExport: 'Annulla esportazione',
+      keepExporting: 'Continua a esportare',
+      cancelExportRollback: 'L\'esportazione usa la transazione di questa scheda: annullandola si perdono anche le modifiche non ancora confermate.',
       rowsExported: '{rows} riga esportata in {file} | {rows} righe esportate in {file}',
       dataFiles: 'File di dati',
       dataFile: 'File di dati',

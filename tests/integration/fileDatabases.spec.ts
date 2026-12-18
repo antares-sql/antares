@@ -270,3 +270,21 @@ describe.runIf(hasEngine('duckdb'))('duckdb parquet export', () => {
       await ro.destroy();
    });
 });
+
+describe.runIf(hasEngine('duckdb'))('duckdb parquet export in a transaction', () => {
+   it('never loses the changes not yet committed and never changes the data', async () => {
+      const db = await connect('duckdb', MEMORY_DATABASE);
+      const ipc = fakeIpc();
+      tables({ db } as never, ipc.ipc);
+      const tab = { tabUid: 'T:manual', autocommit: false };
+      await db.raw('CREATE TABLE t AS SELECT range AS id FROM range(10)');
+      await db.raw('INSERT INTO t VALUES (50)', tab);
+      const file = path.join(dir, 'transaction.parquet');
+      for (const query of ['INSERT INTO t VALUES (1) RETURNING *', 'WITH d AS (DELETE FROM t RETURNING *) SELECT * FROM d', 'CALL pragma_version()']) {
+         expect(await ipc.invoke('export-parquet', { uid: 'db', file, overwrite: true, schema: 'main', source: { type: 'query', query }, ...tab }), query).toMatchObject({ status: 'error' });
+         expect((await db.raw('SELECT count(*)::INTEGER AS n FROM t', tab)).rows, query).toEqual([{ n: 11 }]);
+      }
+      expect(fs.existsSync(file)).toBe(false);
+      await db.destroy();
+   });
+});

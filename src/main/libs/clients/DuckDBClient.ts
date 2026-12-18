@@ -491,8 +491,21 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
 
    /** DuckDB writes a temporary file first: after an error, or if cancelled, the one that was there is still whole */
    async exportParquet ({ query, file, ...args }: { query: string; file: string } & antares.QueryParams) {
-      const { report } = await this.raw(`COPY (\n${query}\n) TO ${this._str(file)} (FORMAT parquet)`, { ...args, split: false });
+      const sql = `COPY (\n${query}\n) TO ${this._str(file)} (FORMAT parquet)`;
+      await this._checkSyntax(sql);
+      const { report } = await this.raw(sql, { ...args, split: false });
       return report.affectedRows;
+   }
+
+   /** Out of the connection of the tab, where even a syntax error (not every query can be wrapped) aborts the transaction */
+   private async _checkSyntax (sql: string) {
+      const lease = await this._connections.acquire();
+      try {
+         await lease.connection.extractStatements(sql);
+      }
+      finally {
+         lease.release();
+      }
    }
 
    // Schemas
