@@ -10,6 +10,11 @@ export class SQLiteDialect extends QueryDialect {
       return String(Number(value === 'true' || value === true));
    }
 
+   // No LEFT function
+   leftText (expression: string, length: number) {
+      return `SUBSTR(${expression}, 1, ${length})`;
+   }
+
    protected whereClauses (clauses: string[]) {
       return clauses.map(clause => clause.replace('= null', 'IS NULL'));
    }

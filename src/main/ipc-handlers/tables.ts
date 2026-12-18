@@ -212,7 +212,7 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
             .orderBy('foreign_column ASC');
 
          if (description)
-            query.select(`LEFT(${dialect.quoteIdentifier(description)}, 20) AS foreign_description`);
+            query.select(`${dialect.leftText(dialect.quoteIdentifier(description), 20)} AS foreign_description`);
 
          const results = await query.run<Record<string, string>>();
 

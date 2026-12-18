@@ -44,17 +44,23 @@ for (const engine of getTestEngines()) {
          };
          try {
             await drop();
-            await client.raw(`CREATE TABLE ${table('it_fk_parent')} (${q('id')} INTEGER NOT NULL PRIMARY KEY)`);
+            await client.raw(`CREATE TABLE ${table('it_fk_parent')} (${q('id')} INTEGER NOT NULL PRIMARY KEY, ${q('name')} VARCHAR(50))`);
             await client.raw(`CREATE TABLE ${table('it_fk_child')} (
                ${q('id')} INTEGER NOT NULL PRIMARY KEY,
                ${q('parent_id')} INTEGER,
                FOREIGN KEY (${q('parent_id')}) REFERENCES ${table('it_fk_parent')} (${q('id')})
             )`);
+            await client.raw(`INSERT INTO ${table('it_fk_parent')} (${q('id')}, ${q('name')}) VALUES (1, 'A long description')`);
 
             // Same query as the table data tab (ipc-handlers/tables.ts)
             const { keys } = await client.select('*').schema(engine.schema).from('it_fk_child').run({ details: true, schema: engine.schema });
             expect(keys).toHaveLength(1);
             expect(keys[0]).toMatchObject({ field: 'parent_id', refTable: 'it_fk_parent', refField: 'id' });
+
+            // Description of the referenced rows in the select of the column (get-foreign-list)
+            const { rows } = await client.select(`${client.dialect.leftText(q('name'), 6)} AS foreign_description`)
+               .schema(engine.schema).from('it_fk_parent').run();
+            expect(Object.values(rows[0] as Record<string, string>)[0]).toBe('A long');
          }
          finally {
             await drop();

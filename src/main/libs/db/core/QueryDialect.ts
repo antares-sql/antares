@@ -46,6 +46,11 @@ export abstract class QueryDialect {
       return String(value);
    }
 
+   /** First `length` characters of a text expression */
+   leftText (expression: string, length: number): string {
+      return `LEFT(${expression}, ${length})`;
+   }
+
    /** Equality condition on a JSON column, appended to the column name: `col${jsonEquals(v)}` */
    jsonEquals (value: unknown): string {
       return ` = ${this.quoteString(JSON.stringify(value))}`;
