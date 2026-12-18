@@ -1,5 +1,9 @@
 <template>
-   <details ref="schemaAccordion" class="accordion workspace-explorebar-database">
+   <details
+      ref="schemaAccordion"
+      class="accordion workspace-explorebar-database"
+      @mouseover="titleCutName"
+   >
       <summary
          tabindex="-1"
          class="accordion-header database-name"
@@ -20,8 +24,15 @@
             icon-name="database"
             :size="18"
          />
-         <div class="">
-            <span v-html="highlightSchema(database.name)" />
+         <div class="schema-label" :class="{'has-size': database.size}">
+            <div class="schema-name">
+               <span
+                  v-if="nameParts.database"
+                  class="schema-database"
+                  v-html="highlightSchema(nameParts.database)"
+               />
+               <span v-html="highlightSchema(nameParts.schema)" />
+            </div>
             <span
                v-if="database.attached"
                class="attached-icon"
@@ -103,7 +114,7 @@
                      icon-name="folder-open"
                      :size="18"
                   />
-                  {{ t('database.view', 2) }}
+                  <span>{{ t('database.view', 2) }}</span>
                </summary>
                <div class="accordion-body">
                   <div>
@@ -161,7 +172,7 @@
                      icon-name="folder-open"
                      :size="18"
                   />
-                  {{ t('database.materializedView', 2) }}
+                  <span>{{ t('database.materializedView', 2) }}</span>
                </summary>
                <div class="accordion-body">
                   <div>
@@ -219,7 +230,7 @@
                      icon-name="folder-open"
                      :size="18"
                   />
-                  {{ t('database.trigger', 2) }}
+                  <span>{{ t('database.trigger', 2) }}</span>
                </summary>
                <div class="accordion-body">
                   <div>
@@ -282,7 +293,7 @@
                      icon-name="folder-open"
                      :size="18"
                   />
-                  {{ t('database.storedRoutine', 2) }}
+                  <span>{{ t('database.storedRoutine', 2) }}</span>
                </summary>
                <div class="accordion-body">
                   <div>
@@ -333,7 +344,7 @@
                      icon-name="folder-open"
                      :size="18"
                   />
-                  {{ t('database.triggerFunction', 2) }}
+                  <span>{{ t('database.triggerFunction', 2) }}</span>
                </summary>
                <div class="accordion-body">
                   <div>
@@ -382,7 +393,7 @@
                      icon-name="folder-open"
                      :size="18"
                   />
-                  {{ t('database.function', 2) }}
+                  <span>{{ t('database.function', 2) }}</span>
                </summary>
                <div class="accordion-body">
                   <div>
@@ -432,7 +443,7 @@
                      icon-name="folder-open"
                      :size="18"
                   />
-                  {{ t('database.userType', 2) }}
+                  <span>{{ t('database.userType', 2) }}</span>
                </summary>
                <div class="accordion-body">
                   <div>
@@ -483,7 +494,7 @@
                      icon-name="folder-open"
                      :size="18"
                   />
-                  {{ t('database.scheduler', 2) }}
+                  <span>{{ t('database.scheduler', 2) }}</span>
                </summary>
                <div class="accordion-body">
                   <div>
@@ -792,6 +803,23 @@ const setBreadcrumbs = (payload: Breadcrumb) => {
 
 const highlightSchema = (name: string) => highlightSchemaName(search.value, name);
 
+/** `database.schema` of an attached database: when there isn't room for both, it's the database that is cut */
+const nameParts = computed(() => {
+   const { name, attached } = props.database;
+   return attached && name.startsWith(`${attached.name}.`)
+      ? { database: attached.name, schema: name.slice(attached.name.length) }
+      : { database: '', schema: name };
+});
+
+/** A name that doesn't fit is shown whole by its tooltip */
+const titleCutName = (event: MouseEvent) => {
+   const label = (event.target as HTMLElement).closest<HTMLElement>('.schema-name, .table-name > span:not([class]), .misc-name > span');
+   if (!label) return;
+   const isCut = [label, ...label.children].some(el => el.scrollWidth > el.clientWidth && el.clientWidth > 0);
+   if (isCut) label.title = label.textContent;
+   else label.removeAttribute('title');
+};
+
 const highlightElement = (name: string) => highlightElementName(search.value, props.database.name, name);
 
 const checkLoadingStatus = (name: string, type: string) => {
@@ -820,6 +848,36 @@ defineExpose({ selectSchema, schemaAccordion });
       line-height: 1rem;
     }
 
+    .schema-label {
+      display: flex;
+      align-items: center;
+      flex: 1;
+      min-width: 0;
+
+      &.has-size {
+        padding-right: 1.1rem;
+      }
+    }
+
+    .schema-name {
+      display: flex;
+      min-width: 0;
+
+      > span {
+        flex: 0 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      // Gives its room to the name of the schema, which tells the ones of the same database apart
+      > .schema-database {
+        flex-shrink: 1000;
+        min-width: 1.5rem;
+      }
+    }
+
     .schema-size {
       visibility: hidden;
       width: 22.5px;
@@ -835,9 +893,14 @@ defineExpose({ selectSchema, schemaAccordion });
   a.table-name {
     display: flex;
     align-items: center;
-    padding: 0.1rem 1rem 0.1rem 0.1rem;
+    padding: 0.1rem 0.2rem 0.1rem 0.1rem;
     cursor: pointer;
     font-size: 0.7rem;
+
+    > svg,
+    > .loading {
+      flex-shrink: 0;
+    }
 
     > span {
       overflow: hidden;
@@ -879,16 +942,21 @@ defineExpose({ selectSchema, schemaAccordion });
   }
 
   .attached-icon {
-    display: inline-flex;
-    vertical-align: middle;
+    display: flex;
+    flex-shrink: 0;
     margin-left: 0.3rem;
     opacity: 0.6;
   }
 
   .misc-name {
     line-height: 1;
-    padding: 0.1rem 1rem 0.1rem 0.1rem;
+    padding: 0.1rem 0.2rem 0.1rem 0.1rem;
     position: relative;
+
+    // Taller than the line, or the overflow would cut the descenders
+    > span {
+      line-height: 1.2;
+    }
   }
 
   .database-name,
@@ -902,9 +970,19 @@ defineExpose({ selectSchema, schemaAccordion });
     }
   }
 
+  // The minimum width of the menus would push names and marks out of a narrow bar
+  .menu {
+    min-width: 0;
+  }
+
   .menu-item {
     line-height: 1.2;
     position: relative;
+
+    // Room for the mark on the right, only where there is one
+    &:has(> .table-size, > .disabled-indicator) > a.table-name {
+      padding-right: 1.1rem;
+    }
 
     &:hover,
     &.selected {
