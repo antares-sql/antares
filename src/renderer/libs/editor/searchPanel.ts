@@ -223,6 +223,8 @@ export const searchPanel = (): Extension => [
          left: 'auto',
          right: '18px',
          maxWidth: 'calc(100% - 36px)',
+         // Over the gutters (200), under every menu of the app (300 and up) opened on the editor: 300 by default
+         zIndex: '250',
          border: 'none',
          backgroundColor: 'transparent'
       },
