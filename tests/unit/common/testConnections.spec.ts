@@ -37,7 +37,7 @@ describe('getDebugConnections', () => {
       const pgSsh = getDebugConnections(noSamples).find(c => c.uid === 'CDEBUGPGSSH');
 
       expect(pg).toMatchObject({ client: 'pg', host: '127.0.0.1', port: 6000, database: 'antares_test', ssh: false });
-      expect(pgSsh).toMatchObject({ host: 'postgres', port: 5432, ssh: true, sshPort: 32222, sshUser: 'antares' });
+      expect(pgSsh).toMatchObject({ host: 'postgres', port: 5432, ssh: true, sshPort: 33022, sshUser: 'antares' });
    });
 
    it('puts the legacy servers in a folder of their own, direct connections only', () => {

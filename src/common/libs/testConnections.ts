@@ -123,7 +123,7 @@ export function getTestSsh (env: Env = process.env): TestSsh {
    const get = (key: string, fallback: string) => env[key] ?? fallback;
    return {
       host: get('ANTARES_TEST_HOST', '127.0.0.1'),
-      port: +get('ANTARES_TEST_SSH_PORT', '32222'),
+      port: +get('ANTARES_TEST_SSH_PORT', '33022'),
       username: 'antares',
       password: 'antares'
    };

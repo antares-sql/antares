@@ -102,7 +102,9 @@ services:
       # Enables TCP forwarding (disabled by default in this image)
       - ./ssh:/custom-cont-init.d:ro
     ports:
-      - "32222:2222"
+      # Windows reserves blocks of ports for Hyper-V at every boot: if this one is taken the container does not start,
+      # set ANTARES_TEST_SSH_PORT to another one (also read by the tests and the debug connections)
+      - "${ANTARES_TEST_SSH_PORT:-33022}:2222"
     healthcheck:
       test: ["CMD-SHELL", "grep -q '^AllowTcpForwarding yes' /config/sshd/sshd_config && nc -z 127.0.0.1 2222"]
       interval: 3s
