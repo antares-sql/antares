@@ -605,9 +605,13 @@ export default defineComponent({
 .select {
   display: block;
 
-  &:focus,
-  &--open {
+  &:focus {
     z-index: 10;
+  }
+
+  // In a flex container (input groups) this is the level of the list too: as high as it is in main.scss
+  &--open {
+    z-index: 401 !important;
   }
 
   &__search-input {
