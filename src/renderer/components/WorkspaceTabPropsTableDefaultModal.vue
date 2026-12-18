@@ -3,6 +3,7 @@
       :confirm-text="t('general.confirm')"
       size="medium"
       class="options-modal"
+      :split-height="splitHeight"
       @confirm="confirm"
       @hide="emit('hide')"
    >
@@ -40,11 +41,7 @@
                      {{ kind.label }}
                   </div>
                   <small
-                     v-if="draft.type === kind.type && kindValue(kind.type)"
-                     class="tile-subtitle d-block cut-text mono"
-                  >{{ kindValue(kind.type) }}</small>
-                  <small
-                     v-else-if="kind.disabled"
+                     v-if="kind.disabled"
                      class="tile-subtitle d-block cut-text text-gray"
                   >{{ t('database.autoIncrementNeedsIndex') }}</small>
                </div>
@@ -65,23 +62,24 @@
                >
             </div>
             <div v-else-if="draft.type === 'expression'" class="form-group">
-               <label class="form-label">{{ t('database.expression') }}</label>
-               <input
-                  v-model="draft.expression"
-                  class="form-input mono"
-                  type="text"
-               >
-               <div v-if="suggestions.length" class="mt-1">
+               <div class="expression-header">
+                  <label class="form-label" for="column-default-expression">{{ t('database.expression') }}</label>
                   <button
                      v-for="suggestion in suggestions"
                      :key="suggestion"
                      type="button"
-                     class="btn btn-dark btn-sm mono mr-1"
+                     class="btn btn-dark btn-sm mono"
                      @click="draft.expression = suggestion"
                   >
                      {{ suggestion }}
                   </button>
                </div>
+               <input
+                  id="column-default-expression"
+                  v-model="draft.expression"
+                  class="form-input mono"
+                  type="text"
+               >
             </div>
             <template v-else-if="draft.type === 'generated'">
                <div class="form-group">
@@ -188,15 +186,9 @@ const selectedKind = computed(() => kinds.value.find(kind => kind.type === draft
 
 const patch = computed(() => applyDraft(props.field, draft.value, props.group, backslashEscapes));
 const preview = computed(() => defaultPreview(patch.value, props.storages));
+/** Fits the tallest kind, so the dialog doesn't change size with the selection: two fields and the preview, or one */
+const splitHeight = computed(() => props.customizations.onUpdate || props.storages.length > 1 ? '19rem' : '15rem');
 const suggestions = computed(() => expressionSuggestions(props.group));
-
-/** Value shown under the selected kind in the list */
-const kindValue = (type: DefaultKind) => {
-   if (type === 'custom') return draft.value.custom;
-   if (type === 'expression') return draft.value.expression;
-   if (type === 'generated') return draft.value.generated;
-   return '';
-};
 
 const confirm = () => {
    emit('confirm', patch.value);
@@ -218,7 +210,18 @@ const submit = () => {
   font-family: var(--editor-font-family);
 }
 
+.expression-header {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+
+  .form-label {
+    flex: 1;
+  }
+}
+
 .kind-hint {
+  margin-bottom: 0.4rem;
   color: var(--text-muted);
 }
 </style>

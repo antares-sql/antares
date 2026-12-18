@@ -29,7 +29,7 @@
                   />
                </div>
                <!-- With a sidebar: list on the left for the whole height, body and footer on the right -->
-               <div :class="hasSidebar ? 'modal-split' : 'modal-contents'">
+               <div :class="hasSidebar ? 'modal-split' : 'modal-contents'" :style="hasSidebar && splitHeight ? { height: `min(${splitHeight}, 60vh)` } : null">
                   <div v-if="hasSidebar" class="modal-sidebar">
                      <slot name="sidebar" />
                   </div>
@@ -96,6 +96,8 @@ const props = defineProps({
       type: Boolean,
       default: true
    },
+   /** With a sidebar: height of the dialog content when the default one (60vh, which stays the maximum) is too much */
+   splitHeight: String,
    /** The confirm button is disabled (e.g. until a confirmation is typed) */
    confirmDisabled: {
       type: Boolean,
