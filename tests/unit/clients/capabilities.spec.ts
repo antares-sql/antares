@@ -41,7 +41,8 @@ const uiFlags: Partial<Record<Capability, keyof Customizations>> = {
    cancelQueries: 'cancelQueries',
    users: 'usersManagement',
    userTypes: 'userTypes',
-   dataFiles: 'dataFiles'
+   dataFiles: 'dataFiles',
+   parquetExport: 'parquetExport'
 };
 
 const capabilitiesOf = (client: DatabaseClient) =>

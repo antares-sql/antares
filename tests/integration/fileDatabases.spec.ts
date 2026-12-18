@@ -7,6 +7,7 @@ import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import connection from '../../src/main/ipc-handlers/connection';
+import tables from '../../src/main/ipc-handlers/tables';
 import { createClient } from '../../src/main/libs/db/EngineRegistry';
 import { LocalTransfer } from '../../src/main/workers/LocalTransfer';
 import { createExportTask, createImportTask } from '../../src/main/workers/transferTask';
@@ -197,5 +198,75 @@ describe.runIf(hasEngine('duckdb'))('duckdb table from file', () => {
       expect(await outcome).toMatch(/interrupt/i);
       clearInterval(cancelling);
       await expect(db.raw('SELECT 1 FROM big')).rejects.toThrow(/does not exist/);
+   });
+});
+
+describe.runIf(hasEngine('duckdb'))('duckdb parquet export', () => {
+   // eslint-disable-next-line @typescript-eslint/no-explicit-any
+   let db: any;
+   const ipc = fakeIpc();
+   const exportTo = (file: string, source: object, more = {}) =>
+      ipc.invoke('export-parquet', { uid: 'db', file, overwrite: true, tabUid: 'T:export', schema: 'main', source, ...more });
+   const read = async (file: string) => (await db.raw(`SELECT * FROM '${file.replace(/'/g, '\'\'')}'`)).rows;
+   let file: string;
+
+   beforeAll(async () => {
+      db = await connect('duckdb', MEMORY_DATABASE);
+      tables({ db }, ipc.ipc);
+      file = path.join(dir, 'l\'export.parquet');
+      await db.raw('CREATE TABLE "my t" AS SELECT range::INTEGER AS id, \'n\' || range AS "the name" FROM range(3000)');
+   });
+   afterAll(() => db.destroy());
+
+   it('the whole table, with the filters, the order and the columns of its tab', async () => {
+      const table = { type: 'table', schema: 'main', table: 'my t' };
+      expect(await exportTo(file, table)).toEqual({ status: 'success', response: 3000 });
+      expect((await read(file))[0]).toEqual({ id: 0, 'the name': 'n0' });
+
+      const filtered = { ...table, where: ['"id" < 10', '"id" > 5'], sortParams: { field: 'id', dir: 'desc' }, columns: ['the name'] };
+      expect(await exportTo(file, filtered)).toEqual({ status: 'success', response: 4 });
+      expect(await read(file)).toEqual([{ 'the name': 'n9' }, { 'the name': 'n8' }, { 'the name': 'n7' }, { 'the name': 'n6' }]);
+   });
+
+   it('a query, on the connection of its tab', async () => {
+      await db.raw('CREATE TEMP TABLE only_here AS SELECT 5 AS n', { tabUid: 'T:query', autocommit: false });
+      const query = { type: 'query', query: 'SELECT n, n AS n2 FROM only_here -- five' };
+      expect(await exportTo(file, query, { tabUid: 'T:query', autocommit: false })).toEqual({ status: 'success', response: 1 });
+      expect(await read(file)).toEqual([{ n: 5, n2: 5 }]);
+      expect((await db.raw('SELECT * FROM only_here', { tabUid: 'T:query', autocommit: false })).rows).toHaveLength(1);
+      await db.destroyConnectionToCommit('T:query');
+   });
+
+   it('never runs a statement that changes the data', async () => {
+      await expect(exportTo(file, { type: 'query', query: 'DELETE FROM "my t" RETURNING *' })).resolves.toMatchObject({ status: 'error' });
+      expect((await db.raw('SELECT count(*)::INTEGER AS n FROM "my t"')).rows).toEqual([{ n: 3000 }]);
+   });
+
+   it('keeps the existing file when not confirmed, failed or cancelled', async () => {
+      await exportTo(file, { type: 'query', query: 'SELECT 1 AS kept' });
+
+      await expect(exportTo(file, { type: 'query', query: 'SELECT 2' }, { overwrite: false })).resolves.toMatchObject({ status: 'error' });
+      await expect(exportTo(file, { type: 'query', query: 'SELECT error(\'boom\')' })).resolves.toMatchObject({ status: 'error' });
+
+      const long = exportTo(file, { type: 'query', query: 'SELECT range, md5(range::VARCHAR) FROM range(80000000)' });
+      const cancelling = setInterval(() => db.killTabQuery('T:export'), 20);
+      await expect(long).resolves.toMatchObject({ status: 'error', response: expect.stringMatching(/interrupt/i) });
+      clearInterval(cancelling);
+
+      expect(await read(file)).toEqual([{ kept: 1 }]);
+      expect(fs.readdirSync(dir).filter(name => name.includes('tmp'))).toEqual([]);
+   });
+
+   it('works on a read-only database', async () => {
+      const databasePath = path.join(dir, 'ro.duckdb');
+      const created = fakeIpc();
+      connection({}, created.ipc);
+      await created.invoke('create-database-file', { client: 'duckdb', databasePath });
+      const ro = createClient({ client: 'duckdb', params: { databasePath, readonly: true } as never });
+      await ro.connect();
+      const target = path.join(dir, 'ro.parquet');
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      expect(await (ro as any).exportParquet({ query: 'SELECT 7 AS n', file: target })).toBe(1);
+      await ro.destroy();
    });
 });

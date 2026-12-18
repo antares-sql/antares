@@ -6,7 +6,7 @@ import { removeComments } from 'common/libs/sqlUtils';
 import { uidGen } from 'common/libs/uidGen';
 import { open } from 'fs/promises';
 
-import { CancelQueriesCapability, DatabaseClient, DataFilesCapability, DbConfigCapability, SchemasCapability, TableCheckCapability, TableDdlCapability, TableRef } from '../db/core/contracts';
+import { CancelQueriesCapability, DatabaseClient, DataFilesCapability, DbConfigCapability, ParquetExportCapability, SchemasCapability, TableCheckCapability, TableDdlCapability, TableRef } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
 import { DuckDBConnections, DuckDBParams } from '../db/engines/duckdb/DuckDBConnections';
@@ -38,7 +38,7 @@ interface ConstraintRow {
 }
 /* eslint-enable camelcase */
 
-export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, DataFilesCapability {
+export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, DataFilesCapability, ParquetExportCapability {
    protected readonly _dialect = new DuckDBDialect();
    protected readonly _ddl = new DuckDBDdl(this._dialect);
    private readonly _connections: DuckDBConnections;
@@ -487,6 +487,12 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
       finally {
          if (params.tabUid) await this.destroyConnectionToCommit(params.tabUid);
       }
+   }
+
+   /** DuckDB writes a temporary file first: after an error, or if cancelled, the one that was there is still whole */
+   async exportParquet ({ query, file, ...args }: { query: string; file: string } & antares.QueryParams) {
+      const { report } = await this.raw(`COPY (\n${query}\n) TO ${this._str(file)} (FORMAT parquet)`, { ...args, split: false });
+      return report.affectedRows;
    }
 
    // Schemas

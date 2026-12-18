@@ -164,8 +164,12 @@
          <BaseLoader v-if="isQuering" />
          <WorkspaceTabResultsBar
             :disabled="isQuering"
+            :parquet="!!customizations.parquetExport"
+            :exporting="isExporting"
             @copy="copyTable"
             @export="downloadTable"
+            @export-parquet="downloadParquet"
+            @cancel-export="cancelExport"
          >
             <div
                v-if="results.length"
@@ -273,6 +277,7 @@
 <script setup lang="ts">
 import { ConnectionParams } from 'common/interfaces/antares';
 import { TableFilterOperator, TableFilterState } from 'common/interfaces/tableApis';
+import { uidGen } from 'common/libs/uidGen';
 import { ipcRenderer } from 'electron';
 import { storeToRefs } from 'pinia';
 import { computed, nextTick, onBeforeUnmount, Prop, Ref, ref, watch } from 'vue';
@@ -289,6 +294,7 @@ import WorkspaceTabTableFilterChips from '@/components/WorkspaceTabTableFilterCh
 import WorkspaceTabTableFilters from '@/components/WorkspaceTabTableFilters.vue';
 import { useAnchoredPopover } from '@/composables/useAnchoredPopover';
 import { useFilters } from '@/composables/useFilters';
+import { useParquetExport } from '@/composables/useParquetExport';
 import { useResultTables } from '@/composables/useResultTables';
 import Tables from '@/ipc-api/Tables';
 import { ExportFormat } from '@/libs/exportRows';
@@ -531,6 +537,23 @@ const setRefreshInterval = () => {
 const downloadTable = (format: ExportFormat) => {
    queryTable.value.downloadTable(format, props.table);
 };
+
+const { isExporting, exportParquet, cancelExport } = useParquetExport(props.connection.uid);
+
+/** Every page of the table, as it is shown: filters, order and visible columns */
+const downloadParquet = () => exportParquet(props.table, {
+   tabUid: uidGen('T'),
+   source: {
+      type: 'table',
+      schema: props.schema,
+      table: props.table,
+      where: [...filters.value],
+      sortParams: { ...sortParams.value },
+      columns: hiddenColumns.value.length
+         ? knownFields.value.map(field => field.name).filter(name => !hiddenColumns.value.includes(name))
+         : undefined
+   }
+});
 
 const copyTable = (format: ExportFormat) => {
    queryTable.value.copyTable(format, props.table);

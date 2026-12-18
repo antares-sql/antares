@@ -134,6 +134,11 @@ export function querySplitter (sql: string, dbType: ClientCode): string[] {
    return splitStatements(sql, dbType, { final: true }).statements;
 }
 
+/** Statement that gave a result of a query tab, by its position among the results: comments are not statements */
+export function statementOfResult (sql: string, dbType: ClientCode, index: number): string | undefined {
+   return querySplitter(removeComments(sql, dbType), dbType).filter(statement => statement.trim())[index]?.trim().replace(/[;\s]+$/, '');
+}
+
 export interface SplitResult {
    /** Complete statements */
    statements: string[];

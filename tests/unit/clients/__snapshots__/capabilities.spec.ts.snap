@@ -8,6 +8,7 @@ exports[`client capabilities > duckdb capabilities 1`] = `
   "tableCheck",
   "tableDdl",
   "dataFiles",
+  "parquetExport",
 ]
 `;
 

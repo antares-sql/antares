@@ -1,5 +1,5 @@
 import { AlterTableParams, CreateTableParams, IpcResponse } from 'common/interfaces/antares';
-import { DataFileParams, DataFilePreview, TableFromFileParams } from 'common/interfaces/dataFiles';
+import { DataFileParams, DataFilePreview, ParquetExportParams, TableFromFileParams } from 'common/interfaces/dataFiles';
 import { InsertRowsParams } from 'common/interfaces/tableApis';
 import { ipcRenderer } from 'electron';
 
@@ -115,6 +115,11 @@ export default class {
 
    static createTableFromFile (params: TableFromFileParams & { uid: string }): Promise<IpcResponse> {
       return ipcRenderer.invoke('create-table-from-file', unproxify(params));
+   }
+
+   /** Number of rows written */
+   static exportParquet (params: ParquetExportParams & { uid: string }): Promise<IpcResponse<number>> {
+      return ipcRenderer.invoke('export-parquet', unproxify(params));
    }
 
    static alterTable (params: AlterTableParams): Promise<IpcResponse> {

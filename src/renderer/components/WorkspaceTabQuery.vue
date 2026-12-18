@@ -409,8 +409,12 @@
          <WorkspaceTabResultsBar
             v-if="results.length && !isQuering"
             :disabled="!hasResults"
+            :parquet="!!workspace.customizations.parquetExport && resultsWithRows.length > 0"
+            :exporting="isExporting"
             @copy="copyTable"
             @export="downloadTable"
+            @export-parquet="downloadParquet"
+            @cancel-export="cancelExport"
          >
             <div class="d-flex" :title="t('database.queryDuration')">
                <BaseIcon
@@ -568,7 +572,9 @@ import { AiTabState } from 'common/interfaces/ai';
 import { ClientCode, ConnectionParams, QueryResult, ScriptErrorContext } from 'common/interfaces/antares';
 import { extractChartComment, writeChartComment } from 'common/libs/charts/chartComment';
 import { chartForResults, validateChartConfig } from 'common/libs/charts/chartConfig';
+import { tableNameOf } from 'common/libs/fileDatabases';
 import { sortedQuery } from 'common/libs/sortedQuery';
+import { statementOfResult } from 'common/libs/sqlScanner';
 import { querySplitter } from 'common/libs/sqlUtils';
 import { uidGen } from 'common/libs/uidGen';
 import { ipcRenderer } from 'electron';
@@ -590,6 +596,7 @@ import WorkspaceTabQueryError from '@/components/WorkspaceTabQueryError.vue';
 import WorkspaceTabQueryTable from '@/components/WorkspaceTabQueryTable.vue';
 import WorkspaceTabResultsBar from '@/components/WorkspaceTabResultsBar.vue';
 import { useFilters } from '@/composables/useFilters';
+import { useParquetExport } from '@/composables/useParquetExport';
 import { useResultTables } from '@/composables/useResultTables';
 import Application from '@/ipc-api/Application';
 import Schema from '@/ipc-api/Schema';
@@ -713,6 +720,8 @@ const queryName = ref('');
 const query = ref('');
 const filePath = ref('');
 const lastQuery = ref('');
+/** Order the results were asked in, from their headers */
+const lastSort = ref<QuerySort>(null);
 const lastSavedQuery = ref('');
 /** Chart written in the file with the query (its JSON, '' without one): changing only the chart changes the file */
 const lastSavedChart = ref('');
@@ -920,6 +929,7 @@ const runQuery = async (query: string, { rerun = false, sort, exact = false }: {
    }
 
    isQuering.value = false;
+   lastSort.value = sort ?? null;
    if (!rerun) lastQuery.value = query;
 };
 
@@ -1126,6 +1136,26 @@ const clear = () => {
 
 const downloadTable = (format: ExportFormat) => {
    queryTable.value.downloadTable(format, `${props.tab.type}-${props.tab.index}`);
+};
+
+const { isExporting, exportParquet, cancelExport } = useParquetExport(props.connection.uid);
+
+/** The shown result, whole: its statement runs again on the connection of the tab */
+const downloadParquet = () => {
+   const client = workspace.value.client as ClientCode;
+   const result = resultsWithRows.value[queryTable.value.resultsetIndex];
+   const statement = statementOfResult(lastQuery.value, client, (results.value as QueryResult[]).indexOf(result));
+   if (!statement) return;
+
+   const sort = lastSort.value;
+   const query = (sort && sortedQuery(statement, client, sort.position, sort.dir)) || statement;
+   const name = props.tab.elementName ? tableNameOf(workspace.value.customizations, props.tab.elementName).replace(/_sql$/i, '') : `query-${props.tab.index}`;
+   return exportParquet(name, {
+      tabUid: props.tab.uid,
+      schema: selectedSchema.value,
+      autocommit: autocommit.value,
+      source: { type: 'query', query }
+   });
 };
 
 const copyTable = (format: ExportFormat) => {

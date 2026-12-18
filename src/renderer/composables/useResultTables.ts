@@ -13,6 +13,7 @@ export function useResultTables (uid: string, reloadTable: () => void) {
       refreshScroller: () => void;
       downloadTable: (format: ExportFormat, fileName: string) => void;
       copyTable: (format: ExportFormat, fileName: string) => void;
+      resultsetIndex: number;
       applyUpdate: (payload: TableUpdateParams) => void;
    }> = ref(null);
    const isQuering = ref(false);

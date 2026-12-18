@@ -187,6 +187,11 @@ export interface DataFilesCapability {
    createTableFromFile (params: TableFromFileParams): Promise<unknown>;
 }
 
+export interface ParquetExportCapability {
+   /** Writes the result of a query to a file, replacing it: returns the number of rows */
+   exportParquet (params: { query: string; file: string } & antares.QueryParams): Promise<number>;
+}
+
 export interface Capabilities {
    schemas: SchemasCapability;
    databases: DatabasesCapability;
@@ -204,6 +209,7 @@ export interface Capabilities {
    users: UsersCapability;
    userTypes: UserTypesCapability;
    dataFiles: DataFilesCapability;
+   parquetExport: ParquetExportCapability;
 }
 
 export type Capability = keyof Capabilities;
@@ -225,7 +231,8 @@ export const capabilityMethods: { [K in Capability]: (keyof Capabilities[K])[] }
    schedulers: ['getEventInformations', 'createEvent', 'alterEvent', 'dropEvent', 'enableEvent', 'disableEvent'],
    users: ['getUsersManagementInfo', 'getUsersList', 'getUserDetails', 'createUser', 'alterUser', 'dropUser'],
    userTypes: ['getUserTypeInformations', 'createUserType', 'alterUserType', 'dropUserType'],
-   dataFiles: ['getDataFileQuery', 'previewDataFile', 'createTableFromFile']
+   dataFiles: ['getDataFileQuery', 'previewDataFile', 'createTableFromFile'],
+   parquetExport: ['exportParquet']
 };
 
 export function hasCapability<K extends Capability> (client: DatabaseClient, capability: K): client is DatabaseClient & Capabilities[K] {

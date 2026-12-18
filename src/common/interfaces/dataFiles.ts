@@ -28,3 +28,26 @@ export interface TableFromFileParams extends DataFileParams {
    /** Runs like a query of this tab: it can be cancelled */
    tabUid?: string;
 }
+
+/** Rows to export: the ones of a table tab, with its filters, order and columns, or the result of a query */
+export type ParquetSource =
+   | { type: 'query'; query: string }
+   | {
+      type: 'table';
+      schema: string;
+      table: string;
+      where?: string[];
+      sortParams?: { field?: string; dir?: string };
+      /** All when missing */
+      columns?: string[];
+   };
+
+export interface ParquetExportParams {
+   source: ParquetSource;
+   file: string;
+   overwrite: boolean;
+   schema?: string;
+   /** Connection of the query tab, with its temporary tables and transaction; for a table, an id of its own to cancel it */
+   tabUid: string;
+   autocommit?: boolean;
+}

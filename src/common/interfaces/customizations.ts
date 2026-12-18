@@ -28,6 +28,8 @@ export interface Customizations {
    memoryDatabase?: boolean;
    /** Extensions of the data files (CSV, Parquet...) the engine can query in place and create tables from */
    dataFiles?: string[];
+   /** The engine writes tables and query results to Parquet files */
+   parquetExport?: boolean;
    /** Recent engine support: "(Preview)" next to its name in the connection panels */
    preview?: boolean;
    cancelQueries?: boolean;

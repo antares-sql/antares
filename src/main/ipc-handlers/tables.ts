@@ -1,3 +1,4 @@
+import { ParquetExportParams, ParquetSource } from 'common/interfaces/dataFiles';
 import { InsertRowsParams } from 'common/interfaces/tableApis';
 import { ipcMain } from 'electron';
 import * as fs from 'fs';
@@ -7,6 +8,17 @@ import { formatValue, rowValueCondition, rowValueLiteral } from '../libs/db/core
 import { displayRow, generateRowValues, loadForeignSamples, toSqlRow } from '../libs/fakeRows';
 import { validateSender } from '../libs/misc/validateSender';
 import { createHandle, IpcMainLike } from './handle';
+
+/** The rows of a table tab, all the pages */
+const tableQuery = (client: DatabaseClient, { schema, table, where, sortParams, columns }: Extract<ParquetSource, { type: 'table' }>) => {
+   const query = client
+      .select(...(columns?.length ? columns.map(name => client.dialect.quoteIdentifier(name)) : ['*']))
+      .schema(schema)
+      .from(table);
+   if (sortParams?.field && sortParams.dir) query.orderBy({ [sortParams.field]: sortParams.dir.toUpperCase() });
+   if (where?.length) query.where(where as never);
+   return query.toSQL();
+};
 
 export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = ipcMain) => {
    const handle = createHandle(ipc);
@@ -246,6 +258,21 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
 
    handle('create-table-from-file', async ({ uid, ...params }) => {
       await requireCapability(connections[uid], 'dataFiles').createTableFromFile(params);
+   });
+
+   handle('export-parquet', async ({ uid, file, overwrite, source, tabUid, schema, autocommit }: ParquetExportParams & { uid: string }) => {
+      const client = requireCapability(connections[uid], 'parquetExport');
+      if (!overwrite && fs.existsSync(file)) throw new Error(`The file "${file}" already exists`);
+
+      if (source.type === 'query')
+         return await client.exportParquet({ query: source.query, file, tabUid, schema, autocommit });
+
+      try {
+         return await client.exportParquet({ query: tableQuery(client, source), file, tabUid, schema: source.schema });
+      }
+      finally {
+         await client.destroyConnectionToCommit(tabUid);
+      }
    });
 
    handle('alter-table', async (params) => {
