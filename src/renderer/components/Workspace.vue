@@ -22,6 +22,9 @@
          v-if="workspace?.connectionStatus === 'connected'"
          :connection="connection"
          :is-selected="isSelected"
+         @show-users="showUsersModal"
+         @show-processes="showProcessesModal"
+         @show-variables="showVariablesModal"
       />
       <div class="workspace-tabs column" role="main">
          <div
@@ -78,7 +81,7 @@
                         :aria-selected="isShownInBar(group, element)"
                         :tabindex="isShownInBar(group, element) ? 0 : -1"
                         @keydown="onTabKeydown($event, element, group)"
-                        @mousedown.left="selectTab({uid: workspace.uid, tab: element.uid})"
+                        @mousedown.left="pressTab(element)"
                         @mousedown.middle.prevent
                         @mouseup.middle="closeTab(element)"
                         @contextmenu.prevent="contextMenu($event, element)"
@@ -110,90 +113,6 @@
                               />
                            </span>
                         </a>
-                     </li>
-                  </template>
-                  <template #header>
-                     <li
-                        v-if="hasTools && group === 0"
-                        class="tab-item dropdown tools-dropdown"
-                        role="none"
-                     >
-                        <a
-                           class="tab-link workspace-tools-link dropdown-toggle"
-                           tabindex="0"
-                           role="button"
-                           aria-haspopup="menu"
-                           :title="t('general.tools')"
-                           :aria-label="t('general.tools')"
-                        >
-                           <BaseIcon icon-name="tools" :size="24" />
-                        </a>
-                        <ul class="menu text-left text-uppercase" role="menu">
-                           <li v-if="workspace.customizations.usersManagement" class="menu-item">
-                              <a
-                                 v-button
-                                 role="menuitem"
-                                 tabindex="-1"
-                                 class="c-hand p-vcentered"
-                                 @click="showUsersModal"
-                              >
-                                 <BaseIcon
-                                    icon-name="users"
-                                    :size="18"
-                                    class="mr-1 tool-icon"
-                                 />
-                                 <span>{{ t('database.manageUsers') }}</span>
-                              </a>
-                           </li>
-                           <li v-if="workspace.customizations.processesList" class="menu-item">
-                              <a
-                                 v-button
-                                 role="menuitem"
-                                 tabindex="-1"
-                                 class="c-hand p-vcentered"
-                                 @click="showProcessesModal"
-                              >
-                                 <BaseIcon
-                                    icon-name="chip"
-                                    :size="18"
-                                    class="mr-1 tool-icon"
-                                 />
-                                 <span>{{ t('database.processesList') }}</span>
-                              </a>
-                           </li>
-                           <li class="menu-item">
-                              <a
-                                 v-button
-                                 role="menuitem"
-                                 tabindex="-1"
-                                 class="c-hand p-vcentered"
-                                 @click="toggleConsole"
-                              >
-                                 <BaseIcon
-                                    icon-name="terminal"
-                                    :size="18"
-                                    class="mr-1 tool-icon"
-                                 />
-                                 <span>{{ t('application.console') }}</span>
-                              </a>
-                           </li>
-                           <li v-if="workspace.customizations.variables" class="menu-item">
-                              <a
-                                 v-button
-                                 role="menuitem"
-                                 tabindex="-1"
-                                 class="c-hand p-vcentered"
-                                 @click="showVariablesModal"
-                              >
-                                 <BaseIcon
-                                    icon-name="shapes"
-                                    :size="18"
-                                    class="mr-1 tool-icon"
-                                 />
-                                 <span>{{ t('database.variables') }}</span>
-                              </a>
-                           </li>
-                        </ul>
                      </li>
                   </template>
                   <template #footer>
@@ -546,7 +465,6 @@ const aiChat = useAiChatStore();
 
 const { isConsoleOpen } = storeToRefs(consoleStore);
 const { aiEnabled, aiPanelOpen } = storeToRefs(settingsStore);
-const { toggleConsole } = consoleStore;
 
 const props = defineProps({
    connection: Object as Prop<ConnectionParams>
@@ -784,26 +702,36 @@ const queryTabs = computed(() => {
    return workspace.value ? workspace.value.tabs.filter(tab => tab.type === 'query') : [];
 });
 
-const hasTools = computed(() => {
-   if (!workspace.value.customizations) return false;
-   else {
-      return workspace.value.customizations.processesList ||
-      workspace.value.customizations.usersManagement ||
-      workspace.value.customizations.variables;
-   }
-});
+const revealShownTabs = () => {
+   if (draggedTab.value) return; // the bar would scroll under the mouse
+   shownTabs.value.forEach((uid, group) => {
+      const bar = tabWraps[group as TabGroup]?.$el;
+      if (bar && uid) revealTab(bar, uid);
+   });
+};
+
+/** Longest pause between the clicks of a double click (the default of the operating systems) */
+const DOUBLE_CLICK_TIME = 500;
+/** A tab is being selected with the mouse: the bar scrolls later, or a second click would miss the tab */
+let isTabPressed = false;
+let revealTimeout: ReturnType<typeof setTimeout>;
+
+const pressTab = (tab: WorkspaceTab) => {
+   isTabPressed = true;
+   selectTab({ uid: props.connection.uid, tab: tab.uid });
+   nextTick(() => {
+      isTabPressed = false;
+   });
+};
 
 // The tab shown by each bar stays in sight: one opened in the middle of the bar (a table) or chosen from the
 // keyboard or the command palette can be hidden by the scroll of the bar
 // (read only once the workspace is open and selected: before, it doesn't exist yet)
 watch(() => isSelected.value && workspace.value?.connectionStatus === 'connected' ? shownTabs.value.join() : null, shown => {
+   clearTimeout(revealTimeout);
    if (!shown) return;
-   nextTick(() => {
-      shownTabs.value.forEach((uid, group) => {
-         const bar = tabWraps[group as TabGroup]?.$el;
-         if (bar && uid) revealTab(bar, uid);
-      });
-   });
+   if (isTabPressed) revealTimeout = setTimeout(revealShownTabs, DOUBLE_CLICK_TIME);
+   else nextTick(revealShownTabs);
 });
 
 watch(queryTabs, (newVal, oldVal) => {
@@ -867,7 +795,7 @@ const focusTab = (uid: string) => {
    const el = groupsWrap.value?.querySelector(`[data-tab-uid="${uid}"]`) as HTMLElement;
    if (el) {
       el.tabIndex = 0;
-      // The scroll of the browser could leave it under the tools menu or the "+"
+      // The scroll of the browser could leave it under the "+"
       el.focus({ preventScroll: true });
       revealTab(el.closest('.workspace-tab-bar'), uid);
    }
@@ -1044,6 +972,7 @@ watch(isSelected, toggleTabShortcuts, { immediate: true });
 onBeforeUnmount(() => {
    toggleTabShortcuts(false);
    stopGroupsResize();
+   clearTimeout(revealTimeout);
 });
 </script>
 
@@ -1257,44 +1186,6 @@ body.is-resizing-tab-groups {
           }
         }
 
-        &.tools-dropdown {
-          height: 34px;
-
-          .tab-link:focus {
-            opacity: 1;
-            outline: 0;
-            box-shadow: none;
-          }
-
-          .menu {
-            min-width: 100%;
-
-            .menu-item a {
-              border-radius: $border-radius;
-              color: inherit;
-              display: block;
-              margin: 0 -0.4rem;
-              padding: 0.2rem 0.4rem;
-              text-decoration: none;
-              white-space: nowrap;
-              border: 0;
-
-              .tool-icon {
-                line-height: 1;
-                display: inline-block;
-                font-size: 20px;
-              }
-            }
-          }
-
-          z-index: 9;
-          position: absolute;
-        }
-
-        &.tools-dropdown + .tab-item {
-          margin-left: 56px;
-        }
-
         // After the last tab while there is room, then fixed on the end of the bar with the tabs passing under it
         &.tab-add-item {
           flex: none;
@@ -1309,16 +1200,12 @@ body.is-resizing-tab-groups {
             top: 0;
             bottom: var(--border-width-lg); // not over the underline of the active tab
             right: 100%;
-            width: 10px;
+            width: 0.45rem;
             background: linear-gradient(to left, var(--bg-tabbar), transparent);
             pointer-events: none;
           }
         }
 
-        .workspace-tools-link {
-          padding-bottom: 0;
-          padding-top: 0.3rem;
-        }
       }
     }
   }
@@ -1329,6 +1216,7 @@ body.is-resizing-tab-groups {
 // comes back and takes the room of the number, if there isn't enough for both
 .workspace .workspace-tabs .workspace-tab-bar .tab-draggable {
   --tab-min-width: 80px;
+  --name-fade: 0.35rem; // as wide as the empty padding after the name, or a whole name would fade too
 
   // They grow together up to their content: short names stay whole and the long ones are cut first
   flex: 1 1 0;
@@ -1371,14 +1259,14 @@ body.is-resizing-tab-groups {
       flex: 0 1 auto;
       min-width: 0;
       max-width: 160px;
-      padding-inline-end: 0.35rem;
+      padding-inline-end: var(--name-fade);
       text-overflow: clip;
       /*! rtl:ignore */
-      mask-image: linear-gradient(to right, #000 calc(100% - 0.6rem), transparent);
+      mask-image: linear-gradient(to right, #000 calc(100% - var(--name-fade)), transparent);
 
       &:dir(rtl) {
         /*! rtl:ignore */
-        mask-image: linear-gradient(to left, #000 calc(100% - 0.6rem), transparent);
+        mask-image: linear-gradient(to left, #000 calc(100% - var(--name-fade)), transparent);
       }
     }
 

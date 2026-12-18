@@ -9,7 +9,7 @@ const MARGIN = 24;
 /**
  * How far a scrolling tab bar must scroll (added to its scrollLeft, which moves the view the same way in
  * both directions) to bring a tab into sight. `covers` are the elements fixed over the edges of the bar
- * (the tools menu, the new tab button), whose part doesn't count as in sight.
+ * (the new tab button), whose part doesn't count as in sight.
  */
 export const revealDelta = (bar: Span, tab: Span, covers: Span[] = []): number => {
    let { left, right } = bar;
@@ -30,7 +30,7 @@ export const revealTab = (bar: HTMLElement, uid: string) => {
    const tab = bar.querySelector(`[data-tab-uid="${CSS.escape(uid)}"]`);
    if (!tab) return;
 
-   const covers = [...bar.querySelectorAll('.tools-dropdown, .tab-add-item')].map(el => el.getBoundingClientRect());
+   const covers = [...bar.querySelectorAll('.tab-add-item')].map(el => el.getBoundingClientRect());
    const delta = revealDelta(bar.getBoundingClientRect(), tab.getBoundingClientRect(), covers);
    if (delta) bar.scrollLeft += delta;
 };

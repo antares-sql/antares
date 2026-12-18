@@ -35,6 +35,84 @@
                      @click="showNewDBModal"
                   />
                </div>
+               <div v-if="hasTools" class="dropdown tools-dropdown">
+                  <a
+                     class="dropdown-toggle c-hand mr-2"
+                     tabindex="0"
+                     role="button"
+                     aria-haspopup="menu"
+                     :title="t('general.tools')"
+                     :aria-label="t('general.tools')"
+                  >
+                     <BaseIcon icon-name="tools" :size="18" />
+                  </a>
+                  <ul class="menu text-left" role="menu">
+                     <li v-if="customizations.usersManagement" class="menu-item">
+                        <a
+                           v-button
+                           role="menuitem"
+                           tabindex="-1"
+                           class="c-hand p-vcentered"
+                           @click="emit('show-users')"
+                        >
+                           <BaseIcon
+                              icon-name="users"
+                              :size="18"
+                              class="mr-1"
+                           />
+                           <span>{{ t('database.manageUsers') }}</span>
+                        </a>
+                     </li>
+                     <li v-if="customizations.processesList" class="menu-item">
+                        <a
+                           v-button
+                           role="menuitem"
+                           tabindex="-1"
+                           class="c-hand p-vcentered"
+                           @click="emit('show-processes')"
+                        >
+                           <BaseIcon
+                              icon-name="chip"
+                              :size="18"
+                              class="mr-1"
+                           />
+                           <span>{{ t('database.processesList') }}</span>
+                        </a>
+                     </li>
+                     <li class="menu-item">
+                        <a
+                           v-button
+                           role="menuitem"
+                           tabindex="-1"
+                           class="c-hand p-vcentered"
+                           @click="toggleConsole"
+                        >
+                           <BaseIcon
+                              icon-name="terminal"
+                              :size="18"
+                              class="mr-1"
+                           />
+                           <span>{{ t('application.console') }}</span>
+                        </a>
+                     </li>
+                     <li v-if="customizations.variables" class="menu-item">
+                        <a
+                           v-button
+                           role="menuitem"
+                           tabindex="-1"
+                           class="c-hand p-vcentered"
+                           @click="emit('show-variables')"
+                        >
+                           <BaseIcon
+                              icon-name="shapes"
+                              :size="18"
+                              class="mr-1"
+                           />
+                           <span>{{ t('database.variables') }}</span>
+                        </a>
+                     </li>
+                  </ul>
+               </div>
                <div :title="t('general.refresh')">
                   <BaseIcon
                      v-button="t('general.refresh')"
@@ -196,6 +274,7 @@ import { CREATABLE_ELEMENTS } from '@/libs/commandPalette/items';
 import { isSchemaVisible, parseExplorebarSearch } from '@/libs/explorebarSearch';
 import { getExplorebarWidth } from '@/libs/resizePanels';
 import { useConnectionsStore } from '@/stores/connections';
+import { useConsoleStore } from '@/stores/console';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useSchemaExportStore } from '@/stores/schemaExport';
 import { useSettingsStore } from '@/stores/settings';
@@ -208,9 +287,13 @@ const props = defineProps({
    isSelected: Boolean
 });
 
+/** The modals of the tools are in the workspace: the command palette opens them too */
+const emit = defineEmits(['show-users', 'show-processes', 'show-variables']);
+
 const { getConnectionName } = useConnectionsStore();
 const { addNotification } = useNotificationsStore();
 const { showExportModal } = useSchemaExportStore();
+const { toggleConsole } = useConsoleStore();
 const settingsStore = useSettingsStore();
 const workspacesStore = useWorkspacesStore();
 
@@ -355,6 +438,10 @@ const refresh = async () => {
 };
 
 // Keeps the type-to-search active after a click, without stealing the focus from the clicked tree item
+const hasTools = computed(() => customizations.value?.processesList ||
+   customizations.value?.usersManagement ||
+   customizations.value?.variables);
+
 const focusExplorebar = (event: MouseEvent) => {
    if (!(event.target as HTMLElement).closest('summary, [data-tree-item]'))
       explorebar.value.focus();
@@ -610,28 +697,34 @@ const duplicateTable = async (payload: { schema: string; table: { name: string }
     }
 
     .workspace-explorebar-header {
+      position: relative; // the tools menu is placed on it
       width: 100%;
-      padding: 0.3rem;
+      height: $tabbar-height;
+      padding: 0 0.3rem;
       display: flex;
+      align-items: center;
       justify-content: space-between;
       font-size: 0.6rem;
       font-weight: 700;
       text-transform: uppercase;
 
       .workspace-explorebar-title {
-        width: 80%;
+        flex: 1 1 auto;
+        min-width: 0;
+        margin-right: 0.3rem;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
         display: block;
-        align-items: center;
       }
 
       .workspace-explorebar-tools {
         display: flex;
         align-items: center;
+        flex: none;
 
-         svg {
+        > div > svg,
+        .dropdown-toggle svg {
           opacity: 0.6;
           transition: opacity 0.2s;
           display: flex;
@@ -639,6 +732,47 @@ const duplicateTable = async (payload: { schema: string; table: { name: string }
 
           &:hover {
             opacity: 1;
+          }
+        }
+
+        .tools-dropdown {
+          // Aligned to the end of the header: from its button it would come out of a narrow explorer
+          position: static;
+
+          .dropdown-toggle {
+            display: block;
+            color: inherit;
+
+            // Spectre's a:focus shadow shows after a click too: the keyboard ring comes from main.scss
+            &:focus {
+              box-shadow: none;
+
+              svg {
+                opacity: 1;
+              }
+            }
+          }
+
+          .menu {
+            left: auto;
+            right: 0.3rem;
+            min-width: 0;
+            max-width: calc(100% - 0.6rem); // of the header: the connections bar covers what comes out of it
+            font-weight: normal;
+
+            .menu-item a {
+              border-radius: $border-radius;
+              color: inherit;
+              margin: 0 -0.4rem;
+              padding: 0.2rem 0.4rem;
+              text-decoration: none;
+              white-space: nowrap;
+
+              > span {
+                overflow: hidden;
+                text-overflow: ellipsis;
+              }
+            }
           }
         }
       }
@@ -649,10 +783,9 @@ const duplicateTable = async (payload: { schema: string; table: { name: string }
       display: flex;
       justify-content: space-between;
       z-index: 20;
+      min-width: 0;
       margin-right: 5px;
       margin-left: -4px;
-      margin-top: -3px;
-      margin-bottom: -0.5rem;
       height: 24px;
 
       .form-select.select-sm {
@@ -698,7 +831,7 @@ const duplicateTable = async (payload: { schema: string; table: { name: string }
 
     .workspace-explorebar-body {
       width: 100%;
-      height: calc((100vh - 63px) - #{$excluding-size});
+      height: calc(100vh - #{$tabbar-height} - 33px - #{$excluding-size});
       overflow: overlay;
       padding: 0 0.1rem;
     }

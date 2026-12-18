@@ -41,6 +41,7 @@ $settingbar-width: 3.5rem;
 $settingbar-expanded-width: 15.5rem; // over most of the explorer at its default width ($explorebar-width)
 $settingbar-expansion: $settingbar-expanded-width - $settingbar-width;
 $explorebar-width: 14rem;
+$tabbar-height: 35px; // of the workspace tab bar, and of the explorer header beside it
 $footer-height: 1.5rem;
 
 @function get-excluding-size() {

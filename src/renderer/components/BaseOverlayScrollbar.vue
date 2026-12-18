@@ -94,7 +94,7 @@ onBeforeUnmount(() => {
     position: absolute;
     bottom: 0;
     height: 4px;
-    z-index: 10; // over the tools menu button, fixed on one end of the tab bar
+    z-index: 10; // over the new tab button, fixed on the end of the tab bar
     border-radius: calc(var(--radius) / 2);
     background: var(--scrollbar-thumb);
     opacity: 0;
