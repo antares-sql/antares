@@ -201,6 +201,11 @@ const submit = () => {
 </script>
 
 <style lang="scss" scoped>
+// Single-line items: a whole number of pixels, or the rounding draws icon and name above the center
+.side-item .tile-content .tile-title {
+  line-height: 1.1rem;
+}
+
 .side-item.disabled {
   opacity: 0.5;
   cursor: default;
