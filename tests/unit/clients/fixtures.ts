@@ -7,12 +7,13 @@ export interface EngineTypes {
    datetime: string;
 }
 
-export const engineTypes: Record<'mysql' | 'pg' | 'sqlite' | 'firebird' | 'mssql', EngineTypes> = {
+export const engineTypes: Record<'mysql' | 'pg' | 'sqlite' | 'firebird' | 'mssql' | 'duckdb', EngineTypes> = {
    mysql: { int: 'INT', varchar: 'VARCHAR', decimal: 'DECIMAL', datetime: 'DATETIME' },
    pg: { int: 'INTEGER', varchar: 'CHARACTER VARYING', decimal: 'NUMERIC', datetime: 'TIMESTAMP WITHOUT TIME ZONE' },
    sqlite: { int: 'INTEGER', varchar: 'VARCHAR', decimal: 'NUMERIC', datetime: 'DATETIME' },
    firebird: { int: 'INTEGER', varchar: 'VARCHAR', decimal: 'DECIMAL', datetime: 'TIMESTAMP' },
-   mssql: { int: 'INT', varchar: 'NVARCHAR', decimal: 'DECIMAL', datetime: 'DATETIME2' }
+   mssql: { int: 'INT', varchar: 'NVARCHAR', decimal: 'DECIMAL', datetime: 'DATETIME2' },
+   duckdb: { int: 'INTEGER', varchar: 'VARCHAR', decimal: 'DECIMAL', datetime: 'TIMESTAMP' }
 };
 
 const SCHEMA = 'test_schema';

@@ -73,6 +73,18 @@ const setups: Partial<Record<EngineName, EngineSetup>> = {
       textType: 'VARCHAR',
       noIfExists: true,
       noSchemaRef: true
+   },
+   duckdb: {
+      lit: 'lit\'); CREATE TABLE pwned(a int); --',
+      ident: 'ident"; CREATE TABLE pwned(a int); --',
+      q: name => `"${name.replaceAll('"', '""')}"`,
+      createTable: table => `CREATE TABLE ${table} (id INTEGER PRIMARY KEY, v VARCHAR)`,
+      createChild: (child, parent) => `CREATE TABLE ${child} (pid INTEGER REFERENCES ${parent} (id))`,
+      createTrigger: (trigger, table) => `CREATE TRIGGER "${trigger.replaceAll('"', '""')}" AFTER INSERT ON ${table} FOR EACH STATEMENT DELETE FROM it_hostile_log`,
+      triggerId: (table, trigger) => `${table}.${trigger}`,
+      prepare: ['CREATE TABLE IF NOT EXISTS it_hostile_log (a INTEGER)'], // A trigger can't write its table
+      pwned: schema => `SELECT table_name AS name FROM duckdb_tables() WHERE schema_name = '${schema}' AND table_name = 'pwned'`,
+      textType: 'VARCHAR'
    }
 };
 setups.maria = setups.mysql;

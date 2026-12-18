@@ -232,7 +232,8 @@ const clients = new Map([
    ['pg', 'PostgreSQL'],
    ['sqlite', 'SQLite'],
    ['firebird', 'Firebird SQL'],
-   ['mssql', 'SQL Server']
+   ['mssql', 'SQL Server'],
+   ['duckdb', 'DuckDB']
 ]);
 
 const searchTerm = ref('');

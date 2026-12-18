@@ -1,3 +1,4 @@
+import * as duckdb from 'common/customizations/duckdb';
 import * as firebird from 'common/customizations/firebird';
 import * as mysql from 'common/customizations/mysql';
 import * as postgresql from 'common/customizations/postgresql';
@@ -11,7 +12,8 @@ export default {
    pg: postgresql.customizations,
    sqlite: sqlite.customizations,
    firebird: firebird.customizations,
-   mssql: sqlserver.customizations
+   mssql: sqlserver.customizations,
+   duckdb: duckdb.customizations
 } as {
    maria: Customizations;
    mysql: Customizations;
@@ -19,4 +21,5 @@ export default {
    sqlite: Customizations;
    firebird: Customizations;
    mssql: Customizations;
+   duckdb: Customizations;
 };

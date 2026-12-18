@@ -1,7 +1,7 @@
 # AGENTS.md
 
 Guide for AI agents (and humans) working on **Antares SQL**, a cross-platform SQL client (Electron + Vue 3 + TypeScript).
-Engines: MySQL/MariaDB, PostgreSQL, SQLite, Firebird SQL, SQL Server.
+Engines: MySQL/MariaDB, PostgreSQL, SQLite, Firebird SQL, SQL Server, DuckDB.
 See also [ARCHITECTURE.md](ARCHITECTURE.md) (processes and layers), [CONTRIBUTING.md](CONTRIBUTING.md) (contributor guide), [DESIGN.md](DESIGN.md) (UI guidelines).
 
 ## Stack
@@ -13,7 +13,7 @@ See also [ARCHITECTURE.md](ARCHITECTURE.md) (processes and layers), [CONTRIBUTIN
 | Bundling | webpack 5 (configs: main, renderer, workers), `ts-loader`, `babel-loader`, `vue-loader` |
 | Language | TypeScript 5.8 (project-local, non-strict) |
 | Persistence | `electron-store` (settings, connections; credentials encrypted via `safeStorage`) |
-| DB drivers | `mysql2`, `pg` + `pg-query-stream`, `better-sqlite3`, `node-firebird`, `mssql` (tedious), SSH tunnels via `@fabio286/ssh2-promise` |
+| DB drivers | `mysql2`, `pg` + `pg-query-stream`, `better-sqlite3`, `node-firebird`, `mssql` (tedious), `@duckdb/node-api`, SSH tunnels via `@fabio286/ssh2-promise` |
 | Packaging | electron-builder (config in `package.json` → `build`) |
 | Tests | Vitest unit + integration, Playwright e2e ([tests/app.spec.ts](tests/app.spec.ts), minimal) and packaged-app smoke tests |
 
@@ -43,7 +43,8 @@ src/main/                 Electron main process
     misc/                 validateSender (IPC origin check), ipcLogger
     ai/                   AI agents: acp/ = ACP client (process, session, permission policy),
                           mcp/ = Antares MCP server (structure tools, localhost HTTP + token), AgentSessionManager
-  workers/                exporter.ts / importer.ts (worker_threads entries, own webpack config)
+  workers/                exporter.ts / importer.ts (worker_threads entries, own webpack config) over transferTask.ts;
+                          LocalTransfer.ts runs the same tasks in main (engines with `transfersInMain`: DuckDB)
 src/renderer/             Vue app (index.ts, App.vue)
   components/             SFCs, prefixes Base*, The*, Modal*, Workspace*, WorkspaceTab*, SettingBar*
   stores/                 Pinia (workspaces.ts is the core: connections, tabs, structure)
@@ -51,7 +52,7 @@ src/renderer/             Vue app (index.ts, App.vue)
   composables/ libs/ scss/ i18n/ (one file per locale, en-US is the reference)
 src/common/               Shared main/renderer: interfaces/ (antares.ts holds most types),
                           customizations/ (per-engine flags over defaults.ts), data-types/, fieldTypes.ts, shortcuts.ts, libs/
-scripts/                  devRunner.js, devtoolsInstaller.js, translationCheck.ts, vitest.js (Vitest inside Electron)
+scripts/                  duckdbBindings.js (electron-builder beforePack hook), devRunner.js, devtoolsInstaller.js, translationCheck.ts, vitest.js (Vitest inside Electron)
 tests/
   unit/                   Vitest, no I/O. clients/sqlGeneration.spec.ts = SQL snapshots of every client
   integration/            Against the docker DBs (pin known unfixed bugs with `it.fails`)
@@ -126,6 +127,8 @@ VS Code debugging: run `npm run debug`, then the **Electron: All** compound in [
 - **Tests run inside Electron** ([scripts/vitest.js](scripts/vitest.js)): always use the npm scripts, never `npx vitest`.
 - **Module interop**: webpack emits CommonJS, Vitest loads ESM, where `import * as x` is read-only and not callable. For CommonJS modules called/instantiated/mutated (moment, better-sqlite3, pg-query-stream...) use `import x = require('...')`; for classes use named imports (`import { EventEmitter } from 'events'`).
 - **SQL Server** (client `mssql`): T-SQL splits into batches on `GO` lines only (`splitBatches` in `sqlScanner.ts`); a batch may return several result sets. Queries use `request.batch()` (not `sp_executesql`), so `#temp` tables and `SET` options persist; tabs with autocommit off and the importer use a single-connection pool. Never `USE` another DB on a pooled connection: use `EXEC [db].sys.sp_executesql`. `MAX` columns are distinct types (`NVARCHAR(MAX)`, `VARBINARY(MAX)`). The docker DB has `READ_COMMITTED_SNAPSHOT` on, like Azure SQL.
+- **DuckDB** (client `duckdb`, preview): a file can be opened **once per process**, so every client of the same file, the exporter and the importer share one refcounted instance (`DuckDBConnections.ts`), never a worker thread; while it's open for writing no other program can open it. Import `@duckdb/node-api` only lazily (60+ MB library). One connection per query tab, a small pool for the app queries. An error **aborts the transaction**, even a second `BEGIN`. A `stream()` not read to the end blocks its connection until `closeSync()`. `ALTER TABLE` is limited: changes it refuses rebuild the table in a transaction. Nested values are shown in the text form DuckDB reads back (`DuckDBValues.ts`), not the driver's one. Constraint names are generated by DuckDB, the user's are ignored.
+  - npm installs the library only for its own platform: `scripts/duckdbBindings.js` downloads the one of the target architecture when packaging. It follows the host OS (`${platform}` in electron-builder is the host): build Linux packages from Windows with `build:linux:docker`.
 - **SQL snapshots** ([`__snapshots__`](tests/unit/clients/__snapshots__)) pin each client's SQL. Changes must be intentional: `npm run test:unit -- -u`, justified in the PR.
 - **Themes**: validated JSON (`common/themes/theme.ts`: metadata, `appearance` dark/light, UI color and shape tokens, editor colors + syntax, folder palette `accent`). Built-in `dark`/`light` tokens in `src/renderer/scss/themes/*.scss`; imported themes stored in `themes.json` (electron-store) and applied by `stores/themes.ts` as CSS variables on `#wrapper`, over the built-in of the same appearance. Active id: setting `application_theme`. Gallery: antares-sql/themes.
 - **Result charts** (ECharts, query tabs): never wrap the ECharts instance in a Vue `ref` (as for `EditorView`); register new chart types or components in `libs/charts/echarts.ts`; series colors come from the theme tokens `chart-series-1…8` (fixed order, validated palette). Chart config = column names only: AI agents set it with `set_chart` and never see values.
@@ -136,7 +139,7 @@ VS Code debugging: run `npm run debug`, then the **Electron: All** compound in [
 
 - 3-space indent, single quotes, semicolons, `simple-import-sort`: run `npm run lint:fix`.
 - IPC events kebab-case; Vue files PascalCase with `Base`/`The`/coupled-name prefixes.
-- Conventional Commits (commitlint: `feat|fix|docs|chore|style|refactor|build|ci|test|revert|perf`, subject not upper/Pascal/Start case). Scopes: `UI, core, MySQL, PostgreSQL, SQLite, Firebird SQL, SQL Server, Windows, Linux, MacOS, translation, deps, Flatpak`.
+- Conventional Commits (commitlint: `feat|fix|docs|chore|style|refactor|build|ci|test|revert|perf`, subject not upper/Pascal/Start case). Scopes: `UI, core, MySQL, PostgreSQL, SQLite, Firebird SQL, SQL Server, DuckDB, Windows, Linux, MacOS, translation, deps, Flatpak`.
 - Work on `develop`; `master` is the release branch. Releases via `standard-version` (`npm run release` / `release:beta`).
 - New UI strings go in `src/renderer/i18n/en-US.ts` first; other locales fall back to English.
 - **After a change users can see** in the renderer, run the UX check ([.claude/skills/ux-check](.claude/skills/ux-check/SKILL.md)) in the real app before calling it done: usability and simplicity are what Antares is chosen for.

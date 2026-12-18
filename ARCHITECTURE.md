@@ -30,7 +30,7 @@ flowchart LR
 
 - **Main process** ([src/main/](src/main/)): owns every database connection, the native menu and shortcuts, file dialogs and the auto-updater. It knows nothing about the UI.
 - **Renderer process** ([src/renderer/](src/renderer/)): a single Vue app in one window. It never talks to a database directly: everything goes through IPC.
-- **Worker threads** ([src/main/workers/](src/main/workers/)): SQL dumps and imports, which can run for minutes and must not block the main process. Each worker opens its own client connection.
+- **Worker threads** ([src/main/workers/](src/main/workers/)): SQL dumps and imports, which can run for minutes and must not block the main process. Each worker opens its own client connection. DuckDB opens a file only once per process, so its transfers run in main ([LocalTransfer.ts](src/main/workers/LocalTransfer.ts)): the queries still run on threads of the driver.
 - **Common code** ([src/common/](src/common/)): types, engine customizations, data type catalogs and pure helpers shared by all three.
 
 The renderer runs with `nodeIntegration: true` and `contextIsolation: false`, so it can `require('electron')` and Node modules (it uses `electron-store` directly for persistence). The trust boundary is therefore the window itself: the main process checks that IPC calls come from the app frame (`validateSender`).

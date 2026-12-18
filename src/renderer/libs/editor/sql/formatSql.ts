@@ -1,5 +1,5 @@
 import { Customizations } from 'common/interfaces/customizations';
-import { DialectOptions, formatDialect, KeywordCase, mariadb, mysql, postgresql, sql, transactsql } from 'sql-formatter';
+import { DialectOptions, duckdb, formatDialect, KeywordCase, mariadb, mysql, postgresql, sql, transactsql } from 'sql-formatter';
 
 import { formatterIndentation, Indentation } from '../indentation';
 
@@ -51,7 +51,8 @@ const dialects: Record<NonNullable<Customizations['formatterLanguage']>, Dialect
    mysql: withFunctionNamesCase(mysql),
    mariadb: withFunctionNamesCase(mariadb),
    postgresql: withFunctionNamesCase(postgresql),
-   transactsql: withFunctionNamesCase(transactsql)
+   transactsql: withFunctionNamesCase(transactsql),
+   duckdb: withFunctionNamesCase(duckdb)
 };
 
 /** Formats SQL for the query editor */

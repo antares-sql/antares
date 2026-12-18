@@ -191,6 +191,36 @@ schemaSql.mssql = {
    ]
 };
 
+schemaSql.duckdb = {
+   schema: S,
+   setup: [
+      `CREATE SCHEMA ${S}`,
+      `CREATE TYPE ${S}.product_status AS ENUM ('draft', 'it''s over')`,
+      `CREATE SEQUENCE ${S}.products_seq`,
+      `CREATE TABLE ${S}.categories (id INTEGER PRIMARY KEY, name VARCHAR NOT NULL)`,
+      `COMMENT ON TABLE ${S}.categories IS 'Categories'`,
+      `CREATE TABLE ${S}.products (
+         id BIGINT DEFAULT nextval('${S}.products_seq') PRIMARY KEY,
+         name VARCHAR NOT NULL DEFAULT 'unnamed' UNIQUE,
+         price DECIMAL(10,2) NOT NULL DEFAULT 0,
+         tags VARCHAR[],
+         size STRUCT(width INTEGER, unit VARCHAR),
+         attributes MAP(VARCHAR, INTEGER),
+         created_at TIMESTAMP DEFAULT current_localtimestamp(),
+         category_id INTEGER REFERENCES ${S}.categories (id),
+         data JSON,
+         status ${S}.product_status,
+         total DECIMAL(12,2) GENERATED ALWAYS AS (price * 2) VIRTUAL,
+         CHECK (price >= 0)
+      )`,
+      `COMMENT ON COLUMN ${S}.products.name IS 'Product name'`,
+      `CREATE INDEX products_price_idx ON ${S}.products (price, "name")`,
+      `CREATE VIEW ${S}.cheap_products AS SELECT id, name FROM ${S}.products WHERE price < 10`,
+      `CREATE TRIGGER products_bi AFTER INSERT ON ${S}.products FOR EACH STATEMENT UPDATE ${S}.categories SET name = name`
+   ],
+   teardown: [`DROP SCHEMA IF EXISTS ${S} CASCADE`]
+};
+
 /** Introspection calls to record: [method, params, required capability] */
 const callsFor = (engine: EngineName, schema: string): [string, unknown[], string?][] => [
    ['getStructure', [new Set([schema])]],
@@ -201,7 +231,7 @@ const callsFor = (engine: EngineName, schema: string): [string, unknown[], strin
    ['getKeyUsage', [{ schema, table: 'products' }]],
    ['getTableOptions', [{ schema, table: 'products' }]],
    ['getViewInformations', [{ schema, view: 'cheap_products' }]],
-   ['getTriggerInformations', [{ schema, trigger: engine === 'pg' ? 'products.products_bi' : 'products_bi' }]],
+   ['getTriggerInformations', [{ schema, trigger: engine === 'pg' || engine === 'duckdb' ? 'products.products_bi' : 'products_bi' }]],
    ['getTableChecks', [{ schema, table: 'products' }], 'tableCheck'],
    ['getTableDll', [{ schema, table: 'products' }], 'tableDdl'],
    ['getMaterializedViewInformations', [{ schema, view: 'products_count' }], 'materializedViews'],

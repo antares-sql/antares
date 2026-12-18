@@ -9,7 +9,7 @@ type SegmentType =
    | 'code'
    | 'string' // '...', E'...', MySQL "..."
    | 'identifier' // "...", `...`, [...]
-   | 'dollar' // PostgreSQL $tag$...$tag$
+   | 'dollar' // PostgreSQL and DuckDB $tag$...$tag$
    | 'comment' // -- ..., # ..., /* ... */
    | 'hint'; // MySQL /*! ... */ and /*+ ... */: executed by the server, never removed
 
@@ -20,6 +20,8 @@ interface Segment {
 }
 
 const isMySQL = (dbType: ClientCode) => dbType === 'mysql' || dbType === 'maria';
+/** Strings with the syntax of PostgreSQL: $tag$...$tag$ and E'...' */
+const hasPgStrings = (dbType: ClientCode) => dbType === 'pg' || dbType === 'duckdb';
 const isIdentifierChar = (char: string) => !!char && /[\w$\u0080-￿]/.test(char);
 
 /** End (exclusive) of a quoted section opened at `start`, with doubled closing chars and optional backslash escapes */
@@ -54,8 +56,8 @@ export function scanSql (sql: string, dbType: ClientCode): Segment[] {
       const prev = sql[i - 1];
 
       if (char === '\'') {
-         // PostgreSQL E'...' strings accept backslash escapes (the E is part of the literal)
-         const isEscapeString = dbType === 'pg' && /[eE]/.test(prev) && !isIdentifierChar(sql[i - 2]);
+         // PostgreSQL and DuckDB E'...' strings accept backslash escapes (the E is part of the literal)
+         const isEscapeString = hasPgStrings(dbType) && /[eE]/.test(prev) && !isIdentifierChar(sql[i - 2]);
          push('string', quotedEnd(sql, i, '\'', isMySQL(dbType) || isEscapeString));
       }
       else if (char === '"')
@@ -79,7 +81,7 @@ export function scanSql (sql: string, dbType: ClientCode): Segment[] {
          const isHint = isMySQL(dbType) && (sql[i + 2] === '!' || sql[i + 2] === '+');
          push(isHint ? 'hint' : 'comment', end);
       }
-      else if (char === '$' && dbType === 'pg' && !isIdentifierChar(prev)) {
+      else if (char === '$' && hasPgStrings(dbType) && !isIdentifierChar(prev)) {
          const tag = /^\$(?:[A-Za-z_\u0080-￿][\w\u0080-￿]*)?\$/.exec(sql.slice(i, i + 64))?.[0];
          if (tag) {
             const close = sql.indexOf(tag, i + tag.length);

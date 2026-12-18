@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { DuckDBClient } from '../../../src/main/libs/clients/DuckDBClient';
 import { FirebirdSQLClient } from '../../../src/main/libs/clients/FirebirdSQLClient';
 import { MySQLClient } from '../../../src/main/libs/clients/MySQLClient';
 import { PostgreSQLClient } from '../../../src/main/libs/clients/PostgreSQLClient';
@@ -15,7 +16,8 @@ describe('EngineRegistry', () => {
       ['pg', PostgreSQLClient],
       ['sqlite', SQLiteClient],
       ['firebird', FirebirdSQLClient],
-      ['mssql', SQLServerClient]
+      ['mssql', SQLServerClient],
+      ['duckdb', DuckDBClient]
    ] as const)('creates the %s client', (code, Client) => {
       const client = createClient({ client: code, uid: 'x', params: {} as never });
       expect(client).toBeInstanceOf(Client);
@@ -30,7 +32,8 @@ describe('EngineRegistry', () => {
          ['pg', true, true],
          ['sqlite', true, true],
          ['firebird', true, true],
-         ['mssql', true, true]
+         ['mssql', true, true],
+         ['duckdb', true, true]
       ]);
    });
 

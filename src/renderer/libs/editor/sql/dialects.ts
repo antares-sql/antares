@@ -4,7 +4,7 @@ import { parseMixed } from '@lezer/common';
 import { aceSqlWords, SqlWordLists } from './aceSqlWords';
 
 /** Code of a SQL dialect, set per engine by the `sqlDialect` customization */
-export type SqlDialectCode = 'mysql' | 'mariadb' | 'postgresql' | 'sqlite' | 'firebird' | 'sqlserver' | 'sql';
+export type SqlDialectCode = 'mysql' | 'mariadb' | 'postgresql' | 'sqlite' | 'firebird' | 'sqlserver' | 'duckdb' | 'sql';
 
 export interface SqlSnippet {
    /** Text typed to pick the snippet */
@@ -114,6 +114,19 @@ const postgresqlDialect = (() => {
    return dialect;
 })();
 
+/** Words DuckDB adds to the syntax of PostgreSQL */
+const duckdbWords: SqlWordLists = {
+   keywords: 'anti asof attach columns describe detach exclude install lambda load macro pivot positional pragma qualify ' +
+      'replace sample semi summarize unpivot use',
+   constants: '',
+   types: 'bitstring blob double hugeint list map struct tinyint ubigint uhugeint uinteger union usmallint utinyint ' +
+      'varchar timestamp_s timestamp_ms timestamp_ns',
+   functions: 'any_value approx_count_distinct approx_quantile arg_max arg_min date_bin date_diff date_part date_trunc ' +
+      'epoch epoch_ms generate_series glob histogram list_aggregate list_contains list_filter list_transform ' +
+      'list_value median mode quantile_cont quantile_disc range read_csv read_json read_ndjson read_parquet ' +
+      'read_text regexp_extract regexp_matches strftime string_agg strptime struct_extract struct_pack time_bucket try_cast unnest'
+};
+
 const dialects: Record<string, SqlDialectDefinition> = {
    mysql: { dialect: SQLDialect.define(withWords(MySQL.spec, aceSqlWords.mysql)) },
    mariadb: { dialect: SQLDialect.define(withWords(MariaSQL.spec, aceSqlWords.mysql)) },
@@ -122,6 +135,7 @@ const dialects: Record<string, SqlDialectDefinition> = {
    firebird: { dialect: SQLDialect.define(withWords(firebirdSpec, aceSqlWords.sql)), snippets: sqlSnippets },
    // T-SQL: [bracket] and "double quote" identifiers, @variables, ## temp tables
    sqlserver: { dialect: SQLDialect.define(withWords(MSSQL.spec, aceSqlWords.sql)), snippets: sqlSnippets },
+   duckdb: { dialect: SQLDialect.define(withWords(withWords(PostgreSQL.spec, aceSqlWords.sql), duckdbWords)), snippets: sqlSnippets },
    // Generic SQL: the standard keywords (SQLite's are the standard ones plus a few) and the words of Ace's "sql" mode
    sql: { dialect: SQLDialect.define(withWords({ keywords: SQLite.spec.keywords, types: SQLite.spec.types }, aceSqlWords.sql)), snippets: sqlSnippets }
 };

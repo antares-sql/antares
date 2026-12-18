@@ -1,5 +1,15 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`client capabilities > duckdb capabilities 1`] = `
+[
+  "schemas",
+  "dbConfig",
+  "cancelQueries",
+  "tableCheck",
+  "tableDdl",
+]
+`;
+
 exports[`client capabilities > firebird capabilities 1`] = `
 [
   "databases",

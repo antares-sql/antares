@@ -6,7 +6,10 @@ import { Worker } from 'worker_threads';
 import { DatabaseClient, requireCapability } from '../libs/db/core/contracts';
 import { getSchemaDiagram } from '../libs/db/core/schemaDiagram';
 import { scriptContextOf } from '../libs/db/core/scriptError';
+import { getEngine } from '../libs/db/EngineRegistry';
 import { validateSender } from '../libs/misc/validateSender';
+import { LocalTransfer, TransferWorker } from '../workers/LocalTransfer';
+import { createExportTask, createImportTask } from '../workers/transferTask';
 import { createHandle, IpcMainLike } from './handle';
 
 /** Workers can't load `electron`: what they need from it comes from here */
@@ -15,8 +18,8 @@ const getWorkerData = (): workers.WorkerData => ({ logsPath: app.getPath('logs')
 export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = ipcMain) => {
    const handle = createHandle(ipc);
 
-   let exporter: Worker = null;
-   let importer: Worker = null;
+   let exporter: TransferWorker = null;
+   let importer: TransferWorker = null;
 
    handle('create-schema', async (params) => {
       await requireCapability(connections[params.uid], 'schemas').createSchema(params);
@@ -158,9 +161,11 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
             }
 
             // Init exporter thread
-            // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-            // @ts-ignore
-            const worker: Worker = new Worker(new URL('../workers/exporter', import.meta.url), { workerData: getWorkerData() });
+            const worker: TransferWorker = getEngine(type).transfersInMain
+               ? new LocalTransfer(createExportTask)
+               // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+               // @ts-ignore
+               : new Worker(new URL('../workers/exporter', import.meta.url), { workerData: getWorkerData() });
             exporter = worker;
             // Events of this worker must not touch a newer one started in the meantime
             const release = () => {
@@ -252,9 +257,11 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
             const dbConfig = await requireCapability(connections[options.uid], 'dbConfig').getDbConfig();
 
             // Init importer thread
-            // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-            // @ts-ignore
-            const worker: Worker = new Worker(new URL('../workers/importer', import.meta.url), { workerData: getWorkerData() });
+            const worker: TransferWorker = getEngine(options.type).transfersInMain
+               ? new LocalTransfer(createImportTask)
+               // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+               // @ts-ignore
+               : new Worker(new URL('../workers/importer', import.meta.url), { workerData: getWorkerData() });
             importer = worker;
             // Events of this worker must not touch a newer one started in the meantime
             const release = () => {

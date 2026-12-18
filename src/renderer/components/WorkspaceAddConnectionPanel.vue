@@ -554,7 +554,8 @@ const clients = computed(() => [
    { name: 'PostgreSQL', slug: 'pg' },
    { name: 'SQLite', slug: 'sqlite' },
    { name: 'Firebird SQL', slug: 'firebird' },
-   { name: 'SQL Server', slug: 'mssql' }
+   { name: 'SQL Server', slug: 'mssql' },
+   { name: 'DuckDB', slug: 'duckdb' }
 ].map(client => customizations[client.slug as keyof typeof customizations].preview
    ? { ...client, name: `${client.name} (${t('connection.preview')})` }
    : client));

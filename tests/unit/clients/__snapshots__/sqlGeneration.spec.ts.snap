@@ -1,5 +1,373 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`duckdb client SQL generation > alterSchema 1`] = `
+{
+  "queries": [],
+}
+`;
+
+exports[`duckdb client SQL generation > alterTable 1`] = `
+{
+  "queries": [
+    {
+      "sql": "SELECT index_name AS name, is_unique AS unique, to_json(expressions::VARCHAR[])::VARCHAR AS expressions FROM duckdb_indexes() WHERE database_name = '' AND schema_name = 'test_schema' AND table_name = 'products' ORDER BY index_name",
+    },
+    {
+      "sql": "SELECT constraint_name, constraint_type, expression, constraint_text AS sql, referenced_table, to_json(constraint_column_names)::VARCHAR AS columns, to_json(referenced_column_names)::VARCHAR AS referenced_columns FROM duckdb_constraints() WHERE database_name = '' AND schema_name = 'test_schema' AND table_name = 'products' AND constraint_type = 'PRIMARY KEY' ORDER BY constraint_index",
+    },
+    {
+      "sql": "SELECT constraint_name, constraint_type, expression, constraint_text AS sql, referenced_table, to_json(constraint_column_names)::VARCHAR AS columns, to_json(referenced_column_names)::VARCHAR AS referenced_columns FROM duckdb_constraints() WHERE database_name = '' AND schema_name = 'test_schema' AND table_name = 'products' AND constraint_type = 'UNIQUE' ORDER BY constraint_index",
+    },
+    {
+      "sql": "SELECT column_name, column_index, data_type, column_default, is_nullable, is_generated, generation_expression, comment FROM duckdb_columns() WHERE database_name = '' AND schema_name = 'test_schema' AND table_name = 'products' ORDER BY column_index",
+    },
+    {
+      "sql": "SELECT constraint_name, constraint_type, expression, constraint_text AS sql, referenced_table, to_json(constraint_column_names)::VARCHAR AS columns, to_json(referenced_column_names)::VARCHAR AS referenced_columns FROM duckdb_constraints() WHERE database_name = '' AND schema_name = 'test_schema' AND table_name = 'products' AND constraint_type = 'FOREIGN KEY' ORDER BY constraint_index",
+    },
+    {
+      "sql": "SELECT constraint_name, constraint_type, expression, constraint_text AS sql, referenced_table, to_json(constraint_column_names)::VARCHAR AS columns, to_json(referenced_column_names)::VARCHAR AS referenced_columns FROM duckdb_constraints() WHERE database_name = '' AND schema_name = 'test_schema' AND table_name = 'products' AND constraint_type = 'CHECK' ORDER BY constraint_index",
+    },
+    {
+      "sql": "SELECT comment FROM duckdb_tables() WHERE database_name = '' AND schema_name = 'test_schema' AND table_name = 'products'",
+    },
+    {
+      "sql": "SELECT constraint_name, constraint_type, expression, constraint_text AS sql, referenced_table, to_json(constraint_column_names)::VARCHAR AS columns, to_json(referenced_column_names)::VARCHAR AS referenced_columns FROM duckdb_constraints() WHERE database_name = '' AND schema_name = 'test_schema' AND table_name = 'products' AND constraint_type = 'UNIQUE' ORDER BY constraint_index",
+    },
+    {
+      "sql": "SELECT trigger_name AS name, table_name AS table, action_timing AS activation, event_manipulation AS event, to_json(columns)::VARCHAR AS columns, sql FROM duckdb_triggers() WHERE database_name = '' AND schema_name = 'test_schema' ORDER BY trigger_oid",
+    },
+    {
+      "sql": "SELECT DISTINCT table_name AS name FROM duckdb_constraints() WHERE database_name = '' AND schema_name = 'test_schema' AND constraint_type = 'FOREIGN KEY' AND referenced_table = 'products' AND table_name <> 'products' ORDER BY name",
+    },
+    {
+      "args": {
+        "autocommit": false,
+        "split": false,
+        "tabUid": "ddl-1",
+      },
+      "sql": "CREATE TABLE "test_schema"."Antares_products_tmp" AS SELECT * FROM "test_schema"."products"",
+    },
+    {
+      "args": {
+        "autocommit": false,
+        "split": false,
+        "tabUid": "ddl-1",
+      },
+      "sql": "DROP TABLE "test_schema"."products"",
+    },
+    {
+      "args": {
+        "autocommit": false,
+        "split": false,
+        "tabUid": "ddl-1",
+      },
+      "sql": "CREATE TABLE "test_schema"."products" ( "id" INTEGER NOT NULL, "title" VARCHAR DEFAULT 'unnamed', "price" DECIMAL(10,2) NOT NULL DEFAULT 0, "stock" INTEGER NOT NULL DEFAULT 0, PRIMARY KEY ("id"), FOREIGN KEY ("category_id") REFERENCES "test_schema"."categories" ("id"), CHECK (stock >= 0) )",
+    },
+    {
+      "args": {
+        "autocommit": false,
+        "split": false,
+        "tabUid": "ddl-1",
+      },
+      "sql": "INSERT INTO "test_schema"."products" ("id", "title", "price") SELECT "id", "name", "price" FROM "test_schema"."Antares_products_tmp"",
+    },
+    {
+      "args": {
+        "autocommit": false,
+        "split": false,
+        "tabUid": "ddl-1",
+      },
+      "sql": "DROP TABLE "test_schema"."Antares_products_tmp"",
+    },
+    {
+      "args": {
+        "autocommit": false,
+        "split": false,
+        "tabUid": "ddl-1",
+      },
+      "sql": "CREATE INDEX "products_price_idx" ON "test_schema"."products" ("price", (created_at))",
+    },
+    {
+      "args": {
+        "autocommit": false,
+        "split": false,
+        "tabUid": "ddl-1",
+      },
+      "sql": "COMMENT ON TABLE "test_schema"."products" IS 'Updated comment'",
+    },
+    {
+      "args": {
+        "autocommit": false,
+        "split": false,
+        "tabUid": "ddl-1",
+      },
+      "sql": "COMMENT ON COLUMN "test_schema"."products"."title" IS 'Product name'",
+    },
+  ],
+}
+`;
+
+exports[`duckdb client SQL generation > alterTrigger 1`] = `
+{
+  "error": "Error: Trigger "products_bi_old" not found",
+  "queries": [
+    {
+      "sql": "SELECT trigger_name AS name, table_name AS table, action_timing AS activation, event_manipulation AS event, to_json(columns)::VARCHAR AS columns, sql FROM duckdb_triggers() WHERE database_name = '' AND schema_name = 'test_schema' ORDER BY trigger_oid",
+    },
+  ],
+}
+`;
+
+exports[`duckdb client SQL generation > alterView 1`] = `
+{
+  "queries": [
+    {
+      "sql": "SELECT comment FROM duckdb_views() WHERE database_name = '' AND schema_name = 'test_schema' AND view_name = 'old_expensive_products'",
+    },
+    {
+      "args": {
+        "autocommit": false,
+        "split": false,
+        "tabUid": "ddl-1",
+      },
+      "sql": "DROP VIEW "test_schema"."old_expensive_products"",
+    },
+    {
+      "args": {
+        "autocommit": false,
+        "split": false,
+        "tabUid": "ddl-1",
+      },
+      "sql": "CREATE VIEW "test_schema"."expensive_products" AS SELECT * FROM products WHERE price > 100",
+    },
+  ],
+}
+`;
+
+exports[`duckdb client SQL generation > createSchema 1`] = `
+{
+  "queries": [
+    {
+      "args": {
+        "split": false,
+      },
+      "sql": "CREATE SCHEMA "new_schema"",
+    },
+  ],
+}
+`;
+
+exports[`duckdb client SQL generation > createTable 1`] = `
+{
+  "queries": [
+    {
+      "args": {
+        "autocommit": false,
+        "split": false,
+        "tabUid": "ddl-1",
+      },
+      "sql": "CREATE TABLE "test_schema"."products" ( "id" INTEGER NOT NULL, "name" VARCHAR DEFAULT 'unnamed', "price" DECIMAL(10,2) NOT NULL DEFAULT 0, "created_at" TIMESTAMP, PRIMARY KEY ("id"), FOREIGN KEY ("category_id") REFERENCES "test_schema"."categories" ("id"), CHECK (price >= 0) )",
+    },
+    {
+      "args": {
+        "autocommit": false,
+        "split": false,
+        "tabUid": "ddl-1",
+      },
+      "sql": "CREATE UNIQUE INDEX "products_name_uq" ON "test_schema"."products" ("name")",
+    },
+    {
+      "args": {
+        "autocommit": false,
+        "split": false,
+        "tabUid": "ddl-1",
+      },
+      "sql": "CREATE INDEX "products_price_idx" ON "test_schema"."products" ("price", "created_at")",
+    },
+    {
+      "args": {
+        "autocommit": false,
+        "split": false,
+        "tabUid": "ddl-1",
+      },
+      "sql": "COMMENT ON TABLE "test_schema"."products" IS 'Products table'",
+    },
+    {
+      "args": {
+        "autocommit": false,
+        "split": false,
+        "tabUid": "ddl-1",
+      },
+      "sql": "COMMENT ON COLUMN "test_schema"."products"."name" IS 'Product name'",
+    },
+  ],
+}
+`;
+
+exports[`duckdb client SQL generation > createTrigger 1`] = `
+{
+  "queries": [
+    {
+      "args": {
+        "split": false,
+      },
+      "sql": "CREATE TRIGGER "products_bi" BEFORE INSERT ON "test_schema"."products" BEGIN SET NEW.price = ABS(NEW.price); END",
+    },
+  ],
+}
+`;
+
+exports[`duckdb client SQL generation > createView 1`] = `
+{
+  "queries": [
+    {
+      "args": {
+        "split": false,
+      },
+      "sql": "CREATE VIEW "test_schema"."expensive_products" AS SELECT * FROM products WHERE price > 100",
+    },
+  ],
+}
+`;
+
+exports[`duckdb client SQL generation > delete builder 1`] = `
+{
+  "queries": [
+    {
+      "sql": "DELETE FROM "test_schema"."products" WHERE "id" = 1",
+    },
+  ],
+}
+`;
+
+exports[`duckdb client SQL generation > dropSchema 1`] = `
+{
+  "queries": [
+    {
+      "args": {
+        "split": false,
+      },
+      "sql": "DROP SCHEMA "new_schema" CASCADE",
+    },
+  ],
+}
+`;
+
+exports[`duckdb client SQL generation > dropTable 1`] = `
+{
+  "queries": [
+    {
+      "args": {
+        "split": false,
+      },
+      "sql": "DROP TABLE "test_schema"."products"",
+    },
+  ],
+}
+`;
+
+exports[`duckdb client SQL generation > dropTrigger 1`] = `
+{
+  "error": "Error: Trigger "products.products_bi" not found",
+  "queries": [
+    {
+      "sql": "SELECT trigger_name AS name, table_name AS table, action_timing AS activation, event_manipulation AS event, to_json(columns)::VARCHAR AS columns, sql FROM duckdb_triggers() WHERE database_name = '' AND schema_name = 'test_schema' ORDER BY trigger_oid",
+    },
+  ],
+}
+`;
+
+exports[`duckdb client SQL generation > dropView 1`] = `
+{
+  "queries": [
+    {
+      "args": {
+        "split": false,
+      },
+      "sql": "DROP VIEW "test_schema"."expensive_products"",
+    },
+  ],
+}
+`;
+
+exports[`duckdb client SQL generation > duplicateTable 1`] = `
+{
+  "queries": [
+    {
+      "args": {
+        "split": false,
+      },
+      "sql": "CREATE TABLE "test_schema"."products_copy" AS SELECT * FROM "test_schema"."products"",
+    },
+  ],
+}
+`;
+
+exports[`duckdb client SQL generation > insert builder 1`] = `
+{
+  "queries": [
+    {
+      "sql": "INSERT INTO "test_schema"."products" ("id", "name") VALUES (1, 'a'), (2, 'b')",
+    },
+  ],
+}
+`;
+
+exports[`duckdb client SQL generation > killProcess 1`] = `
+{
+  "queries": [],
+}
+`;
+
+exports[`duckdb client SQL generation > select builder 1`] = `
+{
+  "queries": [
+    {
+      "args": {
+        "schema": "test_schema",
+      },
+      "sql": "SELECT id, name FROM "test_schema"."products" WHERE price > 10 AND stock > 0 ORDER BY "name" ASC LIMIT 50 OFFSET 100",
+    },
+  ],
+}
+`;
+
+exports[`duckdb client SQL generation > truncateTable 1`] = `
+{
+  "queries": [
+    {
+      "args": {
+        "split": false,
+      },
+      "sql": "TRUNCATE "test_schema"."products"",
+    },
+  ],
+}
+`;
+
+exports[`duckdb client SQL generation > truncateTable force 1`] = `
+{
+  "queries": [
+    {
+      "args": {
+        "split": false,
+      },
+      "sql": "TRUNCATE "test_schema"."products"",
+    },
+  ],
+}
+`;
+
+exports[`duckdb client SQL generation > update builder 1`] = `
+{
+  "queries": [
+    {
+      "sql": "UPDATE "test_schema"."products" SET "name" 'foo', "price" 12.5 WHERE rowid IN (SELECT rowid FROM "test_schema"."products" WHERE "id" = 1 LIMIT 1)",
+    },
+  ],
+}
+`;
+
 exports[`firebird client SQL generation > alterRoutine 1`] = `
 {
   "queries": [

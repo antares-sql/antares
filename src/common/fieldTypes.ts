@@ -53,7 +53,13 @@ export const NUMBER = [
    'BIGSERIAL',
    'OID',
    'XID',
-   'INT64'
+   'INT64',
+   'UTINYINT',
+   'USMALLINT',
+   'UINTEGER',
+   'UBIGINT',
+   'HUGEINT',
+   'UHUGEINT'
 ];
 
 export const FLOAT = [
@@ -69,7 +75,10 @@ export const FLOAT = [
 export const IS_BIGINT = [
    'BIGINT',
    'BIGSERIAL',
-   'DOUBLE PRECISION'
+   'DOUBLE PRECISION',
+   'UBIGINT',
+   'HUGEINT',
+   'UHUGEINT'
 ];
 
 export const BOOLEAN = [
@@ -91,7 +100,10 @@ export const DATETIME = [
    'TIMESTAMP WITH TIME ZONE',
    'DATETIME2',
    'SMALLDATETIME',
-   'DATETIMEOFFSET'
+   'DATETIMEOFFSET',
+   'TIMESTAMP_S',
+   'TIMESTAMP_MS',
+   'TIMESTAMP_NS'
 ];
 
 // Used to check datetime fields only

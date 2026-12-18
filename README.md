@@ -10,7 +10,7 @@
 [![Latest release](https://img.shields.io/github/v/release/antares-sql/antares?label=release)](https://github.com/antares-sql/antares/releases/latest) [![Latest beta](https://img.shields.io/github/v/release/antares-sql/antares?include_prereleases&label=beta)](https://github.com/antares-sql/antares/releases) [![Tests](https://img.shields.io/github/actions/workflow/status/antares-sql/antares/test.yml?branch=develop&label=tests)](https://github.com/antares-sql/antares/actions/workflows/test.yml) [![GitHub downloads](https://img.shields.io/github/downloads/antares-sql/antares/total?label=downloads)](https://github.com/antares-sql/antares/releases) [![Flathub installs](https://img.shields.io/flathub/downloads/it.fabiodistasio.AntaresSQL?label=flathub)](https://flathub.org/apps/it.fabiodistasio.AntaresSQL) [![License](https://img.shields.io/github/license/antares-sql/antares)](LICENSE) [![Mastodon Follow](https://img.shields.io/mastodon/follow/110860460902482117?domain=fosstodon.org&style=social)](https://fosstodon.org/@AntaresSQL)
 
 Antares is a free and open source SQL client built with [Electron.js](https://github.com/electron/electron) and [Vue.js](https://github.com/vuejs/vue), designed above all with developers in mind.  
-It currently supports **MySQL/MariaDB, PostgreSQL, SQLite, Firebird SQL and SQL Server**, and runs on Windows, Linux and macOS. Our goal is to support as many databases and platforms as possible, including ARM.
+It currently supports **MySQL/MariaDB, PostgreSQL, SQLite, Firebird SQL, SQL Server and DuckDB (preview)**, and runs on Windows, Linux and macOS. Our goal is to support as many databases and platforms as possible, including ARM.
 
 Antares is still under active development and new features arrive with every release, but it already covers everything you need for day-to-day database work. Give it a try and let us know what you think: your feedback really helps.
 
@@ -117,7 +117,7 @@ This applies to the Windows installer and the portable version published in the 
 - [x] SQLite (bundled)
 - [x] Firebird SQL 3.0+
 - [x] SQL Server 2017+, Azure SQL
-- [ ] DuckDB
+- [x] DuckDB
 - [ ] ClickHouse
 - [ ] YugabyteDB
 - [ ] TiDB

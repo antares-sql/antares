@@ -3,6 +3,7 @@ import * as exporter from 'common/interfaces/exporter';
 import * as importer from 'common/interfaces/importer';
 
 import { DatabaseClient } from './core/contracts';
+import { duckdbEngine } from './engines/duckdb';
 import { firebirdEngine } from './engines/firebird';
 import { mysqlEngine } from './engines/mysql';
 import { postgresqlEngine } from './engines/postgresql';
@@ -21,9 +22,11 @@ export interface EngineDefinition {
    createExporter? (client: DatabaseClient, tables: exporter.TableParams[], options: exporter.ExportOptions): antares.Exporter;
    /** SQL file import (import worker) */
    createImporter? (client: DatabaseClient, options: importer.ImportOptions): Promise<antares.Importer>;
+   /** Exports and imports run in the main process: a worker thread could not open the database file again */
+   transfersInMain?: boolean;
 }
 
-const engines: EngineDefinition[] = [mysqlEngine, postgresqlEngine, sqliteEngine, firebirdEngine, sqlserverEngine];
+const engines: EngineDefinition[] = [mysqlEngine, postgresqlEngine, sqliteEngine, firebirdEngine, sqlserverEngine, duckdbEngine];
 
 export function getEngine (code: antares.ClientCode): EngineDefinition {
    const engine = engines.find(e => e.codes.includes(code));

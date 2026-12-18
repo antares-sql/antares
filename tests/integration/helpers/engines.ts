@@ -7,6 +7,7 @@ import * as os from 'os';
 import * as path from 'path';
 
 import { ClientsFactory } from '../../../src/main/libs/ClientsFactory';
+import { OFFLINE_DUCKDB_CATALOG } from '../../helpers/offlineClient';
 import { EngineTypes, engineTypes } from '../../unit/clients/fixtures';
 
 /**
@@ -15,7 +16,7 @@ import { EngineTypes, engineTypes } from '../../unit/clients/fixtures';
  */
 const db = getTestDatabases();
 
-export type EngineName = 'mysql' | 'maria' | 'pg' | 'sqlite' | 'firebird' | 'mssql';
+export type EngineName = 'mysql' | 'maria' | 'pg' | 'sqlite' | 'firebird' | 'mssql' | 'duckdb';
 
 export interface ConnectOptions {
    /** Overrides connection params (e.g. host/port/ssh for tunnels) */
@@ -37,6 +38,9 @@ export interface TestEngine {
    cleanup?: () => void;
 }
 
+// The database is named after the file, and the recorded fixtures need always the same name
+const duckdbDir = path.join(os.tmpdir(), `antares-it-duckdb-${process.pid}`);
+const duckdbPath = path.join(duckdbDir, `${OFFLINE_DUCKDB_CATALOG}.duckdb`);
 const sqlitePath = path.join(os.tmpdir(), `antares-it-${process.pid}.db`);
 
 const factories: Record<EngineName, () => Omit<TestEngine, 'name' | 'customizations'>> = {
@@ -94,6 +98,19 @@ const factories: Record<EngineName, () => Omit<TestEngine, 'name' | 'customizati
          database: db.firebird.database
       }, opts)
    }),
+   duckdb: () => ({
+      schema: 'main',
+      types: engineTypes.duckdb,
+      connect: async opts => {
+         if (!fs.existsSync(duckdbPath)) { // client requires an existing file
+            fs.mkdirSync(duckdbDir, { recursive: true });
+            const { DuckDBInstance } = await import('@duckdb/node-api');
+            (await DuckDBInstance.create(duckdbPath)).closeSync();
+         }
+         return connectClient('duckdb', { databasePath: duckdbPath, readonly: false }, opts);
+      },
+      cleanup: () => fs.rmSync(duckdbDir, { recursive: true, force: true })
+   }),
    mssql: () => ({
       schema: 'dbo',
       types: engineTypes.mssql,
@@ -125,7 +142,7 @@ async function connectClient (client: EngineName, params: Record<string, any>, o
  * e.g. ANTARES_TEST_ENGINES=sqlite,pg
  */
 export function getTestEngines (): TestEngine[] {
-   const selected = (process.env.ANTARES_TEST_ENGINES || 'mysql,maria,pg,sqlite,firebird,mssql')
+   const selected = (process.env.ANTARES_TEST_ENGINES || 'mysql,maria,pg,sqlite,firebird,mssql,duckdb')
       .split(',')
       .map(s => s.trim())
       .filter(Boolean) as EngineName[];

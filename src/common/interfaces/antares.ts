@@ -5,7 +5,7 @@ import { AiConnectionPolicy } from 'src/common/interfaces/ai';
 import { BaseExporter } from 'src/main/libs/exporters/BaseExporter';
 import { BaseImporter } from 'src/main/libs/importers/BaseImporter';
 
-export type ClientCode = 'mysql' | 'maria' | 'pg' | 'sqlite' | 'firebird' | 'mssql'
+export type ClientCode = 'mysql' | 'maria' | 'pg' | 'sqlite' | 'firebird' | 'mssql' | 'duckdb'
 export type Exporter = BaseExporter
 export type Importer = BaseImporter
 
