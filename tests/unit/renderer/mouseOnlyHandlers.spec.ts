@@ -85,6 +85,8 @@ const findOffenders = () => {
 
 /** Accepted mouse-only handlers: each needs a reason */
 const BASELINE: string[] = [
+   // Scrollbar thumb: from the keyboard the tab bar scrolls to the focused tab
+   'BaseOverlayScrollbar.vue:div:startDrag',
    // Context menu backdrop: Escape closes the menu
    'BaseContextMenu.vue:a:close',
    // Processes list: Enter on the focused cell opens the process info
