@@ -5,14 +5,32 @@ on:
     tags:
       - 'v[0-9]+.[0-9]+.[0-9]+-beta.[0-9]+'
 
-env:
-  BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
-
 jobs:
+  # A tag has no branch of its own: stop unless its commit is on beta
+  check-branch:
+    name: Tag is on beta
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Check the branch of the tag
+        env:
+          RELEASE_BRANCH: beta
+        run: |
+          if ! git merge-base --is-ancestor HEAD "origin/$RELEASE_BRANCH"; then
+            echo "::error::$GITHUB_REF_NAME is not on $RELEASE_BRANCH: push $RELEASE_BRANCH before the tag, or tag a commit of that branch"
+            exit 1
+          fi
+
   test:
+    needs: check-branch
     uses: ./.github/workflows/test.yml
     with:
-      ref: beta
+      ref: ${{ github.ref }}
 
   release:
     needs: test
@@ -24,10 +42,9 @@ jobs:
         os: [macos-latest, ubuntu-latest, windows-latest]
 
     steps:
+      # The tag itself: SignPath checks that the signed files come from the commit that started the workflow
       - name: Check out Git repository
         uses: actions/checkout@v4
-        with: 
-          ref: beta
 
       - name: Install Node.js
         uses: actions/setup-node@v4
@@ -41,6 +58,15 @@ jobs:
         
       - name: "Build"
         run: npm run build
+
+      # Waits for the manual approval of the request on SignPath: until then the draft has no Windows files
+      - name: Sign Windows executables
+        if: runner.os == 'Windows'
+        uses: ./.github/actions/sign-windows
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          signing-policy-slug: release-signing
+          timeout-in-seconds: 18000
 
       - name: Release
         uses: ncipollo/release-action@v1
