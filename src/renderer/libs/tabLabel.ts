@@ -1,0 +1,88 @@
+/** What a workspace tab shows: the texts are i18n keys where they depend on the language */
+export interface TabLabel {
+   icon: string;
+   name?: string;
+   /** Name of the tabs of new elements */
+   nameKey?: string;
+   /** Number of the query tabs, shown also when the name is cut */
+   index?: number;
+   /** Temporary tab: the next element opened replaces it */
+   isTemp: boolean;
+   /** What the tab is about, e.g. "Settings: table" */
+   prefixKey?: string;
+   typeKey?: string;
+}
+
+interface LabelledTab {
+   type?: string;
+   elementType?: string;
+   elementName?: string;
+   schema?: string;
+   content?: string;
+   filePath?: string;
+   index?: number;
+   ai?: { title?: string };
+}
+
+/** Query tabs can be named after their content: enough for any tab and its tooltip, not a whole script */
+const MAX_NAME = 200;
+
+const elementIcons: Record<string, string> = {
+   table: 'table',
+   view: 'view',
+   materializedView: 'view',
+   trigger: 'trigger-function',
+   routine: 'routine',
+   function: 'function',
+   triggerFunction: 'function',
+   scheduler: 'scheduler',
+   userType: 'shapes'
+};
+
+/** New element tabs have kebab-case types (`trigger-function`), the others camelCase (`triggerFunction`) */
+const normalizeType = (elementType = '') => {
+   const type = elementType.replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase());
+   return type === 'procedure' ? 'routine' : type;
+};
+
+const cleanName = (name = '') => name.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME);
+
+export const tabLabel = (tab: LabelledTab): TabLabel => {
+   const { type = '' } = tab;
+   const isTemp = type.includes('temp-');
+
+   if (type === 'query') {
+      return {
+         icon: tab.ai ? 'chat+spark' : tab.filePath ? 'file+code' : 'code',
+         name: cleanName(tab.ai?.title || tab.elementName || tab.content) || 'Query',
+         index: tab.filePath ? undefined : tab.index,
+         isTemp
+      };
+   }
+
+   if (type === 'schema-diagram')
+      return { icon: 'diagram', name: tab.schema, isTemp, typeKey: 'database.schemaDiagram' };
+
+   const elementType = normalizeType(tab.elementType);
+   const icon = elementIcons[elementType] ?? 'table';
+   const typeKey = `database.${elementType}`;
+
+   if (type.startsWith('new-')) {
+      return {
+         icon: `${icon}+plus`,
+         nameKey: `database.new${elementType.charAt(0).toUpperCase()}${elementType.slice(1)}`,
+         isTemp,
+         prefixKey: 'general.new',
+         typeKey
+      };
+   }
+
+   const isData = ['data', 'temp-data'].includes(type);
+   return {
+      icon: isData ? icon : `${icon}+cog`,
+      name: cleanName(tab.elementName),
+      isTemp,
+      prefixKey: isData ? 'general.data' : 'application.settings',
+      typeKey
+   };
+};

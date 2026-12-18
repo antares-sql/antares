@@ -85,385 +85,22 @@
                      >
                         <WorkspaceAiWaves v-if="aiChat.isWorking(connection.uid, element.uid)" />
                         <a
-                           v-if="element.type === 'query'"
                            class="tab-link"
-                           :class="{'badge': element.isChanged, 'ai-tab': element.ai}"
-                        >
-                           <BaseIcon
-                              class="mr-1"
-                              :icon-name="element.ai ? 'chat+spark' : element.filePath ? 'file+code' : 'code'"
-                              :size="18"
-                           />
-                           <span>
-                              <span :title="element.filePath && !element.ai && element.elementName?.length > 20 ? element.elementName : undefined">{{ cutText(element.ai?.title || element.elementName || element.content || 'Query', 20, true) }}<template v-if="!element.filePath"> #{{ element.index }}</template></span>
-                              <span v-if="element.ai" class="text-assistive">{{ t('ai.aiTab') }}</span>
-                              <span
-                                 class="btn btn-clear"
-                                 :title="t('general.close')"
-                                 aria-hidden="true"
-                                 @mousedown.left.stop
-                                 @click.stop="closeTab(element)"
-                              />
-                           </span>
-                        </a>
-
-                        <a
-                           v-else-if="element.type === 'temp-data'"
-                           class="tab-link"
+                           :class="{'ai-tab': element.ai}"
+                           :title="tabLabels[element.uid]?.title"
                            @dblclick="openAsPermanentTab(element)"
                         >
-                           <BaseIcon
-                              class="mr-1"
-                              :icon-name="['view', 'materializedView'].includes(element.elementType) ? 'view' : 'table'"
-                              :size="18"
-                           />
-                           <span :title="`${t('general.data').toUpperCase()}: ${t(`database.${element.elementType}`)}`">
-                              <span class=" text-italic">{{ cutText(element.elementName, 20, true) }}</span>
-                              <span
-                                 class="btn btn-clear"
-                                 :title="t('general.close')"
-                                 aria-hidden="true"
-                                 @mousedown.left.stop
-                                 @click.stop="closeTab(element)"
-                              />
+                           <span class="tab-icon" :class="{'badge': element.isChanged}">
+                              <BaseIcon :icon-name="tabLabels[element.uid]?.icon" :size="18" />
                            </span>
-                        </a>
-
-                        <a v-else-if="element.type === 'data'" class="tab-link">
-                           <BaseIcon
-                              class="mr-1"
-                              :icon-name="['view', 'materializedView'].includes(element.elementType) ? 'view' : 'table'"
-                              :size="18"
-                           />
-                           <span :title="`${t('general.data').toUpperCase()}: ${t(`database.${element.elementType}`)}`">
-                              {{ cutText(element.elementName, 20, true) }}
-                              <span
-                                 class="btn btn-clear"
-                                 :title="t('general.close')"
-                                 aria-hidden="true"
-                                 @mousedown.left.stop
-                                 @click.stop="closeTab(element)"
-                              />
-                           </span>
-                        </a>
-
-                        <a
-                           v-else-if="element.type === 'new-table'"
-                           class="tab-link"
-                           :class="{'badge': element.isChanged}"
-                        >
-                           <BaseIcon
-                              class="mr-1"
-                              :icon-name="elementIcon(element.elementType, 'plus')"
-                              :size="18"
-                           />
-                           <span :title="`${t('general.new').toUpperCase()}: ${t(`database.${element.elementType}`)}`">
-                              {{ t('database.newTable') }}
-                              <span
-                                 class="btn btn-clear"
-                                 :title="t('general.close')"
-                                 aria-hidden="true"
-                                 @mousedown.left.stop
-                                 @click.stop="closeTab(element)"
-                              />
-                           </span>
-                        </a>
-
-                        <a
-                           v-else-if="element.type === 'table-props'"
-                           class="tab-link"
-                           :class="{'badge': element.isChanged}"
-                        >
-                           <BaseIcon
-                              class="mr-1"
-                              :icon-name="elementIcon(element.elementType, 'cog')"
-                              :size="18"
-                           />
-                           <span :title="`${t('application.settings').toUpperCase()}: ${t(`database.${element.elementType}`)}`">
-                              {{ cutText(element.elementName, 20, true) }}
-                              <span
-                                 class="btn btn-clear"
-                                 :title="t('general.close')"
-                                 aria-hidden="true"
-                                 @mousedown.left.stop
-                                 @click.stop="closeTab(element)"
-                              />
-                           </span>
-                        </a>
-
-                        <a
-                           v-else-if="element.type === 'view-props'"
-                           class="tab-link"
-                           :class="{'badge': element.isChanged}"
-                        >
-                           <BaseIcon
-                              class="mr-1"
-                              :icon-name="elementIcon(element.elementType, 'cog')"
-                              :size="18"
-                           />
-                           <span :title="`${t('application.settings').toUpperCase()}: ${t(`database.view`)}`">
-                              {{ cutText(element.elementName, 20, true) }}
-                              <span
-                                 class="btn btn-clear"
-                                 :title="t('general.close')"
-                                 aria-hidden="true"
-                                 @mousedown.left.stop
-                                 @click.stop="closeTab(element)"
-                              />
-                           </span>
-                        </a>
-
-                        <a
-                           v-else-if="element.type === 'materialized-view-props'"
-                           class="tab-link"
-                           :class="{'badge': element.isChanged}"
-                        >
-                           <BaseIcon
-                              class="mr-1"
-                              :icon-name="elementIcon(element.elementType, 'cog')"
-                              :size="18"
-                           />
-                           <span :title="`${t('application.settings').toUpperCase()}: ${t(`database.view`)}`">
-                              {{ cutText(element.elementName, 20, true) }}
-                              <span
-                                 class="btn btn-clear"
-                                 :title="t('general.close')"
-                                 aria-hidden="true"
-                                 @mousedown.left.stop
-                                 @click.stop="closeTab(element)"
-                              />
-                           </span>
-                        </a>
-
-                        <a
-                           v-else-if="element.type === 'new-view'"
-                           class="tab-link"
-                           :class="{'badge': element.isChanged}"
-                        >
-                           <BaseIcon
-                              class="mr-1"
-                              :icon-name="elementIcon(element.elementType, 'plus')"
-                              :size="18"
-                           />
-                           <span :title="`${t('general.new').toUpperCase()}: ${t(`database.${element.elementType}`)}`">
-                              {{ t('database.newView') }}
-                              <span
-                                 class="btn btn-clear"
-                                 :title="t('general.close')"
-                                 aria-hidden="true"
-                                 @mousedown.left.stop
-                                 @click.stop="closeTab(element)"
-                              />
-                           </span>
-                        </a>
-
-                        <a
-                           v-else-if="element.type === 'new-materialized-view'"
-                           class="tab-link"
-                           :class="{'badge': element.isChanged}"
-                        >
-                           <BaseIcon
-                              class="mr-1"
-                              :icon-name="elementIcon(element.elementType, 'plus')"
-                              :size="18"
-                           />
-                           <span :title="`${t('general.new').toUpperCase()}: ${t(`database.${element.elementType}`)}`">
-                              {{ t('database.newMaterializedView') }}
-                              <span
-                                 class="btn btn-clear"
-                                 :title="t('general.close')"
-                                 aria-hidden="true"
-                                 @mousedown.left.stop
-                                 @click.stop="closeTab(element)"
-                              />
-                           </span>
-                        </a>
-
-                        <a
-                           v-else-if="element.type === 'new-trigger'"
-                           class="tab-link"
-                           :class="{'badge': element.isChanged}"
-                        >
-                           <BaseIcon
-                              class="mr-1"
-                              :icon-name="elementIcon(element.elementType, 'plus')"
-                              :size="18"
-                           />
-                           <span :title="`${t('general.new').toUpperCase()}: ${t(`database.${element.elementType}`)}`">
-                              {{ t('database.newTrigger') }}
-                              <span
-                                 class="btn btn-clear"
-                                 :title="t('general.close')"
-                                 aria-hidden="true"
-                                 @mousedown.left.stop
-                                 @click.stop="closeTab(element)"
-                              />
-                           </span>
-                        </a>
-
-                        <a
-                           v-else-if="element.type === 'new-routine'"
-                           class="tab-link"
-                           :class="{'badge': element.isChanged}"
-                        >
-                           <BaseIcon
-                              class="mr-1"
-                              :icon-name="elementIcon(element.elementType, 'plus')"
-                              :size="18"
-                           />
-                           <span :title="`${t('general.new').toUpperCase()}: ${t(`database.${element.elementType}`)}`">
-                              {{ t('database.newRoutine') }}
-                              <span
-                                 class="btn btn-clear"
-                                 :title="t('general.close')"
-                                 aria-hidden="true"
-                                 @mousedown.left.stop
-                                 @click.stop="closeTab(element)"
-                              />
-                           </span>
-                        </a>
-
-                        <a
-                           v-else-if="element.type === 'new-function'"
-                           class="tab-link"
-                           :class="{'badge': element.isChanged}"
-                        >
-                           <BaseIcon
-                              class="mr-1"
-                              :icon-name="elementIcon(element.elementType, 'plus')"
-                              :size="18"
-                           />
-                           <span :title="`${t('general.new').toUpperCase()}: ${t(`database.${element.elementType}`)}`">
-                              {{ t('database.newFunction') }}
-                              <span
-                                 class="btn btn-clear"
-                                 :title="t('general.close')"
-                                 aria-hidden="true"
-                                 @mousedown.left.stop
-                                 @click.stop="closeTab(element)"
-                              />
-                           </span>
-                        </a>
-
-                        <a
-                           v-else-if="element.type === 'new-trigger-function'"
-                           class="tab-link"
-                           :class="{'badge': element.isChanged}"
-                        >
-                           <BaseIcon
-                              class="mr-1"
-                              :icon-name="elementIcon(element.elementType, 'plus')"
-                              :size="18"
-                           />
-                           <span :title="`${t('general.new').toUpperCase()}: ${t(`database.${element.elementType}`)}`">
-                              {{ t('database.newTriggerFunction') }}
-                              <span
-                                 class="btn btn-clear"
-                                 :title="t('general.close')"
-                                 aria-hidden="true"
-                                 @mousedown.left.stop
-                                 @click.stop="closeTab(element)"
-                              />
-                           </span>
-                        </a>
-
-                        <a
-                           v-else-if="element.type === 'new-scheduler'"
-                           class="tab-link"
-                           :class="{'badge': element.isChanged}"
-                        >
-                           <BaseIcon
-                              class="mr-1"
-                              :icon-name="elementIcon(element.elementType, 'plus')"
-                              :size="18"
-                           />
-                           <span :title="`${t('general.new').toUpperCase()}: ${t(`database.${element.elementType}`)}`">
-                              {{ t('database.newScheduler') }}
-                              <span
-                                 class="btn btn-clear"
-                                 :title="t('general.close')"
-                                 aria-hidden="true"
-                                 @mousedown.left.stop
-                                 @click.stop="closeTab(element)"
-                              />
-                           </span>
-                        </a>
-
-                        <a
-                           v-else-if="element.type === 'new-user-type'"
-                           class="tab-link"
-                           :class="{'badge': element.isChanged}"
-                        >
-                           <BaseIcon
-                              class="mr-1"
-                              :icon-name="elementIcon(element.elementType, 'plus')"
-                              :size="18"
-                           />
-                           <span :title="`${t('general.new').toUpperCase()}: ${t('database.userType', 1)}`">
-                              {{ t('database.newUserType') }}
-                              <span
-                                 class="btn btn-clear"
-                                 :title="t('general.close')"
-                                 aria-hidden="true"
-                                 @mousedown.left.stop
-                                 @click.stop="closeTab(element)"
-                              />
-                           </span>
-                        </a>
-
-                        <a v-else-if="element.type === 'schema-diagram'" class="tab-link">
-                           <BaseIcon
-                              class="mr-1"
-                              icon-name="diagram"
-                              :size="18"
-                           />
-                           <span :title="`${t('database.schemaDiagram').toUpperCase()}: ${element.schema}`">
-                              {{ cutText(element.schema, 20, true) }}
-                              <span
-                                 class="btn btn-clear"
-                                 :title="t('general.close')"
-                                 aria-hidden="true"
-                                 @mousedown.left.stop
-                                 @click.stop="closeTab(element)"
-                              />
-                           </span>
-                        </a>
-
-                        <a
-                           v-else-if="element.type.includes('temp-')"
-                           class="tab-link"
-                           :class="{'badge': element.isChanged}"
-                           @dblclick="openAsPermanentTab(element)"
-                        >
-                           <BaseIcon
-                              class="mr-1"
-                              :icon-name="elementIcon(element.elementType, 'cog')"
-                              :size="18"
-                           />
-                           <span :title="`${t('application.settings').toUpperCase()}: ${t(`database.${element.elementType}`)}`">
-                              <span class=" text-italic">{{ cutText(element.elementName, 20, true) }}</span>
-                              <span
-                                 class="btn btn-clear"
-                                 :title="t('general.close')"
-                                 aria-hidden="true"
-                                 @mousedown.left.stop
-                                 @click.stop="closeTab(element)"
-                              />
-                           </span>
-                        </a>
-
-                        <a
-                           v-else
-                           class="tab-link"
-                           :class="{'badge': element.isChanged}"
-                        >
-                           <BaseIcon
-                              class="mr-1"
-                              :icon-name="elementIcon(element.elementType, 'cog')"
-                              :size="18"
-                           />
-                           <span :title="`${t('application.settings').toUpperCase()}: ${t(`database.${element.elementType}`)}`">
-                              {{ cutText(element.elementName, 20, true) }}
+                           <span
+                              class="tab-name"
+                              :class="{'text-italic': tabLabels[element.uid]?.isTemp}"
+                              dir="auto"
+                           >{{ tabLabels[element.uid]?.name }}</span>
+                           <span v-if="tabLabels[element.uid]?.index" class="tab-index">#{{ tabLabels[element.uid].index }}</span>
+                           <span v-if="element.ai" class="text-assistive">{{ t('ai.aiTab') }}</span>
+                           <span class="tab-close">
                               <span
                                  class="btn btn-clear"
                                  :title="t('general.close')"
@@ -865,13 +502,13 @@ import WorkspaceTabQuery from '@/components/WorkspaceTabQuery.vue';
 import WorkspaceTabSchemaDiagram from '@/components/WorkspaceTabSchemaDiagram.vue';
 import WorkspaceTabsContext from '@/components/WorkspaceTabsContext.vue';
 import WorkspaceTabTable from '@/components/WorkspaceTabTable.vue';
-import { useFilters } from '@/composables/useFilters';
 import Connection from '@/ipc-api/Connection';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { aiTabState } from '@/libs/ai/tabActionsDeps';
 import { getTabGroupsRatio } from '@/libs/resizePanels';
 import { revealTab } from '@/libs/revealTab';
 import { activeGroup, groupTabs, isSplit, isSplitLayout, shownTab, TabGroup, tabGroup } from '@/libs/tabGroups';
+import { tabLabel } from '@/libs/tabLabel';
 import { useAiChatStore } from '@/stores/aiChat';
 import { useConsoleStore } from '@/stores/console';
 import { useSettingsStore } from '@/stores/settings';
@@ -882,29 +519,6 @@ import WorkspaceTabPropsMaterializedView from './WorkspaceTabPropsMaterializedVi
 
 const { t } = useI18n();
 
-const elementIcons: Record<string, string> = {
-   table: 'table',
-   view: 'view',
-   materializedView: 'view',
-   trigger: 'trigger-function',
-   routine: 'routine',
-   procedure: 'routine',
-   function: 'function',
-   triggerFunction: 'function',
-   scheduler: 'scheduler',
-   userType: 'shapes'
-};
-
-/**
- * Icon of a database element with a badge (e.g. `plus` for new, `cog` for settings).
- * New element tabs have kebab-case types (`trigger-function`), the others camelCase (`triggerFunction`)
- */
-const elementIcon = (elementType: string, badge: string) => {
-   const type = elementType?.replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase());
-   return `${elementIcons[type] ?? 'table'}+${badge}`;
-};
-
-const { cutText } = useFilters();
 const workspacesStore = useWorkspacesStore();
 
 const { getSelected: selectedWorkspace } = storeToRefs(workspacesStore);
@@ -960,6 +574,15 @@ const draggableTabs = computed<WorkspaceTab[]>(() => {
    else
       return workspace.value.tabs;
 });
+
+/** Icon, name and tooltip of the tabs. The tooltip has the whole name, cut in the narrow tabs */
+const tabLabels = computed(() => Object.fromEntries(draggableTabs.value.map(tab => {
+   const { icon, nameKey, index, isTemp, prefixKey, typeKey, ...label } = tabLabel(tab);
+   const name = nameKey ? t(nameKey) : label.name;
+   const kind = typeKey ? `${prefixKey ? `${t(prefixKey).toUpperCase()}: ` : ''}${t(typeKey)}` : '';
+   const title = [`${name}${index ? ` #${index}` : ''}`, kind].filter(Boolean).join('\n');
+   return [tab.uid, { icon, name, index, isTemp, title }];
+})));
 
 /** AI chat sidebar: AI enabled in the settings, panel open, workspace connected */
 const isAiPanel = computed(() => aiEnabled.value && aiPanelOpen.value && workspace.value?.connectionStatus === 'connected');
@@ -1205,6 +828,8 @@ const getSelectedTab = () => {
 };
 
 const openAsPermanentTab = (tab: WorkspaceTab) => {
+   if (!tab.type.includes('temp-')) return;
+
    const permanentTabs = {
       table: 'data',
       view: 'data',
@@ -1276,7 +901,7 @@ const onTabKeydown = (event: KeyboardEvent, tab: WorkspaceTab, group: TabGroup) 
       case ' ':
          event.preventDefault();
          // Enter on the tab already open does what a double click does: a temporary tab becomes permanent
-         if (event.key === 'Enter' && selectedTab.value === tab.uid && tab.type.includes('temp-')) openAsPermanentTab(tab);
+         if (event.key === 'Enter' && selectedTab.value === tab.uid) openAsPermanentTab(tab);
          else selectTab({ uid: props.connection.uid, tab: tab.uid });
          return;
       case 'Delete':
@@ -1591,12 +1216,6 @@ body.is-resizing-tab-groups {
           opacity: 0.7;
           transition: opacity 0.2s;
 
-          &.badge::after {
-            position: absolute;
-            right: 35px;
-            top: 25px;
-          }
-
           .btn-clear {
             margin-left: 0.5rem;
             opacity: 0;
@@ -1702,6 +1321,93 @@ body.is-resizing-tab-groups {
         }
       }
     }
+  }
+}
+
+// The tabs shrink as they grow in number, down to a minimum width: only then the bar scrolls.
+// The room of the close button goes first, then the name is cut and the number stays. On hover the button
+// comes back and takes the room of the number, if there isn't enough for both
+.workspace .workspace-tabs .workspace-tab-bar .tab-draggable {
+  --tab-min-width: 80px;
+
+  // They grow together up to their content: short names stay whole and the long ones are cut first
+  flex: 1 1 0;
+  max-width: max-content;
+  // Never wider than its content: a short name doesn't get empty space (a string, or Sass would compute it)
+  min-width: #{"calc-size(max-content, min(size, var(--tab-min-width)))"};
+
+  &.active {
+    --tab-min-width: 130px;
+  }
+
+  > .tab-link {
+    width: 100%;
+    padding-left: 0.45rem;
+    padding-right: 0.45rem;
+
+    > span {
+      flex: none;
+      padding: 0;
+    }
+
+    > .tab-icon {
+      position: relative;
+      display: flex;
+      overflow: visible;
+      margin-right: 0.35rem;
+
+      // Unsaved changes dot on the corner of the icon, as in the side lists: in sight at any width
+      &.badge::after {
+        position: absolute;
+        top: -2px;
+        right: -4px;
+        transform: none;
+      }
+    }
+
+    // A cut name fades out over the padding, which is empty when the name fits.
+    // :dir() and logical sides follow the direction of the name (dir="auto"), not the one of the window
+    > .tab-name {
+      flex: 0 1 auto;
+      min-width: 0;
+      max-width: 160px;
+      padding-inline-end: 0.35rem;
+      text-overflow: clip;
+      /*! rtl:ignore */
+      mask-image: linear-gradient(to right, #000 calc(100% - 0.6rem), transparent);
+
+      &:dir(rtl) {
+        /*! rtl:ignore */
+        mask-image: linear-gradient(to left, #000 calc(100% - 0.6rem), transparent);
+      }
+    }
+
+    // A margin, not a padding: nothing of the number is left in sight when it gives its room away
+    > .tab-index {
+      margin-right: 0.2rem;
+      text-overflow: clip;
+    }
+
+    > .tab-close {
+      display: flex;
+      flex: 0 1000 auto;
+      min-width: 0;
+
+      .btn-clear {
+        flex: none;
+        margin: 0; // the negative ones of Spectre would leave part of its hover background cut
+      }
+    }
+  }
+
+  &.active > .tab-link > .tab-close,
+  > .tab-link:hover > .tab-close {
+    flex-shrink: 0;
+  }
+
+  &:not(.active) > .tab-link:hover > .tab-index {
+    flex: 0 1000 auto;
+    min-width: 0;
   }
 }
 

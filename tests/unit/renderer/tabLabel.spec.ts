@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest';
+
+import { enUS } from '@/i18n/en-US';
+import { tabLabel } from '@/libs/tabLabel';
+
+const hasKey = (key: string) => !!key.split('.').reduce<any>((messages, part) => messages?.[part], enUS); // eslint-disable-line @typescript-eslint/no-explicit-any
+
+describe('tabLabel', () => {
+   it('names query tabs after the AI title, the saved name, the content or "Query"', () => {
+      expect(tabLabel({ type: 'query', index: 3 })).toMatchObject({ icon: 'code', name: 'Query', index: 3, isTemp: false });
+      expect(tabLabel({ type: 'query', index: 3, content: 'SELECT  *\n  FROM actor' }).name).toBe('SELECT * FROM actor');
+      expect(tabLabel({ type: 'query', index: 3, content: 'SELECT 1', elementName: 'Report' }).name).toBe('Report');
+      expect(tabLabel({ type: 'query', index: 3, elementName: 'Report', ai: { title: 'Top films' } })).toMatchObject({ icon: 'chat+spark', name: 'Top films' });
+      expect(tabLabel({ type: 'query', content: '   ' }).name).toBe('Query');
+      expect(tabLabel({ type: 'query', content: 'x'.repeat(5000) }).name).toHaveLength(200);
+   });
+
+   it('shows no number on file tabs', () => {
+      expect(tabLabel({ type: 'query', index: 3, elementName: 'a.sql', filePath: '/a.sql' })).toMatchObject({ icon: 'file+code', index: undefined });
+   });
+
+   it('tells data, settings and new element tabs apart', () => {
+      expect(tabLabel({ type: 'data', elementType: 'table', elementName: 'actor' })).toEqual({
+         icon: 'table', name: 'actor', isTemp: false, prefixKey: 'general.data', typeKey: 'database.table'
+      });
+      expect(tabLabel({ type: 'temp-data', elementType: 'materializedView', elementName: 'mv' })).toMatchObject({ icon: 'view', isTemp: true });
+      expect(tabLabel({ type: 'table-props', elementType: 'table', elementName: 'actor' })).toMatchObject({ icon: 'table+cog', prefixKey: 'application.settings' });
+      expect(tabLabel({ type: 'temp-routine-props', elementType: 'procedure', elementName: 'p' })).toMatchObject({ icon: 'routine+cog', isTemp: true, typeKey: 'database.routine' });
+      expect(tabLabel({ type: 'new-trigger-function', elementType: 'trigger-function' })).toMatchObject({
+         icon: 'function+plus', nameKey: 'database.newTriggerFunction', typeKey: 'database.triggerFunction'
+      });
+      expect(tabLabel({ type: 'schema-diagram', elementType: 'schema', schema: 'public' })).toMatchObject({ icon: 'diagram', name: 'public' });
+   });
+
+   it.each(['table', 'view', 'materialized-view', 'trigger', 'trigger-function', 'routine', 'function', 'scheduler', 'user-type'])(
+      'has the texts of a new %s tab', elementType => {
+         const { nameKey, prefixKey, typeKey } = tabLabel({ type: `new-${elementType}`, elementType });
+         expect([nameKey, prefixKey, typeKey].filter(key => !hasKey(key))).toEqual([]);
+      });
+});
