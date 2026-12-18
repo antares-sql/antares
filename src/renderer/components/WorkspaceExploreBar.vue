@@ -759,10 +759,12 @@ const duplicateTable = async (payload: { schema: string; table: { name: string }
             min-width: 0;
             max-width: calc(100% - 0.6rem); // of the header: the connections bar covers what comes out of it
             font-weight: normal;
+            text-transform: none; // the header is uppercase
 
             .menu-item a {
               border-radius: $border-radius;
               color: inherit;
+              line-height: 1rem; // even, as the icons: an odd one puts them half a pixel below the text
               margin: 0 -0.4rem;
               padding: 0.2rem 0.4rem;
               text-decoration: none;
