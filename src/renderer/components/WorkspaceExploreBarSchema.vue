@@ -486,7 +486,7 @@
                >
                   <BaseIcon
                      class="misc-icon mr-1"
-                     icon-name="folder"
+                     icon-name="folder+number"
                      :size="18"
                   />
                   <BaseIcon

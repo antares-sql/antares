@@ -44,6 +44,8 @@ export const badges: Record<string, string> = {
    lock: '<rect class="f" x="14.5" y="17.6" width="7" height="5" rx="1.2"/><path d="M16 17.6v-1.4a2 2 0 0 1 4 0v1.4"/>',
    // code, SQL
    code: '<path d="M16 15.5L13.6 18l2.4 2.5M20 15.5l2.4 2.5-2.4 2.5"/>',
+   // sequence
+   number: '<path d="M15.5 14.5L14 21.5M20 14.5L18.5 21.5M12.5 17h10M12 20h10"/>',
    // trigger
    bolt: '<path class="f" d="M18.8 13.8l-3.3 4.6h3.1l-.6 3.8 3.3-4.6h-3.1z"/>',
    // AI agent
