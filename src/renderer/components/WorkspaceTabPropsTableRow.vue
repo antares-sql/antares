@@ -608,14 +608,10 @@ onMounted(() => {
   font-size: 0.7rem;
 }
 
-// The input as tall as the cell, with its text on the same line as when not edited. More specific than
-// the same rule of the results grid (WorkspaceTabQueryTableRow), whose rows are 1px lower
-.tr .td input.editable-field.form-input {
-  height: 100%;
-  max-height: none;
-  padding-top: 0;
-  padding-bottom: 1px;
-  line-height: inherit;
+// Text at the top of the cell, where the input that edits it starts (WorkspaceTabQueryTableRow), and not on the
+// baseline of the row, that can be a fraction of a pixel lower
+.td {
+  vertical-align: top;
 }
 
 .row-draggable {

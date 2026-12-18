@@ -756,13 +756,15 @@ onBeforeUnmount(() => {
   right: 0;
 }
 
-// The input as tall as the cell, with its text on the same line as when not edited
-// (Chromium centers the text in the input: 2px at the bottom put it on the 21px line of the cell text)
+// The text of the input on the same line as when not edited, at any text size and display scale: the input starts at
+// the top of the cell and is as tall as its line. With a set height Chromium centers the text in it, and the rounding
+// moves it by 1px at some sizes, whatever the padding. Also for the table structure (WorkspaceTabPropsTableRow)
 input.editable-field.form-input {
-  height: 100%;
+  top: 0;
+  height: auto;
   max-height: none;
   padding-top: 0;
-  padding-bottom: 2px;
+  padding-bottom: 0;
   line-height: inherit;
 }
 
