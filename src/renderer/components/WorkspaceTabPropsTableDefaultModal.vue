@@ -163,8 +163,11 @@ const props = defineProps({
 
 const emit = defineEmits(['confirm', 'hide']);
 
+// As escapeAndQuote(): servers with double-quoted strings (MySQL, MariaDB) read backslashes as escapes
+const backslashEscapes = props.customizations.stringsWrapper === '"';
+
 // Built on every opening: closing without confirming drops the changes
-const draft: Ref<DefaultDraft> = ref(draftFromField(props.field, props.storages));
+const draft: Ref<DefaultDraft> = ref(draftFromField(props.field, props.storages, backslashEscapes));
 
 const kinds = computed(() => {
    const kinds: { type: DefaultKind; label: string; icon: string; hint: string; disabled?: boolean }[] = [
@@ -183,7 +186,7 @@ const kinds = computed(() => {
 
 const selectedKind = computed(() => kinds.value.find(kind => kind.type === draft.value.type) ?? kinds.value[0]);
 
-const patch = computed(() => applyDraft(props.field, draft.value, props.group));
+const patch = computed(() => applyDraft(props.field, draft.value, props.group, backslashEscapes));
 const preview = computed(() => defaultPreview(patch.value, props.storages));
 const suggestions = computed(() => expressionSuggestions(props.group));
 

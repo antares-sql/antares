@@ -99,6 +99,11 @@ describe('draftFromField', () => {
       expect(draftFromField(f({ generated: 'a+b' }), ['VIRTUAL', 'STORED']).storage).toBe('VIRTUAL');
    });
 
+   it('reads a default made of more than one literal as an expression', () => {
+      expect(draftFromField(f({ defaultType: 'custom', default: '\'a\' || \'b\'' }), []))
+         .toMatchObject({ type: 'expression', expression: '\'a\' || \'b\'' });
+   });
+
    it('has no value without a default type', () => {
       expect(draftFromField(f({}), []).type).toBe('noval');
    });
@@ -171,6 +176,44 @@ describe('applyDraft', () => {
       expect(patch.default).toBe(field.default);
       expect(patch.defaultType).toBe(field.defaultType);
       expect(patch.onUpdate).toBe(field.onUpdate);
+   });
+
+   it.each([
+      [f({ defaultType: 'custom', default: '\'0\'' }), 'integer'],
+      [f({ defaultType: 'custom', default: '\'abc\'::character varying' }), 'string'],
+      [f({ defaultType: 'custom', default: '\'-1\'::integer' }), 'integer']
+   ])('confirming without changes keeps the loaded literal %o', (field, group) => {
+      expect(applyDraft(field, draftFromField(field, []), group).default).toBe(field.default);
+   });
+
+   it('confirming a compound default without changes keeps its type', () => {
+      const field = f({ defaultType: 'custom', default: '\'a\' || \'b\'' });
+      expect(applyDraft(field, draftFromField(field, []), 'string')).toMatchObject({ defaultType: 'custom', default: field.default });
+   });
+
+   it('drops the old default when switching to auto increment', () => {
+      expect(applyDraft(f({ defaultType: 'custom', default: '5' }), draft({ type: 'autoincrement' }), 'integer').default).toBeNull();
+      expect(applyDraft(f({ defaultType: 'null', default: 'NULL' }), draft({ type: 'autoincrement' }), 'integer').default).toBeNull();
+   });
+
+   it('escapes backslashes only where the server reads them as escapes', () => {
+      const typed = draft({ type: 'custom', custom: 'C:\\temp' });
+      expect(applyDraft(f({}), typed, 'string', true).default).toBe('\'C:\\\\temp\'');
+      expect(applyDraft(f({}), typed, 'string').default).toBe('\'C:\\temp\'');
+   });
+
+   it.each(['C:\\temp', 'l\'attesa', 'ends with \\', 'a\nb'])('reopens %j as typed with backslash escapes', value => {
+      const field = f({});
+      Object.assign(field, applyDraft(field, draft({ type: 'custom', custom: value }), 'string', true));
+      expect(draftFromField(field, [], true)).toMatchObject({ type: 'custom', custom: value });
+   });
+
+   it('reads the escapes of SHOW CREATE TABLE', () => {
+      expect(draftFromField(f({ defaultType: 'custom', default: '\'a\\nb\\\\c\'' }), [], true).custom).toBe('a\nb\\c');
+   });
+
+   it('keeps a cast with a length', () => {
+      expect(unquoteLiteral('\'abc\'::character varying(10)')).toBe('abc');
    });
 
    it('has no value after a generated column with a blank expression', () => {
