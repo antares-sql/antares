@@ -67,6 +67,18 @@
                   @keyup.delete.stop
                />
                <BaseSelect
+                  v-else-if="enumArray && editingType === 'SET'"
+                  v-model="editingSet"
+                  :options="enumArray"
+                  multiple
+                  :searchable="false"
+                  class="form-select small-select editable-field"
+                  dropdown-class="small-select"
+                  @keydown.esc.capture="editingContent = originalContent"
+                  @blur="editOFF"
+                  @keyup.delete.stop
+               />
+               <BaseSelect
                   v-else-if="enumArray"
                   v-model="editingContent"
                   :options="enumArray"
@@ -255,6 +267,7 @@ import {
 import { QueryForeign, TableField } from 'common/interfaces/antares';
 import { bufferToBase64 } from 'common/libs/bufferToBase64';
 import { dateTimePattern, formatDateTime, isValidDateTime } from 'common/libs/dates';
+import { joinSetValue, parseEnumValues, splitSetValue } from 'common/libs/enumValues';
 import { formatBytes } from 'common/libs/formatBytes';
 import hexToBinary, { HexChar } from 'common/libs/hexToBinary';
 import { langDetector } from 'common/libs/langDetector';
@@ -408,9 +421,16 @@ const isBaseSelectField = computed(() => {
 });
 
 const enumArray = computed(() => {
-   if (props.fields[editingField.value] && props.fields[editingField.value].enumValues && props.fields[editingField.value].type !== 'SET')
-      return props.fields[editingField.value].enumValues.replaceAll('\'', '').split(',');
-   return false;
+   const { enumValues } = props.fields[editingField.value] ?? {};
+   return enumValues ? parseEnumValues(enumValues) : false;
+});
+
+/** Values chosen in a SET cell */
+const editingSet = computed({
+   get: () => splitSetValue(editingContent.value),
+   set: (values: string[]) => {
+      editingContent.value = joinSetValue(values, enumArray.value || []);
+   }
 });
 
 const isForeignKey = (key: string) => {

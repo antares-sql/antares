@@ -30,6 +30,14 @@ const length = () => null as number | null;
 const storeFk = { field: 'store_id', refSchema: 'sakila', refTable: 'store', refField: 'store_id' } as TableForeign;
 
 describe('insertRows', () => {
+   it('starts from the default of enum and set columns, not from their first value', () => {
+      const enumValues = '\'G\',\'PG\',\'R\'';
+      const value = (type: string, def: string) => initialStates([f({ name: 'c', type, default: def, enumValues })]).c.value;
+      expect(value('ENUM', '\'PG\'')).toBe('PG');
+      expect(value('mpaa_rating', '\'PG\'::mpaa_rating')).toBe('PG');
+      expect(value('SET', '\'G,R\'')).toBe('G,R');
+   });
+
    it('offers only the origins the column allows', () => {
       expect(availableOrigins(full)).toEqual(['default']);
       expect(availableOrigins(storeId)).toEqual(['value', 'generate']);

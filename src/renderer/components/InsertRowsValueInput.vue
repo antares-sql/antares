@@ -8,6 +8,16 @@
       @update:model-value="emit('update:modelValue', $event)"
    />
    <BaseSelect
+      v-else-if="enumValues && field.type === 'SET'"
+      :model-value="splitSetValue(modelValue)"
+      :options="enumValues"
+      multiple
+      :searchable="false"
+      class="form-select"
+      :aria-label="ariaLabel"
+      @update:model-value="emit('update:modelValue', joinSetValue($event, enumValues))"
+   />
+   <BaseSelect
       v-else-if="enumValues"
       :model-value="modelValue"
       :options="enumValues"
@@ -47,6 +57,7 @@
 <script setup lang="ts">
 import { BLOB, DATE, DATETIME, FLOAT, IS_BIGINT, NUMBER, TIME } from 'common/fieldTypes';
 import { TableField, TableForeign } from 'common/interfaces/antares';
+import { joinSetValue, parseEnumValues, splitSetValue } from 'common/libs/enumValues';
 import { webUtils } from 'electron';
 import { computed, PropType } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -67,9 +78,7 @@ const props = defineProps({
 
 const emit = defineEmits(['update:modelValue']);
 
-const enumValues = computed(() => props.field.enumValues
-   ? props.field.enumValues.replaceAll('\'', '').split(',')
-   : null);
+const enumValues = computed(() => props.field.enumValues ? parseEnumValues(props.field.enumValues) : null);
 
 /** Input type and mask for the column type (dates and times are typed with a mask) */
 const kind = computed((): { type: string; mask: string | false } => {

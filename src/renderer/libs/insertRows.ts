@@ -1,8 +1,9 @@
 import FakerMethods from 'common/FakerMethods';
-import { BIT, DATE, DATETIME, FLOAT, LONG_TEXT, NUMBER, STRUCTURED_TEXT, TEXT, TIME } from 'common/fieldTypes';
+import { BIT, DATETIME, FLOAT, LONG_TEXT, NUMBER, STRUCTURED_TEXT, TEXT } from 'common/fieldTypes';
 import { TableField, TableForeign } from 'common/interfaces/antares';
 import { InsertRowsParams } from 'common/interfaces/tableApis';
 import { dateTimePattern, formatDateTime } from 'common/libs/dates';
+import { parseEnumValues } from 'common/libs/enumValues';
 import { fakerType, suggestGenerator } from 'common/libs/fakerAutofill';
 
 /**
@@ -84,8 +85,10 @@ function editableDefault (field: TableField): unknown {
    if (DATETIME.includes(field.type) && ['current_timestamp', 'now()'].some(term => field.default.toLowerCase().includes(term)))
       return formatDateTime(new Date(), dateTimePattern(field.datePrecision));
 
-   if (field.enumValues && ![...TIME, ...DATE, ...DATETIME].includes(field.type))
-      return field.enumValues.replaceAll('\'', '').split(',')[0];
+   if (field.enumValues) {
+      const [value = field.default] = parseEnumValues(field.default); // Quoted, with a cast on PostgreSQL
+      return value;
+   }
 
    return field.default;
 }

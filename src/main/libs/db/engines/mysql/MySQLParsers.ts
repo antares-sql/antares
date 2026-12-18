@@ -379,9 +379,8 @@ export function mapColumn (field: ColumnRow, createColumns: Record<string, Creat
    // Integer display width, VECTOR dimensions (CHARACTER_MAXIMUM_LENGTH is in bytes there)
    const numLengthMatch = field.COLUMN_TYPE.match(/(?:int|vector)\(([^)]+)\)/);
    const numLength = numLengthMatch ? +numLengthMatch.pop() : field.NUMERIC_PRECISION || null;
-   const enumValues = /(enum|set)/.test(field.COLUMN_TYPE)
-      ? field.COLUMN_TYPE.match(/\(([^)]+)\)/)[0].slice(1, -1)
-      : null;
+   // Up to the last parenthesis: the values can contain some
+   const enumValues = field.COLUMN_TYPE.match(/^(?:enum|set)\((.*)\)/is)?.[1] ?? null;
    const createColumn = createColumns && createColumns[field.COLUMN_NAME];
    // VIRTUAL GENERATED, STORED GENERATED (MariaDB < 10.2: PERSISTENT GENERATED), not DEFAULT_GENERATED (expression defaults)
    const generated = field.EXTRA.match(/\b(VIRTUAL|STORED|PERSISTENT) GENERATED\b/i);

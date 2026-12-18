@@ -171,6 +171,18 @@ describe('MySQL parseEvent', () => {
    });
 });
 
+describe('MySQL enum values', () => {
+   const enumValues = (type: string) => mapColumn({
+      COLUMN_NAME: 'c', COLUMN_KEY: '', DATA_TYPE: 'x', COLUMN_TYPE: type, EXTRA: '', IS_NULLABLE: 'YES'
+   } as Parameters<typeof mapColumn>[0], false).enumValues;
+
+   it('keeps the whole list, also with parentheses in the values', () => {
+      expect(enumValues('enum(\'a\',\'b (c)\',\'d\')')).toBe('\'a\',\'b (c)\',\'d\'');
+      expect(enumValues('set(\'a\',\'b\')')).toBe('\'a\',\'b\'');
+      expect(enumValues('varchar(10)')).toBeNull();
+   });
+});
+
 describe('MySQL mapColumn', () => {
    const row = (props: Record<string, unknown>) => ({
       COLUMN_NAME: 'c',
