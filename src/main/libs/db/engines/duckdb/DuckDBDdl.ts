@@ -4,7 +4,7 @@ import * as antares from 'common/interfaces/antares';
 import { DdlGenerator } from '../../core/DdlGenerator';
 import { DuckDBDialect } from './DuckDBDialect';
 
-type TypedField = Pick<antares.TableField, 'type' | 'numLength' | 'numPrecision' | 'numScale'>;
+type TypedField = Pick<antares.TableField, 'type' | 'numLength' | 'numPrecision' | 'numScale'> & { collation?: string };
 type TriggerDefinition = Pick<antares.CreateTriggerParams, 'name' | 'activation' | 'event' | 'table' | 'sql'> & { schema?: string };
 
 type SequenceDefinition = Omit<antares.SequenceDetails, 'schema'> & { schema?: string };
@@ -79,6 +79,7 @@ export class DuckDBDdl extends DdlGenerator {
    }
 
    typeSql (field: TypedField): string {
+      if (field.type.toUpperCase() === 'VARCHAR' && field.collation) return `${field.type} COLLATE ${field.collation}`;
       const precision = field.numLength || field.numPrecision;
       if (field.type.toUpperCase() !== 'DECIMAL' || !precision) return field.type; // Types hold names and labels: case matters
       return `DECIMAL(${precision},${field.numScale || 0})`;

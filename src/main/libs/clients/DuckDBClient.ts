@@ -19,7 +19,7 @@ import { DuckDBConnections, DuckDBParams } from '../db/engines/duckdb/DuckDBConn
 import { DataFileColumn, dataFileSource, DEFAULT_CSV, hasDecimalComma, isEncodingError, otherEncodings, SAMPLE_ROWS, THOUSANDS_SAMPLE_ROWS } from '../db/engines/duckdb/DuckDBDataFiles';
 import { CopyByLevel, CurrentTable, DuckDBDdl, SequenceUser, TableDefinition } from '../db/engines/duckdb/DuckDBDdl';
 import { DuckDBDialect, SchemaRef } from '../db/engines/duckdb/DuckDBDialect';
-import { duckdbErrorHints, isTableMacro, MacroParam, macroSql, mapDuckDBSettings, parseColumnType, parseGeneratedExpression, parseIndexExpression, parseMacroDefaults, parseOrigin, parseTriggerBody, parseViewSelect, replaceSequences, resolveColumns, SettingRow, uniqueConstraintNames, unwrapParentheses, usesSequence, withoutCascadeHint } from '../db/engines/duckdb/DuckDBParsers';
+import { duckdbErrorHints, isTableMacro, MacroParam, macroSql, mapDuckDBSettings, parseCollations, parseColumnType, parseGeneratedExpression, parseIndexExpression, parseMacroDefaults, parseOrigin, parseTriggerBody, parseViewSelect, replaceSequences, resolveColumns, SettingRow, uniqueConstraintNames, unwrapParentheses, usesSequence, withoutCascadeHint } from '../db/engines/duckdb/DuckDBParsers';
 import { convertValue, hasTime, resultType } from '../db/engines/duckdb/DuckDBValues';
 import { BaseClient } from './BaseClient';
 
@@ -368,6 +368,13 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
          FROM duckdb_columns() WHERE ${this._inTable({ schema, table })} ORDER BY column_index
       `);
 
+      // The SQL of the tables of a server would be made up by DuckDB
+      const isAttached = this._dialect.attachedSchemas.has(schema);
+      const [definition] = !isAttached && rows.some(column => column.data_type === 'VARCHAR')
+         ? await this._catalogRows<{ sql: string | null }>(`SELECT sql FROM duckdb_tables() WHERE ${this._inTable({ schema, table })}`)
+         : [];
+      const collations = parseCollations(definition?.sql ?? '');
+
       return rows.map(column => {
          const { type, precision, scale } = parseColumnType(column.data_type);
          return {
@@ -387,7 +394,7 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
             order: Number(column.column_index),
             default: column.is_generated ? null : column.column_default,
             charset: null as null,
-            collation: null as null,
+            collation: collations.get(column.column_name) ?? null,
             autoIncrement: false,
             onUpdate: null as null,
             comment: column.comment ?? '',

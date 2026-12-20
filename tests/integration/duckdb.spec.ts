@@ -133,7 +133,7 @@ describe.runIf(getTestEngines().some(engine => engine.name === 'duckdb'))('duckd
          await target.connect();
          try {
             await target.raw(fs.readFileSync(dump, 'utf8'));
-            return { rows: (await target.raw(`SELECT * FROM ${table} ORDER BY ALL`)).rows };
+            return { rows: (await target.raw(`SELECT * FROM ${table} ORDER BY ALL`)).rows, ddl: (await target.raw('SELECT sql FROM duckdb_tables()')).rows[0].sql };
          }
          finally {
             await target.destroy();
@@ -145,6 +145,7 @@ describe.runIf(getTestEngines().some(engine => engine.name === 'duckdb'))('duckd
          await client.raw('CREATE TABLE staff (id INTEGER PRIMARY KEY, boss INTEGER REFERENCES staff (id), name VARCHAR)');
          await client.raw('INSERT INTO staff VALUES (1, NULL, \'a\')');
          await client.raw('INSERT INTO staff VALUES (2, 1, \'b\')');
+         await client.raw('CREATE TABLE collated (name VARCHAR COLLATE NOCASE, n INTEGER)');
       });
 
       it('imports the rows of an ordinary table', async () => {
@@ -187,6 +188,26 @@ describe.runIf(getTestEngines().some(engine => engine.name === 'duckdb'))('duckd
          expect((await client.raw('SELECT a, pa FROM tree ORDER BY a')).rows).toEqual([{ a: 1, pa: null }, { a: 2, pa: 1 }, { a: 3, pa: 2 }]);
          expect(await client.getKeyUsage(ref)).toHaveLength(2);
          expect((await client.getStructure(new Set(['main'])))[0].tables.map((t: { name: string }) => t.name)).not.toContain('Antares_tree_tmp');
+      });
+
+      // duckdb_columns() doesn't have the collation, only the SQL of the table does
+      it('exports the collation of a column', async () => {
+         expect((await reimport('collated')).ddl).toMatch(/COLLATE nocase/i);
+      });
+
+      it('keeps the collation of a column when the table is rebuilt', async () => {
+         const { fields } = await client.getTableDefinition({ schema: 'main', table: 'collated' });
+         await alter('collated', { tableStructure: { fields: [fields[1], fields[0]] } });
+         expect((await client.raw('SELECT sql FROM duckdb_tables() WHERE table_name = \'collated\'')).rows[0].sql).toMatch(/COLLATE nocase/i);
+      });
+
+      it('changes the type of a column with a collation', async () => {
+         const ref = { schema: 'main', table: 'collated' };
+         const { fields } = await client.getTableDefinition(ref);
+         expect(fields.map((field: { collation: string }) => field.collation)).toEqual([null, 'NOCASE']);
+         const name = { ...fields[1], orgName: 'name', type: 'BLOB', collation: null as string };
+         await alter('collated', { changes: [name], tableStructure: { fields: [fields[0], name] } });
+         expect((await client.getTableColumns(ref))[1]).toMatchObject({ type: 'BLOB', collation: null });
       });
    });
 

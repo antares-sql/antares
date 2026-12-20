@@ -1,7 +1,7 @@
 /** Pure parts of the DuckDB engine: parsers of the catalog, values and literals */
 import { describe, expect, it } from 'vitest';
 
-import { parseColumnType, parseGeneratedExpression, parseIndexExpression, parseTriggerBody, parseViewSelect, uniqueConstraintNames, unwrapParentheses } from '../../../src/main/libs/db/engines/duckdb/DuckDBParsers';
+import { parseCollations, parseColumnType, parseGeneratedExpression, parseIndexExpression, parseTriggerBody, parseViewSelect, uniqueConstraintNames, unwrapParentheses } from '../../../src/main/libs/db/engines/duckdb/DuckDBParsers';
 import { convertValue, shortestFloat, TypeId, valueLiteral } from '../../../src/main/libs/db/engines/duckdb/DuckDBValues';
 
 describe('DuckDB parsers', () => {
@@ -35,6 +35,12 @@ describe('DuckDB parsers', () => {
    it('unquotes index columns and keeps expressions', () => {
       expect(parseIndexExpression('"my ""col"""')).toBe('my "col"');
       expect(parseIndexExpression('(lower(t))')).toBe('lower(t)');
+   });
+
+   it('reads the collations of the columns, not the ones in texts and checks', () => {
+      const sql = 'CREATE TABLE "my s"."t ("(a VARCHAR COLLATE nocase DEFAULT(\'x, b VARCHAR COLLATE de\'), "b ""q,(" VARCHAR COLLATE nocase.noaccent, d DECIMAL(10,2), e VARCHAR, CHECK((e != \'VARCHAR COLLATE de\')), PRIMARY KEY(a));';
+      expect([...parseCollations(sql)]).toEqual([['a', 'nocase'], ['b "q,(', 'nocase.noaccent']]);
+      expect(parseCollations('').size).toBe(0);
    });
 
    it('makes generated constraint names unique', () => {

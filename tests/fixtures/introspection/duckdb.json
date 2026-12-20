@@ -1,6 +1,6 @@
 {
   "engine": "duckdb",
-  "server": "{\"number\":\"2.0.1\",\"name\":\"DuckDB\",\"arch\":\"x64\",\"os\":\"Windows_NT 10.0.26320\"}",
+  "server": "{\"number\":\"2.0.1\",\"name\":\"DuckDB\",\"arch\":\"x64\",\"os\":\"Linux 7.3.9-valve1-1-neptune-73-gfffd8382c37b\"}",
   "calls": [
     {
       "method": "getStructure",
@@ -47,7 +47,7 @@
               }
             ],
             "keys": [],
-            "duration": 1
+            "duration": 2
           }
         },
         {
@@ -101,7 +101,7 @@
               }
             ],
             "keys": [],
-            "duration": 1
+            "duration": 3
           }
         },
         {
@@ -191,7 +191,7 @@
               }
             ],
             "keys": [],
-            "duration": 3
+            "duration": 4
           }
         },
         {
@@ -245,7 +245,7 @@
               }
             ],
             "keys": [],
-            "duration": 6
+            "duration": 9
           }
         },
         {
@@ -299,7 +299,7 @@
               }
             ],
             "keys": [],
-            "duration": 27
+            "duration": 34
           }
         },
         {
@@ -343,7 +343,7 @@
               }
             ],
             "keys": [],
-            "duration": 1
+            "duration": 2
           }
         }
       ],
@@ -618,7 +618,31 @@
               }
             ],
             "keys": [],
-            "duration": 2
+            "duration": 3
+          }
+        },
+        {
+          "sql": "SELECT sql FROM duckdb_tables() WHERE database_name = 'antares-it' AND schema_name = 'antares_fixtures' AND table_name = 'products'",
+          "result": {
+            "rows": [
+              {
+                "sql": "CREATE TABLE antares_fixtures.products(id BIGINT DEFAULT(nextval('antares_fixtures.products_seq')) PRIMARY KEY, \"name\" VARCHAR DEFAULT('unnamed') NOT NULL UNIQUE, price DECIMAL(10,2) DEFAULT(0) NOT NULL, tags VARCHAR[], size STRUCT(width INTEGER, unit VARCHAR), attributes MAP(VARCHAR, INTEGER), created_at TIMESTAMP DEFAULT(current_localtimestamp()), category_id INTEGER, \"data\" JSON, status ENUM('draft', 'it''s over'), total DECIMAL(12,2) GENERATED ALWAYS AS((price * 2)), FOREIGN KEY (category_id) REFERENCES antares_fixtures.categories(id), CHECK((price >= 0)));"
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "sql",
+                "alias": "sql",
+                "orgName": "sql",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              }
+            ],
+            "keys": [],
+            "duration": 1
           }
         }
       ],
@@ -979,6 +1003,30 @@
               }
             ],
             "keys": [],
+            "duration": 2
+          }
+        },
+        {
+          "sql": "SELECT sql FROM duckdb_tables() WHERE database_name = 'antares-it' AND schema_name = 'antares_fixtures' AND table_name = 'categories'",
+          "result": {
+            "rows": [
+              {
+                "sql": "CREATE TABLE antares_fixtures.categories(id INTEGER PRIMARY KEY, \"name\" VARCHAR NOT NULL);"
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "sql",
+                "alias": "sql",
+                "orgName": "sql",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              }
+            ],
+            "keys": [],
             "duration": 1
           }
         }
@@ -1080,7 +1128,7 @@
               }
             ],
             "keys": [],
-            "duration": 1
+            "duration": 2
           }
         },
         {
@@ -1164,7 +1212,7 @@
               }
             ],
             "keys": [],
-            "duration": 2
+            "duration": 3
           }
         },
         {
@@ -1661,7 +1709,7 @@
               }
             ],
             "keys": [],
-            "duration": 1
+            "duration": 3
           }
         }
       ],
@@ -1722,7 +1770,7 @@
               }
             ],
             "keys": [],
-            "duration": 1
+            "duration": 2
           }
         },
         {
@@ -2084,7 +2132,31 @@
               }
             ],
             "keys": [],
-            "duration": 1
+            "duration": 2
+          }
+        },
+        {
+          "sql": "SELECT sql FROM duckdb_tables() WHERE database_name = 'antares-it' AND schema_name = 'antares_fixtures' AND table_name = 'products'",
+          "result": {
+            "rows": [
+              {
+                "sql": "CREATE TABLE antares_fixtures.products(id BIGINT DEFAULT(nextval('antares_fixtures.products_seq')) PRIMARY KEY, \"name\" VARCHAR DEFAULT('unnamed') NOT NULL UNIQUE, price DECIMAL(10,2) DEFAULT(0) NOT NULL, tags VARCHAR[], size STRUCT(width INTEGER, unit VARCHAR), attributes MAP(VARCHAR, INTEGER), created_at TIMESTAMP DEFAULT(current_localtimestamp()), category_id INTEGER, \"data\" JSON, status ENUM('draft', 'it''s over'), total DECIMAL(12,2) GENERATED ALWAYS AS((price * 2)), FOREIGN KEY (category_id) REFERENCES antares_fixtures.categories(id), CHECK((price >= 0)));"
+              }
+            ],
+            "report": null,
+            "fields": [
+              {
+                "name": "sql",
+                "alias": "sql",
+                "orgName": "sql",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "VARCHAR"
+              }
+            ],
+            "keys": [],
+            "duration": 2
           }
         },
         {
@@ -2360,7 +2432,7 @@
               }
             ],
             "keys": [],
-            "duration": 1
+            "duration": 3
           }
         }
       ],
@@ -2446,7 +2518,7 @@
               }
             ],
             "keys": [],
-            "duration": 20
+            "duration": 27
           }
         }
       ],
@@ -2538,7 +2610,7 @@
               }
             ],
             "keys": [],
-            "duration": 1
+            "duration": 2
           }
         },
         {

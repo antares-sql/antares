@@ -9,6 +9,9 @@ const REFERENCE = `${IDENTIFIER}(?:\\.${IDENTIFIER})*`;
 const VIEW_HEADER = new RegExp(`^\\s*CREATE\\s+(?:OR\\s+REPLACE\\s+)?(?:TEMP(?:ORARY)?\\s+)?VIEW\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?${REFERENCE}\\s*(\\((?:"(?:[^"]|"")*"|[^")])*\\))?\\s*AS\\s+`, 'i');
 const TRIGGER_HEADER = new RegExp(`^\\s*CREATE\\s+(?:OR\\s+REPLACE\\s+)?TRIGGER\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?${IDENTIFIER}\\s+(?:BEFORE|AFTER|INSTEAD\\s+OF)\\s+(?:INSERT|DELETE|UPDATE(?:\\s+OF\\s+${IDENTIFIER}(?:\\s*,\\s*${IDENTIFIER})*)?)\\s+ON\\s+${REFERENCE}\\s+`, 'i');
 
+const TABLE_HEADER = new RegExp(`^\\s*CREATE\\s+(?:TEMP(?:ORARY)?\\s+)?TABLE\\s+${REFERENCE}\\s*\\(`, 'i');
+const COLLATED_COLUMN = new RegExp(`^\\s*(${IDENTIFIER})\\s+VARCHAR\\s+COLLATE\\s+(${REFERENCE})`, 'i');
+
 const withoutTerminator = (sql: string) => sql.replace(/[;\s]+$/, '');
 
 /** SELECT of a view. Column aliases (`CREATE VIEW v(a, b) AS`) become part of it, or saving the view would lose them */
@@ -241,6 +244,20 @@ export function parseMacroDefaults (message: string, macro: string, overloads: O
       result.push(parsed);
    }
    return result;
+}
+
+/** Collations of the columns, from the CREATE TABLE of the catalog: duckdb_columns() doesn't have them */
+export function parseCollations (sql: string): Map<string, string> {
+   const collations = new Map<string, string>();
+   const header = TABLE_HEADER.exec(sql);
+   if (!header) return collations;
+
+   for (let start = header[0].length, end; (end = endOfArgument(sql, start)) !== -1; start = end + 1) {
+      const column = COLLATED_COLUMN.exec(sql.slice(start, end));
+      if (column) collations.set(column[1].startsWith('"') ? column[1].slice(1, -1).replaceAll('""', '"') : column[1], column[2]);
+      if (sql[end] === ')') break;
+   }
+   return collations;
 }
 
 /** What follows the name in the CREATE MACRO: `(a, b := 5) AS a + b`, with every overload */
