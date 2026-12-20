@@ -437,6 +437,15 @@
       "contributions": [
         "translation"
       ]
+    },
+    {
+      "login": "hatch01",
+      "name": "hatch01",
+      "avatar_url": "https://avatars.githubusercontent.com/u/42416805?v=4",
+      "profile": "https://github.com/hatch01",
+      "contributions": [
+        "platform"
+      ]
     }
   ],
   "contributorsPerLine": 7,

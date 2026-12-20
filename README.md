@@ -217,6 +217,7 @@ Thanks goes to these wonderful people ([emoji key](https://allcontributors.org/d
       <td align="center"><a href="https://github.com/devag-al"><img src="https://avatars.githubusercontent.com/u/125698684?v=4?s=100" width="100px;" alt="devag-al"/><br /><sub><b>devag-al</b></sub></a><br /><a href="https://github.com/antares-sql/antares/commits?author=devag-al" title="Code">💻</a></td>
       <td align="center"><a href="https://github.com/carlos-mora"><img src="https://avatars.githubusercontent.com/u/3001367?v=4?s=100" width="100px;" alt="Carlos Mora"/><br /><sub><b>Carlos Mora</b></sub></a><br /><a href="https://github.com/antares-sql/antares/commits?author=carlos-mora" title="Code">💻</a></td>
       <td align="center"><a href="https://github.com/mountaa"><img src="https://avatars.githubusercontent.com/u/125566357?v=4?s=100" width="100px;" alt="mountaa"/><br /><sub><b>mountaa</b></sub></a><br /><a href="#translation-mountaa" title="Translation">🌍</a></td>
+      <td align="center"><a href="https://github.com/hatch01"><img src="https://avatars.githubusercontent.com/u/42416805?v=4?s=100" width="100px;" alt="hatch01"/><br /><sub><b>hatch01</b></sub></a><br /><a href="#platform-hatch01" title="Packaging/porting to new platform">📦</a></td>
     </tr>
   </tbody>
 </table>
