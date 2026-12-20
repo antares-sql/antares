@@ -601,6 +601,13 @@ fileScenarios.duckdb = {
             'infinity', NULL, '-infinity', NULL, NULL, NULL, [], NULL, {'a': NULL, 'b c': NULL}, MAP {}),
          (3, 6, 0, 1, 1, 1e300, 1e10, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
             '0044-03-15 (BC)', NULL, '1500-01-01', NULL, NULL, NULL, NULL, NULL, NULL, NULL)`,
+      // The type of a nested value comes from its elements: whole numbers and decimals together
+      `CREATE TABLE nested (id INTEGER, l DOUBLE[], f FLOAT[], a DOUBLE[2], ll DOUBLE[][], s STRUCT(x DOUBLE, y DOUBLE)[],
+         m MAP(VARCHAR, DOUBLE), u UNION(a INTEGER, b FLOAT), h UHUGEINT[], d DECIMAL(10, 2)[], z DOUBLE)`,
+      `INSERT INTO nested VALUES
+         (1, [1.5, 2, 3], [0.1, 2], [1, 2.5], [[1.5], [2]], [{'x': 1.5, 'y': 2}, {'x': 3, 'y': 2.5}], MAP {'a': 1.5, 'b': 2},
+            union_value(b := 1.5::FLOAT), ['340282366920938463463374607431768211455'::UHUGEINT, 1], [1.25, 2], '-0.0'),
+         (2, ['nan'::DOUBLE, 1, '-infinity'::DOUBLE], [], [NULL, 1], [[], NULL], [], MAP {}, union_value(a := 1), NULL, NULL, 0)`,
       'CREATE VIEW a_view AS SELECT id, t FROM child',
       'CREATE MACRO twice(x, y INTEGER := 2) AS x * y, (x, y, z := \'a, (b)\') AS x || y || z',
       'COMMENT ON MACRO twice IS \'it\'\'s a macro\'',
@@ -614,6 +621,7 @@ fileScenarios.duckdb = {
       'SELECT * REPLACE (b::VARCHAR AS b, huge::VARCHAR AS huge, big::VARCHAR AS big) FROM child ORDER BY id',
       'SELECT COLUMNS(*)::VARCHAR FROM child ORDER BY 1',
       'SELECT * FROM z_parent ORDER BY id',
+      'SELECT COLUMNS(*)::VARCHAR FROM nested ORDER BY 1',
       'SELECT * FROM a_view ORDER BY id',
       'SELECT twice(4) AS n, twice(1, 2, z := 3) AS t',
       'SELECT * FROM b_view ORDER BY id',

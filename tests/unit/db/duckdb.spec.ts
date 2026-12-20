@@ -72,4 +72,13 @@ describe('DuckDB values', () => {
       expect(valueLiteral({ entries: [{ key: 'k', value: 2n }] } as never)).toBe('MAP {\'k\': 2}');
       expect(valueLiteral({ bytes: Uint8Array.from([0, 255]) } as never)).toBe('X\'00FF\'');
    });
+
+   it('writes the type of the nested numbers that are not whole', () => {
+      expect(valueLiteral(1.5)).toBe('\'1.5\'');
+      expect(valueLiteral(-0)).toBe('\'-0\'');
+      expect(valueLiteral({ items: [1.5, 2, NaN] } as never)).toBe('[\'1.5\'::DOUBLE, 2, \'NaN\'::DOUBLE]');
+      expect(valueLiteral({ entries: { x: { items: [0.5] } } } as never)).toBe('{\'x\': [\'0.5\'::DOUBLE]}');
+      expect(valueLiteral({ entries: [{ key: 1.5, value: -0.5 }] } as never)).toBe('MAP {\'1.5\'::DOUBLE: \'-0.5\'::DOUBLE}');
+      expect(valueLiteral({ items: [2n ** 128n - 1n, 1n] } as never)).toBe('[\'340282366920938463463374607431768211455\'::UHUGEINT, 1]');
+   });
 });

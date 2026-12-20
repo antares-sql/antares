@@ -60,6 +60,7 @@ const convertNumber = (value: number, typeId: number) => {
 };
 
 const MAX_INT64 = 9223372036854775807n;
+const MAX_HUGEINT = 2n ** 127n - 1n;
 
 /** Element of a nested value in its text form: quoted, with the escapes DuckDB reads back */
 function nestedText (value: DuckDBValue): string {
@@ -114,17 +115,19 @@ const quote = (text: string) => `'${text.replaceAll('\'', '\'\'')}'`;
 
 /**
  * SQL literal that gives back the same value when inserted in a column of its type (SQL dumps).
- * Nested values are written as constructors: their text form does not quote what it contains.
+ * Nested values are written as constructors: their text form does not quote what it contains. The type of a constructor
+ * comes from its elements, not from the column: without a cast `['1.5', 2]` is a list of integers, read as [2, 2].
  */
-export function valueLiteral (value: DuckDBValue): string {
+export function valueLiteral (value: DuckDBValue, isNested = false): string {
    if (value === null || value === undefined) return 'NULL';
 
    switch (typeof value) {
       case 'number':
+         if (Number.isInteger(value) && Math.abs(value) < 1e15 && !Object.is(value, -0)) return String(value);
          // As text: 1.0000000000000002 would be read as a DECIMAL and then rounded
-         return Number.isInteger(value) && Math.abs(value) < 1e15 && !Object.is(value, -0) ? String(value) : quote(String(value));
+         return `${quote(Object.is(value, -0) ? '-0' : String(value))}${isNested ? '::DOUBLE' : ''}`;
       case 'bigint':
-         return String(value);
+         return isNested && value > MAX_HUGEINT ? `${quote(String(value))}::UHUGEINT` : String(value);
       case 'boolean':
          return value ? 'TRUE' : 'FALSE';
       case 'string':
@@ -137,18 +140,18 @@ export function valueLiteral (value: DuckDBValue): string {
       return `X'${Buffer.from(nested.bytes).toString('hex').toUpperCase()}'`;
 
    if (Array.isArray(nested.items)) // LIST, ARRAY
-      return `[${(nested.items as DuckDBValue[]).map(valueLiteral).join(', ')}]`;
+      return `[${(nested.items as DuckDBValue[]).map(item => valueLiteral(item, true)).join(', ')}]`;
 
    if (Array.isArray(nested.entries)) { // MAP
       const entries = nested.entries as { key: DuckDBValue; value: DuckDBValue }[];
-      return `MAP {${entries.map(entry => `${valueLiteral(entry.key)}: ${valueLiteral(entry.value)}`).join(', ')}}`;
+      return `MAP {${entries.map(entry => `${valueLiteral(entry.key, true)}: ${valueLiteral(entry.value, true)}`).join(', ')}}`;
    }
 
    if (nested.entries && typeof nested.entries === 'object') // STRUCT
-      return `{${Object.entries(nested.entries as Record<string, DuckDBValue>).map(([key, item]) => `${quote(key)}: ${valueLiteral(item)}`).join(', ')}}`;
+      return `{${Object.entries(nested.entries as Record<string, DuckDBValue>).map(([key, item]) => `${quote(key)}: ${valueLiteral(item, true)}`).join(', ')}}`;
 
    if (typeof nested.tag === 'string' && 'value' in nested) // UNION
-      return `union_value("${nested.tag.replaceAll('"', '""')}" := ${valueLiteral(nested.value as DuckDBValue)})`;
+      return `union_value("${nested.tag.replaceAll('"', '""')}" := ${valueLiteral(nested.value as DuckDBValue, true)})`;
 
    return quote(valueText(value));
 }
