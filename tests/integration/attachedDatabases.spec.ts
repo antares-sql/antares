@@ -203,6 +203,14 @@ describe.runIf(hasEngine('duckdb'))('databases attached to duckdb', () => {
    const server = (client: string, port: number, user: string, more = {}) =>
       ({ client, host: '127.0.0.1', port, user, password: 'antares', ssl: false, ...more }) as unknown as ConnectionParams;
 
+   // Each extension has its own OpenSSL: they crashed the process where the system configuration loads an engine (Flatpak)
+   it.runIf(hasEngine('pg') && hasEngine('mysql'))('servers of different engines work together', async () => {
+      await db.attachDatabase({ name: 'pg_server', connection: server('pg', 55432, 'postgres', { database: 'antares_test' }) });
+      await db.attachDatabase({ name: 'mysql_server', connection: server('mysql', 33306, 'root') });
+      expect((await db.getAttachedDatabases()).map(({ type }) => type)).toEqual(['mysql', 'postgres']);
+      expect(await rows('SELECT * FROM postgres_query(\'pg_server\', \'SELECT 1 AS a\'), mysql_query(\'mysql_server\', \'SELECT 2 AS b\')')).toHaveLength(1);
+   });
+
    describe.each([
       { engine: 'pg', connection: server('pg', 55432, 'postgres', { database: 'antares_test' }), schema: 'antares_attach', quote: '"' },
       { engine: 'mysql', connection: server('mysql', 33306, 'root'), schema: 'antares_attach', quote: '`' },

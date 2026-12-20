@@ -5,6 +5,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { Readable, Writable } from 'stream';
 
+import { restoreSystemOpenSslConfig } from '../../db/engines/duckdb/openSslConfig';
 import { AiError } from '../AiError';
 
 const STDERR_TAIL = 8192;
@@ -90,6 +91,7 @@ export function spawnAgent (config: AiAgentConfig, opts: { env?: NodeJS.ProcessE
    const env: NodeJS.ProcessEnv = { ...(opts.env ?? process.env) };
    // Inherited from VS Code / Electron tooling: would make an Electron-based agent start as plain Node
    delete env.ELECTRON_RUN_AS_NODE;
+   restoreSystemOpenSslConfig(env);
    Object.assign(env, config.env);
 
    const executable = resolveExecutable(config.command, env);

@@ -6,6 +6,7 @@ import * as path from 'path';
 
 import { ConnectionLease, createLease } from '../../core/ConnectionLease';
 import { DuckDBDialect } from './DuckDBDialect';
+import { skipSystemOpenSslConfig } from './openSslConfig';
 
 export interface DuckDBParams {
    databasePath: string;
@@ -27,6 +28,12 @@ interface SharedInstance {
  * the exporter and the importer share one instance, which is closed (releasing the file) with the last of them.
  */
 const instances = new Map<string, SharedInstance>();
+
+/** Loaded on the first connection: the native library is over 60 MB */
+const loadDuckDB = () => {
+   skipSystemOpenSslConfig();
+   return import('@duckdb/node-api');
+};
 
 const fileKey = (file: string) => {
    const resolved = path.resolve(file);
@@ -54,8 +61,7 @@ async function openInstance (params: DuckDBParams): Promise<DuckDBInstance> {
             throw new Error(`"${path.basename(databasePath)}" is attached to another connection: detach it first, or connect in read-only mode`);
       }
 
-      // Loaded on the first connection: the native library is over 60 MB
-      const instance = import('@duckdb/node-api').then(duckdb =>
+      const instance = loadDuckDB().then(duckdb =>
          // eslint-disable-next-line camelcase
          duckdb.DuckDBInstance.create(databasePath, { access_mode: readonly ? 'READ_ONLY' : 'READ_WRITE' })
       );
@@ -83,7 +89,7 @@ async function releaseInstance (params: DuckDBParams) {
 }
 
 export async function createDatabaseFile (databasePath: string) {
-   const duckdb = await import('@duckdb/node-api');
+   const duckdb = await loadDuckDB();
    (await duckdb.DuckDBInstance.create(databasePath)).closeSync();
 }
 
