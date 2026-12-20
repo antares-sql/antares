@@ -21,7 +21,7 @@ Antares is still under active development and new features arrive with every rel
 🗳️ Polls:
 
 - **[Which is the main OS you use Antares on?](https://github.com/antares-sql/antares/discussions/379)**
-- **[Which database do you use the most?](https://github.com/antares-sql/antares/discussions/594)**
+- **[Which database engine would you like to see next in Antares?](https://github.com/orgs/antares-sql/discussions/1096)**
 
 ## Key features
 
