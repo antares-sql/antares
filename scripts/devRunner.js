@@ -11,6 +11,7 @@ const webpack = require('webpack');
 const WebpackDevServer = require('webpack-dev-server');
 const kill = require('tree-kill');
 
+const fs = require('fs');
 const net = require('net');
 const path = require('path');
 const { spawn } = require('child_process');
@@ -22,6 +23,8 @@ const workersConfig = require('../webpack.workers.config');
 let electronProcess = null;
 let manualRestart = null;
 const remoteDebugging = process.argv.includes('--remote-debug');
+// The terminal of VS Code installed as Flatpak: the Chromium sandbox can't start inside the one of Flatpak
+const insideFlatpak = fs.existsSync('/.flatpak-info');
 
 if (remoteDebugging) {
    // disable devtools open in electron
@@ -52,7 +55,8 @@ async function restartElectron () {
       path.join(__dirname, '../dist/main.js'),
       // '--enable-logging', // Enable to show logs from all electron processes
       remoteDebugging ? '--inspect=9222' : '',
-      remoteDebugging ? '--remote-debugging-port=9223' : ''
+      remoteDebugging ? '--remote-debugging-port=9223' : '',
+      ...(insideFlatpak ? ['--no-sandbox'] : [])
    ]);
 
    electronProcess.stdout.on('data', data => {
