@@ -30,6 +30,8 @@ export abstract class SqlExporter extends BaseExporter {
    protected _postTablesSql = '';
    /** Rows of an INSERT ... VALUES statement can be grouped (sqlInsertAfter / sqlInsertDivider options) */
    protected _multiRowInsert = true;
+   /** Tables whose rows can't be grouped, when the others can */
+   protected readonly _singleRowTables = new Set<string>();
    /** Order of the extra items in the dump */
    protected _extraItemsOrder: ExtraItem[] = ['functions', 'views', 'triggers', 'routines', 'schedulers'];
    /** SQL to execute after the extra items */
@@ -204,6 +206,7 @@ export abstract class SqlExporter extends BaseExporter {
       const formatters = columns.map(column => column.format);
       const columnsCount = formatters.length;
 
+      const isMultiRow = this._multiRowInsert && !this._singleRowTables.has(tableName);
       let hasRows = false;
       let statementRows = 0;
       let statementLength = 0;
@@ -224,7 +227,7 @@ export abstract class SqlExporter extends BaseExporter {
          tuple += ')';
 
          let sql: string;
-         if (!this._multiRowInsert)
+         if (!isMultiRow)
             sql = `${insertHead} ${tuple}${this._statementEnd}`;
          else {
             sql = statementRows === 0 ? `${insertHead}\n\t${tuple}` : `,\n\t${tuple}`;

@@ -17,7 +17,7 @@ import { failedStatement } from '../db/core/scriptError';
 import { attachedSchemaNames, attachFile, attachServer, checkAttachedName, isServerType, isSystemSchema, isSystemTable, serverCount, serverQuery } from '../db/engines/duckdb/DuckDBAttached';
 import { DuckDBConnections, DuckDBParams } from '../db/engines/duckdb/DuckDBConnections';
 import { DataFileColumn, dataFileSource, DEFAULT_CSV, hasDecimalComma, isEncodingError, otherEncodings, SAMPLE_ROWS, THOUSANDS_SAMPLE_ROWS } from '../db/engines/duckdb/DuckDBDataFiles';
-import { CurrentTable, DuckDBDdl, SequenceUser, TableDefinition } from '../db/engines/duckdb/DuckDBDdl';
+import { CopyByLevel, CurrentTable, DuckDBDdl, SequenceUser, TableDefinition } from '../db/engines/duckdb/DuckDBDdl';
 import { DuckDBDialect, SchemaRef } from '../db/engines/duckdb/DuckDBDialect';
 import { duckdbErrorHints, isTableMacro, MacroParam, macroSql, mapDuckDBSettings, parseColumnType, parseGeneratedExpression, parseIndexExpression, parseMacroDefaults, parseOrigin, parseTriggerBody, parseViewSelect, replaceSequences, resolveColumns, SettingRow, uniqueConstraintNames, unwrapParentheses, usesSequence, withoutCascadeHint } from '../db/engines/duckdb/DuckDBParsers';
 import { convertValue, hasTime, resultType } from '../db/engines/duckdb/DuckDBValues';
@@ -505,16 +505,23 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
    // Tables
 
    /** Runs the statements on a connection of their own, all or none */
-   private async _transaction (statements: string[]) {
+   private async _transaction (statements: (string | CopyByLevel)[]) {
       const tabUid = `ddl-${++this._transactions}`;
+      const run = (sql: string) => this.raw(sql, { split: false, tabUid, autocommit: false });
       try {
          for (const statement of statements)
-            await this.raw(statement, { split: false, tabUid, autocommit: false });
+            await (typeof statement === 'string' ? run(statement) : this._copyByLevel(statement, run));
          await this.commitTab(tabUid);
       }
       finally {
          await this.destroyConnectionToCommit(tabUid); // Rolls back if not committed
       }
+   }
+
+   private async _copyByLevel ({ mark, copy }: CopyByLevel, run: (sql: string) => Promise<antares.QueryResult>) {
+      for (let level = 0; (await run(mark(level))).report.affectedRows; level++)
+         await run(copy(level));
+      await run(copy()); // Refused by DuckDB if there are any, with its error: never left out silently
    }
 
    async createTable (params: antares.CreateTableParams) {

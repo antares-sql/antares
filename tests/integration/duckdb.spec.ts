@@ -109,6 +109,87 @@ describe.runIf(getTestEngines().some(engine => engine.name === 'duckdb'))('duckd
       });
    });
 
+   describe.sequential('tables created again', () => {
+      /** Rows of the table after a dump with the options of the app, imported in a new database */
+      const reimport = async (table: string) => {
+         const tables = [{ table, includeStructure: true, includeContent: true, includeDropStatement: true }];
+         const worker = new LocalTransfer(createExportTask);
+         await new Promise((resolve, reject) => {
+            worker.on('error', reject);
+            worker.on('message', ({ type, payload }: { type: string; payload: unknown }) => {
+               if (type === 'error') reject(new Error(JSON.stringify(payload)));
+               if (type === 'end') resolve(null);
+            });
+            worker.postMessage({
+               type: 'init',
+               client: { name: 'duckdb', config: { databasePath, readonly: false } },
+               tables,
+               options: { schema: 'main', tables, includes: {}, outputFormat: 'sql', outputFile: dump, sqlInsertAfter: 250, sqlInsertDivider: 'bytes' }
+            });
+         });
+
+         // eslint-disable-next-line @typescript-eslint/no-explicit-any
+         const target: any = createClient({ client: 'duckdb', uid: `reimport-${table}`, params: { databasePath: ':memory:', readonly: false } as never });
+         await target.connect();
+         try {
+            await target.raw(fs.readFileSync(dump, 'utf8'));
+            return { rows: (await target.raw(`SELECT * FROM ${table} ORDER BY ALL`)).rows };
+         }
+         finally {
+            await target.destroy();
+         }
+      };
+
+      beforeAll(async () => {
+         await client.raw('CREATE TABLE plain AS SELECT 1 AS id');
+         await client.raw('CREATE TABLE staff (id INTEGER PRIMARY KEY, boss INTEGER REFERENCES staff (id), name VARCHAR)');
+         await client.raw('INSERT INTO staff VALUES (1, NULL, \'a\')');
+         await client.raw('INSERT INTO staff VALUES (2, 1, \'b\')');
+      });
+
+      it('imports the rows of an ordinary table', async () => {
+         expect((await reimport('plain')).rows).toEqual([{ id: 1 }]);
+      });
+
+      // DuckDB checks the foreign keys before the rows of the same INSERT are in the table
+      it('imports the rows of a table that references itself', async () => {
+         expect((await reimport('staff')).rows).toHaveLength(2);
+      });
+
+      it('moves a column of a table that references itself', async () => {
+         await client.raw('INSERT INTO staff VALUES (4, NULL, \'d\')');
+         await client.raw('INSERT INTO staff VALUES (3, 4, \'c\')');
+         await client.raw('INSERT INTO staff VALUES (5, 3, \'e\')');
+         const { fields } = await client.getTableDefinition({ schema: 'main', table: 'staff' });
+         const boss = { ...fields[1], orgName: 'boss', name: 'the "boss"' };
+         const foreign = { ...(await client.getKeyUsage({ schema: 'main', table: 'staff' }))[0], field: boss.name };
+         await alter('staff', { changes: [boss], tableStructure: { name: 'staff 2', fields: [fields[0], fields[2], boss], foreigns: [foreign] } });
+
+         const rows = [[1, 'a', null], [2, 'b', 1], [3, 'c', 4], [4, 'd', null], [5, 'e', 3]].map(([id, name, parent]) => ({ id, name, 'the "boss"': parent }));
+         expect((await client.raw('SELECT * FROM "staff 2" ORDER BY id')).rows).toEqual(rows);
+         await expect(client.raw('INSERT INTO "staff 2" VALUES (9, \'x\', 8)')).rejects.toThrow(/foreign key/i);
+      });
+
+      it('adds a foreign key to the table itself, only if its rows respect it', async () => {
+         await client.raw(`CREATE TABLE tree (a INTEGER, b INTEGER, pa INTEGER, pb INTEGER, PRIMARY KEY (a, b));
+            INSERT INTO tree VALUES (3, 1, 2, 1), (2, 1, 1, 1), (1, 1, NULL, 1), (4, 1, 4, 1)`);
+         const ref = { schema: 'main', table: 'tree' };
+         const foreigns = [['pa', 'a'], ['pb', 'b']].map(([field, refField]) => ({ ...ref, field, refTable: 'tree', refField, constraintName: 'fk', onUpdate: 'NO ACTION', onDelete: 'NO ACTION' }));
+         const addKey = () => alter('tree', { foreignChanges: { ...none(), additions: foreigns }, tableStructure: { foreigns } });
+         const before = await client.getTableDll(ref);
+
+         await expect(addKey()).rejects.toThrow(/foreign key/i); // A row can't be its own parent
+         expect(await client.getTableDll(ref)).toBe(before);
+         expect((await client.raw('SELECT count(*) AS n FROM tree')).rows).toEqual([{ n: 4 }]);
+
+         await client.raw('DELETE FROM tree WHERE a = 4');
+         await addKey();
+         expect((await client.raw('SELECT a, pa FROM tree ORDER BY a')).rows).toEqual([{ a: 1, pa: null }, { a: 2, pa: 1 }, { a: 3, pa: 2 }]);
+         expect(await client.getKeyUsage(ref)).toHaveLength(2);
+         expect((await client.getStructure(new Set(['main'])))[0].tables.map((t: { name: string }) => t.name)).not.toContain('Antares_tree_tmp');
+      });
+   });
+
    describe.sequential('macros', () => {
       const names = async () => (await client.getStructure(new Set(['macros'])))
          .find(({ name }: { name: string }) => name === 'macros').functions.map(({ name }: { name: string }) => name);

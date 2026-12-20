@@ -41,6 +41,23 @@ export interface TableDefinition {
 }
 
 /**
+ * Copy of the rows of a table that references itself: DuckDB wants the parents already in the table, not in the same
+ * statement. The rows are marked and copied a level at a time, from the ones without a parent.
+ */
+export interface CopyByLevel {
+   /** Marks the rows whose parents have a lower level: none when there are no more levels */
+   mark: (level: number) => string;
+   /** Without a level, the rows never marked: their parents are missing, or are themselves */
+   copy: (level?: number) => string;
+}
+
+const LEVEL_COLUMN = 'Antares_level';
+
+/** Foreign keys of a table to its own rows */
+export const isSelfReference = (foreign: antares.TableForeign, schema: string | undefined, table: string) =>
+   foreign.refTable.toLowerCase() === table.toLowerCase() && (foreign.refSchema || schema) === schema;
+
+/**
  * Builds DDL statements. Pure: returns SQL, never executes it.
  */
 export class DuckDBDdl extends DdlGenerator {
@@ -98,12 +115,16 @@ export class DuckDBDdl extends DdlGenerator {
    }
 
    /** Foreign keys on several columns come as one item per column, with the same constraint name */
-   private _foreignKeys (schema: string | undefined, foreigns: antares.TableForeign[]): string[] {
+   private _groupForeigns (foreigns: antares.TableForeign[]): antares.TableForeign[][] {
       const groups = new Map<string, antares.TableForeign[]>();
       for (const foreign of foreigns)
          groups.set(foreign.constraintName, [...groups.get(foreign.constraintName) ?? [], foreign]);
 
-      return [...groups.values()].map(group => {
+      return [...groups.values()];
+   }
+
+   private _foreignKeys (schema: string | undefined, foreigns: antares.TableForeign[]): string[] {
+      return this._groupForeigns(foreigns).map(group => {
          const columns = group.map(foreign => this._q(foreign.field)).join(', ');
          const refColumns = group.map(foreign => this._q(foreign.refField)).join(', ');
          const table = this._ref(group[0].refSchema || schema, group[0].refTable);
@@ -265,11 +286,12 @@ export class DuckDBDdl extends DdlGenerator {
     * Recreates the table with its new structure and copies its rows: to run in a transaction.
     * DuckDB refuses it (and nothing changes) if the table is referenced by foreign keys.
     */
-   rebuildTable (params: antares.AlterTableParams, current: CurrentTable): string[] {
+   rebuildTable (params: antares.AlterTableParams, current: CurrentTable): (string | CopyByLevel)[] {
       const { schema, table, tableStructure, options } = params;
       const { name, fields } = tableStructure;
       const temporary = `Antares_${table}_tmp`;
-      const isItself = (foreign: antares.TableForeign) => foreign.refTable === table && (foreign.refSchema || schema) === schema;
+      const isItself = (foreign: antares.TableForeign) => isSelfReference(foreign, schema, table);
+      const selfReferences = this._groupForeigns(tableStructure.foreigns.filter(isItself));
 
       const definition: TableDefinition = {
          schema,
@@ -288,13 +310,33 @@ export class DuckDBDdl extends DdlGenerator {
       const insertFields = copied.map(({ field }) => this._q(field.name)).join(', ');
       const selectFields = copied.map(({ oldName }) => this._q(oldName)).join(', ');
 
+      const copy = `INSERT INTO ${this._ref(schema, name)} (${insertFields}) SELECT ${selectFields} FROM ${this._ref(schema, temporary)}`;
+      const level = this._q(LEVEL_COLUMN);
+
+      /** Condition on the rows whose parent, if any, has a lower level */
+      const hasParent = (group: antares.TableForeign[], lowerThan: number) => {
+         const pairs = group.map(foreign => [foreign.field, foreign.refField].map(column => {
+            const field = fields.find(({ name }) => name === column);
+            return field ? this._oldName(params, field) : null;
+         }));
+         if (pairs.flat().includes(null)) return 'TRUE'; // A new column has no values to compare
+         return `(${[
+            ...pairs.map(([column]) => `child.${this._q(column)} IS NULL`),
+            `EXISTS (SELECT 1 FROM ${this._ref(schema, temporary)} AS parent WHERE parent.${level} < ${lowerThan} AND ${
+               pairs.map(([column, refColumn]) => `parent.${this._q(refColumn)} = child.${this._q(column)}`).join(' AND ')})`
+         ].join(' OR ')})`;
+      };
+      const copyByLevel: CopyByLevel = {
+         mark: number => `UPDATE ${this._ref(schema, temporary)} AS child SET ${level} = ${number} WHERE child.${level} IS NULL AND ${
+            selfReferences.map(group => hasParent(group, number)).join(' AND ')}`,
+         copy: number => `${copy} WHERE ${level} ${number === undefined ? 'IS NULL' : `= ${number}`}`
+      };
+
       return [
-         `CREATE TABLE ${this._ref(schema, temporary)} AS SELECT * FROM ${this._ref(schema, table)}`,
+         `CREATE TABLE ${this._ref(schema, temporary)} AS SELECT *${selfReferences.length ? `, NULL::INTEGER AS ${level}` : ''} FROM ${this._ref(schema, table)}`,
          this.dropTable({ schema, table }),
          this.createTableStructure(definition),
-         ...(copied.length
-            ? [`INSERT INTO ${this._ref(schema, name)} (${insertFields}) SELECT ${selectFields} FROM ${this._ref(schema, temporary)}`]
-            : []),
+         ...(copied.length ? [selfReferences.length ? copyByLevel : copy] : []),
          this.dropTable({ schema, table: temporary }),
          ...this.createTableExtras(definition),
          ...current.triggers.map(trigger => this.createTrigger({ ...trigger, schema, table: name }))

@@ -4,7 +4,7 @@ import * as exporter from 'common/interfaces/exporter';
 import * as path from 'path';
 
 import { DuckDBClient } from '../../clients/DuckDBClient';
-import { TableDefinition } from '../../db/engines/duckdb/DuckDBDdl';
+import { isSelfReference, TableDefinition } from '../../db/engines/duckdb/DuckDBDdl';
 import { valueLiteral } from '../../db/engines/duckdb/DuckDBValues';
 import { DataColumn, SqlExporter } from './SqlExporter';
 
@@ -74,6 +74,8 @@ export default class DuckDBExporter extends SqlExporter {
 
       for (const { table } of this._tables) {
          const definition = await this._client.getTableDefinition({ schema: this.schemaName, table });
+         // Foreign keys are checked before the rows of the same INSERT are in the table
+         if (definition.foreigns.some(foreign => isSelfReference(foreign, this.schemaName, table))) this._singleRowTables.add(table);
          this._definitions.set(table, {
             ...definition,
             schema: undefined,
@@ -167,7 +169,9 @@ export default class DuckDBExporter extends SqlExporter {
 
    async * streamRows (tableName: string, columns: DataColumn[]): AsyncIterable<unknown[]> {
       const result = await this._connection.stream(
-         `SELECT ${columns.map(c => this.quoteName(c.name)).join(', ')} FROM ${this._client.dialect.objectRef(this.schemaName, tableName)}`
+         `SELECT ${columns.map(c => this.quoteName(c.name)).join(', ')} FROM ${this._client.dialect.objectRef(this.schemaName, tableName)}${
+            // A row is always after its parent, whatever the settings of the user
+            this._singleRowTables.has(tableName) ? ' ORDER BY rowid' : ''}`
       );
 
       try {
