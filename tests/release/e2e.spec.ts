@@ -37,36 +37,28 @@ const ENGINES: Engine[] = [
    { name: 'PostgreSQL over SSH', uid: `${DEBUG_CONNECTION_PREFIX}PGSSH`, schema: 'public', quote: dq, answer: 'SELECT 41 + 1 AS answer' },
    { name: 'Firebird', uid: `${DEBUG_CONNECTION_PREFIX}FIREBIRD`, schema: 'antares_test', quote: dq, answer: 'SELECT 41 + 1 AS answer FROM RDB$DATABASE' },
    { name: 'SQL Server', uid: `${DEBUG_CONNECTION_PREFIX}MSSQL`, schema: 'dbo', quote: n => `[${n}]`, answer: 'SELECT 41 + 1 AS answer' },
-   { name: 'SQLite', uid: 'RCE2ESQLITE', schema: 'main', quote: dq, answer: 'SELECT 41 + 1 AS answer' }
+   { name: 'SQLite', uid: 'RCE2ESQLITE', schema: 'main', quote: dq, answer: 'SELECT 41 + 1 AS answer' },
+   { name: 'DuckDB', uid: 'RCE2EDUCKDB', schema: 'main', quote: dq, answer: 'SELECT 41 + 1 AS answer' }
 ];
 
 let tmpDir: string;
 let app: ElectronApplication;
 let page: Page;
 
-/** Adds the docker test connections and a SQLite one on `file` */
-async function seedConnections (file: string) {
-   fs.writeFileSync(file, '');
-   await withStores(page, (stores, file) => {
+/** Adds the docker test connections and the ones to new SQLite and DuckDB files in `folder` */
+async function seedConnections (folder: string) {
+   const files = { sqlite: path.join(folder, 'release check.db'), duckdb: path.join(folder, 'release check.duckdb') };
+   for (const [client, databasePath] of Object.entries(files)) {
+      const created = await invoke(page, 'create-database-file', { client, databasePath });
+      expect(created.status, JSON.stringify(created.response)).toBe('success');
+   }
+   await withStores(page, (stores, files) => {
       const connections = stores.get('connections');
       connections.applyDebugConnections();
-      connections.addConnection({
-         uid: 'RCE2ESQLITE',
-         name: 'Release check SQLite',
-         client: 'sqlite',
-         databasePath: file,
-         host: '',
-         port: null,
-         user: '',
-         password: '',
-         ask: false,
-         readonly: false,
-         singleConnectionMode: false,
-         ssl: false,
-         untrustedConnection: false,
-         ssh: false
-      });
-   }, file);
+      const local = { host: '', port: null as number, user: '', password: '', ask: false, readonly: false, singleConnectionMode: false, ssl: false, untrustedConnection: false, ssh: false };
+      connections.addConnection({ uid: 'RCE2ESQLITE', name: 'Release check SQLite', client: 'sqlite', databasePath: files.sqlite, ...local });
+      connections.addConnection({ uid: 'RCE2EDUCKDB', name: 'Release check DuckDB', client: 'duckdb', databasePath: files.duckdb, ...local });
+   }, files);
 }
 
 async function query (uid: string, schema: string, sql: string) {
@@ -107,7 +99,7 @@ test.beforeAll(async () => {
    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'antares-e2e-'));
    ({ app, page } = await launchPackaged(path.join(tmpDir, 'profile')));
    await closeModals(page);
-   await seedConnections(path.join(tmpDir, 'release check.db'));
+   await seedConnections(tmpDir);
 });
 
 test.afterAll(async () => {
