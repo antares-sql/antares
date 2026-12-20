@@ -149,7 +149,9 @@ const commands = {
       const child = spawn(require('electron'), [
          path.join(ROOT, 'dist/main.js'),
          `--user-data-dir=${PROFILE}`,
-         `--remote-debugging-port=${PORT}`
+         `--remote-debugging-port=${PORT}`,
+         // As in devRunner.js: the Chromium sandbox can't start inside the one of Flatpak
+         ...(fs.existsSync('/.flatpak-info') ? ['--no-sandbox'] : [])
       ], { cwd: ROOT, env, detached: true, stdio: ['ignore', out, out] });
       child.unref();
       fs.writeFileSync(PID_FILE, String(child.pid));

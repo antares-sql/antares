@@ -21,7 +21,8 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { spawnSync } = require('child_process');
+
+const { compose: runCompose } = require('./compose');
 
 const SAMPLES_REPO = 'antares-sql/test-databases';
 const SAMPLES_REF = '57063e7c71cb89b196376f17f3e721e13e87b638';
@@ -123,13 +124,13 @@ async function download (file) {
 }
 
 function compose (args, options = {}) {
-   return spawnSync('docker', ['compose', '-f', COMPOSE_FILE, ...args], { encoding: 'utf8', ...options });
+   return runCompose(['-f', COMPOSE_FILE, ...args], { encoding: 'utf8', ...options });
 }
 
 function runningServices () {
    const res = compose(['ps', '--services', '--status', 'running']);
    if (res.error || res.status !== 0)
-      throw new Error(`docker compose ps failed: ${res.error?.message || res.stderr}`);
+      throw new Error(`compose ps failed: ${res.error?.message || res.stderr}`);
    return res.stdout.split(/\r?\n/).filter(Boolean);
 }
 

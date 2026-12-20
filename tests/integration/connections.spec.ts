@@ -184,8 +184,9 @@ for (const engine of getTestEngines()) {
 }
 
 // SSH tunnels: databases are reached through the `ssh` service of docker/docker-compose.yml (none in the legacy one)
-const compose = `docker compose -f "${path.join(__dirname, '../../docker/docker-compose.yml')}"`;
-const sshSessions = () => Number(execSync(`${compose} exec -T ssh sh -c "netstat -tn | grep ':2222 ' | grep -c ESTABLISHED || true"`).toString().trim());
+const compose = `node "${path.join(__dirname, '../../scripts/compose.js')}" -f "${path.join(__dirname, '../../docker/docker-compose.yml')}"`;
+// Only the lines with 2222 as local port: rootless Podman forwards ports from inside the container, where the other end is listed too
+const sshSessions = () => Number(execSync(`${compose} exec -T ssh sh -c "netstat -tn | grep -c ':2222 .*:.*ESTABLISHED' || true"`).toString().trim());
 
 const sshTargets = getTestEngines()
    .filter(e => e.customizations.sshConnection && getTestProfile() === 'current')
