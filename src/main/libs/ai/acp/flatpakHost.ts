@@ -26,7 +26,7 @@ export const isFlatpak = (env: NodeJS.ProcessEnv = process.env) =>
  * - Windows and macOS: the temp folder, which is already per user
  */
 export const agentTmpRoot = (env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform) =>
-   isFlatpak(env) || platform === 'linux'
+   platform === 'linux' // Flatpak included
       ? path.join(env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'antares-ai')
       : path.join(os.tmpdir(), 'antares-ai');
 

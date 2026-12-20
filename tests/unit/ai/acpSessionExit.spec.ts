@@ -85,8 +85,7 @@ describe.each([
    });
 
    it('while switching the model', async () => {
-      const session = await start(fakeAgentConfig('crash', { FAKE_AGENT_MODELS: '1' }));
-      process.kill(session.pid);
+      const session = await start(fakeAgentConfig('crash', { FAKE_AGENT_MODELS: '1', FAKE_AGENT_CRASH_ON_MODEL: '1' }));
       await expect(session.setModel('smart')).rejects.toMatchObject({ code: 'agent-exited' });
       expect(last.order[0]).toBe(first);
    });

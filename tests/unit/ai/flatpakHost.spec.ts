@@ -18,7 +18,7 @@ describe('flatpak host launch', () => {
 
    it('keeps agent folders in the app cache inside Flatpak', () => {
       const cache = path.join('/home/u/.var/app/it.fabiodistasio.AntaresSQL/cache');
-      expect(agentTmpRoot({ FLATPAK_ID: 'x', XDG_CACHE_HOME: cache })).toBe(path.join(cache, 'antares-ai'));
+      expect(agentTmpRoot({ FLATPAK_ID: 'x', XDG_CACHE_HOME: cache }, 'linux')).toBe(path.join(cache, 'antares-ai'));
    });
 
    it('keeps agent folders in the user cache on Linux, not in the shared /tmp', () => {

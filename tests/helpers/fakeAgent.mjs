@@ -5,7 +5,7 @@
  * Each prompt runs the steps of FAKE_AGENT_SCRIPT (JSON array, see fakeAgentScripts.ts).
  * FAKE_AGENT_NO_HTTP=1: no HTTP MCP capability. FAKE_AGENT_AUTH=1: session/new requires authentication.
  * FAKE_AGENT_HANG_INIT=1: never answers initialize. FAKE_AGENT_MODELS=1: offers the models "fast" and "smart" (grouped)
- * as a session config option.
+ * as a session config option. FAKE_AGENT_CRASH_ON_MODEL=1: dies when asked to switch the model, without answering.
  */
 import { Readable, Writable } from 'node:stream';
 
@@ -62,6 +62,7 @@ const app = agent({ name: 'fake-agent' })
       return { sessionId: 'fake-session', ...(process.env.FAKE_AGENT_MODELS === '1' ? { configOptions: modelOptions() } : {}) };
    })
    .onRequest('session/set_config_option', async ({ params }) => {
+      if (process.env.FAKE_AGENT_CRASH_ON_MODEL === '1') process.exit(3);
       if (params.configId === 'model') model = params.value;
       return { configOptions: modelOptions() };
    })
