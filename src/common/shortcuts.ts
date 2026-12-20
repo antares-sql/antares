@@ -35,7 +35,7 @@ export const shortcutEvents: Record<string, { i18n: string; i18nParam?: string |
 export const FUNCTION_EVENTS = ['setFullScreen', 'setZoomIn', 'setZoomOut', 'setZoomReset'] as const;
 export type FunctionEvent = typeof FUNCTION_EVENTS[number];
 
-interface ShortcutRecord {
+export interface ShortcutRecord {
    event: string;
    isFunction?: boolean;
    keys: Electron.Accelerator[] | string[];
@@ -216,4 +216,4 @@ for (let i = 1; i <= 9; i++) {
    });
 }
 
-export { ShortcutRecord, shortcuts };
+export { shortcuts };

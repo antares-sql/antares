@@ -22,6 +22,8 @@
     "resolveJsonModule": true,
     "removeComments": true,
     "skipLibCheck": true,
+    // webpack transpiles one file at a time (transpileOnly): reports the code that needs the types of other files
+    "isolatedModules": true,
     "paths": {
       "src/*": ["./src/*"],
       "common/*": ["./src/common/*"],
