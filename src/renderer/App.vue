@@ -47,6 +47,7 @@
          />
       </template>
       <ModalTasks v-if="isTasksModal" @close="hideTasksModal" />
+      <ModalTasksStopConfirm v-if="stopConfirm" />
       <ModalSshHostKey />
       <InputContextMenu
          v-if="inputContext"
@@ -68,6 +69,7 @@ import ModalExportSchema from '@/components/ModalExportSchema.vue';
 import ModalImportSchema from '@/components/ModalImportSchema.vue';
 import ModalSshHostKey from '@/components/ModalSshHostKey.vue';
 import ModalTasks from '@/components/ModalTasks.vue';
+import ModalTasksStopConfirm from '@/components/ModalTasksStopConfirm.vue';
 import TheSettingBar from '@/components/TheSettingBar.vue';
 import { useTaskNotifications } from '@/composables/useTaskNotifications';
 import { localeDirection } from '@/i18n/supported-locales';
@@ -123,7 +125,7 @@ const { getSelected: selectedWorkspace } = storeToRefs(workspacesStore);
 const { checkVersionUpdate } = applicationStore;
 
 const tasksStore = useTasksStore();
-const { dialogs: taskDialogs, isTasksModal } = storeToRefs(tasksStore);
+const { dialogs: taskDialogs, isTasksModal, stopConfirm } = storeToRefs(tasksStore);
 const { hideTasksModal } = tasksStore;
 useTaskNotifications();
 
@@ -207,6 +209,11 @@ onMounted(() => {
    // Like the settings button: always on General, not on the tab chosen last by another path
    ipcRenderer.on('open-tasks', () => {
       tasksStore.showTasksModal();
+   });
+
+   // The window is closing while background tasks run
+   ipcRenderer.on('confirm-close-with-tasks', () => {
+      tasksStore.confirmClose();
    });
 
    ipcRenderer.on('open-settings', () => {

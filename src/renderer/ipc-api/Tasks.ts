@@ -16,6 +16,18 @@ export default class {
       return ipcRenderer.invoke('clear-tasks');
    }
 
+   /** The user agreed to stop the running tasks: main stops them and closes the window */
+   static closeAnyway () {
+      ipcRenderer.send('close-with-tasks');
+   }
+
+   /** The window is closing while tasks run: the user is asked first */
+   static onCloseRequested (listener: () => void) {
+      const wrapped = () => listener();
+      ipcRenderer.on('confirm-close-with-tasks', wrapped);
+      return () => ipcRenderer.off('confirm-close-with-tasks', wrapped);
+   }
+
    static onUpdate (listener: (task: TaskInfo) => void) {
       const wrapped = (_: IpcRendererEvent, task: TaskInfo) => listener(task);
       ipcRenderer.on('task-update', wrapped);

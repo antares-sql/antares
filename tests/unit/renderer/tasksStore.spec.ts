@@ -9,7 +9,8 @@ const ipc = vi.hoisted(() => ({
    removed: null as null | ((id: string) => void),
    initial: [] as unknown[],
    cancel: vi.fn(async () => ({ status: 'success', response: { willAbort: true } })),
-   clearFinished: vi.fn(async () => ({ status: 'success' }))
+   clearFinished: vi.fn(async () => ({ status: 'success' })),
+   closeAnyway: vi.fn()
 }));
 
 vi.mock('@/ipc-api/Tasks', () => ({
@@ -17,6 +18,7 @@ vi.mock('@/ipc-api/Tasks', () => ({
       list: async () => ({ status: 'success', response: ipc.initial }),
       cancel: ipc.cancel,
       clearFinished: ipc.clearFinished,
+      closeAnyway: ipc.closeAnyway,
       onUpdate: (listener: (task: unknown) => void) => {
          ipc.update = listener;
          return (): void => undefined;
@@ -189,5 +191,69 @@ describe('clear list', () => {
       const open = store.openDialog({ type: 'export', uid: 'c1', schema: 's' });
       await store.clearFinished();
       expect(store.dialogs.map(d => d.key)).toEqual([running, open]);
+   });
+});
+
+describe('stopping the running tasks first', () => {
+   beforeEach(() => {
+      setActivePinia(createPinia());
+      ipc.initial = [];
+      ipc.cancel.mockClear();
+      ipc.closeAnyway.mockClear();
+   });
+
+   it('disconnects at once when the connection has no running task', async () => {
+      const store = useTasksStore();
+      await store.init();
+      ipc.update(task('a', { uid: 'other' }));
+      ipc.update(task('b', { status: 'completed' }));
+      const disconnect = vi.fn();
+      store.confirmDisconnect('c1', disconnect);
+      expect(disconnect).toHaveBeenCalledOnce();
+      expect(store.stopConfirm).toBeNull();
+   });
+
+   it('asks before disconnecting a connection used by a running task', async () => {
+      const store = useTasksStore();
+      await store.init();
+      ipc.update(task('a'));
+      ipc.update(task('b', { uid: 'other' }));
+      const disconnect = vi.fn();
+      store.confirmDisconnect('c1', disconnect);
+      expect(disconnect).not.toHaveBeenCalled();
+      expect(store.stopConfirm).toEqual({ uid: 'c1' });
+      expect(store.tasksToStop.map(t => t.id)).toEqual(['a']);
+
+      await store.stopTasksAndGo();
+      expect(ipc.cancel).toHaveBeenCalledWith({ id: 'a', confirm: false });
+      expect(ipc.cancel).toHaveBeenCalledTimes(1);
+      expect(disconnect).toHaveBeenCalledOnce();
+      expect(store.stopConfirm).toBeNull();
+   });
+
+   it('does nothing when the user goes back', async () => {
+      const store = useTasksStore();
+      await store.init();
+      ipc.update(task('a'));
+      const disconnect = vi.fn();
+      store.confirmDisconnect('c1', disconnect);
+      store.dismissStopConfirm();
+      expect(store.stopConfirm).toBeNull();
+      expect(disconnect).not.toHaveBeenCalled();
+      expect(ipc.cancel).not.toHaveBeenCalled();
+   });
+
+   it('lists every running task before closing the app, then lets main stop them and close', async () => {
+      const store = useTasksStore();
+      await store.init();
+      ipc.update(task('a'));
+      ipc.update(task('b', { uid: 'other' }));
+      store.confirmClose();
+      expect(store.stopConfirm).toEqual({ uid: null });
+      expect(store.tasksToStop.map(t => t.id)).toEqual(['a', 'b']);
+
+      await store.stopTasksAndGo();
+      expect(ipc.closeAnyway).toHaveBeenCalledOnce();
+      expect(ipc.cancel).not.toHaveBeenCalled();
    });
 });

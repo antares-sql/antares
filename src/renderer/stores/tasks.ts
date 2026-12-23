@@ -18,6 +18,9 @@ export interface TaskDialog {
    minimized: boolean;
 }
 
+/** What runs once the user agreed to stop the tasks (the disconnection) */
+let afterStop: (() => void) | null = null;
+
 type EndListener = (task: TaskInfo) => void;
 const endListeners: EndListener[] = [];
 
@@ -39,7 +42,9 @@ export const useTasksStore = defineStore('tasks', {
       tasks: [] as TaskInfo[],
       dialogs: [] as TaskDialog[],
       isTasksModal: false,
-      listening: false
+      listening: false,
+      /** Asking to stop the running tasks first: of a connection, or all of them (`uid: null`, closing the app) */
+      stopConfirm: null as { uid: string | null } | null
    }),
    getters: {
       getTask: state => (id: string) => state.tasks.find(task => task.id === id),
@@ -54,7 +59,13 @@ export const useTasksStore = defineStore('tasks', {
       },
       dialogOfTask: state => (taskId: string) => state.dialogs.find(dialog => dialog.taskId === taskId),
       isMinimized: state => (key: string) => !!state.dialogs.find(dialog => dialog.key === key)?.minimized,
-      hasVisibleDialog: state => state.dialogs.some(dialog => !dialog.minimized)
+      hasVisibleDialog: state => state.dialogs.some(dialog => !dialog.minimized),
+      /** The running tasks the confirmation would stop */
+      tasksToStop (): TaskInfo[] {
+         if (!this.stopConfirm) return [];
+         const uid = this.stopConfirm.uid;
+         return (this.running as TaskInfo[]).filter(task => uid === null || task.uid === uid);
+      }
    },
    actions: {
       /** Starts listening to the main process: once, also if called again */
@@ -119,6 +130,39 @@ export const useTasksStore = defineStore('tasks', {
          if (!dialog) return false;
          dialog.minimized = false;
          return true;
+      },
+      /** Disconnecting would stop the tasks of the connection without warning: asks first, if there are any */
+      confirmDisconnect (uid: string, disconnect: () => void) {
+         if (!(this.running as TaskInfo[]).some(task => task.uid === uid)) {
+            disconnect();
+            return;
+         }
+         afterStop = disconnect;
+         this.stopConfirm = { uid };
+      },
+      /** Asked by the main process: the window is closing while tasks run */
+      confirmClose () {
+         afterStop = null;
+         this.stopConfirm = { uid: null };
+      },
+      async stopTasksAndGo () {
+         const request = this.stopConfirm;
+         if (!request) return;
+         const then = afterStop;
+         this.dismissStopConfirm();
+
+         // Main stops them all and closes the window
+         if (request.uid === null) {
+            Tasks.closeAnyway();
+            return;
+         }
+         const toStop = (this.running as TaskInfo[]).filter(task => task.uid === request.uid);
+         await Promise.all(toStop.map(task => this.cancel(task.id, false)));
+         then?.();
+      },
+      dismissStopConfirm () {
+         this.stopConfirm = null;
+         afterStop = null;
       },
       showTasksModal () {
          this.isTasksModal = true;

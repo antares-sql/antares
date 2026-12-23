@@ -871,7 +871,13 @@ export const enUS = {
       taskCompletedWithErrors: '{task}: completed with errors',
       inUseBy: 'In use by a task: {task}',
       runAnyway: 'Run anyway',
-      statementOnBusy: '"{object}" is in use by a task ({task}): this statement changes its structure and can make the task fail.'
+      statementOnBusy: '"{object}" is in use by a task ({task}): this statement changes its structure and can make the task fail.',
+      stopTasksTitle: 'Stop the running tasks?',
+      closeStopsTasks: 'Closing Antares stops these tasks:',
+      disconnectStopsTasks: 'Disconnecting stops these tasks:',
+      stopAndClose: 'Stop and close',
+      stopAndDisconnect: 'Stop and disconnect',
+      tabConnectionBusy: 'The connection of this tab is exporting the result (manual commit): the query can run when the export ends.'
    },
    commandPalette: { // Search box in the titlebar (commands, connections, tabs, tables...)
       placeholder: 'Search…',

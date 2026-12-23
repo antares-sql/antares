@@ -865,7 +865,13 @@ export const itIT = {
       taskCompletedWithErrors: '{task}: completata con errori',
       inUseBy: 'In uso da un’attività: {task}',
       runAnyway: 'Esegui comunque',
-      statementOnBusy: '“{object}” è in uso da un’attività ({task}): questa istruzione ne cambia la struttura e può farla fallire.'
+      statementOnBusy: '“{object}” è in uso da un’attività ({task}): questa istruzione ne cambia la struttura e può farla fallire.',
+      stopTasksTitle: 'Fermare le attività in corso?',
+      closeStopsTasks: 'Chiudendo Antares si fermano queste attività:',
+      disconnectStopsTasks: 'Disconnettendo si fermano queste attività:',
+      stopAndClose: 'Ferma e chiudi',
+      stopAndDisconnect: 'Ferma e disconnetti',
+      tabConnectionBusy: 'La connessione di questa scheda sta esportando il risultato (commit manuale): la query si potrà eseguire alla fine dell’export.'
    },
    commandPalette: {
       placeholder: 'Cerca…',

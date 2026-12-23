@@ -932,6 +932,7 @@ watch(isChanged, (val) => {
  */
 const runQuery = async (query: string, { rerun = false, sort, exact = false }: { rerun?: boolean; sort?: QuerySort; exact?: boolean } = {}) => {
    if (!query || isQuering.value || aiConfirm.value || busyConfirm.value) return;
+   if (warnTabConnectionBusy()) return;
 
    if (executeSelected.value && !rerun && !exact) {
       const selectedQuery = queryEditor.value.getSelectedText();
@@ -1230,12 +1231,25 @@ const shownStatement = () => {
    };
 };
 
+/**
+ * With manual commit the export runs on the connection of the tab, inside its transaction: until it ends a query,
+ * a commit or a rollback would wait without a word. Said instead of leaving the tab stuck
+ */
+const tabConnectionBusy = ref(false);
+
+const warnTabConnectionBusy = () => {
+   if (tabConnectionBusy.value) addNotification({ status: 'warning', message: t('tasks.tabConnectionBusy') });
+   return tabConnectionBusy.value;
+};
+
 const downloadParquet = async () => {
    const shown = shownStatement();
    if (!shown) return;
 
    const name = props.tab.elementName ? tableNameOf(workspace.value.customizations, props.tab.elementName).replace(/_sql$/i, '') : `query-${props.tab.index}`;
+   tabConnectionBusy.value = !shown.tab.autocommit;
    const outcome = await exportParquet(name, { ...shown.tab, source: { type: 'query', query: shown.sorted } });
+   tabConnectionBusy.value = false;
    // An interrupted query aborts the transaction: the tab can go on only after a rollback
    if (outcome?.cancelled && !shown.tab.autocommit) rollbackTab();
 };
@@ -1260,6 +1274,7 @@ const copyTable = (format: ExportFormat) => {
 };
 
 const commitTab = async () => {
+   if (warnTabConnectionBusy()) return;
    isQuering.value = true;
    try {
       const params = {
@@ -1279,6 +1294,7 @@ const commitTab = async () => {
 };
 
 const rollbackTab = async () => {
+   if (warnTabConnectionBusy()) return;
    isQuering.value = true;
    try {
       const params = {

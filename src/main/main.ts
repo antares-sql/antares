@@ -7,6 +7,7 @@ import * as path from 'path';
 
 import ipcHandlers from './ipc-handlers';
 import { OsMenu, ShortcutRegister } from './libs/ShortcutRegister';
+import { guardWindowClose } from './libs/tasks/closeGuard';
 
 Store.initRenderer();
 log.errorHandler.startCatching();
@@ -35,6 +36,8 @@ process.env.ELECTRON_DISABLE_SECURITY_WARNINGS = 'true';
 // global reference to mainWindow (necessary to prevent window from being garbage collected)
 let mainWindow: BrowserWindow;
 let mainWindowState: windowStateKeeper.State;
+/** Closing the main window while background tasks run asks first */
+let closeGuard: ReturnType<typeof guardWindowClose>;
 
 async function createMainWindow () {
    const icon: string = require('../renderer/images/logo-64.png');
@@ -63,6 +66,7 @@ async function createMainWindow () {
    });
 
    mainWindowState.manage(window);
+   closeGuard = guardWindowClose(window);
    window.on('moved', saveWindowState);
 
    remoteMain.enable(window.webContents);
@@ -100,6 +104,11 @@ ipcMain.on('refresh-theme-settings', (_, colors: TitleBarOverlayColors) => {
    const overlay = { color: colors.color, symbolColor: colors.symbolColor, height: isOverlayHeight(colors.height) ? colors.height : 30 };
    settingsStore.set('titlebar_overlay', overlay);
    if (isWindows && mainWindow) mainWindow.setTitleBarOverlay(overlay);
+});
+
+// Confirmed by the user in the renderer: running background tasks are stopped
+ipcMain.on('close-with-tasks', () => {
+   closeGuard?.closeAnyway();
 });
 
 ipcMain.on('change-window-title', (_, title: string) => {

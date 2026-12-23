@@ -170,7 +170,7 @@
                      icon-name="power"
                      :size="18"
                      class="c-hand"
-                     @click="disconnectWorkspace(connection.uid)"
+                     @click="disconnect"
                   />
                </div>
             </span>
@@ -349,6 +349,11 @@ const emit = defineEmits(['show-users', 'show-processes', 'show-variables', 'sho
 const { getConnectionName } = useConnectionsStore();
 const { addNotification } = useNotificationsStore();
 const { importReason } = useBusyElements();
+
+/** Asks first if background tasks are using the connection */
+const disconnect = () => {
+   useTasksStore().confirmDisconnect(props.connection.uid, () => disconnectWorkspace(props.connection.uid));
+};
 const { showExportModal } = useSchemaExportStore();
 const { toggleConsole } = useConsoleStore();
 const settingsStore = useSettingsStore();
@@ -599,7 +604,7 @@ const currentSchema = () => workspace.value.breadcrumbs.schema;
 // Emitted by the command palette, handled by the selected workspace only
 const paletteListeners: [string, () => void][] = [
    ['refresh-structure', () => refresh()],
-   ['disconnect-workspace', () => disconnectWorkspace(props.connection.uid)],
+   ['disconnect-workspace', disconnect],
    ['create-new-schema', showNewDBModal],
    ['open-data-file', () => emit('open-data-file')],
    ['open-schema-diagram', () => currentSchema() && openSchemaDiagramTab(currentSchema())],
