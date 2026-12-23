@@ -63,11 +63,12 @@ export function availableOrigins (field: TableField, isForeignKey = false, hasFi
 /** Names compared without case, spaces, underscores and hyphens: "Customer ID" is customer_id, "E-mail" is email */
 const comparableName = (name: string) => name.toLowerCase().replace(/[\s_-]+/g, '');
 
-/** Column of the file of each column of the table with the same name (generated columns excluded) */
+/** Column of the file of each column of the table with the same name (automatic and generated columns excluded) */
 export function matchFileColumns (fields: TableField[], fileColumns: string[]): Record<string, string> {
    const matches: Record<string, string> = {};
    for (const field of fields) {
-      if (field.generated) continue;
+      // Automatic columns stay to the database: explicit values fail (SQL Server) or skip the sequence (PostgreSQL)
+      if (isAutomatic(field)) continue;
       const match = fileColumns.find(column => comparableName(column) === comparableName(field.name));
       if (match !== undefined) matches[field.name] = match;
    }

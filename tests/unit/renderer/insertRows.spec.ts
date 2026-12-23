@@ -198,19 +198,19 @@ describe('insertRows', () => {
 });
 
 describe('insertRows from a file', () => {
-   const fileColumns = ['Customer ID', 'STORE_ID', 'e-mail', 'full', 'extra'];
+   const fileColumns = ['Customer ID', 'Store ID', 'e-mail', 'full', 'extra'];
 
-   it('matches the columns by name, ignoring case, spaces, underscores and hyphens', () => {
-      expect(matchFileColumns(fields, fileColumns)).toEqual({ customer_id: 'Customer ID', store_id: 'STORE_ID', email: 'e-mail' });
+   it('matches the columns by name, ignoring case, spaces, underscores and hyphens; automatic columns stay to the database', () => {
+      expect(matchFileColumns(fields, fileColumns)).toEqual({ store_id: 'Store ID', email: 'e-mail' });
    });
 
    it('takes the matched columns from the file, generated columns excluded, and says which file columns stay unused', () => {
       const states = applyFileColumns(fields, initialStates(fields), fileColumns);
-      expect(states.customer_id).toMatchObject({ origin: 'file', fileColumn: 'Customer ID' });
-      expect(states.store_id).toMatchObject({ origin: 'file', fileColumn: 'STORE_ID' });
+      expect(states.customer_id.origin).toBe('default');
+      expect(states.store_id).toMatchObject({ origin: 'file', fileColumn: 'Store ID' });
       expect(states.full.origin).toBe('default');
       expect(states.email).toMatchObject({ origin: 'file', fileColumn: 'e-mail' });
-      expect(ignoredFileColumns(states, fileColumns)).toEqual(['full', 'extra']);
+      expect(ignoredFileColumns(states, fileColumns)).toEqual(['Customer ID', 'full', 'extra']);
    });
 
    it('offers the file as an origin only with a file, never for generated columns', () => {
@@ -226,7 +226,7 @@ describe('insertRows from a file', () => {
 
    it('sends the file column of each column taken from the file', () => {
       const states = applyFileColumns(fields, initialStates(fields), fileColumns);
-      expect(buildInsertRow(fields, states, length).store_id).toEqual({ group: 'file', method: null, params: { column: 'STORE_ID' }, value: null, length: null });
+      expect(buildInsertRow(fields, states, length).store_id).toEqual({ group: 'file', method: null, params: { column: 'Store ID' }, value: null, length: null });
    });
 
    it('without the file the columns go back to where they started', () => {
