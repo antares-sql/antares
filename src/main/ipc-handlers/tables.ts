@@ -6,10 +6,11 @@ import { changesData } from 'common/libs/sqlStatementSummary';
 import { ipcMain } from 'electron';
 import * as fs from 'fs';
 
+import { writeParquet } from '../libs/dataExport/parquetWriter';
 import { dataFileReader } from '../libs/dataImport/DataFileReader';
 import { importFile } from '../libs/dataImport/fileImport';
 import { createTableFromImport } from '../libs/dataImport/tableFromFile';
-import { DatabaseClient, requireCapability } from '../libs/db/core/contracts';
+import { DatabaseClient, hasCapability, requireCapability } from '../libs/db/core/contracts';
 import { formatValue, rowValueCondition, rowValueLiteral } from '../libs/db/core/formatValue';
 import { displayRow, generateRowValues, loadForeignSamples, toSqlRow } from '../libs/fakeRows';
 import { validateSender } from '../libs/misc/validateSender';
@@ -372,7 +373,10 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
 
    /** A background task: in the list of the tasks, cancelled from there by killing the query of its tab */
    handle('export-parquet', async ({ uid, file, overwrite, source, tabUid, schema, autocommit, taskId }: ParquetExportParams & { uid: string; taskId?: string }) => {
-      const client = requireCapability(connections[uid], 'parquetExport');
+      const client = connections[uid];
+      // DuckDB writes the file by itself; the other engines give the rows in blocks to DuckDB
+      const native = hasCapability(client, 'parquetExport') ? client : null;
+      const streaming = native ? null : requireCapability(client, 'streamRows');
       if (!overwrite && fs.existsSync(file)) throw new Error(`The file "${file}" already exists`);
 
       const table = source.type === 'table' ? source : null;
@@ -388,12 +392,17 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
       }, {
          cancel: () => {
             cancelled = true;
-            requireCapability(client, 'cancelQueries').killTabQuery(tabUid).catch((): null => null);
+            if (hasCapability(client, 'cancelQueries')) client.killTabQuery(tabUid).catch((): null => null);
          }
       });
 
       try {
-         const rows = await runOnSource(client, { source, tabUid, schema, autocommit }, params => client.exportParquet({ ...params, file }));
+         const rows = await runOnSource(client, { source, tabUid, schema, autocommit }, params => native
+            ? native.exportParquet({ ...params, file })
+            : writeParquet(streaming.streamRows(params), file, {
+               onRows: rows => tasks.progress(id, { rows }),
+               isCancelled: () => cancelled
+            }));
          tasks.progress(id, { rows });
          tasks.finish(id, 'completed');
          return rows;

@@ -57,6 +57,7 @@ export const customizations: Customizations = {
    },
    tableAdd: true,
    dataImport: DATA_FILE_TYPES,
+   parquetExport: true,
    importTypes: {
       integer: 'INTEGER',
       bigint: 'BIGINT',

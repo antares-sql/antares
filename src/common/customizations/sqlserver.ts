@@ -60,6 +60,7 @@ export const customizations: Customizations = {
    blobLiteral: '0x{hex}',
    tableAdd: true,
    dataImport: DATA_FILE_TYPES,
+   parquetExport: true,
    importTypes: {
       integer: 'INT',
       bigint: 'BIGINT',

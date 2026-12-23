@@ -53,6 +53,7 @@ export const customizations: Customizations = {
    blobLiteral: 'decode(\'{hex}\', \'hex\')',
    tableAdd: true,
    dataImport: DATA_FILE_TYPES,
+   parquetExport: true,
    explain: true,
    explainAnalyze: true,
    importTypes: {

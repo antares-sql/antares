@@ -63,6 +63,7 @@ export const customizations: Customizations = {
    stringsWrapper: '"',
    tableAdd: true,
    dataImport: DATA_FILE_TYPES,
+   parquetExport: true,
    explain: true,
    importTypes: {
       integer: 'INT',
