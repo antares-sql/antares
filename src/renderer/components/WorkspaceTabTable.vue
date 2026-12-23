@@ -175,7 +175,7 @@
             :summary="!!customizations.dataSummary"
             @copy="copyTable"
             @export="downloadTable"
-            @export-parquet="downloadParquet"
+            @export-parquet="downloadTable('parquet')"
             @cancel-export="cancelExport"
             @summary="showSummary"
          >
@@ -259,6 +259,7 @@
             :is-active="isActive"
             mode="table"
             :hidden-columns="hiddenColumns"
+            :total="exportTotal"
             :element-type="elementType"
             @update-field="updateField"
             @delete-selected="deleteSelected"
@@ -266,6 +267,7 @@
             @hard-sort="hardSort"
             @filter-by-value="filterByValue"
             @update:hidden-columns="hiddenColumns = $event"
+            @export-all="exportAllRows"
          />
       </div>
       <ModalDataSummary
@@ -314,10 +316,10 @@ import WorkspaceTabTableFilters from '@/components/WorkspaceTabTableFilters.vue'
 import { useAnchoredPopover } from '@/composables/useAnchoredPopover';
 import { useBusyElements } from '@/composables/useBusyElements';
 import { useFilters } from '@/composables/useFilters';
-import { useParquetExport } from '@/composables/useParquetExport';
 import { useResultTables } from '@/composables/useResultTables';
+import { RowsExportFormat, RowsExportOptions, useRowsExport } from '@/composables/useRowsExport';
 import Tables from '@/ipc-api/Tables';
-import { ExportFormat } from '@/libs/exportRows';
+import { ExportFormat, ExportTotal } from '@/libs/exportRows';
 import { activeFiltersCount, cloneFilterState, emptyFilterState, filterStateToWhere, newFilterRow } from '@/libs/tableFilters';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useSettingsStore } from '@/stores/settings';
@@ -581,11 +583,11 @@ const setRefreshInterval = () => {
    }
 };
 
-const downloadTable = (format: ExportFormat) => {
+const downloadTable = (format: RowsExportFormat) => {
    queryTable.value.downloadTable(format, props.table);
 };
 
-const { isExporting, exportParquet, cancelExport } = useParquetExport(props.connection.uid);
+const { isExporting, exportAll, cancelExport } = useRowsExport(props.connection.uid);
 
 /** Every page of the table, as it is shown: filters, order and visible columns */
 const shownRows = (): RowsSource => ({
@@ -599,7 +601,16 @@ const shownRows = (): RowsSource => ({
       : undefined
 });
 
-const downloadParquet = () => exportParquet(props.table, { tabUid: uidGen('T'), source: shownRows() });
+/** Every page, on a connection of its own */
+const exportAllRows = (format: RowsExportFormat, options: RowsExportOptions) => exportAll(props.table, format, { tabUid: uidGen('T'), source: shownRows() }, options);
+
+/** Rows of the table beyond the ones of this page, for the export dialog: null when the page holds them all */
+const exportTotal = computed((): ExportTotal | null => {
+   const shown = results.value[0]?.rows?.length ?? 0;
+   if (page.value === 1 && (shown < limit.value || (isExactCount.value && approximateCount.value === shown))) return null;
+   if (isCountCapped.value) return { count: FILTERED_COUNT_LIMIT, estimate: false, capped: true };
+   return { count: approximateCount.value || null, estimate: !isExactCount.value, capped: false };
+});
 
 const summaryParams = ref<DataSummaryParams>(null);
 

@@ -1,5 +1,5 @@
 import { AlterTableParams, CreateTableParams, IpcResponse } from 'common/interfaces/antares';
-import { DataFileParams, DataFilePreview, ParquetExportParams, TableFromFileParams } from 'common/interfaces/dataFiles';
+import { DataFileParams, DataFilePreview, ParquetExportParams, RowsExportParams, TableFromFileParams } from 'common/interfaces/dataFiles';
 import { DataSummary, DataSummaryParams } from 'common/interfaces/dataSummary';
 import { FileImportParams, InsertRowsParams, TableFromImportParams } from 'common/interfaces/tableApis';
 import { ipcRenderer } from 'electron';
@@ -142,6 +142,11 @@ export default class {
    /** Runs as the background task `taskId` */
    static exportParquet (params: ParquetExportParams & { uid: string; taskId: string }): Promise<IpcResponse<number>> {
       return ipcRenderer.invoke('export-parquet', unproxify(params));
+   }
+
+   /** All the rows of a table or of a query in CSV, JSON, SQL, PHP or Markdown, written in blocks; number of rows written */
+   static exportRows (params: RowsExportParams & { uid: string; taskId: string }): Promise<IpcResponse<number>> {
+      return ipcRenderer.invoke('export-rows', unproxify(params));
    }
 
    static getDataSummary (params: DataSummaryParams & { uid: string }): Promise<IpcResponse<DataSummary>> {

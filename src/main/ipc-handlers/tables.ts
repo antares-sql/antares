@@ -1,12 +1,13 @@
 import { QueryParams } from 'common/interfaces/antares';
-import { DataFileParams, ParquetExportParams, RowsSource } from 'common/interfaces/dataFiles';
+import { DataFileParams, ParquetExportParams, RowsExportParams, RowsSource } from 'common/interfaces/dataFiles';
 import { DataSummaryParams } from 'common/interfaces/dataSummary';
 import { FileImportParams, InsertRowsParams, TableFromImportParams } from 'common/interfaces/tableApis';
 import { changesData } from 'common/libs/sqlStatementSummary';
 import { ipcMain } from 'electron';
 import * as fs from 'fs';
 
-import { writeParquet } from '../libs/dataExport/parquetWriter';
+import { ParquetWriteOptions, writeParquet } from '../libs/dataExport/parquetWriter';
+import { writeRowsFile } from '../libs/dataExport/rowsWriter';
 import { dataFileReader } from '../libs/dataImport/DataFileReader';
 import { importFile } from '../libs/dataImport/fileImport';
 import { createTableFromImport } from '../libs/dataImport/tableFromFile';
@@ -371,19 +372,23 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
       await requireCapability(connections[uid], 'dataFiles').createTableFromFile(params);
    });
 
-   /** A background task: in the list of the tasks, cancelled from there by killing the query of its tab */
-   handle('export-parquet', async ({ uid, file, overwrite, source, tabUid, schema, autocommit, taskId }: ParquetExportParams & { uid: string; taskId?: string }) => {
+   /**
+    * Rows of a tab written to a file as a background task: in the list of the tasks, cancelled from there by killing
+    * the query of its tab (and between two blocks)
+    */
+   const exportTask = async (
+      kind: 'parquet-export' | 'export-rows',
+      { uid, file, overwrite, source, tabUid, schema, autocommit, taskId }: ParquetExportParams & { uid: string; taskId?: string },
+      write: (params: { query: string } & QueryParams, options: ParquetWriteOptions) => Promise<number>
+   ) => {
       const client = connections[uid];
-      // DuckDB writes the file by itself; the other engines give the rows in blocks to DuckDB
-      const native = hasCapability(client, 'parquetExport') ? client : null;
-      const streaming = native ? null : requireCapability(client, 'streamRows');
       if (!overwrite && fs.existsSync(file)) throw new Error(`The file "${file}" already exists`);
 
       const table = source.type === 'table' ? source : null;
       let cancelled = false;
       const { id } = tasks.start({
          id: taskId,
-         kind: 'parquet-export',
+         kind,
          uid,
          schema: table?.schema ?? schema,
          tables: table ? [table.table] : undefined,
@@ -397,12 +402,10 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
       });
 
       try {
-         const rows = await runOnSource(client, { source, tabUid, schema, autocommit }, params => native
-            ? native.exportParquet({ ...params, file })
-            : writeParquet(streaming.streamRows(params), file, {
-               onRows: rows => tasks.progress(id, { rows }),
-               isCancelled: () => cancelled
-            }));
+         const rows = await runOnSource(client, { source, tabUid, schema, autocommit }, params => write(params, {
+            onRows: rows => tasks.progress(id, { rows }),
+            isCancelled: () => cancelled
+         }));
          tasks.progress(id, { rows });
          tasks.finish(id, 'completed');
          return rows;
@@ -411,6 +414,22 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
          tasks.finish(id, cancelled ? 'cancelled' : 'error', cancelled ? undefined : String(err));
          throw err;
       }
+   };
+
+   handle('export-parquet', (params: ParquetExportParams & { uid: string; taskId?: string }) => {
+      const client = connections[params.uid];
+      // DuckDB writes the file by itself; the other engines give the rows in blocks to a DuckDB of its own
+      if (hasCapability(client, 'parquetExport'))
+         return exportTask('parquet-export', params, query => client.exportParquet({ ...query, file: params.file }));
+      const streaming = requireCapability(client, 'streamRows');
+      return exportTask('parquet-export', params, (query, options) => writeParquet(streaming.streamRows(query), params.file, options));
+   });
+
+   /** All the rows, not only the ones in the grid, in the formats the grid writes */
+   handle('export-rows', (params: RowsExportParams & { uid: string; taskId?: string }) => {
+      const client = requireCapability(connections[params.uid], 'streamRows');
+      const format = { type: params.format, table: params.table, client: client._client, csvOptions: params.csvOptions, sqlOptions: params.sqlOptions };
+      return exportTask('export-rows', params, (query, options) => writeRowsFile(client.streamRows(query), params.file, format, options));
    });
 
    handle('get-data-summary', async ({ uid, ...params }: DataSummaryParams & { uid: string }) => {

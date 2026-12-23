@@ -1,4 +1,5 @@
-import { ParquetExportParams } from 'common/interfaces/dataFiles';
+import { ParquetExportParams, RowsExportParams } from 'common/interfaces/dataFiles';
+import { ExportFormat } from 'common/libs/exportRows';
 import { fileName } from 'common/libs/fileDatabases';
 import { uidGen } from 'common/libs/uidGen';
 import { ref } from 'vue';
@@ -10,8 +11,25 @@ import Tables from '@/ipc-api/Tables';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useTasksStore } from '@/stores/tasks';
 
-/** Exports all the rows of a table or of a query to a Parquet file written by the engine, not only the ones in the grid */
-export function useParquetExport (uid: string) {
+export type RowsExportFormat = ExportFormat | 'parquet';
+
+/** The format: what the main process needs besides the rows (name of the table, CSV and SQL options) */
+export type RowsExportOptions = Pick<RowsExportParams, 'table' | 'csvOptions' | 'sqlOptions'>;
+
+const FILTERS: Record<RowsExportFormat, string> = {
+   csv: 'CSV',
+   json: 'JSON',
+   sql: 'SQL',
+   php: 'PHP',
+   md: 'Markdown',
+   parquet: 'Parquet'
+};
+
+/**
+ * Exports all the rows of a table or of a query to a file, not only the ones in the grid: read and written in blocks
+ * by the main process (Parquet by the engine when it can), as a background task
+ */
+export function useRowsExport (uid: string) {
    const { t } = i18n.global;
    const { localeString } = useFilters();
    const { addNotification } = useNotificationsStore();
@@ -24,19 +42,20 @@ export function useParquetExport (uid: string) {
    let taskId = '';
    let isCancelled = false;
 
-   const exportParquet = async (name: string, params: Omit<ParquetExportParams, 'file' | 'overwrite'>) => {
+   /** `options` for the formats other than Parquet */
+   const exportAll = async (name: string, format: RowsExportFormat, params: Omit<ParquetExportParams, 'file' | 'overwrite'>, options?: RowsExportOptions) => {
       if (isBusy) return;
 
       const { canceled, filePath } = await Application.showSaveDialog({
-         defaultPath: `${name.replace(/[\\/:*?"<>|]+/g, '_')}.parquet`,
-         filters: [{ name: 'Parquet', extensions: ['parquet'] }],
+         defaultPath: `${name.replace(/[\\/:*?"<>|]+/g, '_')}.${format}`,
+         filters: [{ name: FILTERS[format], extensions: [format] }],
          properties: ['showOverwriteConfirmation']
       });
       if (canceled || !filePath) return;
 
       // The dialog asked about the file with the name typed: not about the one with the extension added here
-      const hasExtension = /\.parquet$/i.test(filePath);
-      const file = hasExtension ? filePath : `${filePath}.parquet`;
+      const hasExtension = new RegExp(`\\.${format}$`, 'i').test(filePath);
+      const file = hasExtension ? filePath : `${filePath}.${format}`;
 
       isBusy = true;
       isCancelled = false;
@@ -45,7 +64,10 @@ export function useParquetExport (uid: string) {
          isExporting.value = true;
       }, 400);
 
-      const { status, response } = await Tables.exportParquet({ ...params, uid, file, overwrite: hasExtension, taskId });
+      const request = { ...params, uid, file, overwrite: hasExtension, taskId };
+      const { status, response } = format === 'parquet'
+         ? await Tables.exportParquet(request)
+         : await Tables.exportRows({ ...request, format, table: name, ...options });
       // Also cancelled from the tasks dialog
       if (tasksStore.getTask(taskId)?.status === 'cancelled') isCancelled = true;
 
@@ -66,5 +88,5 @@ export function useParquetExport (uid: string) {
       tasksStore.cancel(taskId);
    };
 
-   return { isExporting, exportParquet, cancelExport };
+   return { isExporting, exportAll, cancelExport };
 }

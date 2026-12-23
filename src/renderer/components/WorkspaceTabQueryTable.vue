@@ -206,128 +206,16 @@
          </template>
       </ConfirmModal>
 
-      <ConfirmModal
-         v-if="chunkModalRequest"
-         @confirm="downloadTable('sql', chunkModalRequest as string, true)"
-         @hide="chunkModalRequest = false"
-      >
-         <template #header>
-            <div class="d-flex">
-               <BaseIcon
-                  icon-name="file+up"
-                  class="mr-1"
-                  :size="24"
-               />
-               <span class="cut-text">{{ t('database.sqlExportOptions') }}</span>
-            </div>
-         </template>
-         <template #body>
-            <div class="columns">
-               <label class="column col-12 h6 mb-2 cut-text">{{ t('database.targetTable') }}</label>
-               <div class="column col-12">
-                  <input
-                     v-model.number="sqlExportOptions.targetTable"
-                     type="text"
-                     class="form-input"
-                     :placeholder="chunkModalRequest"
-                  >
-               </div>
-               <label class="column col-12 h6 mb-2 mt-4 cut-text">{{ t('database.newInsertStmtEvery') }}:</label>
-               <div class="column col-6">
-                  <input
-                     v-model.number="sqlExportOptions.sqlInsertAfter"
-                     type="number"
-                     class="form-input"
-                  >
-               </div>
-               <div class="column col-6">
-                  <BaseSelect
-                     v-model="sqlExportOptions.sqlInsertDivider"
-                     class="form-select"
-                     :options="[{ value: 'bytes', label: 'KiB' }, { value: 'rows', label: t('database.row', 2) }]"
-                  />
-               </div>
-            </div>
-         </template>
-      </ConfirmModal>
-
-      <ConfirmModal
-         v-if="csvModalRequest"
-         @confirm="downloadTable('csv', csvModalRequest as string, true)"
-         @hide="csvModalRequest = false"
-      >
-         <template #header>
-            <div class="d-flex">
-               <BaseIcon
-                  icon-name="file+up"
-                  class="mr-1"
-                  :size="24"
-               />
-               <span class="cut-text">{{ t('application.csvExportOptions') }}</span>
-            </div>
-         </template>
-         <template #body>
-            <div class="columns">
-               <div class="form-group column col-12 columns col-gapless">
-                  <div class="column col-5">
-                     <label class="form-label cut-text">{{ t('application.csvFieldDelimiter') }}:</label>
-                  </div>
-                  <div class="column col-7">
-                     <input
-                        v-model.number="csvExportOptions.fieldDelimiter"
-                        type="string"
-                        class="form-input"
-                     >
-                  </div>
-               </div>
-               <div class="form-group column col-12 columns col-gapless">
-                  <div class="column col-5">
-                     <label class="form-label cut-text">{{ t('application.csvStringDelimiter') }}:</label>
-                  </div>
-                  <div class="column col-7">
-                     <BaseSelect
-                        v-model="csvExportOptions.stringDelimiter"
-                        class="form-select"
-                        :options="[
-                           { value: '', label: t('general.none') },
-                           { value: 'single', label: t('general.singleQuote') },
-                           { value: 'double', label: t('general.doubleQuote') }
-                        ]"
-                     />
-                  </div>
-               </div>
-               <div class="form-group column col-12 columns col-gapless">
-                  <div class="column col-5">
-                     <label class="form-label cut-text">{{ t('application.csvLinesTerminator') }}:</label>
-                  </div>
-                  <div class="column col-7">
-                     <textarea
-                        v-model.number="csvExportOptions.linesTerminator"
-                        class="form-input"
-                        :style="'resize: none'"
-                        rows="1"
-                     />
-                  </div>
-               </div>
-               <div class="form-group column col-12 columns col-gapless">
-                  <div class="column col-5">
-                     <label class="form-label">
-                        {{ t('application.csvIncludeHeader') }}
-                     </label>
-                  </div>
-                  <div class="column col-7">
-                     <label
-                        class="form-switch d-inline-block"
-                        @click.prevent="csvExportOptions.header = !csvExportOptions.header"
-                     >
-                        <input type="checkbox" :checked="csvExportOptions.header">
-                        <i class="form-icon" />
-                     </label>
-                  </div>
-               </div>
-            </div>
-         </template>
-      </ConfirmModal>
+      <ModalExportRows
+         v-if="exportRequest"
+         :format="exportRequest.format"
+         :shown="sortedResults.length"
+         :total="exportTotal"
+         :table="exportRequest.table"
+         :sql-chunks="!!customizations.exportByChunks"
+         @confirm="confirmExport"
+         @hide="exportRequest = null"
+      />
    </div>
 </template>
 
@@ -350,12 +238,13 @@ import { useI18n } from 'vue-i18n';
 
 import ConfirmModal from '@/components/BaseConfirmModal.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
-import BaseSelect from '@/components/BaseSelect.vue';
 import BaseVirtualScroll from '@/components/BaseVirtualScroll.vue';
+import ModalExportRows from '@/components/ModalExportRows.vue';
 import TableContext from '@/components/WorkspaceTabQueryTableContext.vue';
 import HeaderContext from '@/components/WorkspaceTabQueryTableHeaderContext.vue';
 import WorkspaceTabQueryTableRow from '@/components/WorkspaceTabQueryTableRow.vue';
 import { useFillHeight } from '@/composables/useFillHeight';
+import { RowsExportFormat, RowsExportOptions } from '@/composables/useRowsExport';
 import { fieldForKey } from '@/libs/charts/chartFields';
 import { copyText } from '@/libs/copyText';
 import { columnsToShowOnly, hiddenColumnRuns, omitColumns } from '@/libs/tableColumns';
@@ -364,7 +253,7 @@ import { useNotificationsStore } from '@/stores/notifications';
 import { useSettingsStore } from '@/stores/settings';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
-import { ExportFormat, exportRows, formatRows } from '../libs/exportRows';
+import { ExportChoice, ExportFormat, exportRows, ExportTotal, formatRows, isLargeExport } from '../libs/exportRows';
 
 const { t } = useI18n();
 
@@ -392,17 +281,19 @@ const props = defineProps({
    /** Query mode: the query can be run again sorted by a column (a single SELECT) */
    isSortableQuery: { type: Boolean, default: true },
    /** Table mode: names of the hidden columns (v-model). Null where columns can't be hidden (query tabs) */
-   hiddenColumns: { type: Array as Prop<string[]>, default: null }
+   hiddenColumns: { type: Array as Prop<string[]>, default: null },
+   /**
+    * Table mode: rows of the table beyond the ones of the grid, null when the grid holds them all.
+    * In query mode it comes from the shown result, read only in part when `truncated`
+    */
+   total: { type: Object as Prop<ExportTotal>, default: null }
 });
 
-const emit = defineEmits([
-   'update-field',
-   'delete-selected',
-   'hard-sort',
-   'duplicate-row',
-   'filter-by-value',
-   'update:hiddenColumns'
-]);
+const emit = defineEmits<{(e: 'update-field' | 'delete-selected' | 'hard-sort' | 'duplicate-row' | 'filter-by-value', payload: any): void;
+   (e: 'update:hiddenColumns', columns: string[]): void;
+   /** Every row of the source to a file, not only the ones of the grid: the parent knows the source */
+   (e: 'export-all', format: RowsExportFormat, options: RowsExportOptions): void;
+}>();
 
 const resultTable: Ref<Component & { updateWindow: () => void }> = ref(null);
 const tableWrapper: Ref<HTMLDivElement> = ref(null);
@@ -422,19 +313,8 @@ const scrollElement = ref(null);
 const rowHeight = ref(23);
 const selectedField = ref(null);
 const isEditingRow = ref(false);
-const chunkModalRequest: Ref<false | string> = ref(false);
-const csvModalRequest: Ref<false | string> = ref(false);
-const sqlExportOptions = ref({
-   sqlInsertAfter: 250,
-   sqlInsertDivider: 'bytes' as 'bytes' | 'rows',
-   targetTable: ''
-});
-const csvExportOptions = ref({
-   header: true,
-   fieldDelimiter: ';',
-   linesTerminator: '\n',
-   stringDelimiter: 'double'
-});
+/** The export dialog is open, for this format */
+const exportRequest: Ref<{ format: RowsExportFormat; table: string } | null> = ref(null);
 
 const workspaceSchema = computed(() => getWorkspace(props.connUid).breadcrumbs.schema);
 const workspaceClient = computed(() => getWorkspace(props.connUid).client);
@@ -1128,31 +1008,33 @@ const copyTable = async (format: ExportFormat, table: string) => {
    }
 };
 
-const downloadTable = (format: ExportFormat, table: string, popup = false) => {
+/** Rows beyond the ones of the grid: given by the table tab, or the shown result of a query read only in part */
+const exportTotal = computed((): ExportTotal | null => {
+   if (props.total) return props.total;
+   return resultsWithRows.value[resultsetIndex.value]?.truncated ? { count: null, estimate: true, capped: false } : null;
+});
+
+/**
+ * Exports to a file. A dialog asks first which rows when the grid doesn't hold them all, and the options of the format
+ * (CSV, SQL INSERT split by the engine): otherwise the file is written at once. Parquet always writes all the rows,
+ * the dialog only warns about a large export
+ */
+const downloadTable = (format: RowsExportFormat, table: string) => {
    if (!sortedResults.value) return;
 
-   if (format === 'sql' && !popup && customizations.value.exportByChunks) {
-      sqlExportOptions.value = {
-         sqlInsertAfter: 250,
-         sqlInsertDivider: 'bytes' as 'bytes' | 'rows',
-         targetTable: ''
-      };
-      chunkModalRequest.value = table;
+   const needsDialog = format === 'parquet'
+      ? isLargeExport(exportTotal.value)
+      : format === 'csv' || (format === 'sql' && customizations.value.exportByChunks) || !!exportTotal.value;
+   if (needsDialog) exportRequest.value = { format, table };
+   else confirmExport({ all: format === 'parquet' }, { format, table });
+};
+
+const confirmExport = (choice: ExportChoice, request = exportRequest.value) => {
+   exportRequest.value = null;
+   const { format, table } = request;
+   if (format === 'parquet' || choice.all) {
+      emit('export-all', format, { table: choice.sqlOptions?.targetTable || table, csvOptions: choice.csvOptions, sqlOptions: choice.sqlOptions });
       return;
-   }
-   else if (format === 'csv' && !popup) {
-      csvExportOptions.value = {
-         header: true,
-         fieldDelimiter: ';',
-         linesTerminator: '\\n',
-         stringDelimiter: 'double'
-      };
-      csvModalRequest.value = table;
-      return;
-   }
-   else {
-      chunkModalRequest.value = false;
-      csvModalRequest.value = false;
    }
 
    exportRows({
@@ -1162,8 +1044,8 @@ const downloadTable = (format: ExportFormat, table: string, popup = false) => {
       client: workspaceClient.value,
       table,
       page: props.page,
-      sqlOptions: popup ? { ...sqlExportOptions.value } : null,
-      csvOptions: popup ? { ...csvExportOptions.value } : null
+      sqlOptions: choice.sqlOptions || null,
+      csvOptions: choice.csvOptions || null
    });
 };
 

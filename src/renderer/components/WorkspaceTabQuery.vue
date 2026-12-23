@@ -455,7 +455,7 @@
             :summary="!!workspace.customizations.dataSummary && resultsWithRows.length > 0"
             @copy="copyTable"
             @export="downloadTable"
-            @export-parquet="downloadParquet"
+            @export-parquet="downloadTable('parquet')"
             @cancel-export="askCancelExport"
             @summary="showSummary"
          >
@@ -588,6 +588,7 @@
             @hard-sort="sortResults"
             @update-field="updateField"
             @delete-selected="deleteSelected"
+            @export-all="exportAllRows"
          />
       </div>
       <ModalDataSummary
@@ -729,8 +730,8 @@ import WorkspaceTabQueryPlan from '@/components/WorkspaceTabQueryPlan.vue';
 import WorkspaceTabQueryTable from '@/components/WorkspaceTabQueryTable.vue';
 import WorkspaceTabResultsBar from '@/components/WorkspaceTabResultsBar.vue';
 import { useFilters } from '@/composables/useFilters';
-import { useParquetExport } from '@/composables/useParquetExport';
 import { useResultTables } from '@/composables/useResultTables';
+import { RowsExportFormat, RowsExportOptions, useRowsExport } from '@/composables/useRowsExport';
 import Application from '@/ipc-api/Application';
 import Schema from '@/ipc-api/Schema';
 import { announce } from '@/libs/a11y/announce';
@@ -1408,11 +1409,11 @@ const clear = () => {
    clearTabData();
 };
 
-const downloadTable = (format: ExportFormat) => {
+const downloadTable = (format: RowsExportFormat) => {
    queryTable.value.downloadTable(format, `${props.tab.type}-${props.tab.index}`);
 };
 
-const { isExporting, exportParquet, cancelExport } = useParquetExport(props.connection.uid);
+const { isExporting, exportAll, cancelExport } = useRowsExport(props.connection.uid);
 
 /** The statement of the shown result, to run it again, whole, on the connection of the tab */
 const shownStatement = () => {
@@ -1440,13 +1441,14 @@ const warnTabConnectionBusy = () => {
    return tabConnectionBusy.value;
 };
 
-const downloadParquet = async () => {
+/** The statement of the shown result runs again, whole */
+const exportAllRows = async (format: RowsExportFormat, options: RowsExportOptions) => {
    const shown = shownStatement();
    if (!shown) return;
 
    const name = props.tab.elementName ? tableNameOf(workspace.value.customizations, props.tab.elementName).replace(/_sql$/i, '') : `query-${props.tab.index}`;
    tabConnectionBusy.value = !shown.tab.autocommit;
-   const outcome = await exportParquet(name, { ...shown.tab, source: { type: 'query', query: shown.sorted } });
+   const outcome = await exportAll(name, format, { ...shown.tab, source: { type: 'query', query: shown.sorted } }, options);
    tabConnectionBusy.value = false;
    // An interrupted query aborts the transaction: the tab can go on only after a rollback
    if (outcome?.cancelled && !shown.tab.autocommit) rollbackTab();
