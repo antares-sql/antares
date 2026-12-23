@@ -1807,15 +1807,17 @@ onBeforeUnmount(() => {
         }
       }
 
-      // Run and its menu: one split button
+      // Run and its menu: one block of color, no gap and no line between them
       .run-button .btn {
-        margin-right: 1px;
+        margin-right: 0;
+        border-right-width: 0;
         border-top-right-radius: 0;
         border-bottom-right-radius: 0;
       }
 
       .run-menu-toggle {
         padding: 0 0.1rem;
+        border-left-width: 0;
         border-top-left-radius: 0;
         border-bottom-left-radius: 0;
       }
