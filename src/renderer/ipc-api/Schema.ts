@@ -1,4 +1,5 @@
 import { ClientCode, IpcResponse, SchemaDiagram, ScriptErrorContext, ServerVariablesResult/*, EventInfos, QueryResult, RoutineInfos, TableInfos, TriggerInfos */ } from 'common/interfaces/antares';
+import { ExplainParams, QueryPlan } from 'common/interfaces/explain';
 import { ExportOptions } from 'common/interfaces/exporter';
 import { ImportOptions } from 'common/interfaces/importer';
 import { ipcRenderer } from 'electron';
@@ -130,5 +131,10 @@ export default class {
    /** Runs as the background task `taskId` (state in the `tasks` store), answers when it ends */
    static import (params: ImportOptions & { taskId: string }): Promise<IpcResponse> {
       return ipcRenderer.invoke('import-sql', unproxify(params));
+   }
+
+   /** Plan of a query on the connection of its tab */
+   static explainQuery (params: ExplainParams & { uid: string }): Promise<IpcResponse<QueryPlan>> {
+      return ipcRenderer.invoke('explain-query', unproxify(params));
    }
 }

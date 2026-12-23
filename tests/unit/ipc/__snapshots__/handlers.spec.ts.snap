@@ -50,6 +50,7 @@ exports[`IPC handlers > registers every channel once 1`] = `
   "drop-user-type",
   "drop-view",
   "duplicate-table",
+  "explain-query",
   "export",
   "export-parquet",
   "generate-table-fake-rows",

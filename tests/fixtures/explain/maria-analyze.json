@@ -1,0 +1,197 @@
+{
+  "query_optimization": {
+    "r_total_time_ms": 0.082727859
+  },
+  "query_block": {
+    "select_id": 1,
+    "cost": 37.75156376,
+    "r_loops": 1,
+    "r_total_time_ms": 3.125259057,
+    "filesort": {
+      "sort_key": "count(r.rental_id) desc",
+      "r_loops": 1,
+      "r_total_time_ms": 0.016541554,
+      "r_limit": 10,
+      "r_used_priority_queue": true,
+      "r_output_rows": 11,
+      "r_sort_mode": "sort_key,rowid",
+      "temporary_table": {
+        "nested_loop": [
+          {
+            "table": {
+              "table_name": "c",
+              "access_type": "ALL",
+              "possible_keys": [
+                "PRIMARY"
+              ],
+              "loops": 1,
+              "r_loops": 1,
+              "rows": 16,
+              "r_rows": 16,
+              "cost": 0.0134628,
+              "r_table_time_ms": 0.012072221,
+              "r_other_time_ms": 0.00714089,
+              "r_engine_stats": {
+                "pages_accessed": 1
+              },
+              "filtered": 100,
+              "r_filtered": 100
+            }
+          },
+          {
+            "table": {
+              "table_name": "fc",
+              "access_type": "ref",
+              "possible_keys": [
+                "PRIMARY",
+                "fk_film_category_category"
+              ],
+              "key": "fk_film_category_category",
+              "key_length": "1",
+              "used_key_parts": [
+                "category_id"
+              ],
+              "ref": [
+                "sakila.c.category_id"
+              ],
+              "loops": 16,
+              "r_loops": 16,
+              "rows": 1,
+              "r_rows": 62.5,
+              "cost": 0.01639368,
+              "r_table_time_ms": 0.092520218,
+              "r_other_time_ms": 0.056474293,
+              "r_engine_stats": {
+                "pages_accessed": 16
+              },
+              "filtered": 100,
+              "r_filtered": 100,
+              "using_index": true
+            }
+          },
+          {
+            "table": {
+              "table_name": "f",
+              "access_type": "eq_ref",
+              "possible_keys": [
+                "PRIMARY"
+              ],
+              "key": "PRIMARY",
+              "key_length": "2",
+              "used_key_parts": [
+                "film_id"
+              ],
+              "ref": [
+                "sakila.fc.film_id"
+              ],
+              "loops": 16,
+              "r_loops": 1000,
+              "rows": 1,
+              "r_rows": 1,
+              "cost": 0.02332224,
+              "r_table_time_ms": 0.550882976,
+              "r_other_time_ms": 0.116262923,
+              "r_engine_stats": {
+                "pages_accessed": 2018
+              },
+              "filtered": 100,
+              "r_filtered": 18.6,
+              "attached_condition": "f.rating in ('PG','R') and f.length > (subquery#2)"
+            }
+          },
+          {
+            "table": {
+              "table_name": "i",
+              "access_type": "ref",
+              "possible_keys": [
+                "idx_fk_film_id"
+              ],
+              "key": "idx_fk_film_id",
+              "key_length": "2",
+              "used_key_parts": [
+                "film_id"
+              ],
+              "ref": [
+                "sakila.fc.film_id"
+              ],
+              "loops": 16,
+              "r_loops": 186,
+              "rows": 1,
+              "r_rows": 4.688172043,
+              "cost": 0.01721288,
+              "r_table_time_ms": 0.188967424,
+              "r_other_time_ms": 0.062912142,
+              "r_engine_stats": {
+                "pages_accessed": 372
+              },
+              "filtered": 100,
+              "r_filtered": 100,
+              "using_index": true
+            }
+          },
+          {
+            "table": {
+              "table_name": "r",
+              "access_type": "ref",
+              "possible_keys": [
+                "idx_fk_inventory_id"
+              ],
+              "key": "idx_fk_inventory_id",
+              "key_length": "3",
+              "used_key_parts": [
+                "inventory_id"
+              ],
+              "ref": [
+                "sakila.i.inventory_id"
+              ],
+              "loops": 16,
+              "r_loops": 880,
+              "rows": 16044,
+              "r_rows": 3.519318182,
+              "cost": 37.68117216,
+              "r_table_time_ms": 0.897140798,
+              "r_other_time_ms": 1.002114888,
+              "r_engine_stats": {
+                "pages_accessed": 1750
+              },
+              "filtered": 100,
+              "r_filtered": 100,
+              "attached_condition": "trigcond(trigcond(i.inventory_id is not null))",
+              "using_index": true
+            }
+          }
+        ],
+        "subqueries": [
+          {
+            "query_block": {
+              "select_id": 2,
+              "cost": 0.1824028,
+              "r_loops": 1,
+              "r_total_time_ms": 0.110839463,
+              "nested_loop": [
+                {
+                  "table": {
+                    "table_name": "film",
+                    "access_type": "ALL",
+                    "loops": 1,
+                    "r_loops": 1,
+                    "rows": 1000,
+                    "r_rows": 1000,
+                    "cost": 0.1824028,
+                    "r_table_time_ms": 0.067080171,
+                    "r_other_time_ms": 0.043136598,
+                    "r_engine_stats": {
+                      "pages_accessed": 11
+                    },
+                    "filtered": 100,
+                    "r_filtered": 100
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}

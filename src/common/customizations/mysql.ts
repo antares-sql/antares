@@ -63,6 +63,7 @@ export const customizations: Customizations = {
    stringsWrapper: '"',
    tableAdd: true,
    dataImport: DATA_FILE_TYPES,
+   explain: true,
    importTypes: {
       integer: 'INT',
       bigint: 'BIGINT',
@@ -135,7 +136,9 @@ export const customizations: Customizations = {
    versionOverrides: [
       // CHECK constraints are parsed and ignored before 8.0.16
       { maxVersion: '8.0.16', customizations: { tableCheck: false } },
-      { minVersion: '8.0.13', customizations: { currentDefaults: currentExpressions } }
+      { minVersion: '8.0.13', customizations: { currentDefaults: currentExpressions } },
+      // EXPLAIN ANALYZE
+      { minVersion: '8.0.18', customizations: { explainAnalyze: true } }
    ]
 };
 
@@ -144,6 +147,8 @@ export const mariaCustomizations: Customizations = {
    connectionIcon: 'brand:mariadb',
    sqlDialect: 'mariadb',
    formatterLanguage: 'mariadb',
+   // ANALYZE FORMAT=JSON (10.1)
+   explainAnalyze: true,
    minSupportedVersion: '10.3',
    dataTypes: mariaTypes,
    currentDefaults: currentExpressions,

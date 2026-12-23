@@ -56,6 +56,10 @@ export interface Customizations {
    parquetExport?: boolean;
    /** Summary of the columns of tables and query results: minimum, maximum, average, distinct values, nulls... */
    dataSummary?: boolean;
+   /** Plan of a query, as a tree (common/interfaces/explain.ts) */
+   explain?: boolean;
+   /** The plan with the real rows and timings: the query runs */
+   explainAnalyze?: boolean;
    /** Clients whose databases can be attached to the connected one, to query them together */
    attachDatabases?: ClientCode[];
    /** Extensions of the engine loaded for a connection, every time it connects */

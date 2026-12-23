@@ -2,6 +2,7 @@ import * as antares from 'common/interfaces/antares';
 import { AttachDatabaseParams, AttachedDatabase } from 'common/interfaces/attachedDatabases';
 import { DataFileParams, DataFilePreview, TableFromFileParams } from 'common/interfaces/dataFiles';
 import { DataSummary } from 'common/interfaces/dataSummary';
+import { ExplainParams, QueryPlan } from 'common/interfaces/explain';
 import { LoadExtensionParams, SavedExtension, ServerExtension } from 'common/interfaces/extensions';
 
 import { QueryBuilder, QueryExecutor } from './QueryBuilder';
@@ -220,6 +221,11 @@ export interface ExtensionsCapability {
    loadExtension (params: LoadExtensionParams): Promise<SavedExtension>;
 }
 
+export interface ExplainCapability {
+   /** Plan of a query on the connection of its tab; with `analyze` the query runs */
+   explainQuery (params: ExplainParams): Promise<QueryPlan>;
+}
+
 export interface Capabilities {
    schemas: SchemasCapability;
    databases: DatabasesCapability;
@@ -242,6 +248,7 @@ export interface Capabilities {
    dataSummary: DataSummaryCapability;
    attachDatabases: AttachDatabasesCapability;
    extensions: ExtensionsCapability;
+   explain: ExplainCapability;
 }
 
 export type Capability = keyof Capabilities;
@@ -268,7 +275,8 @@ export const capabilityMethods: { [K in Capability]: (keyof Capabilities[K])[] }
    parquetExport: ['exportParquet'],
    dataSummary: ['getDataSummary'],
    attachDatabases: ['getAttachedDatabases', 'attachDatabase', 'detachDatabase'],
-   extensions: ['getExtensions', 'loadExtension']
+   extensions: ['getExtensions', 'loadExtension'],
+   explain: ['explainQuery']
 };
 
 export function hasCapability<K extends Capability> (client: DatabaseClient, capability: K): client is DatabaseClient & Capabilities[K] {

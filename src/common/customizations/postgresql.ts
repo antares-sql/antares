@@ -53,6 +53,8 @@ export const customizations: Customizations = {
    blobLiteral: 'decode(\'{hex}\', \'hex\')',
    tableAdd: true,
    dataImport: DATA_FILE_TYPES,
+   explain: true,
+   explainAnalyze: true,
    importTypes: {
       integer: 'INTEGER',
       bigint: 'BIGINT',

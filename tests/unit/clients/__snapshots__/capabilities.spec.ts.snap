@@ -38,6 +38,7 @@ exports[`client capabilities > maria capabilities 1`] = `
   "functions",
   "schedulers",
   "users",
+  "explain",
 ]
 `;
 
@@ -68,6 +69,7 @@ exports[`client capabilities > mysql capabilities 1`] = `
   "functions",
   "schedulers",
   "users",
+  "explain",
 ]
 `;
 
@@ -85,6 +87,7 @@ exports[`client capabilities > pg capabilities 1`] = `
   "triggerFunctions",
   "users",
   "userTypes",
+  "explain",
 ]
 `;
 

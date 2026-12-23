@@ -1,0 +1,72 @@
+/**
+ * Plans of the engines with `explain`, through the real IPC handler, on the connection of a tab: estimated, then
+ * with the real timings. In a manual-commit tab of PostgreSQL a failed EXPLAIN leaves the transaction usable.
+ */
+import customizations from 'common/customizations';
+import { applyVersion } from 'common/customizations/resolve';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { QueryPlan } from '../../src/common/interfaces/explain';
+import schemaHandlers from '../../src/main/ipc-handlers/schema';
+import { fakeIpc } from '../helpers/fakeIpc';
+import { getTestEngines } from './helpers/engines';
+
+const TABLE = 'it_explain';
+
+for (const engine of getTestEngines().filter(({ name }) => customizations[name].explain)) {
+   describe.sequential(`${engine.name} explain`, () => {
+      const { schema } = engine;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      let client: any;
+      const uid = 'conn';
+      const ipc = fakeIpc();
+      const q = (id: string) => client.dialect.quoteIdentifier(id);
+      const table = () => `${q(schema)}.${q(TABLE)}`;
+      const explain = async (params: Record<string, unknown>) =>
+         await ipc.invoke('explain-query', { uid, schema, tabUid: 'tab', autocommit: true, ...params }) as { status: string; response: QueryPlan & string };
+
+      beforeAll(async () => {
+         client = await engine.connect();
+         schemaHandlers({ [uid]: client }, ipc.ipc);
+         await client.raw(`DROP TABLE ${table()}`).catch((): null => null);
+         await client.raw(`CREATE TABLE ${table()} (${q('id')} INT PRIMARY KEY, ${q('n')} INT)`);
+         await client.raw(`INSERT INTO ${table()} VALUES (1, 10), (2, 20), (3, 30)`);
+      });
+
+      afterAll(async () => {
+         if (client) {
+            await client.raw(`DROP TABLE ${table()}`).catch((): null => null);
+            await client.destroy();
+         }
+      });
+
+      it('estimated plan: the table is in the tree, nothing measured', async () => {
+         const { status, response } = await explain({ query: `SELECT * FROM ${table()} WHERE ${q('n')} > 15;` });
+         expect(status).toBe('success');
+         expect(response.analyzed).toBe(false);
+         const nodes = JSON.stringify(response.root);
+         expect(nodes).toContain(TABLE);
+      });
+
+      it('real timings where the version has them', async () => {
+         const { explainAnalyze } = applyVersion(customizations[engine.name], (await client.getVersion()).number);
+         if (!explainAnalyze) return;
+         const { status, response } = await explain({ query: `SELECT * FROM ${table()} WHERE ${q('n')} > 15`, analyze: true });
+         expect(status).toBe('success');
+         expect(response.analyzed).toBe(true);
+         const rows = (node: QueryPlan['root']): number[] => [node.actualRows ?? -1, ...node.children.flatMap(rows)];
+         expect(rows(response.root)).toContain(2);
+      });
+
+      it.runIf(engine.name === 'pg')('a failed EXPLAIN in a manual-commit tab leaves its transaction usable', async () => {
+         const tab = { tabUid: 'manual', autocommit: false };
+         await client.raw(`UPDATE ${table()} SET ${q('n')} = 99 WHERE ${q('id')} = 1`, { schema, ...tab });
+         const failed = await explain({ query: 'SELECT * FROM missing_table', ...tab });
+         expect(failed.status).toBe('error');
+         const { rows } = await client.raw(`SELECT ${q('n')} AS n FROM ${table()} WHERE ${q('id')} = 1`, { schema, ...tab });
+         expect(Number(rows[0].n)).toBe(99);
+         await client.rollbackTab('manual');
+         await client.destroyConnectionToCommit('manual');
+      });
+   });
+}

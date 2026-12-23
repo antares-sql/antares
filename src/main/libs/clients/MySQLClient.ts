@@ -1,10 +1,13 @@
 import { detectClient } from 'common/customizations/resolve';
 import * as antares from 'common/interfaces/antares';
+import { ExplainParams, QueryPlan } from 'common/interfaces/explain';
+import { parseMySQLJsonPlan } from 'common/libs/explain/mysql';
+import { parseMySQLTreePlan } from 'common/libs/explain/mysqlTree';
 import { removeComments } from 'common/libs/sqlUtils';
 import * as mysql from 'mysql2/promise';
 
 import EncodingToCharset = require('../../../../node_modules/mysql2/lib/constants/encoding_charset.js');
-import { CancelQueriesCapability, DatabaseClient, DatabaseCollationCapability, DbConfigCapability, FunctionsCapability, RoutinesCapability, SchedulersCapability, SchemasCapability, TableCheckCapability, TableDdlCapability, UsersCapability } from '../db/core/contracts';
+import { CancelQueriesCapability, DatabaseClient, DatabaseCollationCapability, DbConfigCapability, ExplainCapability, FunctionsCapability, RoutinesCapability, SchedulersCapability, SchemasCapability, TableCheckCapability, TableDdlCapability, UsersCapability } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
 import { maskSecrets } from '../db/core/users';
@@ -16,7 +19,7 @@ import { MySQLUsers } from '../db/engines/mysql/MySQLUsers';
 import { BaseClient } from './BaseClient';
 EncodingToCharset.utf8mb3 = 192; // To fix https://github.com/sidorares/node-mysql2/issues/1398 until not included in mysql2
 
-export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCapability, DatabaseCollationCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, RoutinesCapability, FunctionsCapability, SchedulersCapability, UsersCapability {
+export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCapability, DatabaseCollationCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, RoutinesCapability, FunctionsCapability, SchedulersCapability, UsersCapability, ExplainCapability {
    protected readonly _ddl = new MySQLDdl();
    // Not readonly: they follow the server when it turns out to be the other engine (_onServerVersion)
    protected _dialect = this._client === 'maria' ? new MariaDBDialect() : new MySQLDialect();
@@ -1143,6 +1146,22 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
             isDefault: boolean;
          };
       });
+   }
+
+   /**
+    * Plan on the connection of the tab. MySQL: EXPLAIN FORMAT=JSON, and EXPLAIN ANALYZE only in the TREE text (8.0.18+);
+    * MariaDB: EXPLAIN and ANALYZE FORMAT=JSON.
+    */
+   async explainQuery ({ query, schema, tabUid, autocommit, analyze }: ExplainParams): Promise<QueryPlan> {
+      const args = { schema, tabUid, autocommit, split: false };
+      const statement = query.trim().replace(/;\s*$/, '');
+      const plan = async (sql: string) => Object.values((await this.raw(sql, args)).rows[0])[0] as string;
+
+      if (this._client === 'maria')
+         return parseMySQLJsonPlan(await plan(`${analyze ? 'ANALYZE' : 'EXPLAIN'} FORMAT=JSON ${statement}`));
+      if (analyze)
+         return parseMySQLTreePlan(await plan(`EXPLAIN ANALYZE ${statement}`));
+      return parseMySQLJsonPlan(await plan(`EXPLAIN FORMAT=JSON ${statement}`));
    }
 
    async getVersion () {

@@ -1,3 +1,4 @@
+import { ExplainParams } from 'common/interfaces/explain';
 import { ExportState, TableParams } from 'common/interfaces/exporter';
 import { ImportState } from 'common/interfaces/importer';
 import { NewTask, TaskError } from 'common/interfaces/tasks';
@@ -123,6 +124,10 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
          return { status: 'error', response: err.toString() };
       }
    });
+
+   /** Plan of a query on the connection of its tab (temporary tables, open transaction); not in the history */
+   handle('explain-query', ({ uid, ...params }: ExplainParams & { uid: string }) =>
+      requireCapability(connections[uid], 'explain').explainQuery(params));
 
    ipc.handle('raw-query', async (event, { uid, query, schema, tabUid, autocommit, maxRows }) => {
       if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };

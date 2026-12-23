@@ -1,4 +1,6 @@
 import * as antares from 'common/interfaces/antares';
+import { ExplainParams, QueryPlan } from 'common/interfaces/explain';
+import { parsePostgreSQLPlan } from 'common/libs/explain/postgresql';
 import { pgTypeIdentifier } from 'common/libs/pgIdentifiers';
 import { removeComments } from 'common/libs/sqlUtils';
 import { pgVersionFromNum } from 'common/libs/versionUtils';
@@ -6,7 +8,7 @@ import * as pg from 'pg';
 import QueryStream = require('pg-query-stream');
 import * as pgAst from 'pgsql-ast-parser';
 
-import { CancelQueriesCapability, DatabaseClient, DatabasesCapability, DbConfigCapability, FunctionsCapability, MaterializedViewsCapability, RoutinesCapability, SchemasCapability, TableDdlCapability, TriggerFunctionsCapability, TriggerToggleCapability, UsersCapability, UserTypesCapability } from '../db/core/contracts';
+import { CancelQueriesCapability, DatabaseClient, DatabasesCapability, DbConfigCapability, ExplainCapability, FunctionsCapability, MaterializedViewsCapability, RoutinesCapability, SchemasCapability, TableDdlCapability, TriggerFunctionsCapability, TriggerToggleCapability, UsersCapability, UserTypesCapability } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
 import { maskSecrets } from '../db/core/users';
@@ -94,7 +96,7 @@ type builtinsTypes =
 /** Statements returning rows, read through a cursor when their rows are limited (other commands run as usual) */
 const READS_ROWS = /^\s*(?:\(\s*)*(?:SELECT|WITH|VALUES|TABLE|SHOW|EXPLAIN)\b/i;
 
-export class PostgreSQLClient extends BaseClient implements DatabaseClient, SchemasCapability, DatabasesCapability, DbConfigCapability, CancelQueriesCapability, TableDdlCapability, MaterializedViewsCapability, TriggerToggleCapability, RoutinesCapability, FunctionsCapability, TriggerFunctionsCapability, UsersCapability, UserTypesCapability {
+export class PostgreSQLClient extends BaseClient implements DatabaseClient, SchemasCapability, DatabasesCapability, DbConfigCapability, CancelQueriesCapability, TableDdlCapability, MaterializedViewsCapability, TriggerToggleCapability, RoutinesCapability, FunctionsCapability, TriggerFunctionsCapability, UsersCapability, UserTypesCapability, ExplainCapability {
    protected readonly _ddl = new PostgreSQLDdl();
    protected readonly _dialect = new PostgreSQLDialect();
    private readonly _users = new PostgreSQLUsers();
@@ -1419,6 +1421,29 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
          comment: '',
          isDefault: true
       };
+   }
+
+   /**
+    * EXPLAIN (FORMAT JSON) on the connection of the tab. In a transaction of the tab an error would abort it:
+    * a savepoint keeps it usable.
+    */
+   async explainQuery ({ query, schema, tabUid, autocommit, analyze }: ExplainParams): Promise<QueryPlan> {
+      const args = { schema, tabUid, autocommit, split: false };
+      // Without the schema: raw sets it first, and SET fails in an aborted transaction before the rollback
+      const savepointArgs = { tabUid, autocommit, split: false };
+      const inTransaction = !!tabUid && autocommit === false;
+      const statement = query.trim().replace(/;\s*$/, '');
+
+      if (inTransaction) await this.raw('SAVEPOINT antares_explain', savepointArgs);
+      try {
+         const { rows } = await this.raw(`EXPLAIN (${analyze ? 'ANALYZE, ' : ''}FORMAT JSON) ${statement}`, args);
+         if (inTransaction) await this.raw('RELEASE SAVEPOINT antares_explain', savepointArgs);
+         return parsePostgreSQLPlan(Object.values(rows[0])[0]);
+      }
+      catch (err) {
+         if (inTransaction) await this.raw('ROLLBACK TO SAVEPOINT antares_explain', savepointArgs).catch((): null => null);
+         throw err;
+      }
    }
 
    async getVersion () {

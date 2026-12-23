@@ -46,7 +46,8 @@ const uiFlags: Partial<Record<Capability, keyof Customizations>> = {
    dataFiles: 'dataFiles',
    parquetExport: 'parquetExport',
    dataSummary: 'dataSummary',
-   attachDatabases: 'attachDatabases'
+   attachDatabases: 'attachDatabases',
+   explain: 'explain'
 };
 
 const capabilitiesOf = (client: DatabaseClient) =>
