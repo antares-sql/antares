@@ -119,7 +119,8 @@ export default class {
    }
 
    /** Number of rows written */
-   static exportParquet (params: ParquetExportParams & { uid: string }): Promise<IpcResponse<number>> {
+   /** Runs as the background task `taskId` */
+   static exportParquet (params: ParquetExportParams & { uid: string; taskId: string }): Promise<IpcResponse<number>> {
       return ipcRenderer.invoke('export-parquet', unproxify(params));
    }
 

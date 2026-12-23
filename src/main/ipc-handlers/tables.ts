@@ -10,6 +10,7 @@ import { DatabaseClient, requireCapability } from '../libs/db/core/contracts';
 import { formatValue, rowValueCondition, rowValueLiteral } from '../libs/db/core/formatValue';
 import { displayRow, generateRowValues, loadForeignSamples, toSqlRow } from '../libs/fakeRows';
 import { validateSender } from '../libs/misc/validateSender';
+import { TaskRegistry, taskRegistry } from '../libs/tasks/TaskRegistry';
 import { createHandle, IpcMainLike } from './handle';
 
 /** The rows of a table tab, all the pages */
@@ -43,7 +44,7 @@ const runOnSource = async <T>(
    }
 };
 
-export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = ipcMain) => {
+export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = ipcMain, tasks: TaskRegistry = taskRegistry) => {
    const handle = createHandle(ipc);
 
    handle('get-table-columns', async (params) => {
@@ -283,11 +284,38 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
       await requireCapability(connections[uid], 'dataFiles').createTableFromFile(params);
    });
 
-   handle('export-parquet', async ({ uid, file, overwrite, source, tabUid, schema, autocommit }: ParquetExportParams & { uid: string }) => {
+   /** A background task: in the list of the tasks, cancelled from there by killing the query of its tab */
+   handle('export-parquet', async ({ uid, file, overwrite, source, tabUid, schema, autocommit, taskId }: ParquetExportParams & { uid: string; taskId?: string }) => {
       const client = requireCapability(connections[uid], 'parquetExport');
       if (!overwrite && fs.existsSync(file)) throw new Error(`The file "${file}" already exists`);
 
-      return await runOnSource(client, { source, tabUid, schema, autocommit }, params => client.exportParquet({ ...params, file }));
+      const table = source.type === 'table' ? source : null;
+      let cancelled = false;
+      const { id } = tasks.start({
+         id: taskId,
+         kind: 'parquet-export',
+         uid,
+         schema: table?.schema ?? schema,
+         tables: table ? [table.table] : undefined,
+         file,
+         busy: table ? [{ uid, schema: table.schema, table: table.table, use: 'export' }] : []
+      }, {
+         cancel: () => {
+            cancelled = true;
+            requireCapability(client, 'cancelQueries').killTabQuery(tabUid).catch((): null => null);
+         }
+      });
+
+      try {
+         const rows = await runOnSource(client, { source, tabUid, schema, autocommit }, params => client.exportParquet({ ...params, file }));
+         tasks.progress(id, { rows });
+         tasks.finish(id, 'completed');
+         return rows;
+      }
+      catch (err) {
+         tasks.finish(id, cancelled ? 'cancelled' : 'error', cancelled ? undefined : String(err));
+         throw err;
+      }
    });
 
    handle('get-data-summary', async ({ uid, ...params }: DataSummaryParams & { uid: string }) => {

@@ -1,21 +1,15 @@
 import { defineStore } from 'pinia';
 
+import { useTasksStore } from './tasks';
+import { useWorkspacesStore } from './workspaces';
+
+/** Opens the dump dialog on the selected connection: one of the task dialogs, several can be open */
 export const useSchemaExportStore = defineStore('schemaExport', {
-   state: () => ({
-      isExportModal: false,
-      selectedTable: undefined as undefined | string,
-      selectedSchema: undefined as undefined | string
-   }),
    actions: {
       showExportModal (schema?: string, table?: string) {
-         this.selectedTable = table;
-         this.selectedSchema = schema;
-         this.isExportModal = true;
-      },
-      hideExportModal () {
-         this.isExportModal = false;
-         this.selectedTable = undefined;
-         this.selectedSchema = undefined;
+         const uid = useWorkspacesStore().getSelected;
+         if (!uid || !schema) return;
+         useTasksStore().openDialog({ type: 'export', uid, schema, table });
       }
    }
 });

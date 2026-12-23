@@ -151,6 +151,7 @@ const COMMAND_ICONS: Record<string, string> = {
    'create-connection': 'plus',
    'open-settings': 'cog',
    'open-scratchpad': 'notebook',
+   'open-tasks': 'list',
    setFullScreen: 'fit',
    setZoomIn: 'zoom-in',
    setZoomOut: 'zoom-out',

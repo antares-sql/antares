@@ -57,8 +57,30 @@
   animation-iteration-count: infinite;
 }
 
+/* Dialog of a background task minimized: it shrinks toward the tasks icon, at the bottom of the side bar */
+.task-minimize-leave-active {
+  transition: opacity 0.25s ease-in;
+
+  .modal-container {
+    transition: transform 0.25s ease-in;
+  }
+}
+
+.task-minimize-leave-to {
+  opacity: 0;
+
+  .modal-container {
+    transform: translate(-45vw, 40vh) scale(0.1);
+  }
+}
+
 /* Reduced motion (libs/reducedMotion.ts): the element shows up at once, without growing */
 :root[data-reduced-motion] {
+  .task-minimize-leave-active,
+  .task-minimize-leave-active .modal-container {
+    transition: none;
+  }
+
   .jump-down-enter-active,
   .jump-down-leave-active,
   .pulse {

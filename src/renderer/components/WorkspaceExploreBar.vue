@@ -233,12 +233,6 @@
          @close="hideNewDBModal"
          @reload="refresh"
       />
-      <ModalImportSchema
-         v-if="importSchemaName"
-         ref="importModalRef"
-         :selected-schema="importSchemaName"
-         @close="importSchemaName = ''"
-      />
       <ModalTableFromFile
          v-if="tableFile"
          :uid="connection.uid"
@@ -314,7 +308,6 @@ import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
-import ModalImportSchema from '@/components/ModalImportSchema.vue';
 import ModalNewSchema from '@/components/ModalNewSchema.vue';
 import ModalTableFromFile from '@/components/ModalTableFromFile.vue';
 import WorkspaceExploreBarDetached from '@/components/WorkspaceExploreBarDetached.vue';
@@ -339,6 +332,7 @@ import { useConsoleStore } from '@/stores/console';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useSchemaExportStore } from '@/stores/schemaExport';
 import { useSettingsStore } from '@/stores/settings';
+import { useTasksStore } from '@/stores/tasks';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
@@ -383,9 +377,6 @@ const databases: Ref<string[]> = ref([]);
 const schema: Ref<Component & { selectSchema: (name: string) => void; $refs: {schemaAccordion: HTMLDetailsElement} }[]> = ref(null);
 const isRefreshing = ref(false);
 const isNewDBModal = ref(false);
-const importModalRef: Ref<Component & { startImport: (file: string) => void }> = ref(null);
-/** Schema being imported, empty while the import modal is closed */
-const importSchemaName = ref('');
 const localWidth = ref(null);
 const explorebarWidthInterval = ref(null);
 const searchTermInterval = ref(null);
@@ -571,11 +562,9 @@ const openSchemaDiagramTab = (schema = selectedSchema.value) => {
 
 const importSchema = async (schema: string) => {
    const result = await Application.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'SQL', extensions: ['sql'] }] });
-   if (result && !result.canceled) {
-      importSchemaName.value = schema;
-      await nextTick();
-      importModalRef.value.startImport(result.filePaths[0]);
-   }
+   // A dialog of the background tasks: it can be minimized while the import goes on
+   if (result && !result.canceled)
+      useTasksStore().openDialog({ type: 'import-sql', uid: props.connection.uid, schema, file: result.filePaths[0] });
 };
 
 const { chooseDataFiles } = useDataFiles(props.connection.uid);

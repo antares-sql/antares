@@ -1,76 +1,94 @@
 <template>
    <Teleport to="#window-content">
-      <div class="modal active">
-         <a
-            class="modal-overlay"
-            aria-hidden="true"
-            @click.stop="closeModal"
-         />
-         <div ref="trapRef" class="modal-container p-0">
-            <div class="modal-header pl-2">
-               <div class="modal-title h6">
-                  <div class="d-flex">
-                     <BaseIcon
-                        icon-name="database+down"
-                        class="mr-1"
-                        :size="24"
-                     />
-                     <span class="cut-text">{{ t('database.importSchema') }}</span>
+      <Transition name="task-minimize">
+         <div v-if="!minimized" class="modal active">
+            <a
+               class="modal-overlay"
+               aria-hidden="true"
+               @click.stop="onOverlayClick"
+            />
+            <div ref="trapRef" class="modal-container p-0">
+               <div class="modal-header pl-2">
+                  <div class="modal-title h6">
+                     <div class="d-flex">
+                        <BaseIcon
+                           icon-name="database+down"
+                           class="mr-1"
+                           :size="24"
+                        />
+                        <span class="cut-text">{{ t('database.importSchema') }}</span>
+                     </div>
                   </div>
-               </div>
-               <a
-                  v-button="t('general.close')"
-                  class="btn btn-clear c-hand"
-                  @click.stop="closeModal"
-               />
-            </div>
-            <div class="modal-body pb-0">
-               {{ sqlFile }}
-               <div v-if="queryErrors.length > 0" class="mt-2">
-                  <label>{{ t('database.importQueryErrors', queryErrors.length) }}</label>
-                  <textarea
-                     v-model="formattedQueryErrors"
-                     class="form-input"
-                     rows="5"
-                     readonly
+                  <a
+                     v-if="isImporting"
+                     v-button="t('tasks.minimize')"
+                     class="btn btn-clear c-hand task-minimize-btn"
+                     @click.stop="minimize"
+                  >
+                     <BaseIcon icon-name="window-minimize" :size="16" />
+                  </a>
+                  <a
+                     v-button="t('general.close')"
+                     class="btn btn-clear c-hand"
+                     @click.stop="requestClose"
                   />
                </div>
-            </div>
-            <div class="modal-footer columns">
-               <div class="column col modal-progress-wrapper text-left">
-                  <div class="import-progress">
-                     <span class="progress-status">
-                        {{ progressPercentage }}% - {{ progressStatus }} - {{ t('database.executedQueries', queryCount) }}
-                     </span>
-                     <progress
-                        class="progress d-block"
-                        :value="progressPercentage"
-                        max="100"
+               <div class="modal-body pb-0">
+                  {{ file }}
+                  <div v-if="queryErrors.length > 0" class="mt-2">
+                     <label>{{ t('database.importQueryErrors', queryErrors.length) }}</label>
+                     <textarea
+                        :value="formattedQueryErrors"
+                        class="form-input"
+                        rows="5"
+                        readonly
                      />
                   </div>
                </div>
-               <div class="column col-auto px-0">
-                  <button class="btn btn-link" @click.stop="closeModal">
-                     {{ completed ? t('general.close') : t('general.cancel') }}
-                  </button>
+               <div class="modal-footer columns">
+                  <div class="column col modal-progress-wrapper text-left">
+                     <div class="import-progress">
+                        <span class="progress-status">
+                           {{ progressPercentage }}% - {{ progressStatus }} - {{ t('database.executedQueries', queryCount) }}
+                        </span>
+                        <progress
+                           class="progress d-block"
+                           :value="progressPercentage"
+                           max="100"
+                        />
+                     </div>
+                  </div>
+                  <div class="column col-auto px-0">
+                     <button class="btn btn-link" @click.stop="requestClose">
+                        {{ completed ? t('general.close') : t('general.cancel') }}
+                     </button>
+                  </div>
                </div>
             </div>
          </div>
-      </div>
-      <Teleport to="#window-content" />
-   </teleport>
+      </Transition>
+      <ModalTaskCloseConfirm
+         v-if="isCloseConfirm"
+         :task-name="taskName"
+         @stop="stopTask"
+         @minimize="minimize"
+         @back="isCloseConfirm = false"
+      />
+   </Teleport>
 </template>
 
 <script setup lang="ts">
 import { formatDateTime } from 'common/libs/dates';
 import { uidGen } from 'common/libs/uidGen';
-import { storeToRefs } from 'pinia';
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, toRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
+import ModalTaskCloseConfirm from '@/components/ModalTaskCloseConfirm.vue';
 import { useFocusTrap } from '@/composables/useFocusTrap';
+import { useTaskDialog } from '@/composables/useTaskDialog';
 import Schema from '@/ipc-api/Schema';
+import { taskLabel } from '@/libs/tasks';
 import { useConsoleStore } from '@/stores/console';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useTasksStore } from '@/stores/tasks';
@@ -82,30 +100,30 @@ const { trapRef } = useFocusTrap({ disableAutofocus: true });
 
 const { addNotification } = useNotificationsStore();
 const tasksStore = useTasksStore();
-const workspacesStore = useWorkspacesStore();
+const { getWorkspace, refreshSchema } = useWorkspacesStore();
 
-const { getSelected: selectedWorkspace } = storeToRefs(workspacesStore);
-
-const { getWorkspace, refreshSchema } = workspacesStore;
-
+/** One dialog of the tasks store: it starts the import of `file` as soon as it opens */
 const props = defineProps({
-   selectedSchema: String
+   dialogKey: { type: String, required: true },
+   uid: { type: String, required: true },
+   schema: { type: String, required: true },
+   file: { type: String, required: true }
 });
 
-const emit = defineEmits(['close']);
-
-const sqlFile = ref('');
 const isImporting = ref(false);
 const completed = ref(false);
 const progressStatus = ref('Reading');
 /** The import is a background task: its progress and errors are in the tasks store */
 const taskId = ref('');
-const task = computed(() => tasksStore.getTask(taskId.value));
+
+const close = () => tasksStore.closeDialog(props.dialogKey);
+const { task, minimized, minimize, requestClose, onOverlayClick, stopTask, isCloseConfirm } =
+   useTaskDialog(toRef(props, 'dialogKey'), taskId, isImporting, close);
+
 const progressPercentage = computed(() => task.value?.progress.percentage ?? 0);
 const queryCount = computed(() => task.value?.progress.queryCount ?? 0);
 const queryErrors = computed(() => task.value?.errors ?? []);
-
-const currentWorkspace = computed(() => getWorkspace(selectedWorkspace.value));
+const taskName = computed(() => task.value ? taskLabel(task.value, t) : t('database.importSchema'));
 
 const formattedQueryErrors = computed(() => {
    return queryErrors.value.map(err =>
@@ -113,29 +131,29 @@ const formattedQueryErrors = computed(() => {
    ).join('\n\n');
 });
 
-const startImport = async (file: string) => {
+const startImport = async () => {
    isImporting.value = true;
-   sqlFile.value = file;
 
-   const { uid, client } = currentWorkspace.value;
+   const { uid, schema, file } = props;
    taskId.value = uidGen('T');
-   const params = {
-      taskId: taskId.value,
-      uid,
-      type: client,
-      schema: props.selectedSchema,
-      file: sqlFile.value
-   };
+   tasksStore.setDialogTask(props.dialogKey, taskId.value);
 
    try {
       completed.value = false;
-      const { status, response } = await Schema.import(params);
+      const { status, response } = await Schema.import({
+         taskId: taskId.value,
+         uid,
+         type: getWorkspace(uid).client,
+         schema,
+         file
+      });
 
       if (status === 'success')
          progressStatus.value = response.cancelled ? t('general.aborted') : t('general.completed');
       else {
          progressStatus.value = response;
-         addNotification({ status: 'error', message: response });
+         // Minimized, the notification of the end of the task tells it (useTaskNotifications)
+         if (!minimized.value) addNotification({ status: 'error', message: response });
          useConsoleStore().putLog('debug', {
             level: 'error',
             process: 'worker',
@@ -143,7 +161,7 @@ const startImport = async (file: string) => {
             date: new Date()
          });
       }
-      refreshSchema({ uid, schema: props.selectedSchema });
+      refreshSchema({ uid, schema });
       completed.value = true;
    }
    catch (err) {
@@ -159,30 +177,22 @@ const startImport = async (file: string) => {
    isImporting.value = false;
 };
 
-const closeModal = async () => {
-   let willClose = true;
-   if (isImporting.value) {
-      willClose = false;
-      willClose = await tasksStore.cancel(taskId.value, true);
-   }
-
-   if (willClose)
-      emit('close');
-};
-
 const onKey = (e: KeyboardEvent) => {
+   // Minimized, or under the close confirmation (which handles its own Esc): the keys aren't for this dialog
+   if (minimized.value || isCloseConfirm.value) return;
    e.stopPropagation();
    if (e.key === 'Escape')
-      closeModal();
+      requestClose();
 };
 
-window.addEventListener('keydown', onKey);
+onMounted(() => {
+   window.addEventListener('keydown', onKey);
+   startImport();
+});
 
 onBeforeUnmount(() => {
    window.removeEventListener('keydown', onKey);
 });
-
-defineExpose({ startImport });
 </script>
 
 <style lang="scss" scoped>

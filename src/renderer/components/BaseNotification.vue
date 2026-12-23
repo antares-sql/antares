@@ -12,6 +12,13 @@
          />
          <span class="notification-message">{{ message }}</span>
       </span>
+      <button
+         v-if="actionLabel"
+         class="btn btn-link btn-sm notification-action"
+         @click="runAction"
+      >
+         {{ actionLabel }}
+      </button>
       <BaseIcon
          v-if="isExpandable"
          v-button="isExpanded ? t('general.showLess') : t('general.showMore')"
@@ -45,10 +52,15 @@ const props = defineProps({
    status: {
       type: String,
       default: ''
+   },
+   /** A button after the message (e.g. "Details"): emits `action` and closes the notification */
+   actionLabel: {
+      type: String,
+      default: ''
    }
 });
 const isExpanded = ref(false);
-const emit = defineEmits(['close']);
+const emit = defineEmits(['close', 'action']);
 
 const notificationStatus = computed(() => {
    let className = '';
@@ -81,6 +93,11 @@ const hideToast = () => {
    emit('close');
 };
 
+const runAction = () => {
+   emit('action');
+   emit('close');
+};
+
 const toggleExpand = () => {
    isExpanded.value = !isExpanded.value;
 };
@@ -102,6 +119,13 @@ const toggleExpand = () => {
     text-overflow: ellipsis;
     display: inline-block;
     max-width: 30rem;
+  }
+
+  .notification-action {
+    color: inherit;
+    text-decoration: underline;
+    white-space: nowrap;
+    align-self: center;
   }
 
   .expand-btn {

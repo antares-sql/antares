@@ -23,6 +23,7 @@ export const shortcutEvents: Record<string, { i18n: string; i18nParam?: string |
    'create-connection': { i18n: 'connection.createNewConnection' },
    'open-settings': { i18n: 'application.openSettings' },
    'open-scratchpad': { i18n: 'application.openNotes' },
+   'open-tasks': { i18n: 'tasks.openTasks' },
    'open-command-palette': { i18n: 'application.openCommandPalette' },
    'open-command-palette-commands': { i18n: 'application.openCommandPaletteCommands' },
    setFullScreen: { i18n: 'application.fullScreen', context: 'main' },

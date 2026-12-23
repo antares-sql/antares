@@ -1,0 +1,37 @@
+import { TaskInfo } from 'common/interfaces/tasks';
+
+type Translate = (key: string, params?: Record<string, unknown>) => string;
+
+/** Name of a file from its path, with both separators (a path may come from another OS in tests) */
+const baseName = (file = '') => file.split(/[\\/]/).pop() || file;
+
+/** What a task works on: the schema, the table if it's only one, or the file */
+const subject = (task: TaskInfo) => {
+   if (task.tables?.length === 1) return task.schema ? `${task.schema}.${task.tables[0]}` : task.tables[0];
+   return task.schema || baseName(task.file);
+};
+
+/** Short name of a task for lists, notifications and tooltips, e.g. "Export of shop" */
+export function taskLabel (task: TaskInfo, t: Translate): string {
+   switch (task.kind) {
+      case 'export':
+         return t('tasks.exportOf', { name: subject(task) });
+      case 'import-sql':
+         return t('tasks.importOf', { name: baseName(task.file) || task.schema });
+      case 'parquet-export':
+         return t('tasks.parquetExportOf', { name: baseName(task.file) || subject(task) });
+      case 'export-rows':
+         return t('tasks.rowsExportOf', { name: baseName(task.file) || subject(task) });
+      case 'import-file':
+         return t('tasks.fileImportOf', { name: subject(task) });
+   }
+}
+
+/** e.g. 1h 2m 5s */
+export function formatTaskDuration (start: number, end: number): string {
+   const seconds = Math.max(0, Math.floor((end - start) / 1000));
+   const h = Math.floor(seconds / 3600);
+   const m = Math.floor((seconds % 3600) / 60);
+   const s = seconds % 60;
+   return [h ? `${h}h` : '', h || m ? `${m}m` : '', `${s}s`].filter(Boolean).join(' ');
+}

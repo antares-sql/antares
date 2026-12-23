@@ -2,7 +2,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TaskInfo } from '../../../src/common/interfaces/tasks';
-import { useTasksStore } from '../../../src/renderer/stores/tasks';
+import { onTaskEnded, useTasksStore } from '../../../src/renderer/stores/tasks';
 
 const ipc = vi.hoisted(() => ({
    update: null as null | ((task: unknown) => void),
@@ -108,5 +108,86 @@ describe('tasks store', () => {
       const first = ipc.update;
       await store.init();
       expect(ipc.update).toBe(first);
+   });
+});
+
+describe('task dialogs', () => {
+   beforeEach(() => {
+      setActivePinia(createPinia());
+   });
+
+   it('opens several dialogs, each with its own key', () => {
+      const store = useTasksStore();
+      const a = store.openDialog({ type: 'export', uid: 'c1', schema: 's' });
+      const b = store.openDialog({ type: 'import-sql', uid: 'c2', schema: 'p', file: 'dump.sql' });
+      expect(a).not.toBe(b);
+      expect(store.dialogs.map(d => [d.type, d.uid, d.minimized])).toEqual([['export', 'c1', false], ['import-sql', 'c2', false]]);
+   });
+
+   it('minimizes and restores a dialog by its task', () => {
+      const store = useTasksStore();
+      const key = store.openDialog({ type: 'export', uid: 'c1', schema: 's' });
+      store.setDialogTask(key, 'T1');
+      store.minimizeDialog(key);
+      expect(store.isMinimized(key)).toBe(true);
+      expect(store.dialogOfTask('T1')?.key).toBe(key);
+      expect(store.restoreTaskDialog('T1')).toBe(true);
+      expect(store.isMinimized(key)).toBe(false);
+   });
+
+   it('restoring a task without a dialog says so', () => {
+      const store = useTasksStore();
+      expect(store.restoreTaskDialog('nope')).toBe(false);
+   });
+
+   it('closes a dialog', () => {
+      const store = useTasksStore();
+      const key = store.openDialog({ type: 'export', uid: 'c1', schema: 's' });
+      store.closeDialog(key);
+      expect(store.dialogs).toEqual([]);
+   });
+
+   it('a minimized dialog is not the visible one', () => {
+      const store = useTasksStore();
+      const a = store.openDialog({ type: 'export', uid: 'c1', schema: 's' });
+      store.minimizeDialog(a);
+      expect(store.hasVisibleDialog).toBe(false);
+      store.openDialog({ type: 'export', uid: 'c1', schema: 's' });
+      expect(store.hasVisibleDialog).toBe(true);
+   });
+});
+
+describe('task end', () => {
+   it('tells the listeners once when a task stops running', async () => {
+      setActivePinia(createPinia());
+      const store = useTasksStore();
+      await store.init();
+      const ended: string[] = [];
+      const stop = onTaskEnded(t => ended.push(`${t.id}:${t.status}`));
+      ipc.update(task('a'));
+      ipc.update(task('a', { status: 'completed' }));
+      ipc.update(task('a', { status: 'completed' }));
+      ipc.update(task('b', { status: 'error' })); // never seen running: nothing ended here
+      stop();
+      expect(ended).toEqual(['a:completed']);
+   });
+});
+
+describe('clear list', () => {
+   it('also closes the minimized dialogs of the ended tasks', async () => {
+      setActivePinia(createPinia());
+      const store = useTasksStore();
+      await store.init();
+      ipc.update(task('done', { status: 'completed' }));
+      ipc.update(task('busy'));
+      const ended = store.openDialog({ type: 'export', uid: 'c1', schema: 's' });
+      store.setDialogTask(ended, 'done');
+      store.minimizeDialog(ended);
+      const running = store.openDialog({ type: 'export', uid: 'c1', schema: 's' });
+      store.setDialogTask(running, 'busy');
+      store.minimizeDialog(running);
+      const open = store.openDialog({ type: 'export', uid: 'c1', schema: 's' });
+      await store.clearFinished();
+      expect(store.dialogs.map(d => d.key)).toEqual([running, open]);
    });
 });

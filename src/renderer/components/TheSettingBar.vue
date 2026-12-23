@@ -88,6 +88,55 @@
 
       <div class="settingbar-bottom-elements">
          <ul class="settingbar-elements">
+            <!-- Background tasks: shown from the first one until the list is emptied, on top so the others don't move -->
+            <li
+               v-if="tasks.length"
+               v-tooltip="{
+                  strategy: 'fixed',
+                  placement: 'right',
+                  popperClass: 'settingbar-tooltip',
+                  content: tasksLabel,
+                  disabled: isExpanded
+               }"
+               v-button="tasksLabel"
+               class="settingbar-element btn btn-link settingbar-tasks"
+               @click="showTasksModal(); collapse()"
+            >
+               <div class="settingbar-element-icon-wrapper">
+                  <div
+                     class="settingbar-element-icon"
+                     :class="{ 'badge badge-failed': hasFailedTasks }"
+                  >
+                     <svg
+                        v-if="runningTasks.length"
+                        class="settingbar-tasks-ring"
+                        :class="{ 'is-indeterminate': overallProgress === null }"
+                        viewBox="0 0 36 36"
+                        aria-hidden="true"
+                     >
+                        <circle
+                           class="ring-track"
+                           cx="18"
+                           cy="18"
+                           r="16"
+                        />
+                        <circle
+                           class="ring-value"
+                           cx="18"
+                           cy="18"
+                           r="16"
+                           pathLength="100"
+                           :stroke-dasharray="`${overallProgress ?? 25} 100`"
+                        />
+                     </svg>
+                     <BaseIcon
+                        icon-name="list"
+                        :size="20"
+                     />
+                  </div>
+               </div>
+               <span class="settingbar-element-label">{{ t('tasks.tasks') }}</span>
+            </li>
             <li
                v-tooltip="{
                   strategy: 'fixed',
@@ -153,6 +202,7 @@ import SettingBarContext from '@/components/SettingBarContext.vue';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { useApplicationStore } from '@/stores/application';
 import { SidebarElement, useConnectionsStore } from '@/stores/connections';
+import { useTasksStore } from '@/stores/tasks';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
@@ -161,8 +211,11 @@ localStorage.setItem('opened-folders', '[]');
 const applicationStore = useApplicationStore();
 const connectionsStore = useConnectionsStore();
 const workspacesStore = useWorkspacesStore();
+const tasksStore = useTasksStore();
 
 const { updateStatus } = storeToRefs(applicationStore);
+const { tasks, running: runningTasks, overallProgress } = storeToRefs(tasksStore);
+const { showTasksModal } = tasksStore;
 const { getSelected: selectedWorkspace } = storeToRefs(workspacesStore);
 const { connectionsOrder } = storeToRefs(connectionsStore);
 
@@ -185,6 +238,10 @@ const connectionsArr = computed({
       updateConnectionsOrder(value);
    }
 });
+
+const hasFailedTasks = computed(() => tasks.value.some(task => task.status === 'error'));
+/** Name and state for the tooltip and screen readers, e.g. "Tasks: one task running" */
+const tasksLabel = computed(() => `${t('tasks.tasks')}: ${t('tasks.runningCount', { count: runningTasks.value.length }, runningTasks.value.length)}`);
 
 const hasUpdates = computed(() => ['available', 'downloading', 'downloaded', 'link'].includes(updateStatus.value));
 
@@ -647,5 +704,59 @@ if (!connectionsArr.value.length)
 // Tooltips of the setting bar (popperClass): they only show a name, and must not catch the mouse on its way to the expand tab
 .settingbar-tooltip {
    pointer-events: none;
+}
+.settingbar-tasks .settingbar-element-icon {
+   position: relative;
+   display: flex;
+   align-items: center;
+   justify-content: center;
+   width: 30px;
+   height: 30px;
+}
+
+// Progress of the running tasks around the icon: an arc that turns when no percentage is known
+.settingbar-tasks-ring {
+   position: absolute;
+   inset: 0;
+   width: 100%;
+   height: 100%;
+   transform: rotate(-90deg);
+
+   circle {
+      fill: none;
+      stroke-width: 2.5;
+   }
+
+   .ring-track {
+      stroke: var(--border-subtle);
+   }
+
+   .ring-value {
+      stroke: var(--primary-color);
+      stroke-linecap: round;
+      transition: stroke-dasharray 0.3s;
+   }
+
+   &.is-indeterminate {
+      animation: settingbar-tasks-spin 1.2s linear infinite;
+   }
+}
+
+@keyframes settingbar-tasks-spin {
+   from {
+      transform: rotate(-90deg);
+   }
+
+   to {
+      transform: rotate(270deg);
+   }
+}
+
+:root[data-reduced-motion] .settingbar-tasks-ring {
+   animation: none;
+
+   .ring-value {
+      transition: none;
+   }
 }
 </style>
