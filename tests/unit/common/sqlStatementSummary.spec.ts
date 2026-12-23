@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { changesData, summarizeStatements, summaryCounts } from '../../../src/common/libs/sqlStatementSummary';
 
-const one = (sql: string, client: 'pg' | 'mysql' | 'mssql' | 'sqlite' = 'pg') => summarizeStatements(sql, client)[0];
+const one = (sql: string, client: 'pg' | 'mysql' | 'maria' | 'mssql' | 'sqlite' = 'pg') => summarizeStatements(sql, client)[0];
 
 describe('SQL statement summary', () => {
    it('select is safe', () => {
@@ -76,6 +76,34 @@ describe('SQL statement summary', () => {
       expect(infos.some(i => i.destructive && i.object === 't')).toBe(true);
    });
 
+   it('plain explain is a read', () => {
+      expect(one('EXPLAIN DELETE FROM users')).toMatchObject({ kind: 'select', destructive: false });
+      expect(one('EXPLAIN (FORMAT JSON) DELETE FROM users')).toMatchObject({ kind: 'select', destructive: false });
+      expect(one('EXPLAIN (ANALYZE false) DELETE FROM users')).toMatchObject({ kind: 'select', destructive: false });
+      expect(one('EXPLAIN QUERY PLAN DELETE FROM users', 'sqlite')).toMatchObject({ kind: 'select', destructive: false });
+      expect(one('EXPLAIN FORMAT=JSON UPDATE users SET a = 1', 'mysql')).toMatchObject({ kind: 'select', destructive: false });
+   });
+
+   it('explain analyze is the statement it runs', () => {
+      expect(one('EXPLAIN ANALYZE DELETE FROM users')).toMatchObject({ kind: 'delete', destructive: true, noWhere: true, object: 'users' });
+      expect(one('explain analyze verbose update users set a = 1')).toMatchObject({ kind: 'update', destructive: true, noWhere: true, object: 'users' });
+      expect(one('EXPLAIN (ANALYZE, FORMAT JSON) DELETE FROM users')).toMatchObject({ kind: 'delete', destructive: true, object: 'users' });
+      expect(one('EXPLAIN (ANALYZE true, BUFFERS) DELETE FROM users WHERE id = 1')).toMatchObject({ kind: 'delete', destructive: false, noWhere: false });
+      expect(one('EXPLAIN ANALYZE FORMAT=TREE DELETE FROM users', 'mysql')).toMatchObject({ kind: 'delete', destructive: true });
+      expect(one('ANALYZE FORMAT=JSON DELETE FROM users', 'maria')).toMatchObject({ kind: 'delete', destructive: true, object: 'users' });
+      expect(one('EXPLAIN ANALYZE WITH x AS (SELECT 1) UPDATE t SET a = 1')).toMatchObject({ kind: 'update', destructive: true, object: 't' });
+      expect(one('EXPLAIN ANALYZE SELECT * FROM users')).toMatchObject({ kind: 'select', destructive: false });
+   });
+
+   it('keeps the whole statement as sql', () => {
+      expect(one('EXPLAIN ANALYZE DELETE FROM users').sql).toBe('EXPLAIN ANALYZE DELETE FROM users');
+   });
+
+   it('analyze of statistics is not a statement run', () => {
+      expect(one('ANALYZE users')).toMatchObject({ kind: 'other', destructive: false });
+      expect(one('ANALYZE TABLE users', 'mysql')).toMatchObject({ kind: 'other', destructive: false });
+   });
+
    it('summaryCounts groups kinds', () => {
       const infos = summarizeStatements('DROP TABLE a; UPDATE b SET x = 1; UPDATE c SET y = 1; SELECT 1;', 'pg');
       expect(summaryCounts(infos)).toEqual({ DROP: 1, 'UPDATE without WHERE': 2, SELECT: 1 });
@@ -91,7 +119,12 @@ describe('changesData', () => {
       'WITH d AS MATERIALIZED (\n  UPDATE t SET a = 1 RETURNING *) SELECT * FROM d',
       'WITH d AS (/* x */ DELETE FROM t RETURNING *) SELECT * FROM d',
       'WITH d AS (UPDATE "my t" SET a = 1 RETURNING *) SELECT * FROM d',
-      'WITH x AS (SELECT 1) DELETE FROM t RETURNING *'
+      'WITH x AS (SELECT 1) DELETE FROM t RETURNING *',
+      'EXPLAIN ANALYZE DELETE FROM t',
+      'EXPLAIN ANALYZE VERBOSE UPDATE t SET a = 1',
+      'EXPLAIN (ANALYZE) DELETE FROM t',
+      'EXPLAIN ANALYZE FORMAT=TREE INSERT INTO t VALUES (1)',
+      'ANALYZE FORMAT=JSON DELETE FROM t'
    ])('%s', sql => expect(changesData(sql, 'duckdb')).toBe(true));
 
    it.each([
@@ -99,6 +132,8 @@ describe('changesData', () => {
       'SELECT replace(a, \'x\', \'y\'), "(delete from" FROM t',
       'SELECT * FROM t -- (DELETE FROM t)',
       'SELECT (updated) FROM t',
-      'FROM t'
+      'FROM t',
+      'EXPLAIN DELETE FROM t',
+      'EXPLAIN ANALYZE SELECT * FROM t'
    ])('not: %s', sql => expect(changesData(sql, 'duckdb')).toBe(false));
 });
