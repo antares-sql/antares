@@ -346,114 +346,7 @@
          </div>
          <div v-if="selectedTab === 'ssh'" class="panel-body py-0">
             <div>
-               <form class="form-horizontal">
-                  <div class="form-group columns">
-                     <div class="column col-5 col-sm-12">
-                        <label class="form-label cut-text">
-                           {{ t('connection.enableSsh') }}
-                        </label>
-                     </div>
-                     <div class="column col-7 col-sm-12">
-                        <label class="form-switch d-inline-block" @click.prevent="toggleSsh">
-                           <input type="checkbox" :checked="localConnection.ssh">
-                           <i class="form-icon" />
-                        </label>
-                     </div>
-                  </div>
-                  <fieldset class="m-0" :disabled="isBusy || !localConnection.ssh">
-                     <div class="form-group columns">
-                        <div class="column col-5 col-sm-12">
-                           <label class="form-label cut-text">{{ t('connection.hostName') }}/IP</label>
-                        </div>
-                        <div class="column col-7 col-sm-12">
-                           <input
-                              v-model="localConnection.sshHost"
-                              class="form-input"
-                              type="text"
-                           >
-                        </div>
-                     </div>
-                     <div class="form-group columns">
-                        <div class="column col-5 col-sm-12">
-                           <label class="form-label cut-text">{{ t('connection.user') }}</label>
-                        </div>
-                        <div class="column col-7 col-sm-12">
-                           <input
-                              v-model="localConnection.sshUser"
-                              class="form-input"
-                              type="text"
-                           >
-                        </div>
-                     </div>
-                     <div class="form-group columns">
-                        <div class="column col-5 col-sm-12">
-                           <label class="form-label cut-text">{{ t('connection.password') }}</label>
-                        </div>
-                        <div class="column col-7 col-sm-12">
-                           <input
-                              v-model="localConnection.sshPass"
-                              class="form-input"
-                              type="password"
-                           >
-                        </div>
-                     </div>
-                     <div class="form-group columns">
-                        <div class="column col-5 col-sm-12">
-                           <label class="form-label cut-text">{{ t('connection.port') }}</label>
-                        </div>
-                        <div class="column col-7 col-sm-12">
-                           <input
-                              v-model="localConnection.sshPort"
-                              class="form-input"
-                              type="number"
-                              min="1"
-                              max="65535"
-                           >
-                        </div>
-                     </div>
-                     <div class="form-group columns">
-                        <div class="column col-5 col-sm-12">
-                           <label class="form-label cut-text">{{ t('connection.privateKey') }}</label>
-                        </div>
-                        <div class="column col-7 col-sm-12">
-                           <BaseUploadInput
-                              :model-value="localConnection.sshKey"
-                              :message="t('general.browse')"
-                              @clear="pathClear('sshKey')"
-                              @change="pathSelection($event, 'sshKey')"
-                           />
-                        </div>
-                     </div>
-                     <div class="form-group columns">
-                        <div class="column col-5 col-sm-12">
-                           <label class="form-label cut-text">{{ t('connection.passphrase') }}</label>
-                        </div>
-                        <div class="column col-7 col-sm-12">
-                           <input
-                              v-model="localConnection.sshPassphrase"
-                              class="form-input"
-                              type="password"
-                           >
-                        </div>
-                     </div>
-                     <div class="form-group columns">
-                        <div class="column col-5 col-sm-12">
-                           <label class="form-label cut-text">{{ t('connection.keepAliveInterval') }}</label>
-                        </div>
-                        <div class="column col-7 col-sm-12">
-                           <div class="input-group">
-                              <input
-                                 v-model="localConnection.sshKeepAliveInterval"
-                                 class="form-input"
-                                 type="number"
-                                 min="1"
-                              >
-                              <span class="input-group-addon">{{ t('general.seconds') }}</span>
-                           </div>
-                        </div>
-                     </div>
-                  </fieldset>
-               </form>
+               <ConnectionSshSettings v-model:connection="localConnection" :is-busy="isBusy" />
             </div>
          </div>
          <div class="panel-footer">
@@ -552,6 +445,7 @@ import BaseIcon from '@/components/BaseIcon.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import BaseUploadInput from '@/components/BaseUploadInput.vue';
 import ConnectionDatabaseFile from '@/components/ConnectionDatabaseFile.vue';
+import ConnectionSshSettings from '@/components/ConnectionSshSettings.vue';
 import ModalAskCredentials from '@/components/ModalAskCredentials.vue';
 import WorkspaceConnectionAiSettings from '@/components/WorkspaceConnectionAiSettings.vue';
 import Connection from '@/ipc-api/Connection';
@@ -717,10 +611,6 @@ const selectTab = (tab: string) => {
 
 const toggleSsl = () => {
    localConnection.value.ssl = !localConnection.value.ssl;
-};
-
-const toggleSsh = () => {
-   localConnection.value.ssh = !localConnection.value.ssh;
 };
 
 const pathSelection = (event: Event & { target: HTMLInputElement }, name: keyof ConnectionParams) => {

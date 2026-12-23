@@ -29,6 +29,21 @@ export interface SshHostKeyInfo {
    previous: string | null;
 }
 
+/** What the SSH host of a connection resolves to with ~/.ssh/config (`ssh-config-preview`) */
+export interface SshHostPreview {
+   /** user@host:port */
+   target: string;
+   user: string;
+   port: number;
+   /** Jump hosts, first one first */
+   jumps: string[];
+   /** Key files found, in the order they are tried */
+   keyFiles: string[];
+   agent: boolean;
+   /** Start of the ProxyCommand the connection runs through (`aws ssm start-session`), null without one */
+   proxyCommand: string | null;
+}
+
 /** Main → renderer (`ssh-host-key-request`): the renderer answers with `ssh-host-key-response` */
 export interface SshHostKeyRequest extends SshHostKeyInfo {
    requestId: string;
@@ -89,6 +104,8 @@ export interface ConnectionParams {
    sshPort?: number;
    sshPassphrase?: string;
    sshKeepAliveInterval?: number;
+   /** sshHost can be a Host of ~/.ssh/config: host name, user, port, keys, agent and jump hosts come from there */
+   sshUseConfig?: boolean;
    /** AI agent policy, missing = AI disabled on this connection */
    ai?: Partial<AiConnectionPolicy>;
    /** Databases to attach when it connects (customizations.attachDatabases) */

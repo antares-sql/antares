@@ -155,7 +155,7 @@ const FEATURES: [keyof Customizations, string][] = [
    ['usersManagement', 'Users management'],
    ['variables', 'Server variables'],
    ['cancelQueries', 'Cancel a running query'],
-   ['sshConnection', 'SSH tunnel'],
+   ['sshConnection', 'SSH tunnel (with "Use ~/.ssh/config" the host can be a Host of ~/.ssh/config: host name, user, port, keys, SSH agent and ProxyJump come from there)'],
    ['sslConnection', 'SSL connection'],
    ['connectionString', 'Connection string'],
    ['readOnlyMode', 'Read-only connections'],
