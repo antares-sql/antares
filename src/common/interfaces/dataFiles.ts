@@ -7,6 +7,8 @@ export interface CsvOptions {
    encoding: CsvEncoding;
    /** With the comma, the dot separates the thousands */
    decimal: '.' | ',';
+   /** Empty cells imported into text columns as NULL (the default) or as empty text */
+   emptyCells?: 'null' | 'text';
 }
 
 export interface DataFileParams {

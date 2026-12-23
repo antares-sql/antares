@@ -108,6 +108,23 @@ describe('importFile', () => {
    });
 });
 
+describe('importFile: empty cells of a CSV', () => {
+   const run = async (file: typeof params.file & { options?: unknown }) => {
+      const c = client();
+      await importFile(c, { ...params, file } as typeof params, { reader: fakeReader([[[null, null]]]), tabUid: 'import-e' });
+      return c.raw.mock.calls[0][0] as string;
+   };
+
+   it('NULL by default', async () => {
+      expect(await run({ file: 'people.csv' })).toContain('(NULL, NULL, \'from csv\')');
+   });
+
+   it('as empty text, when asked, into the text columns only', async () => {
+      const sql = await run({ file: 'people.csv', options: { encoding: 'utf-8', decimal: '.', emptyCells: 'text' } });
+      expect(sql).toContain('(\'\', NULL, \'from csv\')');
+   });
+});
+
 describe('fileValueSql: values of a file someone else may have written', () => {
    const { dialect } = offlineClient('mysql');
 

@@ -368,6 +368,8 @@ export const itIT = {
       createTable: 'Crea tabella',
       fileEncoding: 'Codifica',
       numbersFormat: 'Formato numeri',
+      emptyCells: 'Celle vuote',
+      emptyText: 'Testo vuoto',
       filePreview: 'Anteprima del file',
       dropDataFileHint: 'oppure trascina qui file CSV, JSON o Parquet',
       dropToQuery: 'Rilascia per interrogare i file',

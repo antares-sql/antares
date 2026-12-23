@@ -106,6 +106,17 @@
                            @update:model-value="setFileOptions({ decimal: $event })"
                         />
                      </label>
+                     <label class="insert-rows__field">
+                        <span>{{ t('database.emptyCells') }}</span>
+                        <BaseSelect
+                           :model-value="importFile.options.emptyCells ?? 'null'"
+                           :options="emptyCellsOptions"
+                           class="form-select"
+                           :disabled="isInserting"
+                           :aria-label="t('database.emptyCells')"
+                           @update:model-value="importFile.options = { ...importFile.options, emptyCells: $event }"
+                        />
+                     </label>
                   </template>
                   <span
                      v-if="fileError"
@@ -445,6 +456,12 @@ const decimals = [
    { value: '.', label: '1,234.56' },
    { value: ',', label: '1.234,56' }
 ];
+
+/** Only for the import: the preview stays as it is */
+const emptyCellsOptions = computed(() => [
+   { value: 'null', label: 'NULL' },
+   { value: 'text', label: t('database.emptyText') }
+]);
 
 const importFile = ref<{ path: string; options: CsvOptions | null; preview: DataFilePreview } | null>(null);
 const fileError = ref('');

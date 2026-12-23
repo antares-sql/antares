@@ -378,6 +378,8 @@ export const enUS = {
       createTable: 'Create table',
       fileEncoding: 'Encoding',
       numbersFormat: 'Numbers format',
+      emptyCells: 'Empty cells',
+      emptyText: 'Empty text',
       filePreview: 'File preview',
       dropDataFileHint: 'or drop CSV, JSON or Parquet files here',
       dropToQuery: 'Drop to query the files',

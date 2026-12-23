@@ -151,6 +151,14 @@ describe.runIf(hasEngine('duckdb'))('duckdb table from file', () => {
       await expect(db.createTableFromFile({ schema: 'main', table: 'l"excel', file })).rejects.toThrow(/already exists/);
    });
 
+   it('empty cells as empty text in the text columns, when asked', async () => {
+      const file = write('empty.csv', 'id,name,age\n1,,\n2,Bo,5\n');
+      await db.createTableFromFile({ schema: 'main', table: 'empty_text', file, options: { encoding: 'utf-8', decimal: '.', emptyCells: 'text' } });
+      expect((await db.raw('SELECT name, age::VARCHAR AS age FROM empty_text ORDER BY id')).rows).toEqual([{ name: '', age: null }, { name: 'Bo', age: '5' }]);
+      await db.createTableFromFile({ schema: 'main', table: 'empty_null', file, options: { encoding: 'utf-8', decimal: '.' } });
+      expect((await db.raw('SELECT name FROM empty_null ORDER BY id')).rows).toEqual([{ name: null }, { name: 'Bo' }]);
+   });
+
    it('numbers with thousands in a long file, which DuckDB takes for texts', async () => {
       const prices = Array.from({ length: 3000 }, (_, i) => `${i};1.${String(i % 1000).padStart(3, '0')},25`);
       const file = write('long.csv', ['id;prezzo l\'anno', ...prices].join('\n'));

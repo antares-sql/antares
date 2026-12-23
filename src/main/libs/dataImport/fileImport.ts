@@ -1,4 +1,4 @@
-import { BIT, BLOB, BOOLEAN, DATE, DATETIME, FLOAT, NUMBER, TIME } from 'common/fieldTypes';
+import { BIT, BLOB, BOOLEAN, DATE, DATETIME, FLOAT, LONG_TEXT, NUMBER, TEXT, TIME } from 'common/fieldTypes';
 import { FileImportParams, InsertRowsParams } from 'common/interfaces/tableApis';
 import { TaskProgress } from 'common/interfaces/tasks';
 import * as fs from 'fs';
@@ -69,6 +69,11 @@ export async function importFile (client: DatabaseClient, params: FileImportPara
          await client.raw(sql, { tabUid, autocommit: false, split: false });
    };
 
+   /** Empty cells of a CSV as empty text, into the columns that take it: a number or a date would refuse it */
+   const emptyText = params.file.options?.emptyCells === 'text'
+      ? fileKeys.map(key => [...TEXT, ...LONG_TEXT].includes(params.fields[key]))
+      : fileKeys.map(() => false);
+
    let written = 0;
    let indexes: number[];
    /** The file column of each key holds bytes */
@@ -83,7 +88,7 @@ export async function importFile (client: DatabaseClient, params: FileImportPara
          for (const key in params.row) {
             const index = fileKeys.indexOf(key);
             row[key] = index >= 0
-               ? fileValueSql(client.dialect, params.fields[key], fileRow[indexes[index]], binary[index])
+               ? fileValueSql(client.dialect, params.fields[key], fileRow[indexes[index]] ?? (emptyText[index] ? '' : null), binary[index])
                : values[key];
          }
          return row;

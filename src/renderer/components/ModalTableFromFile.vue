@@ -79,6 +79,16 @@
                            @update:model-value="setOptions({ decimal: $event })"
                         />
                      </label>
+                     <label class="table-file__field">
+                        <span>{{ t('database.emptyCells') }}</span>
+                        <BaseSelect
+                           :model-value="options.emptyCells ?? 'null'"
+                           class="form-select"
+                           :options="emptyCellsOptions"
+                           :aria-label="t('database.emptyCells')"
+                           @update:model-value="options = { ...options, emptyCells: $event }"
+                        />
+                     </label>
                   </fieldset>
                </form>
                <div class="table-file__content" :aria-busy="isLoading">
@@ -357,6 +367,12 @@ const loadPreview = async (csvOptions?: CsvOptions) => {
       columns.value = proposeColumns(previewed.response, measured.response, workspace.value.customizations.importTypes);
    }
 };
+
+/** Only for the import: the preview stays as it is */
+const emptyCellsOptions = computed(() => [
+   { value: 'null', label: 'NULL' },
+   { value: 'text', label: t('database.emptyText') }
+]);
 
 const setOptions = (changes: Partial<CsvOptions>) => {
    options.value = { ...options.value, ...changes };

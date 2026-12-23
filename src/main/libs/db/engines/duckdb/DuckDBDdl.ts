@@ -74,8 +74,12 @@ export class DuckDBDdl extends DdlGenerator {
    }
 
    /** Table with the columns and the rows of a data file */
-   createTableFrom ({ schema, table }: { schema: string; table: string }, source: string): string {
-      return `CREATE TABLE ${this._ref(schema, table)} AS SELECT * FROM ${source}`;
+   /** `emptyText`: text columns whose empty cells become empty text instead of NULL */
+   createTableFrom ({ schema, table }: { schema: string; table: string }, source: string, emptyText: string[] = []): string {
+      const replace = emptyText.length
+         ? ` REPLACE (${emptyText.map(name => `coalesce(${this._q(name)}, '') AS ${this._q(name)}`).join(', ')})`
+         : '';
+      return `CREATE TABLE ${this._ref(schema, table)} AS SELECT *${replace} FROM ${source}`;
    }
 
    typeSql (field: TypedField): string {

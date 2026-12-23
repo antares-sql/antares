@@ -607,9 +607,13 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
 
    async createTableFromFile (params: TableFromFileParams) {
       const files = this._files;
-      const source = await files.fileSource(params.file, await files.fileOptions(params));
+      const options = await files.fileOptions(params);
+      const source = await files.fileSource(params.file, options);
+      const emptyText = options?.emptyCells === 'text'
+         ? (await files.describe(source)).filter(column => column.type === 'VARCHAR').map(column => column.name)
+         : [];
       try {
-         return await this.raw(this._ddl.createTableFrom(params, source), { split: false, tabUid: params.tabUid, autocommit: true });
+         return await this.raw(this._ddl.createTableFrom(params, source, emptyText), { split: false, tabUid: params.tabUid, autocommit: true });
       }
       finally {
          if (params.tabUid) await this.destroyConnectionToCommit(params.tabUid);

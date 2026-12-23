@@ -120,6 +120,35 @@ for (const engine of getTestEngines()) {
          }
       });
 
+      it('empty cells as empty text into a text column NOT NULL, when asked', async () => {
+         const name = engine.name === 'firebird' ? 'IT_FILE_EMPTY' : 'it_file_empty';
+         const target = engine.name === 'firebird' ? q(name) : `${q(schema)}.${q(name)}`;
+         await client.raw(`DROP TABLE ${target}`).catch((): null => null);
+         await client.raw(`CREATE TABLE ${target} (${q('id')} ${types.int} NOT NULL PRIMARY KEY, ${q('code')} VARCHAR(10) NOT NULL, ${q('n')} ${types.int})`);
+         const file = path.join(dir, `empty-${engine.name}.csv`);
+         fs.writeFileSync(file, 'id,code,n\n1,,\n2,B,5\n');
+         const column = (column: string) => ({ group: 'file', method: '', params: { column }, value: null as unknown, length: 0 });
+         const importing = (options?: object) => ipc.invoke('import-table-file', {
+            uid,
+            schema,
+            table: name,
+            locale: 'en',
+            fields: { id: types.int, code: 'VARCHAR', n: types.int },
+            row: { id: column('id'), code: column('code'), n: column('n') },
+            file: { file, options },
+            taskId: `empty-${options ? 'text' : 'null'}`
+         }) as Promise<{ status: string }>;
+         try {
+            expect((await importing()).status).toBe('error');
+            expect(await importing({ encoding: 'utf-8', decimal: '.', emptyCells: 'text' })).toEqual({ status: 'success', response: 2 });
+            const { rows } = await client.raw(`SELECT COUNT(*) AS c FROM ${target} WHERE ${q('id')} = 1 AND ${q('code')} = '' AND ${q('n')} IS NULL`, { schema });
+            expect(Number(Object.values(rows[0])[0])).toBe(1);
+         }
+         finally {
+            await client.raw(`DROP TABLE ${target}`).catch((): null => null);
+         }
+      });
+
       it('cancelled: no rows', async () => {
          await client.raw(`DELETE FROM ${table()}`, { schema });
          const importing = ipc.invoke('import-table-file', { ...params(bigFile), taskId: 'stop' });
