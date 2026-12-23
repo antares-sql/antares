@@ -1077,8 +1077,10 @@ defineExpose({ selectSchema, schemaAccordion });
   }
 
   // The minimum width of the menus would push names and marks out of a narrow bar
+  // No padding on the right: the hover of tables and elements ends where the one of schemas and folders does
   .menu {
     min-width: 0;
+    padding-right: 0;
   }
 
   .menu-item {
