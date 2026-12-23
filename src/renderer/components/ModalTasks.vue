@@ -124,7 +124,6 @@
 <script setup lang="ts">
 import { TaskInfo } from 'common/interfaces/tasks';
 import { formatDateTime } from 'common/libs/dates';
-import { shell } from 'electron';
 import * as fs from 'fs';
 import { storeToRefs } from 'pinia';
 import { computed, onBeforeUnmount, reactive } from 'vue';
@@ -133,6 +132,7 @@ import { useI18n } from 'vue-i18n';
 import BaseIcon from '@/components/BaseIcon.vue';
 import { useFilters } from '@/composables/useFilters';
 import { useFocusTrap } from '@/composables/useFocusTrap';
+import Application from '@/ipc-api/Application';
 import { formatTaskDuration, taskLabel } from '@/libs/tasks';
 import { useConnectionsStore } from '@/stores/connections';
 import { useTasksStore } from '@/stores/tasks';
@@ -207,7 +207,7 @@ const canShowInFolder = (task: TaskInfo) =>
    task.status === 'completed' && !!task.file && EXPORT_KINDS.includes(task.kind) && fs.existsSync(task.file);
 
 const showInFolder = (task: TaskInfo) => {
-   shell.showItemInFolder(task.file);
+   Application.showItemInFolder(task.file);
 };
 
 const onKey = (e: KeyboardEvent) => {

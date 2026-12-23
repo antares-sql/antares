@@ -1,5 +1,5 @@
 import { FUNCTION_EVENTS, FunctionEvent } from 'common/shortcuts';
-import { app, dialog, ipcMain, safeStorage, session } from 'electron';
+import { app, dialog, ipcMain, safeStorage, session, shell } from 'electron';
 import Store from 'electron-store';
 import * as fs from 'fs';
 
@@ -66,6 +66,12 @@ export default (ipc: IpcMainLike = ipcMain) => {
    ipc.handle('show-save-dialog', (event, options) => {
       if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
       return dialog.showSaveDialog(options);
+   });
+
+   // From main, the process of the focused window: on Windows only that process can bring Explorer to the front
+   ipc.handle('show-item-in-folder', (event, file: string) => {
+      if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
+      if (typeof file === 'string' && file) shell.showItemInFolder(file);
    });
 
    ipc.handle('get-download-dir-path', (event) => {
