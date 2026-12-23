@@ -8,7 +8,7 @@ import * as mysql from 'mysql2/promise';
 
 import EncodingToCharset = require('../../../../node_modules/mysql2/lib/constants/encoding_charset.js');
 import { batchRows, STREAM_BATCH_SIZE } from '../db/core/batchRows';
-import { CancelQueriesCapability, DatabaseClient, DatabaseCollationCapability, DbConfigCapability, ExplainCapability, FunctionsCapability, RoutinesCapability, RowsBatch, SchedulersCapability, SchemasCapability, StreamRowsCapability, TableCheckCapability, TableDdlCapability, UsersCapability } from '../db/core/contracts';
+import { CancelQueriesCapability, DatabaseClient, DatabaseCollationCapability, DbConfigCapability, ExplainCapability, FunctionsCapability, RoutinesCapability, RowsBatch, SchedulersCapability, SchemasCapability, StreamRowsCapability, TableCheckCapability, TableDdlCapability, TableTransactionsCapability, UsersCapability } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
 import { maskSecrets } from '../db/core/users';
@@ -20,7 +20,7 @@ import { MySQLUsers } from '../db/engines/mysql/MySQLUsers';
 import { BaseClient } from './BaseClient';
 EncodingToCharset.utf8mb3 = 192; // To fix https://github.com/sidorares/node-mysql2/issues/1398 until not included in mysql2
 
-export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCapability, DatabaseCollationCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, RoutinesCapability, FunctionsCapability, SchedulersCapability, UsersCapability, ExplainCapability, StreamRowsCapability {
+export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCapability, DatabaseCollationCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, RoutinesCapability, FunctionsCapability, SchedulersCapability, UsersCapability, ExplainCapability, StreamRowsCapability, TableTransactionsCapability {
    protected readonly _ddl = new MySQLDdl();
    // Not readonly: they follow the server when it turns out to be the other engine (_onServerVersion)
    protected _dialect = this._client === 'maria' ? new MariaDBDialect() : new MySQLDialect();
@@ -528,6 +528,16 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
          };
       }
       return {};
+   }
+
+   async hasTransactions ({ schema, table }: { schema: string; table: string }) {
+      const { rows } = await this.raw<antares.QueryResult<{ TRANSACTIONS: string }>>(`
+         SELECT e.TRANSACTIONS
+         FROM information_schema.TABLES t
+         JOIN information_schema.ENGINES e ON e.ENGINE = t.ENGINE
+         WHERE t.TABLE_SCHEMA = ${this._str(schema)} AND t.TABLE_NAME = ${this._str(table)}
+      `);
+      return rows[0]?.TRANSACTIONS !== 'NO';
    }
 
    async getTableIndexes ({ schema, table }: { schema: string; table: string }) {

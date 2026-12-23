@@ -42,6 +42,10 @@ export default class {
       return ipcRenderer.invoke('get-table-options', unproxify(params));
    }
 
+   static getTableTransactions (params: { uid: string; schema: string; table: string }): Promise<IpcResponse<boolean>> {
+      return ipcRenderer.invoke('get-table-transactions', unproxify(params));
+   }
+
    static getTableIndexes (params: { uid: string; schema: string; table: string }): Promise<IpcResponse> {
       return ipcRenderer.invoke('get-table-indexes', unproxify(params));
    }

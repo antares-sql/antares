@@ -380,6 +380,7 @@ export const enUS = {
       numbersFormat: 'Numbers format',
       emptyCells: 'Empty cells',
       emptyText: 'Empty text',
+      importWithoutTransactions: 'This table has no transactions: if the import stops, the rows already written stay',
       filePreview: 'File preview',
       dropDataFileHint: 'or drop CSV, JSON or Parquet files here',
       dropToQuery: 'Drop to query the files',

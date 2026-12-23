@@ -11,7 +11,7 @@ import { writeRowsFile } from '../libs/dataExport/rowsWriter';
 import { dataFileReader } from '../libs/dataImport/DataFileReader';
 import { importFile } from '../libs/dataImport/fileImport';
 import { createTableFromImport } from '../libs/dataImport/tableFromFile';
-import { DatabaseClient, hasCapability, requireCapability } from '../libs/db/core/contracts';
+import { DatabaseClient, hasCapability, requireCapability, tableHasTransactions } from '../libs/db/core/contracts';
 import { formatValue, rowValueCondition, rowValueLiteral } from '../libs/db/core/formatValue';
 import { displayRow, generateRowValues, loadForeignSamples, toSqlRow } from '../libs/fakeRows';
 import { validateSender } from '../libs/misc/validateSender';
@@ -93,6 +93,11 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
 
    handle('get-table-options', async (params) => {
       return await connections[params.uid].getTableOptions(params);
+   });
+
+   /** False when what is written into the table can't be undone (MyISAM) */
+   handle('get-table-transactions', async (params: { uid: string; schema: string; table: string }) => {
+      return await tableHasTransactions(connections[params.uid], params);
    });
 
    handle('get-table-indexes', async (params) => {

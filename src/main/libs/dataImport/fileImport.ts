@@ -3,7 +3,7 @@ import { FileImportParams, InsertRowsParams } from 'common/interfaces/tableApis'
 import { TaskProgress } from 'common/interfaces/tasks';
 import * as fs from 'fs';
 
-import { DatabaseClient, hasCapability } from '../db/core/contracts';
+import { DatabaseClient, hasCapability, tableHasTransactions } from '../db/core/contracts';
 import { QueryDialect } from '../db/core/QueryDialect';
 import { DataFileColumn } from '../db/engines/duckdb/DuckDBDataFiles';
 import { generateRowValues, loadForeignSamples, toSqlRow } from '../fakeRows';
@@ -140,11 +140,14 @@ export async function importFile (client: DatabaseClient, params: FileImportPara
             }
             catch (err) {
                await client.rollbackTab(tabUid);
-               const failing = await failingRow(rows).catch((): null => null);
+               // Without transactions (MyISAM) what was written stays: no rows inserted again to find the wrong one
+               const undoable = await tableHasTransactions(client, params).catch(() => true);
+               const failing = undoable ? await failingRow(rows).catch((): null => null) : null;
                const where = failing === null
                   ? `rows ${written + 1}–${written + block.length} of the file`
                   : `row ${written + failing + 1} of the file`;
-               throw new Error(`${where[0].toUpperCase()}${where.slice(1)}: ${err.message ?? err}`);
+               const kept = undoable ? '' : '. The table has no transactions: the rows written before the error stay in it';
+               throw new Error(`${where[0].toUpperCase()}${where.slice(1)}: ${err.message ?? err}${kept}`);
             }
 
             written += block.length;

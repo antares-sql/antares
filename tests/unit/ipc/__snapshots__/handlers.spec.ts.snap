@@ -81,6 +81,7 @@ exports[`IPC handlers > registers every channel once 1`] = `
   "get-table-ddl",
   "get-table-indexes",
   "get-table-options",
+  "get-table-transactions",
   "get-tasks",
   "get-trigger-informations",
   "get-user-details",

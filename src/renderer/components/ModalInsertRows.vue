@@ -213,6 +213,18 @@
                   {{ blockingMessage }}
                </span>
                <span
+                  v-else-if="importFile && !hasTransactions && !importTaskId"
+                  class="insert-rows__blocking"
+                  role="status"
+               >
+                  <BaseIcon
+                     icon-name="alert-triangle"
+                     :size="16"
+                     class="mr-1 insert-rows__warning-icon"
+                  />
+                  {{ t('database.importWithoutTransactions') }}
+               </span>
+               <span
                   v-else-if="importTaskId"
                   class="insert-rows__progress"
                   role="status"
@@ -465,6 +477,16 @@ const emptyCellsOptions = computed(() => [
 
 const importFile = ref<{ path: string; options: CsvOptions | null; preview: DataFilePreview } | null>(null);
 const fileError = ref('');
+/** False when the table can't undo what the import writes (MyISAM): asked once, when a file is chosen */
+const hasTransactions = ref(true);
+let transactionsAsked = false;
+watch(importFile, async file => {
+   if (!file || transactionsAsked) return;
+   transactionsAsked = true;
+   const { status, response } = await Tables.getTableTransactions({ uid: selectedWorkspace.value, schema: props.schema, table: props.table });
+   if (status === 'success') hasTransactions.value = response;
+});
+
 const fileColumnNames = computed(() => importFile.value ? importFile.value.preview.columns.map(column => column.name) : null);
 const ignoredColumns = computed(() => importFile.value ? ignoredFileColumns(states.value, fileColumnNames.value) : []);
 const importBusy = computed(() => importReason(selectedWorkspace.value));
@@ -708,6 +730,10 @@ onBeforeUnmount(() => {
     align-items: center;
     color: var(--warning);
     text-align: left;
+  }
+
+  &__warning-icon {
+    flex-shrink: 0;
   }
 
   &__count {

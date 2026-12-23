@@ -222,6 +222,36 @@ for (const engine of getTestEngines()) {
          }
       });
 
+      it.runIf(['mysql', 'maria'].includes(engine.name))('a table without transactions: rows written before an error stay, never twice', async () => {
+         const target = `${q(schema)}.${q('it_file_myisam')}`;
+         await client.raw(`DROP TABLE ${target}`).catch((): null => null);
+         await client.raw(`CREATE TABLE ${target} (${q('code')} VARCHAR(10) NOT NULL CHECK (${q('code')} <> 'X')) ENGINE=MyISAM`);
+         const file = path.join(dir, `myisam-${engine.name}.csv`);
+         fs.writeFileSync(file, 'code\nA\nB\nX\nD\n');
+         try {
+            expect(await ipc.invoke('get-table-transactions', { uid, schema, table: 'it_file_myisam' })).toEqual({ status: 'success', response: false });
+            expect(await ipc.invoke('get-table-transactions', { uid, schema, table: TABLE })).toEqual({ status: 'success', response: true });
+
+            const result = await ipc.invoke('import-table-file', {
+               uid,
+               schema,
+               table: 'it_file_myisam',
+               locale: 'en',
+               fields: { code: 'VARCHAR' },
+               row: { code: { group: 'file', method: '', params: { column: 'code' }, value: null as unknown, length: 0 } },
+               file: { file },
+               taskId: 'myisam'
+            }) as { status: string; response: string };
+            expect(result.status).toBe('error');
+            const { rows } = await client.raw(`SELECT ${q('code')} AS code FROM ${target} ORDER BY ${q('code')}`, { schema });
+            expect(rows.map((row: { code: string }) => row.code)).toEqual(['A', 'B']);
+            expect(result.response).toMatch(/transactions/);
+         }
+         finally {
+            await client.raw(`DROP TABLE ${target}`).catch((): null => null);
+         }
+      });
+
       it('cancelled: no rows', async () => {
          await client.raw(`DELETE FROM ${table()}`, { schema });
          const importing = ipc.invoke('import-table-file', { ...params(bigFile), taskId: 'stop' });

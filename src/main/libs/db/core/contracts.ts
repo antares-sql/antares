@@ -254,6 +254,11 @@ export interface IdentitySyncCapability {
    syncIdentities (params: { schema: string; table: string; columns: string[] }): Promise<void>;
 }
 
+export interface TableTransactionsCapability {
+   /** False when the storage of the table can't undo what was written (MyISAM): engines without it always can */
+   hasTransactions (params: { schema: string; table: string }): Promise<boolean>;
+}
+
 export interface Capabilities {
    schemas: SchemasCapability;
    databases: DatabasesCapability;
@@ -279,6 +284,7 @@ export interface Capabilities {
    extensions: ExtensionsCapability;
    explain: ExplainCapability;
    identitySync: IdentitySyncCapability;
+   tableTransactions: TableTransactionsCapability;
 }
 
 export type Capability = keyof Capabilities;
@@ -308,8 +314,14 @@ export const capabilityMethods: { [K in Capability]: (keyof Capabilities[K])[] }
    attachDatabases: ['getAttachedDatabases', 'attachDatabase', 'detachDatabase'],
    extensions: ['getExtensions', 'loadExtension'],
    explain: ['explainQuery'],
-   identitySync: ['syncIdentities']
+   identitySync: ['syncIdentities'],
+   tableTransactions: ['hasTransactions']
 };
+
+/** Whether what is written into a table can be undone: true for the engines that don't say otherwise */
+export async function tableHasTransactions (client: DatabaseClient, params: { schema: string; table: string }) {
+   return hasCapability(client, 'tableTransactions') ? await client.hasTransactions(params) : true;
+}
 
 export function hasCapability<K extends Capability> (client: DatabaseClient, capability: K): client is DatabaseClient & Capabilities[K] {
    // eslint-disable-next-line @typescript-eslint/no-explicit-any

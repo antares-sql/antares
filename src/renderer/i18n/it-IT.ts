@@ -370,6 +370,7 @@ export const itIT = {
       numbersFormat: 'Formato numeri',
       emptyCells: 'Celle vuote',
       emptyText: 'Testo vuoto',
+      importWithoutTransactions: 'Questa tabella non ha transazioni: se l’importazione si ferma, le righe già scritte restano',
       filePreview: 'Anteprima del file',
       dropDataFileHint: 'oppure trascina qui file CSV, JSON o Parquet',
       dropToQuery: 'Rilascia per interrogare i file',
