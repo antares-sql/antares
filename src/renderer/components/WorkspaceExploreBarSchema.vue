@@ -1036,8 +1036,11 @@ defineExpose({ selectSchema, schemaAccordion });
     }
   }
 
-  .busy-icon {
+  // Also inside the table names, whose spans are blocks: centered on the name, not on its baseline
+  .busy-icon,
+  a.table-name > .busy-icon {
     display: flex;
+    align-items: center;
     flex-shrink: 0;
     margin-left: 0.3rem;
     cursor: pointer;
