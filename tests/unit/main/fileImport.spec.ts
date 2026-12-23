@@ -129,3 +129,37 @@ describe('fileValueSql: values of a file someone else may have written', () => {
       expect(fileValueSql(dialect, 'VARCHAR', 'l\'anno')).toBe('\'l\\\'anno\'');
    });
 });
+
+describe('importFile on an engine without multi-row INSERT', () => {
+   it('groups the statements of a block in one round trip (EXECUTE BLOCK of Firebird)', async () => {
+      const c = offlineClient('firebird');
+      c.raw = vi.fn(async () => ({ rows: [], report: { affectedRows: 0 } }));
+      c.commitTab = vi.fn(async () => undefined);
+      c.rollbackTab = vi.fn(async () => undefined);
+      c.destroyConnectionToCommit = vi.fn(async () => undefined);
+
+      await importFile(c, { ...params, schema: '' }, { reader: fakeReader([[['Anna', '30'], ['Bo', '1']]]), tabUid: 'import-fb' });
+      expect(c.raw).toHaveBeenCalledTimes(1);
+      const [sql, args] = c.raw.mock.calls[0];
+      expect(sql).toMatch(/^EXECUTE BLOCK AS BEGIN\nINSERT INTO .*'Anna'.*;\nINSERT INTO .*'Bo'.*;\nEND$/);
+      expect(args).toMatchObject({ split: false });
+   });
+});
+
+describe('FirebirdDialect.statementBlocks', () => {
+   it('keeps each block under the length of a statement, a longer statement alone', () => {
+      const { dialect } = offlineClient('firebird');
+      const blocks = dialect.statementBlocks(['A'.repeat(40), 'B'.repeat(40), 'C'.repeat(200), 'D'], 100);
+      expect(blocks).toEqual([
+         `EXECUTE BLOCK AS BEGIN\n${'A'.repeat(40)};\n${'B'.repeat(40)};\nEND`,
+         'C'.repeat(200),
+         'EXECUTE BLOCK AS BEGIN\nD;\nEND'
+      ]);
+   });
+
+   it('keeps each block under 255 statements, the contexts Firebird allows', () => {
+      const { dialect } = offlineClient('firebird');
+      const blocks = dialect.statementBlocks(Array.from({ length: 600 }, () => 'X'));
+      expect(blocks.map((block: string) => block.split('\n').length - 2)).toEqual([250, 250, 100]);
+   });
+});

@@ -38,7 +38,7 @@ for (const engine of getTestEngines()) {
       const ipc = fakeIpc();
       const tasks = new TaskRegistry();
       const q = (id: string) => client.dialect.quoteIdentifier(id);
-      const table = () => `${q(schema)}.${q(TABLE)}`;
+      const table = () => engine.name === 'firebird' ? q(TABLE) : `${q(schema)}.${q(TABLE)}`;
       const count = async () => {
          const { rows } = await client.raw(`SELECT COUNT(*) AS n FROM ${table()}`, { schema });
          return Number(Object.values(rows[0])[0]);

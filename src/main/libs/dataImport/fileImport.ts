@@ -57,7 +57,12 @@ export async function importFile (client: DatabaseClient, params: FileImportPara
    const total = await reader.count(params.file);
    const foreignSamples = await loadForeignSamples(client, otherRow);
    const query = (rows: Record<string, string | number | boolean>[]) => client.schema(params.schema).into(params.table).insert(rows);
-   const run = (rows: Record<string, string | number | boolean>[]) => query(rows).run({ tabUid, autocommit: false, split: false });
+   const run = async (rows: Record<string, string | number | boolean>[]) => {
+      if (client.dialect.multiRowInsert) return await query(rows).run({ tabUid, autocommit: false, split: false });
+      // One statement per row, grouped by the engine (EXECUTE BLOCK)
+      for (const sql of client.dialect.statementBlocks(rows.map(row => query([row]).toSQL())))
+         await client.raw(sql, { tabUid, autocommit: false, split: false });
+   };
 
    let written = 0;
    let indexes: number[];

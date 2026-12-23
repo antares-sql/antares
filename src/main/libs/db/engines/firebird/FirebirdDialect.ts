@@ -24,6 +24,32 @@ export class FirebirdDialect extends QueryDialect {
       return clauses.map(clause => clause.replace('= null', 'IS NULL'));
    }
 
+   readonly multiRowInsert = false;
+
+   /** EXECUTE BLOCKs under 64 KB (length of a statement in Firebird 3) and 255 tables (each INSERT is a context) */
+   statementBlocks (statements: string[], maxBytes = 60000, maxStatements = 250): string[] {
+      const blocks: string[] = [];
+      let block: string[] = [];
+      let bytes = 0;
+      const close = () => {
+         if (block.length) blocks.push(`EXECUTE BLOCK AS BEGIN\n${block.map(statement => `${statement};`).join('\n')}\nEND`);
+         block = [];
+         bytes = 0;
+      };
+
+      for (const statement of statements) {
+         const size = Buffer.byteLength(statement) + 2;
+         if (bytes + size > maxBytes || block.length === maxStatements) close();
+         if (size > maxBytes) blocks.push(statement); // Alone: it may still fit in later versions
+         else {
+            block.push(statement);
+            bytes += size;
+         }
+      }
+      close();
+      return blocks;
+   }
+
    render (query: antares.QueryBuilderObject): string {
       if (query.insert.length)
          return this.renderInsert(query);
