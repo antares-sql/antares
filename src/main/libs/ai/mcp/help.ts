@@ -161,6 +161,7 @@ const FEATURES: [keyof Customizations, string][] = [
    ['readOnlyMode', 'Read-only connections'],
    ['memoryDatabase', 'In-memory databases (checkbox in the connection panel; lost when disconnecting)'],
    ['newDatabaseFile', 'Create a new database file (New button in the connection panel)'],
+   ['dataImport', 'Import the rows of a CSV, JSON or Parquet file into a table: right-click a table > Import data…, or "From file…" in Insert rows; columns matched by name, the others fixed, generated or left to their default; runs as a background task, undone at the first error'],
    ['dataFiles', 'Query data files (CSV, JSON, Parquet) in place: drop them on the workspace, or "Open data file" above the database explorer; right-click a schema > Add > Table from file to create a table with a preview, encoding and numbers format'],
    ['parquetExport', 'Export a whole table or query result to a Parquet file (Export menu above the results; the other formats export the rows shown)'],
    ['dataSummary', 'Summary of every column of a table or query result, over all the rows: nulls, distinct values, minimum, maximum, average, quartiles (Summary button above the results)'],

@@ -44,6 +44,16 @@
             :aria-label="field.name"
             @update:model-value="update({ value: $event })"
          />
+         <BaseSelect
+            v-else-if="state.origin === 'file'"
+            :model-value="state.fileColumn"
+            :options="fileColumns || []"
+            searchable
+            :placeholder="t('database.chooseFileColumn')"
+            class="form-select"
+            :aria-label="t('database.fileColumnOf', { column: field.name })"
+            @update:model-value="update({ fileColumn: $event })"
+         />
          <template v-else>
             <BaseSelect
                :model-value="selectedGenerator"
@@ -96,7 +106,9 @@ const props = defineProps({
    field: { type: Object as PropType<TableField>, required: true },
    state: { type: Object as PropType<ColumnState>, required: true },
    fieldLength: { type: Number, default: null },
-   keyUsage: { type: Object as PropType<TableForeign>, default: null }
+   keyUsage: { type: Object as PropType<TableForeign>, default: null },
+   /** Columns of the chosen file, null without a file */
+   fileColumns: { type: Array as PropType<string[]>, default: null }
 });
 
 const emit = defineEmits(['update:state']);
@@ -110,10 +122,11 @@ const originLabels: Record<ColumnOrigin, () => string> = {
    default: () => t('database.originDefault'),
    null: () => 'NULL',
    value: () => t('database.originValue'),
-   generate: () => t('database.originGenerate')
+   generate: () => t('database.originGenerate'),
+   file: () => t('database.originFile')
 };
 
-const originOptions = computed(() => availableOrigins(props.field, !!props.keyUsage).map(value => ({ value, label: originLabels[value]() })));
+const originOptions = computed(() => availableOrigins(props.field, !!props.keyUsage, !!props.fileColumns).map(value => ({ value, label: originLabels[value]() })));
 
 const generators = computed(() => generatorOptions(props.field, t, props.keyUsage).map(group => ({
    ...group,

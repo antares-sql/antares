@@ -44,7 +44,9 @@ export const useTasksStore = defineStore('tasks', {
       isTasksModal: false,
       listening: false,
       /** Asking to stop the running tasks first: of a connection, or all of them (`uid: null`, closing the app) */
-      stopConfirm: null as { uid: string | null } | null
+      stopConfirm: null as { uid: string | null } | null,
+      /** A file to import into a table, chosen in the explorer: the tab of the table opens "Insert rows" with it */
+      pendingFileImport: null as { uid: string; schema: string; table: string; file: string } | null
    }),
    getters: {
       getTask: state => (id: string) => state.tasks.find(task => task.id === id),
@@ -163,6 +165,16 @@ export const useTasksStore = defineStore('tasks', {
       dismissStopConfirm () {
          this.stopConfirm = null;
          afterStop = null;
+      },
+      requestFileImport (request: { uid: string; schema: string; table: string; file: string }) {
+         this.pendingFileImport = request;
+      },
+      /** The file to import into this table, once */
+      takeFileImport (uid: string, schema: string, table: string): string | null {
+         const request = this.pendingFileImport;
+         if (!request || request.uid !== uid || request.schema !== schema || request.table !== table) return null;
+         this.pendingFileImport = null;
+         return request.file;
       },
       showTasksModal () {
          this.isTasksModal = true;

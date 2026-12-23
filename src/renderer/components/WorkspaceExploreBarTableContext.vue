@@ -59,6 +59,21 @@
                :size="18"
             /> {{ t('database.exportTable') }}</span>
       </div>
+      <div
+         v-if="canImportData"
+         v-tooltip="{ content: importBusy, disabled: !importBusy, placement: 'right' }"
+         class="context-element"
+         :class="{ 'is-busy': importBusy }"
+         :aria-disabled="importBusy ? 'true' : undefined"
+         @click="importBusy || importData()"
+      >
+         <span class="d-flex">
+            <BaseIcon
+               class="mt-1 mr-1"
+               icon-name="table+down"
+               :size="18"
+            /> {{ t('database.importDataInto') }}</span>
+      </div>
 
       <!-- AI agent -->
       <template v-if="aiAllowed">
@@ -178,6 +193,7 @@ import ConfirmModal from '@/components/BaseConfirmModal.vue';
 import BaseContextMenu from '@/components/BaseContextMenu.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import { useBusyElements } from '@/composables/useBusyElements';
+import Application from '@/ipc-api/Application';
 import Tables from '@/ipc-api/Tables';
 import { isAiAllowed } from '@/libs/ai/agentSettings';
 import { copyText } from '@/libs/copyText';
@@ -185,6 +201,7 @@ import { useConnectionsStore } from '@/stores/connections';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useSchemaExportStore } from '@/stores/schemaExport';
 import { useSettingsStore } from '@/stores/settings';
+import { useTasksStore } from '@/stores/tasks';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
@@ -213,11 +230,13 @@ const {
    changeBreadcrumbs
 } = workspacesStore;
 
-const { busyReason } = useBusyElements();
+const { busyReason, importReason } = useBusyElements();
 const tableTarget = computed(() => ({ uid: selectedWorkspace.value, schema: props.selectedSchema, table: props.selectedTable?.name }));
 /** A background task uses the table: why it can't be emptied or deleted now */
 const emptyBusy = computed(() => isTable.value ? busyReason(tableTarget.value, 'truncate') : null);
 const deleteBusy = computed(() => isTable.value ? busyReason(tableTarget.value, 'drop') : null);
+/** Rows of a file into the table: one import at a time per connection, and not into a table in use */
+const importBusy = computed(() => importReason(selectedWorkspace.value) ?? busyReason(tableTarget.value, 'edit-rows'));
 
 const isDeleteModal = ref(false);
 const isEmptyModal = ref(false);
@@ -255,6 +274,24 @@ const openDataTab = () => {
 
    changeBreadcrumbs({ schema: props.selectedSchema, [props.selectedTable.type]: props.selectedTable.name });
    closeContext();
+};
+
+const canImportData = computed(() => isTable.value && !!customizations.value?.dataImport?.length && !connection.value.readonly && !isAttached.value);
+
+/** Chooses the file, then the tab of the table opens "Insert rows" with it */
+const importData = async () => {
+   const { uid, schema, table } = tableTarget.value;
+   const extensions = [...new Set(customizations.value.dataImport.map(extension => extension.split('.').pop()))];
+   closeContext();
+   const { canceled, filePaths } = await Application.showOpenDialog({
+      properties: ['openFile'],
+      filters: [{ name: t('database.dataFiles'), extensions }]
+   });
+   if (canceled || !filePaths?.length) return;
+
+   useTasksStore().requestFileImport({ uid, schema, table, file: filePaths[0] });
+   newTab({ uid, elementName: table, schema, type: 'data', elementType: 'table' });
+   changeBreadcrumbs({ schema, table });
 };
 
 const copyDdl = async () => {

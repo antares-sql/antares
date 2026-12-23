@@ -277,6 +277,7 @@
       />
       <ModalInsertRows
          v-if="isFakerModal"
+         :file="fakerFile"
          :fields="fields"
          :row-to-duplicate="rowToDuplicate"
          :key-usage="keyUsage"
@@ -320,6 +321,7 @@ import { ExportFormat } from '@/libs/exportRows';
 import { activeFiltersCount, cloneFilterState, emptyFilterState, filterStateToWhere, newFilterRow } from '@/libs/tableFilters';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useSettingsStore } from '@/stores/settings';
+import { onTaskEnded, useTasksStore } from '@/stores/tasks';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 /** Rows matching the filters are counted up to this number (then "> 100,000"), to bound the count on huge tables */
@@ -546,7 +548,26 @@ const showFakerModal = (row?: any) => {
 const hideFakerModal = () => {
    isFakerModal.value = false;
    rowToDuplicate.value = null;
+   fakerFile.value = null;
 };
+
+/** File to import, chosen in the explorer before the tab was open */
+const fakerFile = ref<string>(null);
+const tasksStore = useTasksStore();
+watch(() => [tasksStore.pendingFileImport, fields.value.length, props.isVisible], () => {
+   if (!props.isVisible || !fields.value.length || isFakerModal.value) return;
+   const file = tasksStore.takeFileImport(props.connection.uid, props.schema, props.table);
+   if (!file) return;
+   fakerFile.value = file;
+   showFakerModal();
+}, { immediate: true });
+
+/** Rows written by an import into this table (or its schema) appear without a reload by hand */
+const stopReloadOnImport = onTaskEnded(task => {
+   if (task.status !== 'completed' || task.uid !== props.connection.uid || task.schema !== props.schema) return;
+   if (task.kind === 'import-sql' || (task.kind === 'import-file' && task.tables?.includes(props.table))) reloadTable();
+});
+onBeforeUnmount(stopReloadOnImport);
 
 const setRefreshInterval = () => {
    if (refreshInterval.value)

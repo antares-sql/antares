@@ -2,6 +2,7 @@ import { TableField, TableForeign } from 'common/interfaces/antares';
 import { describe, expect, it } from 'vitest';
 
 import {
+   applyFileColumns,
    autofillStates,
    availableOrigins,
    blockingReason,
@@ -9,8 +10,11 @@ import {
    ColumnState,
    defaultHint,
    generatorOptions,
+   ignoredFileColumns,
    initialStates,
-   isRequired
+   isRequired,
+   matchFileColumns,
+   removeFileColumns
 } from '@/libs/insertRows';
 
 const f = (field: Partial<TableField>) => field as TableField;
@@ -125,6 +129,9 @@ describe('insertRows', () => {
 
    it('blocks the insert while a required column has no value', () => {
       const states = initialStates(fields);
+      // Nothing typed in a number column: no SQL for it
+      expect(blockingReason(fields, states)).toEqual({ kind: 'missing', columns: ['store_id'] });
+      states.store_id = { ...states.store_id, value: 2 };
       expect(blockingReason(fields, states)).toBeNull();
 
       states.store_id = { ...states.store_id, origin: 'default' };
@@ -133,6 +140,7 @@ describe('insertRows', () => {
 
    it('blocks the insert while a generated column has no generator', () => {
       const states = initialStates(fields);
+      states.store_id = { ...states.store_id, value: 2 };
       states.email = { ...states.email, origin: 'generate', group: null, method: null };
       expect(blockingReason(fields, states)).toEqual({ kind: 'missing', columns: ['email'] });
    });
@@ -186,5 +194,65 @@ describe('insertRows', () => {
       expect(row.store_id).toMatchObject({ group: 'manual', value: '' });
       expect(row.meta).toMatchObject({ group: 'manual', value: null });
       expect(row.email).toMatchObject({ group: 'internet', method: 'email', value: null });
+   });
+});
+
+describe('insertRows from a file', () => {
+   const fileColumns = ['Customer ID', 'STORE_ID', 'e-mail', 'full', 'extra'];
+
+   it('matches the columns by name, ignoring case, spaces, underscores and hyphens', () => {
+      expect(matchFileColumns(fields, fileColumns)).toEqual({ customer_id: 'Customer ID', store_id: 'STORE_ID', email: 'e-mail' });
+   });
+
+   it('takes the matched columns from the file, generated columns excluded, and says which file columns stay unused', () => {
+      const states = applyFileColumns(fields, initialStates(fields), fileColumns);
+      expect(states.customer_id).toMatchObject({ origin: 'file', fileColumn: 'Customer ID' });
+      expect(states.store_id).toMatchObject({ origin: 'file', fileColumn: 'STORE_ID' });
+      expect(states.full.origin).toBe('default');
+      expect(states.email).toMatchObject({ origin: 'file', fileColumn: 'e-mail' });
+      expect(ignoredFileColumns(states, fileColumns)).toEqual(['full', 'extra']);
+   });
+
+   it('offers the file as an origin only with a file, never for generated columns', () => {
+      expect(availableOrigins(storeId, false, true)).toContain('file');
+      expect(availableOrigins(storeId)).not.toContain('file');
+      expect(availableOrigins(full, false, true)).toEqual(['default']);
+   });
+
+   it('a column from the file without its file column blocks the insert', () => {
+      const states = { ...initialStates(fields), store_id: { ...initialStates(fields).store_id, origin: 'file' as const, fileColumn: null as string } };
+      expect(blockingReason(fields, states)).toEqual({ kind: 'missing', columns: ['store_id'] });
+   });
+
+   it('sends the file column of each column taken from the file', () => {
+      const states = applyFileColumns(fields, initialStates(fields), fileColumns);
+      expect(buildInsertRow(fields, states, length).store_id).toEqual({ group: 'file', method: null, params: { column: 'STORE_ID' }, value: null, length: null });
+   });
+
+   it('without the file the columns go back to where they started', () => {
+      const initial = initialStates(fields);
+      const states = removeFileColumns(fields, applyFileColumns(fields, initial, fileColumns));
+      expect(states.store_id).toEqual(initial.store_id);
+      expect(states.customer_id).toEqual(initial.customer_id);
+   });
+});
+
+describe('fake data with a file', () => {
+   it('keeps the columns taken from the file', () => {
+      const states = applyFileColumns(fields, initialStates(fields), ['store_id']);
+      expect(autofillStates(fields, states, [storeFk]).store_id).toMatchObject({ origin: 'file', fileColumn: 'store_id' });
+   });
+});
+
+describe('empty values', () => {
+   it('an empty value is missing in a column that is not text, not in a text one', () => {
+      const states = initialStates(fields);
+      states.store_id = { ...states.store_id, origin: 'value', value: '' };
+      states.note = { ...states.note, origin: 'value', value: '' };
+      expect(blockingReason(fields, states)).toEqual({ kind: 'missing', columns: ['store_id'] });
+   });
+
+   it('matches file columns ignoring hyphens too', () => {
+      expect(matchFileColumns([email], ['E-mail'])).toEqual({ email: 'E-mail' });
    });
 });

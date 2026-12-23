@@ -257,3 +257,17 @@ describe('stopping the running tasks first', () => {
       expect(ipc.cancel).not.toHaveBeenCalled();
    });
 });
+
+describe('a file to import chosen outside of the table tab', () => {
+   beforeEach(() => {
+      setActivePinia(createPinia());
+   });
+
+   it('is taken once, by the tab of that table', () => {
+      const store = useTasksStore();
+      store.requestFileImport({ uid: 'c1', schema: 's', table: 't', file: 'a.csv' });
+      expect(store.takeFileImport('c1', 's', 'other')).toBeNull();
+      expect(store.takeFileImport('c1', 's', 't')).toBe('a.csv');
+      expect(store.takeFileImport('c1', 's', 't')).toBeNull();
+   });
+});
