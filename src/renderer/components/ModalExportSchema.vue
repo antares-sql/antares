@@ -1,6 +1,6 @@
 <template>
    <Teleport to="#window-content">
-      <Transition name="task-minimize">
+      <Transition name="task-minimize" @before-leave="aimAtTasksIcon">
          <div v-if="!minimized" class="modal active">
             <a
                class="modal-overlay"
@@ -381,7 +381,7 @@ import Application from '@/ipc-api/Application';
 import Schema from '@/ipc-api/Schema';
 import { replaceExportExtension } from '@/libs/exportPath';
 import { functionTermKey } from '@/libs/functionTerm';
-import { taskLabel } from '@/libs/tasks';
+import { aimAtTasksIcon, taskLabel } from '@/libs/tasks';
 import { useConsoleStore } from '@/stores/console';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useSettingsStore } from '@/stores/settings';

@@ -1,6 +1,6 @@
 <template>
    <Teleport to="#window-content">
-      <Transition name="task-minimize">
+      <Transition name="task-minimize" @before-leave="aimAtTasksIcon">
          <div v-if="!minimized" class="modal active">
             <a
                class="modal-overlay"
@@ -88,7 +88,7 @@ import ModalTaskCloseConfirm from '@/components/ModalTaskCloseConfirm.vue';
 import { useFocusTrap } from '@/composables/useFocusTrap';
 import { useTaskDialog } from '@/composables/useTaskDialog';
 import Schema from '@/ipc-api/Schema';
-import { taskLabel } from '@/libs/tasks';
+import { aimAtTasksIcon, taskLabel } from '@/libs/tasks';
 import { useConsoleStore } from '@/stores/console';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useTasksStore } from '@/stores/tasks';

@@ -70,7 +70,8 @@
   opacity: 0;
 
   .modal-container {
-    transform: translate(-45vw, 40vh) scale(0.1);
+    /* Set on the minimize (aimAtTasksIcon): onto the tasks icon of the side bar */
+    transform: translate(var(--minimize-x, -45vw), var(--minimize-y, 40vh)) scale(0.1);
   }
 }
 

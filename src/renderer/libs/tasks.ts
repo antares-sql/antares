@@ -35,3 +35,26 @@ export function formatTaskDuration (start: number, end: number): string {
    const s = seconds % 60;
    return [h ? `${h}h` : '', h || m ? `${m}m` : '', `${s}s`].filter(Boolean).join(' ');
 }
+
+type Box = Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>;
+
+/** How far the center of a minimized dialog moves to land on the center of the tasks icon */
+export function minimizeOffset (dialog: Box, icon: Box) {
+   return {
+      x: icon.left + icon.width / 2 - (dialog.left + dialog.width / 2),
+      y: icon.top + icon.height / 2 - (dialog.top + dialog.height / 2)
+   };
+}
+
+/**
+ * Before the minimize animation (`task-minimize` transition): aims it at the tasks icon of the side bar, wherever it
+ * is (window size, zoom, right to left). Without the icon the CSS keeps its fallback toward the bottom left.
+ */
+export function aimAtTasksIcon (el: Element) {
+   const dialog = el.querySelector('.modal-container');
+   const icon = document.querySelector('.settingbar-tasks');
+   if (!dialog || !icon) return;
+   const { x, y } = minimizeOffset(dialog.getBoundingClientRect(), icon.getBoundingClientRect());
+   (el as HTMLElement).style.setProperty('--minimize-x', `${x}px`);
+   (el as HTMLElement).style.setProperty('--minimize-y', `${y}px`);
+}

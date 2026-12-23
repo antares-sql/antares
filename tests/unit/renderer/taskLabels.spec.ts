@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { TaskInfo } from '../../../src/common/interfaces/tasks';
-import { formatTaskDuration, taskLabel } from '../../../src/renderer/libs/tasks';
+import { formatTaskDuration, minimizeOffset, taskLabel } from '../../../src/renderer/libs/tasks';
 
 const t = (key: string, params?: Record<string, unknown>) => `${key}${params ? JSON.stringify(params) : ''}`;
 
@@ -23,5 +23,13 @@ describe('task labels', () => {
       expect(formatTaskDuration(0, 900)).toBe('0s');
       expect(formatTaskDuration(0, 61_000)).toBe('1m 1s');
       expect(formatTaskDuration(0, 3_725_000)).toBe('1h 2m 5s');
+   });
+});
+
+describe('minimizeOffset', () => {
+   it('moves the center of the dialog onto the center of the tasks icon', () => {
+      const dialog = { left: 300, top: 100, width: 600, height: 400 };
+      const icon = { left: 10, top: 600, width: 40, height: 40 };
+      expect(minimizeOffset(dialog, icon)).toEqual({ x: -570, y: 320 });
    });
 });
