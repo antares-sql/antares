@@ -41,6 +41,17 @@
                <BaseIcon icon-name="link" :size="14" />
                <span class="text-assistive">{{ t('database.attachedDatabase') }}</span>
             </span>
+            <!-- In use by a background task (also on a closed schema): a still icon, a long export would make a spinner tiring -->
+            <span
+               v-if="schemaTask"
+               v-tooltip="{ content: taskTooltip(schemaTask), placement: 'right' }"
+               class="busy-icon"
+               @mousedown.stop
+               @click.stop.prevent="openTask(schemaTask)"
+            >
+               <BaseIcon icon-name="hourglass" :size="14" />
+               <span class="text-assistive">{{ taskTooltip(schemaTask) }}</span>
+            </span>
             <div
                v-if="database.size"
                class="schema-size tooltip tooltip-left mr-1"
@@ -84,6 +95,17 @@
                         </span>
                         <span class="text-assistive">{{ t('ai.hiddenFromAgent') }}</span>
                      </template>
+                     <span
+                        v-if="tableTask(table.name)"
+                        v-tooltip="{ content: taskTooltip(tableTask(table.name)), placement: 'right' }"
+                        class="busy-icon"
+                        @mousedown.stop
+                        @dblclick.stop
+                        @click.stop.prevent="openTask(tableTask(table.name))"
+                     >
+                        <BaseIcon icon-name="hourglass" :size="14" />
+                        <span class="text-assistive">{{ taskTooltip(tableTask(table.name)) }}</span>
+                     </span>
                   </a>
                   <div
                      v-if="table.type === 'table' && table.size !== false && !isNaN(table.size)"
@@ -593,6 +615,7 @@
 
 <script setup lang="ts">
 import { EventInfos, FunctionInfos, RoutineInfos, SequenceInfos, TableInfos, TriggerFunctionInfos, TriggerInfos, UserTypeInfos, UserTypeKind } from 'common/interfaces/antares';
+import { TaskInfo } from 'common/interfaces/tasks';
 import { isTableExcluded, resolveAiPolicy } from 'common/libs/aiPolicy';
 import { formatBytes } from 'common/libs/formatBytes';
 import { storeToRefs } from 'pinia';
@@ -600,11 +623,14 @@ import { computed, Prop, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
+import { useBusyElements } from '@/composables/useBusyElements';
 import { isAiAllowed } from '@/libs/ai/agentSettings';
 import { elementMatches, highlightElementName, highlightSchemaName, parseExplorebarSearch, schemaNameMatches } from '@/libs/explorebarSearch';
 import { functionTermKey } from '@/libs/functionTerm';
+import { taskLabel } from '@/libs/tasks';
 import { useConnectionsStore } from '@/stores/connections';
 import { useSettingsStore } from '@/stores/settings';
+import { useTasksStore } from '@/stores/tasks';
 import { Breadcrumb, useWorkspacesStore, WorkspaceStructure } from '@/stores/workspaces';
 
 const { t } = useI18n();
@@ -635,6 +661,19 @@ const {
 
 const { aiEnabled } = storeToRefs(useSettingsStore());
 const { getConnectionByUid } = useConnectionsStore();
+
+// Elements in use by a background task: a mark with the task and its progress, a click opens it
+const { taskUsing } = useBusyElements();
+const tasksStore = useTasksStore();
+const schemaTask = computed(() => taskUsing({ uid: props.connection.uid, schema: props.database.name }));
+const tableTask = (table: string) => taskUsing({ uid: props.connection.uid, schema: props.database.name, table });
+const taskTooltip = (task: TaskInfo) => {
+   const percentage = task.progress.percentage;
+   return `${taskLabel(task, t)}${typeof percentage === 'number' ? ` · ${percentage}%` : ''}`;
+};
+const openTask = (task: TaskInfo) => {
+   if (!tasksStore.restoreTaskDialog(task.id)) tasksStore.showTasksModal();
+};
 
 // Tables hidden from the AI agent are marked only while the agent can see this connection
 const aiPolicy = computed(() => {
@@ -995,6 +1034,14 @@ defineExpose({ selectSchema, schemaAccordion });
       margin-left: 0.3rem;
       opacity: 0.6;
     }
+  }
+
+  .busy-icon {
+    display: flex;
+    flex-shrink: 0;
+    margin-left: 0.3rem;
+    cursor: pointer;
+    color: var(--primary-color);
   }
 
   .attached-icon {

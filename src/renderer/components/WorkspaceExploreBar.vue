@@ -316,6 +316,7 @@ import MiscFolderContext from '@/components/WorkspaceExploreBarMiscFolderContext
 import WorkspaceExploreBarSchema from '@/components/WorkspaceExploreBarSchema.vue';
 import DatabaseContext from '@/components/WorkspaceExploreBarSchemaContext.vue';
 import TableContext from '@/components/WorkspaceExploreBarTableContext.vue';
+import { useBusyElements } from '@/composables/useBusyElements';
 import { useDataFiles } from '@/composables/useDataFiles';
 import { useTreeNavigation } from '@/composables/useTreeNavigation';
 import Application from '@/ipc-api/Application';
@@ -347,6 +348,7 @@ const emit = defineEmits(['show-users', 'show-processes', 'show-variables', 'sho
 
 const { getConnectionName } = useConnectionsStore();
 const { addNotification } = useNotificationsStore();
+const { importReason } = useBusyElements();
 const { showExportModal } = useSchemaExportStore();
 const { toggleConsole } = useConsoleStore();
 const settingsStore = useSettingsStore();
@@ -561,6 +563,12 @@ const openSchemaDiagramTab = (schema = selectedSchema.value) => {
 };
 
 const importSchema = async (schema: string) => {
+   // Shortcut and command palette: the menu item is already disabled
+   const busy = importReason(props.connection.uid);
+   if (busy) {
+      addNotification({ status: 'warning', message: busy });
+      return;
+   }
    const result = await Application.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'SQL', extensions: ['sql'] }] });
    // A dialog of the background tasks: it can be minimized while the import goes on
    if (result && !result.canceled)

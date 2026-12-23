@@ -856,3 +856,9 @@ code.sql {
     position: relative;
   }
 }
+
+/* Not available now, with the reason in a tooltip (e.g. in use by a background task): unlike :disabled, hover works */
+.btn.is-busy {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

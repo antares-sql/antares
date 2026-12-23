@@ -10,6 +10,7 @@ import { DatabaseClient, requireCapability } from '../libs/db/core/contracts';
 import { formatValue, rowValueCondition, rowValueLiteral } from '../libs/db/core/formatValue';
 import { displayRow, generateRowValues, loadForeignSamples, toSqlRow } from '../libs/fakeRows';
 import { validateSender } from '../libs/misc/validateSender';
+import { assertNotBusy, busyEnvelope } from '../libs/tasks/busyGuard';
 import { TaskRegistry, taskRegistry } from '../libs/tasks/TaskRegistry';
 import { createHandle, IpcMainLike } from './handle';
 
@@ -115,6 +116,8 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
 
    ipc.handle('update-table-cell', async (event, params) => {
       if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
+      const busy = busyEnvelope(tasks, 'update-table-cell', params);
+      if (busy) return busy;
 
       delete params.row._antares_id;
       const client = connections[params.uid];
@@ -160,6 +163,8 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
 
    ipc.handle('delete-table-rows', async (event, params) => {
       if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
+      const busy = busyEnvelope(tasks, 'delete-table-rows', params);
+      if (busy) return busy;
 
       const { dialect } = connections[params.uid];
 
@@ -209,6 +214,8 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
 
    ipc.handle('insert-table-fake-rows', async (event, params: InsertRowsParams) => {
       if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
+      const busy = busyEnvelope(tasks, 'insert-table-fake-rows', params);
+      if (busy) return busy;
 
       const client = connections[params.uid];
 
@@ -324,6 +331,7 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
    });
 
    handle('alter-table', async (params) => {
+      assertNotBusy(tasks, 'alter-table', params);
       await connections[params.uid].alterTable(params);
    });
 
@@ -332,10 +340,12 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
    });
 
    handle('truncate-table', async (params) => {
+      assertNotBusy(tasks, 'truncate-table', params);
       await connections[params.uid].truncateTable(params);
    });
 
    handle('drop-table', async (params) => {
+      assertNotBusy(tasks, 'drop-table', params);
       await connections[params.uid].dropTable(params);
    });
 };

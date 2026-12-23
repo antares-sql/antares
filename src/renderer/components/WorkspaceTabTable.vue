@@ -92,10 +92,15 @@
                         <span class="text-assistive">{{ t('database.hiddenColumnsCount', { n: hiddenColumns.length }, hiddenColumns.length) }}</span>
                      </template>
                   </button>
+                  <!-- In use by a background task: greyed with the reason, not disabled (a disabled button gets no hover) -->
                   <button
                      v-if="isTable && !connection.readonly && !isAttached"
+                     v-tooltip="{ content: rowsBusy, disabled: !rowsBusy }"
                      class="btn btn-dark btn-sm"
+                     :class="{ 'is-busy': rowsBusy }"
                      :disabled="isQuering"
+                     :aria-disabled="rowsBusy ? 'true' : undefined"
+                     :aria-description="rowsBusy || undefined"
                      @click="showFakerModal()"
                   >
                      <BaseIcon
@@ -306,6 +311,7 @@ import WorkspaceTabTableColumns from '@/components/WorkspaceTabTableColumns.vue'
 import WorkspaceTabTableFilterChips from '@/components/WorkspaceTabTableFilterChips.vue';
 import WorkspaceTabTableFilters from '@/components/WorkspaceTabTableFilters.vue';
 import { useAnchoredPopover } from '@/composables/useAnchoredPopover';
+import { useBusyElements } from '@/composables/useBusyElements';
 import { useFilters } from '@/composables/useFilters';
 import { useParquetExport } from '@/composables/useParquetExport';
 import { useResultTables } from '@/composables/useResultTables';
@@ -348,6 +354,9 @@ const {
 } = useResultTables(props.connection.uid, reloadTable);
 
 const { addNotification } = useNotificationsStore();
+const { busyReason } = useBusyElements();
+/** A background task uses the table: rows can't be inserted now */
+const rowsBusy = computed(() => busyReason({ uid: props.connection.uid, schema: props.schema, table: props.table }, 'edit-rows'));
 const settingsStore = useSettingsStore();
 const workspacesStore = useWorkspacesStore();
 
@@ -526,6 +535,10 @@ const pageChange = (direction: 'prev' | 'next') => {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const showFakerModal = (row?: any) => {
    if (isQuering.value) return;
+   if (rowsBusy.value) {
+      addNotification({ status: 'warning', message: rowsBusy.value });
+      return;
+   }
    isFakerModal.value = true;
    rowToDuplicate.value = row;
 };

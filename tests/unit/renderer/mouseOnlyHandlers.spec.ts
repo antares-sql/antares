@@ -103,6 +103,9 @@ const BASELINE: string[] = [
    'WorkspaceTabPropsTableRow.vue:span:editON',
    // Results grid: Enter on the focused cell edits it
    'WorkspaceTabQueryTableRow.vue:span:editON',
+   // Explorer: task icon on an element in use, read with the tree item; from the keyboard the Tasks list (side bar,
+   // shortcut) opens the same dialog. A tab stop inside tree items would break the tree navigation
+   'WorkspaceExploreBarSchema.vue:span:openTask',
    // Schema diagram canvas: tables open from the explorer too; dragging and panning have no keyboard equivalent yet
    'WorkspaceTabSchemaDiagram.vue:g:openTableData',
    'WorkspaceTabSchemaDiagram.vue:g:startTableDrag',

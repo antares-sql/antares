@@ -275,6 +275,7 @@ import { mimeFromHex } from 'common/libs/mimeFromHex';
 import { isNumericType } from 'common/libs/numericType';
 import { plainNumber } from 'common/libs/plainNumber';
 import { webUtils } from 'electron';
+import { storeToRefs } from 'pinia';
 import { computed, nextTick, onBeforeUnmount, Prop, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -284,10 +285,16 @@ import BaseMap from '@/components/BaseMap.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import TextEditor from '@/components/BaseTextEditor.vue';
 import ForeignKeySelect from '@/components/ForeignKeySelect.vue';
+import { useBusyElements } from '@/composables/useBusyElements';
 import { useFilters } from '@/composables/useFilters';
 import { columnTypeClass } from '@/libs/columnType';
+import { useNotificationsStore } from '@/stores/notifications';
+import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
+const { busyReason } = useBusyElements();
+const { addNotification } = useNotificationsStore();
+const { getSelected } = storeToRefs(useWorkspacesStore());
 const { cutText } = useFilters();
 
 const props = defineProps({
@@ -449,6 +456,13 @@ const isNull = (value: null | string | number) => {
 
 const editON = async (field: string) => {
    if (!isEditable.value || editingType.value === 'none') return;
+   // A background task uses the table: says why instead of opening an editor whose change would be refused
+   const { schema, table } = props.fields[field] ?? {};
+   const reason = schema && table ? busyReason({ uid: getSelected.value, schema, table }, 'edit-rows') : null;
+   if (reason) {
+      addNotification({ status: 'warning', message: reason });
+      return;
+   }
    if (props.fields[field]?.generated) return; // Computed by the database
 
    const content = props.row[field];

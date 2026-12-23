@@ -201,8 +201,11 @@
       </div>
       <div
          v-if="workspace.customizations.schemaImport && !isReadonly"
+         v-tooltip="{ content: importBusy, disabled: !importBusy, placement: 'right' }"
          class="context-element"
-         @click="importSchema"
+         :class="{ 'is-busy': importBusy }"
+         :aria-disabled="importBusy ? 'true' : undefined"
+         @click="importBusy || importSchema()"
       >
          <span class="d-flex">
             <BaseIcon
@@ -218,8 +221,11 @@
       />
       <div
          v-if="workspace.customizations.schemaEdit && !isReadonly"
+         v-tooltip="{ content: editBusy, disabled: !editBusy, placement: 'right' }"
          class="context-element"
-         @click="showEditModal"
+         :class="{ 'is-busy': editBusy }"
+         :aria-disabled="editBusy ? 'true' : undefined"
+         @click="editBusy || showEditModal()"
       >
          <span class="d-flex">
             <BaseIcon
@@ -235,8 +241,11 @@
       />
       <div
          v-if="workspace.customizations.schemaDrop && !isReadonly"
+         v-tooltip="{ content: deleteBusy, disabled: !deleteBusy, placement: 'right' }"
          class="context-element is-danger"
-         @click="showDeleteModal"
+         :class="{ 'is-busy': deleteBusy }"
+         :aria-disabled="deleteBusy ? 'true' : undefined"
+         @click="deleteBusy || showDeleteModal()"
       >
          <span class="d-flex">
             <BaseIcon
@@ -284,6 +293,7 @@ import ConfirmModal from '@/components/BaseConfirmModal.vue';
 import BaseContextMenu from '@/components/BaseContextMenu.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import ModalEditSchema from '@/components/ModalEditSchema.vue';
+import { useBusyElements } from '@/composables/useBusyElements';
 import Schema from '@/ipc-api/Schema';
 import { copyText } from '@/libs/copyText';
 import { functionTermKey } from '@/libs/functionTerm';
@@ -335,6 +345,14 @@ const isDeleteModal = ref(false);
 const isEditModal = ref(false);
 
 const workspace = computed(() => getWorkspace(selectedWorkspace.value));
+
+const { busyReason, importReason } = useBusyElements();
+const schemaTarget = computed(() => ({ uid: selectedWorkspace.value, schema: props.selectedSchema }));
+/** A background task uses the schema: why it can't be changed or deleted now */
+const editBusy = computed(() => busyReason(schemaTarget.value, 'alter-schema'));
+const deleteBusy = computed(() => busyReason(schemaTarget.value, 'drop-schema'));
+/** One import at a time per connection */
+const importBusy = computed(() => importReason(selectedWorkspace.value));
 const connection = computed(() => getConnectionByUid(selectedWorkspace.value));
 const attached = computed(() => workspacesStore.getAttachedDatabase(selectedWorkspace.value, props.selectedSchema));
 const isReadonly = computed(() => connection.value.readonly || !!attached.value);

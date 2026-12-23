@@ -863,7 +863,9 @@ export const itIT = {
       taskCompleted: '{task}: completata',
       taskFailed: '{task}: non riuscita',
       taskCompletedWithErrors: '{task}: completata con errori',
-      inUseBy: 'In uso da un’attività: {task}'
+      inUseBy: 'In uso da un’attività: {task}',
+      runAnyway: 'Esegui comunque',
+      statementOnBusy: '“{object}” è in uso da un’attività ({task}): questa istruzione ne cambia la struttura e può farla fallire.'
    },
    commandPalette: {
       placeholder: 'Cerca…',

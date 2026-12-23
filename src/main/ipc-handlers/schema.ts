@@ -11,6 +11,7 @@ import { getSchemaDiagram } from '../libs/db/core/schemaDiagram';
 import { scriptContextOf } from '../libs/db/core/scriptError';
 import { getEngine } from '../libs/db/EngineRegistry';
 import { validateSender } from '../libs/misc/validateSender';
+import { assertNotBusy } from '../libs/tasks/busyGuard';
 import { TaskRegistry, taskRegistry } from '../libs/tasks/TaskRegistry';
 import { LocalTransfer, TransferWorker } from '../workers/LocalTransfer';
 import { createExportTask, createImportTask } from '../workers/transferTask';
@@ -29,10 +30,12 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
    });
 
    handle('update-schema', async (params) => {
+      assertNotBusy(tasks, 'update-schema', params);
       await requireCapability(connections[params.uid], 'schemas').alterSchema(params);
    });
 
    handle('delete-schema', async (params) => {
+      assertNotBusy(tasks, 'delete-schema', params);
       await requireCapability(connections[params.uid], 'schemas').dropSchema(params);
    });
 

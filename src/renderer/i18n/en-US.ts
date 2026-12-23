@@ -869,7 +869,9 @@ export const enUS = {
       taskCompleted: '{task}: completed',
       taskFailed: '{task}: failed',
       taskCompletedWithErrors: '{task}: completed with errors',
-      inUseBy: 'In use by a task: {task}'
+      inUseBy: 'In use by a task: {task}',
+      runAnyway: 'Run anyway',
+      statementOnBusy: '"{object}" is in use by a task ({task}): this statement changes its structure and can make the task fail.'
    },
    commandPalette: { // Search box in the titlebar (commands, connections, tabs, tables...)
       placeholder: 'Search…',

@@ -549,6 +549,26 @@
             {{ t('database.cancelExportRollback') }}
          </template>
       </ConfirmModal>
+      <ConfirmModal
+         v-if="busyConfirm"
+         :confirm-text="t('tasks.runAnyway')"
+         :disable-autofocus="true"
+         @confirm="settleBusyConfirm(true)"
+         @hide="settleBusyConfirm(false)"
+      >
+         <template #header>
+            <div class="d-flex">
+               <BaseIcon
+                  icon-name="alert-triangle"
+                  class="mr-1 text-warning"
+                  :size="24"
+               /> {{ t('tasks.runAnyway') }}
+            </div>
+         </template>
+         <template #body>
+            <p>{{ busyConfirm.message }}</p>
+         </template>
+      </ConfirmModal>
       <ModalAiRunConfirm
          v-if="aiConfirm"
          :sql="aiConfirm.sql"
@@ -593,11 +613,13 @@
 import { AiTabState } from 'common/interfaces/ai';
 import { ClientCode, ConnectionParams, QueryResult, ScriptErrorContext } from 'common/interfaces/antares';
 import { DataSummaryParams } from 'common/interfaces/dataSummary';
+import { busyStatement } from 'common/libs/busyElements';
 import { extractChartComment, writeChartComment } from 'common/libs/charts/chartComment';
 import { chartForResults, validateChartConfig } from 'common/libs/charts/chartConfig';
 import { tableNameOf } from 'common/libs/fileDatabases';
 import { sortedQuery } from 'common/libs/sortedQuery';
 import { statementOfResult } from 'common/libs/sqlScanner';
+import { summarizeStatements } from 'common/libs/sqlStatementSummary';
 import { querySplitter } from 'common/libs/sqlUtils';
 import { uidGen } from 'common/libs/uidGen';
 import { ipcRenderer } from 'electron';
@@ -632,12 +654,14 @@ import { chartFields, chartRows } from '@/libs/charts/chartFields';
 import { EditorApi } from '@/libs/editorApi';
 import { ExportFormat } from '@/libs/exportRows';
 import { statementRange } from '@/libs/statementRange';
+import { taskLabel } from '@/libs/tasks';
 import { useApplicationStore } from '@/stores/application';
 import { useConsoleStore } from '@/stores/console';
 import { useHistoryStore } from '@/stores/history';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useScratchpadStore } from '@/stores/scratchpad';
 import { useSettingsStore } from '@/stores/settings';
+import { useTasksStore } from '@/stores/tasks';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
@@ -695,6 +719,31 @@ const askAiConfirm = (sql: string) => new Promise<boolean>(resolve => {
 const settleAiConfirm = (ok: boolean) => {
    aiConfirm.value?.resolve(ok);
    aiConfirm.value = null;
+};
+
+/**
+ * SQL (by hand or by the agent) that changes the structure of an element in use by a background task: not blocked,
+ * the database decides, but the user confirms it first
+ */
+const tasksStore = useTasksStore();
+const busyConfirm = ref<{ message: string; resolve:(ok: boolean) => void } | null>(null);
+
+const confirmBusyStatements = (sql: string) => {
+   const found = busyStatement(
+      summarizeStatements(sql, workspace.value.client as ClientCode),
+      tasksStore.tasks,
+      props.connection.uid,
+      selectedSchema.value || breadcrumbsSchema.value
+   );
+   if (!found) return Promise.resolve(true);
+   return new Promise<boolean>(resolve => {
+      busyConfirm.value = { message: t('tasks.statementOnBusy', { object: found.object, task: taskLabel(found.task, t) }), resolve };
+   });
+};
+
+const settleBusyConfirm = (ok: boolean) => {
+   busyConfirm.value?.resolve(ok);
+   busyConfirm.value = null;
 };
 
 /** Outcome of a run of a tab the agent has access to, read with get_tab_result (never the rows) */
@@ -882,7 +931,7 @@ watch(isChanged, (val) => {
  * (the editor menu has an entry for each of them)
  */
 const runQuery = async (query: string, { rerun = false, sort, exact = false }: { rerun?: boolean; sort?: QuerySort; exact?: boolean } = {}) => {
-   if (!query || isQuering.value || aiConfirm.value) return;
+   if (!query || isQuering.value || aiConfirm.value || busyConfirm.value) return;
 
    if (executeSelected.value && !rerun && !exact) {
       const selectedQuery = queryEditor.value.getSelectedText();
@@ -891,6 +940,7 @@ const runQuery = async (query: string, { rerun = false, sort, exact = false }: {
 
    // SQL written by the AI agent runs only after the user saw what it does (the tab is not busy meanwhile)
    if (aiState.value?.access && !rerun && !(await askAiConfirm(query))) return;
+   if (!rerun && !(await confirmBusyStatements(query))) return;
 
    isQuering.value = true;
 

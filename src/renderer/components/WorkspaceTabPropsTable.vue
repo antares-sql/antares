@@ -3,10 +3,14 @@
       <div class="workspace-query-runner column col-12">
          <div class="workspace-query-runner-footer">
             <div class="workspace-query-buttons">
+               <!-- In use by a background task: greyed with the reason, not disabled (a disabled button gets no hover) -->
                <button
+                  v-tooltip="{ content: saveBusy, disabled: !saveBusy }"
                   class="btn btn-primary btn-sm"
                   :disabled="!isChanged"
-                  :class="{'loading':isSaving}"
+                  :class="{'loading':isSaving, 'is-busy': saveBusy}"
+                  :aria-disabled="saveBusy ? 'true' : undefined"
+                  :aria-description="saveBusy || undefined"
                   @click="saveChanges"
                >
                   <BaseIcon
@@ -264,6 +268,7 @@ import WorkspaceTabPropsTableDdlModal from '@/components/WorkspaceTabPropsTableD
 import WorkspaceTabPropsTableFields from '@/components/WorkspaceTabPropsTableFields.vue';
 import WorkspaceTabPropsTableForeignModal from '@/components/WorkspaceTabPropsTableForeignModal.vue';
 import WorkspaceTabPropsTableIndexesModal from '@/components/WorkspaceTabPropsTableIndexesModal.vue';
+import { useBusyElements } from '@/composables/useBusyElements';
 import { useSchemaTables } from '@/composables/useSchemaTables';
 import Tables from '@/ipc-api/Tables';
 import { progressiveName } from '@/libs/progressiveName';
@@ -285,6 +290,9 @@ const props = defineProps({
 
 const { addNotification } = useNotificationsStore();
 const workspacesStore = useWorkspacesStore();
+const { busyReason } = useBusyElements();
+/** A background task uses the table: its structure can't change now (shortcut and button) */
+const saveBusy = computed(() => busyReason({ uid: props.connection.uid, schema: props.schema, table: props.table }, 'alter'));
 
 const {
    getWorkspace,
@@ -488,7 +496,7 @@ const getFieldsData = async () => {
 };
 
 const saveChanges = async () => {
-   if (isSaving.value) return;
+   if (isSaving.value || saveBusy.value) return;
    isSaving.value = true;
 
    // FIELDS (only added, removed, modified or moved columns)

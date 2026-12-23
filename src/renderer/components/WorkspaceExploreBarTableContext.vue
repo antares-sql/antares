@@ -90,8 +90,11 @@
          <div class="context-separator" role="separator" />
          <div
             v-if="isTable"
+            v-tooltip="{ content: emptyBusy, disabled: !emptyBusy, placement: 'right' }"
             class="context-element is-danger"
-            @click="showEmptyModal"
+            :class="{ 'is-busy': emptyBusy }"
+            :aria-disabled="emptyBusy ? 'true' : undefined"
+            @click="emptyBusy || showEmptyModal()"
          >
             <span class="d-flex">
                <BaseIcon
@@ -100,7 +103,13 @@
                   :size="18"
                /> {{ t('database.emptyTable') }}</span>
          </div>
-         <div class="context-element is-danger" @click="showDeleteModal">
+         <div
+            v-tooltip="{ content: deleteBusy, disabled: !deleteBusy, placement: 'right' }"
+            class="context-element is-danger"
+            :class="{ 'is-busy': deleteBusy }"
+            :aria-disabled="deleteBusy ? 'true' : undefined"
+            @click="deleteBusy || showDeleteModal()"
+         >
             <span class="d-flex">
                <BaseIcon
                   class="mt-1 mr-1"
@@ -168,6 +177,7 @@ import { useI18n } from 'vue-i18n';
 import ConfirmModal from '@/components/BaseConfirmModal.vue';
 import BaseContextMenu from '@/components/BaseContextMenu.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
+import { useBusyElements } from '@/composables/useBusyElements';
 import Tables from '@/ipc-api/Tables';
 import { isAiAllowed } from '@/libs/ai/agentSettings';
 import { copyText } from '@/libs/copyText';
@@ -202,6 +212,12 @@ const {
    removeLoadingElement,
    changeBreadcrumbs
 } = workspacesStore;
+
+const { busyReason } = useBusyElements();
+const tableTarget = computed(() => ({ uid: selectedWorkspace.value, schema: props.selectedSchema, table: props.selectedTable?.name }));
+/** A background task uses the table: why it can't be emptied or deleted now */
+const emptyBusy = computed(() => isTable.value ? busyReason(tableTarget.value, 'truncate') : null);
+const deleteBusy = computed(() => isTable.value ? busyReason(tableTarget.value, 'drop') : null);
 
 const isDeleteModal = ref(false);
 const isEmptyModal = ref(false);
