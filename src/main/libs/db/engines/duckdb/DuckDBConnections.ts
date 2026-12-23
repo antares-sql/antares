@@ -30,7 +30,7 @@ interface SharedInstance {
 const instances = new Map<string, SharedInstance>();
 
 /** Loaded on the first connection: the native library is over 60 MB */
-const loadDuckDB = () => {
+export const loadDuckDB = () => {
    skipSystemOpenSslConfig();
    return import('@duckdb/node-api');
 };

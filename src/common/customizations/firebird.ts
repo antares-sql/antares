@@ -1,5 +1,6 @@
 import firebirdTypes from '../data-types/firebird';
 import { Customizations } from '../interfaces/customizations';
+import { DATA_FILE_TYPES } from '../libs/fileDatabases';
 import { defaults } from './defaults';
 
 export const customizations: Customizations = {
@@ -55,6 +56,7 @@ export const customizations: Customizations = {
       'TIMESTAMP WITH TIME ZONE': 'CURRENT_TIMESTAMP'
    },
    tableAdd: true,
+   dataImport: DATA_FILE_TYPES,
    tableSettings: true,
    tableRealCount: true,
    viewAdd: true,

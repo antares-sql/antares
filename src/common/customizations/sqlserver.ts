@@ -1,5 +1,6 @@
 import sqlserverTypes from '../data-types/sqlserver';
 import { Customizations } from '../interfaces/customizations';
+import { DATA_FILE_TYPES } from '../libs/fileDatabases';
 import { defaults } from './defaults';
 
 /**
@@ -58,6 +59,7 @@ export const customizations: Customizations = {
    stringsPrefix: 'N',
    blobLiteral: '0x{hex}',
    tableAdd: true,
+   dataImport: DATA_FILE_TYPES,
    tableSettings: true,
    tableDuplicate: true,
    tableDdl: true,

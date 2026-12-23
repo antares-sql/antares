@@ -28,6 +28,8 @@ export interface Customizations {
    memoryDatabase?: boolean;
    /** Extensions of the data files (CSV, Parquet...) the engine can query in place and create tables from */
    dataFiles?: string[];
+   /** Extensions of the data files whose rows can be imported into a table (read by DuckDB in the main process) */
+   dataImport?: string[];
    /** The engine writes tables and query results to Parquet files */
    parquetExport?: boolean;
    /** Summary of the columns of tables and query results: minimum, maximum, average, distinct values, nulls... */

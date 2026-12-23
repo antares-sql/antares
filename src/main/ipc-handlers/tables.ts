@@ -1,11 +1,12 @@
 import { QueryParams } from 'common/interfaces/antares';
-import { ParquetExportParams, RowsSource } from 'common/interfaces/dataFiles';
+import { DataFileParams, ParquetExportParams, RowsSource } from 'common/interfaces/dataFiles';
 import { DataSummaryParams } from 'common/interfaces/dataSummary';
 import { InsertRowsParams } from 'common/interfaces/tableApis';
 import { changesData } from 'common/libs/sqlStatementSummary';
 import { ipcMain } from 'electron';
 import * as fs from 'fs';
 
+import { dataFileReader } from '../libs/dataImport/DataFileReader';
 import { DatabaseClient, requireCapability } from '../libs/db/core/contracts';
 import { formatValue, rowValueCondition, rowValueLiteral } from '../libs/db/core/formatValue';
 import { displayRow, generateRowValues, loadForeignSamples, toSqlRow } from '../libs/fakeRows';
@@ -286,6 +287,9 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
    handle('get-data-file-query', ({ uid, ...params }) => requireCapability(connections[uid], 'dataFiles').getDataFileQuery(params));
 
    handle('preview-data-file', ({ uid, ...params }) => requireCapability(connections[uid], 'dataFiles').previewDataFile(params));
+
+   /** Files to import: read apart from the connection, the same way for every engine */
+   handle('preview-import-file', (params: DataFileParams) => dataFileReader.preview(params));
 
    handle('create-table-from-file', async ({ uid, ...params }) => {
       await requireCapability(connections[uid], 'dataFiles').createTableFromFile(params);

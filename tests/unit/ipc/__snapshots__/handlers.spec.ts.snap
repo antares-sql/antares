@@ -94,6 +94,7 @@ exports[`IPC handlers > registers every channel once 1`] = `
   "kill-tab-query",
   "load-extension",
   "preview-data-file",
+  "preview-import-file",
   "raw-query",
   "rollback-tab",
   "test-connection",

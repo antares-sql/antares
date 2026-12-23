@@ -110,6 +110,11 @@ export default class {
       return ipcRenderer.invoke('get-data-file-query', unproxify(params));
    }
 
+   /** A file whose rows can be imported into a table of any engine */
+   static previewImportFile (params: DataFileParams): Promise<IpcResponse<DataFilePreview>> {
+      return ipcRenderer.invoke('preview-import-file', unproxify(params));
+   }
+
    static previewDataFile (params: DataFileParams & { uid: string }): Promise<IpcResponse<DataFilePreview>> {
       return ipcRenderer.invoke('preview-data-file', unproxify(params));
    }

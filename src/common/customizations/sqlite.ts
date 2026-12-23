@@ -1,5 +1,6 @@
 import sqliteTypes from '../data-types/sqlite';
 import { Customizations } from '../interfaces/customizations';
+import { DATA_FILE_TYPES } from '../libs/fileDatabases';
 import { defaults } from './defaults';
 
 export const customizations: Customizations = {
@@ -34,6 +35,7 @@ export const customizations: Customizations = {
       DATETIME: 'CURRENT_TIMESTAMP'
    },
    tableAdd: true,
+   dataImport: DATA_FILE_TYPES,
    tableDuplicate: true,
    viewAdd: true,
    triggerAdd: true,

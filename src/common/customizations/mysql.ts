@@ -1,6 +1,7 @@
 import mariaTypes from '../data-types/mariadb';
 import mysqlTypes from '../data-types/mysql';
 import { Customizations } from '../interfaces/customizations';
+import { DATA_FILE_TYPES } from '../libs/fileDatabases';
 import { defaults } from './defaults';
 
 const currentTimestamps = {
@@ -61,6 +62,7 @@ export const customizations: Customizations = {
    elementsWrapper: '`',
    stringsWrapper: '"',
    tableAdd: true,
+   dataImport: DATA_FILE_TYPES,
    tableTruncateDisableFKCheck: true,
    tableDuplicate: true,
    tableDdl: true,

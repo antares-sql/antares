@@ -10,6 +10,9 @@ type DataFiles = Pick<Customizations, 'dataFiles'>;
 const extensionOf = ({ dataFiles }: DataFiles, filePath: string) =>
    dataFiles?.filter(extension => filePath.toLowerCase().endsWith(`.${extension}`)).sort((a, b) => b.length - a.length)[0];
 
+/** Data files DuckDB reads: to query them in place with DuckDB, to import them into the tables of any engine */
+export const DATA_FILE_TYPES = ['parquet', ...['csv', 'tsv', 'json', 'jsonl', 'ndjson'].flatMap(type => [type, `${type}.gz`, `${type}.zst`])];
+
 /** The engine reads this file with a query (e.g. a Parquet or a CSV) */
 export const isDataFile = (customizations: DataFiles, filePath: string) => !!extensionOf(customizations, filePath);
 
