@@ -89,6 +89,7 @@ exports[`IPC handlers > registers every channel once 1`] = `
   "get-version",
   "get-view-informations",
   "import-sql",
+  "import-table-file",
   "insert-table-fake-rows",
   "kill-process",
   "kill-tab-query",

@@ -23,6 +23,7 @@ const params: Record<string, Record<string, unknown>> = {
    'update-table-cell': { uid: 'my', schema: 's', table: 't', primary: 'id', id: 1, field: 'a', type: 'VARCHAR', content: 'x', row: {} },
    'delete-table-rows': { uid: 'my', schema: 's', table: 't', primary: 'id', rows: [{ id: 1 }] },
    'insert-table-fake-rows': { uid: 'my', schema: 's', table: 't', row: {}, repeat: 1, fields: {} },
+   'import-table-file': { uid: 'my', schema: 's', table: 't', row: {}, fields: {}, locale: 'en', file: { file: 'x.csv' } },
    'update-schema': { uid: 'my', name: 's' },
    'delete-schema': { uid: 'my', database: 's' }
 };
@@ -56,8 +57,10 @@ describe('elements in use', () => {
       const { ipc, registry, capture } = setup();
       const task = registry.start({ kind: 'import-sql', uid: 'my', schema: 's', busy: [{ uid: 'my', schema: 's', use: 'import-schema' }] }, { cancel: () => null });
       registry.finish(task.id, 'completed');
-      await ipc.invoke(channel, params[channel]);
-      expect(capture.sql.length).toBeGreaterThan(0);
+      const result = await ipc.invoke(channel, params[channel]) as { response?: unknown };
+      expect(String(result?.response ?? '')).not.toContain('in use');
+      // The file import stops earlier, at the missing file
+      if (channel !== 'import-table-file') expect(capture.sql.length).toBeGreaterThan(0);
    });
 
    it('rows of an exported table can still change', async () => {

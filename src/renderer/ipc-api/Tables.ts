@@ -1,7 +1,7 @@
 import { AlterTableParams, CreateTableParams, IpcResponse } from 'common/interfaces/antares';
 import { DataFileParams, DataFilePreview, ParquetExportParams, TableFromFileParams } from 'common/interfaces/dataFiles';
 import { DataSummary, DataSummaryParams } from 'common/interfaces/dataSummary';
-import { InsertRowsParams } from 'common/interfaces/tableApis';
+import { FileImportParams, InsertRowsParams } from 'common/interfaces/tableApis';
 import { ipcRenderer } from 'electron';
 
 import { unproxify } from '../libs/unproxify';
@@ -108,6 +108,11 @@ export default class {
 
    static getDataFileQuery (params: DataFileParams & { uid: string }): Promise<IpcResponse<string>> {
       return ipcRenderer.invoke('get-data-file-query', unproxify(params));
+   }
+
+   /** Rows of a file into a table, as a background task: resolves to the rows written */
+   static importFile (params: FileImportParams & { taskId: string }): Promise<IpcResponse<number>> {
+      return ipcRenderer.invoke('import-table-file', unproxify(params));
    }
 
    /** A file whose rows can be imported into a table of any engine */

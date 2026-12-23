@@ -14,6 +14,7 @@ export const GUARDED_CHANNELS: Record<string, { action: BusyAction; target: (par
    'update-table-cell': { action: 'edit-rows', target: p => ({ uid: p.uid, schema: p.schema, table: p.table }) },
    'delete-table-rows': { action: 'edit-rows', target: p => ({ uid: p.uid, schema: p.schema, table: p.table }) },
    'insert-table-fake-rows': { action: 'edit-rows', target: p => ({ uid: p.uid, schema: p.schema, table: p.table }) },
+   'import-table-file': { action: 'edit-rows', target: p => ({ uid: p.uid, schema: p.schema, table: p.table }) },
    'update-schema': { action: 'alter-schema', target: p => ({ uid: p.uid, schema: p.name }) },
    'delete-schema': { action: 'drop-schema', target: p => ({ uid: p.uid, schema: p.database }) }
 };

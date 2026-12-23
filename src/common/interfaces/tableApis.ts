@@ -1,3 +1,5 @@
+import { DataFileParams } from './dataFiles';
+
 export interface TableUpdateParams {
    uid: string;
    schema: string;
@@ -57,3 +59,6 @@ export interface InsertRowsParams {
    fields: Record<string, string>;
    locale: string; // key of allFakers in @faker-js/faker
 }
+
+/** "Insert rows" with some columns from a file (`group: 'file'`, `params.column`: its column) */
+export type FileImportParams = Omit<InsertRowsParams, 'repeat'> & { file: DataFileParams };

@@ -12,7 +12,7 @@ export interface ReadOptions {
    /** Rows passed to `onBlock` at a time */
    blockSize?: number;
    /** Awaited before reading on: the rows are written while the file waits */
-   onBlock: (rows: FileRow[]) => Promise<void>;
+   onBlock: (rows: FileRow[], columns: DataFileColumn[]) => Promise<void>;
    signal?: AbortSignal;
 }
 
@@ -71,7 +71,7 @@ export class DataFileReader {
                   block.push(row as FileRow);
                   if (block.length === blockSize) {
                      if (signal?.aborted) throw abortError();
-                     await onBlock(block);
+                     await onBlock(block, columns);
                      rows += block.length;
                      block = [];
                   }
@@ -79,7 +79,7 @@ export class DataFileReader {
             }
             if (signal?.aborted) throw abortError();
             if (block.length) {
-               await onBlock(block);
+               await onBlock(block, columns);
                rows += block.length;
             }
             return { columns, rows };

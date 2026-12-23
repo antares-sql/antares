@@ -1,12 +1,13 @@
 import { QueryParams } from 'common/interfaces/antares';
 import { DataFileParams, ParquetExportParams, RowsSource } from 'common/interfaces/dataFiles';
 import { DataSummaryParams } from 'common/interfaces/dataSummary';
-import { InsertRowsParams } from 'common/interfaces/tableApis';
+import { FileImportParams, InsertRowsParams } from 'common/interfaces/tableApis';
 import { changesData } from 'common/libs/sqlStatementSummary';
 import { ipcMain } from 'electron';
 import * as fs from 'fs';
 
 import { dataFileReader } from '../libs/dataImport/DataFileReader';
+import { importFile } from '../libs/dataImport/fileImport';
 import { DatabaseClient, requireCapability } from '../libs/db/core/contracts';
 import { formatValue, rowValueCondition, rowValueLiteral } from '../libs/db/core/formatValue';
 import { displayRow, generateRowValues, loadForeignSamples, toSqlRow } from '../libs/fakeRows';
@@ -287,6 +288,43 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
    handle('get-data-file-query', ({ uid, ...params }) => requireCapability(connections[uid], 'dataFiles').getDataFileQuery(params));
 
    handle('preview-data-file', ({ uid, ...params }) => requireCapability(connections[uid], 'dataFiles').previewDataFile(params));
+
+   /**
+    * Rows of a file into a table (the other columns as in "Insert rows"): a background task, one import at a time per
+    * connection, in a transaction undone at the first error or when cancelled. Resolves to the rows written.
+    */
+   handle('import-table-file', async ({ taskId, ...params }: FileImportParams & { taskId?: string }) => {
+      assertNotBusy(tasks, 'import-table-file', params);
+      if (tasks.runningImport(params.uid)) throw new Error('An import is already running on this connection');
+
+      const { uid, schema, table } = params;
+      const controller = new AbortController();
+      const { id } = tasks.start({
+         id: taskId,
+         kind: 'import-file',
+         uid,
+         schema,
+         tables: [table],
+         file: params.file.file,
+         busy: [{ uid, schema, table, use: 'import-table' }]
+      }, { cancel: () => controller.abort() });
+
+      try {
+         const rows = await importFile(connections[uid], params, {
+            reader: dataFileReader,
+            tabUid: `import-${id}`,
+            signal: controller.signal,
+            onProgress: progress => tasks.progress(id, progress)
+         });
+         tasks.finish(id, 'completed');
+         return rows;
+      }
+      catch (err) {
+         const cancelled = controller.signal.aborted;
+         tasks.finish(id, cancelled ? 'cancelled' : 'error', cancelled ? undefined : err.message ?? String(err));
+         throw err;
+      }
+   });
 
    /** Files to import: read apart from the connection, the same way for every engine */
    handle('preview-import-file', (params: DataFileParams) => dataFileReader.preview(params));
