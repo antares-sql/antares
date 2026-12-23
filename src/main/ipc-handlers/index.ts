@@ -7,6 +7,7 @@ import { electronHelpEnvironment } from '../libs/ai/helpEnvironment';
 import { createTabBridge } from '../libs/ai/tabBridge';
 import { DatabaseClient } from '../libs/db/core/contracts';
 import { registerSshKnownHosts } from '../libs/misc/sshKnownHosts';
+import { taskRegistry } from '../libs/tasks/TaskRegistry';
 import ai from './ai';
 import application from './application';
 import connection from './connection';
@@ -17,6 +18,7 @@ import schedulers from './schedulers';
 import schema from './schema';
 import sequences from './sequences';
 import tables from './tables';
+import tasks from './tasks';
 import triggers from './triggers';
 import updates from './updates';
 import users from './users';
@@ -58,8 +60,20 @@ function registerAi () {
    return manager;
 }
 
+/** Every change of a background task reaches the windows: their store mirrors the registry */
+function registerTasks () {
+   const send = (channel: string, payload: unknown) => {
+      for (const window of BrowserWindow.getAllWindows())
+         window.webContents.send(channel, payload);
+   };
+   taskRegistry.onChange(task => send('task-update', task));
+   taskRegistry.onRemove(id => send('task-removed', id));
+   tasks();
+}
+
 export default () => {
    registerSshKnownHosts();
+   registerTasks();
    const aiManager = registerAi();
 
    connection(connections, ipcMain, uid => {

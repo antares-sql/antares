@@ -346,9 +346,9 @@
 <script setup lang="ts">
 import { ClientCode, SchemaInfos } from 'common/interfaces/antares';
 import { Customizations } from 'common/interfaces/customizations';
-import { ExportOptions, ExportState } from 'common/interfaces/exporter';
+import { ExportOptions } from 'common/interfaces/exporter';
 import { formatDateTime } from 'common/libs/dates';
-import { ipcRenderer, IpcRendererEvent } from 'electron';
+import { uidGen } from 'common/libs/uidGen';
 import * as fs from 'fs';
 import * as path from 'path';
 import { storeToRefs } from 'pinia';
@@ -367,6 +367,7 @@ import { useConsoleStore } from '@/stores/console';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useSchemaExportStore } from '@/stores/schemaExport';
 import { useSettingsStore } from '@/stores/settings';
+import { useTasksStore } from '@/stores/tasks';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 const emit = defineEmits(['close']);
@@ -376,6 +377,7 @@ const { addNotification } = useNotificationsStore();
 const workspacesStore = useWorkspacesStore();
 const schemaExportStore = useSchemaExportStore();
 const settingsStore = useSettingsStore();
+const tasksStore = useTasksStore();
 
 const { getSelected: selectedWorkspace } = storeToRefs(workspacesStore);
 
@@ -393,8 +395,26 @@ const isExporting = ref(false);
 /** The export completed: only the close button is left */
 const isExported = ref(false);
 const isRefreshing = ref(false);
-const progressPercentage = ref(0);
-const progressStatus = ref('');
+/** The export is a background task: its progress is in the tasks store */
+const taskId = ref('');
+const task = computed(() => tasksStore.getTask(taskId.value));
+const progressPercentage = computed(() => task.value?.progress.percentage ?? 0);
+/** Outcome shown once it ended (aborted, completed, the error) */
+const endStatus = ref('');
+const progressStatus = computed(() => {
+   if (endStatus.value) return endStatus.value;
+   const item = task.value?.progress.item;
+   switch (task.value?.progress.op) {
+      case 'PROCESSING':
+         return t('database.processingTableExport', { table: item });
+      case 'FETCH':
+         return t('database.fetchingTableExport', { table: item });
+      case 'WRITE':
+         return t('database.writingTableExport', { table: item });
+      default:
+         return '';
+   }
+});
 const tables: Ref<{
    table: string;
    includeStructure: boolean;
@@ -459,8 +479,11 @@ const confirmOverwrite = () => {
 
 const runExport = async (overwrite: boolean) => {
    isExporting.value = true;
+   endStatus.value = '';
+   taskId.value = uidGen('T');
    const { uid, client } = currentWorkspace.value;
    const params = {
+      taskId: taskId.value,
       uid,
       type: client,
       schema: selectedSchema.value,
@@ -468,7 +491,7 @@ const runExport = async (overwrite: boolean) => {
       overwrite,
       tables: [...tables.value],
       ...options.value
-   } as ExportOptions & { uid: string; type: ClientCode; overwrite: boolean };
+   } as ExportOptions & { uid: string; type: ClientCode; overwrite: boolean; taskId: string };
 
    settingsStore.changeExportDirectory(path.dirname(outputFile.value));
 
@@ -476,11 +499,11 @@ const runExport = async (overwrite: boolean) => {
       const { status, response } = await Schema.export(params);
 
       if (status === 'success') {
-         progressStatus.value = response.cancelled ? t('general.aborted') : t('general.completed');
+         endStatus.value = response.cancelled ? t('general.aborted') : t('general.completed');
          isExported.value = !response.cancelled;
       }
       else {
-         progressStatus.value = response;
+         endStatus.value = response;
          addNotification({ status: 'error', message: response });
          useConsoleStore().putLog('debug', {
             level: 'error',
@@ -503,27 +526,11 @@ const runExport = async (overwrite: boolean) => {
    isExporting.value = false;
 };
 
-const updateProgress = (event: IpcRendererEvent, state: ExportState) => {
-   progressPercentage.value = Number((state.currentItemIndex / state.totalItems * 100).toFixed(1));
-   switch (state.op) {
-      case 'PROCESSING':
-         progressStatus.value = t('database.processingTableExport', { table: state.currentItem });
-         break;
-      case 'FETCH':
-         progressStatus.value = t('database.fetchingTableExport', { table: state.currentItem });
-         break;
-      case 'WRITE':
-         progressStatus.value = t('database.writingTableExport', { table: state.currentItem });
-         break;
-   }
-};
-
 const closeModal = async () => {
    let willClose = true;
    if (isExporting.value) {
       willClose = false;
-      const { response } = await Schema.abortExport();
-      willClose = response.willAbort;
+      willClose = await tasksStore.cancel(taskId.value, true);
    }
 
    if (willClose)
@@ -622,13 +629,10 @@ const defaultDirectory = async () => {
       if (val)
          options.value.includes[feat] = !selectedTable.value;
    });
-
-   ipcRenderer.on('export-progress', updateProgress);
 })();
 
 onBeforeUnmount(() => {
    window.removeEventListener('keydown', onKey);
-   ipcRenderer.off('export-progress', updateProgress);
 });
 
 </script>

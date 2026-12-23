@@ -2,8 +2,6 @@
 
 exports[`IPC handlers > registers every channel once 1`] = `
 [
-  "abort-export",
-  "abort-import-sql",
   "alter-function",
   "alter-materialized-view",
   "alter-routine",
@@ -16,7 +14,9 @@ exports[`IPC handlers > registers every channel once 1`] = `
   "alter-user-type",
   "alter-view",
   "attach-database",
+  "cancel-task",
   "check-connection",
+  "clear-tasks",
   "commit-tab",
   "connect",
   "create-database-file",
@@ -78,6 +78,7 @@ exports[`IPC handlers > registers every channel once 1`] = `
   "get-table-ddl",
   "get-table-indexes",
   "get-table-options",
+  "get-tasks",
   "get-trigger-informations",
   "get-user-details",
   "get-user-type-informations",

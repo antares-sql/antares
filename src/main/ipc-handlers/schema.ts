@@ -1,5 +1,8 @@
+import { ExportState, TableParams } from 'common/interfaces/exporter';
+import { ImportState } from 'common/interfaces/importer';
+import { NewTask, TaskError } from 'common/interfaces/tasks';
 import * as workers from 'common/interfaces/workers';
-import { app, dialog, ipcMain } from 'electron';
+import { app, ipcMain } from 'electron';
 import * as fs from 'fs';
 import { Worker } from 'worker_threads';
 
@@ -8,18 +11,18 @@ import { getSchemaDiagram } from '../libs/db/core/schemaDiagram';
 import { scriptContextOf } from '../libs/db/core/scriptError';
 import { getEngine } from '../libs/db/EngineRegistry';
 import { validateSender } from '../libs/misc/validateSender';
+import { TaskRegistry, taskRegistry } from '../libs/tasks/TaskRegistry';
 import { LocalTransfer, TransferWorker } from '../workers/LocalTransfer';
 import { createExportTask, createImportTask } from '../workers/transferTask';
-import { createHandle, IpcMainLike } from './handle';
+import { createHandle, IpcEnvelope, IpcMainLike, UNAUTHORIZED } from './handle';
 
 /** Workers can't load `electron`: what they need from it comes from here */
 const getWorkerData = (): workers.WorkerData => ({ logsPath: app.getPath('logs') });
 
-export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = ipcMain) => {
-   const handle = createHandle(ipc);
+const round = (n: number) => Number(n.toFixed(1));
 
-   let exporter: TransferWorker = null;
-   let importer: TransferWorker = null;
+export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = ipcMain, tasks: TaskRegistry = taskRegistry) => {
+   const handle = createHandle(ipc);
 
    handle('create-schema', async (params) => {
       await requireCapability(connections[params.uid], 'schemas').createSchema(params);
@@ -142,203 +145,127 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
       }
    });
 
-   ipc.handle('export', (event, { uid, type, tables, overwrite, ...rest }) => {
-      if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
+   /**
+    * Runs an export or an import on a worker thread (or in main for `transfersInMain` engines) as a task of the
+    * registry: its progress, errors and end are there. The answer comes when it ends.
+    */
+   const runTransfer = (task: NewTask, worker: TransferWorker, init: unknown) => new Promise<IpcEnvelope>(resolve => {
+      const { id } = tasks.start(task, { cancel: () => worker.postMessage({ type: 'cancel' }) });
+      const end = (status: 'completed' | 'cancelled' | 'error', envelope: IpcEnvelope) => {
+         tasks.finish(id, status, status === 'error' ? String(envelope.response) : undefined);
+         resolve(envelope);
+      };
 
-      if (exporter !== null)
-         return { status: 'error', response: 'An export is already running' };
+      worker.postMessage(init);
 
-      return new Promise((resolve/*, reject */) => {
-         (async () => {
-            // Read before the worker exists: a failure here must not leave an export "running" forever
-            const config = await requireCapability(connections[uid], 'dbConfig').getDbConfig();
+      worker.on('message', (message: workers.WorkerIpcMessage) => {
+         const { type, payload } = message;
 
-            // The renderer asks the user (localized) before replacing a file: without that
-            // confirmation an existing file is never overwritten, the export ends as cancelled
-            if (overwrite !== true && fs.existsSync(rest.outputFile)) {
-               resolve({ status: 'success', response: { cancelled: true } });
-               return;
+         switch (type) {
+            case 'export-progress': {
+               const state = payload as ExportState;
+               tasks.progress(id, {
+                  percentage: state.totalItems ? round(state.currentItemIndex / state.totalItems * 100) : undefined,
+                  op: state.op,
+                  item: state.currentItem
+               });
+               break;
             }
-
-            // Init exporter thread
-            const worker: TransferWorker = getEngine(type).transfersInMain
-               ? new LocalTransfer(createExportTask)
-               // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-               // @ts-ignore
-               : new Worker(new URL('../workers/exporter', import.meta.url), { workerData: getWorkerData() });
-            exporter = worker;
-            // Events of this worker must not touch a newer one started in the meantime
-            const release = () => {
-               if (exporter === worker) exporter = null;
-            };
-
-            worker.postMessage({
-               type: 'init',
-               client: {
-                  name: type,
-                  config
-               },
-               tables,
-               options: rest
-            });
-
-            // Exporter message listener
-            worker.on('message', (message: workers.WorkerIpcMessage) => {
-               const { type, payload } = message;
-
-               switch (type) {
-                  case 'export-progress':
-                     event.sender.send('export-progress', payload);
-                     break;
-                  case 'end':
-                     // The worker closes its connection and exits: terminate it only if it hangs
-                     release();
-                     setTimeout(() => worker.terminate(), 10000).unref();
-                     resolve({ status: 'success', response: payload });
-                     break;
-                  case 'cancel': // aborted by the user (abort-export)
-                     release();
-                     worker.terminate();
-                     resolve({ status: 'success', response: { cancelled: true } });
-                     break;
-                  case 'error':
-                     release();
-                     worker.terminate();
-                     resolve({ status: 'error', response: payload });
-                     break;
-               }
-            });
-
-            // An uncaught error or a crash (e.g. out of memory) of the thread: without these the UI waits forever
-            worker.on('error', err => {
-               release();
-               resolve({ status: 'error', response: err.toString() });
-            });
-
-            worker.on('exit', code => {
-               release();
-               resolve({ status: 'error', response: `Operation ended with code: ${code}` });
-            });
-         })().catch(err => resolve({ status: 'error', response: String(err) }));
-      });
-   });
-
-   ipc.handle('abort-export', async (event) => {
-      if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
-
-      let willAbort = false;
-
-      if (exporter) {
-         const result = await dialog.showMessageBox({
-            type: 'warning',
-            message: 'Are you sure you want to abort the export',
-            buttons: ['Cancel', 'Abort'],
-            defaultId: 0,
-            cancelId: 0
-         });
-
-         if (result.response === 1) {
-            willAbort = true;
-            exporter.postMessage({ type: 'cancel' });
+            case 'import-progress': {
+               const state = payload as ImportState;
+               tasks.progress(id, { percentage: round(Number(state.percentage)), queryCount: Number(state.queryCount) });
+               break;
+            }
+            case 'query-error':
+               tasks.addError(id, payload as TaskError);
+               break;
+            case 'end':
+               // The worker closes its connection and exits: terminate it only if it hangs
+               setTimeout(() => worker.terminate(), 10000).unref();
+               end('completed', { status: 'success', response: payload });
+               break;
+            case 'cancel': // aborted by the user (cancel-task)
+               worker.terminate();
+               end('cancelled', { status: 'success', response: { cancelled: true } });
+               break;
+            case 'error':
+               worker.terminate();
+               end('error', { status: 'error', response: payload });
+               break;
          }
-      }
-
-      return { status: 'success', response: { willAbort } };
-   });
-
-   ipc.handle('import-sql', async (event, options) => {
-      if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
-
-      if (importer !== null)
-         return { status: 'error', response: 'An import is already running' };
-
-      return new Promise((resolve/*, reject */) => {
-         (async () => {
-            const dbConfig = await requireCapability(connections[options.uid], 'dbConfig').getDbConfig();
-
-            // Init importer thread
-            const worker: TransferWorker = getEngine(options.type).transfersInMain
-               ? new LocalTransfer(createImportTask)
-               // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-               // @ts-ignore
-               : new Worker(new URL('../workers/importer', import.meta.url), { workerData: getWorkerData() });
-            importer = worker;
-            // Events of this worker must not touch a newer one started in the meantime
-            const release = () => {
-               if (importer === worker) importer = null;
-            };
-
-            worker.postMessage({
-               type: 'init',
-               dbConfig,
-               options
-            });
-
-            // Importer message listener
-            worker.on('message', (message: workers.WorkerIpcMessage) => {
-               const { type, payload } = message;
-
-               switch (type) {
-                  case 'import-progress':
-                     event.sender.send('import-progress', payload);
-                     break;
-                  case 'query-error':
-                     event.sender.send('query-error', payload);
-                     break;
-                  case 'end':
-                     // The worker closes its connection and exits: terminate it only if it hangs
-                     release();
-                     setTimeout(() => worker.terminate(), 10000).unref();
-                     resolve({ status: 'success', response: payload });
-                     break;
-                  case 'cancel': // aborted by the user (abort-import-sql)
-                     release();
-                     worker.terminate();
-                     resolve({ status: 'success', response: { cancelled: true } });
-                     break;
-                  case 'error':
-                     release();
-                     worker.terminate();
-                     resolve({ status: 'error', response: payload });
-                     break;
-               }
-            });
-
-            // An uncaught error or a crash (e.g. out of memory) of the thread: without these the UI waits forever
-            worker.on('error', err => {
-               release();
-               resolve({ status: 'error', response: err.toString() });
-            });
-
-            worker.on('exit', code => {
-               release();
-               resolve({ status: 'error', response: `Operation ended with code: ${code}` });
-            });
-         })().catch(err => resolve({ status: 'error', response: String(err) }));
       });
+
+      // An uncaught error or a crash (e.g. out of memory) of the thread: without these the UI waits forever
+      worker.on('error', err => end('error', { status: 'error', response: err.toString() }));
+      worker.on('exit', code => end('error', { status: 'error', response: `Operation ended with code: ${code}` }));
    });
 
-   ipc.handle('abort-import-sql', async (event) => {
-      if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
+   ipc.handle('export', async (event, { uid, type, tables: exported, overwrite, taskId, ...rest }) => {
+      if (!validateSender(event.senderFrame)) return UNAUTHORIZED;
 
-      let willAbort = false;
+      try {
+         // Read before the task exists: a failure here must not leave an export "running" forever
+         const config = await requireCapability(connections[uid], 'dbConfig').getDbConfig();
 
-      if (importer) {
-         const result = await dialog.showMessageBox({
-            type: 'warning',
-            message: 'Are you sure you want to abort the import',
-            buttons: ['Cancel', 'Abort'],
-            defaultId: 0,
-            cancelId: 0
+         // The renderer asks the user (localized) before replacing a file: without that
+         // confirmation an existing file is never overwritten, the export ends as cancelled
+         if (overwrite !== true && fs.existsSync(rest.outputFile))
+            return { status: 'success', response: { cancelled: true } };
+
+         const worker: TransferWorker = getEngine(type).transfersInMain
+            ? new LocalTransfer(createExportTask)
+            // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+            // @ts-ignore
+            : new Worker(new URL('../workers/exporter', import.meta.url), { workerData: getWorkerData() });
+
+         const used = (exported as TableParams[] ?? []).filter(t => t.includeStructure || t.includeContent || t.includeDropStatement);
+         return await runTransfer({
+            id: taskId,
+            kind: 'export',
+            uid,
+            schema: rest.schema,
+            tables: used.map(t => t.table),
+            file: rest.outputFile,
+            busy: used.map(t => ({ uid, schema: rest.schema, table: t.table, use: 'export' as const }))
+         }, worker, {
+            type: 'init',
+            client: { name: type, config },
+            tables: exported,
+            options: rest
          });
-
-         if (result.response === 1) {
-            willAbort = true;
-            importer.postMessage({ type: 'cancel' });
-         }
       }
+      catch (err) {
+         return { status: 'error', response: String(err) };
+      }
+   });
 
-      return { status: 'success', response: { willAbort } };
+   ipc.handle('import-sql', async (event, { taskId, ...options }) => {
+      if (!validateSender(event.senderFrame)) return UNAUTHORIZED;
+
+      if (tasks.runningImport(options.uid))
+         return { status: 'error', response: 'An import is already running on this connection' };
+
+      try {
+         const dbConfig = await requireCapability(connections[options.uid], 'dbConfig').getDbConfig();
+
+         const worker: TransferWorker = getEngine(options.type).transfersInMain
+            ? new LocalTransfer(createImportTask)
+            // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+            // @ts-ignore
+            : new Worker(new URL('../workers/importer', import.meta.url), { workerData: getWorkerData() });
+
+         return await runTransfer({
+            id: taskId,
+            kind: 'import-sql',
+            uid: options.uid,
+            schema: options.schema,
+            file: options.file,
+            busy: [{ uid: options.uid, schema: options.schema, use: 'import-schema' }]
+         }, worker, { type: 'init', dbConfig, options });
+      }
+      catch (err) {
+         return { status: 'error', response: String(err) };
+      }
    });
 
    ipc.handle('kill-tab-query', async (event, { uid, tabUid }) => {

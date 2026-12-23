@@ -64,6 +64,7 @@ import { useConnectionsStore } from '@/stores/connections';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useSchemaExportStore } from '@/stores/schemaExport';
 import { uiFontSizes, useSettingsStore } from '@/stores/settings';
+import { useTasksStore } from '@/stores/tasks';
 import { useThemesStore } from '@/stores/themes';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
@@ -150,6 +151,8 @@ watch(uiFontSize, () => {
 onMounted(syncTitleBar);
 
 onMounted(() => {
+   useTasksStore().init();
+
    const { storageError } = connectionsStore;
    if (storageError) {
       useNotificationsStore().addNotification({

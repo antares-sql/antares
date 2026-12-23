@@ -119,20 +119,16 @@ export default class {
       return ipcRenderer.invoke('raw-query', unproxify(params));
    }
 
-   /** `overwrite`: the user confirmed replacing an existing output file */
-   static export (params: ExportOptions & {uid: string; type: ClientCode; overwrite?: boolean}): Promise<IpcResponse> {
+   /**
+    * Runs as the background task `taskId` (state in the `tasks` store), answers when it ends.
+    * `overwrite`: the user confirmed replacing an existing output file
+    */
+   static export (params: ExportOptions & {uid: string; type: ClientCode; overwrite?: boolean; taskId: string}): Promise<IpcResponse> {
       return ipcRenderer.invoke('export', unproxify(params));
    }
 
-   static abortExport (): Promise<IpcResponse> {
-      return ipcRenderer.invoke('abort-export');
-   }
-
-   static import (params: ImportOptions): Promise<IpcResponse> {
+   /** Runs as the background task `taskId` (state in the `tasks` store), answers when it ends */
+   static import (params: ImportOptions & { taskId: string }): Promise<IpcResponse> {
       return ipcRenderer.invoke('import-sql', unproxify(params));
-   }
-
-   static abortImport (): Promise<IpcResponse> {
-      return ipcRenderer.invoke('abort-import-sql');
    }
 }

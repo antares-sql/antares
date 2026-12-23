@@ -62,11 +62,10 @@
 </template>
 
 <script setup lang="ts">
-import { ImportState } from 'common/interfaces/importer';
 import { formatDateTime } from 'common/libs/dates';
-import { ipcRenderer, IpcRendererEvent } from 'electron';
+import { uidGen } from 'common/libs/uidGen';
 import { storeToRefs } from 'pinia';
-import { computed, onBeforeUnmount, Ref, ref } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
@@ -74,6 +73,7 @@ import { useFocusTrap } from '@/composables/useFocusTrap';
 import Schema from '@/ipc-api/Schema';
 import { useConsoleStore } from '@/stores/console';
 import { useNotificationsStore } from '@/stores/notifications';
+import { useTasksStore } from '@/stores/tasks';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
@@ -81,6 +81,7 @@ const { t } = useI18n();
 const { trapRef } = useFocusTrap({ disableAutofocus: true });
 
 const { addNotification } = useNotificationsStore();
+const tasksStore = useTasksStore();
 const workspacesStore = useWorkspacesStore();
 
 const { getSelected: selectedWorkspace } = storeToRefs(workspacesStore);
@@ -95,11 +96,14 @@ const emit = defineEmits(['close']);
 
 const sqlFile = ref('');
 const isImporting = ref(false);
-const progressPercentage = ref(0);
-const queryCount = ref(0);
 const completed = ref(false);
 const progressStatus = ref('Reading');
-const queryErrors: Ref<{time: string; message: string}[]> = ref([]);
+/** The import is a background task: its progress and errors are in the tasks store */
+const taskId = ref('');
+const task = computed(() => tasksStore.getTask(taskId.value));
+const progressPercentage = computed(() => task.value?.progress.percentage ?? 0);
+const queryCount = computed(() => task.value?.progress.queryCount ?? 0);
+const queryErrors = computed(() => task.value?.errors ?? []);
 
 const currentWorkspace = computed(() => getWorkspace(selectedWorkspace.value));
 
@@ -114,7 +118,9 @@ const startImport = async (file: string) => {
    sqlFile.value = file;
 
    const { uid, client } = currentWorkspace.value;
+   taskId.value = uidGen('T');
    const params = {
+      taskId: taskId.value,
       uid,
       type: client,
       schema: props.selectedSchema,
@@ -153,21 +159,11 @@ const startImport = async (file: string) => {
    isImporting.value = false;
 };
 
-const updateProgress = (event: IpcRendererEvent, state: ImportState) => {
-   progressPercentage.value = parseFloat(Number(state.percentage).toFixed(1));
-   queryCount.value = Number(state.queryCount);
-};
-
-const handleQueryError = (event: IpcRendererEvent, err: { time: string; message: string }) => {
-   queryErrors.value.push(err);
-};
-
 const closeModal = async () => {
    let willClose = true;
    if (isImporting.value) {
       willClose = false;
-      const { response } = await Schema.abortImport();
-      willClose = response.willAbort;
+      willClose = await tasksStore.cancel(taskId.value, true);
    }
 
    if (willClose)
@@ -182,13 +178,8 @@ const onKey = (e: KeyboardEvent) => {
 
 window.addEventListener('keydown', onKey);
 
-ipcRenderer.on('import-progress', updateProgress);
-ipcRenderer.on('query-error', handleQueryError);
-
 onBeforeUnmount(() => {
    window.removeEventListener('keydown', onKey);
-   ipcRenderer.off('import-progress', updateProgress);
-   ipcRenderer.off('query-error', handleQueryError);
 });
 
 defineExpose({ startImport });
