@@ -61,7 +61,7 @@ export class DataFileReader {
 
    async count (params: DataFileParams): Promise<number> {
       return await this._withConnection(async (connection, files) => {
-         const { source } = await files.open(params);
+         const { source } = await files.importSource(params);
          const result = await connection.runAndReadAll(`SELECT count(*) AS n FROM ${source}`);
          return Number(result.getRowsJS()[0][0]);
       });
@@ -70,9 +70,9 @@ export class DataFileReader {
    /** Length of the longest value of each column, as it will be read: to size the columns of a new table */
    async textLengths (params: DataFileParams): Promise<Record<string, number>> {
       return await this._withConnection(async (connection, files) => {
-         const { source, columns } = await files.open(params);
+         const { source, columns, values } = await files.importSource(params);
          if (!columns.length) return {};
-         const lengths = textColumns(columns, params.nestedAsJson).map((text, i) => `coalesce(max(length(${text})), 0) AS c${i}`);
+         const lengths = (values ?? textColumns(columns, params.nestedAsJson)).map((text, i) => `coalesce(max(length(${text})), 0) AS c${i}`);
          const row = (await connection.runAndReadAll(`SELECT ${lengths.join(', ')} FROM ${source}`)).getRowsJS()[0];
          return Object.fromEntries(columns.map(({ name }, i) => [name, Number(row[i])]));
       });
@@ -81,8 +81,8 @@ export class DataFileReader {
    /** All the rows of the file, values as text (null for the empty ones), in blocks. Resolves to the rows read */
    async read (params: DataFileParams, { blockSize = 1000, onBlock, signal }: ReadOptions): Promise<{ columns: DataFileColumn[]; rows: number }> {
       return await this._withConnection(async (connection, files) => {
-         const { source, columns } = await files.open(params);
-         const result = await connection.stream(`SELECT ${textColumns(columns, params.nestedAsJson).join(', ')} FROM ${source}`);
+         const { source, columns, values } = await files.importSource(params);
+         const result = await connection.stream(`SELECT ${(values ?? textColumns(columns, params.nestedAsJson)).join(', ')} FROM ${source}`);
          let block: FileRow[] = [];
          let rows = 0;
 

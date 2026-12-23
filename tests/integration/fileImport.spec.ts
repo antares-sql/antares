@@ -93,6 +93,33 @@ for (const engine of getTestEngines()) {
          expect(tasks.get('bad').status).toBe('error');
       });
 
+      it('imports numbers with the decimal comma and dates of another format as the preview shows them', async () => {
+         const typed = engine.name === 'firebird' ? q('IT_FILE_TYPED') : `${q(schema)}.${q('it_file_typed')}`;
+         await client.raw(`DROP TABLE ${typed}`).catch((): null => null);
+         await client.raw(`CREATE TABLE ${typed} (${q('id')} ${types.int} NOT NULL PRIMARY KEY, ${q('price')} DECIMAL(10,2), ${q('day')} DATE)`);
+         const file = path.join(dir, `typed-${engine.name}.csv`);
+         fs.writeFileSync(file, 'id;price;day\n1;1.234,50;31/12/2024\n2;2,30;01/02/2025\n');
+         const column = (name: string) => ({ group: 'file', method: '', params: { column: name }, value: null as unknown, length: 0 });
+         try {
+            const result = await ipc.invoke('import-table-file', {
+               uid,
+               schema,
+               table: engine.name === 'firebird' ? 'IT_FILE_TYPED' : 'it_file_typed',
+               locale: 'en',
+               fields: { id: types.int, price: 'DECIMAL', day: 'DATE' },
+               row: { id: column('id'), price: column('price'), day: column('day') },
+               file: { file },
+               taskId: 'typed'
+            });
+            expect(result).toEqual({ status: 'success', response: 2 });
+            const { rows } = await client.raw(`SELECT COUNT(*) AS n FROM ${typed} WHERE (${q('id')} = 1 AND ${q('price')} = 1234.5 AND ${q('day')} = ${client.dialect.dateTimeLiteral('2024-12-31')}) OR (${q('id')} = 2 AND ${q('price')} = 2.3 AND ${q('day')} = ${client.dialect.dateTimeLiteral('2025-02-01')})`, { schema });
+            expect(Number(Object.values(rows[0])[0])).toBe(2);
+         }
+         finally {
+            await client.raw(`DROP TABLE ${typed}`).catch((): null => null);
+         }
+      });
+
       it('cancelled: no rows', async () => {
          await client.raw(`DELETE FROM ${table()}`, { schema });
          const importing = ipc.invoke('import-table-file', { ...params(bigFile), taskId: 'stop' });

@@ -3,6 +3,9 @@ import { isCsvFile } from 'common/libs/fileDatabases';
 import { open } from 'fs/promises';
 
 import {
+   CsvFormats,
+   csvFormatsQuery,
+   csvTextValue,
    DataFileColumn,
    dataFileSource,
    DEFAULT_CSV,
@@ -98,6 +101,23 @@ export class DuckDBFileInspector {
       const options = await this.fileOptions(params);
       const source = await this.fileSource(params.file, options);
       return { options, source, columns: await this.describe(source) };
+   }
+
+   /**
+    * Source and values of a file to import. A CSV is read as written, so that no value further on than the rows DuckDB
+    * samples can stop the import or lose digits; its values come as in the preview (`csvTextValue`). The other files
+    * have their own types. `values` is null for them: each column is given as text by the reader
+    */
+   async importSource (params: DataFileParams): Promise<{ source: string; columns: DataFileColumn[]; values: string[] | null }> {
+      const { options, source, columns } = await this.open(params);
+      if (!options) return { source, columns, values: null };
+
+      const [formats] = await this._runner.rows(csvFormatsQuery(this._dialect, params.file, options)) as CsvFormats[];
+      return {
+         source: dataFileSource(this._dialect, params.file, options, { text: true }),
+         columns,
+         values: columns.map(column => csvTextValue(this._dialect, column, options, formats ?? {}))
+      };
    }
 
    async preview (params: DataFileParams): Promise<DataFilePreview> {

@@ -90,6 +90,40 @@ describe.runIf(hasDuckDB)('data file reader', () => {
       expect(blocks[2][499]).toEqual(['2499', null]);
    });
 
+   /** Every value of a column read for an import */
+   const readColumn = async (file: string, column: number) => {
+      const values: (string | null)[] = [];
+      await reader.read({ file }, { onBlock: async block => {
+         values.push(...block.map(row => row[column]));
+      } });
+      return values;
+   };
+
+   it('reads as written a column whose values change type after the rows DuckDB samples', async () => {
+      // Large enough for the samples of DuckDB, taken along the file, to miss the one text
+      const lines = Array.from({ length: 400000 }, (_, i) => `${i === 250000 ? 'A12' : i},some text to make the file long`);
+      const file = write('late-text.csv', ['code,name', ...lines].join('\n'));
+      const codes = await readColumn(file, 0);
+      expect(codes.length).toBe(400000);
+      expect(codes[250000]).toBe('A12');
+      expect(codes[249999]).toBe('249999');
+   });
+
+   it('keeps every digit of the numbers, also with the decimal comma', async () => {
+      const dot = write('digits.csv', 'id,n\n1,0.12345678901234567890123\n2,1.50\n');
+      expect(await readColumn(dot, 1)).toEqual(['0.12345678901234567890123', '1.50']);
+      const comma = write('digits-comma.csv', 'id;n\n1;12.345.678.901.234,56\n2;2,30\n3;7\n');
+      expect(await readColumn(comma, 1)).toEqual(['12345678901234.56', '2.30', '7']);
+   });
+
+   it('gives the dates of the file format as ISO, keeping as written the ones that don\'t follow it', async () => {
+      const lines = Array.from({ length: 400000 }, (_, i) => `${i},${i === 250000 ? 'sometime' : '31/12/2024'},some text to make the file long`);
+      const file = write('dates.csv', ['id,day,note', ...lines].join('\n'));
+      const days = await readColumn(file, 1);
+      expect(days[0]).toBe('2024-12-31');
+      expect(days[250000]).toBe('sometime');
+   });
+
    it('stops when aborted', async () => {
       const file = write('abort.csv', ['a', ...Array.from({ length: 3000 }, (_, i) => String(i))].join('\n'));
       const controller = new AbortController();
