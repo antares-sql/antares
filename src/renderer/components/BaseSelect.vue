@@ -44,6 +44,7 @@
          >{{ currentOptionLabel }}</slot><template v-else-if="multiple && currentOptionLabel !== undefined">{{ currentOptionLabel }}</template><template v-else>{{ placeholder }}</template></span>
       </div>
       <Transition :name="animation">
+         <!-- Clicks in the list cancelled: inside a <label> they would focus the search input, opening it again -->
          <div
             v-if="isOpen"
             ref="optionList"
@@ -51,6 +52,7 @@
             tabindex="-1"
             @mousedown="isMouseDown = true"
             @mouseup="handleMouseUpEvent()"
+            @click.prevent
          >
             <ul
                :id="listId"
@@ -76,7 +78,7 @@
                      'select__option--selected': !multiple && opt.$type === 'option' && isSelected(opt),
                      'select__option--disabled': opt.disabled
                   }"
-                  @click.stop="select(opt)"
+                  @click.stop.prevent="select(opt)"
                   @mousemove="hightlightedIndex = index"
                >
                   <BaseIcon
