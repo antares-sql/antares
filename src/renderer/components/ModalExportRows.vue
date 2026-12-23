@@ -37,7 +37,7 @@
             <p v-if="isLarge" class="d-flex">
                <BaseIcon
                   icon-name="alert-triangle"
-                  class="mr-1 text-warning"
+                  class="mr-1 text-warning warning-icon"
                   :size="18"
                />
                <span>{{ t(total.count === null ? 'database.exportRowsUnknown' : 'database.exportRowsTakesTime') }}</span>
@@ -45,7 +45,7 @@
             <p v-if="isOverExcel" class="d-flex">
                <BaseIcon
                   icon-name="alert-triangle"
-                  class="mr-1 text-warning"
+                  class="mr-1 text-warning warning-icon"
                   :size="18"
                />
                <span>{{ t('database.exportRowsOverExcel', { rows: localeString(EXCEL_MAX_ROWS) }) }}</span>
@@ -217,6 +217,12 @@ const confirm = () => {
    p {
       align-items: flex-start;
       margin-bottom: 0.4rem;
+   }
+
+   /* Centered on the first line of a text that can wrap */
+   .warning-icon {
+      flex-shrink: 0;
+      margin-top: calc((1lh - 18px) / 2);
    }
 }
 </style>
