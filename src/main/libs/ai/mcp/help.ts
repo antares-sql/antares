@@ -155,6 +155,8 @@ const FEATURES: [keyof Customizations, string][] = [
    ['usersManagement', 'Users management'],
    ['variables', 'Server variables'],
    ['cancelQueries', 'Cancel a running query'],
+   ['explain', 'Plan of a query (Explain query in the Run menu, the context menu of the editor or Ctrl/Cmd+Shift+E): a tree of the steps with their rows and share, the costliest ones marked; a hand-written EXPLAIN in the plan format of the engine is shown the same way'],
+   ['explainAnalyze', 'Real timings of a plan (Measure real timings above the plan): runs the query, asking first when it changes data'],
    ['sshConnection', 'SSH tunnel'],
    ['sslConnection', 'SSL connection'],
    ['connectionString', 'Connection string'],

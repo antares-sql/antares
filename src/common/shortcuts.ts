@@ -1,6 +1,7 @@
 export const shortcutEvents: Record<string, { i18n: string; i18nParam?: string | number; context?: 'tab' | 'main' }> = {
    'run-or-reload': { i18n: 'application.runOrReload', context: 'tab' },
    'run-query-at-cursor': { i18n: 'application.runQueryAtCursor', context: 'tab' },
+   'explain-query': { i18n: 'database.explainQuery', context: 'tab' },
    'open-new-tab': { i18n: 'application.openNewTab', context: 'tab' },
    'close-tab': { i18n: 'application.closeTab', context: 'tab' },
    'reopen-closed-tab': { i18n: 'application.reopenClosedTab' },
@@ -56,6 +57,11 @@ const shortcuts: ShortcutRecord[] = [
    {
       event: 'run-query-at-cursor',
       keys: ['CommandOrControl+Enter'],
+      os: ['darwin', 'linux', 'win32']
+   },
+   {
+      event: 'explain-query',
+      keys: ['CommandOrControl+Shift+E'],
       os: ['darwin', 'linux', 'win32']
    },
    {

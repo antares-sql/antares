@@ -91,6 +91,8 @@ const BASELINE: string[] = [
    'BaseContextMenu.vue:a:close',
    // Processes list: Enter on the focused cell opens the process info
    'ModalProcessesListRow.vue:span:dblClick',
+   // Chevron of a step of the query plan: the tree opens and closes it with the arrow keys
+   'WorkspaceTabQueryPlan.vue:span:toggle',
    // Title bar double click (maximize) is a window manager gesture: the OS shortcuts do the same
    'TheTitleBar.vue:div:toggleFullScreen',
    // Workspace tabs: Enter on the open temporary tab makes it permanent

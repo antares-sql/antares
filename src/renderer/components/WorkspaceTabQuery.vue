@@ -80,6 +80,7 @@
             >
                <div class="workspace-query-buttons">
                   <div
+                     class="run-button"
                      @mouseenter="setCancelButtonVisibility(true)"
                      @mouseleave="setCancelButtonVisibility(false)"
                   >
@@ -107,6 +108,46 @@
                         />
                         <span>{{ t('general.run') }}</span>
                      </button>
+                  </div>
+                  <!-- Always in its place, disabled while running: the same items as the context menu of the editor -->
+                  <div class="dropdown run-menu">
+                     <button
+                        class="btn btn-primary btn-sm dropdown-toggle run-menu-toggle"
+                        :disabled="isQuering || !query"
+                        :title="t('database.moreRunOptions')"
+                        :aria-label="t('database.moreRunOptions')"
+                        tabindex="0"
+                        @focus="refreshRunMenu"
+                     >
+                        <BaseIcon icon-name="caret-down" :size="20" />
+                     </button>
+                     <ul class="menu text-left">
+                        <template v-for="item in runItems" :key="item.action">
+                           <li
+                              v-if="item.separated"
+                              class="divider"
+                              role="separator"
+                           />
+                           <li class="menu-item">
+                              <a
+                                 v-button
+                                 role="menuitem"
+                                 tabindex="-1"
+                                 class="c-hand"
+                                 :class="{ 'disabled': !isQueryRunItemEnabled(item, runMenuState) }"
+                                 :aria-disabled="!isQueryRunItemEnabled(item, runMenuState) || undefined"
+                                 @click="isQueryRunItemEnabled(item, runMenuState) && runAction(item.action)"
+                              >
+                                 <BaseIcon
+                                    :icon-name="item.icon"
+                                    :size="18"
+                                    class="mr-1"
+                                 />
+                                 {{ t(item.i18n) }}
+                              </a>
+                           </li>
+                        </template>
+                     </ul>
                   </div>
                   <div class="commit-group">
                      <button
@@ -393,7 +434,7 @@
             </div>
          </Teleport>
       </div>
-      <WorkspaceTabQueryEmptyState v-if="!results.length && !queryError && !isQuering" :customizations="workspace.customizations" />
+      <WorkspaceTabQueryEmptyState v-if="!results.length && !plan && !queryError && !isQuering" :customizations="workspace.customizations" />
       <div class="workspace-query-results p-relative column col-12">
          <BaseLoader v-if="isQuering" />
          <WorkspaceTabQueryError
@@ -448,9 +489,9 @@
                <div v-radiogroup="t('chart.resultView')" class="btn-group result-view">
                   <div
                      class="btn btn-sm"
-                     :class="showChart ? 'btn-dark' : 'btn-primary'"
+                     :class="showChart || showPlan ? 'btn-dark' : 'btn-primary'"
                      role="radio"
-                     :aria-checked="!showChart"
+                     :aria-checked="!showChart && !showPlan"
                      :title="t('chart.grid')"
                      @click="setResultView('grid')"
                   >
@@ -458,6 +499,19 @@
                      <span class="results-action-label">{{ t('chart.grid') }}</span>
                   </div>
                   <div
+                     v-if="plan"
+                     class="btn btn-sm"
+                     :class="showPlan ? 'btn-primary' : 'btn-dark'"
+                     role="radio"
+                     :aria-checked="showPlan"
+                     :title="t('database.plan')"
+                     @click="setResultView('plan')"
+                  >
+                     <BaseIcon icon-name="list+search" :size="20" />
+                     <span class="results-action-label">{{ t('database.plan') }}</span>
+                  </div>
+                  <div
+                     v-else
                      class="btn btn-sm"
                      :class="[showChart ? 'btn-primary' : 'btn-dark', { disabled: !chartToShow }]"
                      role="radio"
@@ -512,9 +566,16 @@
             :chart="tab.chart"
             @update:chart="updateTabChart({ uid: connection.uid, tab: tab.uid, chart: $event })"
          />
+         <WorkspaceTabQueryPlan
+            v-if="showPlan"
+            ref="queryPlan"
+            :plan="plan"
+            :can-analyze="canAnalyze"
+            @analyze="measurePlan"
+         />
          <WorkspaceTabQueryTable
             v-if="results"
-            v-show="!isQuering && !showChart"
+            v-show="!isQuering && !showChart && !showPlan"
             ref="queryTable"
             :is-quering="isQuering"
             :results="results"
@@ -547,6 +608,27 @@
          </template>
          <template #body>
             {{ t('database.cancelExportRollback') }}
+         </template>
+      </ConfirmModal>
+      <ConfirmModal
+         v-if="isMeasureConfirm"
+         :confirm-text="t('database.runAndMeasure')"
+         :disable-autofocus="true"
+         @confirm="explainQuery({ analyze: true, query: explainedQuery, confirmed: true })"
+         @hide="isMeasureConfirm = false"
+      >
+         <template #header>
+            <div class="d-flex">
+               <BaseIcon
+                  icon-name="alert-triangle"
+                  class="mr-1 text-warning"
+                  :size="24"
+               /> {{ t('database.measureRealTimings') }}
+            </div>
+         </template>
+         <template #body>
+            <p>{{ t('database.measureChangesData') }}</p>
+            <pre class="measure-query">{{ explainedQuery }}</pre>
          </template>
       </ConfirmModal>
       <ConfirmModal
@@ -594,12 +676,14 @@
          :target="editorContext.target"
          :has-selection="editorContext.hasSelection"
          :has-query-at-cursor="editorContext.hasQueryAtCursor"
+         :can-explain="!!workspace.customizations.explain"
          :has-file="!!filePath"
          :is-changed="!!isChanged"
          :is-empty="!query"
          @run="runQuery(query, { exact: true })"
          @run-selection="runQuery(queryEditor.getSelectedText(), { exact: true })"
          @run-at-cursor="runQueryAtCursor({ exact: true })"
+         @explain="explainQuery()"
          @clear="clear"
          @save-file="saveFile"
          @save-file-as="saveFileAs"
@@ -613,13 +697,14 @@
 import { AiTabState } from 'common/interfaces/ai';
 import { ClientCode, ConnectionParams, QueryResult, ScriptErrorContext } from 'common/interfaces/antares';
 import { DataSummaryParams } from 'common/interfaces/dataSummary';
+import { QueryPlan } from 'common/interfaces/explain';
 import { busyStatement } from 'common/libs/busyElements';
 import { extractChartComment, writeChartComment } from 'common/libs/charts/chartComment';
 import { chartForResults, validateChartConfig } from 'common/libs/charts/chartConfig';
 import { tableNameOf } from 'common/libs/fileDatabases';
 import { sortedQuery } from 'common/libs/sortedQuery';
 import { statementOfResult } from 'common/libs/sqlScanner';
-import { summarizeStatements } from 'common/libs/sqlStatementSummary';
+import { changesData, summarizeStatements } from 'common/libs/sqlStatementSummary';
 import { querySplitter } from 'common/libs/sqlUtils';
 import { uidGen } from 'common/libs/uidGen';
 import { ipcRenderer } from 'electron';
@@ -640,6 +725,7 @@ import QueryEditor from '@/components/QueryEditor.vue';
 import WorkspaceTabQueryEditorContext from '@/components/WorkspaceTabQueryEditorContext.vue';
 import WorkspaceTabQueryEmptyState from '@/components/WorkspaceTabQueryEmptyState.vue';
 import WorkspaceTabQueryError from '@/components/WorkspaceTabQueryError.vue';
+import WorkspaceTabQueryPlan from '@/components/WorkspaceTabQueryPlan.vue';
 import WorkspaceTabQueryTable from '@/components/WorkspaceTabQueryTable.vue';
 import WorkspaceTabResultsBar from '@/components/WorkspaceTabResultsBar.vue';
 import { useFilters } from '@/composables/useFilters';
@@ -648,11 +734,14 @@ import { useResultTables } from '@/composables/useResultTables';
 import Application from '@/ipc-api/Application';
 import Schema from '@/ipc-api/Schema';
 import { announce } from '@/libs/a11y/announce';
+import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { lineDiff } from '@/libs/ai/lineDiff';
 import { aiTabState } from '@/libs/ai/tabActionsDeps';
 import { chartFields, chartRows } from '@/libs/charts/chartFields';
 import { EditorApi } from '@/libs/editorApi';
+import { explainTarget, planFromResult } from '@/libs/explain';
 import { ExportFormat } from '@/libs/exportRows';
+import { isQueryRunItemEnabled, QueryRunAction, queryRunItems, QueryRunState } from '@/libs/queryRunActions';
 import { statementRange } from '@/libs/statementRange';
 import { taskLabel } from '@/libs/tasks';
 import { useApplicationStore } from '@/stores/application';
@@ -964,6 +1053,7 @@ const runQuery = async (query: string, { rerun = false, sort, exact = false }: {
       if (status === 'success') {
          showResults(Array.isArray(response) ? response : [response]);
          refreshChart();
+         showWrittenPlan();
 
          recordAiRun({
             status: 'success',
@@ -1072,7 +1162,7 @@ const chartToShow = computed(() => chartForResults(props.tab.chart, chartResults
 const showChart = computed(() => props.tab.resultView === 'chart' && !isQuering.value && isChartValid.value);
 
 /** Switching view never runs the query again: the chart draws the rows already loaded */
-const setResultView = (view: 'grid' | 'chart') => {
+const setResultView = (view: 'grid' | 'chart' | 'plan') => {
    if (view === 'chart' && !isChartValid.value) {
       // A chart whose columns are gone is replaced only when the user asks for the chart view
       if (!chartToShow.value) return;
@@ -1090,6 +1180,113 @@ const refreshChart = () => {
    if (props.tab.resultView !== 'chart' || !resultsWithRows.value.length || isChartValid.value) return;
    const chart = chartToShow.value;
    updateTabChart({ uid: props.connection.uid, tab: props.tab.uid, ...(chart ? { chart } : {}), resultView: chart ? 'chart' : 'grid' });
+};
+
+/** Plan of the last explained query (or of an EXPLAIN written by hand), shown in place of grid and chart */
+const plan = ref<QueryPlan>(null);
+/** The query of the plan, to measure it: null for an EXPLAIN written by hand */
+const explainedQuery = ref<string>(null);
+const queryPlan = ref<InstanceType<typeof WorkspaceTabQueryPlan>>(null);
+const isMeasureConfirm = ref(false);
+const showPlan = computed(() => !!plan.value && !isQuering.value && (props.tab.resultView === 'plan' || !results.value.length));
+
+/** null: the real timings can't be measured; a string: why not now */
+const canAnalyze = computed<boolean | string | null>(() => {
+   if (!workspace.value.customizations.explainAnalyze || !explainedQuery.value) return null;
+   if (props.connection.readonly && changesData(explainedQuery.value, workspace.value.client as ClientCode)) return t('database.measureReadonly');
+   return true;
+});
+
+/**
+ * Plan of the selection, else of the query at the cursor, on the connection of the tab. Not in the history.
+ * With `analyze` the query runs: a query that changes data is confirmed first.
+ */
+const explainQuery = async ({ analyze = false, query: given = null as string, confirmed = false } = {}) => {
+   if (isQuering.value || !workspace.value.customizations.explain) return;
+   isMeasureConfirm.value = false;
+   if (warnTabConnectionBusy()) return;
+
+   let query = given;
+   if (!query) {
+      const target = explainTarget(queryEditor.value?.getSelectedText() ?? '', getCurrentQueryAtCursor(), sql => querySplitter(sql, workspace.value.client as ClientCode));
+      if ('problem' in target) {
+         addNotification({ status: 'warning', message: target.problem === 'several' ? t('database.explainOneQuery') : t('database.noQueryToExplain') });
+         return;
+      }
+      query = target.query;
+   }
+
+   if (analyze && !confirmed && changesData(query, workspace.value.client as ClientCode)) {
+      explainedQuery.value = query;
+      isMeasureConfirm.value = true;
+      return;
+   }
+
+   const byKeyboard = isKeyboardModality();
+   isQuering.value = true;
+   clearTabData();
+
+   const { status, response } = await Schema.explainQuery({
+      uid: props.connection.uid,
+      schema: selectedSchema.value,
+      tabUid: props.tab.uid,
+      autocommit: autocommit.value,
+      query,
+      analyze
+   });
+   isQuering.value = false;
+
+   if (status === 'success') {
+      plan.value = response;
+      explainedQuery.value = query;
+      setResultView('plan');
+      if (analyze && !autocommit.value) setUnsavedChanges({ uid: props.connection.uid, tUid: props.tabUid, isChanged: true });
+      // From the keyboard the next step is the plan: its costliest step gets the focus
+      if (byKeyboard) nextTick(() => queryPlan.value?.focusCostliest());
+   }
+   else {
+      queryError.value = String(response);
+      if (!props.isVisible) addNotification({ status: 'error', message: queryError.value });
+   }
+};
+
+const measurePlan = () => {
+   if (explainedQuery.value) explainQuery({ analyze: true, query: explainedQuery.value });
+};
+
+/** The result of an EXPLAIN written by hand is shown as a tree too, the grid a click away */
+const showWrittenPlan = () => {
+   const [only] = results.value;
+   const written = results.value.length === 1 ? planFromResult(only.fields, only.rows) : null;
+   if (written) {
+      plan.value = written;
+      explainedQuery.value = null;
+      setResultView('plan');
+   }
+   else if (props.tab.resultView === 'plan')
+      setResultView('grid');
+};
+
+/** What the Run menu offers, read when it opens: the editor keeps its selection meanwhile */
+const runMenuState = ref<QueryRunState>({ hasSelection: false, hasQueryAtCursor: false, canExplain: false });
+const runItems = computed(() => queryRunItems({ ...runMenuState.value, canExplain: !!workspace.value.customizations.explain }));
+const refreshRunMenu = () => {
+   runMenuState.value = {
+      hasSelection: !!queryEditor.value?.getSelectedText(),
+      hasQueryAtCursor: !!getCurrentQueryAtCursor(),
+      canExplain: !!workspace.value.customizations.explain
+   };
+};
+
+const runAction = (action: QueryRunAction) => {
+   if (action === 'run-selection') runQuery(queryEditor.value.getSelectedText(), { exact: true });
+   else if (action === 'run-at-cursor') runQueryAtCursor({ exact: true });
+   else explainQuery();
+};
+
+const explainListener = () => {
+   const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
+   if (props.isActive && !hasModalOpen) explainQuery();
 };
 
 const killTabQuery = async () => {
@@ -1118,6 +1315,7 @@ const setCancelButtonVisibility = (val: boolean) => {
 };
 
 const clearTabData = () => {
+   plan.value = null;
    results.value = [];
    resultsCount.value = 0;
    durationsCount.value = 0;
@@ -1470,6 +1668,7 @@ onMounted(() => {
 
    ipcRenderer.on('run-or-reload', reloadListener);
    ipcRenderer.on('run-query-at-cursor', runQueryAtCursorListener);
+   ipcRenderer.on('explain-query', explainListener);
    ipcRenderer.on('format-query', formatListener);
    ipcRenderer.on('kill-query', killQueryListener);
    ipcRenderer.on('clear-query', clearQueryListener);
@@ -1518,6 +1717,7 @@ onBeforeUnmount(() => {
 
    ipcRenderer.removeListener('run-or-reload', reloadListener);
    ipcRenderer.removeListener('run-query-at-cursor', runQueryAtCursorListener);
+   ipcRenderer.removeListener('explain-query', explainListener);
    ipcRenderer.removeListener('format-query', formatListener);
    ipcRenderer.removeListener('kill-query', killQueryListener);
    ipcRenderer.removeListener('clear-query', clearQueryListener);
@@ -1529,6 +1729,15 @@ onBeforeUnmount(() => {
 </script>
 
 <style lang="scss">
+.measure-query {
+  max-height: 8rem;
+  margin: 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-family: var(--editor-font-family);
+  user-select: text;
+}
+
 // Toolbar above the editor: a border parts it from the editor (some themes give both the same background);
 // the results bar touches the editor, whose bottom border is enough
 .workspace-query-tab.toolbar-top {
@@ -1596,6 +1805,19 @@ onBeforeUnmount(() => {
         > div + div {
           padding-left: 0.6rem;
         }
+      }
+
+      // Run and its menu: one split button
+      .run-button .btn {
+        margin-right: 1px;
+        border-top-right-radius: 0;
+        border-bottom-right-radius: 0;
+      }
+
+      .run-menu-toggle {
+        padding: 0 0.1rem;
+        border-top-left-radius: 0;
+        border-bottom-left-radius: 0;
       }
 
       .commit-group {

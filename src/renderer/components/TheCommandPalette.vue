@@ -170,6 +170,7 @@ const context = computed((): PaletteContext => {
                extensions: !!workspace.customizations?.extensions
             },
             readonly: !!connectionsStore.getConnectionByUid(workspace.uid)?.readonly,
+            explain: !!workspace.customizations?.explain,
             schema: workspace.breadcrumbs?.schema || null,
             isAttachedSchema: !!workspacesStore.getAttachedDatabase(workspace.uid, workspace.breadcrumbs?.schema),
             explorer: {

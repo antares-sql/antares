@@ -67,6 +67,8 @@ export interface PaletteContext {
       /** Tools of the workspace tools menu the engine has (customizations) */
       tools: { usersManagement: boolean; processesList: boolean; variables: boolean; attachedDatabases: boolean; extensions: boolean };
       readonly: boolean;
+      /** The engine explains queries (customizations) */
+      explain?: boolean;
       /** Schema selected in the explorer (breadcrumbs), null when none is */
       schema: string | null;
       /** It's of an attached database: nothing to do on it but reading */
@@ -109,6 +111,7 @@ const WORKSPACE_COMMANDS: Record<string, (s: Selected) => boolean> = {
    'prev-tab': s => s.tabs.length > 1,
    'run-or-reload': s => isQueryTab(s) || isDataTab(s) || s.selectedTabType === 'schema-diagram',
    'run-query-at-cursor': isQueryTab,
+   'explain-query': s => isQueryTab(s) && !!s.explain,
    'format-query': isQueryTab,
    'kill-query': isQueryTab,
    'clear-query': isQueryTab,
@@ -130,6 +133,7 @@ const isCommandAvailable = (event: string, ctx: PaletteContext) => {
 const COMMAND_ICONS: Record<string, string> = {
    'run-or-reload': 'play',
    'run-query-at-cursor': 'play',
+   'explain-query': 'list+search',
    'open-new-tab': 'plus',
    'close-tab': 'x',
    'reopen-closed-tab': 'undo',
