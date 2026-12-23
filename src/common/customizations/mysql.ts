@@ -63,6 +63,21 @@ export const customizations: Customizations = {
    stringsWrapper: '"',
    tableAdd: true,
    dataImport: DATA_FILE_TYPES,
+   importTypes: {
+      integer: 'INT',
+      bigint: 'BIGINT',
+      double: 'DOUBLE',
+      decimal: { type: 'DECIMAL', maxPrecision: 65 },
+      // Longer texts: TEXT types don't count in the 65,535 bytes of a row
+      text: { type: 'VARCHAR', maxLength: 1000, long: 'LONGTEXT' },
+      boolean: { type: 'TINYINT', length: 1 },
+      date: 'DATE',
+      time: 'TIME',
+      timestamp: 'DATETIME',
+      timestamptz: 'DATETIME',
+      blob: 'LONGBLOB',
+      json: 'JSON'
+   },
    tableTruncateDisableFKCheck: true,
    tableDuplicate: true,
    tableDdl: true,

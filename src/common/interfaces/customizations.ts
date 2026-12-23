@@ -1,6 +1,26 @@
 import { ClientCode, TypesGroup } from './antares';
 import { TableFilterOperator } from './tableApis';
 
+/** Types of an engine for the columns of a table created from a file, by kind of value read by DuckDB */
+export interface ImportTypes {
+   integer: string;
+   bigint: string;
+   double: string;
+   decimal: { type: string; maxPrecision: number };
+   /** `maxLength` null: texts without a length; longer than `maxLength`: the `long` type */
+   text: { type: string; maxLength: number | null; long: string };
+   boolean: { type: string; length?: number };
+   date: string;
+   time: string;
+   timestamp: string;
+   timestamptz: string;
+   /** Missing: a text */
+   uuid?: string;
+   blob: string;
+   /** Nested values (lists, structs), imported as JSON text; null keeps the type read by DuckDB */
+   json: string | null;
+}
+
 export interface Customizations {
    // Defaults
    defaultPort?: number;
@@ -30,6 +50,8 @@ export interface Customizations {
    dataFiles?: string[];
    /** Extensions of the data files whose rows can be imported into a table (read by DuckDB in the main process) */
    dataImport?: string[];
+   /** Types of the columns of a table created from a file (common/libs/importTypes.ts), with `dataImport` */
+   importTypes?: ImportTypes;
    /** The engine writes tables and query results to Parquet files */
    parquetExport?: boolean;
    /** Summary of the columns of tables and query results: minimum, maximum, average, distinct values, nulls... */

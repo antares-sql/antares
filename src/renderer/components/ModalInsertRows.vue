@@ -433,6 +433,8 @@ const insertRows = async () => {
 
 const workspace = computed(() => workspacesStore.getWorkspace(selectedWorkspace.value));
 const canImportFile = computed(() => !!workspace.value?.customizations.dataImport?.length);
+/** Lists and structs as JSON text, where the engine has no such types */
+const nestedAsJson = computed(() => !!workspace.value?.customizations.importTypes?.json);
 const encodings = [
    { value: 'utf-8', label: 'UTF-8' },
    { value: 'utf-16', label: 'UTF-16' },
@@ -455,7 +457,7 @@ let lastFileRequest = 0;
 
 const setFile = async (path: string, options?: CsvOptions) => {
    const request = ++lastFileRequest;
-   const { status, response } = await Tables.previewImportFile({ file: path, options });
+   const { status, response } = await Tables.previewImportFile({ file: path, options, nestedAsJson: nestedAsJson.value });
    if (request !== lastFileRequest) return;
 
    if (status !== 'success') {
@@ -511,7 +513,7 @@ const startImport = async () => {
    const { path, options } = importFile.value;
    const table = props.table;
 
-   const { status, response } = await Tables.importFile({ ...rowParams(), file: { file: path, options: options ?? undefined }, taskId: importTaskId.value });
+   const { status, response } = await Tables.importFile({ ...rowParams(), file: { file: path, options: options ?? undefined, nestedAsJson: nestedAsJson.value }, taskId: importTaskId.value });
    const cancelled = tasksStore.getTask(importTaskId.value)?.status === 'cancelled';
    isInserting.value = false;
    importTaskId.value = '';

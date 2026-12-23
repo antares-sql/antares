@@ -12,6 +12,8 @@ export interface DataFileParams {
    file: string;
    /** Detected from the content when missing; ignored by the files that are not CSV */
    options?: CsvOptions;
+   /** Lists, structs and maps read as JSON text, for engines without these types */
+   nestedAsJson?: boolean;
 }
 
 export interface DataFilePreview {

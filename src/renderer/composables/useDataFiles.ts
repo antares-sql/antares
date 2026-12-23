@@ -65,6 +65,19 @@ export function useDataFiles (uid: string) {
       return canceled ? [] : filePaths;
    };
 
+   /** File for a new table: a data file DuckDB queries, or one whose rows any engine imports */
+   const chooseTableFile = async (title: string): Promise<string> => {
+      if (canOpenDataFiles.value) return (await chooseDataFiles(title))[0];
+      const types = workspace.value?.customizations.dataImport;
+      if (workspace.value?.connectionStatus !== 'connected' || !types?.length) return undefined;
+      const { canceled, filePaths } = await Application.showOpenDialog({
+         title,
+         properties: ['openFile'],
+         filters: [{ name: t('database.dataFiles'), extensions: [...new Set(types.map(extension => extension.split('.').pop()))] }]
+      });
+      return canceled ? undefined : filePaths[0];
+   };
+
    const openDataFile = async () => {
       const files = await chooseDataFiles(t('database.openDataFile'), true);
       if (files.length) openFiles(files);
@@ -97,5 +110,5 @@ export function useDataFiles (uid: string) {
       openFiles(files.map(file => webUtils.getPathForFile(file)));
    };
 
-   return { isDraggingFiles, chooseDataFiles, openDataFile, onFilesDragover, onFilesDragleave, onFilesDrop };
+   return { isDraggingFiles, chooseDataFiles, chooseTableFile, openDataFile, onFilesDragover, onFilesDragleave, onFilesDrop };
 }

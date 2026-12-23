@@ -36,7 +36,10 @@ export function fileValueSql (dialect: QueryDialect, type: string, value: string
    if (value === null) return 'NULL';
    const text = value.trim();
 
-   if ([...NUMBER, ...FLOAT].includes(type) && NUMERIC.test(text)) return text;
+   if ([...NUMBER, ...FLOAT].includes(type)) {
+      if (NUMERIC.test(text)) return text;
+      if (/^(?:true|false)$/i.test(text)) return /^true$/i.test(text) ? '1' : '0'; // Booleans of the engines without them
+   }
    if (BOOLEAN.includes(type) && (TRUE.test(text) || FALSE.test(text))) return dialect.booleanLiteral(TRUE.test(text));
    if (BIT.includes(type) && /^[01]+$/.test(text)) return dialect.bitLiteral(text);
    if ([...DATE, ...DATETIME, ...TIME].includes(type)) return dialect.dateTimeLiteral(value);

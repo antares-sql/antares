@@ -53,6 +53,25 @@ describe.runIf(hasDuckDB)('data file reader', () => {
       }
    });
 
+   it('measures the longest value of each column, to size a new table', async () => {
+      const file = write('lengths.csv', 'id,name,empty\n1,Anna,\n22,Bartolomeo,\n');
+      expect(await reader.textLengths({ file })).toEqual({ id: 2, name: 10, empty: 0 });
+   });
+
+   it('reads nested values as JSON when asked', async () => {
+      const file = write('nested.json', JSON.stringify([{ id: 1, tags: ['a', 'b'], info: { x: 1 } }]));
+      const read = async (nestedAsJson: boolean) => {
+         const rows: unknown[] = [];
+         await reader.read({ file, nestedAsJson }, { onBlock: async block => {
+            rows.push(...block);
+         } });
+         return rows;
+      };
+      expect(await read(true)).toEqual([['1', '["a","b"]', '{"x":1}']]);
+      expect(await read(false)).toEqual([['1', '[a, b]', '{\'x\': 1}']]);
+      expect(await reader.textLengths({ file, nestedAsJson: true })).toMatchObject({ tags: 9, info: 7 });
+   });
+
    it('reads all the rows in blocks, values as text, and counts them', async () => {
       const lines = Array.from({ length: 2500 }, (_, i) => `${i},${i % 3 ? `n${i}` : ''}`);
       const file = write('rows.csv', ['id,name', ...lines].join('\n'));

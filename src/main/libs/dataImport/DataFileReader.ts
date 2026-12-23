@@ -1,9 +1,11 @@
 import type { DuckDBConnection, DuckDBInstance } from '@duckdb/node-api';
 import { DataFileParams, DataFilePreview } from 'common/interfaces/dataFiles';
 import { MEMORY_DATABASE } from 'common/libs/fileDatabases';
+import { isNestedType } from 'common/libs/importTypes';
 
 import { loadDuckDB } from '../db/engines/duckdb/DuckDBConnections';
 import { DataFileColumn } from '../db/engines/duckdb/DuckDBDataFiles';
+import { DuckDBDialect } from '../db/engines/duckdb/DuckDBDialect';
 import { DuckDBFileInspector } from '../db/engines/duckdb/DuckDBFileInspector';
 
 export type FileRow = (string | null)[];
@@ -15,6 +17,14 @@ export interface ReadOptions {
    onBlock: (rows: FileRow[], columns: DataFileColumn[]) => Promise<void>;
    signal?: AbortSignal;
 }
+
+const dialect = new DuckDBDialect();
+
+/** Each column as text, nested values as JSON if asked */
+const textColumns = (columns: DataFileColumn[], nestedAsJson?: boolean) => columns.map(({ name, type }) => {
+   const column = dialect.quoteIdentifier(name);
+   return nestedAsJson && isNestedType(type) ? `to_json(${column})::VARCHAR` : `${column}::VARCHAR`;
+});
 
 const abortError = () => Object.assign(new Error('The operation was aborted'), { name: 'AbortError' });
 
@@ -57,11 +67,22 @@ export class DataFileReader {
       });
    }
 
+   /** Length of the longest value of each column, as it will be read: to size the columns of a new table */
+   async textLengths (params: DataFileParams): Promise<Record<string, number>> {
+      return await this._withConnection(async (connection, files) => {
+         const { source, columns } = await files.open(params);
+         if (!columns.length) return {};
+         const lengths = textColumns(columns, params.nestedAsJson).map((text, i) => `coalesce(max(length(${text})), 0) AS c${i}`);
+         const row = (await connection.runAndReadAll(`SELECT ${lengths.join(', ')} FROM ${source}`)).getRowsJS()[0];
+         return Object.fromEntries(columns.map(({ name }, i) => [name, Number(row[i])]));
+      });
+   }
+
    /** All the rows of the file, values as text (null for the empty ones), in blocks. Resolves to the rows read */
    async read (params: DataFileParams, { blockSize = 1000, onBlock, signal }: ReadOptions): Promise<{ columns: DataFileColumn[]; rows: number }> {
       return await this._withConnection(async (connection, files) => {
          const { source, columns } = await files.open(params);
-         const result = await connection.stream(`SELECT COLUMNS(*)::VARCHAR FROM ${source}`);
+         const result = await connection.stream(`SELECT ${textColumns(columns, params.nestedAsJson).join(', ')} FROM ${source}`);
          let block: FileRow[] = [];
          let rows = 0;
 

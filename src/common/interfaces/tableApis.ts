@@ -1,3 +1,5 @@
+import { ImportColumn } from '../libs/importTypes';
+import { TableOptions } from './antares';
 import { DataFileParams } from './dataFiles';
 
 export interface TableUpdateParams {
@@ -62,3 +64,15 @@ export interface InsertRowsParams {
 
 /** "Insert rows" with some columns from a file (`group: 'file'`, `params.column`: its column) */
 export type FileImportParams = Omit<InsertRowsParams, 'repeat'> & { file: DataFileParams };
+
+/** A new table with the columns of a file (types translated by common/libs/importTypes.ts, edited by the user), then its rows */
+export interface TableFromImportParams {
+   uid: string;
+   schema: string;
+   table: string;
+   columns: (ImportColumn & { /** Its column in the file */ fileColumn: string })[];
+   file: DataFileParams;
+   /** Engine, collation... of the new table, the defaults of the connection */
+   tableOptions?: TableOptions;
+   locale: string;
+}

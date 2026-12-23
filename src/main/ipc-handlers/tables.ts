@@ -1,13 +1,14 @@
 import { QueryParams } from 'common/interfaces/antares';
 import { DataFileParams, ParquetExportParams, RowsSource } from 'common/interfaces/dataFiles';
 import { DataSummaryParams } from 'common/interfaces/dataSummary';
-import { FileImportParams, InsertRowsParams } from 'common/interfaces/tableApis';
+import { FileImportParams, InsertRowsParams, TableFromImportParams } from 'common/interfaces/tableApis';
 import { changesData } from 'common/libs/sqlStatementSummary';
 import { ipcMain } from 'electron';
 import * as fs from 'fs';
 
 import { dataFileReader } from '../libs/dataImport/DataFileReader';
 import { importFile } from '../libs/dataImport/fileImport';
+import { createTableFromImport } from '../libs/dataImport/tableFromFile';
 import { DatabaseClient, requireCapability } from '../libs/db/core/contracts';
 import { formatValue, rowValueCondition, rowValueLiteral } from '../libs/db/core/formatValue';
 import { displayRow, generateRowValues, loadForeignSamples, toSqlRow } from '../libs/fakeRows';
@@ -325,6 +326,42 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
          throw err;
       }
    });
+
+   /** A new table with the columns of a file, then its rows: dropped if they can't all be written */
+   handle('create-table-from-import', async ({ taskId, ...params }: TableFromImportParams & { taskId?: string }) => {
+      if (tasks.runningImport(params.uid)) throw new Error('An import is already running on this connection');
+
+      const { uid, schema, table } = params;
+      const controller = new AbortController();
+      const { id } = tasks.start({
+         id: taskId,
+         kind: 'import-file',
+         uid,
+         schema,
+         tables: [table],
+         file: params.file.file,
+         busy: [{ uid, schema, table, use: 'import-table' }]
+      }, { cancel: () => controller.abort() });
+
+      try {
+         const rows = await createTableFromImport(connections[uid], params, {
+            reader: dataFileReader,
+            tabUid: `import-${id}`,
+            signal: controller.signal,
+            onProgress: progress => tasks.progress(id, progress)
+         });
+         tasks.finish(id, 'completed');
+         return rows;
+      }
+      catch (err) {
+         const cancelled = controller.signal.aborted;
+         tasks.finish(id, cancelled ? 'cancelled' : 'error', cancelled ? undefined : err.message ?? String(err));
+         throw err;
+      }
+   });
+
+   /** Longest value of each column of a file to import, to size the columns of a new table */
+   handle('measure-import-file', (params: DataFileParams) => dataFileReader.textLengths(params));
 
    /** Files to import: read apart from the connection, the same way for every engine */
    handle('preview-import-file', (params: DataFileParams) => dataFileReader.preview(params));

@@ -29,7 +29,7 @@
                   /> {{ t('database.table') }}</span>
             </div>
             <div
-               v-if="workspace.customizations.dataFiles"
+               v-if="workspace.customizations.dataFiles || workspace.customizations.dataImport?.length"
                class="context-element"
                @click="emit('create-table-from-file')"
             >

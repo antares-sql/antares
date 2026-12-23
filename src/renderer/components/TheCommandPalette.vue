@@ -176,7 +176,8 @@ const context = computed((): PaletteContext => {
                schemas: !!workspace.customizations?.schemas,
                schemaExport: !!workspace.customizations?.schemaExport,
                schemaImport: !!workspace.customizations?.schemaImport,
-               dataFiles: !!workspace.customizations?.dataFiles
+               dataFiles: !!workspace.customizations?.dataFiles,
+               dataImport: !!workspace.customizations?.dataImport?.length
             },
             creatable: CREATABLE_ELEMENTS
                .filter(({ flag }) => !!workspace.customizations?.[flag as keyof typeof workspace.customizations])

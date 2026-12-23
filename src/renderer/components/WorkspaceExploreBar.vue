@@ -333,7 +333,7 @@ import { useConsoleStore } from '@/stores/console';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useSchemaExportStore } from '@/stores/schemaExport';
 import { useSettingsStore } from '@/stores/settings';
-import { useTasksStore } from '@/stores/tasks';
+import { onTaskEnded, useTasksStore } from '@/stores/tasks';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
@@ -580,18 +580,19 @@ const importSchema = async (schema: string) => {
       useTasksStore().openDialog({ type: 'import-sql', uid: props.connection.uid, schema, file: result.filePaths[0] });
 };
 
-const { chooseDataFiles } = useDataFiles(props.connection.uid);
+const { chooseTableFile } = useDataFiles(props.connection.uid);
 /** Data file a table is being created from */
 const tableFile = ref<{ schema: string; path: string }>(null);
 
 const createTableFromFile = async (schema = selectedSchema.value) => {
    closeDatabaseContext();
-   const [path] = await chooseDataFiles(t('database.newTableFromFile'));
+   const path = await chooseTableFile(t('database.newTableFromFile'));
    if (path) tableFile.value = { schema, path };
 };
 
 /** The new table is shown in the explorer and opened */
 const onTableFromFile = async (table: string) => {
+   if (!tableFile.value) return;
    const { schema } = tableFile.value;
    tableFile.value = null;
    await refresh();
@@ -623,7 +624,15 @@ const togglePaletteListeners = (enabled: boolean) => {
 };
 
 watch(() => props.isSelected, togglePaletteListeners, { immediate: true });
-onBeforeUnmount(() => togglePaletteListeners(false));
+/** A table created from a file in background (its dialog closed): shown in the explorer when ready */
+const stopRefreshOnImport = onTaskEnded(task => {
+   if (task.kind === 'import-file' && task.uid === props.connection.uid && task.status === 'completed' && !tableFile.value) refresh();
+});
+
+onBeforeUnmount(() => {
+   togglePaletteListeners(false);
+   stopRefreshOnImport();
+});
 
 const openSchemaContext = (payload: { schema: string; event: PointerEvent }) => {
    selectedSchema.value = payload.schema;
