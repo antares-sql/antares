@@ -347,7 +347,6 @@ export const enUS = {
       manageUsers: 'Manage users',
       createNewSchema: 'Create new schema',
       openDataFile: 'Open data file',
-      parquetAllRows: 'Parquet (all rows)',
       exportFormat: 'Export {format}',
       shownRows: 'Shown row ({rows}) | Shown rows ({rows})',
       allRowsCount: 'All the rows ({rows})',

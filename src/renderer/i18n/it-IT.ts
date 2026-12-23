@@ -337,7 +337,6 @@ export const itIT = {
       manageUsers: 'Gestisci utenti',
       createNewSchema: 'Crea nuovo schema',
       openDataFile: 'Apri file di dati',
-      parquetAllRows: 'Parquet (tutte le righe)',
       exportFormat: 'Esporta {format}',
       shownRows: 'Riga mostrata ({rows}) | Righe mostrate ({rows})',
       allRowsCount: 'Tutte le righe ({rows})',

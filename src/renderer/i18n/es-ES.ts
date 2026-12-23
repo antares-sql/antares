@@ -347,7 +347,6 @@ export const esES = {
       manageUsers: 'Administrar usuarios',
       createNewSchema: 'Crear nuevo esquema',
       openDataFile: 'Abrir archivo de datos',
-      parquetAllRows: 'Parquet (todas las filas)',
       cancelExport: 'Cancelar exportación',
       summary: 'Resumen',
       dataSummary: 'Resumen de los datos',

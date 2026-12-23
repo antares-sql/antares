@@ -91,7 +91,7 @@
                      tabindex="-1"
                      class="c-hand"
                      @click="emit('export-parquet')"
-                  >{{ t('database.parquetAllRows') }}</a>
+                  >Parquet</a>
                </li>
                <slot name="export-items" />
             </ul>
