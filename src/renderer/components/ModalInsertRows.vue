@@ -89,7 +89,7 @@
                         <BaseSelect
                            :model-value="importFile.options.encoding"
                            :options="encodings"
-                           class="form-select"
+                           class="form-select insert-rows__option insert-rows__option--wide"
                            :disabled="isInserting"
                            :aria-label="t('database.fileEncoding')"
                            @update:model-value="setFileOptions({ encoding: $event })"
@@ -100,7 +100,7 @@
                         <BaseSelect
                            :model-value="importFile.options.decimal"
                            :options="decimals"
-                           class="form-select"
+                           class="form-select insert-rows__option"
                            :disabled="isInserting"
                            :aria-label="t('database.numbersFormat')"
                            @update:model-value="setFileOptions({ decimal: $event })"
@@ -111,7 +111,7 @@
                         <BaseSelect
                            :model-value="importFile.options.emptyCells ?? 'null'"
                            :options="emptyCellsOptions"
-                           class="form-select"
+                           class="form-select insert-rows__option"
                            :disabled="isInserting"
                            :aria-label="t('database.emptyCells')"
                            @update:model-value="importFile.options = { ...importFile.options, emptyCells: $event }"
@@ -628,6 +628,16 @@ onBeforeUnmount(() => {
 
     .form-select {
       min-width: 9rem;
+    }
+
+    // Options of a file: as wide as their longest choice, so the three of them fit in one row
+    .insert-rows__option {
+      width: 6.5rem;
+      min-width: 0;
+
+      &--wide {
+        width: 10rem;
+      }
     }
   }
 

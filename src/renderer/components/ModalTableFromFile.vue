@@ -63,7 +63,7 @@
                         <span>{{ t('database.fileEncoding') }}</span>
                         <BaseSelect
                            :model-value="options.encoding"
-                           class="form-select"
+                           class="form-select table-file__option table-file__option--wide"
                            :options="encodings"
                            :aria-label="t('database.fileEncoding')"
                            @update:model-value="setOptions({ encoding: $event })"
@@ -73,7 +73,7 @@
                         <span>{{ t('database.numbersFormat') }}</span>
                         <BaseSelect
                            :model-value="options.decimal"
-                           class="form-select"
+                           class="form-select table-file__option"
                            :options="decimals"
                            :aria-label="t('database.numbersFormat')"
                            @update:model-value="setOptions({ decimal: $event })"
@@ -83,7 +83,7 @@
                         <span>{{ t('database.emptyCells') }}</span>
                         <BaseSelect
                            :model-value="options.emptyCells ?? 'null'"
-                           class="form-select"
+                           class="form-select table-file__option"
                            :options="emptyCellsOptions"
                            :aria-label="t('database.emptyCells')"
                            @update:model-value="options = { ...options, emptyCells: $event }"
@@ -521,6 +521,16 @@ onBeforeUnmount(() => {
 
     .form-select {
       min-width: 9rem;
+    }
+
+    // Options of a file: as wide as their longest choice, so the three of them fit in one row
+    .table-file__option {
+      width: 6.5rem;
+      min-width: 0;
+
+      &--wide {
+        width: 10rem;
+      }
     }
   }
 
