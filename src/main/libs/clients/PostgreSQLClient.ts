@@ -9,7 +9,7 @@ import QueryStream = require('pg-query-stream');
 import * as pgAst from 'pgsql-ast-parser';
 
 import { batchRows, STREAM_BATCH_SIZE } from '../db/core/batchRows';
-import { CancelQueriesCapability, DatabaseClient, DatabasesCapability, DbConfigCapability, ExplainCapability, FunctionsCapability, MaterializedViewsCapability, RoutinesCapability, RowsBatch, SchemasCapability, StreamRowsCapability, TableDdlCapability, TriggerFunctionsCapability, TriggerToggleCapability, UsersCapability, UserTypesCapability } from '../db/core/contracts';
+import { CancelQueriesCapability, DatabaseClient, DatabasesCapability, DbConfigCapability, ExplainCapability, FunctionsCapability, IdentitySyncCapability, MaterializedViewsCapability, RoutinesCapability, RowsBatch, SchemasCapability, StreamRowsCapability, TableDdlCapability, TriggerFunctionsCapability, TriggerToggleCapability, UsersCapability, UserTypesCapability } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
 import { maskSecrets } from '../db/core/users';
@@ -97,7 +97,7 @@ type builtinsTypes =
 /** Statements returning rows, read through a cursor when their rows are limited (other commands run as usual) */
 const READS_ROWS = /^\s*(?:\(\s*)*(?:SELECT|WITH|VALUES|TABLE|SHOW|EXPLAIN)\b/i;
 
-export class PostgreSQLClient extends BaseClient implements DatabaseClient, SchemasCapability, DatabasesCapability, DbConfigCapability, CancelQueriesCapability, TableDdlCapability, MaterializedViewsCapability, TriggerToggleCapability, RoutinesCapability, FunctionsCapability, TriggerFunctionsCapability, UsersCapability, UserTypesCapability, ExplainCapability, StreamRowsCapability {
+export class PostgreSQLClient extends BaseClient implements DatabaseClient, SchemasCapability, DatabasesCapability, DbConfigCapability, CancelQueriesCapability, TableDdlCapability, MaterializedViewsCapability, TriggerToggleCapability, RoutinesCapability, FunctionsCapability, TriggerFunctionsCapability, UsersCapability, UserTypesCapability, ExplainCapability, StreamRowsCapability, IdentitySyncCapability {
    protected readonly _ddl = new PostgreSQLDdl();
    protected readonly _dialect = new PostgreSQLDialect();
    private readonly _users = new PostgreSQLUsers();
@@ -520,6 +520,21 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
 
       // reltuples is -1 for tables never vacuumed or analyzed (PostgreSQL 14+): no estimate
       return rows.length ? Math.max(Number(rows[0].count), 0) : 0;
+   }
+
+   async syncIdentities ({ schema, table, columns }: { schema: string; table: string; columns: string[] }) {
+      const target = `${this._id(schema)}.${this._id(table)}`;
+      for (const column of columns) {
+         // Serial and identity columns alike; never backwards (a sequence not used yet has no last value)
+         await this.raw(`
+            SELECT setval(seq, top)
+            FROM (
+               SELECT pg_get_serial_sequence(${this._str(target)}, ${this._str(column)})::regclass AS seq,
+                  (SELECT MAX(${this._id(column)})::bigint FROM ${target}) AS top
+            ) AS ids
+            WHERE seq IS NOT NULL AND top IS NOT NULL AND top > COALESCE(pg_sequence_last_value(seq), 0)
+         `);
+      }
    }
 
    async getTableOptions ({ schema, table }: { schema: string; table: string }) {

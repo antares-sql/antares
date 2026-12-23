@@ -3,7 +3,7 @@ import { FileImportParams, InsertRowsParams } from 'common/interfaces/tableApis'
 import { TaskProgress } from 'common/interfaces/tasks';
 import * as fs from 'fs';
 
-import { DatabaseClient } from '../db/core/contracts';
+import { DatabaseClient, hasCapability } from '../db/core/contracts';
 import { QueryDialect } from '../db/core/QueryDialect';
 import { DataFileColumn } from '../db/engines/duckdb/DuckDBDataFiles';
 import { generateRowValues, loadForeignSamples, toSqlRow } from '../fakeRows';
@@ -46,6 +46,17 @@ export function fileValueSql (dialect: QueryDialect, type: string, value: string
    if (BIT.includes(type) && /^[01]+$/.test(text)) return dialect.bitLiteral(text);
    if ([...DATE, ...DATETIME, ...TIME].includes(type)) return dialect.dateTimeLiteral(value);
    return dialect.quoteString(value);
+}
+
+/**
+ * Counters of the numbered columns given a value past the values written: else the next numbered row would take one
+ * of them. The rows are already saved, so it never fails the import (a user without rights on the sequence, say).
+ */
+async function syncIdentities (client: DatabaseClient, params: FileImportParams) {
+   if (!hasCapability(client, 'identitySync')) return;
+   const columns = Object.keys(params.row).filter(key => NUMBER.includes(params.fields[key]));
+   if (columns.length)
+      await client.syncIdentities({ schema: params.schema, table: params.table, columns }).catch((): null => null);
 }
 
 /**
@@ -143,6 +154,7 @@ export async function importFile (client: DatabaseClient, params: FileImportPara
 
       if (signal?.aborted) throw Object.assign(new Error('The operation was aborted'), { name: 'AbortError' });
       await client.commitTab(tabUid);
+      await syncIdentities(client, params);
       if (!written) onProgress?.({ rows: 0, percentage: 100 });
       return written;
    }

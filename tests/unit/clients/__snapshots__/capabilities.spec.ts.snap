@@ -94,6 +94,7 @@ exports[`client capabilities > pg capabilities 1`] = `
   "userTypes",
   "streamRows",
   "explain",
+  "identitySync",
 ]
 `;
 

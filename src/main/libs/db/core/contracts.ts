@@ -246,6 +246,14 @@ export interface ExplainCapability {
    explainQuery (params: ExplainParams): Promise<QueryPlan>;
 }
 
+export interface IdentitySyncCapability {
+   /**
+    * Moves the counters that number the columns (sequences, identities) past their highest value, if behind: the
+    * values written in them don't move it in every engine, and the next numbered row would take one of them.
+    */
+   syncIdentities (params: { schema: string; table: string; columns: string[] }): Promise<void>;
+}
+
 export interface Capabilities {
    schemas: SchemasCapability;
    databases: DatabasesCapability;
@@ -270,6 +278,7 @@ export interface Capabilities {
    attachDatabases: AttachDatabasesCapability;
    extensions: ExtensionsCapability;
    explain: ExplainCapability;
+   identitySync: IdentitySyncCapability;
 }
 
 export type Capability = keyof Capabilities;
@@ -298,7 +307,8 @@ export const capabilityMethods: { [K in Capability]: (keyof Capabilities[K])[] }
    dataSummary: ['getDataSummary'],
    attachDatabases: ['getAttachedDatabases', 'attachDatabase', 'detachDatabase'],
    extensions: ['getExtensions', 'loadExtension'],
-   explain: ['explainQuery']
+   explain: ['explainQuery'],
+   identitySync: ['syncIdentities']
 };
 
 export function hasCapability<K extends Capability> (client: DatabaseClient, capability: K): client is DatabaseClient & Capabilities[K] {
