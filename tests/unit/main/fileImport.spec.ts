@@ -120,6 +120,14 @@ describe('fileValueSql: values of a file someone else may have written', () => {
       expect(fileValueSql(dialect, 'INT', null)).toBe('NULL');
    });
 
+   it('bytes of the file (hexadecimal): bytes into a binary column, their hexadecimal text elsewhere', () => {
+      expect(fileValueSql(dialect, 'BLOB', '00FF41', true)).toBe(dialect.blobLiteral(Buffer.from([0, 255, 65])));
+      expect(fileValueSql(dialect, 'VARCHAR', '00FF41', true)).toBe('\'00FF41\'');
+      expect(fileValueSql(dialect, 'BLOB', null, true)).toBe('NULL');
+      // Not hexadecimal: never read as a path
+      expect(fileValueSql(dialect, 'BLOB', 'C:\\x', true)).toBe(dialect.blobLiteral(Buffer.alloc(0)));
+   });
+
    it('never reads a file for a binary column', () => {
       expect(fileValueSql(dialect, 'BLOB', 'C:\\Windows\\win.ini')).toBe('\'C:\\\\Windows\\\\win.ini\'');
    });

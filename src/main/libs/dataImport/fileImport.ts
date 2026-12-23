@@ -1,4 +1,4 @@
-import { BIT, BOOLEAN, DATE, DATETIME, FLOAT, NUMBER, TIME } from 'common/fieldTypes';
+import { BIT, BLOB, BOOLEAN, DATE, DATETIME, FLOAT, NUMBER, TIME } from 'common/fieldTypes';
 import { FileImportParams, InsertRowsParams } from 'common/interfaces/tableApis';
 import { TaskProgress } from 'common/interfaces/tasks';
 import * as fs from 'fs';
@@ -7,7 +7,7 @@ import { DatabaseClient } from '../db/core/contracts';
 import { QueryDialect } from '../db/core/QueryDialect';
 import { DataFileColumn } from '../db/engines/duckdb/DuckDBDataFiles';
 import { generateRowValues, loadForeignSamples, toSqlRow } from '../fakeRows';
-import { DataFileReader, FileRow } from './DataFileReader';
+import { DataFileReader, FileRow, isBinaryColumn } from './DataFileReader';
 
 export interface FileImportOptions {
    reader: Pick<DataFileReader, 'count' | 'read'>;
@@ -32,8 +32,10 @@ const FALSE = /^(?:false|f|0|no|n)$/i;
  * it's a plain number or a boolean, and no value is taken for the path of a file to read: a file can come from anyone.
  * What doesn't fit the type is quoted, and the database refuses it with its own message.
  */
-export function fileValueSql (dialect: QueryDialect, type: string, value: string | null): string {
+export function fileValueSql (dialect: QueryDialect, type: string, value: string | null, hexBytes = false): string {
    if (value === null) return 'NULL';
+   // Bytes of the file, in hexadecimal: as bytes into a binary column, as their hexadecimal text elsewhere
+   if (hexBytes) return BLOB.includes(type) ? dialect.blobLiteral(Buffer.from(value, 'hex')) : dialect.quoteString(value);
    const text = value.trim();
 
    if ([...NUMBER, ...FLOAT].includes(type)) {
@@ -69,6 +71,8 @@ export async function importFile (client: DatabaseClient, params: FileImportPara
 
    let written = 0;
    let indexes: number[];
+   /** The file column of each key holds bytes */
+   let binary: boolean[];
 
    /** SQL literals of a block, the file columns in their place */
    const sqlRows = (block: FileRow[]) => {
@@ -79,7 +83,7 @@ export async function importFile (client: DatabaseClient, params: FileImportPara
          for (const key in params.row) {
             const index = fileKeys.indexOf(key);
             row[key] = index >= 0
-               ? fileValueSql(client.dialect, params.fields[key], fileRow[indexes[index]])
+               ? fileValueSql(client.dialect, params.fields[key], fileRow[indexes[index]], binary[index])
                : values[key];
          }
          return row;
@@ -111,6 +115,7 @@ export async function importFile (client: DatabaseClient, params: FileImportPara
                   if (index < 0) throw new Error(`The file has no column "${name}"`);
                   return index;
                });
+               binary = indexes.map(index => isBinaryColumn(columns[index].type));
             }
 
             const rows = sqlRows(block);

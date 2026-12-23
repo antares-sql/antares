@@ -31,8 +31,8 @@ const columns: Record<EngineName, Record<'id' | 'name' | 'price' | 'born' | 'cre
    duckdb: { id: ['INTEGER', 'INTEGER'], name: ['VARCHAR', 'VARCHAR'], price: ['DECIMAL(10,2)', 'DECIMAL'], born: ['DATE', 'DATE'], created: ['TIMESTAMP', 'TIMESTAMP'], data: ['BLOB', 'BLOB'] }
 };
 const names = ['id', 'name', 'price', 'born', 'created', 'data'] as const;
-/** Imported back from the file: bytes are checked in the file itself */
-const back = names.filter(name => name !== 'data');
+/** Imported back from the file, bytes included */
+const back = [...names];
 
 let dir: string;
 beforeAll(() => {
@@ -180,7 +180,7 @@ for (const engine of getTestEngines()) {
          expect(rows.map(row => [Number(row.id), row.data])).toEqual([[1, '0001FF'], [7, null]]);
       }, 120000);
 
-      it('gives back the same rows when imported again', async () => {
+      it('gives back the same rows when imported again, bytes included', async () => {
          const result = await ipc.invoke('import-table-file', {
             uid,
             schema,
