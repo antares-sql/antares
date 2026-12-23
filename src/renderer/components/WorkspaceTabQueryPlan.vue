@@ -38,7 +38,11 @@
             {{ plan.analyzed ? t('database.measureAgain') : t('database.measureRealTimings') }}
          </button>
       </div>
-      <div class="query-plan__body">
+      <div
+         ref="bodyEl"
+         class="query-plan__body"
+         :style="{ height: `${bodyHeight}px` }"
+      >
          <ul
             ref="treeEl"
             class="query-plan__tree"
@@ -115,6 +119,7 @@ import { computed, nextTick, PropType, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
+import { useFillHeight } from '@/composables/useFillHeight';
 import { useFilters } from '@/composables/useFilters';
 import { costliestNodes, mentions, selfShare } from '@/libs/explain';
 
@@ -133,6 +138,12 @@ const { localeString } = useFilters();
 interface Row { id: string; depth: number; node: PlanNode; parent: string | null }
 
 const treeEl = ref<HTMLElement>(null);
+/** Tree and details scroll inside the room left down to the bottom of the tab, as the grid does */
+const bodyEl = ref<HTMLElement>(null);
+const bodyHeight = ref(0);
+useFillHeight(bodyEl, height => {
+   bodyHeight.value = height;
+}, { min: 80 });
 const collapsed = ref(new Set<string>());
 const selectedId = ref('0');
 
@@ -320,8 +331,6 @@ defineExpose({
 
   &__body {
     display: flex;
-    flex: 1;
-    min-height: 0;
   }
 
   &__tree {
