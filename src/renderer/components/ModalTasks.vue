@@ -11,7 +11,7 @@
                <div class="modal-title h6">
                   <div class="d-flex">
                      <BaseIcon
-                        icon-name="list"
+                        icon-name="tasks"
                         class="mr-1"
                         :size="24"
                      />

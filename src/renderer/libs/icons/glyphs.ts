@@ -121,6 +121,8 @@ export const glyphs: Record<string, string> = {
    regex: '<circle class="d" cx="6" cy="18" r="2"/><path d="M16 4v9M12.1 6.25l7.8 4.5M19.9 6.25l-7.8 4.5"/>',
    'list-bullets': '<circle class="d" cx="5" cy="6" r="1.4"/><circle class="d" cx="5" cy="12" r="1.4"/><circle class="d" cx="5" cy="18" r="1.4"/><path d="M9.5 6H20M9.5 12H20M9.5 18H20"/>',
    list: '<path d="M4 6h16M4 12h16M4 18h9"/>',
+   // Background tasks: each a progress bar, at different stages (the tint is the track)
+   tasks: '<path class="f" stroke="none" d="M4.75 4.25h14.5a1.75 1.75 0 0 1 0 3.5H4.75a1.75 1.75 0 0 1 0-3.5zM4.75 10.25h14.5a1.75 1.75 0 0 1 0 3.5H4.75a1.75 1.75 0 0 1 0-3.5zM4.75 16.25h14.5a1.75 1.75 0 0 1 0 3.5H4.75a1.75 1.75 0 0 1 0-3.5z"/><path class="d" d="M4.75 4.25h14.5a1.75 1.75 0 0 1 0 3.5H4.75a1.75 1.75 0 0 1 0-3.5zM4.75 10.25h7.5a1.75 1.75 0 0 1 0 3.5h-7.5a1.75 1.75 0 0 1 0-3.5zM4.75 16.25h2.5a1.75 1.75 0 0 1 0 3.5h-2.5a1.75 1.75 0 0 1 0-3.5z"/>',
    asterisk: '<path d="M12 4v16M5.1 8l13.8 8M18.9 8L5.1 16"/>',
    equal: '<path d="M6 9.5h12M6 14.5h12"/>',
    'not-equal': '<path d="M6 9.5h12M6 14.5h12M15 5L9 19"/>',

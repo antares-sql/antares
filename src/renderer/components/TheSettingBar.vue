@@ -130,7 +130,7 @@
                         />
                      </svg>
                      <BaseIcon
-                        icon-name="list"
+                        icon-name="tasks"
                         :size="20"
                      />
                   </div>
