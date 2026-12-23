@@ -11,6 +11,7 @@ exports[`client capabilities > duckdb capabilities 1`] = `
   "sequences",
   "dataFiles",
   "parquetExport",
+  "streamRows",
   "dataSummary",
   "attachDatabases",
   "extensions",
@@ -23,6 +24,7 @@ exports[`client capabilities > firebird capabilities 1`] = `
   "dbConfig",
   "routines",
   "users",
+  "streamRows",
 ]
 `;
 
@@ -38,6 +40,7 @@ exports[`client capabilities > maria capabilities 1`] = `
   "functions",
   "schedulers",
   "users",
+  "streamRows",
   "explain",
 ]
 `;
@@ -54,6 +57,7 @@ exports[`client capabilities > mssql capabilities 1`] = `
   "routines",
   "functions",
   "users",
+  "streamRows",
 ]
 `;
 
@@ -69,6 +73,7 @@ exports[`client capabilities > mysql capabilities 1`] = `
   "functions",
   "schedulers",
   "users",
+  "streamRows",
   "explain",
 ]
 `;
@@ -87,6 +92,7 @@ exports[`client capabilities > pg capabilities 1`] = `
   "triggerFunctions",
   "users",
   "userTypes",
+  "streamRows",
   "explain",
 ]
 `;
@@ -95,5 +101,6 @@ exports[`client capabilities > sqlite capabilities 1`] = `
 [
   "dbConfig",
   "tableDdl",
+  "streamRows",
 ]
 `;

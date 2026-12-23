@@ -8,7 +8,8 @@ import * as pg from 'pg';
 import QueryStream = require('pg-query-stream');
 import * as pgAst from 'pgsql-ast-parser';
 
-import { CancelQueriesCapability, DatabaseClient, DatabasesCapability, DbConfigCapability, ExplainCapability, FunctionsCapability, MaterializedViewsCapability, RoutinesCapability, SchemasCapability, TableDdlCapability, TriggerFunctionsCapability, TriggerToggleCapability, UsersCapability, UserTypesCapability } from '../db/core/contracts';
+import { batchRows, STREAM_BATCH_SIZE } from '../db/core/batchRows';
+import { CancelQueriesCapability, DatabaseClient, DatabasesCapability, DbConfigCapability, ExplainCapability, FunctionsCapability, MaterializedViewsCapability, RoutinesCapability, RowsBatch, SchemasCapability, StreamRowsCapability, TableDdlCapability, TriggerFunctionsCapability, TriggerToggleCapability, UsersCapability, UserTypesCapability } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
 import { maskSecrets } from '../db/core/users';
@@ -96,7 +97,7 @@ type builtinsTypes =
 /** Statements returning rows, read through a cursor when their rows are limited (other commands run as usual) */
 const READS_ROWS = /^\s*(?:\(\s*)*(?:SELECT|WITH|VALUES|TABLE|SHOW|EXPLAIN)\b/i;
 
-export class PostgreSQLClient extends BaseClient implements DatabaseClient, SchemasCapability, DatabasesCapability, DbConfigCapability, CancelQueriesCapability, TableDdlCapability, MaterializedViewsCapability, TriggerToggleCapability, RoutinesCapability, FunctionsCapability, TriggerFunctionsCapability, UsersCapability, UserTypesCapability, ExplainCapability {
+export class PostgreSQLClient extends BaseClient implements DatabaseClient, SchemasCapability, DatabasesCapability, DbConfigCapability, CancelQueriesCapability, TableDdlCapability, MaterializedViewsCapability, TriggerToggleCapability, RoutinesCapability, FunctionsCapability, TriggerFunctionsCapability, UsersCapability, UserTypesCapability, ExplainCapability, StreamRowsCapability {
    protected readonly _ddl = new PostgreSQLDdl();
    protected readonly _dialect = new PostgreSQLDialect();
    private readonly _users = new PostgreSQLUsers();
@@ -1707,5 +1708,36 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
       const result = resultsArr.length === 1 ? resultsArr[0] : resultsArr;
 
       return result as unknown as T;
+   }
+
+   async * streamRows ({ query, ...args }: { query: string } & antares.QueryParams): AsyncGenerator<RowsBatch> {
+      this._logger({ cUid: this._cUid, content: query, level: 'query' });
+      const lease = await this._connections.acquire({ autocommit: true, ...args });
+
+      try {
+         if (args.schema) await this.use(args.schema, lease.connection);
+         const stream = lease.connection.query(new QueryStream(query, [], { rowMode: 'array', batchSize: STREAM_BATCH_SIZE, highWaterMark: STREAM_BATCH_SIZE }));
+         // Known once the first rows (or the end) arrive
+         const fields = () => ((stream._result?.fields ?? []) as pg.FieldDef[])
+            .map(field => ({ name: field.name, type: this.types[field.dataTypeID] || field.format }));
+         let isRead = false;
+
+         try {
+            let hasRows = false;
+            for await (const rows of batchRows<unknown[]>(stream)) {
+               hasRows = true;
+               yield { fields: fields(), rows };
+            }
+            isRead = true;
+            if (!hasRows) yield { fields: fields(), rows: [] };
+         }
+         finally {
+            // Closes the cursor of a result not read to the end
+            if (!isRead) stream.destroy();
+         }
+      }
+      finally {
+         lease.release();
+      }
    }
 }

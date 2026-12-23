@@ -4,7 +4,8 @@ import { removeComments } from 'common/libs/sqlUtils';
 import * as firebird from 'node-firebird';
 import * as path from 'path';
 
-import { DatabaseClient, DatabasesCapability, DbConfigCapability, RoutinesCapability, UsersCapability } from '../db/core/contracts';
+import { batchRows, STREAM_BATCH_SIZE } from '../db/core/batchRows';
+import { DatabaseClient, DatabasesCapability, DbConfigCapability, RoutinesCapability, RowsBatch, StreamedField, StreamRowsCapability, UsersCapability } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
 import { maskSecrets, trimmed } from '../db/core/users';
@@ -55,7 +56,7 @@ const unwrapParentheses = (source: string) => {
    return trimmed.startsWith('(') && trimmed.endsWith(')') ? trimmed.slice(1, -1).trim() : trimmed;
 };
 
-export class FirebirdSQLClient extends BaseClient implements DatabaseClient, DatabasesCapability, DbConfigCapability, RoutinesCapability, UsersCapability {
+export class FirebirdSQLClient extends BaseClient implements DatabaseClient, DatabasesCapability, DbConfigCapability, RoutinesCapability, UsersCapability, StreamRowsCapability {
    protected readonly _ddl = new FirebirdDdl();
    protected readonly _dialect = new FirebirdDialect();
    private readonly _users = new FirebirdUsers();
@@ -1173,5 +1174,70 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
 
    getCollations (): null[] {
       return [];
+   }
+
+   /**
+    * Columns of a query without reading its rows: the stream of the driver doesn't give them. A query that can't be
+    * a derived table (a CTE on old servers) gives them through its first row, the rows after it read and dropped
+    */
+   private async _streamFields (query: string, args: antares.QueryParams): Promise<StreamedField[]> {
+      const select = query.trim().replace(/;+\s*$/, '');
+      const params = { ...args, split: false, logContent: query };
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const result: any = await this.raw(`SELECT FIRST 0 * FROM (${select}) "ANTARES_ROWS"`, params)
+         .catch(() => this.raw(select, { ...params, maxRows: 1 }));
+      return (result.fields ?? []).map((field: StreamedField) => ({ name: field.name, type: field.type, length: field.length }));
+   }
+
+   async * streamRows ({ query, ...args }: { query: string } & antares.QueryParams): AsyncGenerator<RowsBatch> {
+      args = { autocommit: true, ...args };
+      const fields = await this._streamFields(query, args);
+      this._logger({ cUid: this._cUid, content: query, level: 'query' });
+      const lease = await this._connections.acquire(args);
+
+      try {
+         // eslint-disable-next-line @typescript-eslint/no-explicit-any
+         const stream = (lease.connection as any).queryStream(query, [], { asObject: false, highWaterMark: STREAM_BATCH_SIZE });
+         let isRead = false;
+
+         try {
+            let hasRows = false;
+            for await (const rows of batchRows<unknown[]>(stream)) {
+               hasRows = true;
+               // As raw(): octets as binary strings, BLOBs as bytes (read here by the driver, or on demand), times of the day
+               const blobs = fields.map(field => /BLOB/.test(field.type ?? ''));
+               for (const row of rows) {
+                  for (let i = 0; i < row.length; i++) {
+                     const value = row[i];
+                     if (Buffer.isBuffer(value)) row[i] = blobs[i] ? value : value.toString('binary');
+                     else if (value instanceof Date && fields[i]?.type === 'TIME') row[i] = timeOfDay(value);
+                     else if (typeof value === 'function') row[i] = await this._readBlob(value as Parameters<FirebirdSQLClient['_readBlob']>[0]);
+                  }
+               }
+               yield { fields, rows };
+            }
+            isRead = true;
+            if (!hasRows) yield { fields, rows: [] };
+         }
+         finally {
+            // Stops the fetch and frees the statement
+            if (!isRead) stream.destroy();
+         }
+      }
+      finally {
+         lease.release();
+      }
+   }
+
+   // eslint-disable-next-line @typescript-eslint/no-explicit-any
+   private _readBlob (read: (callback: (err: any, name: string, event: any) => void) => void) {
+      return new Promise<Buffer>((resolve, reject) => {
+         read((err, _name, event) => {
+            if (err) return reject(err);
+            const chunks: Buffer[] = [];
+            event.on('data', (chunk: Buffer) => chunks.push(chunk));
+            event.on('end', () => resolve(Buffer.concat(chunks)));
+         });
+      });
    }
 }

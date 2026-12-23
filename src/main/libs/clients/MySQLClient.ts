@@ -7,7 +7,8 @@ import { removeComments } from 'common/libs/sqlUtils';
 import * as mysql from 'mysql2/promise';
 
 import EncodingToCharset = require('../../../../node_modules/mysql2/lib/constants/encoding_charset.js');
-import { CancelQueriesCapability, DatabaseClient, DatabaseCollationCapability, DbConfigCapability, ExplainCapability, FunctionsCapability, RoutinesCapability, SchedulersCapability, SchemasCapability, TableCheckCapability, TableDdlCapability, UsersCapability } from '../db/core/contracts';
+import { batchRows, STREAM_BATCH_SIZE } from '../db/core/batchRows';
+import { CancelQueriesCapability, DatabaseClient, DatabaseCollationCapability, DbConfigCapability, ExplainCapability, FunctionsCapability, RoutinesCapability, RowsBatch, SchedulersCapability, SchemasCapability, StreamRowsCapability, TableCheckCapability, TableDdlCapability, UsersCapability } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
 import { maskSecrets } from '../db/core/users';
@@ -19,7 +20,7 @@ import { MySQLUsers } from '../db/engines/mysql/MySQLUsers';
 import { BaseClient } from './BaseClient';
 EncodingToCharset.utf8mb3 = 192; // To fix https://github.com/sidorares/node-mysql2/issues/1398 until not included in mysql2
 
-export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCapability, DatabaseCollationCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, RoutinesCapability, FunctionsCapability, SchedulersCapability, UsersCapability, ExplainCapability {
+export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCapability, DatabaseCollationCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, RoutinesCapability, FunctionsCapability, SchedulersCapability, UsersCapability, ExplainCapability, StreamRowsCapability {
    protected readonly _ddl = new MySQLDdl();
    // Not readonly: they follow the server when it turns out to be the other engine (_onServerVersion)
    protected _dialect = this._client === 'maria' ? new MariaDBDialect() : new MySQLDialect();
@@ -1445,5 +1446,52 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
       const result = resultsArr.length === 1 ? resultsArr[0] : resultsArr;
 
       return result as unknown as T;
+   }
+
+   async * streamRows ({ query, ...args }: { query: string } & antares.QueryParams): AsyncGenerator<RowsBatch> {
+      this._logger({ cUid: this._cUid, content: query, level: 'query' });
+      const lease = await this._connections.acquire({ autocommit: true, ...args });
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const connection = lease.connection as any;
+      const core = connection.connection;
+      const running = core.query({ sql: query, rowsAsArray: true });
+      let packets: mysql.FieldPacket[] = [];
+      running.on('fields', (fields: mysql.FieldPacket[]) => {
+         packets = fields ?? [];
+      });
+      const stream = running.stream({ highWaterMark: STREAM_BATCH_SIZE });
+      const fields = () => packets.map(field => {
+         const type = this._getType(field as undefined);
+         return { name: field.name, type: type.name, length: type.length };
+      });
+      let isRead = false;
+
+      try {
+         let hasRows = false;
+         for await (const rows of batchRows<unknown[]>(stream)) {
+            hasRows = true;
+            const batchFields = fields();
+            // As raw(): VECTOR values arrive as float32 bytes
+            const vectors = batchFields.flatMap((field, i) => field.type === 'VECTOR' ? [i] : []);
+            for (const row of rows) {
+               for (const i of vectors)
+                  if (Buffer.isBuffer(row[i])) row[i] = vectorToText(row[i]);
+            }
+            yield { fields: batchFields, rows };
+         }
+         isRead = true;
+         if (!hasRows) yield { fields: fields(), rows: [] };
+      }
+      finally {
+         if (!isRead) {
+            // A pooled connection still receiving rows leaves the pool; the one of a tab reads them to the end, unseen
+            if (typeof connection.release === 'function') connection.destroy();
+            else {
+               stream.destroy();
+               core.resume();
+            }
+         }
+         lease.release();
+      }
    }
 }

@@ -3,16 +3,17 @@ import { DATETIME, FLOAT, NUMBER, TIME } from 'common/fieldTypes';
 import * as antares from 'common/interfaces/antares';
 import { removeComments } from 'common/libs/sqlUtils';
 
-import { DatabaseClient, DbConfigCapability, TableDdlCapability } from '../db/core/contracts';
+import { batchRows } from '../db/core/batchRows';
+import { DatabaseClient, DbConfigCapability, RowsBatch, StreamRowsCapability, TableDdlCapability } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
 import { SQLiteConnections, SQLiteParams } from '../db/engines/sqlite/SQLiteConnections';
 import { SQLiteDdl } from '../db/engines/sqlite/SQLiteDdl';
 import { SQLiteDialect } from '../db/engines/sqlite/SQLiteDialect';
-import { findAutoIncrementColumn, mapSQLitePragmas, normalizeIntegers, parseGeneratedColumns, parseIndexWhere, parseTrigger, parseViewSelect, sqliteErrorHints, VARIABLE_PRAGMAS } from '../db/engines/sqlite/SQLiteParsers';
+import { findAutoIncrementColumn, mapSQLitePragmas, normalizeIntegers, parseDeclaredType, parseGeneratedColumns, parseIndexWhere, parseTrigger, parseViewSelect, sqliteErrorHints, VARIABLE_PRAGMAS } from '../db/engines/sqlite/SQLiteParsers';
 import { BaseClient } from './BaseClient';
 
-export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfigCapability, TableDdlCapability {
+export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfigCapability, TableDdlCapability, StreamRowsCapability {
    protected readonly _ddl = new SQLiteDdl();
    protected readonly _dialect = new SQLiteDialect();
    private _schema?: string;
@@ -668,15 +669,7 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
                let remappedFields = fields
                   ? fields.map((field, i) => {
                      const alias = aliases[i] ?? field.name;
-                     let [parsedType, length]: [string, number?] = field.type?.includes('(')
-                        ? field.type.replace(')', '').split('(').map((el: string | number) => {
-                           if (!isNaN(Number(el)))
-                              el = Number(el);
-                           else
-                              el = (el as string).trim();
-                           return el;
-                        }) as [string, number?]
-                        : [field.type, null];
+                     let [parsedType, length] = parseDeclaredType(field.type);
 
                      if ([...TIME, ...DATETIME].includes(parsedType)) {
                         const firstNotNull = queryAllResult.find(res => res[alias] !== null);
@@ -781,5 +774,41 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
 
    getCollations (): null[] {
       return [];
+   }
+
+   async * streamRows ({ query, ...args }: { query: string } & antares.QueryParams): AsyncGenerator<RowsBatch> {
+      this._logger({ cUid: this._cUid, content: query, level: 'query' });
+      args = { autocommit: true, ...args };
+      // A handle reading rows can't run anything else: out of a transaction of a tab the rows are read from a handle
+      // of their own, so the app keeps working meanwhile (temporary tables of the main handle are not seen)
+      const own = args.autocommit || !args.tabUid ? this._connections.open() : null;
+      const connection = own ?? this._connections.acquire(args).connection;
+
+      try {
+         yield * this._streamStatement(connection.prepare(query));
+      }
+      finally {
+         own?.close();
+      }
+   }
+
+   private async * _streamStatement (statement: sqlite.Statement): AsyncGenerator<RowsBatch> {
+      const columns = statement.columns();
+      let fields: RowsBatch['fields'];
+      // As raw(): integers read as BigInt, numbers when they fit; a column without a declared type by its first value
+      const fieldsOf = (first?: unknown[]) => columns.map((column, i) => {
+         const [type, length] = parseDeclaredType(column.type);
+         return { name: column.name, type: column.type !== null ? type : first ? typeof first[i] : undefined, length };
+      });
+      let hasRows = false;
+
+      // Leaving the loop closes the iterator: the statement is reset
+      for await (const rows of batchRows(statement.safeIntegers(true).raw(true).iterate() as IterableIterator<unknown[]>)) {
+         hasRows = true;
+         for (const row of rows) normalizeIntegers(row as unknown as Record<string, unknown>);
+         fields ??= fieldsOf(rows[0]);
+         yield { fields, rows };
+      }
+      if (!hasRows) yield { fields: fieldsOf(), rows: [] };
    }
 }

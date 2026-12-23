@@ -8,7 +8,8 @@ import { removeComments } from 'common/libs/sqlUtils';
 import { uidGen } from 'common/libs/uidGen';
 import { existsSync } from 'fs';
 
-import { AttachDatabasesCapability, CancelQueriesCapability, DatabaseClient, DataFilesCapability, DataSummaryCapability, DbConfigCapability, ExtensionsCapability, FunctionsCapability, ParquetExportCapability, SchemasCapability, SequencesCapability, TableCheckCapability, TableDdlCapability, TableRef } from '../db/core/contracts';
+import { STREAM_BATCH_SIZE } from '../db/core/batchRows';
+import { AttachDatabasesCapability, CancelQueriesCapability, DatabaseClient, DataFilesCapability, DataSummaryCapability, DbConfigCapability, ExtensionsCapability, FunctionsCapability, ParquetExportCapability, RowsBatch, SchemasCapability, SequencesCapability, StreamRowsCapability, TableCheckCapability, TableDdlCapability, TableRef } from '../db/core/contracts';
 import { errorMessage } from '../db/core/errorLocation';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
@@ -56,7 +57,7 @@ export interface Macro {
 /** A scalar and a table macro can have the same name: in the structure the second one has this suffix */
 const TABLE_MACRO_SUFFIX = ' (table)';
 
-export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, FunctionsCapability, SequencesCapability, DataFilesCapability, ParquetExportCapability, DataSummaryCapability, AttachDatabasesCapability, ExtensionsCapability {
+export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, FunctionsCapability, SequencesCapability, DataFilesCapability, ParquetExportCapability, DataSummaryCapability, AttachDatabasesCapability, ExtensionsCapability, StreamRowsCapability {
    protected readonly _dialect = new DuckDBDialect();
    protected readonly _ddl = new DuckDBDdl(this._dialect);
    private readonly _connections: DuckDBConnections;
@@ -1191,5 +1192,44 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
    /** Most digits of the fractional seconds in a column: the types don't have a precision */
    private _timePrecision (rows: unknown[][], column: number): number {
       return rows.reduce((max, row) => Math.max(max, /\.(\d+)/.exec(String(row[column] ?? ''))?.[1].length ?? 0), 0);
+   }
+
+   async * streamRows ({ query, ...args }: { query: string } & antares.QueryParams): AsyncGenerator<RowsBatch> {
+      this._logger({ cUid: this._cUid, content: query, level: 'query' });
+      const lease = await this._connections.acquire({ autocommit: true, ...args });
+
+      try {
+         const result = await lease.connection.stream(query);
+         try {
+            const types = result.columnTypes();
+            const typeIds = types.map(type => type.typeId as number);
+            const fields = result.columnNames().map((name, i) => {
+               const { type, length } = resultType(types[i]);
+               return { name, type, length };
+            });
+            let rows: unknown[][] = [];
+            let hasRows = false;
+
+            // As raw(): values in the text form DuckDB reads back
+            for await (const chunk of result.yieldRows()) {
+               for (const row of chunk as DuckDBValue[][]) {
+                  rows.push(row.map((value, i) => convertValue(value, typeIds[i])));
+                  if (rows.length === STREAM_BATCH_SIZE) {
+                     hasRows = true;
+                     yield { fields, rows };
+                     rows = [];
+                  }
+               }
+            }
+            if (rows.length || !hasRows) yield { fields, rows };
+         }
+         finally {
+            // A result not read to the end blocks its connection
+            result.closeSync();
+         }
+      }
+      finally {
+         lease.release();
+      }
    }
 }

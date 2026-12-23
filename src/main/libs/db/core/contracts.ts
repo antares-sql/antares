@@ -203,6 +203,26 @@ export interface ParquetExportCapability {
    exportParquet (params: { query: string; file: string } & antares.QueryParams): Promise<number>;
 }
 
+/** A column of rows read in blocks: name and type as the results show them */
+export interface StreamedField {
+   name: string;
+   type: string;
+   length?: number;
+}
+
+export interface RowsBatch {
+   fields: StreamedField[];
+   rows: unknown[][];
+}
+
+export interface StreamRowsCapability {
+   /**
+    * The rows of one query in blocks of at most 1,000, read while the caller writes them: values as raw() gives them.
+    * At least one block, with the columns, also for an empty result. Leaving the loop early frees the connection.
+    */
+   streamRows (params: { query: string } & antares.QueryParams): AsyncGenerator<RowsBatch>;
+}
+
 export interface DataSummaryCapability {
    /** What each column of the result of a query contains */
    getDataSummary (params: { query: string } & antares.QueryParams): Promise<DataSummary>;
@@ -245,6 +265,7 @@ export interface Capabilities {
    sequences: SequencesCapability;
    dataFiles: DataFilesCapability;
    parquetExport: ParquetExportCapability;
+   streamRows: StreamRowsCapability;
    dataSummary: DataSummaryCapability;
    attachDatabases: AttachDatabasesCapability;
    extensions: ExtensionsCapability;
@@ -273,6 +294,7 @@ export const capabilityMethods: { [K in Capability]: (keyof Capabilities[K])[] }
    sequences: ['getSequenceInformations', 'createSequence', 'alterSequence', 'dropSequence'],
    dataFiles: ['getDataFileQuery', 'previewDataFile', 'createTableFromFile'],
    parquetExport: ['exportParquet'],
+   streamRows: ['streamRows'],
    dataSummary: ['getDataSummary'],
    attachDatabases: ['getAttachedDatabases', 'attachDatabase', 'detachDatabase'],
    extensions: ['getExtensions', 'loadExtension'],

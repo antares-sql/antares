@@ -2,7 +2,8 @@ import * as antares from 'common/interfaces/antares';
 import { removeComments } from 'common/libs/sqlUtils';
 import sql = require('mssql');
 
-import { CancelQueriesCapability, DatabaseClient, DatabasesCapability, DbConfigCapability, FunctionsCapability, RoutinesCapability, SchemasCapability, TableCheckCapability, TableDdlCapability, TriggerToggleCapability, UsersCapability } from '../db/core/contracts';
+import { STREAM_BATCH_SIZE } from '../db/core/batchRows';
+import { CancelQueriesCapability, DatabaseClient, DatabasesCapability, DbConfigCapability, FunctionsCapability, RoutinesCapability, RowsBatch, SchemasCapability, StreamRowsCapability, TableCheckCapability, TableDdlCapability, TriggerToggleCapability, UsersCapability } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
 import { maskSecrets } from '../db/core/users';
@@ -48,7 +49,7 @@ const AZURE_EDITIONS = [5, 8];
 /** Newer than any SQL Server version: every versioned feature applies */
 const LATEST_VERSION = '999';
 
-export class SQLServerClient extends BaseClient implements DatabaseClient, SchemasCapability, DatabasesCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, TriggerToggleCapability, RoutinesCapability, FunctionsCapability, UsersCapability {
+export class SQLServerClient extends BaseClient implements DatabaseClient, SchemasCapability, DatabasesCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, TriggerToggleCapability, RoutinesCapability, FunctionsCapability, UsersCapability, StreamRowsCapability {
    protected readonly _ddl = new SQLServerDdl();
    protected readonly _dialect = new SQLServerDialect();
    private readonly _users = new SQLServerUsers();
@@ -1141,5 +1142,88 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
 
       const result = resultsArr.length === 1 ? resultsArr[0] : resultsArr;
       return result as unknown as T;
+   }
+
+   /** Rows of the first result set of the batch; the driver pauses while the caller writes the blocks */
+   async * streamRows ({ query, ...args }: { query: string } & antares.QueryParams): AsyncGenerator<RowsBatch> {
+      this._logger({ cUid: this._cUid, content: query, level: 'query' });
+      args = { autocommit: true, ...args };
+      const lease = await this._connections.acquire(args);
+      const request = lease.connection.request();
+      request.arrayRowMode = true;
+      request.stream = true;
+      this._connections.track(args.tabUid, request);
+
+      let columns: ResultColumn[] = [];
+      let sets = 0;
+      const queue: unknown[][] = [];
+      let ended = false;
+      let error: Error = null;
+      let wake: () => void = null;
+      const notify = () => {
+         wake?.();
+         wake = null;
+      };
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      request.on('recordset', (metadata: any) => {
+         if (++sets > 1) return;
+         columns = (Array.isArray(metadata) ? metadata : Object.values(metadata ?? {})).map(column => ({
+            name: column.name,
+            type: column.type?.declaration ?? '',
+            length: column.length,
+            precision: column.precision,
+            scale: column.scale
+         }));
+      });
+      request.on('row', (row: unknown[]) => {
+         if (sets !== 1) return;
+         queue.push(convertRow(row, columns));
+         if (queue.length >= STREAM_BATCH_SIZE * 2) request.pause();
+         notify();
+      });
+      request.on('error', (err: Error) => {
+         error ??= err;
+         notify();
+      });
+      // In stream mode errors are emitted, and the promise settles at the end
+      request.batch(query).then(() => {
+         ended = true;
+         notify();
+      }, (err: Error) => {
+         error ??= err;
+         ended = true;
+         notify();
+      });
+
+      // tedious reports MAX lengths as 65535
+      const fields = () => columns.map(column => ({
+         name: column.name,
+         type: typeName(column.type, column.length === 65535 ? -1 : column.length),
+         length: column.length ?? column.precision
+      }));
+
+      try {
+         let hasRows = false;
+         while (true) {
+            if (error) throw error;
+            if (queue.length >= STREAM_BATCH_SIZE || (ended && queue.length)) {
+               const rows = queue.splice(0, STREAM_BATCH_SIZE);
+               request.resume();
+               hasRows = true;
+               yield { fields: fields(), rows };
+               continue;
+            }
+            if (ended) break;
+            await new Promise<void>(resolve => {
+               wake = resolve;
+            });
+         }
+         if (!hasRows) yield { fields: fields(), rows: [] };
+      }
+      finally {
+         if (!ended) request.cancel();
+         lease.release();
+      }
    }
 }
