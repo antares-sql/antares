@@ -47,6 +47,7 @@ export class TaskRegistry {
          schema: info.schema,
          tables: info.tables,
          file: info.file,
+         tabTransaction: info.tabTransaction,
          busy: info.busy ?? [],
          status: 'running',
          progress: {},

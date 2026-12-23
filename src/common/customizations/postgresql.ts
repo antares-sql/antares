@@ -27,6 +27,7 @@ export const customizations: Customizations = {
    sslConnection: true,
    sshConnection: true,
    cancelQueries: true,
+   cancelAbortsTransaction: true,
    // Tools
    processesList: true,
    usersManagement: true,

@@ -1,3 +1,4 @@
+import { Customizations } from 'common/interfaces/customizations';
 import { TaskInfo } from 'common/interfaces/tasks';
 
 type Translate = (key: string, params?: Record<string, unknown>) => string;
@@ -25,6 +26,17 @@ export function taskLabel (task: TaskInfo, t: Translate): string {
       case 'import-file':
          return t('tasks.fileImportOf', { name: subject(task) });
    }
+}
+
+/**
+ * Cancelling the task also undoes the changes of a tab not yet committed: an export that runs in the transaction of
+ * the tab, on an engine where an interrupted query aborts it
+ */
+export function cancelUndoesChanges (task: TaskInfo, customizations: Pick<Customizations, 'cancelAbortsTransaction'>): boolean {
+   return task.status === 'running' &&
+      (task.kind === 'export-rows' || task.kind === 'parquet-export') &&
+      !!task.tabTransaction &&
+      !!customizations.cancelAbortsTransaction;
 }
 
 /** e.g. 1h 2m 5s */

@@ -22,6 +22,7 @@ export const defaults: Customizations = {
    memoryDatabase: false,
    preview: false,
    cancelQueries: false,
+   cancelAbortsTransaction: false,
    singleConnectionMode: false,
    showTableSizeOption: false,
    // Tools

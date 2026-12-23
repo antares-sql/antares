@@ -3,6 +3,7 @@
  * query cancellation and SSH tunnels.
  */
 import { execSync } from 'child_process';
+import customizations from 'common/customizations';
 import { getTestDatabases, getTestProfile, getTestSsh, TestEngineName } from 'common/libs/testConnections';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -94,6 +95,32 @@ for (const engine of getTestEngines()) {
          expect(Date.now() - started).toBeLessThan(10_000);
          // The connection is still usable afterwards
          expect(await count()).toBe(3);
+      });
+
+      // Cancelling an export of a tab with manual commit must not lose its changes: the flag says where it would
+      it('a cancelled query of a tab with manual commit keeps its transaction, unless the engine aborts it', async ({ skip }) => {
+         if (!hasCapability(client, 'cancelQueries')) skip();
+         const sleep = engine.name === 'pg' ? 'SELECT pg_sleep(20)' : engine.name === 'mssql' ? 'WAITFOR DELAY \'00:00:20\'' : engine.name === 'duckdb' ? 'SELECT max(a.range * b.range) FROM range(10000000) a, range(1000000) b' : 'SELECT SLEEP(20)';
+         const before = await count();
+         await client.raw(`INSERT INTO ${table()} (${q('id')}) VALUES (9)`, tab('kept'));
+         const running = client.raw(sleep, tab('kept')).catch((err: Error) => err);
+         await delay(500);
+         await client.killTabQuery('kept');
+         await running;
+
+         try {
+            if (customizations[engine.name].cancelAbortsTransaction)
+               await expect(client.raw(`SELECT COUNT(*) AS n FROM ${table()}`, tab('kept'))).rejects.toThrow();
+            else {
+               const { rows } = await client.raw(`SELECT COUNT(*) AS n FROM ${table()}`, tab('kept'));
+               expect(Number(rows[0].n ?? rows[0].N)).toBe(before + 1);
+            }
+         }
+         finally {
+            await client.rollbackTab('kept').catch((): null => null);
+            client.destroyConnectionToCommit('kept');
+         }
+         expect(await count()).toBe(before);
       });
 
       it('supports single connection mode', async () => {

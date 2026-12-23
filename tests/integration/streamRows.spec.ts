@@ -99,5 +99,23 @@ for (const engine of getTestEngines()) {
          const { rows } = await client.raw(`SELECT COUNT(*) AS n FROM ${table()}`, { schema, tabUid: TAB });
          expect(Number(Object.values(rows[0])[0])).toBe(ROWS);
       });
+
+      it('stopped early in a result still arriving, keeps the open transaction of the tab', async () => {
+         const tabUid = 'it-stream-tx';
+         const inTab = { autocommit: false, tabUid, schema };
+         await client.raw(`UPDATE ${table()} SET ${q('name')} = 'changed' WHERE ${q('id')} = 1`, inTab);
+         // Millions of rows: far more than any buffer of the driver
+         const stream = client.streamRows({ query: `SELECT a.${q('id')} FROM ${table()} a, ${table()} b`, ...inTab });
+         try {
+            await stream.next();
+            await stream.return(undefined);
+            const { rows } = await client.raw(`SELECT ${q('name')} AS name FROM ${table()} WHERE ${q('id')} = 1`, inTab);
+            expect(rows[0].name ?? rows[0].NAME).toBe('changed');
+         }
+         finally {
+            await client.rollbackTab(tabUid).catch((): null => null);
+            client.destroyConnectionToCommit(tabUid);
+         }
+      }, 120000);
    });
 }

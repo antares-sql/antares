@@ -45,6 +45,7 @@ export const customizations: Customizations = {
    extensions: true,
    readOnlyMode: true,
    cancelQueries: true,
+   cancelAbortsTransaction: true,
    // Structure
    schemas: true,
    schemaDrop: true,

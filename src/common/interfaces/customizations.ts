@@ -67,6 +67,8 @@ export interface Customizations {
    /** Recent engine support: "(Preview)" next to its name in the connection panels */
    preview?: boolean;
    cancelQueries?: boolean;
+   /** A query interrupted inside a transaction aborts it (PostgreSQL, DuckDB): only a rollback lets the tab go on */
+   cancelAbortsTransaction?: boolean;
    singleConnectionMode?: boolean;
    /** Per-connection option to load table sizes in the structure */
    showTableSizeOption?: boolean;

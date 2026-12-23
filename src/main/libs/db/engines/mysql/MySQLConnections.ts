@@ -177,7 +177,7 @@ export class MySQLConnections {
          return createLease(connection, () => {
             if (fromPool) (connection as mysql.PoolConnection).release();
             if (args.tabUid) this._runningIds.delete(args.tabUid);
-         });
+         }, fromPool);
       }
       catch (error) {
          if (error instanceof LostConnectionError)

@@ -393,6 +393,7 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
          schema: table?.schema ?? schema,
          tables: table ? [table.table] : undefined,
          file,
+         tabTransaction: autocommit === false,
          busy: table ? [{ uid, schema: table.schema, table: table.table, use: 'export' }] : []
       }, {
          cancel: () => {

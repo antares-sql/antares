@@ -2,6 +2,7 @@
  * All the rows of a table of every engine to CSV, JSON and SQL INSERT through the real IPC handler, written in blocks:
  * the same file the grid writes for the same rows. Cancelled, it leaves no file.
  */
+import customizations from 'common/customizations';
 import { formatRows } from 'common/libs/exportRows';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -98,5 +99,32 @@ for (const engine of getTestEngines()) {
          expect(tasks.get('stop').status).toBe('cancelled');
          expect(fs.readdirSync(dir).filter(name => name.startsWith(`${engine.name}-cancelled`))).toEqual([]);
       });
+
+      it('cancelled with manual commit, the tab keeps its changes not yet committed', async ({ skip }) => {
+         // There an interrupted query aborts the transaction: the tab warns and rolls back
+         if (customizations[engine.name].cancelAbortsTransaction) skip();
+         const tabUid = 'it-rows-tx';
+         const inTab = { autocommit: false, tabUid, schema };
+         await client.raw(`UPDATE ${table()} SET ${q('name')} = 'changed' WHERE ${q('id')} = 1`, inTab);
+
+         const file = path.join(dir, `${engine.name}-tx.csv`);
+         // The result of a query tab, run again in its transaction
+         const query = { type: 'query', query: `SELECT * FROM ${table()} ORDER BY ${q('id')}` };
+         const exporting = ipc.invoke('export-rows', { ...params('csv', file, 'tx'), source: query, tabUid, autocommit: false });
+         const cancelling = setInterval(() => {
+            if (tasks.get('tx')?.progress.rows) tasks.cancel('tx');
+         }, 1);
+         await exporting;
+         clearInterval(cancelling);
+
+         try {
+            const { rows } = await client.raw(`SELECT ${q('name')} AS name FROM ${table()} WHERE ${q('id')} = 1`, inTab);
+            expect(rows[0].name ?? rows[0].NAME).toBe('changed');
+         }
+         finally {
+            await client.rollbackTab(tabUid).catch((): null => null);
+            client.destroyConnectionToCommit(tabUid);
+         }
+      }, 120000);
    });
 }

@@ -95,7 +95,7 @@
                               v-if="task.status === 'running'"
                               class="btn btn-link btn-sm"
                               :aria-label="`${t('general.cancel')}: ${taskLabel(task, t)}`"
-                              @click="tasksStore.cancel(task.id, true)"
+                              @click="askCancel(task)"
                            >
                               {{ t('general.cancel') }}
                            </button>
@@ -118,6 +118,20 @@
             </div>
          </div>
       </div>
+      <ConfirmModal
+         v-if="cancelAsked"
+         :confirm-text="t('database.cancelExport')"
+         :cancel-text="t('database.keepExporting')"
+         @confirm="confirmCancel"
+         @hide="cancelAsked = null"
+      >
+         <template #header>
+            {{ t('database.cancelExport') }}
+         </template>
+         <template #body>
+            {{ t('database.cancelExportRollback') }}
+         </template>
+      </ConfirmModal>
    </Teleport>
 </template>
 
@@ -126,16 +140,18 @@ import { TaskInfo } from 'common/interfaces/tasks';
 import { formatDateTime } from 'common/libs/dates';
 import * as fs from 'fs';
 import { storeToRefs } from 'pinia';
-import { computed, onBeforeUnmount, reactive } from 'vue';
+import { computed, onBeforeUnmount, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import ConfirmModal from '@/components/BaseConfirmModal.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import { useFilters } from '@/composables/useFilters';
 import { useFocusTrap } from '@/composables/useFocusTrap';
 import Application from '@/ipc-api/Application';
-import { formatTaskDuration, taskLabel } from '@/libs/tasks';
+import { cancelUndoesChanges, formatTaskDuration, taskLabel } from '@/libs/tasks';
 import { useConnectionsStore } from '@/stores/connections';
 import { useTasksStore } from '@/stores/tasks';
+import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
 const { localeString } = useFilters();
@@ -146,6 +162,7 @@ const tasksStore = useTasksStore();
 const { tasks, running, finished } = storeToRefs(tasksStore);
 const { dialogOfTask } = tasksStore;
 const { getConnectionName } = useConnectionsStore();
+const { getWorkspace } = useWorkspacesStore();
 
 /** Tasks without a dialog whose details are shown here */
 const expanded = reactive(new Set<string>());
@@ -210,8 +227,22 @@ const showInFolder = (task: TaskInfo) => {
    Application.showItemInFolder(task.file);
 };
 
+/** Asked here, in the words of the tab, when stopping it undoes the changes of the tab not yet committed */
+const cancelAsked = ref<TaskInfo | null>(null);
+
+const askCancel = (task: TaskInfo) => {
+   if (cancelUndoesChanges(task, getWorkspace(task.uid)?.customizations ?? {})) cancelAsked.value = task;
+   else tasksStore.cancel(task.id, true);
+};
+
+const confirmCancel = () => {
+   tasksStore.cancel(cancelAsked.value.id, false);
+   cancelAsked.value = null;
+};
+
 const onKey = (e: KeyboardEvent) => {
-   if (e.key !== 'Escape') return;
+   // The question answers its own Escape
+   if (e.key !== 'Escape' || cancelAsked.value) return;
    e.stopPropagation();
    emit('close');
 };

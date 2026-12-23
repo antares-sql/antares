@@ -1229,10 +1229,11 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
       return await this.raw(this._ddl.killProcess(id));
    }
 
+   /** Only the query: a tab with manual commit keeps its open transaction */
    async killTabQuery (tabUid: string) {
       const id = this._connections.runningId(tabUid);
       if (id)
-         return await this.killProcess(id);
+         return await this.raw(this._ddl.killQuery(id));
    }
 
    async commitTab (tabUid: string) {
@@ -1468,7 +1469,8 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
 
       try {
          let hasRows = false;
-         for await (const rows of batchRows<unknown[]>(stream)) {
+         // Leaving the loop must not destroy the stream: that would close the connection, and the transaction of a tab
+         for await (const rows of batchRows<unknown[]>(stream.iterator({ destroyOnReturn: false }))) {
             hasRows = true;
             const batchFields = fields();
             // As raw(): VECTOR values arrive as float32 bytes
@@ -1484,11 +1486,18 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
       }
       finally {
          if (!isRead) {
-            // A pooled connection still receiving rows leaves the pool; the one of a tab reads them to the end, unseen
-            if (typeof connection.release === 'function') connection.destroy();
+            // A pooled connection still receiving rows leaves the pool. The one of a tab keeps its session and transaction:
+            // the query is stopped and the rows already on their way are read, unseen
+            if (lease.pooled) connection.destroy();
             else {
-               stream.destroy();
-               core.resume();
+               const ended = new Promise<void>(resolve => {
+                  stream.once('end', resolve);
+                  stream.once('error', () => resolve());
+                  stream.once('close', resolve);
+               });
+               stream.on('data', (): void => undefined);
+               if (!stream.readableEnded) await this.raw(this._ddl.killQuery(core.connectionId)).catch((): null => null);
+               await ended;
             }
          }
          lease.release();

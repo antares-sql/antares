@@ -51,6 +51,8 @@ export interface TaskInfo {
    tables?: string[];
    /** File read or written */
    file?: string;
+   /** Runs in the open transaction of a query tab (manual commit) */
+   tabTransaction?: boolean;
    status: TaskStatus;
    progress: TaskProgress;
    /** Errors collected while running (e.g. failed statements of a SQL import) */
@@ -62,4 +64,4 @@ export interface TaskInfo {
    busy: BusyElement[];
 }
 
-export type NewTask = Pick<TaskInfo, 'kind' | 'uid' | 'schema' | 'tables' | 'file' | 'busy'> & { id?: string };
+export type NewTask = Pick<TaskInfo, 'kind' | 'uid' | 'schema' | 'tables' | 'file' | 'tabTransaction' | 'busy'> & { id?: string };

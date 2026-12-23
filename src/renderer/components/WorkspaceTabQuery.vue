@@ -1450,15 +1450,15 @@ const exportAllRows = async (format: RowsExportFormat, options: RowsExportOption
    tabConnectionBusy.value = !shown.tab.autocommit;
    const outcome = await exportAll(name, format, { ...shown.tab, source: { type: 'query', query: shown.sorted } }, options);
    tabConnectionBusy.value = false;
-   // An interrupted query aborts the transaction: the tab can go on only after a rollback
-   if (outcome?.cancelled && !shown.tab.autocommit) rollbackTab();
+   // Where an interrupted query aborts the transaction, the tab can go on only after a rollback
+   if (outcome?.cancelled && !shown.tab.autocommit && workspace.value.customizations.cancelAbortsTransaction) rollbackTab();
 };
 
 const isCancelExportAsked = ref(false);
 
-/** With manual commit, stopping it undoes the changes of the tab not yet committed */
+/** With manual commit, where it aborts the transaction, stopping it undoes the changes of the tab not yet committed */
 const askCancelExport = () => {
-   if (autocommit.value) cancelExport();
+   if (autocommit.value || !workspace.value.customizations.cancelAbortsTransaction) cancelExport();
    else isCancelExportAsked.value = true;
 };
 

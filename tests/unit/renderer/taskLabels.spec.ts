@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { TaskInfo } from '../../../src/common/interfaces/tasks';
-import { formatTaskDuration, minimizeOffset, taskLabel } from '../../../src/renderer/libs/tasks';
+import { cancelUndoesChanges, formatTaskDuration, minimizeOffset, taskLabel } from '../../../src/renderer/libs/tasks';
 
 const t = (key: string, params?: Record<string, unknown>) => `${key}${params ? JSON.stringify(params) : ''}`;
 
@@ -31,5 +31,26 @@ describe('minimizeOffset', () => {
       const dialog = { left: 300, top: 100, width: 600, height: 400 };
       const icon = { left: 10, top: 600, width: 40, height: 40 };
       expect(minimizeOffset(dialog, icon)).toEqual({ x: -570, y: 320 });
+   });
+});
+
+describe('cancelUndoesChanges', () => {
+   const aborts = { cancelAbortsTransaction: true };
+   const survives = { cancelAbortsTransaction: false };
+
+   it('only for an export in the open transaction of a tab, where a cancel aborts it', () => {
+      expect(cancelUndoesChanges(task({ kind: 'export-rows', tabTransaction: true }), aborts)).toBe(true);
+      expect(cancelUndoesChanges(task({ kind: 'parquet-export', tabTransaction: true }), aborts)).toBe(true);
+   });
+
+   it('the transaction survives the cancel (MySQL, SQL Server, SQLite, Firebird): nothing is lost', () => {
+      expect(cancelUndoesChanges(task({ kind: 'export-rows', tabTransaction: true }), survives)).toBe(false);
+      expect(cancelUndoesChanges(task({ kind: 'export-rows', tabTransaction: true }), {})).toBe(false);
+   });
+
+   it('autocommit, or a task outside a tab: nothing to lose', () => {
+      expect(cancelUndoesChanges(task({ kind: 'export-rows' }), aborts)).toBe(false);
+      expect(cancelUndoesChanges(task({ kind: 'import-file', tabTransaction: true }), aborts)).toBe(false);
+      expect(cancelUndoesChanges(task({ kind: 'export-rows', tabTransaction: true, status: 'completed' }), aborts)).toBe(false);
    });
 });

@@ -65,4 +65,20 @@ describe('Parquet export task', () => {
       await vi.waitFor(() => expect(registry.get('p1')).toBeDefined());
       expect(registry.get('p1')).toMatchObject({ tables: ['orders'], busy: [{ uid: 'd', schema: 'main', table: 'orders', use: 'export' }] });
    });
+
+   it('says when it runs in the open transaction of its tab (manual commit)', async () => {
+      const { ipc, registry, succeed } = setup();
+      const result = ipc.invoke('export-parquet', { ...params, autocommit: false });
+      await vi.waitFor(() => expect(registry.get('p1')).toBeDefined());
+      expect(registry.get('p1').tabTransaction).toBe(true);
+      succeed(1);
+      await result;
+
+      const other = setup();
+      const second = other.ipc.invoke('export-parquet', { ...params, autocommit: true });
+      await vi.waitFor(() => expect(other.registry.get('p1')).toBeDefined());
+      expect(other.registry.get('p1').tabTransaction).toBe(false);
+      other.succeed(1);
+      await second;
+   });
 });
