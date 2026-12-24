@@ -196,10 +196,10 @@
    </Teleport>
 </template>
 <script setup lang="ts">
-import { computed } from '@vue/reactivity';
+import { fromAccelerator } from 'common/libs/keyNames';
 import { shortcutEvents, ShortcutRecord } from 'common/shortcuts';
 import { storeToRefs } from 'pinia';
-import { Ref, ref, watch } from 'vue';
+import { computed, Ref, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ConfirmModal from '@/components/BaseConfirmModal.vue';
@@ -221,7 +221,6 @@ const isConfirmRestoreModal = ref(false);
 const isConfirmAddModal = ref(false);
 const isConfirmEditModal = ref(false);
 const isConfirmDeleteModal = ref(false);
-const doesShortcutExists = ref(false);
 const shortcutToAdd: Ref<ShortcutRecord> = ref({ event: undefined, keys: [], os: [process.platform] });
 const shortcutToEdit: Ref<ShortcutRecord & { index: number }> = ref(null);
 const shortcutToDelete: Ref<ShortcutRecord> = ref(null);
@@ -229,6 +228,19 @@ const typedShortcut = ref('');
 
 const settingsStore = useSettingsStore();
 const { shortcuts } = storeToRefs(settingsStore);
+
+/** The typed keys already belong to another shortcut, whatever the order of the modifiers */
+const doesShortcutExists = computed(() => {
+   const typed = isConfirmEditModal.value ? String(shortcutToEdit.value.keys[0]) : typedShortcut.value;
+   if (!typed) return false;
+
+   const editedIndex = isConfirmEditModal.value ? shortcutToEdit.value.index : -1;
+   const typedKeys = fromAccelerator(typed, isMacOS);
+
+   return shortcuts.value.some((shortcut, i) => (
+      i !== editedIndex && shortcut.keys.some(key => fromAccelerator(String(key), isMacOS) === typedKeys)
+   ));
+});
 
 const eventOptions = computed(() => {
    return Object.keys(shortcutEvents)
@@ -254,7 +266,6 @@ const showAddModal = () => {
 
 const closeAddModal = () => {
    typedShortcut.value = '';
-   doesShortcutExists.value = false;
    shortcutToAdd.value = { event: undefined, keys: [], os: [process.platform] };
    isConfirmAddModal.value = false;
 };
@@ -269,21 +280,20 @@ const showEditModal = (shortcut: ShortcutRecord & { index: number }) => {
 };
 
 const editShortcut = () => {
+   if (doesShortcutExists.value) return;
    const index = shortcutToEdit.value.index;
    delete shortcutToEdit.value.index;
    shortcutToEdit.value.index = undefined;
 
    shortcuts.value[index] = shortcutToEdit.value;
 
-   isConfirmEditModal.value = false;
+   closeEditModal();
    return Application.updateShortcuts(shortcuts.value);
 };
 
 const closeEditModal = () => {
-   typedShortcut.value = '';
-   doesShortcutExists.value = false;
-   shortcutToEdit.value = null;
    isConfirmEditModal.value = false;
+   shortcutToEdit.value = null;
 };
 
 const addShortcut = () => {
@@ -291,7 +301,7 @@ const addShortcut = () => {
    shortcutToAdd.value.keys = [typedShortcut.value.replaceAll(isMacOS ? 'Command' : 'Control', 'CommandOrControl')];
    const filteredShortcuts = [shortcutToAdd.value, ...shortcuts.value];
 
-   isConfirmAddModal.value = false;
+   closeAddModal();
    return Application.updateShortcuts(filteredShortcuts);
 };
 
@@ -308,14 +318,6 @@ const deleteShortcut = () => {
    isConfirmDeleteModal.value = false;
    return Application.updateShortcuts(filteredShortcuts);
 };
-
-watch(typedShortcut, () => {
-   doesShortcutExists.value = shortcuts.value.some(s => (
-      s.keys.some(k => (
-         k.replaceAll('CommandOrControl', isMacOS ? 'Command' : 'Control') === typedShortcut.value
-      ))
-   ));
-});
 </script>
 <style lang="scss" scoped>
   .table {

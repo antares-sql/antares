@@ -1,8 +1,7 @@
+import { fromAccelerator, fromCodeMirror } from 'common/libs/keyNames';
 import { describe, expect, it } from 'vitest';
 
-import { fromAccelerator, fromCodeMirror } from '@/libs/editor/keyNames';
-
-describe('editor key names', () => {
+describe('key names', () => {
    it.each([
       ['Mod-Enter', 'CommandOrControl+Enter'],
       ['Mod-g', 'CommandOrControl+G'],
@@ -23,6 +22,12 @@ describe('editor key names', () => {
       expect(fromCodeMirror('Mod-d', false)).toBe('ctrl+d');
       expect(fromCodeMirror('Mod-d', true)).toBe('meta+d');
       expect(fromAccelerator('Command+D', false)).toBe('meta+d');
+   });
+
+   it('ignores the order of the modifiers', () => {
+      expect(fromAccelerator('Shift+Control+T', false)).toBe(fromAccelerator('Control+Shift+T', false));
+      expect(fromAccelerator('Shift+CommandOrControl+T', false)).toBe(fromAccelerator('Control+Shift+T', false));
+      expect(fromAccelerator('Shift+CommandOrControl+T', true)).toBe(fromAccelerator('Command+Shift+T', true));
    });
 
    it('tells different combinations apart', () => {

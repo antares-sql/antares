@@ -3,11 +3,11 @@ import { foldAll, unfoldAll } from '@codemirror/language';
 import { gotoLine } from '@codemirror/search';
 import { EditorSelection } from '@codemirror/state';
 import { Command, EditorView, KeyBinding } from '@codemirror/view';
+import { fromAccelerator, fromCodeMirror } from 'common/libs/keyNames';
 import { ShortcutRecord, shortcuts as defaultShortcuts } from 'common/shortcuts';
 
 import { useSettingsStore } from '@/stores/settings';
 
-import { fromAccelerator, fromCodeMirror } from './keyNames';
 import { openReplacePanel } from './searchPanel';
 
 const platform = process.platform;

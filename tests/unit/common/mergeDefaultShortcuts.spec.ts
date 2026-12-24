@@ -51,6 +51,13 @@ describe('mergeDefaultShortcuts', () => {
       expect(result.knownEvents).toContain('toggle-ai-panel');
    });
 
+   it('skips the keys already assigned with the modifiers in another order', () => {
+      const stored = [record('run-or-reload', 'Shift+CommandOrControl+A')];
+      const result = mergeDefaultShortcuts(stored, defaults, ['run-or-reload', 'toggle-console']);
+
+      expect(result.shortcuts).toEqual(stored);
+   });
+
    it('does not duplicate an event the user already added by hand', () => {
       const stored = [record('toggle-ai-panel', 'F9')];
       const result = mergeDefaultShortcuts(stored, defaults, ['run-or-reload', 'toggle-console']);

@@ -1,3 +1,4 @@
+import { fromAccelerator } from 'common/libs/keyNames';
 import { ShortcutRecord } from 'common/shortcuts';
 
 /**
@@ -29,7 +30,7 @@ export const LEGACY_SHORTCUT_EVENTS = [
    ...Array.from({ length: 9 }, (_, i) => `select-tab-${i + 1}`)
 ];
 
-const normalizeKey = (key: string) => key.toLowerCase();
+const normalizeKey = (key: string) => fromAccelerator(key, process.platform === 'darwin');
 
 /**
  * Adds to the stored shortcuts the defaults of the events that did not exist when the list was saved,
