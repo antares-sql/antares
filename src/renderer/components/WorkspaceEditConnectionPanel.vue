@@ -350,6 +350,17 @@
             </div>
          </div>
          <div class="panel-footer">
+            <button
+               v-if="hasChanges"
+               id="connection-restore"
+               class="btn btn-link d-flex"
+               :title="t('database.discardChanges')"
+               :aria-label="t('database.discardChanges')"
+               :disabled="isBusy"
+               @click="discardChanges"
+            >
+               <BaseIcon icon-name="restore" :size="24" />
+            </button>
             <div
                @mouseenter="setCancelTestButtonVisibility(true)"
                @mouseleave="setCancelTestButtonVisibility(false)"
@@ -366,6 +377,7 @@
                <button
                   v-else
                   id="connection-test"
+                  ref="testButton"
                   class="btn btn-gray mr-2 d-flex"
                   :class="{'loading': isTesting}"
                   :disabled="isBusy"
@@ -449,6 +461,7 @@ import ConnectionSshSettings from '@/components/ConnectionSshSettings.vue';
 import ModalAskCredentials from '@/components/ModalAskCredentials.vue';
 import WorkspaceConnectionAiSettings from '@/components/WorkspaceConnectionAiSettings.vue';
 import Connection from '@/ipc-api/Connection';
+import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { THIN_STROKE } from '@/libs/icons';
 import { useConnectionsStore } from '@/stores/connections';
 import { useNotificationsStore } from '@/stores/notifications';
@@ -478,6 +491,7 @@ const clients = computed(() => [
    : client));
 
 const firstInput: Ref<HTMLInputElement> = ref(null);
+const testButton: Ref<HTMLButtonElement> = ref(null);
 const localConnection: Ref<ConnectionParams & { connString: string }> = ref(null);
 const { aiEnabled } = storeToRefs(useSettingsStore());
 
@@ -518,9 +532,17 @@ const hasChanges = computed(() => {
    return JSON.stringify(props.connection) !== JSON.stringify(localConnection.value);
 });
 
-watch(() => props.connection, () => {
+const resetLocalConnection = () => {
    localConnection.value = JSON.parse(JSON.stringify(props.connection));
-});
+};
+
+watch(() => props.connection, resetLocalConnection);
+
+const discardChanges = () => {
+   resetLocalConnection();
+   // The button disappears: keyboard users would lose their place
+   if (isKeyboardModality()) testButton.value?.focus();
+};
 
 const startConnection = async (): Promise<void> => {
    await saveConnection();
@@ -624,7 +646,7 @@ const pathClear = (name: keyof ConnectionParams) => {
    (localConnection.value as unknown as Record<string, string>)[name] = '';
 };
 
-localConnection.value = JSON.parse(JSON.stringify(props.connection));
+resetLocalConnection();
 </script>
 
 <style lang="scss" scoped>
@@ -673,6 +695,13 @@ localConnection.value = JSON.parse(JSON.stringify(props.connection));
     .panel-footer {
       display: flex;
       justify-content: flex-end;
+
+      // On the opposite side: the other buttons don't move when it appears
+      #connection-restore {
+        margin-right: auto;
+        padding-left: 0.4rem; // icon only: same space on both sides
+        padding-right: 0.4rem;
+      }
     }
   }
 }
