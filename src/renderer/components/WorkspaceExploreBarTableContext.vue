@@ -55,7 +55,7 @@
          <span class="d-flex">
             <BaseIcon
                class="mt-1 mr-1"
-               icon-name="table+arrow"
+               icon-name="table+up"
                :size="18"
             /> {{ t('database.exportTable') }}</span>
       </div>
