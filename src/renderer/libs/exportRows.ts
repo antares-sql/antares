@@ -11,6 +11,15 @@ const MIME_TYPES: Record<ExportFormat, string> = {
    md: 'text/markdown'
 };
 
+/** Formats offered by the menus, in order: Parquet, where the engine writes it, comes after */
+export const rowsFormats = (phpArray: string): { value: ExportFormat; label: string }[] => [
+   { value: 'json', label: 'JSON' },
+   { value: 'csv', label: 'CSV' },
+   { value: 'php', label: phpArray },
+   { value: 'sql', label: 'SQL INSERT' },
+   { value: 'md', label: 'Markdown' }
+];
+
 /**
  * Serializes rows in the given format and downloads them as a file
  */

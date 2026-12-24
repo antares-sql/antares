@@ -15,7 +15,7 @@
          </div>
       </template>
       <template #body>
-         <div v-if="total && format !== 'parquet'" class="form-group">
+         <div v-if="total && shown !== null && format !== 'parquet'" class="form-group">
             <label class="form-radio">
                <input
                   v-model="all"
@@ -149,9 +149,9 @@ const FORMAT_NAMES: Record<RowsExportFormat, string> = { csv: 'CSV', json: 'JSON
  */
 const props = defineProps({
    format: { type: String as PropType<RowsExportFormat>, required: true },
-   /** Rows in the grid */
-   shown: { type: Number, required: true },
-   /** Null when the grid holds all the rows */
+   /** Rows in the grid, null when the export doesn't start from one: always all the rows */
+   shown: { type: Number, default: null },
+   /** Null when the grid holds all the rows, or when their count is not known without a grid */
    total: { type: Object as PropType<ExportTotal>, default: null },
    table: { type: String, default: '' },
    /** The SQL INSERT can be split (engines with `exportByChunks`) */
@@ -165,7 +165,7 @@ const emit = defineEmits<{(e: 'confirm', choice: ExportChoice): void;
 const { t } = useI18n();
 const { localeString } = useFilters();
 
-const all = ref(props.format === 'parquet' || !!props.total);
+const all = ref(props.format === 'parquet' || props.shown === null || !!props.total);
 const csvOptions = ref({ ...DEFAULT_CSV_OPTIONS });
 const sqlOptions = ref({ sqlInsertAfter: 250, sqlInsertDivider: 'bytes' as 'bytes' | 'rows', targetTable: '' });
 

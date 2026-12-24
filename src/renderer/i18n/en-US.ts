@@ -297,6 +297,7 @@ export const enUS = {
       duplicateTable: 'Duplicate table',
       deleteTable: 'Delete table',
       exportTable: 'Export table to SQL…',
+      exportRowsToFile: 'Export rows to file',
       emptyConfirm: 'Do you confirm to empty',
       thereAreNoIndexes: 'There are no indexes',
       thereAreNoForeign: 'There are no foreign keys',

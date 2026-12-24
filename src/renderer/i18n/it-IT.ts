@@ -285,6 +285,7 @@ export const itIT = {
       emptyTable: 'Svuota tabella',
       deleteTable: 'Cancella tabella',
       exportTable: 'Esporta tabella in SQL…',
+      exportRowsToFile: 'Esporta righe su file',
       emptyConfirm: 'Confermi di voler svuotare',
       thereAreNoIndexes: 'Non ci sono indici',
       indexCondition: 'Condizione',

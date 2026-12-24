@@ -59,6 +59,29 @@
                :size="18"
             /> {{ t('database.exportTable') }}</span>
       </div>
+      <div class="context-element">
+         <span class="d-flex">
+            <BaseIcon
+               class="mt-1 mr-1"
+               icon-name="file+up"
+               :size="18"
+            /> {{ t('database.exportRowsToFile') }}</span>
+         <BaseIcon
+            class="mt-1"
+            icon-name="chevron-right"
+            :size="18"
+         />
+         <div class="context-submenu">
+            <div
+               v-for="format in exportFormats"
+               :key="format.value"
+               class="context-element"
+               @click="exportRows(format.value)"
+            >
+               <span>{{ format.label }}</span>
+            </div>
+         </div>
+      </div>
       <div
          v-if="canImportData"
          v-tooltip="{ content: importBusy, disabled: !importBusy, placement: 'right' }"
@@ -180,11 +203,21 @@
             </div>
          </template>
       </ConfirmModal>
+      <ModalExportRows
+         v-if="exportFormat"
+         :format="exportFormat"
+         :total="rowsTotal"
+         :table="selectedTable.name"
+         :sql-chunks="!!customizations.exportByChunks"
+         @confirm="confirmExport"
+         @hide="closeContext"
+      />
    </BaseContextMenu>
 </template>
 
 <script setup lang="ts">
 import { isTableExcluded, resolveAiPolicy } from 'common/libs/aiPolicy';
+import { uidGen } from 'common/libs/uidGen';
 import { storeToRefs } from 'pinia';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -192,11 +225,14 @@ import { useI18n } from 'vue-i18n';
 import ConfirmModal from '@/components/BaseConfirmModal.vue';
 import BaseContextMenu from '@/components/BaseContextMenu.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
+import ModalExportRows from '@/components/ModalExportRows.vue';
 import { useBusyElements } from '@/composables/useBusyElements';
+import { RowsExportFormat, useRowsExport } from '@/composables/useRowsExport';
 import Application from '@/ipc-api/Application';
 import Tables from '@/ipc-api/Tables';
 import { isAiAllowed } from '@/libs/ai/agentSettings';
 import { copyText } from '@/libs/copyText';
+import { ExportChoice, ExportTotal, isLargeExport, rowsFormats } from '@/libs/exportRows';
 import { useConnectionsStore } from '@/stores/connections';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useSchemaExportStore } from '@/stores/schemaExport';
@@ -331,6 +367,34 @@ const toggleAiVisibility = () => {
 const showTableExportModal = () => {
    showExportModal(props.selectedSchema, props.selectedTable.name);
    closeContext();
+};
+
+/* All the rows to a file, without opening the table: the same formats, options and task as the Export menu of its tab */
+const { exportAll } = useRowsExport(selectedWorkspace.value);
+/** The export dialog is open, for this format */
+const exportFormat = ref<RowsExportFormat>(null);
+
+const exportFormats = computed((): { value: RowsExportFormat; label: string }[] => [
+   ...rowsFormats(t('application.phpArray')),
+   ...(customizations.value?.parquetExport ? [{ value: 'parquet' as const, label: 'Parquet' }] : [])
+]);
+
+/** The count of the explorer, an estimate; views and tables without statistics have none */
+const rowsTotal = computed((): ExportTotal | null => {
+   const rows = Number(props.selectedTable?.rows);
+   return rows > 0 ? { count: rows, estimate: true, capped: false } : null;
+});
+
+const exportRows = (format: RowsExportFormat) => {
+   const hasOptions = format === 'csv' || (format === 'sql' && customizations.value.exportByChunks);
+   if (hasOptions || isLargeExport(rowsTotal.value)) exportFormat.value = format;
+   else confirmExport({ all: true }, format);
+};
+
+const confirmExport = ({ csvOptions, sqlOptions }: ExportChoice, format = exportFormat.value) => {
+   const { schema, table } = tableTarget.value;
+   closeContext();
+   exportAll(table, format, { tabUid: uidGen('T'), source: { type: 'table', schema, table } }, { table: sqlOptions?.targetTable || table, csvOptions, sqlOptions });
 };
 
 const copyName = (name: string) => {

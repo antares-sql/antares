@@ -297,6 +297,7 @@ export const esES = {
       duplicateTable: 'Duplicar tabla',
       deleteTable: 'Eliminar tabla',
       exportTable: 'Exportar tabla a SQL…',
+      exportRowsToFile: 'Exportar filas a archivo',
       emptyConfirm: 'Confirmar vaciado',
       thereAreNoIndexes: 'No hay índices',
       thereAreNoForeign: 'No hay claves foráneas',

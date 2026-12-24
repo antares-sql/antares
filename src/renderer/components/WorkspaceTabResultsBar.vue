@@ -106,7 +106,7 @@ import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
-import { ExportFormat } from '@/libs/exportRows';
+import { ExportFormat, rowsFormats } from '@/libs/exportRows';
 
 /**
  * Bar above a results grid (query and table data tabs): what describes or acts on the results
@@ -143,13 +143,7 @@ watch(() => props.exporting, async exporting => {
    (exporting ? cancelButton : exportButton).value?.focus();
 });
 
-const formats = computed<{ value: ExportFormat; label: string }[]>(() => [
-   { value: 'json', label: 'JSON' },
-   { value: 'csv', label: 'CSV' },
-   { value: 'php', label: t('application.phpArray') },
-   { value: 'sql', label: 'SQL INSERT' },
-   { value: 'md', label: 'Markdown' }
-]);
+const formats = computed(() => rowsFormats(t('application.phpArray')));
 </script>
 
 <style lang="scss">
