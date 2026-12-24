@@ -5,7 +5,7 @@ import * as firebird from 'node-firebird';
 import * as path from 'path';
 
 import { batchRows, STREAM_BATCH_SIZE } from '../db/core/batchRows';
-import { DatabaseClient, DatabasesCapability, DbConfigCapability, RoutinesCapability, RowsBatch, StreamedField, StreamRowsCapability, UsersCapability } from '../db/core/contracts';
+import { DatabaseClient, DatabasesCapability, DbConfigCapability, IdentitySyncCapability, RoutinesCapability, RowsBatch, StreamedField, StreamRowsCapability, UsersCapability } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
 import { maskSecrets, trimmed } from '../db/core/users';
@@ -56,7 +56,7 @@ const unwrapParentheses = (source: string) => {
    return trimmed.startsWith('(') && trimmed.endsWith(')') ? trimmed.slice(1, -1).trim() : trimmed;
 };
 
-export class FirebirdSQLClient extends BaseClient implements DatabaseClient, DatabasesCapability, DbConfigCapability, RoutinesCapability, UsersCapability, StreamRowsCapability {
+export class FirebirdSQLClient extends BaseClient implements DatabaseClient, DatabasesCapability, DbConfigCapability, RoutinesCapability, UsersCapability, StreamRowsCapability, IdentitySyncCapability {
    protected readonly _ddl = new FirebirdDdl();
    protected readonly _dialect = new FirebirdDialect();
    private readonly _users = new FirebirdUsers();
@@ -399,6 +399,34 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
 
    async getTableOptions ({ table }: { table: string }) {
       return { name: table };
+   }
+
+   async syncIdentities ({ table, columns }: { schema: string; table: string; columns: string[] }) {
+      for (const column of columns) {
+         const { rows: [identity] } = await this.raw<antares.QueryResult<{ GEN: string; INCREMENT: number }>>(`
+            SELECT TRIM(f.RDB$GENERATOR_NAME) AS GEN, g.RDB$GENERATOR_INCREMENT AS INCREMENT
+            FROM RDB$RELATION_FIELDS f
+            JOIN RDB$GENERATORS g ON g.RDB$GENERATOR_NAME = f.RDB$GENERATOR_NAME
+            WHERE f.RDB$RELATION_NAME = ${this._str(table)} AND f.RDB$FIELD_NAME = ${this._str(column)} AND f.RDB$IDENTITY_TYPE IS NOT NULL
+         `);
+         if (!identity || Number(identity.INCREMENT) <= 0) continue;
+
+         const read = async () => {
+            const { rows: [row] } = await this.raw<antares.QueryResult<{ TOP: string | null; CURRENT_ID: string }>>(`
+               SELECT CAST(MAX(${this._id(column)}) AS VARCHAR(40)) AS TOP, CAST(GEN_ID(${this._id(identity.GEN)}, 0) AS VARCHAR(40)) AS CURRENT_ID
+               FROM ${this._id(table)}
+            `);
+            return { top: row.TOP === null ? null : BigInt(row.TOP), current: BigInt(row.CURRENT_ID) };
+         };
+         const increment = BigInt(identity.INCREMENT);
+         const { top, current } = await read();
+         if (top === null || current + increment > top) continue; // The next value already comes after
+
+         const restart = (value: bigint) => this.raw(`ALTER TABLE ${this._id(table)} ALTER COLUMN ${this._id(column)} RESTART WITH ${value}`);
+         await restart(top);
+         // Firebird 3 gives the value after the one of RESTART WITH, Firebird 4+ that one itself
+         if ((await read()).current < top) await restart(top + increment);
+      }
    }
 
    async getTableIndexes ({ table }: { schema: string; table: string }) {

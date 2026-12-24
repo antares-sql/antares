@@ -159,9 +159,7 @@ for (const engine of getTestEngines()) {
          duckdb: 'INTEGER PRIMARY KEY DEFAULT nextval(\'it_file_ids_seq\')'
       };
 
-      // Known: Firebird identities and DuckDB sequences stay behind the ids of the file
-      const idsTest = !autoId[engine.name] ? it.skip : ['firebird', 'duckdb'].includes(engine.name) ? it.fails : it;
-      idsTest('ids of the file: the next numbered row comes after them', async () => {
+      it.skipIf(!autoId[engine.name])('ids of the file: the next numbered row comes after them', async () => {
          const name = engine.name === 'firebird' ? 'IT_FILE_IDS' : 'it_file_ids';
          const target = engine.name === 'firebird' ? q(name) : `${q(schema)}.${q(name)}`;
          const sequence = `${q(schema)}.${q('it_file_ids_seq')}`;

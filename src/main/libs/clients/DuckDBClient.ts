@@ -9,7 +9,7 @@ import { uidGen } from 'common/libs/uidGen';
 import { existsSync } from 'fs';
 
 import { STREAM_BATCH_SIZE } from '../db/core/batchRows';
-import { AttachDatabasesCapability, CancelQueriesCapability, DatabaseClient, DataFilesCapability, DataSummaryCapability, DbConfigCapability, ExtensionsCapability, FunctionsCapability, ParquetExportCapability, RowsBatch, SchemasCapability, SequencesCapability, StreamRowsCapability, TableCheckCapability, TableDdlCapability, TableRef } from '../db/core/contracts';
+import { AttachDatabasesCapability, CancelQueriesCapability, DatabaseClient, DataFilesCapability, DataSummaryCapability, DbConfigCapability, ExtensionsCapability, FunctionsCapability, IdentitySyncCapability, ParquetExportCapability, RowsBatch, SchemasCapability, SequencesCapability, StreamRowsCapability, TableCheckCapability, TableDdlCapability, TableRef } from '../db/core/contracts';
 import { errorMessage } from '../db/core/errorLocation';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
@@ -57,7 +57,7 @@ export interface Macro {
 /** A scalar and a table macro can have the same name: in the structure the second one has this suffix */
 const TABLE_MACRO_SUFFIX = ' (table)';
 
-export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, FunctionsCapability, SequencesCapability, DataFilesCapability, ParquetExportCapability, DataSummaryCapability, AttachDatabasesCapability, ExtensionsCapability, StreamRowsCapability {
+export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, FunctionsCapability, SequencesCapability, DataFilesCapability, ParquetExportCapability, DataSummaryCapability, AttachDatabasesCapability, ExtensionsCapability, StreamRowsCapability, IdentitySyncCapability {
    protected readonly _dialect = new DuckDBDialect();
    protected readonly _ddl = new DuckDBDdl(this._dialect);
    private readonly _connections: DuckDBConnections;
@@ -952,6 +952,31 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
       )).catch(err => {
          throw withoutCascadeHint(err);
       });
+   }
+
+   async syncIdentities ({ schema, table, columns }: { schema: string; table: string; columns: string[] }) {
+      const defaults = await this._catalogRows<{ name: string; default: string }>(`
+         SELECT column_name AS name, column_default AS default
+         FROM duckdb_columns() WHERE ${this._inSchema(schema)} AND table_name = ${this._str(table)} AND column_default ILIKE '%nextval(%'
+      `);
+      const sequences = defaults.length
+         ? await this._catalogRows<{ schema: string; name: string }>(`
+            SELECT schema_name AS schema, sequence_name AS name FROM duckdb_sequences() WHERE database_name = ${this._str(this.catalog)}
+         `)
+         : [];
+
+      for (const column of defaults.filter(column => columns.includes(column.name))) {
+         const sequence = sequences.find(sequence => usesSequence(column.default, { catalog: this.catalog, ...sequence }, schema));
+         if (!sequence) continue;
+         const [{ top }] = await this._catalogRows<{ top: string | null }>(`
+            SELECT MAX(${this._dialect.quoteIdentifier(column.name)})::VARCHAR AS top FROM ${this._dialect.objectRef(schema, table)}
+         `);
+         const details = await this.getSequenceInformations({ schema: sequence.schema, sequence: sequence.name });
+         if (top === null || !/^-?\d+$/.test(details.nextValue) || BigInt(details.increment) <= 0n) continue;
+         // A sequence can't be moved: created again from the value after the highest one (the defaults that use it too)
+         if (BigInt(details.nextValue) <= BigInt(top))
+            await this.alterSequence({ sequence: { ...details, nextValue: String(BigInt(top) + BigInt(details.increment)) }, original: details });
+      }
    }
 
    async dropSequence ({ schema, sequence }: { schema: string; sequence: string }) {

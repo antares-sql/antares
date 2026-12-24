@@ -164,8 +164,10 @@ describe('importFile on an engine without multi-row INSERT', () => {
       c.destroyConnectionToCommit = vi.fn(async () => undefined);
 
       await importFile(c, { ...params, schema: '' }, { reader: fakeReader([[['Anna', '30'], ['Bo', '1']]]), tabUid: 'import-fb' });
-      expect(c.raw).toHaveBeenCalledTimes(1);
-      const [sql, args] = c.raw.mock.calls[0];
+      // On the connection of the import (the identities are moved after the commit, on another one)
+      const inserts = c.raw.mock.calls.filter(([, args]: [string, { tabUid?: string }]) => args?.tabUid === 'import-fb');
+      expect(inserts).toHaveLength(1);
+      const [sql, args] = inserts[0];
       expect(sql).toMatch(/^EXECUTE BLOCK AS BEGIN\nINSERT INTO .*'Anna'.*;\nINSERT INTO .*'Bo'.*;\nEND$/);
       expect(args).toMatchObject({ split: false });
    });
