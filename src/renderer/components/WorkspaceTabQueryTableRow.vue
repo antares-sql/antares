@@ -765,6 +765,13 @@ onBeforeUnmount(() => {
   right: 0;
 }
 
+// Text at the top of the cell, where its editor starts, and not on the baseline of the row: a cell with an empty text
+// lowers that baseline, and the text of the others would go up by 1px when edited (tests/packaged/cellEditing.spec.ts)
+.workspace-query-results .td[role="gridcell"],
+.workspace-query-results .td.row-number {
+  vertical-align: top;
+}
+
 // The text of the input on the same line as when not edited, at any text size and display scale: the input starts at
 // the top of the cell and is as tall as its line. With a set height Chromium centers the text in it, and the rounding
 // moves it by 1px at some sizes, whatever the padding. Also for the table structure (WorkspaceTabPropsTableRow)

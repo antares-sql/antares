@@ -315,13 +315,20 @@
           border-color: var(--grid-border);
           border-radius: 1px;
 
+          // Also while edited: the cell draws its highlight, not the input, that is only as tall as the text
           &:focus,
-          &.selected {
+          &.selected,
+          &:has(> input.editable-field) {
             box-shadow: inset 0 0 0 2px var(--grid-cell-focus);
             background-color: var(--grid-cell-focus-bg);
           }
 
-          .editable-field {
+          input.editable-field {
+            box-shadow: none;
+            background-color: transparent;
+          }
+
+          .select.editable-field {
             box-shadow: inset 0 0 0 2px var(--grid-cell-focus);
             background-color: var(--grid-cell-focus-bg);
           }

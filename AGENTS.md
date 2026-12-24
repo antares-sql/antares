@@ -105,6 +105,8 @@ npm run test:fixtures:record # re-record introspection fixtures after changing a
 npm run test:e2e             # compile + playwright
 npm run test:packaged        # compile + electron-builder --dir + playwright on the packaged app (externals, workers);
                              # test:packaged-dry reuses build/
+npm run test:cell-editing    # text and highlight of a cell stay still when edited, on dist/ (compile first; also part of test:packaged).
+                             # Run it after any change to the CSS of grids, cells, inputs or fonts
 npm run test:release         # test:packaged + tests/release (needs test DBs, Windows for the upgrade part,
                              # gh CLI); test:release-dry reuses build/. Before a release: .claude/skills/release-check
 node scripts/appDriver.js start --build   # drive the compiled app like a user (isolated profile; see .claude/skills/run-app)

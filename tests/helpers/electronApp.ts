@@ -31,11 +31,13 @@ export function cleanEnv (): NodeJS.ProcessEnv {
 /**
  * Launches the packaged app on its own profile: no stored connections of the user, and no conflict with the
  * single instance lock of an open Antares. Resolves once the main window has rendered.
+ * ANTARES_TEST_COMPILED=<folder> runs a compiled app (dist) instead of the packaged one.
  */
 export async function launchPackaged (profileDir: string): Promise<{ app: ElectronApplication; page: Page }> {
+   const compiled = process.env.ANTARES_TEST_COMPILED;
    const app = await electron.launch({
-      executablePath: findPackagedApp(),
-      args: [`--user-data-dir=${profileDir}`, ...(process.platform === 'linux' ? ['--no-sandbox'] : [])],
+      executablePath: compiled ? undefined : findPackagedApp(),
+      args: [...(compiled ? [path.resolve(ROOT, compiled, 'main.js')] : []), `--user-data-dir=${profileDir}`, ...(process.platform === 'linux' ? ['--no-sandbox'] : [])],
       env: cleanEnv() as Record<string, string>
    });
    const page = await app.firstWindow();
