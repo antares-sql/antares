@@ -371,7 +371,7 @@ if (!connectionsArr.value.length)
          justify-content: flex-start;
 
          .settingbar-element-icon-wrapper {
-            flex: 0 0 calc(100% - #{$settingbar-expansion} - 3px); // 3px: the selection mark before it
+            flex: 0 0 calc(100% - #{$settingbar-expansion});
          }
       }
 
@@ -655,7 +655,10 @@ if (!connectionsArr.value.length)
 
          &::before {
             content: "";
-            flex-shrink: 0; // as wide in the narrow bar as in the expanded one, or the icon moves when it expands
+            position: absolute; // out of the flow, as in folders: it must not push the icon off the center
+            left: 0;
+            top: 50%;
+            transform: translateY(-50%); // grows from the center
             height: 0;
             width: 3px;
             transition: height 0.2s;
