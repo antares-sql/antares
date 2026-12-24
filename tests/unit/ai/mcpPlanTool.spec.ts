@@ -26,11 +26,11 @@ const PLAN: QueryPlan = {
    }
 };
 
-async function connect (policy: Partial<AiConnectionPolicy> = { preset: 'development' }, plan: QueryPlan = PLAN, withExplain = true) {
+async function connect (policy: Partial<AiConnectionPolicy> = { preset: 'development' }, plan: QueryPlan = PLAN, withExplain = true, attached: string[] = []) {
    const explain = vi.fn(async () => plan);
    const server = createAntaresMcpServer({
       connectionName: 'Shop DB',
-      reader: fakeReader([{ schema: 'shop', name: 'orders', type: 'table', comment: '', columns: [], indexes: [], foreignKeys: [], ddl: null }]),
+      reader: { ...fakeReader([{ schema: 'shop', name: 'orders', type: 'table', comment: '', columns: [], indexes: [], foreignKeys: [], ddl: null }]), attachedDatabases: async () => attached },
       policy: resolveAiPolicy(policy),
       defaultSchema: 'shop',
       ...(withExplain ? { explain } : {})
@@ -104,6 +104,21 @@ describe('explain_query', () => {
       // A table the agent sees, with the alias of the query
       const { client: visible } = await connect(undefined, { analyzed: false, root: { operation: 'Full table scan', object: 'O', details: [], children: [] } });
       expect((await call(visible, { sql: 'SELECT * FROM orders o' })).isError).toBeFalsy();
+   });
+
+   it('an error naming a hidden table is not passed on (Did you mean, HINT)', async () => {
+      const { client, explain } = await connect({ preset: 'development', excludedTables: ['shop.secret'] });
+      explain.mockRejectedValueOnce(new Error('Catalog Error: Table with name secre does not exist!\nDid you mean "secret"?'));
+      const result = await call(client, { sql: 'SELECT * FROM secre' });
+      expect(result.isError).toBe(true);
+      expect(result.text).not.toMatch(/secret/i);
+   });
+
+   it('refuses the tables of attached databases, before asking the database (they belong to other connections)', async () => {
+      const { client, explain } = await connect(undefined, PLAN, true, ['pgprod']);
+      for (const sql of ['SELECT * FROM pgprod.public.users', 'SELECT * FROM "PGPROD".users'])
+         expect((await call(client, { sql })).isError, sql).toBe(true);
+      expect(explain).not.toHaveBeenCalled();
    });
 
    it('passes on the error of the database', async () => {

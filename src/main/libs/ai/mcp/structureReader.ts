@@ -27,9 +27,11 @@ export interface StructureReader {
    listTables (schema: string): Promise<AiTableSummary[]>;
    /** `null` = not found */
    describeTable (schema: string, table: string): Promise<AiTableDescription | null>;
+   /** Databases of other connections attached to this one (DuckDB): never shown to the agent */
+   attachedDatabases? (): Promise<string[]>;
 }
 
-interface StructureRow { name: string; attached?: unknown; tables: { name: string; type: string; comment?: string }[] }
+interface StructureRow { name: string; attached?: { name?: string }; tables: { name: string; type: string; comment?: string }[] }
 interface IndexRow { name: string; column: string; type: string }
 
 /** Groups rows by `key`, keeping first-seen order */
@@ -47,14 +49,16 @@ const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 export function clientStructureReader (client: DatabaseClient): StructureReader {
    let schemaNames: Promise<string[]> | null = null;
+   let rootRows: Promise<StructureRow[]> | null = null;
+   /** Schemas without their elements, read once */
+   const roots = () => (rootRows ??= client.getStructure(new Set()).then(rows => (rows || []) as StructureRow[]));
    const tablesCache = new Map<string, Promise<AiTableSummary[]>>();
 
    const listSchemas = () => {
       if (!schemaNames) {
          schemaNames = (async () => {
-            const structure = await client.getStructure(new Set()) as StructureRow[];
             // An attached database belongs to another connection, with an AI policy of its own
-            return (structure || []).filter(s => !s.attached).map(s => s.name);
+            return (await roots()).filter(s => !s.attached).map(s => s.name);
          })();
       }
       return schemaNames;
@@ -80,6 +84,10 @@ export function clientStructureReader (client: DatabaseClient): StructureReader 
    };
 
    return {
+      async attachedDatabases () {
+         return [...new Set((await roots()).filter(s => s.attached?.name).map(s => s.attached.name))];
+      },
+
       async engine () {
          const version = await client.getVersion() as { name?: string; number?: string } | null;
          return {
@@ -147,6 +155,7 @@ export function filteredReader (reader: StructureReader, policy: AiConnectionPol
    return {
       engine: () => reader.engine(),
       listSchemas: () => reader.listSchemas(),
+      attachedDatabases: () => reader.attachedDatabases?.() ?? Promise.resolve([]),
       async listTables (schema) {
          return (await reader.listTables(schema)).filter(t => !isTableExcluded(policy, t.schema, t.name));
       },

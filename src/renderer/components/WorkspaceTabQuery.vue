@@ -1247,7 +1247,8 @@ const writtenPlanSql = ref<string>(null);
 const agentPlan = computed(() => {
    if (!plan.value) return null;
    const tables = (workspace.value.structure ?? []).filter(schema => !schema.attached).flatMap(schema => schema.tables.map(table => table.name));
-   return agentPlanOf(plan.value, explainedQuery.value ?? writtenPlanSql.value, resolveAiPolicy(props.connection.ai), tables);
+   const attached = (workspace.value.structure ?? []).filter(schema => schema.attached).map(schema => schema.attached.name);
+   return agentPlanOf(plan.value, explainedQuery.value ?? writtenPlanSql.value, resolveAiPolicy(props.connection.ai), tables, attached);
 });
 
 /** null: no agent on this connection; a string: why it can't be asked now */

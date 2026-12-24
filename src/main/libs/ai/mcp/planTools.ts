@@ -11,6 +11,8 @@ import { MAX_TOOL_SQL } from './tabTools';
 
 const REFUSAL_OFF = 'AI access is disabled for this connection. Ask the user to enable it in the connection\'s AI settings.';
 const REFUSAL_HIDDEN = 'The query reads tables that are not available to you.';
+const REFUSAL_HIDDEN_ERROR = 'The database could not plan the query; its error names tables that are not available to you.';
+const REFUSAL_ATTACHED = 'The query reads an attached database: it belongs to another connection, not available to you.';
 
 type ToolResult = { content: { type: 'text'; text: string }[]; isError?: boolean };
 const ok = (value: unknown): ToolResult => ({ content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] });
@@ -54,13 +56,17 @@ export function registerPlanTools (server: McpServer, ctx: McpSessionContext) {
       // Names of the query, quoted or not: a hidden table among them stops the tool before the database is asked
       const names = sqlNames(statement);
       if (names.some(hidden)) return refuse(REFUSAL_HIDDEN);
+      const attached = new Set(((await ctx.reader.attachedDatabases?.()) ?? []).map(name => name.toLowerCase()));
+      if (names.some(name => attached.has(name.toLowerCase()))) return refuse(REFUSAL_ATTACHED);
 
       try {
          const plan = planForAgent(await ctx.explain(statement, target ?? null), { hidden, rows: false, known: await knownNames(names) });
          return plan ? ok(plan) : refuse(REFUSAL_HIDDEN);
       }
       catch (err) {
-         return refuse((err as Error).message);
+         // Engines suggest names (Did you mean "secret"?, HINT): one of a hidden table is not passed on
+         const message = String((err as Error)?.message ?? err);
+         return refuse(sqlNames(message).some(hidden) ? REFUSAL_HIDDEN_ERROR : message);
       }
    });
 }

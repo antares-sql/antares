@@ -210,3 +210,12 @@ describe('plan for the agent from the query tab', () => {
       expect(agentPlanOf(measured, 'SELECT * FROM payments', { excludedTables: [] as string[], dataAccess: 'perTable' as const }, ['payments']).root.actualRows).toBeUndefined();
    });
 });
+
+describe('plan for the agent: attached databases', () => {
+   it('a query on an attached database gives no plan to the agent', () => {
+      const plan: QueryPlan = { analyzed: false, root: { operation: 'Seq Scan', object: 'users', details: [], children: [] } };
+      const policy = { excludedTables: [] as string[], dataAccess: 'allowed' as const };
+      expect(agentPlanOf(plan, 'SELECT * FROM pgprod.public.users', policy, ['users'], ['pgprod'])).toBeNull();
+      expect(agentPlanOf(plan, 'SELECT * FROM users', policy, ['users'], ['pgprod'])).not.toBeNull();
+   });
+});

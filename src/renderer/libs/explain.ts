@@ -210,8 +210,10 @@ export function tableOfStep (node: PlanNode, query: string, tables: PlanTable[],
  * statement that made it (an EXPLAIN written in the tab too: its plan may name only aliases) and by the plan itself.
  * `tables`: names of the tables of the connection known to the renderer.
  */
-export function agentPlanOf (plan: QueryPlan, statement: string | null, policy: Pick<AiConnectionPolicy, 'excludedTables' | 'dataAccess'>, tables: string[]): AgentPlan | null {
-   const hidden = (name: string) => isExcludedTableName(policy as AiConnectionPolicy, name);
+export function agentPlanOf (plan: QueryPlan, statement: string | null, policy: Pick<AiConnectionPolicy, 'excludedTables' | 'dataAccess'>, tables: string[], attached: string[] = []): AgentPlan | null {
+   // Attached databases belong to other connections: the agent never sees them
+   const attachedNames = new Set(attached.map(name => name.toLowerCase()));
+   const hidden = (name: string) => isExcludedTableName(policy as AiConnectionPolicy, name) || attachedNames.has(name.toLowerCase());
    const names = sqlNames(statement ?? '');
    if (names.some(hidden)) return null;
    const knownNames = new Set([...names, ...tables.filter(table => !hidden(table))].map(name => name.toLowerCase()));
