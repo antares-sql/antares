@@ -1,11 +1,13 @@
 import { FLOAT, NUMBER } from 'common/fieldTypes';
 import * as antares from 'common/interfaces/antares';
+import { ExplainParams, QueryPlan } from 'common/interfaces/explain';
+import { parseFirebirdPlan } from 'common/libs/explain/firebird';
 import { removeComments } from 'common/libs/sqlUtils';
 import * as firebird from 'node-firebird';
 import * as path from 'path';
 
 import { batchRows, STREAM_BATCH_SIZE } from '../db/core/batchRows';
-import { DatabaseClient, DatabasesCapability, DbConfigCapability, IdentitySyncCapability, RoutinesCapability, RowsBatch, StreamedField, StreamRowsCapability, UsersCapability } from '../db/core/contracts';
+import { DatabaseClient, DatabasesCapability, DbConfigCapability, ExplainCapability, IdentitySyncCapability, RoutinesCapability, RowsBatch, StreamedField, StreamRowsCapability, UsersCapability } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
 import { maskSecrets, trimmed } from '../db/core/users';
@@ -56,7 +58,7 @@ const unwrapParentheses = (source: string) => {
    return trimmed.startsWith('(') && trimmed.endsWith(')') ? trimmed.slice(1, -1).trim() : trimmed;
 };
 
-export class FirebirdSQLClient extends BaseClient implements DatabaseClient, DatabasesCapability, DbConfigCapability, RoutinesCapability, UsersCapability, StreamRowsCapability, IdentitySyncCapability {
+export class FirebirdSQLClient extends BaseClient implements DatabaseClient, DatabasesCapability, DbConfigCapability, RoutinesCapability, UsersCapability, StreamRowsCapability, IdentitySyncCapability, ExplainCapability {
    protected readonly _ddl = new FirebirdDdl();
    protected readonly _dialect = new FirebirdDialect();
    private readonly _users = new FirebirdUsers();
@@ -399,6 +401,43 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
 
    async getTableOptions ({ table }: { table: string }) {
       return { name: table };
+   }
+
+   /** The plan of Firebird is read when the statement is prepared: nothing runs, and the statement is dropped afterwards */
+   async explainQuery ({ query, tabUid, autocommit }: ExplainParams): Promise<QueryPlan> {
+      const statement = query.trim().replace(/;\s*$/, '');
+      this._logger({ cUid: this._cUid, content: statement, level: 'query' });
+      const lease = await this._connections.acquire({ tabUid, autocommit });
+
+      try {
+         const target = lease.connection;
+         // A tab in manual commit prepares in its own transaction, the others in one rolled back afterwards
+         const tabTransaction = !('detach' in target);
+         const transaction = tabTransaction
+            ? target as firebird.Transaction
+            : await new Promise<firebird.Transaction>((resolve, reject) => {
+               (target as firebird.Database).transaction(firebird.ISOLATION_READ_COMMITTED_READ_ONLY, (err, tr) => err ? reject(err) : resolve(tr));
+            });
+
+         try {
+            const plan = await new Promise<string>((resolve, reject) => {
+               // eslint-disable-next-line @typescript-eslint/no-explicit-any
+               (transaction as any).connection.prepare(transaction, statement, true, (err: Error, prepared: { plan?: string; drop: (cb: () => void) => void }) => {
+                  if (err) return reject(err);
+                  const text = prepared.plan;
+                  prepared.drop(() => resolve(text));
+               });
+            });
+            if (!plan) throw new Error('Firebird gave no plan for this statement');
+            return parseFirebirdPlan(plan);
+         }
+         finally {
+            if (!tabTransaction) await new Promise<void>(resolve => transaction.rollback(() => resolve()));
+         }
+      }
+      finally {
+         lease.release();
+      }
    }
 
    async syncIdentities ({ table, columns }: { schema: string; table: string; columns: string[] }) {

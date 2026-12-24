@@ -21,7 +21,7 @@ for (const engine of getTestEngines().filter(({ name }) => customizations[name].
       const uid = 'conn';
       const ipc = fakeIpc();
       const q = (id: string) => client.dialect.quoteIdentifier(id);
-      const table = () => `${q(schema)}.${q(TABLE)}`;
+      const table = () => engine.name === 'firebird' ? q(TABLE) : `${q(schema)}.${q(TABLE)}`;
       const explain = async (params: Record<string, unknown>) =>
          await ipc.invoke('explain-query', { uid, schema, tabUid: 'tab', autocommit: true, ...params }) as { status: string; response: QueryPlan & string };
 
@@ -30,7 +30,8 @@ for (const engine of getTestEngines().filter(({ name }) => customizations[name].
          schemaHandlers({ [uid]: client }, ipc.ipc);
          await client.raw(`DROP TABLE ${table()}`).catch((): null => null);
          await client.raw(`CREATE TABLE ${table()} (${q('id')} INT PRIMARY KEY, ${q('n')} INT)`);
-         await client.raw(`INSERT INTO ${table()} VALUES (1, 10), (2, 20), (3, 30)`);
+         for (const [id, n] of [[1, 10], [2, 20], [3, 30]])
+            await client.raw(`INSERT INTO ${table()} VALUES (${id}, ${n})`);
       });
 
       afterAll(async () => {
@@ -75,6 +76,20 @@ for (const engine of getTestEngines().filter(({ name }) => customizations[name].
          await explain({ query: `SELECT * FROM ${table()}` });
          const pooled = await client.raw(`SELECT COUNT(*) AS c FROM ${table()}`, { schema });
          expect(pooled.rows).toEqual([{ c: 3 }]);
+      });
+
+      it.runIf(engine.name === 'firebird')('the plan of a change only prepares it, in the transaction of a manual-commit tab too', async () => {
+         const { status, response } = await explain({ query: `UPDATE ${table()} SET ${q('n')} = 0 WHERE ${q('id')} = 1` });
+         expect(status).toBe('success');
+         expect(JSON.stringify(response.root)).toContain('Index lookup');
+
+         const tab = { tabUid: 'fbplan', autocommit: false };
+         await client.raw(`UPDATE ${table()} SET ${q('n')} = 77 WHERE ${q('id')} = 2`, tab);
+         expect((await explain({ query: `DELETE FROM ${table()}`, ...tab })).status).toBe('success');
+         const { rows } = await client.raw(`SELECT ${q('n')} AS N FROM ${table()} ORDER BY ${q('id')}`, tab);
+         expect(rows.map((row: { N: number }) => row.N)).toEqual([10, 77, 30]);
+         await client.rollbackTab('fbplan');
+         await client.destroyConnectionToCommit('fbplan');
       });
 
       it.runIf(engine.name === 'pg')('a failed EXPLAIN in a manual-commit tab leaves its transaction usable', async () => {

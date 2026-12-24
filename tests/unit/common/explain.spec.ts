@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 
 import { PlanNode } from '../../../src/common/interfaces/explain';
 import { parseDuckDBPlan } from '../../../src/common/libs/explain/duckdb';
+import { parseFirebirdPlan } from '../../../src/common/libs/explain/firebird';
 import { parseMySQLJsonPlan } from '../../../src/common/libs/explain/mysql';
 import { parseMySQLTreePlan } from '../../../src/common/libs/explain/mysqlTree';
 import { parsePostgreSQLPlan } from '../../../src/common/libs/explain/postgresql';
@@ -228,5 +229,46 @@ describe('SQL Server plans', () => {
    it('reads the escaped text of the attributes', () => {
       const plan = parseSQLServerPlan('<ShowPlanXML><BatchSequence><Batch><Statements><StmtSimple><QueryPlan><RelOp PhysicalOp="Filter" LogicalOp="Filter" EstimateRows="2" EstimatedTotalSubtreeCost="1"><Filter><Predicate><ScalarOperator ScalarString="[t].[n]&gt;(15) AND [t].[s]=N&apos;a&amp;b&apos;" /></Predicate></Filter></RelOp></QueryPlan></StmtSimple></Statements></Batch></BatchSequence></ShowPlanXML>');
       expect(plan.root.details).toEqual([{ label: 'Predicate', value: '[t].[n]>(15) AND [t].[s]=N\'a&b\'' }]);
+   });
+});
+
+describe('Firebird plans', () => {
+   it('reads joins, sorts and the accesses of a plan', () => {
+      const plan = parseFirebirdPlan('\nPLAN SORT (SORT (HASH (C NATURAL, F INDEX (RDB$PRIMARY507))))');
+      expect(plan.analyzed).toBe(false);
+      const [sort] = plan.root.children;
+      expect(sort.operation).toBe('Sort');
+      const hash = sort.children[0].children[0];
+      expect(hash.operation).toBe('Hash join');
+      expect(hash.children.map(n => [n.operation, n.object, n.index])).toEqual([
+         ['Full table scan', 'C', undefined],
+         ['Index lookup', 'F', 'RDB$PRIMARY507']
+      ]);
+   });
+
+   it('reads a single access, an index order and several indexes', () => {
+      expect(parseFirebirdPlan('PLAN (IT_PFILM NATURAL)').root.children[0]).toMatchObject({ operation: 'Full table scan', object: 'IT_PFILM' });
+      expect(parseFirebirdPlan('PLAN (IT_PFILM ORDER RDB$PRIMARY507)').root.children[0]).toMatchObject({ operation: 'Index order scan', object: 'IT_PFILM', index: 'RDB$PRIMARY507' });
+      const order = parseFirebirdPlan('PLAN (T ORDER IDX_A INDEX (IDX_B, IDX_C))').root.children[0];
+      expect(order).toMatchObject({ operation: 'Index order scan', index: 'IDX_A' });
+      expect(order.details).toContainEqual({ label: 'Filter indexes', value: 'IDX_B, IDX_C' });
+      expect(parseFirebirdPlan('PLAN (T INDEX (IDX_B, IDX_C))').root.children[0].index).toBe('IDX_B, IDX_C');
+   });
+
+   it('keeps one branch per PLAN line, views and quoted names', () => {
+      const text = 'PLAN (IT_PCAT INDEX (RDB$PRIMARY506))\nPLAN JOIN (V T NATURAL, "my table" INDEX ("my index"), MERGE (SORT (A NATURAL), SORT (B NATURAL)))';
+      const plan = parseFirebirdPlan(`\n${text}`);
+      expect(plan.root.children).toHaveLength(2);
+      const join = plan.root.children[1];
+      expect(join.operation).toBe('Nested loop join');
+      expect(join.children[0].object).toBe('V T');
+      expect(join.children[1]).toMatchObject({ object: 'my table', index: 'my index' });
+      expect(join.children[2].operation).toBe('Merge join');
+      expect(plan.root.details).toContainEqual({ label: 'Plan', value: text });
+   });
+
+   it('keeps the text of a plan it cannot read', () => {
+      const plan = parseFirebirdPlan('PLAN SOMETHING NEW (');
+      expect(plan.root.children[0].operation).toBe('PLAN SOMETHING NEW (');
    });
 });
