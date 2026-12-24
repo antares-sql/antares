@@ -1,4 +1,4 @@
-import { BIT, BLOB, BOOLEAN, DATE, DATETIME, FLOAT, LONG_TEXT, NUMBER, TEXT, TIME } from 'common/fieldTypes';
+import { BINARY, BIT, BLOB, BOOLEAN, DATE, DATETIME, FLOAT, LONG_TEXT, NUMBER, TEXT, TIME } from 'common/fieldTypes';
 import { FileImportParams, InsertRowsParams } from 'common/interfaces/tableApis';
 import { TaskProgress } from 'common/interfaces/tasks';
 import * as fs from 'fs';
@@ -35,7 +35,7 @@ const FALSE = /^(?:false|f|0|no|n)$/i;
 export function fileValueSql (dialect: QueryDialect, type: string, value: string | null, hexBytes = false): string {
    if (value === null) return 'NULL';
    // Bytes of the file, in hexadecimal: as bytes into a binary column, as their hexadecimal text elsewhere
-   if (hexBytes) return BLOB.includes(type) ? dialect.blobLiteral(Buffer.from(value, 'hex')) : dialect.quoteString(value);
+   if (hexBytes) return [...BLOB, ...BINARY].includes(type) ? dialect.blobLiteral(Buffer.from(value, 'hex')) : dialect.quoteString(value);
    const text = value.trim();
 
    if ([...NUMBER, ...FLOAT].includes(type)) {
