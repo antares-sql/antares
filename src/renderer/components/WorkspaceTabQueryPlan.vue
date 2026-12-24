@@ -75,8 +75,16 @@
                   </span>
                   <span v-else class="query-plan__toggle" />
                   <span class="query-plan__operation">{{ row.node.operation }}</span>
-                  <span v-if="row.node.object && !mentions(row.node.operation, row.node.object)" class="query-plan__object">{{ row.node.object }}</span>
-                  <span v-if="row.node.index && !mentions(row.node.operation, row.node.index)" class="query-plan__index">{{ row.node.index }}</span>
+                  <span
+                     v-if="row.node.object && !mentions(row.node.operation, row.node.object)"
+                     class="query-plan__object"
+                     :title="row.node.object"
+                  >{{ row.node.object }}</span>
+                  <span
+                     v-if="row.node.index && !mentions(row.node.operation, row.node.index)"
+                     class="query-plan__index"
+                     :title="row.node.index"
+                  >{{ row.node.index }}</span>
                   <span
                      v-if="rankOf(row.node)"
                      class="query-plan__costly"
@@ -378,9 +386,10 @@ defineExpose({
   }
 
   // The operation keeps its room: object and index are cut first
+  // The operation whole, the object and the index cut first (the details show them)
   &__operation {
-    flex: 0 1 auto;
-    min-width: 6rem;
+    flex: 0 0 auto;
+    max-width: 70%;
     overflow: hidden;
     text-overflow: ellipsis;
   }

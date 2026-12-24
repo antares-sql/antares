@@ -58,6 +58,25 @@ for (const engine of getTestEngines().filter(({ name }) => customizations[name].
          expect(rows(response.root)).toContain(2);
       });
 
+      it.runIf(engine.name === 'mssql')('SHOWPLAN on the session of a manual-commit tab, turned off after: rows again, transaction kept', async () => {
+         const tab = { tabUid: 'showplan', autocommit: false };
+         await client.raw(`UPDATE ${table()} SET ${q('n')} = 77 WHERE ${q('id')} = 2`, { schema, ...tab });
+         await client.raw('SELECT 1 AS x INTO #it_explain_temp', { schema, ...tab });
+         for (const analyze of [false, true]) {
+            const { status, response } = await explain({ query: 'SELECT * FROM #it_explain_temp', analyze, ...tab });
+            expect(status).toBe('success');
+            expect(response.analyzed).toBe(analyze);
+         }
+         const { rows } = await client.raw(`SELECT ${q('n')} AS n FROM ${table()} WHERE ${q('id')} = 2`, { schema, ...tab });
+         expect(rows).toEqual([{ n: 77 }]);
+         await client.rollbackTab('showplan');
+         await client.destroyConnectionToCommit('showplan');
+
+         await explain({ query: `SELECT * FROM ${table()}` });
+         const pooled = await client.raw(`SELECT COUNT(*) AS c FROM ${table()}`, { schema });
+         expect(pooled.rows).toEqual([{ c: 3 }]);
+      });
+
       it.runIf(engine.name === 'pg')('a failed EXPLAIN in a manual-commit tab leaves its transaction usable', async () => {
          const tab = { tabUid: 'manual', autocommit: false };
          await client.raw(`UPDATE ${table()} SET ${q('n')} = 99 WHERE ${q('id')} = 1`, { schema, ...tab });

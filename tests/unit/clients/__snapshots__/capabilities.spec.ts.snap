@@ -62,6 +62,7 @@ exports[`client capabilities > mssql capabilities 1`] = `
   "functions",
   "users",
   "streamRows",
+  "explain",
 ]
 `;
 

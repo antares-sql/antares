@@ -12,6 +12,7 @@ import { parseMySQLJsonPlan } from '../../../src/common/libs/explain/mysql';
 import { parseMySQLTreePlan } from '../../../src/common/libs/explain/mysqlTree';
 import { parsePostgreSQLPlan } from '../../../src/common/libs/explain/postgresql';
 import { parseSQLitePlan } from '../../../src/common/libs/explain/sqlite';
+import { parseSQLServerPlan } from '../../../src/common/libs/explain/sqlserver';
 
 const fixture = (name: string) => fs.readFileSync(path.join(__dirname, '../../fixtures/explain', name), 'utf8');
 const all = (node: PlanNode): PlanNode[] => [node, ...node.children.flatMap(all)];
@@ -195,5 +196,37 @@ describe('DuckDB plans', () => {
       expect(plan).toMatchObject({ analyzed: true, executionTime: 10 });
       expect(plan.root).toMatchObject({ operation: 'Projection', actualRows: 2, actualTime: 5 });
       expect(plan.root.children[0]).toMatchObject({ operation: 'Table Scan', object: 'film', actualTime: 4 });
+   });
+});
+
+describe('SQL Server plans', () => {
+   it('estimated: physical operators with the logical one when it says more, objects with their alias, costs', () => {
+      const plan = parseSQLServerPlan(fixture('sqlserver.xml'));
+      expect(plan.analyzed).toBe(false);
+      expect(plan.root).toMatchObject({ operation: 'Sort', estimatedRows: 1 });
+      expect(plan.root.cost).toBeCloseTo(0.0584515);
+      expect(all(plan.root).map(node => node.operation)).toEqual(expect.arrayContaining(['Nested Loops (Inner Join)', 'Hash Match (Aggregate)', 'Stream Aggregate']));
+      const seek = find(plan.root, node => node.object === 'it_film f');
+      expect(seek).toMatchObject({ operation: 'Clustered Index Seek', estimatedRows: 990 });
+      expect(seek.index).toMatch(/^PK__it_film__/);
+      expect(seek.details.find(({ label }) => label === 'Seek')?.value).toBe('f.id > (10)');
+      expect(all(plan.root).every(node => node.actualRows === undefined)).toBe(true);
+   });
+
+   it('with the real timings: rows and executions of all the threads, the elapsed time', () => {
+      const plan = parseSQLServerPlan(fixture('sqlserver-analyze.xml'));
+      expect(plan.analyzed).toBe(true);
+      expect(plan.root.actualRows).toBe(1);
+      expect(find(plan.root, node => node.object === 'it_film f')).toMatchObject({ actualRows: 990, loops: 1 });
+      expect(find(plan.root, node => node.object === 'it_cat c').loops).toBeGreaterThanOrEqual(1);
+      // Steps measured by SQL Server have their time (Compute Scalar can have no counters)
+      expect(all(plan.root).filter(node => node.actualRows !== undefined).every(node => node.actualTime !== undefined)).toBe(true);
+      expect(plan.root.actualTime).toBeDefined();
+      expect(plan.executionTime).toBeGreaterThanOrEqual(0);
+   });
+
+   it('reads the escaped text of the attributes', () => {
+      const plan = parseSQLServerPlan('<ShowPlanXML><BatchSequence><Batch><Statements><StmtSimple><QueryPlan><RelOp PhysicalOp="Filter" LogicalOp="Filter" EstimateRows="2" EstimatedTotalSubtreeCost="1"><Filter><Predicate><ScalarOperator ScalarString="[t].[n]&gt;(15) AND [t].[s]=N&apos;a&amp;b&apos;" /></Predicate></Filter></RelOp></QueryPlan></StmtSimple></Statements></Batch></BatchSequence></ShowPlanXML>');
+      expect(plan.root.details).toEqual([{ label: 'Predicate', value: '[t].[n]>(15) AND [t].[s]=N\'a&b\'' }]);
    });
 });

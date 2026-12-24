@@ -47,6 +47,11 @@ describe('planFromResult', () => {
       expect(planFromResult(fields, [{ explain_key: 'physical_plan', explain_value: '┌───────────┐\n│ PROJECTION │' }])).toBeNull();
    });
 
+   it('recognizes the Showplan XML of SQL Server (SET STATISTICS XML ON written by hand)', () => {
+      const plan = planFromResult([{ name: 'Microsoft SQL Server 2005 XML Showplan' }], [{ 'Microsoft SQL Server 2005 XML Showplan': fixture('sqlserver-analyze.xml') }]);
+      expect(plan).toMatchObject({ analyzed: true, root: { operation: 'Sort' } });
+   });
+
    it('reads the name of the column from its alias, as mysql2 gives it', () => {
       expect(planFromResult([{ name: '', alias: 'EXPLAIN' }], [{ '.EXPLAIN': fixture('mysql.json') }]).root.operation).toBe('Sort');
    });

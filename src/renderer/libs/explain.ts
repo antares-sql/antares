@@ -4,6 +4,7 @@ import { parseMySQLJsonPlan } from 'common/libs/explain/mysql';
 import { parseMySQLTreePlan } from 'common/libs/explain/mysqlTree';
 import { parsePostgreSQLPlan } from 'common/libs/explain/postgresql';
 import { parseSQLitePlan, SQLitePlanRow } from 'common/libs/explain/sqlite';
+import { parseSQLServerPlan } from 'common/libs/explain/sqlserver';
 
 /** What "Explain query" explains: the selection, else the query at the cursor; one statement only */
 export function explainTarget (selection: string, atCursor: string, split: (sql: string) => string[]): { query: string } | { problem: 'several' | 'none' } {
@@ -16,7 +17,7 @@ export function explainTarget (selection: string, atCursor: string, split: (sql:
 
 /**
  * The plan of an EXPLAIN written by hand, recognized by its result: one column, one row (PostgreSQL JSON, MySQL and
- * MariaDB JSON, the TREE text of MySQL), the JSON of DuckDB, or the steps of EXPLAIN QUERY PLAN of SQLite. Null for any other result: the
+ * MariaDB JSON, the TREE text of MySQL), the JSON of DuckDB, the Showplan XML of SQL Server, or the steps of EXPLAIN QUERY PLAN of SQLite. Null for any other result: the
  * grid shows it as it is.
  */
 export function planFromResult (fields: { name: string; alias?: string }[], rows: unknown[]): QueryPlan | null {
@@ -43,6 +44,7 @@ export function planFromResult (fields: { name: string; alias?: string }[], rows
          const plan = typeof value === 'string' ? JSON.parse(value) : value;
          return Array.isArray(plan) && plan[0]?.Plan ? parsePostgreSQLPlan(plan) : null;
       }
+      if (/XML SHOWPLAN$/.test(name) && typeof value === 'string') return parseSQLServerPlan(value);
       if ((name === 'EXPLAIN' || name === 'ANALYZE') && typeof value === 'string') {
          const text = value.trim();
          if (text.startsWith('{') && text.includes('"query_block"')) return parseMySQLJsonPlan(text);

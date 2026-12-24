@@ -1,9 +1,11 @@
 import * as antares from 'common/interfaces/antares';
+import { ExplainParams, QueryPlan } from 'common/interfaces/explain';
+import { parseSQLServerPlan } from 'common/libs/explain/sqlserver';
 import { removeComments } from 'common/libs/sqlUtils';
 import sql = require('mssql');
 
 import { STREAM_BATCH_SIZE } from '../db/core/batchRows';
-import { CancelQueriesCapability, DatabaseClient, DatabasesCapability, DbConfigCapability, FunctionsCapability, RoutinesCapability, RowsBatch, SchemasCapability, StreamRowsCapability, TableCheckCapability, TableDdlCapability, TriggerToggleCapability, UsersCapability } from '../db/core/contracts';
+import { CancelQueriesCapability, DatabaseClient, DatabasesCapability, DbConfigCapability, ExplainCapability, FunctionsCapability, RoutinesCapability, RowsBatch, SchemasCapability, StreamRowsCapability, TableCheckCapability, TableDdlCapability, TriggerToggleCapability, UsersCapability } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
 import { maskSecrets } from '../db/core/users';
@@ -49,7 +51,7 @@ const AZURE_EDITIONS = [5, 8];
 /** Newer than any SQL Server version: every versioned feature applies */
 const LATEST_VERSION = '999';
 
-export class SQLServerClient extends BaseClient implements DatabaseClient, SchemasCapability, DatabasesCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, TriggerToggleCapability, RoutinesCapability, FunctionsCapability, UsersCapability, StreamRowsCapability {
+export class SQLServerClient extends BaseClient implements DatabaseClient, SchemasCapability, DatabasesCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, TriggerToggleCapability, RoutinesCapability, FunctionsCapability, UsersCapability, StreamRowsCapability, ExplainCapability {
    protected readonly _ddl = new SQLServerDdl();
    protected readonly _dialect = new SQLServerDialect();
    private readonly _users = new SQLServerUsers();
@@ -1142,6 +1144,68 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
 
       const result = resultsArr.length === 1 ? resultsArr[0] : resultsArr;
       return result as unknown as T;
+   }
+
+   /**
+    * Plan of a query: SET SHOWPLAN_XML (estimated) or SET STATISTICS XML (the query runs). The option holds for the
+    * session, so it is asked on the connection of a manual-commit tab (its #temp tables and transaction are seen),
+    * else on a connection of its own, closed afterwards: never on one the pool gives to other queries.
+    */
+   async explainQuery ({ query, tabUid, autocommit, analyze }: ExplainParams): Promise<QueryPlan> {
+      this._logger({ cUid: this._cUid, content: query, level: 'query' });
+      const statement = query.trim().replace(/;\s*$/, '');
+      const inTab = !!tabUid && autocommit === false;
+      const lease = inTab ? await this._connections.acquire({ tabUid, autocommit: false }) : null;
+      const pool = lease ? lease.connection : await this._connections.createConnection();
+      const option = analyze ? 'STATISTICS XML' : 'SHOWPLAN_XML';
+
+      try {
+         await pool.request().batch(`SET ${option} ON`); // Alone in its batch, as SQL Server wants
+         try {
+            return parseSQLServerPlan(await this._showplan(pool, statement, tabUid));
+         }
+         finally {
+            await pool.request().batch(`SET ${option} OFF`).catch(() => {
+               // Left on, the tab would get plans instead of results: its connection is closed
+               if (inTab) this._connections.closeTab(tabUid);
+            });
+         }
+      }
+      finally {
+         if (lease) lease.release();
+         else pool.close().catch((): null => null);
+      }
+   }
+
+   /** The XML of the plan among the result sets of the batch: with STATISTICS XML the rows of the query are skipped */
+   private _showplan (pool: sql.ConnectionPool, statement: string, tabUid: string) {
+      return new Promise<string>((resolve, reject) => {
+         const request = pool.request();
+         request.stream = true;
+         this._connections.track(tabUid, request);
+         let isPlan = false;
+         let plan: string = null;
+         let error: Error = null;
+
+         // eslint-disable-next-line @typescript-eslint/no-explicit-any
+         request.on('recordset', (columns: any) => {
+            const names = Object.keys(columns ?? {});
+            isPlan = names.length === 1 && /XML Showplan/i.test(names[0]);
+         });
+         request.on('row', (row: Record<string, unknown>) => {
+            if (!isPlan) return;
+            const value = Object.values(row)[0];
+            if (typeof value === 'string') plan = value; // The last statement is the one asked
+         });
+         request.on('error', (err: Error) => {
+            error ??= err;
+         });
+         request.batch(statement).then(() => {
+            if (error) reject(error);
+            else if (!plan) reject(new Error('SQL Server gave no plan for this query'));
+            else resolve(plan);
+         }, (err: Error) => reject(error ?? err));
+      });
    }
 
    /** Rows of the first result set of the batch; the driver pauses while the caller writes the blocks */
