@@ -220,6 +220,44 @@ for (const engine of getTestEngines()) {
          }
       });
 
+      it.runIf(engine.name === 'firebird')('generators given by a BEFORE INSERT trigger too, one ahead of the ids stays where it is', async () => {
+         const drop = async () => {
+            await client.raw('DROP TABLE IT_FILE_GEN').catch((): null => null);
+            for (const gen of ['IT_FILE_GEN_ID', '"it_file_gen_seq"']) await client.raw(`DROP SEQUENCE ${gen}`).catch((): null => null);
+         };
+         await drop();
+         await client.raw('CREATE TABLE IT_FILE_GEN (ID INTEGER NOT NULL PRIMARY KEY, "seq" INTEGER, CODE VARCHAR(10))');
+         await client.raw('CREATE SEQUENCE IT_FILE_GEN_ID');
+         await client.raw('CREATE SEQUENCE "it_file_gen_seq"');
+         await client.raw('SELECT GEN_ID("it_file_gen_seq", 50) FROM RDB$DATABASE');
+         await client.raw(`CREATE TRIGGER IT_FILE_GEN_BI FOR IT_FILE_GEN ACTIVE BEFORE INSERT POSITION 0 AS
+            BEGIN
+               IF (NEW.ID IS NULL) THEN NEW.ID = GEN_ID(it_file_gen_id, 1);
+               IF (NEW."seq" IS NULL) THEN NEW."seq" = NEXT VALUE FOR "it_file_gen_seq";
+            END`, { split: false });
+         const file = path.join(dir, 'gen-firebird.csv');
+         fs.writeFileSync(file, 'ID,seq,CODE\n1,1,A\n7,2,B\n');
+         const column = (column: string) => ({ group: 'file', method: '', params: { column }, value: null as unknown, length: 0 });
+         try {
+            expect(await ipc.invoke('import-table-file', {
+               uid,
+               schema,
+               table: 'IT_FILE_GEN',
+               locale: 'en',
+               fields: { ID: 'INTEGER', seq: 'INTEGER', CODE: 'VARCHAR' },
+               row: { ID: column('ID'), seq: column('seq'), CODE: column('CODE') },
+               file: { file },
+               taskId: 'gen'
+            })).toEqual({ status: 'success', response: 2 });
+            await client.raw('INSERT INTO IT_FILE_GEN (CODE) VALUES (\'C\')');
+            const { rows } = await client.raw('SELECT ID, "seq" FROM IT_FILE_GEN WHERE CODE = \'C\'');
+            expect(Object.values(rows[0]).map(Number)).toEqual([8, 51]);
+         }
+         finally {
+            await drop();
+         }
+      });
+
       it.runIf(['mysql', 'maria'].includes(engine.name))('a table without transactions: rows written before an error stay, never twice', async () => {
          const target = `${q(schema)}.${q('it_file_myisam')}`;
          await client.raw(`DROP TABLE ${target}`).catch((): null => null);

@@ -14,7 +14,7 @@ import { maskSecrets, trimmed } from '../db/core/users';
 import { FirebirdConnections } from '../db/engines/firebird/FirebirdConnections';
 import { FirebirdDdl } from '../db/engines/firebird/FirebirdDdl';
 import { FirebirdDialect } from '../db/engines/firebird/FirebirdDialect';
-import { ConfigRow, firebirdErrorHints, mapFirebirdConfig, mapFirebirdDatabaseInfo } from '../db/engines/firebird/FirebirdParsers';
+import { ConfigRow, firebirdErrorHints, mapFirebirdConfig, mapFirebirdDatabaseInfo, TriggerGenerator, triggerGenerators } from '../db/engines/firebird/FirebirdParsers';
 import { FirebirdUsers } from '../db/engines/firebird/FirebirdUsers';
 import { BaseClient } from './BaseClient';
 
@@ -441,6 +441,7 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
    }
 
    async syncIdentities ({ table, columns }: { schema: string; table: string; columns: string[] }) {
+      let byTriggers: Map<string, TriggerGenerator>;
       for (const column of columns) {
          const { rows: [identity] } = await this.raw<antares.QueryResult<{ GEN: string; INCREMENT: number }>>(`
             SELECT TRIM(f.RDB$GENERATOR_NAME) AS GEN, g.RDB$GENERATOR_INCREMENT AS INCREMENT
@@ -448,7 +449,12 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
             JOIN RDB$GENERATORS g ON g.RDB$GENERATOR_NAME = f.RDB$GENERATOR_NAME
             WHERE f.RDB$RELATION_NAME = ${this._str(table)} AND f.RDB$FIELD_NAME = ${this._str(column)} AND f.RDB$IDENTITY_TYPE IS NOT NULL
          `);
-         if (!identity || Number(identity.INCREMENT) <= 0) continue;
+         if (!identity) {
+            byTriggers ??= await this._triggerGenerators(table);
+            if (byTriggers.has(column)) await this._syncTriggerGenerator(table, column, byTriggers.get(column));
+            continue;
+         }
+         if (Number(identity.INCREMENT) <= 0) continue;
 
          const read = async () => {
             const { rows: [row] } = await this.raw<antares.QueryResult<{ TOP: string | null; CURRENT_ID: string }>>(`
@@ -466,6 +472,37 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
          // Firebird 3 gives the value after the one of RESTART WITH, Firebird 4+ that one itself
          if ((await read()).current < top) await restart(top + increment);
       }
+   }
+
+   /** Generators that the active BEFORE INSERT triggers of a table give to its columns */
+   private async _triggerGenerators (table: string) {
+      const { rows } = await this.raw<antares.QueryResult<{ SOURCE: string | null }>>(`
+         SELECT RDB$TRIGGER_SOURCE AS SOURCE FROM RDB$TRIGGERS
+         WHERE RDB$RELATION_NAME = ${this._str(table)} AND RDB$TRIGGER_TYPE IN (1, 17, 25, 113)
+         AND COALESCE(RDB$TRIGGER_INACTIVE, 0) = 0 AND COALESCE(RDB$SYSTEM_FLAG, 0) = 0
+         ORDER BY RDB$TRIGGER_SEQUENCE
+      `);
+      const generators = new Map<string, TriggerGenerator>();
+      for (const { SOURCE } of rows) {
+         for (const [column, generator] of triggerGenerators(SOURCE || ''))
+            if (!generators.has(column)) generators.set(column, generator);
+      }
+      return generators;
+   }
+
+   /** Moves a generator up to the highest value of the column: the next row takes the one after */
+   private async _syncTriggerGenerator (table: string, column: string, { generator, step }: TriggerGenerator) {
+      const { rows: [row] } = await this.raw<antares.QueryResult<{ TOP: string | null; CURRENT_ID: string; INCREMENT: number | null }>>(`
+         SELECT CAST(MAX(t.${this._id(column)}) AS VARCHAR(40)) AS TOP, CAST(GEN_ID(${this._id(generator)}, 0) AS VARCHAR(40)) AS CURRENT_ID,
+            (SELECT RDB$GENERATOR_INCREMENT FROM RDB$GENERATORS WHERE RDB$GENERATOR_NAME = ${this._str(generator)}) AS INCREMENT
+         FROM ${this._id(table)} t
+      `);
+      const increment = BigInt(step ?? row.INCREMENT ?? 1);
+      if (row.TOP === null || increment <= 0n) return;
+      const top = BigInt(row.TOP);
+      const current = BigInt(row.CURRENT_ID);
+      if (current + increment > top) return; // The next value already comes after
+      await this.raw(`SELECT GEN_ID(${this._id(generator)}, ${top - current}) FROM RDB$DATABASE`);
    }
 
    async getTableIndexes ({ table }: { schema: string; table: string }) {
