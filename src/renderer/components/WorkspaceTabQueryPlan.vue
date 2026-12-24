@@ -3,7 +3,7 @@
       <div class="query-plan__toolbar">
          <span class="query-plan__summary">
             <BaseIcon
-               :icon-name="plan.analyzed ? 'timer' : 'list+search'"
+               :icon-name="shown.analyzed ? 'timer' : 'list+search'"
                :size="18"
                class="mr-1"
             />
@@ -21,6 +21,23 @@
             />
             {{ t('database.goToCostliestStep') }}
          </button>
+         <template v-if="comparison">
+            <button
+               class="btn btn-link btn-sm d-flex"
+               :class="{ 'active': showingPrevious }"
+               :aria-pressed="showingPrevious ? 'true' : 'false'"
+               :title="t('database.previousPlanHint')"
+               @click="showingPrevious = !showingPrevious"
+            >
+               <BaseIcon
+                  icon-name="history"
+                  :size="16"
+                  class="mr-1"
+               />
+               {{ t('database.previousPlan') }}
+            </button>
+            <span class="query-plan__compare" :title="comparisonText">{{ comparisonText }}</span>
+         </template>
          <span class="query-plan__spacer" />
          <button
             v-if="canAnalyze !== null"
@@ -55,7 +72,7 @@
                :key="row.id"
                role="treeitem"
                class="query-plan__row"
-               :class="{ 'is-selected': row.id === selectedId, 'is-costly': rankOf(row.node) > 0 }"
+               :class="{ 'is-selected': row.id === selectedId, 'is-costly': rankOf(row.node) > 0, 'is-removed': markOf(row.node) === 'removed' }"
                :aria-label="rowLabel(row.node)"
                :aria-level="row.depth + 1"
                :aria-expanded="row.node.children.length ? !collapsed.has(row.id) : undefined"
@@ -93,6 +110,11 @@
                      <BaseIcon icon-name="target" :size="14" />
                      {{ t('database.costliestStepShort', { n: rankOf(row.node) }) }}
                   </span>
+                  <span
+                     v-if="markOf(row.node)"
+                     class="query-plan__change"
+                     :title="markHint(row.node)"
+                  >{{ markLabel(row.node) }}</span>
                </span>
                <span class="query-plan__rows" :title="rowsTitle(row.node)">{{ rowsText(row.node) }}</span>
                <span v-if="hasShares" class="query-plan__share">
@@ -110,6 +132,19 @@
             <p class="query-plan__details-title">
                {{ selectedNode.operation }}
             </p>
+            <button
+               v-if="selectedTable"
+               class="btn btn-dark btn-sm d-flex mb-2"
+               :title="t('database.openTableIndexesHint')"
+               @click="emit('open-indexes', selectedTable)"
+            >
+               <BaseIcon
+                  icon-name="key"
+                  :size="16"
+                  class="mr-1"
+               />
+               <span class="text-ellipsis">{{ t('database.openTableIndexes', { table: selectedTable.name }) }}</span>
+            </button>
             <dl>
                <template v-for="item in facts(selectedNode)" :key="item.label">
                   <dt>{{ item.label }}</dt>
@@ -129,16 +164,20 @@ import { useI18n } from 'vue-i18n';
 import BaseIcon from '@/components/BaseIcon.vue';
 import { useFillHeight } from '@/composables/useFillHeight';
 import { useFilters } from '@/composables/useFilters';
-import { costliestNodes, mentions, planNodes, selfShare } from '@/libs/explain';
+import { comparePlans, costliestNodes, mentions, planNodes, PlanTable, selfShare } from '@/libs/explain';
 
 const props = defineProps({
    plan: { type: Object as PropType<QueryPlan>, required: true },
+   /** The previous plan of the tab, measured the same way: the shown one is compared with it */
+   previous: { type: Object as PropType<QueryPlan>, default: null },
+   /** The table of a step whose indexes can be opened (a full scan), else null */
+   tableOf: { type: Function as PropType<(node: PlanNode) => PlanTable | null>, default: null },
    /** null: the engine can't measure; a string: why it can't now */
    canAnalyze: { type: [Boolean, String] as PropType<boolean | string | null>, default: null },
    isMeasuring: Boolean
 });
 
-const emit = defineEmits(['analyze']);
+const emit = defineEmits(['analyze', 'open-indexes']);
 
 const { t } = useI18n();
 const { localeString } = useFilters();
@@ -153,6 +192,9 @@ useFillHeight(bodyEl, height => {
    bodyHeight.value = height;
 }, { min: 80 });
 const collapsed = ref(new Set<string>());
+/** The previous plan in place of the new one, its steps no longer there marked */
+const showingPrevious = ref(false);
+const shown = computed(() => showingPrevious.value && props.previous ? props.previous : props.plan);
 const selectedId = ref('0');
 
 /** Every node with a path id ("0", "0.1"...), depth first */
@@ -162,7 +204,7 @@ const allRows = computed(() => {
       rows.push({ id, depth, node, parent });
       node.children.forEach((child, i) => walk(child, `${id}.${i}`, depth + 1, id));
    };
-   walk(props.plan.root, '0', 0, null);
+   walk(shown.value.root, '0', 0, null);
    return rows;
 });
 
@@ -172,21 +214,53 @@ const visibleRows = computed(() => allRows.value.filter(row => {
    return true;
 }));
 
-const costliest = computed(() => costliestNodes(props.plan));
+const costliest = computed(() => costliestNodes(shown.value));
 const rankOf = (node: PlanNode) => costliest.value.indexOf(node) + 1;
-const shareOf = (node: PlanNode) => selfShare(props.plan, node);
+const shareOf = (node: PlanNode) => selfShare(shown.value, node);
 /** Bars only when the engine measures the steps (SQLite gives the steps alone) */
-const hasShares = computed(() => planNodes(props.plan.root).some(node => shareOf(node) > 0));
+const hasShares = computed(() => planNodes(shown.value.root).some(node => shareOf(node) > 0));
 const selectedNode = computed(() => allRows.value.find(row => row.id === selectedId.value)?.node);
+const selectedTable = computed(() => selectedNode.value && props.tableOf ? props.tableOf(selectedNode.value) : null);
 
 const number = (n: number) => localeString(Math.round(n * 100) / 100);
 const ms = (n: number) => `${number(n)} ms`;
 
 const summary = computed(() => {
-   if (!props.plan.analyzed) return t('database.estimatedPlan');
-   const time = props.plan.executionTime ?? props.plan.root.actualTime;
+   if (!shown.value.analyzed) return t('database.estimatedPlan');
+   const time = shown.value.executionTime ?? shown.value.root.actualTime;
    return time !== undefined ? t('database.realTimingsTotal', { time: ms(time) }) : t('database.realTimings');
 });
+
+const comparison = computed(() => props.previous ? comparePlans(props.previous, props.plan) : null);
+
+/** Totals in the toolbar: decimals only for small values */
+const wholeNumber = (n: number) => n >= 100 ? localeString(Math.round(n)) : number(n);
+
+/** "−80%", "+12%", "±0%" */
+const change = (before: number, after: number) => {
+   if (!before) return '';
+   const percent = Math.round((after - before) / before * 100);
+   return percent > 0 ? `+${percent}%` : percent < 0 ? `−${-percent}%` : '±0%';
+};
+
+/** Totals before and after, measured the same way, and how many steps changed */
+const comparisonText = computed(() => {
+   const { cost, time, added, removed } = comparison.value;
+   return [
+      time ? t('database.planTimeChange', { before: ms(time.before), after: ms(time.after), change: change(time.before, time.after) }) : null,
+      cost ? t('database.planCostChange', { before: wholeNumber(cost.before), after: wholeNumber(cost.after), change: change(cost.before, cost.after) }) : null,
+      added.size || removed.size ? t('database.planStepsChanged', { added: added.size, removed: removed.size }) : t('database.planSameSteps')
+   ].filter(Boolean).join(' · ');
+});
+
+/** Steps new in the plan, or no longer in it when the previous one is shown */
+const markOf = (node: PlanNode): 'added' | 'removed' | null => {
+   if (!comparison.value) return null;
+   if (showingPrevious.value) return comparison.value.removed.has(node) ? 'removed' : null;
+   return comparison.value.added.has(node) ? 'added' : null;
+};
+const markLabel = (node: PlanNode) => markOf(node) === 'added' ? t('database.planStepNew') : t('database.planStepRemoved');
+const markHint = (node: PlanNode) => markOf(node) === 'added' ? t('database.planStepNewHint') : t('database.planStepRemovedHint');
 
 const analyzeBlocked = computed(() => typeof props.canAnalyze === 'string' ? props.canAnalyze : '');
 
@@ -212,7 +286,8 @@ const rowLabel = (node: PlanNode) => [
    node.index && !mentions(node.operation, node.index) ? `${t('database.planIndex')} ${node.index}` : null,
    rowsText(node) ? `${rowsText(node)} ${t('database.rows').toLocaleLowerCase()}` : null,
    percentText(node) || null,
-   rankOf(node) ? t('database.costliestStep', { n: rankOf(node) }) : null
+   rankOf(node) ? t('database.costliestStep', { n: rankOf(node) }) : null,
+   markOf(node) ? markHint(node) : null
 ].filter(Boolean).join(', ');
 
 /** What the details panel lists: the numbers, then the facts of the engine */
@@ -301,8 +376,12 @@ const onKeydown = (event: KeyboardEvent) => {
    event.preventDefault();
 };
 
-/** A new plan: everything open, the costliest step selected */
+/** A new plan, or the previous one: everything open, the costliest step selected */
 watch(() => props.plan, () => {
+   showingPrevious.value = false;
+});
+
+watch(shown, () => {
    collapsed.value = new Set();
    selectedId.value = '0';
    if (costliest.value.length) focusNode(costliest.value[0]);
@@ -427,6 +506,40 @@ defineExpose({
     color: var(--warning);
     font-size: 0.6rem;
     line-height: 0.9rem;
+  }
+
+  // Pressed: a background, not the border of the active buttons (it would look like a focus ring)
+  &__toolbar .btn-link.active {
+    border-color: transparent;
+    background: var(--bg-hover-strong);
+  }
+
+  &__compare {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__change {
+    flex-shrink: 0;
+    padding: 0 0.3rem;
+    border: 1px solid var(--primary-color);
+    border-radius: var(--radius);
+    color: var(--primary-color);
+    font-size: 0.6rem;
+    line-height: 0.9rem;
+  }
+
+  &__row.is-removed &__operation {
+    text-decoration: line-through;
+  }
+
+  &__row.is-removed &__change {
+    border-color: var(--text-muted);
+    color: var(--text-muted);
   }
 
   &__rows {

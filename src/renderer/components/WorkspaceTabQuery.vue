@@ -570,8 +570,11 @@
             v-if="showPlan"
             ref="queryPlan"
             :plan="plan"
+            :previous="comparedPlan"
             :can-analyze="canAnalyze"
+            :table-of="planStepTable"
             @analyze="measurePlan"
+            @open-indexes="openPlanIndexes"
          />
          <WorkspaceTabQueryTable
             v-if="results"
@@ -698,7 +701,7 @@
 import { AiTabState } from 'common/interfaces/ai';
 import { ClientCode, ConnectionParams, QueryResult, ScriptErrorContext } from 'common/interfaces/antares';
 import { DataSummaryParams } from 'common/interfaces/dataSummary';
-import { QueryPlan } from 'common/interfaces/explain';
+import { PlanNode, QueryPlan } from 'common/interfaces/explain';
 import { busyStatement } from 'common/libs/busyElements';
 import { extractChartComment, writeChartComment } from 'common/libs/charts/chartComment';
 import { chartForResults, validateChartConfig } from 'common/libs/charts/chartConfig';
@@ -740,8 +743,9 @@ import { lineDiff } from '@/libs/ai/lineDiff';
 import { aiTabState } from '@/libs/ai/tabActionsDeps';
 import { chartFields, chartRows } from '@/libs/charts/chartFields';
 import { EditorApi } from '@/libs/editorApi';
-import { explainTarget, planFromResult } from '@/libs/explain';
+import { comparablePlans, explainTarget, isFullScan, planFromResult, planNodes, PlanTable, schemasOfQuery, tableOfStep } from '@/libs/explain';
 import { ExportFormat } from '@/libs/exportRows';
+import { requestIndexes } from '@/libs/pendingIndexes';
 import { isQueryRunItemEnabled, QueryRunAction, queryRunItems, QueryRunState } from '@/libs/queryRunActions';
 import { statementRange } from '@/libs/statementRange';
 import { taskLabel } from '@/libs/tasks';
@@ -1189,6 +1193,51 @@ const plan = ref<QueryPlan>(null);
 const explainedQuery = ref<string>(null);
 const queryPlan = ref<InstanceType<typeof WorkspaceTabQueryPlan>>(null);
 const isMeasureConfirm = ref(false);
+/** The last plan of each kind in the tab (estimated, measured): the next one of the same kind is compared with it */
+const lastPlans: { estimated: QueryPlan | null; analyzed: QueryPlan | null } = { estimated: null, analyzed: null };
+/** The previous plan the shown one is compared with: null when there is none of the same kind on a same table */
+const comparedPlan = ref<QueryPlan>(null);
+
+/** Shows a new plan, compared with the previous one of the same kind */
+const showNewPlan = (next: QueryPlan) => {
+   const kind = next.analyzed ? 'analyzed' : 'estimated';
+   comparedPlan.value = comparablePlans(lastPlans[kind], next) ? lastPlans[kind] : null;
+   lastPlans[kind] = next;
+   plan.value = next;
+   loadScannedSchemas(next);
+};
+
+/**
+ * The explorer loads the tables of a schema only when it is opened: those a full scan may read are loaded, to offer
+ * their indexes. The schema of the tab and those written in the query; without a schema in the tab, all of them.
+ */
+const loadScannedSchemas = (next: QueryPlan) => {
+   if (!workspace.value.customizations.indexes || !planNodes(next.root).some(isFullScan)) return;
+   const tabSchema = selectedSchema.value || breadcrumbsSchema.value;
+   const schemas = (workspace.value.structure ?? []).filter(schema => !schema.attached).map(schema => schema.name);
+   const written = schemasOfQuery(explainedQuery.value ?? '');
+   const wanted = tabSchema
+      ? [tabSchema, ...schemas.filter(schema => written.has(schema.toLowerCase()))]
+      : schemas;
+   for (const schema of new Set(wanted)) workspacesStore.ensureSchemaLoaded({ uid: props.connection.uid, schema });
+};
+
+/** The table a step of the plan reads, when its indexes can be opened */
+const planStepTable = (node: PlanNode) => {
+   const { customizations } = workspace.value;
+   if (!customizations.indexes || !customizations.tableSettings || !isFullScan(node)) return null;
+   const tables = (workspace.value.structure ?? [])
+      .filter(schema => !schema.attached)
+      .flatMap(schema => schema.tables.filter(table => table.type === 'table').map(table => ({ schema: schema.name, name: table.name })));
+   return tableOfStep(node, explainedQuery.value ?? '', tables, selectedSchema.value || breadcrumbsSchema.value);
+};
+
+const openPlanIndexes = (table: PlanTable) => {
+   requestIndexes(props.connection.uid, table.schema, table.name);
+   newTab({ uid: props.connection.uid, schema: table.schema, elementName: table.name, type: 'table-props', elementType: 'table' });
+   changeBreadcrumbs({ schema: table.schema, table: table.name });
+};
+
 const showPlan = computed(() => !!plan.value && !isQuering.value && (props.tab.resultView === 'plan' || !results.value.length));
 
 /** null: the real timings can't be measured; a string: why not now */
@@ -1238,8 +1287,8 @@ const explainQuery = async ({ analyze = false, query: given = null as string, co
    isQuering.value = false;
 
    if (status === 'success') {
-      plan.value = response;
       explainedQuery.value = query;
+      showNewPlan(response);
       setResultView('plan');
       if (analyze && !autocommit.value) setUnsavedChanges({ uid: props.connection.uid, tUid: props.tabUid, isChanged: true });
       // From the keyboard the next step is the plan: its costliest step gets the focus
@@ -1260,8 +1309,8 @@ const showWrittenPlan = () => {
    const [only] = results.value;
    const written = results.value.length === 1 ? planFromResult(only.fields, only.rows) : null;
    if (written) {
-      plan.value = written;
       explainedQuery.value = null;
+      showNewPlan(written);
       setResultView('plan');
    }
    else if (props.tab.resultView === 'plan')

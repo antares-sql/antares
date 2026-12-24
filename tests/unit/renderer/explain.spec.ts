@@ -8,7 +8,7 @@ import * as path from 'path';
 import { describe, expect, it } from 'vitest';
 
 import { QueryPlan } from '../../../src/common/interfaces/explain';
-import { costliestNodes, explainTarget, mentions, planFromResult, planNodes, selfMeasure, selfShare } from '../../../src/renderer/libs/explain';
+import { comparablePlans, comparePlans, costliestNodes, explainTarget, isFullScan, mentions, planFromResult, planNodes, schemasOfQuery, selfMeasure, selfShare, tableOfStep } from '../../../src/renderer/libs/explain';
 
 const fixture = (name: string) => fs.readFileSync(path.join(__dirname, '../../fixtures/explain', name), 'utf8');
 const split = (sql: string) => querySplitter(sql, 'pg');
@@ -98,5 +98,92 @@ describe('mentions', () => {
       expect(mentions('Full table scan', 'c')).toBe(false);
       expect(mentions('Table scan on <temporary>', '<temporary>')).toBe(true);
       expect(mentions('Seq Scan on films', 'film')).toBe(false);
+   });
+});
+
+describe('before and after', () => {
+   const step = (operation: string, extra: Partial<QueryPlan['root']> = {}, children: QueryPlan['root'][] = []): QueryPlan['root'] =>
+      ({ operation, details: [], children, ...extra });
+   const scanPlan: QueryPlan = {
+      analyzed: false,
+      root: step('Hash Join', { cost: 100 }, [step('Seq Scan', { object: 'film f', cost: 80 }), step('Seq Scan', { object: 'language l', cost: 5 })])
+   };
+   const indexPlan: QueryPlan = {
+      analyzed: false,
+      root: step('Hash Join', { cost: 20 }, [step('Index Scan', { object: 'film f', index: 'idx_title', cost: 4 }), step('Seq Scan', { object: 'language l', cost: 5 })])
+   };
+
+   it('marks the steps that are new and the ones no longer there, and the totals', () => {
+      const comparison = comparePlans(scanPlan, indexPlan);
+      expect([...comparison.added].map(node => node.operation)).toEqual(['Index Scan']);
+      expect([...comparison.removed].map(node => node.operation)).toEqual(['Seq Scan']);
+      expect([...comparison.removed][0].object).toBe('film f');
+      expect(comparison.cost).toEqual({ before: 100, after: 20 });
+      expect(comparison.time).toBeUndefined();
+   });
+
+   it('counts repeated steps: one of two equal scans gone is one removed', () => {
+      const twice: QueryPlan = { analyzed: false, root: step('Append', {}, [step('Seq Scan', { object: 't' }), step('Seq Scan', { object: 't' })]) };
+      const once: QueryPlan = { analyzed: false, root: step('Append', {}, [step('Seq Scan', { object: 't' })]) };
+      const comparison = comparePlans(twice, once);
+      expect(comparison.added.size).toBe(0);
+      expect(comparison.removed.size).toBe(1);
+   });
+
+   it('compares the times only when both plans were measured, the cost only when both have it', () => {
+      const measured = (time: number): QueryPlan => ({ analyzed: true, executionTime: time, root: step('Seq Scan', { object: 'film', actualTime: time }) });
+      expect(comparePlans(measured(40), measured(12)).time).toEqual({ before: 40, after: 12 });
+      const noCost: QueryPlan = { analyzed: false, root: step('Full table scan', { object: 'film' }) };
+      expect(comparePlans(noCost, noCost).cost).toBeUndefined();
+   });
+
+   it('compares a plan only with one measured the same way, on at least one same table', () => {
+      expect(comparablePlans(scanPlan, indexPlan)).toBe(true);
+      expect(comparablePlans(scanPlan, { ...indexPlan, analyzed: true })).toBe(false);
+      const other: QueryPlan = { analyzed: false, root: step('Seq Scan', { object: 'payment' }) };
+      expect(comparablePlans(scanPlan, other)).toBe(false);
+      expect(comparablePlans(null, scanPlan)).toBe(false);
+   });
+});
+
+describe('full scans and their tables', () => {
+   const node = (operation: string, object?: string) => ({ operation, object, details: [] as never[], children: [] as never[] });
+
+   it('recognizes the full scans of every engine', () => {
+      for (const operation of ['Seq Scan', 'Parallel Seq Scan', 'Full table scan', 'Table scan on f', 'Table Scan', 'Clustered Index Scan'])
+         expect(isFullScan(node(operation, 't')), operation).toBe(true);
+      for (const operation of ['Index Scan', 'Full index scan', 'Index lookup', 'Hash Join', 'Clustered Index Seek'])
+         expect(isFullScan(node(operation, 't')), operation).toBe(false);
+      expect(isFullScan(node('Seq Scan'))).toBe(false);
+
+      const scans = (plan: QueryPlan) => planNodes(plan.root).filter(isFullScan).map(step => step.object);
+      expect(scans(planFromResult([{ name: 'QUERY PLAN' }], [[JSON.parse(fixture('pg.json'))]])).length).toBeGreaterThan(0);
+      expect(scans(planFromResult([{ name: 'explain_key' }, { name: 'explain_value' }], [['physical_plan', fixture('duckdb.json')]])).length).toBeGreaterThan(0);
+   });
+
+   it('finds the table of a step from its name, its alias in the query, or the schema of the tab first', () => {
+      const tables = [
+         { schema: 'public', name: 'film' },
+         { schema: 'public', name: 'language' },
+         { schema: 'other', name: 'film' },
+         { schema: 'other', name: 'payment' }
+      ];
+      expect(tableOfStep(node('Seq Scan', 'film f'), '', tables, 'public')).toEqual({ schema: 'public', name: 'film' });
+      expect(tableOfStep(node('Seq Scan', 'film'), '', tables, 'other')).toEqual({ schema: 'other', name: 'film' });
+      expect(tableOfStep(node('Seq Scan', 'payment'), '', tables, 'public')).toEqual({ schema: 'other', name: 'payment' });
+      // Firebird and MySQL name the step after the alias
+      expect(tableOfStep(node('Full table scan', 'L'), 'SELECT * FROM film f JOIN "language" AS l ON l.id = f.lid', tables, 'public')).toEqual({ schema: 'public', name: 'language' });
+      expect(tableOfStep(node('Table scan on p'), 'select * from other.payment p', tables, 'public')).toBeNull();
+      expect(tableOfStep(node('Seq Scan', 'p'), 'select * from other.payment p', tables, 'public')).toEqual({ schema: 'other', name: 'payment' });
+      // In two schemas, none of them the tab's: which one is not known
+      expect(tableOfStep(node('Seq Scan', 'film'), '', tables, 'third')).toBeNull();
+      expect(tableOfStep(node('Seq Scan', 'missing'), '', tables, 'public')).toBeNull();
+   });
+});
+
+describe('schemas of a query', () => {
+   it('lists the schemas written before the tables', () => {
+      expect([...schemasOfQuery('SELECT * FROM film f JOIN "Other".payment AS p ON true, x.y')]).toEqual(['other']);
+      expect([...schemasOfQuery('UPDATE sales.orders SET a = 1')]).toEqual(['sales']);
    });
 });

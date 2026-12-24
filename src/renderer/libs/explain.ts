@@ -96,3 +96,108 @@ export function selfShare (plan: QueryPlan, node: PlanNode): number {
 export function mentions (operation: string, name: string): boolean {
    return operation.split(/\s+/).includes(name);
 }
+
+/** The table of a step, by its first word ("film f" → film), for comparing plans */
+const objectName = (node: PlanNode) => node.object?.trim().split(/\s+/)[0]?.toLowerCase();
+
+/** What identifies a step between two plans of the same query: what it does, on what, with which index */
+const stepKey = (node: PlanNode) => [node.operation, objectName(node) ?? '', node.index ?? ''].join('\u0000');
+
+/**
+ * Two plans worth comparing: measured the same way (estimated or real timings) and on at least one same table.
+ * The plan of another query would mark every step as changed.
+ */
+export function comparablePlans (before: QueryPlan | null, after: QueryPlan | null): boolean {
+   if (!before || !after || before.analyzed !== after.analyzed) return false;
+   const tables = new Set(planNodes(before.root).map(objectName).filter(Boolean));
+   return planNodes(after.root).some(node => tables.has(objectName(node)));
+}
+
+export interface PlanComparison {
+   /** Steps of the new plan the previous one didn't have */
+   added: Set<PlanNode>;
+   /** Steps of the previous plan the new one doesn't have */
+   removed: Set<PlanNode>;
+   /** Costs of the whole query, when both plans have them */
+   cost?: { before: number; after: number };
+   /** Milliseconds of the whole query, when both plans were measured */
+   time?: { before: number; after: number };
+}
+
+/** Steps only in one of the two plans (equal steps counted: two scans of a table against one is one removed) */
+function onlyIn (plan: QueryPlan, other: QueryPlan): Set<PlanNode> {
+   const left = new Map<string, number>();
+   for (const node of planNodes(other.root)) left.set(stepKey(node), (left.get(stepKey(node)) ?? 0) + 1);
+   const only = new Set<PlanNode>();
+   for (const node of planNodes(plan.root)) {
+      const count = left.get(stepKey(node)) ?? 0;
+      if (count) left.set(stepKey(node), count - 1);
+      else only.add(node);
+   }
+   return only;
+}
+
+const totalTime = (plan: QueryPlan) => plan.executionTime ?? plan.root.actualTime;
+
+export function comparePlans (before: QueryPlan, after: QueryPlan): PlanComparison {
+   const comparison: PlanComparison = { added: onlyIn(after, before), removed: onlyIn(before, after) };
+   if (before.root.cost !== undefined && after.root.cost !== undefined)
+      comparison.cost = { before: before.root.cost, after: after.root.cost };
+   if (before.analyzed && after.analyzed && totalTime(before) !== undefined && totalTime(after) !== undefined)
+      comparison.time = { before: totalTime(before), after: totalTime(after) };
+   return comparison;
+}
+
+/** A step reading the whole table, in the words each parser gives it */
+export function isFullScan (node: PlanNode): boolean {
+   return !!node.object && /^(?:Parallel )?Seq Scan\b|^Full table scan\b|^Table scan on\b|^Table Scan\b|^Clustered Index Scan\b/i.test(node.operation);
+}
+
+export interface PlanTable { schema: string; name: string }
+
+const unquote = (name: string) => name.replace(/^[`"[]|[`"\]]$/g, '');
+const NOT_ALIASES = new Set(['WHERE', 'ON', 'JOIN', 'LEFT', 'RIGHT', 'INNER', 'OUTER', 'FULL', 'CROSS', 'NATURAL', 'GROUP', 'ORDER', 'LIMIT', 'SET', 'USING', 'WITH', 'UNION', 'WINDOW', 'HAVING', 'VALUES', 'SELECT', 'OFFSET', 'FETCH', 'RETURNING']);
+
+const PART = '(?:"[^"]+"|`[^`]+`|\\[[^\\]]+\\]|[\\w$]+)';
+
+/** The tables a query reads or writes, with their alias: "FROM film f JOIN other.payment AS p" */
+function tablesOfQuery (query: string): { schema?: string; name: string; alias?: string }[] {
+   const re = new RegExp(`\\b(?:FROM|JOIN|UPDATE|INTO)\\s+(${PART}(?:\\.${PART})*)(?:\\s+(?:AS\\s+)?(${PART}))?`, 'gi');
+   return [...(query ?? '').matchAll(re)].map(([, table, alias]) => {
+      const parts = table.match(new RegExp(PART, 'g')).map(unquote);
+      return {
+         name: parts[parts.length - 1],
+         schema: parts.length > 1 ? parts[parts.length - 2] : undefined,
+         alias: alias && !NOT_ALIASES.has(alias.toUpperCase()) ? unquote(alias) : undefined
+      };
+   });
+}
+
+/** The tables of a query by their alias: f: film, p: other.payment */
+function aliasesOf (query: string): Map<string, { schema?: string; name: string }> {
+   return new Map(tablesOfQuery(query).filter(table => table.alias).map(({ alias, ...table }) => [alias.toLowerCase(), table]));
+}
+
+/** The schemas written in a query before its tables, lower case */
+export const schemasOfQuery = (query: string) => new Set(tablesOfQuery(query).map(table => table.schema?.toLowerCase()).filter(Boolean));
+
+/**
+ * The table a step reads, among the tables of the connection: by the name in the step, else by its alias in the query
+ * (Firebird and MySQL name steps after aliases). The schema of the tab first; null when not found or ambiguous.
+ */
+export function tableOfStep (node: PlanNode, query: string, tables: PlanTable[], schema: string): PlanTable | null {
+   if (!node.object) return null;
+   const aliases = aliasesOf(query);
+   const words = node.object.trim().split(/\s+/).map(unquote);
+   const wanted = [
+      ...words.map(word => ({ name: word, schema: undefined as string })),
+      ...words.map(word => aliases.get(word.toLowerCase())).filter(Boolean)
+   ];
+
+   for (const want of wanted) {
+      const named = tables.filter(table => table.name.toLowerCase() === want.name.toLowerCase() && (!want.schema || table.schema.toLowerCase() === want.schema.toLowerCase()));
+      const match = named.find(table => table.schema === schema) ?? (named.length === 1 ? named[0] : null);
+      if (match) return match;
+   }
+   return null;
+}

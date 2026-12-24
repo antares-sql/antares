@@ -271,6 +271,7 @@ import WorkspaceTabPropsTableIndexesModal from '@/components/WorkspaceTabPropsTa
 import { useBusyElements } from '@/composables/useBusyElements';
 import { useSchemaTables } from '@/composables/useSchemaTables';
 import Tables from '@/ipc-api/Tables';
+import { takeIndexesRequest } from '@/libs/pendingIndexes';
 import { progressiveName } from '@/libs/progressiveName';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore } from '@/stores/workspaces';
@@ -466,6 +467,7 @@ const getFieldsData = async () => {
    }
 
    isLoading.value = false;
+   openAskedIndexes();
 
    if (workspace.value.customizations.tableCheck) {
       try { // Table checks
@@ -759,6 +761,11 @@ const addToIndex = (payload: { index: string; field: string }) => {
    });
 };
 
+/** Opened from a full scan in the plan of a query: straight to the indexes */
+const openAskedIndexes = () => {
+   if (takeIndexesRequest(props.connection.uid, props.schema, props.table)) isIndexesModal.value = true;
+};
+
 const showIntdexesModal = () => {
    isIndexesModal.value = true;
 };
@@ -825,12 +832,16 @@ watch(() => props.table, () => {
 
 watch(() => props.isActive, (val) => {
    if (val) changeBreadcrumbs({ schema: props.schema, table: props.table });
+   // Already open and visible (the other tab group): asked again from a plan
+   if (val && !isLoading.value && lastTable.value === props.table) openAskedIndexes();
 });
 
 watch(() => props.isVisible, (val) => {
    if (val) {
       if (lastTable.value !== props.table)
          getFieldsData();
+      else if (!isLoading.value)
+         openAskedIndexes();
    }
 });
 
