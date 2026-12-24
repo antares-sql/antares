@@ -39,23 +39,26 @@
                </label>
             </div>
             <div class="column col-7 col-sm-12">
+               <BaseSelect
+                  v-if="connection.sshUseConfig"
+                  v-model="connection.sshHost"
+                  class="form-select"
+                  :options="configHosts"
+                  allow-custom
+                  :placeholder="t('connection.sshConfigHostPlaceholder')"
+                  :disabled="isBusy || !connection.ssh"
+                  :aria-label="t('connection.sshConfigHost')"
+               />
                <input
+                  v-else
                   v-model="connection.sshHost"
                   class="form-input"
                   type="text"
-                  :list="connection.sshUseConfig && configHosts.length ? `${uid}-hosts` : null"
-                  :aria-describedby="connection.sshUseConfig && previewText ? `${uid}-preview` : null"
+                  :aria-label="`${t('connection.hostName')}/IP`"
                >
-               <datalist v-if="connection.sshUseConfig" :id="`${uid}-hosts`">
-                  <option
-                     v-for="host in configHosts"
-                     :key="host"
-                     :value="host"
-                  />
-               </datalist>
                <span
                   v-if="connection.sshUseConfig && previewText"
-                  :id="`${uid}-preview`"
+                  role="status"
                   class="ssh-config-preview text-small"
                   :class="{'text-error': previewError}"
                >{{ previewText }}</span>
@@ -153,6 +156,7 @@ import { webUtils } from 'electron';
 import { computed, onBeforeUnmount, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import BaseSelect from '@/components/BaseSelect.vue';
 import BaseUploadInput from '@/components/BaseUploadInput.vue';
 import Connection from '@/ipc-api/Connection';
 

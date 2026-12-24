@@ -69,4 +69,26 @@ describe('checkbox and switch activation', () => {
       await settled();
       expect([toggles, input.checked]).toEqual([0, true]);
    });
+
+   it('does nothing on the label of a disabled checkbox, also disabled by its fieldset', async () => {
+      controlled();
+      input.disabled = true;
+      label.querySelector('i').click();
+      await settled();
+      expect([toggles, input.checked]).toEqual([0, true]);
+
+      input.disabled = false;
+      const fieldset = document.createElement('fieldset');
+      fieldset.disabled = true;
+      document.body.append(fieldset);
+      fieldset.append(label);
+      label.click();
+      await settled();
+      expect([toggles, input.checked]).toEqual([0, true]);
+
+      fieldset.disabled = false;
+      label.click();
+      await settled();
+      expect([toggles, input.checked]).toEqual([1, false]);
+   });
 });

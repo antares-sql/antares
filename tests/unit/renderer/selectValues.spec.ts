@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { toggleSelection } from '../../../src/renderer/libs/selectValues';
+import { customValue, toggleSelection } from '../../../src/renderer/libs/selectValues';
 
 describe('multiple choice of a select', () => {
    it('adds a value at the end, so the ones already chosen keep their place', () => {
@@ -20,5 +20,18 @@ describe('multiple choice of a select', () => {
       const values = ['a'];
       toggleSelection(values, 'b');
       expect(values).toEqual(['a']);
+   });
+});
+
+describe('custom value of a select', () => {
+   it('is the typed text, without spaces around', () => {
+      expect(customValue(' aws-i-1 ', ['db'])).toBe('aws-i-1');
+      expect(customValue('d', ['db'])).toBe('d');
+   });
+
+   it('is not offered when empty or already an option', () => {
+      expect(customValue('  ', ['db'])).toBeNull();
+      expect(customValue(undefined, [])).toBeNull();
+      expect(customValue('db', ['db'])).toBeNull();
    });
 });

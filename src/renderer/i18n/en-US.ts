@@ -122,6 +122,7 @@ export const enUS = {
       sshUseConfig: 'Use ~/.ssh/config',
       sshUseConfigHint: 'The host can be a Host of ~/.ssh/config: its host name, user, port, keys, SSH agent and jump hosts (ProxyJump) are used. What you fill in here takes precedence.',
       sshConfigHost: 'Host',
+      sshConfigHostPlaceholder: 'Choose or type a host',
       sshConfigTarget: 'Connects to {target}',
       sshConfigJumps: 'through {jumps}',
       sshConfigCredentials: 'with {credentials}',

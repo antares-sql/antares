@@ -107,7 +107,7 @@ import { computed, defineComponent, nextTick, onMounted, onUnmounted, ref, watch
 
 import BaseIcon from '@/components/BaseIcon.vue';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
-import { toggleSelection } from '@/libs/selectValues';
+import { customValue, toggleSelection } from '@/libs/selectValues';
 
 export default defineComponent({
    name: 'BaseSelect',
@@ -127,6 +127,11 @@ export default defineComponent({
       searchable: {
          type: Boolean,
          default: true
+      },
+      /** Searchable, single value: the typed text can be chosen too, and is kept when leaving the field */
+      allowCustom: {
+         type: Boolean,
+         default: false
       },
       preserveSearch: {
          type: Boolean,
@@ -259,6 +264,8 @@ export default defineComponent({
          }, []);
       });
 
+      const customOption = value => ({ $type: 'option', label: value, id: `custom-option-${value}`, disabled: false, value, $data: {} });
+
       const filteredOptions = computed(() => {
          const searchTerms = (searchText.value || '').toLowerCase().trim();
 
@@ -286,7 +293,8 @@ export default defineComponent({
             options = options.slice(sliceStart, sliceEnd);
          }
 
-         return options;
+         const custom = props.allowCustom ? customValue(searchText.value, flattenOptions.value.map(opt => opt.value)) : null;
+         return custom === null ? options : [...options, customOption(custom)];
       });
 
       const searchInputStyle = computed(() => {
@@ -308,7 +316,8 @@ export default defineComponent({
       };
 
       watch(filteredOptions, (options) => {
-         const index = hightlightedIndex.value >= options.length -1 ? Math.max(0, options.length -1) : 0;
+         // With a custom value (last) the first match stays the proposed one
+         const index = !props.allowCustom && hightlightedIndex.value >= options.length -1 ? Math.max(0, options.length -1) : 0;
          hightlightedIndex.value = selectableFrom(options, index);
       });
 
@@ -321,7 +330,8 @@ export default defineComponent({
       });
 
       const currentOption = computed(() =>
-         flattenOptions.value.find(d => d.value === internalValue.value)
+         flattenOptions.value.find(d => d.value === internalValue.value) ??
+            (props.allowCustom && internalValue.value ? customOption(internalValue.value) : undefined)
       );
       /** Multiple: the chosen options, in the order they were chosen */
       const currentOptions = computed(() => (Array.isArray(internalValue.value) ? internalValue.value : [])
@@ -537,6 +547,8 @@ export default defineComponent({
 
       const handleBlurEvent = () => {
          if (isMouseDown.value) return;
+         const typed = searchText.value.trim();
+         if (props.allowCustom && isOpen.value && typed) select(flattenOptions.value.find(opt => opt.value === typed) ?? customOption(typed));
          deactivate();
          emit('blur');
       };
