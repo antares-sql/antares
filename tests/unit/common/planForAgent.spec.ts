@@ -69,3 +69,32 @@ describe('plan for the agent', () => {
       expect(result.root.children.length).toBe(AGENT_PLAN_MAX_STEPS - 1);
    });
 });
+
+describe('plan for the agent: names it cannot place', () => {
+   const viaView: QueryPlan = { analyzed: false, root: step('Full table scan', { object: 'x' }) };
+
+   it('gives nothing when a step reads an object that is neither a known table nor a name of the query (an alias inside a view)', () => {
+      const known = (name: string) => ['v_sales'].includes(name.toLowerCase());
+      expect(planForAgent(viaView, { hidden: () => false, rows: true, known })).toBeNull();
+      expect(planForAgent({ analyzed: false, root: step('Seq Scan', { object: 'V_SALES' }) }, { hidden: () => false, rows: true, known })).not.toBeNull();
+   });
+
+   it('every word of the object counts (Firebird: view and alias inside it)', () => {
+      const known = (name: string) => ['v', 'orders', 'o'].includes(name.toLowerCase());
+      expect(planForAgent({ analyzed: false, root: step('Full table scan', { object: 'V T' }) }, { hidden: () => false, rows: true, known })).toBeNull();
+      expect(planForAgent({ analyzed: false, root: step('Full table scan', { object: 'orders o' }) }, { hidden: () => false, rows: true, known })).not.toBeNull();
+   });
+
+   it('names made by the engine (<derived2>, (subquery-1)) are not objects of the user', () => {
+      const known = () => false;
+      expect(planForAgent({ analyzed: false, root: step('Materialize', { object: '<derived2>' }) }, { hidden: () => false, rows: true, known })).not.toBeNull();
+      expect(planForAgent({ analyzed: false, root: step('Co-routine', { object: '(subquery-1)' }) }, { hidden: () => false, rows: true, known })).not.toBeNull();
+   });
+});
+
+describe('plan for the agent: tables with spaces', () => {
+   it('a known table with spaces and its alias is placed', () => {
+      const known = (name: string) => ['order items', 'o'].includes(name.toLowerCase());
+      expect(planForAgent({ analyzed: false, root: step('Seq Scan', { object: 'order items o' }) }, { hidden: () => false, rows: true, known })).not.toBeNull();
+   });
+});

@@ -95,6 +95,17 @@ describe('explain_query', () => {
       expect(viaView.text).not.toContain('Seq Scan');
    });
 
+   it('gives nothing when the plan reads an object it cannot place (an alias inside a view, maybe of a hidden table)', async () => {
+      const viaView: QueryPlan = { analyzed: false, root: { operation: 'Full table scan', object: 'x', details: [], children: [] } };
+      const { client } = await connect({ preset: 'development', excludedTables: ['shop.salaries'] }, viaView);
+      const result = await call(client, { sql: 'SELECT * FROM v_sales' });
+      expect(result.isError).toBe(true);
+      expect(result.text).not.toContain('Full table scan');
+      // A table the agent sees, with the alias of the query
+      const { client: visible } = await connect(undefined, { analyzed: false, root: { operation: 'Full table scan', object: 'O', details: [], children: [] } });
+      expect((await call(visible, { sql: 'SELECT * FROM orders o' })).isError).toBeFalsy();
+   });
+
    it('passes on the error of the database', async () => {
       const { client, explain } = await connect();
       explain.mockRejectedValueOnce(new Error('relation "nope" does not exist'));

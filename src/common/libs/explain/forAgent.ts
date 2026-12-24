@@ -36,6 +36,11 @@ export interface AgentPlanOptions {
    hidden: (name: string) => boolean;
    /** Real rows of the steps: counts of the data, only when the agent may see data */
    rows: boolean;
+   /**
+    * Whether a name is a table the agent sees or a name of the query. A step on any other object gives no plan: it is
+    * an alias inside a view (MySQL, MariaDB and Firebird name steps after aliases), maybe of a hidden table.
+    */
+   known?: (name: string) => boolean;
 }
 
 /*
@@ -47,17 +52,34 @@ const TOKENS = /("(?:[^"]|"")*"|`[^`]*`|\[[A-Za-z_@#][^\]]*\])|(?:\b(?:U&|[NEXB]
 /** A condition with its values replaced by ? */
 export const withoutValues = (text: string) => text.replace(TOKENS, (match, name) => name ?? '?');
 
-/** Every name a text may mention: words, and quoted names without their quotes */
-const namesIn = (text: string) => (text.match(/"(?:[^"]|"")+"|`[^`]+`|\[[^\]]+\]|[\w$#@]+/g) ?? [])
+/** Every name a text may mention: words, and quoted names without their quotes ("user secrets" whole) */
+export const sqlNames = (text: string) => (text.match(/"(?:[^"]|"")+"|`[^`]+`|\[[^\]]+\]|[\w$#@]+/g) ?? [])
    .map(name => name.replace(/^["`[]|["`\]]$/g, ''));
+
+/** The names of the object of a step; none for the names the engine makes (<derived2>, (subquery-1)) */
+const objectNames = (object: string) => /^[<(]/.test(object.trim()) ? [] : sqlNames(object);
 
 function readsHidden (node: PlanNode, hidden: (name: string) => boolean): boolean {
    const texts = [node.operation, node.object ?? '', node.index ?? '', ...node.details.map(detail => detail.value)];
-   return texts.some(text => namesIn(text).some(hidden)) || node.children.some(child => readsHidden(child, hidden));
+   // The object also whole: engines write names with spaces unquoted (user secrets)
+   return (!!node.object && hidden(node.object.trim())) ||
+      texts.some(text => sqlNames(text).some(hidden)) ||
+      node.children.some(child => readsHidden(child, hidden));
 }
 
-export function planForAgent (plan: QueryPlan, { hidden, rows }: AgentPlanOptions): AgentPlan | null {
-   if (readsHidden(plan.root, hidden)) return null;
+/** An object the agent can place: a known name whole, a known name and its alias ("order items o"), or known words */
+function isKnownObject (object: string, known: (name: string) => boolean): boolean {
+   const text = object.trim();
+   const alias = /^(.+)\s+(\S+)$/.exec(text);
+   return known(text) || (!!alias && known(alias[1]) && known(alias[2])) || objectNames(text).every(known);
+}
+
+function readsUnknown (node: PlanNode, known: (name: string) => boolean): boolean {
+   return (!!node.object && !isKnownObject(node.object, known)) || node.children.some(child => readsUnknown(child, known));
+}
+
+export function planForAgent (plan: QueryPlan, { hidden, rows, known }: AgentPlanOptions): AgentPlan | null {
+   if (readsHidden(plan.root, hidden) || (known && readsUnknown(plan.root, known))) return null;
    let left = AGENT_PLAN_MAX_STEPS;
    let truncated = false;
 

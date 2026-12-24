@@ -25,7 +25,9 @@ function step (detail: string): PlanNode {
    const access = /^(SCAN|SEARCH) (?:TABLE |SUBQUERY )?(\S+)(?: AS (\S+))?(?: USING (COVERING )?(?:INDEX (\S+)|(INTEGER )?PRIMARY KEY|AUTOMATIC (?:COVERING |PARTIAL )*INDEX))?(?: \((.+)\))?/.exec(detail);
    const temp = /^USE TEMP B-TREE FOR (?:(?:LAST |RIGHT PART OF )?(ORDER BY|GROUP BY|DISTINCT)|(.+))$/.exec(detail);
 
-   if (access) {
+   if (/^SCAN CONSTANT ROW$/.test(detail))
+      node.operation = 'Constant row';
+   else if (access) {
       const [, kind, object, alias, covering, index, integer, condition] = access;
       const primaryKey = !index && / PRIMARY KEY/.test(detail);
       node.object = alias ? `${object} ${alias}` : object;

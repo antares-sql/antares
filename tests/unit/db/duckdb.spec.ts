@@ -90,7 +90,7 @@ describe('DuckDB values', () => {
 });
 
 describe('DuckDB reads outside the database while planning', () => {
-   const query = (fromTable: object) => ({ error: false, statements: [{ node: { type: 'SELECT_NODE', from_table: fromTable, cte_map: { map: [] } } }] });
+   const query = (fromTable: object) => ({ error: false, statements: [{ node: { type: 'SELECT_NODE', from_table: fromTable, cte_map: { map: [] as unknown[] } } }] });
    const table = (schema: string, name: string) => ({ type: 'BASE_TABLE', schema_name: schema, catalog_name: '', table_name: name });
    const fn = (name: string) => ({ type: 'TABLE_FUNCTION', function: { function_name: name } });
 

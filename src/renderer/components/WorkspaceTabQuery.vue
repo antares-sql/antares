@@ -704,11 +704,10 @@ import { AiTabState } from 'common/interfaces/ai';
 import { ClientCode, ConnectionParams, QueryResult, ScriptErrorContext } from 'common/interfaces/antares';
 import { DataSummaryParams } from 'common/interfaces/dataSummary';
 import { PlanNode, QueryPlan } from 'common/interfaces/explain';
-import { isAiEnabled, isExcludedTableName, resolveAiPolicy } from 'common/libs/aiPolicy';
+import { isAiEnabled, resolveAiPolicy } from 'common/libs/aiPolicy';
 import { busyStatement } from 'common/libs/busyElements';
 import { extractChartComment, writeChartComment } from 'common/libs/charts/chartComment';
 import { chartForResults, validateChartConfig } from 'common/libs/charts/chartConfig';
-import { planForAgent } from 'common/libs/explain/forAgent';
 import { tableNameOf } from 'common/libs/fileDatabases';
 import { sortedQuery } from 'common/libs/sortedQuery';
 import { statementOfResult } from 'common/libs/sqlScanner';
@@ -749,7 +748,7 @@ import { planPromptBlock } from '@/libs/ai/promptContext';
 import { aiTabState } from '@/libs/ai/tabActionsDeps';
 import { chartFields, chartRows } from '@/libs/charts/chartFields';
 import { EditorApi } from '@/libs/editorApi';
-import { comparablePlans, explainTarget, isFullScan, planFromResult, planNodes, PlanTable, schemasOfQuery, tableOfStep } from '@/libs/explain';
+import { agentPlanOf, comparablePlans, explainTarget, isFullScan, planFromResult, planNodes, PlanTable, schemasOfQuery, tableOfStep } from '@/libs/explain';
 import { ExportFormat } from '@/libs/exportRows';
 import { requestIndexes } from '@/libs/pendingIndexes';
 import { isQueryRunItemEnabled, QueryRunAction, queryRunItems, QueryRunState } from '@/libs/queryRunActions';
@@ -1067,7 +1066,7 @@ const runQuery = async (query: string, { rerun = false, sort, exact = false }: {
       if (status === 'success') {
          showResults(Array.isArray(response) ? response : [response]);
          refreshChart();
-         showWrittenPlan();
+         showWrittenPlan(query);
 
          recordAiRun({
             status: 'success',
@@ -1242,12 +1241,13 @@ const planStepTable = (node: PlanNode) => {
 };
 
 /** The plan as the agent may see it (values removed): null when it reads a table hidden from the agent */
+/** The SQL that gave a plan written by hand (EXPLAIN ... in the tab): its tables are checked for the agent */
+const writtenPlanSql = ref<string>(null);
+
 const agentPlan = computed(() => {
    if (!plan.value) return null;
-   const policy = resolveAiPolicy(props.connection.ai);
-   const hidden = (name: string) => isExcludedTableName(policy, name);
-   if (explainedQuery.value && (explainedQuery.value.match(/[\w$#@]+/g) ?? []).some(hidden)) return null;
-   return planForAgent(plan.value, { hidden, rows: policy.dataAccess === 'allowed' });
+   const tables = (workspace.value.structure ?? []).filter(schema => !schema.attached).flatMap(schema => schema.tables.map(table => table.name));
+   return agentPlanOf(plan.value, explainedQuery.value ?? writtenPlanSql.value, resolveAiPolicy(props.connection.ai), tables);
 });
 
 /** null: no agent on this connection; a string: why it can't be asked now */
@@ -1338,11 +1338,12 @@ const measurePlan = () => {
 };
 
 /** The result of an EXPLAIN written by hand is shown as a tree too, the grid a click away */
-const showWrittenPlan = () => {
+const showWrittenPlan = (sql: string) => {
    const [only] = results.value;
    const written = results.value.length === 1 ? planFromResult(only.fields, only.rows) : null;
    if (written) {
       explainedQuery.value = null;
+      writtenPlanSql.value = sql;
       showNewPlan(written);
       setResultView('plan');
    }

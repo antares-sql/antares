@@ -8,7 +8,7 @@ import * as path from 'path';
 import { describe, expect, it } from 'vitest';
 
 import { QueryPlan } from '../../../src/common/interfaces/explain';
-import { comparablePlans, comparePlans, costliestNodes, explainTarget, isFullScan, mentions, planFromResult, planNodes, schemasOfQuery, selfMeasure, selfShare, tableOfStep } from '../../../src/renderer/libs/explain';
+import { agentPlanOf, comparablePlans, comparePlans, costliestNodes, explainTarget, isFullScan, mentions, planFromResult, planNodes, schemasOfQuery, selfMeasure, selfShare, tableOfStep } from '../../../src/renderer/libs/explain';
 
 const fixture = (name: string) => fs.readFileSync(path.join(__dirname, '../../fixtures/explain', name), 'utf8');
 const split = (sql: string) => querySplitter(sql, 'pg');
@@ -185,5 +185,28 @@ describe('schemas of a query', () => {
    it('lists the schemas written before the tables', () => {
       expect([...schemasOfQuery('SELECT * FROM film f JOIN "Other".payment AS p ON true, x.y')]).toEqual(['other']);
       expect([...schemasOfQuery('UPDATE sales.orders SET a = 1')]).toEqual(['sales']);
+   });
+});
+
+describe('plan for the agent from the query tab', () => {
+   const aliasPlan: QueryPlan = { analyzed: false, root: { operation: 'Full table scan', object: 's', details: [{ label: 'Condition', value: '(`s`.`amount` > 1000)' }], children: [] } };
+
+   it('an EXPLAIN written in the tab is checked on its statement: the plan names only the alias', () => {
+      const policy = { excludedTables: ['salaries'], dataAccess: 'allowed' as const };
+      expect(agentPlanOf(aliasPlan, 'EXPLAIN FORMAT=JSON SELECT * FROM salaries s WHERE s.amount > 1000', policy, ['payments'])).toBeNull();
+      const plan = agentPlanOf(aliasPlan, 'EXPLAIN FORMAT=JSON SELECT * FROM payments s WHERE s.amount > 1000', policy, ['payments']);
+      expect(plan.root.details).toEqual({ Condition: '(`s`.`amount` > ?)' });
+   });
+
+   it('a hidden table named with spaces is found, quoted or not', () => {
+      const policy = { excludedTables: ['user secrets'], dataAccess: 'allowed' as const };
+      const plan: QueryPlan = { analyzed: false, root: { operation: 'Seq Scan', object: 'user secrets', details: [], children: [] } };
+      expect(agentPlanOf(plan, 'SELECT * FROM "user secrets"', policy, ['user secrets'])).toBeNull();
+      expect(agentPlanOf(plan, null, policy, ['user secrets'])).toBeNull();
+   });
+
+   it('real rows only when the connection lets the agent see data', () => {
+      const measured: QueryPlan = { analyzed: true, root: { operation: 'Seq Scan', object: 'payments', actualRows: 5, details: [], children: [] } };
+      expect(agentPlanOf(measured, 'SELECT * FROM payments', { excludedTables: [] as string[], dataAccess: 'perTable' as const }, ['payments']).root.actualRows).toBeUndefined();
    });
 });

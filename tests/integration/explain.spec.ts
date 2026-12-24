@@ -10,6 +10,7 @@ import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { QueryPlan } from '../../src/common/interfaces/explain';
+import { planForAgent, sqlNames } from '../../src/common/libs/explain/forAgent';
 import schemaHandlers from '../../src/main/ipc-handlers/schema';
 import { fakeIpc } from '../helpers/fakeIpc';
 import { getTestEngines } from './helpers/engines';
@@ -58,6 +59,15 @@ for (const engine of getTestEngines().filter(({ name }) => customizations[name].
          expect(JSON.stringify(plan.root)).toContain(TABLE);
       });
 
+      it('the agent gets the plan of a query with aliases: every step placed, values removed', async () => {
+         const query = `SELECT t.${q('n')} FROM ${table()} t JOIN ${table()} u ON u.${q('id')} = t.${q('id')} WHERE t.${q('n')} > 15`;
+         const plan = await client.explainQuery({ query, schema, autocommit: true, forAgent: true });
+         const names = new Set([...sqlNames(query), TABLE].map(name => name.toLowerCase()));
+         const forAgent = planForAgent(plan, { hidden: () => false, rows: false, known: name => names.has(name.toLowerCase()) });
+         expect(forAgent).not.toBeNull();
+         expect(JSON.stringify(forAgent)).not.toMatch(/\b15\b/);
+      });
+
       it('real timings where the version has them', async () => {
          const { explainAnalyze } = applyVersion(customizations[engine.name], (await client.getVersion()).number);
          if (!explainAnalyze) return;
@@ -99,6 +109,22 @@ for (const engine of getTestEngines().filter(({ name }) => customizations[name].
          expect(rows.map((row: { N: number }) => row.N)).toEqual([10, 77, 30]);
          await client.rollbackTab('fbplan');
          await client.destroyConnectionToCommit('fbplan');
+      });
+
+      it.runIf(['mysql', 'maria', 'firebird'].includes(engine.name))('no plan for the agent through a view whose steps name only an alias of a hidden table', async () => {
+         const view = engine.name === 'firebird' ? q('it_explain_v') : `${q(schema)}.${q('it_explain_v')}`;
+         await client.raw(`DROP VIEW ${view}`).catch((): null => null);
+         await client.raw(`CREATE VIEW ${view} AS SELECT x.${q('n')} FROM ${table()} x WHERE x.${q('n')} > 15`);
+         try {
+            const query = `SELECT * FROM ${view}`;
+            const plan = await client.explainQuery({ query, schema, autocommit: true, forAgent: true });
+            const hidden = (name: string) => name.toLowerCase() === TABLE;
+            const names = new Set([...sqlNames(query), 'it_explain_v'].map(name => name.toLowerCase()));
+            expect(planForAgent(plan, { hidden, rows: false, known: name => names.has(name.toLowerCase()) })).toBeNull();
+         }
+         finally {
+            await client.raw(`DROP VIEW ${view}`).catch((): null => null);
+         }
       });
 
       it.runIf(engine.name === 'duckdb')('for the AI agent, no plan of a query that reads files or URLs (DuckDB reads them while planning)', async () => {

@@ -272,3 +272,11 @@ describe('Firebird plans', () => {
       expect(plan.root.children[0].operation).toBe('PLAN SOMETHING NEW (');
    });
 });
+
+describe('SQLite constant rows', () => {
+   it('a constant row is no scan of a table', () => {
+      const plan = parseSQLitePlan([{ id: 2, parent: 0, detail: 'SCAN CONSTANT ROW' }]);
+      expect(plan.root.children[0]).toMatchObject({ operation: 'Constant row' });
+      expect(plan.root.children[0].object).toBeUndefined();
+   });
+});

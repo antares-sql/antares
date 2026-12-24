@@ -1,5 +1,8 @@
+import { AiConnectionPolicy } from 'common/interfaces/ai';
 import { PlanNode, QueryPlan } from 'common/interfaces/explain';
+import { isExcludedTableName } from 'common/libs/aiPolicy';
 import { parseDuckDBPlan } from 'common/libs/explain/duckdb';
+import { AgentPlan, planForAgent, sqlNames } from 'common/libs/explain/forAgent';
 import { parseMySQLJsonPlan } from 'common/libs/explain/mysql';
 import { parseMySQLTreePlan } from 'common/libs/explain/mysqlTree';
 import { parsePostgreSQLPlan } from 'common/libs/explain/postgresql';
@@ -200,4 +203,17 @@ export function tableOfStep (node: PlanNode, query: string, tables: PlanTable[],
       if (match) return match;
    }
    return null;
+}
+
+/**
+ * The plan of the tab as the AI agent may see it, or null when it may read a table hidden from the agent: by the
+ * statement that made it (an EXPLAIN written in the tab too: its plan may name only aliases) and by the plan itself.
+ * `tables`: names of the tables of the connection known to the renderer.
+ */
+export function agentPlanOf (plan: QueryPlan, statement: string | null, policy: Pick<AiConnectionPolicy, 'excludedTables' | 'dataAccess'>, tables: string[]): AgentPlan | null {
+   const hidden = (name: string) => isExcludedTableName(policy as AiConnectionPolicy, name);
+   const names = sqlNames(statement ?? '');
+   if (names.some(hidden)) return null;
+   const knownNames = new Set([...names, ...tables.filter(table => !hidden(table))].map(name => name.toLowerCase()));
+   return planForAgent(plan, { hidden, rows: policy.dataAccess === 'allowed', known: name => knownNames.has(name.toLowerCase()) });
 }
