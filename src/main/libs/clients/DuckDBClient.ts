@@ -21,7 +21,7 @@ import { dataFileSource } from '../db/engines/duckdb/DuckDBDataFiles';
 import { CopyByLevel, CurrentTable, DuckDBDdl, SequenceUser, TableDefinition } from '../db/engines/duckdb/DuckDBDdl';
 import { DuckDBDialect, SchemaRef } from '../db/engines/duckdb/DuckDBDialect';
 import { DuckDBFileInspector } from '../db/engines/duckdb/DuckDBFileInspector';
-import { duckdbErrorHints, isTableMacro, MacroParam, macroSql, mapDuckDBSettings, parseCollations, parseColumnType, parseGeneratedExpression, parseIndexExpression, parseMacroDefaults, parseOrigin, parseTriggerBody, parseViewSelect, replaceSequences, resolveColumns, SettingRow, uniqueConstraintNames, unwrapParentheses, usesSequence, withoutCascadeHint } from '../db/engines/duckdb/DuckDBParsers';
+import { duckdbErrorHints, isTableMacro, MacroParam, macroSql, mapDuckDBSettings, outsideRead, parseCollations, parseColumnType, parseGeneratedExpression, parseIndexExpression, parseMacroDefaults, parseOrigin, parseTriggerBody, parseViewSelect, replaceSequences, resolveColumns, SettingRow, uniqueConstraintNames, unwrapParentheses, usesSequence, withoutCascadeHint } from '../db/engines/duckdb/DuckDBParsers';
 import { convertValue, hasTime, resultType } from '../db/engines/duckdb/DuckDBValues';
 import { BaseClient } from './BaseClient';
 
@@ -659,11 +659,25 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
    }
 
    /** Plan on the connection of the tab (its temporary tables are seen), as JSON; with `analyze` the query runs */
-   async explainQuery ({ query, schema, tabUid, autocommit, analyze }: ExplainParams): Promise<QueryPlan> {
+   async explainQuery ({ query, schema, tabUid, autocommit, analyze, forAgent }: ExplainParams): Promise<QueryPlan> {
       const sql = `EXPLAIN ${analyze ? 'ANALYZE ' : ''}(FORMAT JSON) ${query.trim().replace(/;\s*$/, '')}`;
+      if (forAgent) await this._checkInsideDatabase(query.trim().replace(/;\s*$/, ''));
       await this._checkSyntax(sql);
       const { rows } = await this.raw(sql, { schema, tabUid, autocommit, split: false });
       return parseDuckDBPlan(rows[0].explain_value);
+   }
+
+   /** For the AI agent: planning a query that reads files or URLs would read them (the agent must not see the computer) */
+   private async _checkInsideDatabase (sql: string) {
+      const lease = await this._connections.acquire();
+      try {
+         const [json] = (await lease.connection.runAndReadAll(`SELECT json_serialize_sql(${this._str(sql)})::VARCHAR`)).getRowsJson()[0] as string[];
+         const reason = outsideRead(JSON.parse(json));
+         if (reason) throw new Error(`Only queries on the tables of the database have a plan for the AI agent: ${reason}.`);
+      }
+      finally {
+         lease.release();
+      }
    }
 
    /** Out of the connection of the tab, where even a syntax error (not every query can be wrapped) aborts the transaction */

@@ -125,7 +125,7 @@ export class AgentSessionManager {
          tabs: this.deps.tabs,
          help: this.deps.help,
          // Estimated only, on the pool: never on a tab of the user (no tabUid), never run
-         ...(planner ? { explain: (sql: string, schema: string | null) => planner.explainQuery({ query: sql, schema: schema ?? undefined, autocommit: true }) } : {})
+         ...(planner ? { explain: (sql: string, schema: string | null) => planner.explainQuery({ query: sql, schema: schema ?? undefined, autocommit: true, forAgent: true }) } : {})
       };
       const start = this.deps.startSession ?? startAgentSession;
       const entry: Entry = { agentId: p.agent.id, agentKey: agentKeyOf(p.agent), model: p.agent.model, ctx, running: false, session: null };

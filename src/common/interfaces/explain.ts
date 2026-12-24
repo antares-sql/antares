@@ -45,4 +45,6 @@ export interface ExplainParams {
    autocommit?: boolean;
    /** Runs the query to measure the real timings */
    analyze?: boolean;
+   /** Asked by the AI agent: the client refuses what planning would read outside the database (files, URLs) */
+   forAgent?: boolean;
 }

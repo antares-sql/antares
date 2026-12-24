@@ -4,6 +4,9 @@
  */
 import customizations from 'common/customizations';
 import { applyVersion } from 'common/customizations/resolve';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { QueryPlan } from '../../src/common/interfaces/explain';
@@ -96,6 +99,36 @@ for (const engine of getTestEngines().filter(({ name }) => customizations[name].
          expect(rows.map((row: { N: number }) => row.N)).toEqual([10, 77, 30]);
          await client.rollbackTab('fbplan');
          await client.destroyConnectionToCommit('fbplan');
+      });
+
+      it.runIf(engine.name === 'duckdb')('for the AI agent, no plan of a query that reads files or URLs (DuckDB reads them while planning)', async () => {
+         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'antares-explain-'));
+         const file = path.join(dir, 'secret.txt').replace(/\\/g, '/');
+         fs.writeFileSync(file, 'top secret line\nsecond\n');
+         try {
+            const agent = (query: string) => client.explainQuery({ query, schema, autocommit: true, forAgent: true });
+            for (const query of [
+               `SELECT * FROM read_csv('${file}', header = true, delim = '\x01')`,
+               `SELECT * FROM '${file}'`,
+               `WITH f AS (SELECT * FROM glob('${dir.replace(/\\/g, '/')}/*')) SELECT * FROM f`,
+               `SELECT * FROM ${table()} WHERE ${q('n')} IN (SELECT 1 FROM read_text('${file}'))`,
+               'SELECT * FROM read_csv(\'https://example.invalid/x.csv\')',
+               `COPY ${table()} TO '${dir.replace(/\\/g, '/')}/out.csv'`
+            ]) {
+               const error = await agent(query).then((): Error => null, (err: Error) => err);
+               expect(error, query).toBeInstanceOf(Error);
+               expect(error.message).not.toContain('top secret');
+            }
+            expect(fs.existsSync(path.join(dir, 'out.csv'))).toBe(false);
+            // Tables of the database, and the functions that read nothing, still have plans
+            const plan = await agent(`SELECT * FROM ${table()} t JOIN range(3) r ON true`);
+            expect(JSON.stringify(plan.root)).toContain(TABLE);
+            // The user, in a tab, can still explain a query on a file
+            expect((await client.explainQuery({ query: `SELECT * FROM read_csv('${file}')`, schema, autocommit: true })).analyzed).toBe(false);
+         }
+         finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+         }
       });
 
       it.runIf(engine.name === 'pg')('a failed EXPLAIN in a manual-commit tab leaves its transaction usable', async () => {

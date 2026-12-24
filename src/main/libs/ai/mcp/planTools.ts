@@ -26,7 +26,7 @@ const namesIn = (sql: string) => (sql.match(/"(?:[^"]|"")+"|`[^`]+`|\[[^\]]+\]|[
 export function registerPlanTools (server: McpServer, ctx: McpSessionContext) {
    server.registerTool('explain_query', {
       description: 'Estimated plan of a query (the database plans it, never runs it): steps, tables, indexes used, estimated rows and cost. ' +
-         'Use it to check whether a query uses indexes or reads whole tables, and to compare rewrites. One SELECT; values in conditions are shown as ?. Never rows.',
+         'Use it to check whether a query uses indexes or reads whole tables, and to compare rewrites. One SELECT on the tables of the database (not on files or URLs); values in conditions are shown as ?. Never rows.',
       inputSchema: { sql: z.string(), schema: z.string().optional() }
    }, async ({ sql, schema }: { sql: string; schema?: string }) => {
       if (!isAiEnabled(ctx.policy)) return refuse(REFUSAL_OFF);
