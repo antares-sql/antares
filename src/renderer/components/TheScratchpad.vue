@@ -39,7 +39,7 @@
                      <div
                         v-for="tag in [{ code: 'all', name: t('general.all') }, ...noteTags]"
                         :key="tag.code"
-                        class="btn btn-sm"
+                        class="btn"
                         :class="[selectedTag === tag.code ? 'btn-primary': 'btn-dark']"
                         role="radio"
                         :aria-checked="selectedTag === tag.code"
@@ -49,7 +49,7 @@
                      </div>
                   </div>
                   <button
-                     class="btn btn-sm tooltip tooltip-bottom"
+                     class="btn tooltip tooltip-bottom"
                      :class="[showArchived ? 'btn-primary' : 'btn-dark']"
                      :aria-pressed="showArchived"
                      :aria-label="showArchived ? t('application.hideArchivedNotes') : t('application.showArchivedNotes')"
@@ -61,7 +61,7 @@
                         :size="18"
                      />
                   </button>
-                  <button class="btn btn-primary btn-sm notes-add" @click="isAddModal = true">
+                  <button class="btn btn-primary notes-add" @click="isAddModal = true">
                      <BaseIcon
                         icon-name="plus"
                         class="mr-1"
