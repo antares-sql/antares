@@ -49,6 +49,12 @@ for (const engine of getTestEngines().filter(({ name }) => customizations[name].
          expect(nodes).toContain(TABLE);
       });
 
+      it('estimated plan on the pool, without a tab (the AI agent)', async () => {
+         const plan = await client.explainQuery({ query: `SELECT * FROM ${table()} WHERE ${q('n')} > 15`, schema, autocommit: true });
+         expect(plan.analyzed).toBe(false);
+         expect(JSON.stringify(plan.root)).toContain(TABLE);
+      });
+
       it('real timings where the version has them', async () => {
          const { explainAnalyze } = applyVersion(customizations[engine.name], (await client.getVersion()).number);
          if (!explainAnalyze) return;

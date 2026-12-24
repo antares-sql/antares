@@ -223,7 +223,7 @@ const SETTINGS = [
 
 const AI = [
    'Agents are added in Settings > AI agents; each connection allows them in the AI section of its edit panel (access to structure only or more, tables excluded from the agent).',
-   'Agents never run SQL: they write it in query tabs, and changes are proposed for the user to review and run. Agents see only the Antares tools, not the shell or the files of the computer.',
+   'Agents never run SQL: they write it in query tabs, and changes are proposed for the user to review and run. They can read the estimated plan of a query (explain_query: never run, values hidden, not on tables hidden from them). Agents see only the Antares tools, not the shell or the files of the computer.',
    `Guide: ${AI_GUIDE_URL}`
 ];
 

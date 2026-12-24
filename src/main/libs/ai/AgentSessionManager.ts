@@ -4,7 +4,7 @@ import { isAiEnabled, resolveAiPolicy } from 'common/libs/aiPolicy';
 import * as fs from 'fs';
 import * as path from 'path';
 
-import { DatabaseClient } from '../db/core/contracts';
+import { DatabaseClient, hasCapability } from '../db/core/contracts';
 import { AcpSessionOptions } from './acp/acpSession';
 import { agentTmpRoot } from './acp/flatpakHost';
 import { AiError } from './AiError';
@@ -115,6 +115,7 @@ export class AgentSessionManager {
 
    private startEntry (p: AiPromptParams, client: DatabaseClient, policy: McpSessionContext['policy']): Entry {
       const { workspaceUid } = p;
+      const planner = hasCapability(client, 'explain') ? client : null;
       const ctx: McpSessionContext = {
          connectionName: p.connection.name || p.connection.uid,
          reader: clientStructureReader(client),
@@ -122,7 +123,9 @@ export class AgentSessionManager {
          defaultSchema: p.schema,
          workspaceUid,
          tabs: this.deps.tabs,
-         help: this.deps.help
+         help: this.deps.help,
+         // Estimated only, on the pool: never on a tab of the user (no tabUid), never run
+         ...(planner ? { explain: (sql: string, schema: string | null) => planner.explainQuery({ query: sql, schema: schema ?? undefined, autocommit: true }) } : {})
       };
       const start = this.deps.startSession ?? startAgentSession;
       const entry: Entry = { agentId: p.agent.id, agentKey: agentKeyOf(p.agent), model: p.agent.model, ctx, running: false, session: null };

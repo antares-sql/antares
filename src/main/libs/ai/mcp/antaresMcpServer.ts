@@ -3,6 +3,7 @@ import { ANTARES_MCP_NAME } from 'common/libs/aiToolNames';
 
 import { registerHelpTool } from './helpTools';
 import { ANTARES_MCP_INSTRUCTIONS } from './instructions';
+import { registerPlanTools } from './planTools';
 import { filteredReader } from './structureReader';
 import { McpSessionContext, registerStructureTools } from './structureTools';
 import { registerTabTools } from './tabTools';
@@ -19,6 +20,7 @@ export function createAntaresMcpServer (ctx: McpSessionContext): McpServer {
 
    registerStructureTools(server, { ...ctx, reader: filteredReader(ctx.reader, ctx.policy) });
    if (ctx.tabs && ctx.workspaceUid) registerTabTools(server, ctx);
+   if (ctx.explain) registerPlanTools(server, ctx);
    registerHelpTool(server, ctx);
 
    return server;

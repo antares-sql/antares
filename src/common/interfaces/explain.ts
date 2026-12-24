@@ -40,8 +40,8 @@ export interface QueryPlan {
 export interface ExplainParams {
    query: string;
    schema?: string;
-   /** Connection of the query tab: its temporary tables and open transaction are seen */
-   tabUid: string;
+   /** Connection of the query tab: its temporary tables and open transaction are seen. None: a connection of the pool */
+   tabUid?: string;
    autocommit?: boolean;
    /** Runs the query to measure the real timings */
    analyze?: boolean;
