@@ -78,7 +78,7 @@
                   <div class="form-group">
                      <label class="form-label">{{ localType.kind === 'domain' ? t('database.baseType') : t('database.subtype') }}</label>
                      <BaseSelect
-                        v-model="localType.baseType"
+                        v-model="baseTypeName"
                         :options="subtypeOptions"
                         group-label="group"
                         group-values="types"
@@ -89,6 +89,20 @@
                         class="form-select subtype-select"
                         :class="{'text-uppercase': !isIdentifierSubtype}"
                      />
+                  </div>
+               </div>
+               <div v-if="localType.kind === 'domain' && baseTypeInfo?.length" class="column col-auto">
+                  <div class="form-group">
+                     <label class="form-label">{{ t('database.length') }}</label>
+                     <input
+                        :value="baseTypeLength"
+                        class="form-input type-length"
+                        type="text"
+                        :placeholder="isNew ? (baseTypeInfo.scale ? '10, 2' : '50') : ''"
+                        :disabled="!isNew"
+                        :title="!isNew ? t('database.typeNotChangeable') : ''"
+                        @input="setBaseTypeLength"
+                     >
                   </div>
                </div>
                <div class="column">
@@ -283,6 +297,7 @@ import BaseLoader from '@/components/BaseLoader.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import { useFillHeight } from '@/composables/useFillHeight';
 import UserTypes from '@/ipc-api/UserTypes';
+import { cleanLength, joinTypeLength, splitTypeLength, tidyTypeLength } from '@/libs/typeLength';
 import { useConnectionsStore } from '@/stores/connections';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore, WorkspaceTab } from '@/stores/workspaces';
@@ -340,12 +355,40 @@ const kinds: { value: UserTypeKind; label: string }[] = [
 const typeSuggestions = computed(() => getDataTypes(props.connection.uid, props.schema)
    .flatMap(group => group.types.map(type => /[".]/.test(type.name) ? type.name : type.name.toLowerCase())));
 
+/** Catalog entry of a type name, written in lower case by format_type() and in upper case in the catalog */
+const catalogType = (name: string) => getDataTypes(props.connection.uid, props.schema)
+   .filter(group => group.group !== 'user-defined')
+   .flatMap(group => group.types)
+   .find(type => type.name === name.toUpperCase());
+
+/** `baseType` holds the length too (`numeric(8,3)`): the type and its length are edited in two fields */
+const baseTypeName = computed({
+   get: () => {
+      const { name } = splitTypeLength(localType.value?.baseType || '');
+      return catalogType(name)?.name ?? name;
+   },
+   set: name => {
+      // The length is kept only between types that write it in the same way
+      const isSameForm = !!catalogType(name)?.length && !!catalogType(name).scale === !!baseTypeInfo.value?.scale;
+      localType.value.baseType = joinTypeLength(name, isSameForm ? baseTypeLength.value : '');
+   }
+});
+const baseTypeInfo = computed(() => catalogType(baseTypeName.value));
+const baseTypeLength = computed(() => splitTypeLength(localType.value?.baseType || '').length);
+
+const setBaseTypeLength = (event: Event) => {
+   const input = event.target as HTMLInputElement;
+   const length = cleanLength(input.value, baseTypeInfo.value.scale);
+   if (input.value !== length) input.value = length;
+   localType.value.baseType = joinTypeLength(baseTypeName.value, length);
+};
+
 /** Types of the subtype select, grouped like the column types of the table editor */
 const subtypeOptions = computed(() => {
    // SERIAL types are only a shorthand of column definitions, not real types
    const groups = getDataTypes(props.connection.uid, props.schema)
       .map(group => ({ ...group, types: group.types.filter(type => !type.name.endsWith('SERIAL')) }));
-   const subtype = localType.value?.baseType;
+   const subtype = baseTypeName.value;
    const isOption = !subtype || groups.some(group => group.types.some(type => type.name === subtype));
 
    // A subtype missing from the catalog (e.g. a type of a schema not loaded) is kept as first option
@@ -353,15 +396,12 @@ const subtypeOptions = computed(() => {
 });
 
 /** Quoted or schema-qualified subtypes are shown as they are, not in upper case */
-const isIdentifierSubtype = computed(() => /[".]/.test(localType.value?.baseType || ''));
+const isIdentifierSubtype = computed(() => /[".]/.test(baseTypeName.value));
 
 /** Subtypes are read in lower case (format_type()): catalog types are matched with the upper case options */
 const normalizeSubtype = (type: UserTypeDetails) => {
    if (type.kind !== 'range') return type;
-   const isCatalogType = getDataTypes(props.connection.uid, props.schema)
-      .some(group => group.group !== 'user-defined' && group.types.some(_type => _type.name === type.baseType.toUpperCase()));
-
-   return isCatalogType ? { ...type, baseType: type.baseType.toUpperCase() } : type;
+   return { ...type, baseType: catalogType(type.baseType)?.name ?? type.baseType };
 };
 
 const emptyType = (): UserTypeDetails => ({
@@ -441,7 +481,7 @@ const saveChanges = async () => {
 
    try {
       const { status, response } = isNew.value
-         ? await UserTypes.createUserType({ uid: props.connection.uid, userType: localType.value })
+         ? await UserTypes.createUserType({ uid: props.connection.uid, userType: { ...localType.value, baseType: tidyTypeLength(localType.value.baseType) } })
          : await UserTypes.alterUserType({ uid: props.connection.uid, type: localType.value, original: originalType.value });
 
       if (status === 'success') {
@@ -543,6 +583,10 @@ onBeforeUnmount(() => {
 <style lang="scss" scoped>
 .subtype-select {
   min-width: 12rem;
+}
+
+.type-length {
+  width: 5rem;
 }
 
 .user-type-body {
