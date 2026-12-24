@@ -291,3 +291,34 @@ describe.skipIf(sshTargets.length === 0)('SSH host keys', () => {
       }
    });
 });
+
+// ProxyJump and ProxyCommand of ~/.ssh/config: the server of the tests is also its own jump host
+describe.skipIf(sshTargets.length === 0)('SSH jump hosts', () => {
+   const { engine, remote } = sshTargets[0] ?? { remote: [] }; // Runs also when skipped
+
+   it('reaches the database through a jump host, and closes both sessions', async () => {
+      await vi.waitFor(() => expect(sshSessions()).toBe(0), { timeout: 5000 }); // of the tests before
+      const target = { ...getTestSsh(), host: '127.0.0.1', port: 2222 }; // As seen from the jump host
+      const client = await engine.connect({ overrides: { host: remote[0], port: remote[1], ssh: { ...target, jumps: [getTestSsh()] } } });
+      try {
+         await client.raw('SELECT 1 AS x');
+         expect(sshSessions()).toBeGreaterThan(0);
+      }
+      finally {
+         await client.destroy();
+      }
+      await vi.waitFor(() => expect(sshSessions()).toBe(0), { timeout: 5000 });
+   });
+
+   it('runs over a ProxyCommand', async () => {
+      const { host, port } = getTestSsh();
+      const script = `const s=require('net').connect(${port},'${host}');process.stdin.pipe(s);s.pipe(process.stdout)`;
+      const tunnel = new SshTunnel({ ...getTestSsh(), proxyCommand: `node -e "${script}"` }, undefined, null);
+      try {
+         await expect(tunnel.open(remote[0], remote[1])).resolves.toBeGreaterThan(0);
+      }
+      finally {
+         tunnel.close();
+      }
+   });
+});

@@ -177,19 +177,37 @@ export interface TokenContext {
    env: NodeJS.ProcessEnv;
 }
 
+const tokenValue = (token: string, ctx: TokenContext) => ({
+   '%': '%',
+   d: ctx.home,
+   h: ctx.hostName,
+   n: ctx.alias,
+   p: String(ctx.port),
+   r: ctx.remoteUser,
+   u: ctx.localUser
+})[token];
+
 /** Expands ~, ${VAR} and the % tokens of a path */
 export const expandPath = (value: string, ctx: TokenContext) => value
    .replace(/^~(?=$|[/\\])/, ctx.home)
    .replace(/\$\{(\w+)\}/g, (_m, name: string) => ctx.env[name] ?? '')
-   .replace(/%([%dhnpru])/g, (_m, token: string) => ({
-      '%': '%',
-      d: ctx.home,
-      h: ctx.hostName,
-      n: ctx.alias,
-      p: String(ctx.port),
-      r: ctx.remoteUser,
-      u: ctx.localUser
-   })[token]);
+   .replace(/%([%dhnpru])/g, (_m, token: string) => tokenValue(token, ctx));
+
+/** Syntax of sh and cmd.exe, and a leading - that a program would read as an option */
+// eslint-disable-next-line no-control-regex
+const UNSAFE_IN_COMMAND = /^-|[\s\x00-\x1f'"`$;&|<>(){}[\]*?!^%#~]|\\$/;
+
+/**
+ * Expands the % tokens of a command run by a shell (variables and ~ are left to it). Host and user can come from a
+ * connection someone else wrote (an imported file): like OpenSSH, the ones with shell syntax are refused.
+ */
+export const expandCommand = (command: string, ctx: TokenContext) => command
+   .replace(/%([%dhnpru])/g, (_m, token: string) => {
+      const value = tokenValue(token, ctx);
+      if ('hnr'.includes(token) && (UNSAFE_IN_COMMAND.test(value) || (token !== 'r' && value.includes('\\'))))
+         throw new Error(`Invalid characters for a ProxyCommand in the SSH ${token === 'r' ? 'user' : 'host'}: ${value}`);
+      return value;
+   });
 
 /**
  * Settings of an alias, as OpenSSH reads them: for each keyword the first value of the blocks that match.

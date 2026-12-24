@@ -4,6 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 
 import {
+   expandCommand,
    expandPath,
    JumpHost,
    loadSshConfig,
@@ -86,6 +87,8 @@ export interface SshHopPlan {
    /** Key files, in the order they are tried */
    keyFiles: string[];
    agent?: string;
+   /** IdentitiesOnly with key files: the agent is only for the keys that need a passphrase */
+   agentForEncryptedKeys?: boolean;
    /** Command whose input and output carry the SSH connection (tokens expanded); only on the first hop */
    proxyCommand?: string;
 }
@@ -115,7 +118,8 @@ const agentOf = (identityAgent: string | undefined, deps: SshConfigDeps) => {
 const planHop = (alias: string, override: { user?: string; port?: number; key?: string }, deps: SshConfigDeps): SshHopPlan & { next?: JumpHost[] } => {
    const resolved = resolveSshHost(alias, deps.entries, deps, override);
    const username = override.user || resolved.user || deps.localUser;
-   const agent = resolved.identitiesOnly && resolved.identityFiles.length ? undefined : agentOf(resolved.identityAgent, deps);
+   const agent = agentOf(resolved.identityAgent, deps);
+   const agentForEncryptedKeys = resolved.identitiesOnly && resolved.identityFiles.length > 0;
    const keyFiles = override.key
       ? [override.key]
       : resolved.identityFiles.length
@@ -137,7 +141,7 @@ const planHop = (alias: string, override: { user?: string; port?: number; key?: 
          next = [jump];
       }
       else
-         proxyCommand = expandPath(resolved.proxyCommand, tokens);
+         proxyCommand = expandCommand(resolved.proxyCommand, tokens);
    }
 
    return {
@@ -147,6 +151,7 @@ const planHop = (alias: string, override: { user?: string; port?: number; key?: 
       username,
       keyFiles,
       ...(agent ? { agent } : {}),
+      ...(agent && agentForEncryptedKeys ? { agentForEncryptedKeys } : {}),
       ...(proxyCommand ? { proxyCommand } : {}),
       ...(next ? { next } : {})
    };
@@ -233,7 +238,7 @@ export function hopAuthMethods (
       methods.push({ type: 'publickey', username, key, ...(credentials.passphrase ? { passphrase: credentials.passphrase } : {}) });
    }
 
-   if (hop.agent) methods.push({ type: 'agent', username, agent: hop.agent });
+   if (hop.agent && (!hop.agentForEncryptedKeys || skipped.length)) methods.push({ type: 'agent', username, agent: hop.agent });
 
    if (!methods.length) {
       throw new Error(skipped.length
@@ -287,13 +292,18 @@ const commandLabel = (command: string) => {
 
 export function previewSshHost (conn: SshConnectionFields, deps: SshConfigDeps = nodeSshConfigDeps()): SshHostPreview {
    const plan = planSshTunnel(conn, deps);
+   const { agent, agentForEncryptedKeys, keyFiles } = plan.target;
+   const needsPassphrase = (file: string) => {
+      const key = deps.readKey(file);
+      return !!key && isEncryptedKey(key);
+   };
    return {
       target: hopLabel(plan.target),
       user: plan.target.username,
       port: plan.target.port,
       jumps: plan.jumps.map(hopLabel),
-      keyFiles: plan.target.keyFiles.filter(file => deps.readKey(file) !== null),
-      agent: !!plan.target.agent,
+      keyFiles: keyFiles.filter(file => deps.readKey(file) !== null),
+      agent: !!agent && (!agentForEncryptedKeys || keyFiles.some(needsPassphrase)),
       proxyCommand: (plan.jumps[0] ?? plan.target).proxyCommand ? commandLabel((plan.jumps[0] ?? plan.target).proxyCommand) : null
    };
 }

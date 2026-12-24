@@ -144,6 +144,13 @@ export class SshTunnel {
             connectTo = { host: '127.0.0.1', port: await this._bridge.start() };
          }
          const configs = hops.map((config, i) => hop(config, i === hops.length - 1, i === 0 ? connectTo : undefined));
+         // The SSH library shares the connections with the same id, by default user@host:port: behind another
+         // jump host the same (private) address is another server
+         for (let i = 1; i < configs.length; i++) {
+            configs[i].uniqueId = configs.slice(0, i + 1)
+               .map(({ username, host, port }) => `${username}@${host}:${port ?? 22}`)
+               .join(' > ');
+         }
          this._ssh = this._factory(configs.length > 1 ? configs : configs[0]);
 
          const adding = this._ssh.addTunnel({ remoteAddr, remotePort });

@@ -25,11 +25,14 @@ import { SshClient, SshTunnel } from '../../../src/main/libs/db/core/SshTunnel';
 
 const HOME = '/home/me';
 
+/** The app joins paths with the separator of the system, the tests are written with / */
+const posix = (file: string) => file.replace(/\\/g, '/');
+
 const fakeFs = (files: Record<string, string>): SshConfigFs => ({
    home: HOME,
-   readFile: file => files[file] ?? null,
+   readFile: file => files[posix(file)] ?? null,
    listDir: dir => {
-      const names = Object.keys(files).filter(file => file.startsWith(dir + '/')).map(file => file.slice(dir.length + 1));
+      const names = Object.keys(files).filter(file => file.startsWith(posix(dir) + '/')).map(file => file.slice(dir.length + 1));
       return names.length ? names.filter(name => !name.includes('/')) : null;
    }
 });
@@ -56,7 +59,7 @@ const deps = (config: string, extra: Partial<SshConfigDeps> & { keys?: Record<st
       localUser: 'me',
       env: {},
       platform: 'linux',
-      readKey: file => keys[file] ?? null,
+      readKey: file => keys[posix(file)] ?? null,
       exists: file => sockets.includes(file),
       ...rest
    };
@@ -206,7 +209,7 @@ Host edge
          'me@edge.example.com:22',
          'jump@bastion.example.com:22'
       ]);
-      expect(plan.jumps[0].keyFiles).toEqual(['/home/me/.ssh/id_ed25519', '/home/me/.ssh/id_ecdsa', '/home/me/.ssh/id_rsa']);
+      expect(plan.jumps[0].keyFiles.map(posix)).toEqual(['/home/me/.ssh/id_ed25519', '/home/me/.ssh/id_ecdsa', '/home/me/.ssh/id_rsa']);
    });
 
    it('uses the key of the connection instead of the ones of the config', () => {
@@ -238,7 +241,23 @@ Host edge
       expect(chain.jumps.map(hop => hop.proxyCommand)).toEqual(['nc a 22', undefined]);
    });
 
-   it('takes the agent of SSH_AUTH_SOCK or IdentityAgent when it exists, none with IdentitiesOnly and keys', () => {
+   it('refuses to put shell syntax of the connection in a ProxyCommand', () => {
+      const proxy = deps('Host *\n ProxyCommand nc --user=%r %h %p\n');
+      for (const sshHost of ['x;calc', 'x&calc', 'x$(calc)', 'x`calc`', 'x|calc', 'x calc', '%PATH%', '-oX', 'x"y'])
+         expect(() => planSshTunnel({ sshHost }, proxy), sshHost).toThrow(/ProxyCommand/);
+      expect(() => planSshTunnel({ sshHost: 'x', sshUser: 'u;calc' }, proxy)).toThrow(/ProxyCommand/);
+
+      // Values the command doesn't use, and commands without a shell of ours, are not checked
+      expect(planSshTunnel({ sshHost: 'x', sshUser: 'a b' }, deps('Host *\n ProxyCommand nc %h %p\n')).target.proxyCommand).toBe('nc x 22');
+      expect(planSshTunnel({ sshHost: 'x', sshUser: 'DOM\\me' }, proxy).target.proxyCommand).toBe('nc --user=DOM\\me x 22');
+   });
+
+   it('leaves the variables of a ProxyCommand to its shell', () => {
+      // eslint-disable-next-line no-template-curly-in-string
+      expect(planSshTunnel({ sshHost: 'x' }, deps('Host x\n ProxyCommand H=%h; nc ${H} %p %%\n')).target.proxyCommand).toBe('H=x; nc ${H} 22 %');
+   });
+
+   it('takes the agent of SSH_AUTH_SOCK or IdentityAgent when it exists, only for encrypted keys with IdentitiesOnly and keys', () => {
       const env = { SSH_AUTH_SOCK: '/run/agent.sock' };
       expect(planSshTunnel({ sshHost: 'x' }, deps('', { env, sockets: ['/run/agent.sock'] })).target.agent).toBe('/run/agent.sock');
       expect(planSshTunnel({ sshHost: 'x' }, deps('', { env })).target.agent).toBeUndefined();
@@ -246,8 +265,8 @@ Host edge
          .toBe('/home/me/agent');
       expect(planSshTunnel({ sshHost: 'x' }, deps('Host x\n IdentityAgent none\n', { env, sockets: ['/run/agent.sock'] })).target.agent)
          .toBeUndefined();
-      expect(planSshTunnel({ sshHost: 'x' }, deps('Host x\n IdentitiesOnly yes\n IdentityFile ~/k\n', { env, sockets: ['/run/agent.sock'] })).target.agent)
-         .toBeUndefined();
+      expect(planSshTunnel({ sshHost: 'x' }, deps('Host x\n IdentitiesOnly yes\n IdentityFile ~/k\n', { env, sockets: ['/run/agent.sock'] })).target.agentForEncryptedKeys)
+         .toBe(true);
       expect(planSshTunnel({ sshHost: 'x' }, deps('', { platform: 'win32', sockets: ['\\\\.\\pipe\\openssh-ssh-agent'] })).target.agent)
          .toBe('\\\\.\\pipe\\openssh-ssh-agent');
    });
@@ -269,6 +288,20 @@ Host edge
          { type: 'agent', username: 'u', agent: '/sock' }
       ]);
       expect(hopAuthMethods(hop, { passphrase: 'secret' }, d).map(m => m.type)).toEqual(['publickey', 'publickey', 'agent']);
+   });
+
+   it('with IdentitiesOnly uses the agent only for the keys that need a passphrase', () => {
+      const config = 'Host x\n IdentitiesOnly yes\n IdentityFile ~/k\n';
+      const extra = { env: { SSH_AUTH_SOCK: '/run/agent.sock' }, sockets: ['/run/agent.sock'] };
+      const types = (key: Buffer) => {
+         const d = deps(config, { ...extra, keys: { '/home/me/k': key } });
+         return {
+            methods: sshParamsFromConfig({ sshHost: 'x' }, undefined, d).authHandler.map(m => m.type),
+            agent: previewSshHost({ sshHost: 'x' }, d).agent
+         };
+      };
+      expect(types(ENCRYPTED_KEY)).toEqual({ methods: ['agent'], agent: true });
+      expect(types(PLAIN_KEY)).toEqual({ methods: ['publickey'], agent: false });
    });
 
    it('says why it cannot authenticate', () => {
@@ -373,6 +406,29 @@ describe('SshTunnel with jump hosts', () => {
       await new Promise<void>(resolve => (configs[0].hostVerifier as (k: Buffer, cb: () => void) => void)(key, resolve));
       await new Promise<void>(resolve => (configs[1].hostVerifier as (k: Buffer, cb: () => void) => void)(key, resolve));
       expect(verifier.mock.calls.map(([host, port]) => `${host}:${port}`)).toEqual(['bastion:22', 'db.internal:2201']);
+   });
+});
+
+describe('SshTunnel through different jump hosts', () => {
+   it('never shares the connection of the same address behind different jump hosts', async () => {
+      const ids: string[] = [];
+      const client: SshClient = { addTunnel: vi.fn(async () => ({ localPort: 40003 })), closeTunnel: vi.fn(), close: vi.fn() };
+      const factory = (configs: unknown) => {
+         ids.push((configs as { uniqueId?: string }[])[1].uniqueId);
+         return client;
+      };
+      for (const bastion of ['staging', 'prod', 'prod']) {
+         await new SshTunnel({
+            host: '10.0.0.5',
+            port: 22,
+            username: 'u',
+            password: '',
+            jumps: [{ host: bastion, port: 22, username: 'u', password: '' }]
+         }, factory, null).open('127.0.0.1', 3306);
+      }
+      expect(ids[0]).toBeTruthy();
+      expect(ids[0]).not.toBe(ids[1]);
+      expect(ids[1]).toBe(ids[2]);
    });
 });
 
