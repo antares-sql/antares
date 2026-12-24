@@ -109,7 +109,7 @@ const props = defineProps<{
    hasQueryAtCursor: boolean;
    /** The engine explains queries */
    canExplain: boolean;
-   /** The tab is linked to a .sql file: "Save file" is offered only then */
+   /** The tab is linked to a .sql file: "Save SQL file" is offered only then */
    hasFile: boolean;
    /** The query or chart differs from the linked file */
    isChanged: boolean;

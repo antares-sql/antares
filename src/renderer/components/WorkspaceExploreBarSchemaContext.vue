@@ -197,7 +197,7 @@
                class="mt-1 mr-1"
                icon-name="database+up"
                :size="18"
-            /> {{ t('database.export') }}</span>
+            /> {{ t('database.exportToSql') }}</span>
       </div>
       <div
          v-if="workspace.customizations.schemaImport && !isReadonly"
@@ -212,7 +212,7 @@
                class="mt-1 mr-1"
                icon-name="database+down"
                :size="18"
-            /> {{ t('database.import') }}</span>
+            /> {{ t('database.importSqlFile') }}</span>
       </div>
       <div
          v-if="workspace.customizations.schemaEdit && !isReadonly"

@@ -12,7 +12,7 @@ const subject = (task: TaskInfo) => {
    return task.schema || baseName(task.file);
 };
 
-/** Short name of a task for lists, notifications and tooltips, e.g. "Export of shop" */
+/** Short name of a task for lists, notifications and tooltips, e.g. "SQL export of shop" */
 export function taskLabel (task: TaskInfo, t: Translate): string {
    switch (task.kind) {
       case 'export':

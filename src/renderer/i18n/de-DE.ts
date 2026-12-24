@@ -101,6 +101,8 @@ export const deDE = {
       deterministic: 'Deterministisch',
       context: 'Kontext',
       export: 'Export',
+      exportToSql: 'Als SQL exportieren…',
+      importSqlFile: 'SQL-Datei importieren…',
       returns: 'Rückgabe',
       timing: 'Dauer',
       state: 'Stand',
