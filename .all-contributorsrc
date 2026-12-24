@@ -455,6 +455,15 @@
       "contributions": [
         "translation"
       ]
+    },
+    {
+      "login": "kirildevlion",
+      "name": "Kiril Goldenshteyn",
+      "avatar_url": "https://avatars.githubusercontent.com/u/23627990?v=4",
+      "profile": "https://devlion.co/",
+      "contributions": [
+        "code"
+      ]
     }
   ],
   "contributorsPerLine": 7,

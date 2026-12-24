@@ -220,6 +220,9 @@ Thanks goes to these wonderful people ([emoji key](https://allcontributors.org/d
       <td align="center"><a href="https://github.com/hatch01"><img src="https://avatars.githubusercontent.com/u/42416805?v=4?s=100" width="100px;" alt="hatch01"/><br /><sub><b>hatch01</b></sub></a><br /><a href="#platform-hatch01" title="Packaging/porting to new platform">📦</a></td>
       <td align="center"><a href="https://astralunaproject.github.io/"><img src="https://avatars.githubusercontent.com/u/78648264?v=4?s=100" width="100px;" alt="Overwind"/><br /><sub><b>Overwind</b></sub></a><br /><a href="#translation-AstralunaProject" title="Translation">🌍</a></td>
     </tr>
+    <tr>
+      <td align="center"><a href="https://devlion.co/"><img src="https://avatars.githubusercontent.com/u/23627990?v=4?s=100" width="100px;" alt="Kiril Goldenshteyn"/><br /><sub><b>Kiril Goldenshteyn</b></sub></a><br /><a href="https://github.com/antares-sql/antares/commits?author=kirildevlion" title="Code">💻</a></td>
+    </tr>
   </tbody>
 </table>
 
