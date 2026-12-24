@@ -52,66 +52,49 @@
             </p>
          </div>
 
-         <div v-if="format === 'csv'" class="columns">
-            <div class="column col-12 h6 mt-2 mb-2">
+         <div v-if="format === 'csv'">
+            <div class="h6 mt-2 mb-2">
                {{ t('application.csvExportOptions') }}
             </div>
-            <div class="form-group column col-12 columns col-gapless">
-               <div class="column col-5">
-                  <label class="form-label cut-text">{{ t('application.csvFieldDelimiter') }}:</label>
-               </div>
-               <div class="column col-7">
+            <div class="form-group">
+               <label class="form-label">{{ t('application.csvFieldDelimiter') }}</label>
+               <input
+                  v-model="csvOptions.fieldDelimiter"
+                  type="text"
+                  class="form-input"
+               >
+            </div>
+            <div class="form-group">
+               <label class="form-label">{{ t('application.csvStringDelimiter') }}</label>
+               <BaseSelect
+                  v-model="csvOptions.stringDelimiter"
+                  class="form-select"
+                  :options="[
+                     { value: '', label: t('general.none') },
+                     { value: 'single', label: t('general.singleQuote') },
+                     { value: 'double', label: t('general.doubleQuote') }
+                  ]"
+               />
+            </div>
+            <div class="form-group">
+               <label class="form-label">{{ t('application.csvLinesTerminator') }}</label>
+               <textarea
+                  v-model="csvOptions.linesTerminator"
+                  class="form-input"
+                  :style="'resize: none'"
+                  rows="1"
+               />
+            </div>
+            <div class="form-group">
+               <!-- A click must not focus the switch; Space acts on the input alone, or its native check would be undone -->
+               <label class="form-switch" @click.prevent="csvOptions.header = !csvOptions.header">
                   <input
-                     v-model="csvOptions.fieldDelimiter"
-                     type="text"
-                     class="form-input"
+                     v-model="csvOptions.header"
+                     type="checkbox"
+                     @click.stop
                   >
-               </div>
-            </div>
-            <div class="form-group column col-12 columns col-gapless">
-               <div class="column col-5">
-                  <label class="form-label cut-text">{{ t('application.csvStringDelimiter') }}:</label>
-               </div>
-               <div class="column col-7">
-                  <BaseSelect
-                     v-model="csvOptions.stringDelimiter"
-                     class="form-select"
-                     :options="[
-                        { value: '', label: t('general.none') },
-                        { value: 'single', label: t('general.singleQuote') },
-                        { value: 'double', label: t('general.doubleQuote') }
-                     ]"
-                  />
-               </div>
-            </div>
-            <div class="form-group column col-12 columns col-gapless">
-               <div class="column col-5">
-                  <label class="form-label cut-text">{{ t('application.csvLinesTerminator') }}:</label>
-               </div>
-               <div class="column col-7">
-                  <textarea
-                     v-model="csvOptions.linesTerminator"
-                     class="form-input"
-                     :style="'resize: none'"
-                     rows="1"
-                  />
-               </div>
-            </div>
-            <div class="form-group column col-12 columns col-gapless">
-               <div class="column col-5">
-                  <label class="form-label">
-                     {{ t('application.csvIncludeHeader') }}
-                  </label>
-               </div>
-               <div class="column col-7">
-                  <label
-                     class="form-switch d-inline-block"
-                     @click.prevent="csvOptions.header = !csvOptions.header"
-                  >
-                     <input type="checkbox" :checked="csvOptions.header">
-                     <i class="form-icon" />
-                  </label>
-               </div>
+                  <i class="form-icon" /> {{ t('application.csvIncludeHeader') }}
+               </label>
             </div>
          </div>
 
