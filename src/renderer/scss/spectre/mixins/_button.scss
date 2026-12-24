@@ -1,14 +1,15 @@
 @use "sass:color";
 
 // Button variant mixin
+// Antares: focus styles for the keyboard only, as in _buttons.scss
 @mixin button-variant($color: $primary-color) {
   background: $color;
   border-color: adjust-lightness($color, -3%);
   color: $light-color;
-  &:focus {
+  :where(:root:not([data-input-modality="pointer"])) &:focus {
     @include control-shadow($color);
   }
-  &:focus,
+  :where(:root:not([data-input-modality="pointer"])) &:focus,
   &:hover {
     background: adjust-lightness($color, -2%);
     border-color: adjust-lightness($color, -5%);
@@ -32,10 +33,10 @@
   background: $light-color;
   border-color: $color;
   color: $color;
-  &:focus {
+  :where(:root:not([data-input-modality="pointer"])) &:focus {
     @include control-shadow($color);
   }
-  &:focus,
+  :where(:root:not([data-input-modality="pointer"])) &:focus,
   &:hover {
     background: adjust-lightness($color, 50%);
     border-color: adjust-lightness($color, -2%);

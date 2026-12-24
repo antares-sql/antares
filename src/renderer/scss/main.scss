@@ -667,11 +667,12 @@ option:checked {
     border-color: var(--primary-color-dark);
   }
 
-  &:focus {
+  // Focus styles for the keyboard only, as in spectre/_buttons.scss
+  :where(:root:not([data-input-modality="pointer"])) &:focus {
     box-shadow: 0 0 0 var(--focus-ring-width) var(--focus-ring-color);
   }
 
-  &.btn-success:focus {
+  :where(:root:not([data-input-modality="pointer"])) &.btn-success:focus {
     border-color: var(--primary-color);
     box-shadow: 0 0 0 var(--focus-ring-width) var(--focus-ring-color);
   }
@@ -682,7 +683,7 @@ option:checked {
     border-color: var(--primary-color-dark);
 
     &:hover,
-    &:focus,
+    :where(:root:not([data-input-modality="pointer"])) &:focus,
     &:active,
     &.active {
       background: var(--primary-color-dark);
@@ -823,12 +824,7 @@ code.sql {
 
 @import "rtl";
 
-/* Elements made focusable by v-button (setting bar icons...) show no focus ring when clicked */
-:root[data-input-modality="pointer"] .btn[role="button"]:not(button):focus {
-  box-shadow: none;
-}
-
-/* …and keep their tooltip only while hovered, as before they were focusable */
+/* Elements made focusable by v-button (setting bar icons...) keep their tooltip only while hovered, as before they were focusable */
 :root[data-input-modality="pointer"] .tooltip[role="button"]:not(button):focus:not(:hover)::after {
   opacity: 0;
 }

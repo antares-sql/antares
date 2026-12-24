@@ -824,10 +824,3 @@ onBeforeUnmount(() => {
   }
 }
 </style>
-
-<style lang="scss">
-/* Buttons of the dialog keep the focus after a click: no ring for mouse users (DESIGN.md, accessibility) */
-:root[data-input-modality="pointer"] .insert-rows .btn:focus {
-  box-shadow: none;
-}
-</style>

@@ -746,12 +746,6 @@ onBeforeUnmount(() => {
     color: var(--primary-color);
   }
 
-  // Spectre frames a focused .btn: after a click it stays on the toggle, so only the keyboard gets it
-  :root[data-input-modality="pointer"] & .workspace-ai-panel-actions .btn:focus {
-    border-color: transparent;
-    box-shadow: none;
-  }
-
   .workspace-ai-panel-history {
     flex: 1;
     min-height: 0;
