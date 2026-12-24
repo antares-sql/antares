@@ -10,7 +10,11 @@
          :selected-field="selectedField"
          :index-types="indexTypes"
          :indexes="indexes"
+         :is-sortable="customizations.sortableFields"
+         :can-move-up="canMoveInList(fields, selectedField, -1)"
+         :can-move-down="canMoveInList(fields, selectedField, 1)"
          @delete-selected="removeField"
+         @move-selected="moveField"
          @duplicate-selected="duplicateField"
          @close-context="isContext = false"
          @add-new-index="emit('add-new-index', $event)"
@@ -163,6 +167,7 @@ import * as Draggable from 'vuedraggable';
 import TableContext from '@/components/WorkspaceTabPropsTableContext.vue';
 import TableRow from '@/components/WorkspaceTabPropsTableRow.vue';
 import { useFillHeight } from '@/composables/useFillHeight';
+import { canMoveInList, moveInList, refocusCell } from '@/libs/moveInList';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
@@ -217,6 +222,11 @@ const contextMenu = (event: MouseEvent, uid: string) => {
 
 const duplicateField = () => {
    emit('duplicate-field', selectedField.value._antares_id);
+};
+
+const moveField = (direction: number) => {
+   moveInList(props.fields, selectedField.value, direction);
+   refocusCell(contextEvent.value);
 };
 
 const removeField = () => {

@@ -64,6 +64,33 @@
          </div>
       </div>
       <div class="context-separator" role="separator" />
+      <template v-if="isSortable">
+         <div
+            class="context-element"
+            :class="{'disabled': !canMoveUp}"
+            @click="moveField(-1)"
+         >
+            <span class="d-flex">
+               <BaseIcon
+                  class="mt-1 mr-1"
+                  icon-name="arrow-up"
+                  :size="18"
+               /> {{ t('general.moveUp') }}</span>
+         </div>
+         <div
+            class="context-element"
+            :class="{'disabled': !canMoveDown}"
+            @click="moveField(1)"
+         >
+            <span class="d-flex">
+               <BaseIcon
+                  class="mt-1 mr-1"
+                  icon-name="arrow-down"
+                  :size="18"
+               /> {{ t('general.moveDown') }}</span>
+         </div>
+         <div class="context-separator" role="separator" />
+      </template>
       <div class="context-element" @click="duplicateField">
          <span class="d-flex">
             <BaseIcon
@@ -98,13 +125,18 @@ const props = defineProps({
    contextEvent: MouseEvent,
    indexes: Array as Prop<TableIndex[]>,
    indexTypes: Array as Prop<string[]>,
-   selectedField: Object
+   selectedField: Object,
+   /** The fields can be reordered: the menu does it from the keyboard too */
+   isSortable: Boolean,
+   canMoveUp: Boolean,
+   canMoveDown: Boolean
 });
 
 const emit = defineEmits([
    'close-context',
    'duplicate-selected',
    'delete-selected',
+   'move-selected',
    'add-new-index',
    'add-to-index'
 ]);
@@ -117,6 +149,11 @@ const closeContext = () => {
 
 const duplicateField = () => {
    emit('duplicate-selected');
+   closeContext();
+};
+
+const moveField = (direction: number) => {
+   if (direction < 0 ? props.canMoveUp : props.canMoveDown) emit('move-selected', direction);
    closeContext();
 };
 
