@@ -42,7 +42,8 @@
             class="td p-0"
             :class="{
                'text-uppercase': column.field === 'type' && !isIdentifier,
-               'type-int': column.field === 'length'
+               'type-int': column.field === 'length',
+               'is-error': problem === column.field
             }"
             role="cell"
             tabindex="0"
@@ -79,6 +80,7 @@
                class="editable-field form-input input-sm px-1"
                :aria-label="column.label"
                :placeholder="column.placeholder"
+               :aria-invalid="problem === column.field || null"
                @input="column.field === 'length' && cleanEditedLength()"
                @keydown.enter.prevent="closeEditor"
                @keydown.esc.stop.prevent="cancelEditor"
@@ -106,7 +108,9 @@ const props = defineProps({
    dataTypes: { type: Array as PropType<TypesGroup[]>, default: () => [] },
    isSortable: Boolean,
    /** Row just added: its name is edited at once */
-   editOnMount: Boolean
+   editOnMount: Boolean,
+   /** Cell that prevents saving, once the save has been refused */
+   problem: String as PropType<UserTypeField>
 });
 
 /** `change` has the changed fields of the item */
@@ -233,6 +237,10 @@ onMounted(() => {
 
 .td {
   vertical-align: top;
+}
+
+.td.is-error:not(:focus) {
+  box-shadow: inset 0 0 0 1px var(--error);
 }
 
 .row-draggable,

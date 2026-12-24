@@ -1,5 +1,9 @@
 <template>
-   <div v-show="isVisible" class="workspace-query-tab column col-12 columns col-gapless">
+   <div
+      v-show="isVisible"
+      ref="root"
+      class="workspace-query-tab column col-12 columns col-gapless"
+   >
       <div class="workspace-query-runner column col-12">
          <div class="workspace-query-runner-footer">
             <div class="workspace-query-buttons">
@@ -61,14 +65,18 @@
          <div v-if="localType" class="container">
             <div class="columns mb-4">
                <div class="column col-auto">
-                  <div class="form-group">
+                  <div class="form-group" :class="{'has-error': hasProblem(localType, 'name')}">
                      <label class="form-label">{{ t('general.name') }}</label>
                      <input
                         ref="firstInput"
                         v-model="localType.name"
                         class="form-input"
                         type="text"
+                        :aria-invalid="hasProblem(localType, 'name') || null"
                      >
+                     <p v-if="hasProblem(localType, 'name')" class="form-input-hint mb-0">
+                        {{ t('users.nameRequired') }}
+                     </p>
                   </div>
                </div>
                <div class="column col-auto">
@@ -85,7 +93,7 @@
                   </div>
                </div>
                <div v-if="['domain', 'range'].includes(localType.kind)" class="column col-auto">
-                  <div class="form-group">
+                  <div class="form-group" :class="{'has-error': hasProblem(localType, 'baseType')}">
                      <label class="form-label">{{ localType.kind === 'domain' ? t('database.baseType') : t('database.subtype') }}</label>
                      <BaseSelect
                         v-model="baseTypeName"
@@ -99,6 +107,9 @@
                         class="form-select subtype-select"
                         :class="{'text-uppercase': !isIdentifierSubtype}"
                      />
+                     <p v-if="hasProblem(localType, 'baseType')" class="form-input-hint mb-0">
+                        {{ t('database.chooseType') }}
+                     </p>
                   </div>
                </div>
                <div v-if="localType.kind === 'domain' && baseTypeInfo?.length" class="column col-auto">
@@ -173,7 +184,10 @@
             </div>
          </div>
          <template v-else-if="items">
-            <p v-if="itemsInfo" class="user-type-info">
+            <p v-if="itemsProblem" class="user-type-info text-error">
+               {{ itemsProblem }}
+            </p>
+            <p v-else-if="itemsInfo" class="user-type-info">
                {{ itemsInfo }}
             </p>
             <div
@@ -219,6 +233,7 @@
                         :data-types="columnTypes"
                         :is-sortable="isSortable(element)"
                         :edit-on-mount="itemKey(element) === addedKey"
+                        :problem="itemProblem(index)"
                         @change="Object.assign(element, $event)"
                         @contextmenu="openContext($event, element)"
                      />
@@ -227,6 +242,9 @@
             </div>
          </template>
       </div>
+      <p class="text-assistive m-0" role="alert">
+         {{ alertText }}
+      </p>
       <BaseContextMenu
          v-if="contextItem"
          :context-event="contextEvent"
@@ -299,11 +317,14 @@ import BaseIcon from '@/components/BaseIcon.vue';
 import BaseLoader from '@/components/BaseLoader.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import WorkspaceTabPropsUserTypeRow from '@/components/WorkspaceTabPropsUserTypeRow.vue';
+import { useConfirmValidation } from '@/composables/useConfirmValidation';
 import { useFillHeight } from '@/composables/useFillHeight';
 import UserTypes from '@/ipc-api/UserTypes';
+import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { canMoveInList, moveInList, refocusCell } from '@/libs/moveInList';
 import { cleanLength, joinTypeLength, splitTypeLength, tidyTypeLength } from '@/libs/typeLength';
-import { UserTypeColumn, UserTypeItem } from '@/libs/userTypeItems';
+import { UserTypeColumn, UserTypeField, UserTypeItem } from '@/libs/userTypeItems';
+import { userTypeProblems } from '@/libs/userTypeProblems';
 import { useConnectionsStore } from '@/stores/connections';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore, WorkspaceTab } from '@/stores/workspaces';
@@ -337,6 +358,7 @@ const {
    removeTab
 } = workspacesStore;
 
+const root: Ref<HTMLDivElement> = ref(null);
 const itemsWrapper: Ref<HTMLDivElement> = ref(null);
 const firstInput: Ref<HTMLInputElement> = ref(null);
 const isLoading = ref(false);
@@ -505,6 +527,51 @@ const itemsInfo = computed(() => {
    return localType.value?.kind === 'composite' ? t('database.attributesInfo') : '';
 });
 
+const problems = computed(() => localType.value && userTypeProblems(localType.value));
+
+const itemsMessage = computed(() => {
+   const { empty, repeated } = problems.value;
+   const emptyMessage = empty.length && {
+      enum: t('database.emptyEnumValues'),
+      composite: t('database.emptyAttributeNames'),
+      domain: t('database.writeCheckClause'),
+      range: ''
+   }[localType.value.kind];
+   const names = [...new Set(repeated.map(i => items.value[i].name))].join(', ');
+   return [emptyMessage, names && t('database.repeatedNames', { names })].filter(Boolean).join(' · ');
+});
+
+/** Shown after a refused save, as in the dialogs of the table structure, and updated while the user fixes them */
+const { hasProblem, firstIncomplete, hideProblems, alertText } = useConfirmValidation(
+   computed(() => localType.value ? [localType.value] : []),
+   () => [
+      problems.value.name && 'name',
+      problems.value.baseType && 'baseType',
+      itemsMessage.value && 'items'
+   ].filter(Boolean) as string[],
+   () => [
+      problems.value.name && t('users.nameRequired'),
+      problems.value.baseType && t('database.chooseType'),
+      itemsMessage.value
+   ].filter(Boolean).join('. ')
+);
+
+const itemsProblem = computed(() => hasProblem(localType.value, 'items') ? itemsMessage.value : '');
+
+/** Cell to fix in a row, if any */
+const itemProblem = (index: number): UserTypeField => {
+   if (!itemsProblem.value) return null;
+   if (problems.value.empty.includes(index)) return localType.value.kind === 'domain' ? 'clause' : 'name';
+   return problems.value.repeated.includes(index) ? 'name' : null;
+};
+
+/** From the keyboard the focus goes to the first thing to fix */
+const focusFirstProblem = async () => {
+   if (!isKeyboardModality()) return;
+   await nextTick();
+   root.value?.querySelector<HTMLElement>('.has-error input, .td.is-error')?.focus();
+};
+
 /** Keys of the rows, kept out of the items: these are compared with the original ones and sent to the server */
 const itemKeys = new WeakMap<object, string>();
 const itemKey = (item: UserTypeItem) => {
@@ -572,6 +639,11 @@ const deleteItem = () => {
 
 const saveChanges = async () => {
    if (isSaving.value || isReadonly.value) return;
+   if (firstIncomplete()) {
+      focusFirstProblem();
+      return;
+   }
+   hideProblems();
    isSaving.value = true;
 
    try {
@@ -618,6 +690,7 @@ const saveChanges = async () => {
 };
 
 const clearChanges = () => {
+   hideProblems();
    localType.value = JSON.parse(JSON.stringify(originalType.value));
 };
 
@@ -636,6 +709,7 @@ const saveContentListener = () => {
 // The kind of a new type can change: the fields of the other kinds are reset
 watch(() => localType.value?.kind, (kind, oldKind) => {
    if (!isNew.value || !oldKind || kind === oldKind) return;
+   hideProblems();
    localType.value = { ...emptyType(), name: localType.value.name, comment: localType.value.comment, kind, baseType: kind === 'range' ? 'INTEGER' : '' };
 });
 

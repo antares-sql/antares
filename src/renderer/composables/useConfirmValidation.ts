@@ -32,5 +32,11 @@ export function useConfirmValidation<T> (proxy: Ref<T[]>, problemsOf: (item: T) 
       return item;
    };
 
-   return { hasProblem, firstIncomplete, alertText };
+   /** Hides the problems until the next refused confirm (e.g. the changes are discarded or saved) */
+   const hideProblems = () => {
+      isShowingProblems.value = false;
+      alertText.value = '';
+   };
+
+   return { hasProblem, firstIncomplete, hideProblems, alertText };
 }
