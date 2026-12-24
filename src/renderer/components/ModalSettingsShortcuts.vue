@@ -3,7 +3,7 @@
       <div class="shortcuts-tools pb-2 px-2">
          <button class="btn btn-dark btn-sm d-flex ml-2" @click="showAddModal">
             <BaseIcon
-               icon-name="plus"
+               icon-name="keyboard+plus"
                class="mr-1"
                :size="24"
             /><span>{{ t('application.addShortcut') }}</span>
@@ -84,7 +84,7 @@
          <template #header>
             <div class="d-flex">
                <BaseIcon
-                  icon-name="plus"
+                  icon-name="keyboard+plus"
                   class="mr-1"
                   :size="24"
                /> {{ t('application.addShortcut') }}
