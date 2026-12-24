@@ -41,6 +41,8 @@ export const customizations: Customizations = {
    },
    parquetExport: true,
    dataSummary: true,
+   explain: true,
+   explainAnalyze: true,
    attachDatabases: ['duckdb', 'sqlite', 'pg', 'mysql', 'maria'],
    extensions: true,
    readOnlyMode: true,

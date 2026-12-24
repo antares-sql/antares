@@ -7,6 +7,7 @@ import * as path from 'path';
 import { describe, expect, it } from 'vitest';
 
 import { PlanNode } from '../../../src/common/interfaces/explain';
+import { parseDuckDBPlan } from '../../../src/common/libs/explain/duckdb';
 import { parseMySQLJsonPlan } from '../../../src/common/libs/explain/mysql';
 import { parseMySQLTreePlan } from '../../../src/common/libs/explain/mysqlTree';
 import { parsePostgreSQLPlan } from '../../../src/common/libs/explain/postgresql';
@@ -153,5 +154,46 @@ describe('SQLite plans', () => {
       const plan = parseSQLitePlan([[3, 0, 0, 'SCAN TABLE film AS f'], [5, 0, 0, 'SEARCH TABLE actor USING PRIMARY KEY (actor_id=?)']]);
       expect(plan.root.children[0]).toMatchObject({ operation: 'Full table scan', object: 'film f' });
       expect(plan.root.children[1]).toMatchObject({ operation: 'Primary key search', object: 'actor' });
+   });
+});
+
+describe('DuckDB plans', () => {
+   it('estimated: operators named in words, the table, its filters and the estimated rows, no cost', () => {
+      const plan = parseDuckDBPlan(fixture('duckdb.json'));
+      expect(plan.analyzed).toBe(false);
+      expect(plan.root.operation).toBe('Top N');
+      const scan = find(plan.root, node => node.object === 'film');
+      expect(scan).toMatchObject({ operation: 'Seq Scan', estimatedRows: 200 });
+      expect(scan.details).toEqual(expect.arrayContaining([{ label: 'Filters', value: '(id > 10)' }, { label: 'Table', value: 'memory.main.film' }]));
+      expect(find(plan.root, node => node.operation === 'Hash Join').details).toEqual(expect.arrayContaining([{ label: 'Join Type', value: 'INNER' }]));
+      expect(all(plan.root).every(node => node.cost === undefined && node.actualTime === undefined)).toBe(true);
+   });
+
+   it('with the real timings: rows of each step, the time of a step with its children, the wrappers of DuckDB left out', () => {
+      const plan = parseDuckDBPlan(fixture('duckdb-analyze.json'));
+      expect(plan.analyzed).toBe(true);
+      expect(plan.root).toMatchObject({ operation: 'Top N', actualRows: 3 });
+      expect(plan.executionTime).toBeGreaterThan(0);
+      for (const node of all(plan.root)) {
+         expect(node.actualTime).toBeGreaterThanOrEqual(0);
+         for (const child of node.children) expect(node.actualTime).toBeGreaterThanOrEqual(child.actualTime);
+      }
+      expect(find(plan.root, node => node.object === 'film').actualRows).toBe(989);
+   });
+
+   it('the analyzed plan of DuckDB 1.x (operator_type, operator_timing, latency)', () => {
+      const plan = parseDuckDBPlan(JSON.stringify({
+         latency: 0.01,
+         children: [{
+            operator_type: 'PROJECTION',
+            operator_timing: 0.001,
+            operator_cardinality: 2,
+            extra_info: {},
+            children: [{ operator_type: 'TABLE_SCAN', operator_timing: 0.004, operator_cardinality: 2, extra_info: { Table: 'film' }, children: [] }]
+         }]
+      }));
+      expect(plan).toMatchObject({ analyzed: true, executionTime: 10 });
+      expect(plan.root).toMatchObject({ operation: 'Projection', actualRows: 2, actualTime: 5 });
+      expect(plan.root.children[0]).toMatchObject({ operation: 'Table Scan', object: 'film', actualTime: 4 });
    });
 });

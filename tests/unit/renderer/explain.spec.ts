@@ -40,6 +40,13 @@ describe('planFromResult', () => {
       expect(planFromResult(fields, [])).toBeNull();
    });
 
+   it('recognizes the JSON plans of DuckDB, and leaves its default boxes to the grid', () => {
+      const fields = [{ name: 'explain_key' }, { name: 'explain_value' }];
+      expect(planFromResult(fields, [{ explain_key: 'physical_plan', explain_value: fixture('duckdb.json') }]).root.operation).toBe('Top N');
+      expect(planFromResult(fields, [['analyzed_plan', fixture('duckdb-analyze.json')]]).analyzed).toBe(true);
+      expect(planFromResult(fields, [{ explain_key: 'physical_plan', explain_value: '┌───────────┐\n│ PROJECTION │' }])).toBeNull();
+   });
+
    it('reads the name of the column from its alias, as mysql2 gives it', () => {
       expect(planFromResult([{ name: '', alias: 'EXPLAIN' }], [{ '.EXPLAIN': fixture('mysql.json') }]).root.operation).toBe('Sort');
    });

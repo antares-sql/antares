@@ -15,6 +15,7 @@ exports[`client capabilities > duckdb capabilities 1`] = `
   "dataSummary",
   "attachDatabases",
   "extensions",
+  "explain",
   "identitySync",
 ]
 `;

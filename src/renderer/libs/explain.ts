@@ -1,4 +1,5 @@
 import { PlanNode, QueryPlan } from 'common/interfaces/explain';
+import { parseDuckDBPlan } from 'common/libs/explain/duckdb';
 import { parseMySQLJsonPlan } from 'common/libs/explain/mysql';
 import { parseMySQLTreePlan } from 'common/libs/explain/mysqlTree';
 import { parsePostgreSQLPlan } from 'common/libs/explain/postgresql';
@@ -15,12 +16,22 @@ export function explainTarget (selection: string, atCursor: string, split: (sql:
 
 /**
  * The plan of an EXPLAIN written by hand, recognized by its result: one column, one row (PostgreSQL JSON, MySQL and
- * MariaDB JSON, the TREE text of MySQL), or the steps of EXPLAIN QUERY PLAN of SQLite. Null for any other result: the
+ * MariaDB JSON, the TREE text of MySQL), the JSON of DuckDB, or the steps of EXPLAIN QUERY PLAN of SQLite. Null for any other result: the
  * grid shows it as it is.
  */
 export function planFromResult (fields: { name: string; alias?: string }[], rows: unknown[]): QueryPlan | null {
    const names = (fields ?? []).map(field => (field.name || field.alias || '').toLowerCase());
    if (names.join() === 'id,parent,notused,detail' && rows?.length) return parseSQLitePlan(rows as SQLitePlanRow[]);
+   if (names.join() === 'explain_key,explain_value' && rows?.length === 1) {
+      const value = Array.isArray(rows[0]) ? rows[0][1] : (rows[0] as Record<string, unknown>)?.explain_value;
+      if (typeof value !== 'string' || !/^\s*[[{]/.test(value)) return null; // The boxes of the default format: as they are
+      try {
+         return parseDuckDBPlan(value);
+      }
+      catch {
+         return null;
+      }
+   }
    if (fields?.length !== 1 || rows?.length !== 1) return null;
    const row = rows[0];
    const value = Array.isArray(row) ? row[0] : row && typeof row === 'object' ? Object.values(row)[0] : null;

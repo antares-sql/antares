@@ -3,13 +3,15 @@ import * as antares from 'common/interfaces/antares';
 import { AttachDatabaseParams, AttachedDatabase } from 'common/interfaces/attachedDatabases';
 import { DataFileParams, DataFilePreview, TableFromFileParams } from 'common/interfaces/dataFiles';
 import { DataSummary } from 'common/interfaces/dataSummary';
+import { ExplainParams, QueryPlan } from 'common/interfaces/explain';
 import { LoadExtensionParams, SavedExtension, ServerExtension } from 'common/interfaces/extensions';
+import { parseDuckDBPlan } from 'common/libs/explain/duckdb';
 import { removeComments } from 'common/libs/sqlUtils';
 import { uidGen } from 'common/libs/uidGen';
 import { existsSync } from 'fs';
 
 import { STREAM_BATCH_SIZE } from '../db/core/batchRows';
-import { AttachDatabasesCapability, CancelQueriesCapability, DatabaseClient, DataFilesCapability, DataSummaryCapability, DbConfigCapability, ExtensionsCapability, FunctionsCapability, IdentitySyncCapability, ParquetExportCapability, RowsBatch, SchemasCapability, SequencesCapability, StreamRowsCapability, TableCheckCapability, TableDdlCapability, TableRef } from '../db/core/contracts';
+import { AttachDatabasesCapability, CancelQueriesCapability, DatabaseClient, DataFilesCapability, DataSummaryCapability, DbConfigCapability, ExplainCapability, ExtensionsCapability, FunctionsCapability, IdentitySyncCapability, ParquetExportCapability, RowsBatch, SchemasCapability, SequencesCapability, StreamRowsCapability, TableCheckCapability, TableDdlCapability, TableRef } from '../db/core/contracts';
 import { errorMessage } from '../db/core/errorLocation';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
@@ -57,7 +59,7 @@ export interface Macro {
 /** A scalar and a table macro can have the same name: in the structure the second one has this suffix */
 const TABLE_MACRO_SUFFIX = ' (table)';
 
-export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, FunctionsCapability, SequencesCapability, DataFilesCapability, ParquetExportCapability, DataSummaryCapability, AttachDatabasesCapability, ExtensionsCapability, StreamRowsCapability, IdentitySyncCapability {
+export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, FunctionsCapability, SequencesCapability, DataFilesCapability, ParquetExportCapability, DataSummaryCapability, AttachDatabasesCapability, ExtensionsCapability, StreamRowsCapability, IdentitySyncCapability, ExplainCapability {
    protected readonly _dialect = new DuckDBDialect();
    protected readonly _ddl = new DuckDBDdl(this._dialect);
    private readonly _connections: DuckDBConnections;
@@ -654,6 +656,14 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
             };
          })
       };
+   }
+
+   /** Plan on the connection of the tab (its temporary tables are seen), as JSON; with `analyze` the query runs */
+   async explainQuery ({ query, schema, tabUid, autocommit, analyze }: ExplainParams): Promise<QueryPlan> {
+      const sql = `EXPLAIN ${analyze ? 'ANALYZE ' : ''}(FORMAT JSON) ${query.trim().replace(/;\s*$/, '')}`;
+      await this._checkSyntax(sql);
+      const { rows } = await this.raw(sql, { schema, tabUid, autocommit, split: false });
+      return parseDuckDBPlan(rows[0].explain_value);
    }
 
    /** Out of the connection of the tab, where even a syntax error (not every query can be wrapped) aborts the transaction */
