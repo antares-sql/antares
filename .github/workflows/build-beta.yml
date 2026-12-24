@@ -48,4 +48,9 @@ jobs:
           artifacts: "build/*.AppImage,build/*.yml,build/*.deb,build/*.dmg,build/*.blockmap,build/*.zip,build/*.exe"
           allowUpdates: true
           draft: true
+          prerelease: true
+          # Running a job again only adds its files: notes and state of the release stay as they are
+          omitBodyDuringUpdate: true
+          omitDraftDuringUpdate: true
+          omitPrereleaseDuringUpdate: true
           generateReleaseNotes: true
