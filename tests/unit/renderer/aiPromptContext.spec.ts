@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildPromptBlocks, TAB_CONTEXT_MAX } from '../../../src/renderer/libs/ai/promptContext';
+import { buildPromptBlocks, planPromptBlock, TAB_CONTEXT_MAX } from '../../../src/renderer/libs/ai/promptContext';
 
 const base = {
    text: 'Which tables reference users?',
@@ -104,5 +104,24 @@ describe('AI prompt context: earlier conversation', () => {
       const text = conversationTranscript(items, 60);
       expect(text.length).toBeLessThanOrEqual(60);
       expect(text.endsWith('User: message 49')).toBe(true);
+   });
+});
+
+describe('AI prompt context: a query plan', () => {
+   const plan = { analyzed: false, root: { operation: 'Seq Scan', object: 'users' } };
+
+   it('gives the query and its plan before the user text', () => {
+      const blocks = buildPromptBlocks({ ...base, context: [planPromptBlock('SELECT * FROM users', plan)] });
+      expect(blocks.at(-1)).toEqual({ type: 'text', text: base.text });
+      const block = blocks.at(-2) as { type: 'text'; text: string };
+      expect(block.text).toContain('SELECT * FROM users');
+      expect(block.text).toContain('"operation": "Seq Scan"');
+      expect(block.text).toContain('estimated');
+   });
+
+   it('says when the plan has the real timings, and works without the query (an EXPLAIN written in the tab)', () => {
+      const block = planPromptBlock(null, { ...plan, analyzed: true }) as { type: 'text'; text: string };
+      expect(block.text).toContain('real timings');
+      expect(block.text).not.toContain('```sql');
    });
 });

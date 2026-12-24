@@ -572,8 +572,10 @@
             :plan="plan"
             :previous="comparedPlan"
             :can-analyze="canAnalyze"
+            :can-ask-agent="canAskAgent"
             :table-of="planStepTable"
             @analyze="measurePlan"
+            @ask-agent="askAgentAboutPlan"
             @open-indexes="openPlanIndexes"
          />
          <WorkspaceTabQueryTable
@@ -702,9 +704,11 @@ import { AiTabState } from 'common/interfaces/ai';
 import { ClientCode, ConnectionParams, QueryResult, ScriptErrorContext } from 'common/interfaces/antares';
 import { DataSummaryParams } from 'common/interfaces/dataSummary';
 import { PlanNode, QueryPlan } from 'common/interfaces/explain';
+import { isAiEnabled, isExcludedTableName, resolveAiPolicy } from 'common/libs/aiPolicy';
 import { busyStatement } from 'common/libs/busyElements';
 import { extractChartComment, writeChartComment } from 'common/libs/charts/chartComment';
 import { chartForResults, validateChartConfig } from 'common/libs/charts/chartConfig';
+import { planForAgent } from 'common/libs/explain/forAgent';
 import { tableNameOf } from 'common/libs/fileDatabases';
 import { sortedQuery } from 'common/libs/sortedQuery';
 import { statementOfResult } from 'common/libs/sqlScanner';
@@ -739,7 +743,9 @@ import Application from '@/ipc-api/Application';
 import Schema from '@/ipc-api/Schema';
 import { announce } from '@/libs/a11y/announce';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
+import { chatDeps } from '@/libs/ai/chatDeps';
 import { lineDiff } from '@/libs/ai/lineDiff';
+import { planPromptBlock } from '@/libs/ai/promptContext';
 import { aiTabState } from '@/libs/ai/tabActionsDeps';
 import { chartFields, chartRows } from '@/libs/charts/chartFields';
 import { EditorApi } from '@/libs/editorApi';
@@ -749,6 +755,7 @@ import { requestIndexes } from '@/libs/pendingIndexes';
 import { isQueryRunItemEnabled, QueryRunAction, queryRunItems, QueryRunState } from '@/libs/queryRunActions';
 import { statementRange } from '@/libs/statementRange';
 import { taskLabel } from '@/libs/tasks';
+import { useAiChatStore } from '@/stores/aiChat';
 import { useApplicationStore } from '@/stores/application';
 import { useConsoleStore } from '@/stores/console';
 import { useHistoryStore } from '@/stores/history';
@@ -860,7 +867,9 @@ const { showScratchpad } = useApplicationStore();
 const { addNote } = useScratchpadStore();
 
 const { consoleHeight } = storeToRefs(useConsoleStore());
-const { executeSelected, queryResultsLimit, defaultAutocommit, queryToolbarPosition } = storeToRefs(useSettingsStore());
+const { executeSelected, queryResultsLimit, defaultAutocommit, queryToolbarPosition, aiEnabled } = storeToRefs(useSettingsStore());
+const { changeAiPanelOpen } = useSettingsStore();
+const aiChat = useAiChatStore();
 
 /** Column of the result (1-based position) to sort a query by */
 interface QuerySort {
@@ -1230,6 +1239,30 @@ const planStepTable = (node: PlanNode) => {
       .filter(schema => !schema.attached)
       .flatMap(schema => schema.tables.filter(table => table.type === 'table').map(table => ({ schema: schema.name, name: table.name })));
    return tableOfStep(node, explainedQuery.value ?? '', tables, selectedSchema.value || breadcrumbsSchema.value);
+};
+
+/** The plan as the agent may see it (values removed): null when it reads a table hidden from the agent */
+const agentPlan = computed(() => {
+   if (!plan.value) return null;
+   const policy = resolveAiPolicy(props.connection.ai);
+   const hidden = (name: string) => isExcludedTableName(policy, name);
+   if (explainedQuery.value && (explainedQuery.value.match(/[\w$#@]+/g) ?? []).some(hidden)) return null;
+   return planForAgent(plan.value, { hidden, rows: policy.dataAccess === 'allowed' });
+});
+
+/** null: no agent on this connection; a string: why it can't be asked now */
+const canAskAgent = computed<boolean | string | null>(() => {
+   if (!aiEnabled.value || !isAiEnabled(resolveAiPolicy(props.connection.ai))) return null;
+   if (!agentPlan.value) return t('database.askAgentHiddenTables');
+   if (aiChat.chat(props.connection.uid).busy) return t('database.askAgentBusy');
+   return true;
+});
+
+/** Opens the AI panel and asks the agent about the plan shown (without an agent the panel says how to add one) */
+const askAgentAboutPlan = () => {
+   changeAiPanelOpen(true);
+   if (!chatDeps.agent() || canAskAgent.value !== true) return;
+   aiChat.send(props.connection.uid, t('database.askAgentAboutPlan'), [planPromptBlock(explainedQuery.value, agentPlan.value)]);
 };
 
 const openPlanIndexes = (table: PlanTable) => {

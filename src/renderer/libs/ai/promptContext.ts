@@ -1,4 +1,5 @@
 import { AiContextChipId, AiPromptBlock } from 'common/interfaces/ai';
+import { AgentPlan } from 'common/libs/explain/forAgent';
 
 import type { AiChatItem } from './chatModel';
 
@@ -23,6 +24,18 @@ export interface PromptContextInput {
    tabs?: { uid: string; name: string; content: string }[];
    /** Earlier messages of the chat, for an agent session that has not seen them (see conversationTranscript) */
    history?: string;
+   /** What the user asked about, given just before their text (e.g. the plan of a query, planPromptBlock) */
+   context?: AiPromptBlock[];
+}
+
+/**
+ * The plan of a query for "Ask the agent": the query (null for an EXPLAIN written in the tab, which is in the tab)
+ * and the plan already filtered by planForAgent (values replaced by ?, no hidden tables).
+ */
+export function planPromptBlock (query: string | null, plan: AgentPlan): AiPromptBlock {
+   const kind = plan.analyzed ? 'with the real timings (the query ran)' : 'estimated by the planner (the query did not run)';
+   const sql = query ? `\n\nQuery:\n\`\`\`sql\n${query.length > TAB_CONTEXT_MAX ? query.slice(0, TAB_CONTEXT_MAX) + TRUNCATED_MARK : query}\n\`\`\`` : '';
+   return { type: 'text', text: `Plan of a query shown to the user, ${kind}. Values in conditions are replaced by ?.${sql}\n\nPlan:\n\`\`\`json\n${JSON.stringify(plan, null, 1)}\n\`\`\`` };
 }
 
 /** Characters of earlier conversation given to a new agent session */
@@ -86,6 +99,7 @@ export function buildPromptBlocks (input: PromptContextInput): AiPromptBlock[] {
    if (input.schemas?.length)
       blocks.push({ type: 'text', text: `Schemas mentioned by the user: ${input.schemas.join(', ')} (list their tables with search_tables and the schema argument).` });
 
+   blocks.push(...input.context ?? []);
    blocks.push({ type: 'text', text: input.text });
    return blocks;
 }

@@ -40,6 +40,21 @@
          </template>
          <span class="query-plan__spacer" />
          <button
+            v-if="canAskAgent !== null"
+            v-tooltip="{ content: askAgentBlocked, disabled: !askAgentBlocked }"
+            class="btn btn-link btn-sm d-flex"
+            :class="{ 'is-busy': !!askAgentBlocked }"
+            :aria-disabled="askAgentBlocked ? 'true' : undefined"
+            @click="!askAgentBlocked && emit('ask-agent')"
+         >
+            <BaseIcon
+               icon-name="chat+spark"
+               :size="16"
+               class="mr-1"
+            />
+            {{ t('database.askAgent') }}
+         </button>
+         <button
             v-if="canAnalyze !== null"
             v-tooltip="{ content: analyzeBlocked, disabled: !analyzeBlocked }"
             class="btn btn-dark btn-sm d-flex"
@@ -174,10 +189,12 @@ const props = defineProps({
    tableOf: { type: Function as PropType<(node: PlanNode) => PlanTable | null>, default: null },
    /** null: the engine can't measure; a string: why it can't now */
    canAnalyze: { type: [Boolean, String] as PropType<boolean | string | null>, default: null },
+   /** null: no AI agent on the connection; a string: why it can't be asked now */
+   canAskAgent: { type: [Boolean, String] as PropType<boolean | string | null>, default: null },
    isMeasuring: Boolean
 });
 
-const emit = defineEmits(['analyze', 'open-indexes']);
+const emit = defineEmits(['analyze', 'open-indexes', 'ask-agent']);
 
 const { t } = useI18n();
 const { localeString } = useFilters();
@@ -261,6 +278,8 @@ const markOf = (node: PlanNode): 'added' | 'removed' | null => {
 };
 const markLabel = (node: PlanNode) => markOf(node) === 'added' ? t('database.planStepNew') : t('database.planStepRemoved');
 const markHint = (node: PlanNode) => markOf(node) === 'added' ? t('database.planStepNewHint') : t('database.planStepRemovedHint');
+
+const askAgentBlocked = computed(() => typeof props.canAskAgent === 'string' ? props.canAskAgent : '');
 
 const analyzeBlocked = computed(() => typeof props.canAnalyze === 'string' ? props.canAnalyze : '');
 
