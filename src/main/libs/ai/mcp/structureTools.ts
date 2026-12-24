@@ -1,5 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { AiConnectionPolicy } from 'common/interfaces/ai';
+import { QueryPlan } from 'common/interfaces/explain';
 import { isAiEnabled } from 'common/libs/aiPolicy';
 import { z } from 'zod';
 
@@ -16,6 +17,8 @@ export interface McpSessionContext {
    /** Workspace of the session and the bridge to its tabs (tab tools are registered only with both) */
    workspaceUid?: string;
    tabs?: TabBridge;
+   /** Estimated plan of a statement on a connection of the pool (explain_query is registered only with it) */
+   explain?: (sql: string, schema: string | null) => Promise<QueryPlan>;
    /** The running app, for get_app_help (version, packaging, shortcuts in use); a fallback without it */
    help?: HelpEnvironment;
 }

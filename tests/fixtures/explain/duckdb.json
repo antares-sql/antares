@@ -1,0 +1,89 @@
+[
+    {
+        "name": "TOP_N",
+        "children": [
+            {
+                "name": "PROJECTION",
+                "children": [
+                    {
+                        "name": "HASH_GROUP_BY",
+                        "children": [
+                            {
+                                "name": "PROJECTION",
+                                "children": [
+                                    {
+                                        "name": "PROJECTION",
+                                        "children": [
+                                            {
+                                                "name": "HASH_JOIN",
+                                                "children": [
+                                                    {
+                                                        "name": "SEQ_SCAN",
+                                                        "children": [],
+                                                        "extra_info": {
+                                                            "Table": "memory.main.film",
+                                                            "Type": "Sequential Scan",
+                                                            "Projections": "cat",
+                                                            "Filters": "(id > 10)",
+                                                            "Estimated Cardinality": "200"
+                                                        }
+                                                    },
+                                                    {
+                                                        "name": "SEQ_SCAN",
+                                                        "children": [],
+                                                        "extra_info": {
+                                                            "Table": "memory.main.category",
+                                                            "Type": "Sequential Scan",
+                                                            "Projections": [
+                                                                "id",
+                                                                "name"
+                                                            ],
+                                                            "Estimated Cardinality": "5"
+                                                        }
+                                                    }
+                                                ],
+                                                "extra_info": {
+                                                    "Join Type": "INNER",
+                                                    "Conditions": "cat = id",
+                                                    "Estimated Cardinality": "200"
+                                                }
+                                            }
+                                        ],
+                                        "extra_info": {
+                                            "Projections": [
+                                                "#0",
+                                                "__internal_compress_string_uinteger(#1)"
+                                            ],
+                                            "Estimated Cardinality": "200"
+                                        }
+                                    }
+                                ],
+                                "extra_info": {
+                                    "Projections": "name",
+                                    "Estimated Cardinality": "200"
+                                }
+                            }
+                        ],
+                        "extra_info": {
+                            "Groups": "#0",
+                            "Aggregates": "count_star()",
+                            "Estimated Cardinality": "5"
+                        }
+                    }
+                ],
+                "extra_info": {
+                    "Projections": [
+                        "__internal_decompress_string(#0)",
+                        "#1"
+                    ],
+                    "Estimated Cardinality": "5"
+                }
+            }
+        ],
+        "extra_info": {
+            "Top": "3",
+            "Order By": "n DESC",
+            "Estimated Cardinality": "3"
+        }
+    }
+]

@@ -1,6 +1,7 @@
 import { TableDeleteParams, TableUpdateParams } from 'common/interfaces/tableApis';
 import { Component, Ref, ref } from 'vue';
 
+import { useBusyElements } from '@/composables/useBusyElements';
 import Tables from '@/ipc-api/Tables';
 import { ExportFormat } from '@/libs/exportRows';
 import { useNotificationsStore } from '@/stores/notifications';
@@ -17,8 +18,17 @@ export function useResultTables (uid: string, reloadTable: () => void) {
       applyUpdate: (payload: TableUpdateParams) => void;
    }> = ref(null);
    const isQuering = ref(false);
+   const { busyReason } = useBusyElements();
+
+   /** Rows of a table in use by a background task can't change: says why */
+   const isBusy = (payload: { schema: string; table: string }) => {
+      const reason = busyReason({ uid, schema: payload.schema, table: payload.table }, 'edit-rows');
+      if (reason) addNotification({ status: 'warning', message: reason });
+      return !!reason;
+   };
 
    async function updateField (payload: TableUpdateParams) {
+      if (isBusy(payload)) return;
       isQuering.value = true;
 
       const params = {
@@ -45,6 +55,7 @@ export function useResultTables (uid: string, reloadTable: () => void) {
    }
 
    async function deleteSelected (payload: TableDeleteParams) {
+      if (isBusy(payload)) return;
       isQuering.value = true;
 
       const params = {

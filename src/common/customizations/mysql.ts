@@ -1,6 +1,7 @@
 import mariaTypes from '../data-types/mariadb';
 import mysqlTypes from '../data-types/mysql';
 import { Customizations } from '../interfaces/customizations';
+import { DATA_FILE_TYPES } from '../libs/fileDatabases';
 import { defaults } from './defaults';
 
 const currentTimestamps = {
@@ -61,6 +62,24 @@ export const customizations: Customizations = {
    elementsWrapper: '`',
    stringsWrapper: '"',
    tableAdd: true,
+   dataImport: DATA_FILE_TYPES,
+   parquetExport: true,
+   explain: true,
+   importTypes: {
+      integer: 'INT',
+      bigint: 'BIGINT',
+      double: 'DOUBLE',
+      decimal: { type: 'DECIMAL', maxPrecision: 65 },
+      // Longer texts: TEXT types don't count in the 65,535 bytes of a row
+      text: { type: 'VARCHAR', maxLength: 1000, long: 'LONGTEXT' },
+      boolean: { type: 'TINYINT', length: 1 },
+      date: 'DATE',
+      time: 'TIME',
+      timestamp: 'DATETIME',
+      timestamptz: 'DATETIME',
+      blob: 'LONGBLOB',
+      json: 'JSON'
+   },
    tableTruncateDisableFKCheck: true,
    tableDuplicate: true,
    tableDdl: true,
@@ -118,7 +137,9 @@ export const customizations: Customizations = {
    versionOverrides: [
       // CHECK constraints are parsed and ignored before 8.0.16
       { maxVersion: '8.0.16', customizations: { tableCheck: false } },
-      { minVersion: '8.0.13', customizations: { currentDefaults: currentExpressions } }
+      { minVersion: '8.0.13', customizations: { currentDefaults: currentExpressions } },
+      // EXPLAIN ANALYZE
+      { minVersion: '8.0.18', customizations: { explainAnalyze: true } }
    ]
 };
 
@@ -127,6 +148,8 @@ export const mariaCustomizations: Customizations = {
    connectionIcon: 'brand:mariadb',
    sqlDialect: 'mariadb',
    formatterLanguage: 'mariadb',
+   // ANALYZE FORMAT=JSON (10.1)
+   explainAnalyze: true,
    minSupportedVersion: '10.3',
    dataTypes: mariaTypes,
    currentDefaults: currentExpressions,

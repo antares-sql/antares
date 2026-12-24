@@ -1,6 +1,26 @@
 import { ClientCode, TypesGroup } from './antares';
 import { TableFilterOperator } from './tableApis';
 
+/** Types of an engine for the columns of a table created from a file, by kind of value read by DuckDB */
+export interface ImportTypes {
+   integer: string;
+   bigint: string;
+   double: string;
+   decimal: { type: string; maxPrecision: number };
+   /** `maxLength` null: texts without a length; longer than `maxLength`: the `long` type */
+   text: { type: string; maxLength: number | null; long: string };
+   boolean: { type: string; length?: number };
+   date: string;
+   time: string;
+   timestamp: string;
+   timestamptz: string;
+   /** Missing: a text */
+   uuid?: string;
+   blob: string;
+   /** Nested values (lists, structs), imported as JSON text; null keeps the type read by DuckDB */
+   json: string | null;
+}
+
 export interface Customizations {
    // Defaults
    defaultPort?: number;
@@ -28,10 +48,18 @@ export interface Customizations {
    memoryDatabase?: boolean;
    /** Extensions of the data files (CSV, Parquet...) the engine can query in place and create tables from */
    dataFiles?: string[];
+   /** Extensions of the data files whose rows can be imported into a table (read by DuckDB in the main process) */
+   dataImport?: string[];
+   /** Types of the columns of a table created from a file (common/libs/importTypes.ts), with `dataImport` */
+   importTypes?: ImportTypes;
    /** The engine writes tables and query results to Parquet files */
    parquetExport?: boolean;
    /** Summary of the columns of tables and query results: minimum, maximum, average, distinct values, nulls... */
    dataSummary?: boolean;
+   /** Plan of a query, as a tree (common/interfaces/explain.ts) */
+   explain?: boolean;
+   /** The plan with the real rows and timings: the query runs */
+   explainAnalyze?: boolean;
    /** Clients whose databases can be attached to the connected one, to query them together */
    attachDatabases?: ClientCode[];
    /** Extensions of the engine loaded for a connection, every time it connects */
@@ -39,6 +67,8 @@ export interface Customizations {
    /** Recent engine support: "(Preview)" next to its name in the connection panels */
    preview?: boolean;
    cancelQueries?: boolean;
+   /** A query interrupted inside a transaction aborts it (PostgreSQL, DuckDB): only a rollback lets the tab go on */
+   cancelAbortsTransaction?: boolean;
    singleConnectionMode?: boolean;
    /** Per-connection option to load table sizes in the structure */
    showTableSizeOption?: boolean;

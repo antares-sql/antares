@@ -137,6 +137,12 @@ export const createImportTask = (host: TransferHost): TransferHandler => {
             importer = await engine.createImporter(connection, options);
 
             importer.once('error', err => {
+               // Aborting the reading of the file fails it: not an error once the user cancelled (in main, where
+               // no thread is terminated, it would reach the user as a notification)
+               if (importer.isCancelled) {
+                  host.send({ type: 'cancel', payload: undefined });
+                  return;
+               }
                host.logError(err.toString());
                host.send({
                   type: 'error',

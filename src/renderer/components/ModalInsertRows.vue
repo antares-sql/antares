@@ -34,6 +34,31 @@
             </div>
             <div class="modal-body py-0">
                <div class="insert-rows__toolbar">
+                  <template v-if="canImportFile">
+                     <button
+                        v-if="!importFile"
+                        class="btn btn-dark d-flex"
+                        :disabled="isInserting"
+                        @click.stop="chooseFile"
+                     >
+                        <BaseIcon
+                           icon-name="file"
+                           :size="18"
+                           class="mr-1"
+                        />
+                        <span>{{ t('database.fromFile') }}</span>
+                     </button>
+                     <div v-else class="insert-rows__file">
+                        <BaseIcon icon-name="file" :size="18" />
+                        <span class="cut-text" :title="importFile.path">{{ fileName(importFile.path) }}</span>
+                        <a
+                           v-if="!isInserting"
+                           v-button="t('database.removeFile')"
+                           class="btn btn-clear c-hand"
+                           @click.stop="clearFile"
+                        />
+                     </div>
+                  </template>
                   <button
                      class="btn btn-dark d-flex"
                      :disabled="isInserting"
@@ -56,6 +81,53 @@
                         :aria-label="t('database.fakeDataLanguage')"
                      />
                   </label>
+               </div>
+               <div v-if="importFile || fileError" class="insert-rows__file-row">
+                  <template v-if="importFile?.options">
+                     <label class="insert-rows__field">
+                        <span>{{ t('database.fileEncoding') }}</span>
+                        <BaseSelect
+                           :model-value="importFile.options.encoding"
+                           :options="encodings"
+                           class="form-select insert-rows__option insert-rows__option--wide"
+                           :disabled="isInserting"
+                           :aria-label="t('database.fileEncoding')"
+                           @update:model-value="setFileOptions({ encoding: $event })"
+                        />
+                     </label>
+                     <label class="insert-rows__field">
+                        <span>{{ t('database.numbersFormat') }}</span>
+                        <BaseSelect
+                           :model-value="importFile.options.decimal"
+                           :options="decimals"
+                           class="form-select insert-rows__option"
+                           :disabled="isInserting"
+                           :aria-label="t('database.numbersFormat')"
+                           @update:model-value="setFileOptions({ decimal: $event })"
+                        />
+                     </label>
+                     <label class="insert-rows__field">
+                        <span>{{ t('database.emptyCells') }}</span>
+                        <BaseSelect
+                           :model-value="importFile.options.emptyCells ?? 'null'"
+                           :options="emptyCellsOptions"
+                           class="form-select insert-rows__option"
+                           :disabled="isInserting"
+                           :aria-label="t('database.emptyCells')"
+                           @update:model-value="importFile.options = { ...importFile.options, emptyCells: $event }"
+                        />
+                     </label>
+                  </template>
+                  <span
+                     v-if="fileError"
+                     class="insert-rows__file-error"
+                     role="alert"
+                  >{{ fileError }}</span>
+                  <span
+                     v-else-if="ignoredColumns.length"
+                     class="insert-rows__ignored"
+                     :title="ignoredColumns.join(', ')"
+                  >{{ t('database.fileColumnsIgnored', { columns: ignoredColumns.join(', ') }, ignoredColumns.length) }}</span>
                </div>
                <fieldset :disabled="isInserting">
                   <table class="table insert-rows__grid">
@@ -80,6 +152,7 @@
                            :field="field"
                            :field-length="fieldLength(field)"
                            :key-usage="keyUsageOf(field)"
+                           :file-columns="fileColumnNames"
                         />
                      </tbody>
                   </table>
@@ -139,8 +212,25 @@
                   />
                   {{ blockingMessage }}
                </span>
+               <span
+                  v-else-if="importFile && !hasTransactions && !importTaskId"
+                  class="insert-rows__blocking"
+                  role="status"
+               >
+                  <BaseIcon
+                     icon-name="alert-triangle"
+                     :size="16"
+                     class="mr-1 insert-rows__warning-icon"
+                  />
+                  {{ t('database.importWithoutTransactions') }}
+               </span>
+               <span
+                  v-else-if="importTaskId"
+                  class="insert-rows__progress"
+                  role="status"
+               >{{ importProgress }}</span>
                <span class="insert-rows__spacer" />
-               <label class="insert-rows__field">
+               <label v-if="!importFile" class="insert-rows__field">
                   <span>{{ t('database.rows') }}</span>
                   <input
                      v-model.number="nInserts"
@@ -152,15 +242,25 @@
                   >
                </label>
                <button
+                  v-if="importTaskId"
+                  class="btn btn-error"
+                  @click.stop="stopImport"
+               >
+                  {{ t('tasks.stop') }}
+               </button>
+               <button
+                  v-else
+                  v-tooltip="{ content: importBusy, disabled: !importFile || !importBusy }"
                   class="btn btn-primary"
-                  :class="{ 'loading': isInserting }"
-                  :disabled="!!blocking"
+                  :class="{ 'loading': isInserting, 'is-busy': importFile && importBusy }"
+                  :disabled="!!blocking || (!!importFile && !!fileError)"
+                  :aria-disabled="importFile && importBusy ? 'true' : undefined"
                   @click.stop="insertRows"
                >
-                  {{ t('database.insertNRows', { n: nInserts }, nInserts) }}
+                  {{ importFile ? t('database.importRows') : t('database.insertNRows', { n: nInserts }, nInserts) }}
                </button>
                <button class="btn btn-link" @click.stop="closeModal">
-                  {{ t('general.cancel') }}
+                  {{ importTaskId ? t('database.continueInBackground') : t('general.cancel') }}
                </button>
             </div>
          </div>
@@ -171,7 +271,10 @@
 <script setup lang="ts">
 import { BLOB, LONG_TEXT, STRUCTURED_TEXT, TEXT } from 'common/fieldTypes';
 import { TableField, TableForeign } from 'common/interfaces/antares';
+import { CsvOptions, DataFilePreview } from 'common/interfaces/dataFiles';
 import { fakerLocales } from 'common/libs/fakerLocales';
+import { fileName } from 'common/libs/fileDatabases';
+import { uidGen } from 'common/libs/uidGen';
 import { storeToRefs } from 'pinia';
 import { computed, onBeforeUnmount, onMounted, Prop, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -180,10 +283,14 @@ import BaseDataTable from '@/components/BaseDataTable.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import InsertRowsColumn from '@/components/InsertRowsColumn.vue';
+import { useBusyElements } from '@/composables/useBusyElements';
+import { useFilters } from '@/composables/useFilters';
 import { useFocusTrap } from '@/composables/useFocusTrap';
+import Application from '@/ipc-api/Application';
 import Tables from '@/ipc-api/Tables';
-import { autofillStates, blockingReason, buildInsertRow, ColumnState, defaultHint, initialStates } from '@/libs/insertRows';
+import { applyFileColumns, autofillStates, blockingReason, buildInsertRow, ColumnState, defaultHint, ignoredFileColumns, initialStates, removeFileColumns } from '@/libs/insertRows';
 import { useNotificationsStore } from '@/stores/notifications';
+import { useTasksStore } from '@/stores/tasks';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
@@ -195,13 +302,19 @@ const props = defineProps({
    fields: Array as Prop<TableField[]>,
    // eslint-disable-next-line @typescript-eslint/no-explicit-any
    rowToDuplicate: Object as Prop<any>,
-   keyUsage: Array as Prop<TableForeign[]>
+   keyUsage: Array as Prop<TableForeign[]>,
+   /** A file to import the rows from, already chosen (explorer, command palette) */
+   file: String
 });
 
 const emit = defineEmits(['reload', 'hide']);
 
 const { addNotification } = useNotificationsStore();
-const { getSelected: selectedWorkspace } = storeToRefs(useWorkspacesStore());
+const workspacesStore = useWorkspacesStore();
+const { getSelected: selectedWorkspace } = storeToRefs(workspacesStore);
+const tasksStore = useTasksStore();
+const { importReason } = useBusyElements();
+const { localeString } = useFilters();
 
 const { trapRef } = useFocusTrap({ disableAutofocus: true });
 
@@ -271,14 +384,28 @@ const previewError = ref('');
 const loadPreview = async () => {
    isPreviewLoading.value = true;
    try {
-      const { status, response } = await Tables.generateTableFakeRows(rowParams());
+      const params = rowParams();
+      const fileKeys = Object.keys(params.row).filter(key => params.row[key].group === 'file');
+      const generatedRow = Object.fromEntries(Object.entries(params.row).filter(([key]) => !fileKeys.includes(key)));
+      const { status, response } = await Tables.generateTableFakeRows({ ...params, row: generatedRow });
       previewError.value = status === 'success' ? '' : String(response);
-      previewRows.value = status === 'success' ? response : [];
+      previewRows.value = status === 'success' ? withFileValues(response, params.row, fileKeys) : [];
    }
    catch (err) {
       previewError.value = err.message;
    }
    isPreviewLoading.value = false;
+};
+
+/** The first rows of the file in the columns taken from it */
+const withFileValues = (rows: Record<string, string | null>[], row: ReturnType<typeof buildInsertRow>, fileKeys: string[]) => {
+   if (!importFile.value) return rows;
+   const { columns, rows: fileRows } = importFile.value.preview;
+   return fileRows.slice(0, rows.length).map((fileRow, i) => {
+      const merged = { ...rows[i] };
+      for (const key of fileKeys) merged[key] = fileRow[columns.findIndex(column => column.name === row[key].params.column)] ?? null;
+      return merged;
+   });
 };
 
 const togglePreview = async () => {
@@ -305,6 +432,7 @@ watch([states, fakerLocale], () => {
 
 const insertRows = async () => {
    if (blocking.value) return;
+   if (importFile.value) return startImport();
    isInserting.value = true;
 
    try {
@@ -322,6 +450,123 @@ const insertRows = async () => {
    }
 
    isInserting.value = false;
+};
+
+// Rows from a file: CSV, JSON or Parquet, read by DuckDB in the main process for every engine
+
+const workspace = computed(() => workspacesStore.getWorkspace(selectedWorkspace.value));
+const canImportFile = computed(() => !!workspace.value?.customizations.dataImport?.length);
+/** Lists and structs as JSON text, where the engine has no such types */
+const nestedAsJson = computed(() => !!workspace.value?.customizations.importTypes?.json);
+const encodings = [
+   { value: 'utf-8', label: 'UTF-8' },
+   { value: 'utf-16', label: 'UTF-16' },
+   { value: 'latin-1', label: 'Latin-1 (ISO 8859-1)' },
+   { value: 'windows-1252', label: 'Windows-1252' }
+];
+const decimals = [
+   { value: '.', label: '1,234.56' },
+   { value: ',', label: '1.234,56' }
+];
+
+/** Only for the import: the preview stays as it is */
+const emptyCellsOptions = computed(() => [
+   { value: 'null', label: 'NULL' },
+   { value: 'text', label: t('database.emptyText') }
+]);
+
+const importFile = ref<{ path: string; options: CsvOptions | null; preview: DataFilePreview } | null>(null);
+const fileError = ref('');
+/** False when the table can't undo what the import writes (MyISAM): asked once, when a file is chosen */
+const hasTransactions = ref(true);
+let transactionsAsked = false;
+watch(importFile, async file => {
+   if (!file || transactionsAsked) return;
+   transactionsAsked = true;
+   const { status, response } = await Tables.getTableTransactions({ uid: selectedWorkspace.value, schema: props.schema, table: props.table });
+   if (status === 'success') hasTransactions.value = response;
+});
+
+const fileColumnNames = computed(() => importFile.value ? importFile.value.preview.columns.map(column => column.name) : null);
+const ignoredColumns = computed(() => importFile.value ? ignoredFileColumns(states.value, fileColumnNames.value) : []);
+const importBusy = computed(() => importReason(selectedWorkspace.value));
+
+/** Only the last request counts: the file or its options can change while the previous one is read */
+let lastFileRequest = 0;
+
+const setFile = async (path: string, options?: CsvOptions) => {
+   const request = ++lastFileRequest;
+   const { status, response } = await Tables.previewImportFile({ file: path, options, nestedAsJson: nestedAsJson.value });
+   if (request !== lastFileRequest) return;
+
+   if (status !== 'success') {
+      fileError.value = String(response);
+      return;
+   }
+   fileError.value = '';
+   const previous = fileColumnNames.value;
+   importFile.value = { path, options: response.options, preview: response };
+   // New columns (another file, or the header read with another encoding): matched again by name
+   const names = response.columns.map(column => column.name);
+   if (!previous || previous.join('\n') !== names.join('\n'))
+      states.value = applyFileColumns(props.fields, states.value, names);
+};
+
+const chooseFile = async () => {
+   const extensions = [...new Set(workspace.value.customizations.dataImport.map(extension => extension.split('.').pop()))];
+   const { canceled, filePaths } = await Application.showOpenDialog({
+      properties: ['openFile'],
+      filters: [{ name: t('database.dataFiles'), extensions }]
+   });
+   if (!canceled && filePaths?.length) await setFile(filePaths[0]);
+};
+
+const setFileOptions = (changes: Partial<CsvOptions>) => {
+   setFile(importFile.value.path, { ...importFile.value.options, ...changes });
+};
+
+const clearFile = () => {
+   lastFileRequest++;
+   states.value = removeFileColumns(props.fields, states.value);
+   importFile.value = null;
+   fileError.value = '';
+};
+
+const importTaskId = ref('');
+const importProgress = computed(() => {
+   const task = importTaskId.value ? tasksStore.getTask(importTaskId.value) : null;
+   const rows = task?.progress.rows ?? 0;
+   const percentage = task?.progress.percentage;
+   const done = t('database.rowsImportedSoFar', { rows: localeString(rows) }, rows);
+   return typeof percentage === 'number' ? `${Math.floor(percentage)}% · ${done}` : done;
+});
+
+/** A background task: the dialog shows it, and can be closed while it goes on (it stays in the Tasks list) */
+const startImport = async () => {
+   if (importBusy.value) {
+      addNotification({ status: 'warning', message: importBusy.value });
+      return;
+   }
+   isInserting.value = true;
+   importTaskId.value = uidGen('T');
+   const { path, options } = importFile.value;
+   const table = props.table;
+
+   const { status, response } = await Tables.importFile({ ...rowParams(), file: { file: path, options: options ?? undefined, nestedAsJson: nestedAsJson.value }, taskId: importTaskId.value });
+   const cancelled = tasksStore.getTask(importTaskId.value)?.status === 'cancelled';
+   isInserting.value = false;
+   importTaskId.value = '';
+
+   if (status === 'success') {
+      addNotification({ status: 'success', message: t('database.rowsImportedInto', { rows: localeString(response), table }, response) });
+      closeModal();
+   }
+   else if (!cancelled)
+      addNotification({ status: 'error', message: String(response) });
+};
+
+const stopImport = () => {
+   if (importTaskId.value) tasksStore.cancel(importTaskId.value);
 };
 
 const closeModal = () => {
@@ -345,6 +590,7 @@ const focusFirstField = () => {
 onMounted(() => {
    window.addEventListener('keydown', onKey);
    setTimeout(focusFirstField, 50);
+   if (props.file) setFile(props.file);
 });
 
 onBeforeUnmount(() => {
@@ -382,6 +628,16 @@ onBeforeUnmount(() => {
 
     .form-select {
       min-width: 9rem;
+    }
+
+    // Options of a file: as wide as their longest choice, so the three of them fit in one row
+    .insert-rows__option {
+      width: 6.5rem;
+      min-width: 0;
+
+      &--wide {
+        width: 10rem;
+      }
     }
   }
 
@@ -486,8 +742,47 @@ onBeforeUnmount(() => {
     text-align: left;
   }
 
+  &__warning-icon {
+    flex-shrink: 0;
+  }
+
   &__count {
     width: 5rem;
+  }
+
+  &__file {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    min-width: 0;
+    max-width: 16rem;
+    padding: 0 0.2rem 0 0.4rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius);
+    line-height: 1.6rem;
+  }
+
+  &__file-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 0.8rem;
+    padding: 0 0 0.4rem;
+    min-width: 0;
+  }
+
+  &__file-error {
+    color: var(--error);
+  }
+
+  &__ignored {
+    color: var(--text-muted);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  &__progress {
+    color: var(--text-muted);
   }
 
   &__preview {

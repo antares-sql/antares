@@ -2,6 +2,7 @@ import * as antares from 'common/interfaces/antares';
 import { AttachDatabaseParams, AttachedDatabase } from 'common/interfaces/attachedDatabases';
 import { DataFileParams, DataFilePreview, TableFromFileParams } from 'common/interfaces/dataFiles';
 import { DataSummary } from 'common/interfaces/dataSummary';
+import { ExplainParams, QueryPlan } from 'common/interfaces/explain';
 import { LoadExtensionParams, SavedExtension, ServerExtension } from 'common/interfaces/extensions';
 
 import { QueryBuilder, QueryExecutor } from './QueryBuilder';
@@ -202,6 +203,26 @@ export interface ParquetExportCapability {
    exportParquet (params: { query: string; file: string } & antares.QueryParams): Promise<number>;
 }
 
+/** A column of rows read in blocks: name and type as the results show them */
+export interface StreamedField {
+   name: string;
+   type: string;
+   length?: number;
+}
+
+export interface RowsBatch {
+   fields: StreamedField[];
+   rows: unknown[][];
+}
+
+export interface StreamRowsCapability {
+   /**
+    * The rows of one query in blocks of at most 1,000, read while the caller writes them: values as raw() gives them.
+    * At least one block, with the columns, also for an empty result. Leaving the loop early frees the connection.
+    */
+   streamRows (params: { query: string } & antares.QueryParams): AsyncGenerator<RowsBatch>;
+}
+
 export interface DataSummaryCapability {
    /** What each column of the result of a query contains */
    getDataSummary (params: { query: string } & antares.QueryParams): Promise<DataSummary>;
@@ -218,6 +239,24 @@ export interface ExtensionsCapability {
    getExtensions (): Promise<ServerExtension[]>;
    /** Loads an extension until the disconnection, and returns what it is */
    loadExtension (params: LoadExtensionParams): Promise<SavedExtension>;
+}
+
+export interface ExplainCapability {
+   /** Plan of a query on the connection of its tab; with `analyze` the query runs */
+   explainQuery (params: ExplainParams): Promise<QueryPlan>;
+}
+
+export interface IdentitySyncCapability {
+   /**
+    * Moves the counters that number the columns (sequences, identities) past their highest value, if behind: the
+    * values written in them don't move it in every engine, and the next numbered row would take one of them.
+    */
+   syncIdentities (params: { schema: string; table: string; columns: string[] }): Promise<void>;
+}
+
+export interface TableTransactionsCapability {
+   /** False when the storage of the table can't undo what was written (MyISAM): engines without it always can */
+   hasTransactions (params: { schema: string; table: string }): Promise<boolean>;
 }
 
 export interface Capabilities {
@@ -239,9 +278,13 @@ export interface Capabilities {
    sequences: SequencesCapability;
    dataFiles: DataFilesCapability;
    parquetExport: ParquetExportCapability;
+   streamRows: StreamRowsCapability;
    dataSummary: DataSummaryCapability;
    attachDatabases: AttachDatabasesCapability;
    extensions: ExtensionsCapability;
+   explain: ExplainCapability;
+   identitySync: IdentitySyncCapability;
+   tableTransactions: TableTransactionsCapability;
 }
 
 export type Capability = keyof Capabilities;
@@ -266,10 +309,19 @@ export const capabilityMethods: { [K in Capability]: (keyof Capabilities[K])[] }
    sequences: ['getSequenceInformations', 'createSequence', 'alterSequence', 'dropSequence'],
    dataFiles: ['getDataFileQuery', 'previewDataFile', 'createTableFromFile'],
    parquetExport: ['exportParquet'],
+   streamRows: ['streamRows'],
    dataSummary: ['getDataSummary'],
    attachDatabases: ['getAttachedDatabases', 'attachDatabase', 'detachDatabase'],
-   extensions: ['getExtensions', 'loadExtension']
+   extensions: ['getExtensions', 'loadExtension'],
+   explain: ['explainQuery'],
+   identitySync: ['syncIdentities'],
+   tableTransactions: ['hasTransactions']
 };
+
+/** Whether what is written into a table can be undone: true for the engines that don't say otherwise */
+export async function tableHasTransactions (client: DatabaseClient, params: { schema: string; table: string }) {
+   return hasCapability(client, 'tableTransactions') ? await client.hasTransactions(params) : true;
+}
 
 export function hasCapability<K extends Capability> (client: DatabaseClient, capability: K): client is DatabaseClient & Capabilities[K] {
    // eslint-disable-next-line @typescript-eslint/no-explicit-any

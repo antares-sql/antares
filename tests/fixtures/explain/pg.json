@@ -1,0 +1,240 @@
+[
+  {
+    "Plan": {
+      "Node Type": "Limit",
+      "Parallel Aware": false,
+      "Async Capable": false,
+      "Startup Cost": 385.24,
+      "Total Cost": 385.26,
+      "Plan Rows": 10,
+      "Plan Width": 76,
+      "Plans": [
+        {
+          "Node Type": "Aggregate",
+          "Strategy": "Plain",
+          "Partial Mode": "Simple",
+          "Parent Relationship": "InitPlan",
+          "Subplan Name": "InitPlan 1 (returns $0)",
+          "Parallel Aware": false,
+          "Async Capable": false,
+          "Startup Cost": 100.5,
+          "Total Cost": 100.51,
+          "Plan Rows": 1,
+          "Plan Width": 32,
+          "Plans": [
+            {
+              "Node Type": "Seq Scan",
+              "Parent Relationship": "Outer",
+              "Parallel Aware": false,
+              "Async Capable": false,
+              "Relation Name": "film",
+              "Alias": "film",
+              "Startup Cost": 0,
+              "Total Cost": 98,
+              "Plan Rows": 1000,
+              "Plan Width": 2
+            }
+          ]
+        },
+        {
+          "Node Type": "Sort",
+          "Parent Relationship": "Outer",
+          "Parallel Aware": false,
+          "Async Capable": false,
+          "Startup Cost": 284.72,
+          "Total Cost": 284.84,
+          "Plan Rows": 48,
+          "Plan Width": 76,
+          "Sort Key": [
+            "(count(r.rental_id)) DESC"
+          ],
+          "Plans": [
+            {
+              "Node Type": "Aggregate",
+              "Strategy": "Sorted",
+              "Partial Mode": "Simple",
+              "Parent Relationship": "Outer",
+              "Parallel Aware": false,
+              "Async Capable": false,
+              "Startup Cost": 282.72,
+              "Total Cost": 283.69,
+              "Plan Rows": 48,
+              "Plan Width": 76,
+              "Group Key": [
+                "f.film_id",
+                "c.name"
+              ],
+              "Plans": [
+                {
+                  "Node Type": "Sort",
+                  "Parent Relationship": "Outer",
+                  "Parallel Aware": false,
+                  "Async Capable": false,
+                  "Startup Cost": 282.72,
+                  "Total Cost": 282.84,
+                  "Plan Rows": 49,
+                  "Plan Width": 72,
+                  "Sort Key": [
+                    "f.film_id",
+                    "c.name"
+                  ],
+                  "Plans": [
+                    {
+                      "Node Type": "Nested Loop",
+                      "Parent Relationship": "Outer",
+                      "Parallel Aware": false,
+                      "Async Capable": false,
+                      "Join Type": "Left",
+                      "Startup Cost": 124.99,
+                      "Total Cost": 281.34,
+                      "Plan Rows": 49,
+                      "Plan Width": 72,
+                      "Inner Unique": false,
+                      "Plans": [
+                        {
+                          "Node Type": "Hash Join",
+                          "Parent Relationship": "Outer",
+                          "Parallel Aware": false,
+                          "Async Capable": false,
+                          "Join Type": "Right",
+                          "Startup Cost": 124.71,
+                          "Total Cost": 243.84,
+                          "Plan Rows": 14,
+                          "Plan Width": 72,
+                          "Inner Unique": false,
+                          "Hash Cond": "(i.film_id = f.film_id)",
+                          "Plans": [
+                            {
+                              "Node Type": "Seq Scan",
+                              "Parent Relationship": "Outer",
+                              "Parallel Aware": false,
+                              "Async Capable": false,
+                              "Relation Name": "inventory",
+                              "Alias": "i",
+                              "Startup Cost": 0,
+                              "Total Cost": 101.81,
+                              "Plan Rows": 4581,
+                              "Plan Width": 8
+                            },
+                            {
+                              "Node Type": "Hash",
+                              "Parent Relationship": "Inner",
+                              "Parallel Aware": false,
+                              "Async Capable": false,
+                              "Startup Cost": 124.67,
+                              "Total Cost": 124.67,
+                              "Plan Rows": 3,
+                              "Plan Width": 68,
+                              "Plans": [
+                                {
+                                  "Node Type": "Nested Loop",
+                                  "Parent Relationship": "Outer",
+                                  "Parallel Aware": false,
+                                  "Async Capable": false,
+                                  "Join Type": "Inner",
+                                  "Startup Cost": 105.67,
+                                  "Total Cost": 124.67,
+                                  "Plan Rows": 3,
+                                  "Plan Width": 68,
+                                  "Inner Unique": true,
+                                  "Plans": [
+                                    {
+                                      "Node Type": "Hash Join",
+                                      "Parent Relationship": "Outer",
+                                      "Parallel Aware": false,
+                                      "Async Capable": false,
+                                      "Join Type": "Inner",
+                                      "Startup Cost": 105.54,
+                                      "Total Cost": 124.17,
+                                      "Plan Rows": 3,
+                                      "Plan Width": 40,
+                                      "Inner Unique": true,
+                                      "Hash Cond": "(fc.film_id = f.film_id)",
+                                      "Plans": [
+                                        {
+                                          "Node Type": "Seq Scan",
+                                          "Parent Relationship": "Outer",
+                                          "Parallel Aware": false,
+                                          "Async Capable": false,
+                                          "Relation Name": "film_category",
+                                          "Alias": "fc",
+                                          "Startup Cost": 0,
+                                          "Total Cost": 16,
+                                          "Plan Rows": 1000,
+                                          "Plan Width": 8
+                                        },
+                                        {
+                                          "Node Type": "Hash",
+                                          "Parent Relationship": "Inner",
+                                          "Parallel Aware": false,
+                                          "Async Capable": false,
+                                          "Startup Cost": 105.5,
+                                          "Total Cost": 105.5,
+                                          "Plan Rows": 3,
+                                          "Plan Width": 36,
+                                          "Plans": [
+                                            {
+                                              "Node Type": "Seq Scan",
+                                              "Parent Relationship": "Outer",
+                                              "Parallel Aware": false,
+                                              "Async Capable": false,
+                                              "Relation Name": "film",
+                                              "Alias": "f",
+                                              "Startup Cost": 0,
+                                              "Total Cost": 105.5,
+                                              "Plan Rows": 3,
+                                              "Plan Width": 36,
+                                              "Filter": "((rating = ANY ('{PG,R}'::mpaa_rating[])) AND ((length)::numeric > $0))"
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "Node Type": "Index Scan",
+                                      "Parent Relationship": "Inner",
+                                      "Parallel Aware": false,
+                                      "Async Capable": false,
+                                      "Scan Direction": "Forward",
+                                      "Index Name": "category_pkey",
+                                      "Relation Name": "category",
+                                      "Alias": "c",
+                                      "Startup Cost": 0.14,
+                                      "Total Cost": 0.16,
+                                      "Plan Rows": 1,
+                                      "Plan Width": 36,
+                                      "Index Cond": "(category_id = fc.category_id)"
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "Node Type": "Index Scan",
+                          "Parent Relationship": "Inner",
+                          "Parallel Aware": false,
+                          "Async Capable": false,
+                          "Scan Direction": "Forward",
+                          "Index Name": "idx_fk_inventory_id",
+                          "Relation Name": "rental",
+                          "Alias": "r",
+                          "Startup Cost": 0.29,
+                          "Total Cost": 1.88,
+                          "Plan Rows": 80,
+                          "Plan Width": 8,
+                          "Index Cond": "(inventory_id = i.inventory_id)"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+]

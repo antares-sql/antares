@@ -29,10 +29,25 @@
          @close="isAllConnectionsModal = false"
       />
 
-      <ModalExportSchema
-         v-if="isExportSchemaModal"
-         @close="hideExportModal"
-      />
+      <!-- Dialogs of the background tasks: minimized ones stay mounted, hidden -->
+      <template v-for="dialog in taskDialogs" :key="dialog.key">
+         <ModalExportSchema
+            v-if="dialog.type === 'export'"
+            :dialog-key="dialog.key"
+            :uid="dialog.uid"
+            :schema="dialog.schema"
+            :table="dialog.table"
+         />
+         <ModalImportSchema
+            v-else
+            :dialog-key="dialog.key"
+            :uid="dialog.uid"
+            :schema="dialog.schema"
+            :file="dialog.file"
+         />
+      </template>
+      <ModalTasks v-if="isTasksModal" @close="hideTasksModal" />
+      <ModalTasksStopConfirm v-if="stopConfirm" />
       <ModalSshHostKey />
       <InputContextMenu
          v-if="inputContext"
@@ -51,8 +66,12 @@ import { useI18n } from 'vue-i18n';
 
 import InputContextMenu from '@/components/InputContextMenu.vue';
 import ModalExportSchema from '@/components/ModalExportSchema.vue';
+import ModalImportSchema from '@/components/ModalImportSchema.vue';
 import ModalSshHostKey from '@/components/ModalSshHostKey.vue';
+import ModalTasks from '@/components/ModalTasks.vue';
+import ModalTasksStopConfirm from '@/components/ModalTasksStopConfirm.vue';
 import TheSettingBar from '@/components/TheSettingBar.vue';
+import { useTaskNotifications } from '@/composables/useTaskNotifications';
 import { localeDirection } from '@/i18n/supported-locales';
 import { installTabRequests } from '@/libs/ai/tabActionsDeps';
 import { editorFontSizeCss } from '@/libs/editor/themes';
@@ -62,8 +81,8 @@ import { titleBarOverlayColors } from '@/libs/themes/titleBarColors';
 import { useApplicationStore } from '@/stores/application';
 import { useConnectionsStore } from '@/stores/connections';
 import { useNotificationsStore } from '@/stores/notifications';
-import { useSchemaExportStore } from '@/stores/schemaExport';
 import { uiFontSizes, useSettingsStore } from '@/stores/settings';
+import { useTasksStore } from '@/stores/tasks';
 import { useThemesStore } from '@/stores/themes';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
@@ -105,9 +124,10 @@ const { getSelected: selectedWorkspace } = storeToRefs(workspacesStore);
 
 const { checkVersionUpdate } = applicationStore;
 
-const schemaExportStore = useSchemaExportStore();
-const { hideExportModal } = schemaExportStore;
-const { isExportModal: isExportSchemaModal } = storeToRefs(schemaExportStore);
+const tasksStore = useTasksStore();
+const { dialogs: taskDialogs, isTasksModal, stopConfirm } = storeToRefs(tasksStore);
+const { hideTasksModal } = tasksStore;
+useTaskNotifications();
 
 const consoleStore = useConsoleStore();
 
@@ -150,6 +170,8 @@ watch(uiFontSize, () => {
 onMounted(syncTitleBar);
 
 onMounted(() => {
+   tasksStore.init();
+
    const { storageError } = connectionsStore;
    if (storageError) {
       useNotificationsStore().addNotification({
@@ -185,6 +207,15 @@ onMounted(() => {
    });
 
    // Like the settings button: always on General, not on the tab chosen last by another path
+   ipcRenderer.on('open-tasks', () => {
+      tasksStore.showTasksModal();
+   });
+
+   // The window is closing while background tasks run
+   ipcRenderer.on('confirm-close-with-tasks', () => {
+      tasksStore.confirmClose();
+   });
+
    ipcRenderer.on('open-settings', () => {
       applicationStore.showSettingModal('general');
    });

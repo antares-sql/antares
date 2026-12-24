@@ -1,0 +1,194 @@
+{
+  "query_block": {
+    "select_id": 1,
+    "cost_info": {
+      "query_cost": "673.60"
+    },
+    "ordering_operation": {
+      "using_filesort": true,
+      "grouping_operation": {
+        "using_temporary_table": true,
+        "using_filesort": false,
+        "nested_loop": [
+          {
+            "table": {
+              "table_name": "f",
+              "access_type": "ALL",
+              "possible_keys": [
+                "PRIMARY"
+              ],
+              "rows_examined_per_scan": 1000,
+              "rows_produced_per_join": 133,
+              "filtered": "13.33",
+              "cost_info": {
+                "read_cost": "63.00",
+                "eval_cost": "13.33",
+                "prefix_cost": "103.00",
+                "data_read_per_join": "71K"
+              },
+              "used_columns": [
+                "film_id",
+                "title",
+                "length",
+                "rating"
+              ],
+              "attached_condition": "((`sakila`.`f`.`rating` in ('PG','R')) and (`sakila`.`f`.`length` > (/* select#2 */ select avg(`sakila`.`film`.`length`) from `sakila`.`film`)))",
+              "attached_subqueries": [
+                {
+                  "dependent": false,
+                  "cacheable": true,
+                  "query_block": {
+                    "select_id": 2,
+                    "cost_info": {
+                      "query_cost": "103.00"
+                    },
+                    "table": {
+                      "table_name": "film",
+                      "access_type": "ALL",
+                      "rows_examined_per_scan": 1000,
+                      "rows_produced_per_join": 1000,
+                      "filtered": "100.00",
+                      "cost_info": {
+                        "read_cost": "3.00",
+                        "eval_cost": "100.00",
+                        "prefix_cost": "103.00",
+                        "data_read_per_join": "539K"
+                      },
+                      "used_columns": [
+                        "length"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "table": {
+              "table_name": "fc",
+              "access_type": "ref",
+              "possible_keys": [
+                "PRIMARY",
+                "fk_film_category_category"
+              ],
+              "key": "PRIMARY",
+              "used_key_parts": [
+                "film_id"
+              ],
+              "key_length": "2",
+              "ref": [
+                "sakila.f.film_id"
+              ],
+              "rows_examined_per_scan": 1,
+              "rows_produced_per_join": 133,
+              "filtered": "100.00",
+              "using_index": true,
+              "cost_info": {
+                "read_cost": "33.33",
+                "eval_cost": "13.33",
+                "prefix_cost": "149.66",
+                "data_read_per_join": "2K"
+              },
+              "used_columns": [
+                "film_id",
+                "category_id"
+              ]
+            }
+          },
+          {
+            "table": {
+              "table_name": "c",
+              "access_type": "eq_ref",
+              "possible_keys": [
+                "PRIMARY"
+              ],
+              "key": "PRIMARY",
+              "used_key_parts": [
+                "category_id"
+              ],
+              "key_length": "1",
+              "ref": [
+                "sakila.fc.category_id"
+              ],
+              "rows_examined_per_scan": 1,
+              "rows_produced_per_join": 133,
+              "filtered": "100.00",
+              "cost_info": {
+                "read_cost": "33.33",
+                "eval_cost": "13.33",
+                "prefix_cost": "196.32",
+                "data_read_per_join": "14K"
+              },
+              "used_columns": [
+                "category_id",
+                "name"
+              ]
+            }
+          },
+          {
+            "table": {
+              "table_name": "i",
+              "access_type": "ref",
+              "possible_keys": [
+                "idx_fk_film_id"
+              ],
+              "key": "idx_fk_film_id",
+              "used_key_parts": [
+                "film_id"
+              ],
+              "key_length": "2",
+              "ref": [
+                "sakila.f.film_id"
+              ],
+              "rows_examined_per_scan": 4,
+              "rows_produced_per_join": 637,
+              "filtered": "100.00",
+              "using_index": true,
+              "cost_info": {
+                "read_cost": "33.41",
+                "eval_cost": "63.75",
+                "prefix_cost": "293.48",
+                "data_read_per_join": "9K"
+              },
+              "used_columns": [
+                "inventory_id",
+                "film_id"
+              ]
+            }
+          },
+          {
+            "table": {
+              "table_name": "r",
+              "access_type": "ref",
+              "possible_keys": [
+                "idx_fk_inventory_id"
+              ],
+              "key": "idx_fk_inventory_id",
+              "used_key_parts": [
+                "inventory_id"
+              ],
+              "key_length": "3",
+              "ref": [
+                "sakila.i.inventory_id"
+              ],
+              "rows_examined_per_scan": 3,
+              "rows_produced_per_join": 2204,
+              "filtered": "100.00",
+              "using_index": true,
+              "cost_info": {
+                "read_cost": "159.71",
+                "eval_cost": "220.40",
+                "prefix_cost": "673.60",
+                "data_read_per_join": "68K"
+              },
+              "used_columns": [
+                "rental_id",
+                "inventory_id"
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}

@@ -67,12 +67,14 @@ export interface PaletteContext {
       /** Tools of the workspace tools menu the engine has (customizations) */
       tools: { usersManagement: boolean; processesList: boolean; variables: boolean; attachedDatabases: boolean; extensions: boolean };
       readonly: boolean;
+      /** The engine explains queries (customizations) */
+      explain?: boolean;
       /** Schema selected in the explorer (breadcrumbs), null when none is */
       schema: string | null;
       /** It's of an attached database: nothing to do on it but reading */
       isAttachedSchema: boolean;
       /** Explorer features the engine has (customizations) */
-      explorer: { schemas: boolean; schemaExport: boolean; schemaImport: boolean; dataFiles: boolean };
+      explorer: { schemas: boolean; schemaExport: boolean; schemaImport: boolean; dataFiles: boolean; dataImport?: boolean };
       /** Element types the engine can create (customizations <element>Add), see CREATABLE_ELEMENTS */
       creatable: string[];
       /** What the engine calls its functions (customizations) */
@@ -109,6 +111,7 @@ const WORKSPACE_COMMANDS: Record<string, (s: Selected) => boolean> = {
    'prev-tab': s => s.tabs.length > 1,
    'run-or-reload': s => isQueryTab(s) || isDataTab(s) || s.selectedTabType === 'schema-diagram',
    'run-query-at-cursor': isQueryTab,
+   'explain-query': s => isQueryTab(s) && !!s.explain,
    'format-query': isQueryTab,
    'kill-query': isQueryTab,
    'clear-query': isQueryTab,
@@ -130,6 +133,7 @@ const isCommandAvailable = (event: string, ctx: PaletteContext) => {
 const COMMAND_ICONS: Record<string, string> = {
    'run-or-reload': 'play',
    'run-query-at-cursor': 'play',
+   'explain-query': 'list+search',
    'open-new-tab': 'plus',
    'close-tab': 'x',
    'reopen-closed-tab': 'undo',
@@ -151,6 +155,7 @@ const COMMAND_ICONS: Record<string, string> = {
    'create-connection': 'plus',
    'open-settings': 'cog',
    'open-scratchpad': 'notebook',
+   'open-tasks': 'tasks',
    setFullScreen: 'fit',
    setZoomIn: 'zoom-in',
    setZoomOut: 'zoom-out',
@@ -178,7 +183,7 @@ const EXPLORER_COMMANDS: { event: string; i18n: string; icon: string; onSchema?:
    { event: 'disconnect-workspace', i18n: 'connection.disconnect', icon: 'power' },
    { event: 'create-new-schema', i18n: 'database.createNewSchema', icon: 'database+plus', available: s => s.explorer.schemas },
    { event: 'open-data-file', i18n: 'database.openDataFile', icon: 'file-text+arrow', available: s => s.explorer.dataFiles },
-   { event: 'create-table-from-file', i18n: 'database.newTableFromFile', icon: 'table+down', onSchema: true, available: s => s.explorer.dataFiles && !s.readonly },
+   { event: 'create-table-from-file', i18n: 'database.newTableFromFile', icon: 'table+down', onSchema: true, available: s => (s.explorer.dataFiles || s.explorer.dataImport) && !s.readonly },
    { event: 'open-schema-diagram', i18n: 'database.schemaDiagram', icon: 'diagram', onSchema: true },
    { event: 'export-schema', i18n: 'database.exportSchema', icon: 'database+up', onSchema: true, available: s => s.explorer.schemaExport },
    { event: 'import-schema', i18n: 'database.importSchema', icon: 'database+down', onSchema: true, available: s => s.explorer.schemaImport && !s.readonly }

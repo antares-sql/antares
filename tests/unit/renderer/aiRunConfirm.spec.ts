@@ -18,6 +18,10 @@ describe('AI run confirmation', () => {
       expect(need('UPDATE actor SET first_name = \'x\'')).toEqual({ kind: 'type', names: ['actor'] });
    });
 
+   it('explain analyze of a delete without where needs the table name', () => {
+      expect(need('EXPLAIN ANALYZE DELETE FROM users')).toEqual({ kind: 'type', names: ['users'] });
+   });
+
    it('several destructive statements need every name once', () => {
       expect(need('DROP TABLE a; TRUNCATE b; DELETE FROM a')).toEqual({ kind: 'type', names: ['a', 'b'] });
    });

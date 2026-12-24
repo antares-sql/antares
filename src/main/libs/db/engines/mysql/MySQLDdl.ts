@@ -464,4 +464,9 @@ export class MySQLDdl extends DdlGenerator {
    killProcess (id: number): string {
       return `KILL ${id}`;
    }
+
+   /** Stops only the statement: the connection, its session and its open transaction stay */
+   killQuery (id: number): string {
+      return `KILL QUERY ${id}`;
+   }
 }

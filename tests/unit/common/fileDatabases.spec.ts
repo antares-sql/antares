@@ -25,6 +25,8 @@ describe('data files', () => {
       expect(tableNameOf(duckdb, 'C:\\dati\\Vendite 2024 (1).csv.gz')).toBe('Vendite_2024_1');
       expect(tableNameOf(duckdb, '/tmp/città.v2.parquet')).toBe('città_v2');
       expect(tableNameOf(duckdb, '/tmp/().csv')).toBe('data');
+      // Engines that only import the files
+      expect(tableNameOf({ dataImport: ['csv', 'csv.gz'] }, 'C:\\dati\\products.csv.gz')).toBe('products');
    });
 });
 

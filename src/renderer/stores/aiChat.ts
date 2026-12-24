@@ -1,4 +1,4 @@
-import { AiAgentConfig, AiContextChipId, AiModelOption, AiModelState } from 'common/interfaces/ai';
+import { AiAgentConfig, AiContextChipId, AiModelOption, AiModelState, AiPromptBlock } from 'common/interfaces/ai';
 import { uidGen } from 'common/libs/uidGen';
 import { defineStore } from 'pinia';
 
@@ -85,7 +85,8 @@ export const useAiChatStore = defineStore('aiChat', {
          this.models[agentId] = models;
       },
 
-      async send (uid: string, text: string) {
+      /** `about`: what the message is about, given to the agent before the text (not shown in the chat) */
+      async send (uid: string, text: string, about: AiPromptBlock[] = []) {
          const agent = chatDeps.agent();
          const context = chatDeps.workspaceContext(uid);
          if (!agent || !context || !text.trim() || this.chat(uid).busy) return;
@@ -113,7 +114,8 @@ export const useAiChatStore = defineStore('aiChat', {
                .filter((m: AiMention) => m.kind === 'tab')
                .map((m: AiMention) => context.queryTabs?.find(t => t.uid === m.id))
                .filter(Boolean),
-            history
+            history,
+            context: about
          });
          this.mentions[uid] = [];
 

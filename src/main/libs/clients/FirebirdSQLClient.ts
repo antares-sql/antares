@@ -1,17 +1,20 @@
 import { FLOAT, NUMBER } from 'common/fieldTypes';
 import * as antares from 'common/interfaces/antares';
+import { ExplainParams, QueryPlan } from 'common/interfaces/explain';
+import { parseFirebirdPlan } from 'common/libs/explain/firebird';
 import { removeComments } from 'common/libs/sqlUtils';
 import * as firebird from 'node-firebird';
 import * as path from 'path';
 
-import { DatabaseClient, DatabasesCapability, DbConfigCapability, RoutinesCapability, UsersCapability } from '../db/core/contracts';
+import { batchRows, STREAM_BATCH_SIZE } from '../db/core/batchRows';
+import { DatabaseClient, DatabasesCapability, DbConfigCapability, ExplainCapability, IdentitySyncCapability, RoutinesCapability, RowsBatch, StreamedField, StreamRowsCapability, UsersCapability } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
 import { maskSecrets, trimmed } from '../db/core/users';
 import { FirebirdConnections } from '../db/engines/firebird/FirebirdConnections';
 import { FirebirdDdl } from '../db/engines/firebird/FirebirdDdl';
 import { FirebirdDialect } from '../db/engines/firebird/FirebirdDialect';
-import { ConfigRow, firebirdErrorHints, mapFirebirdConfig, mapFirebirdDatabaseInfo } from '../db/engines/firebird/FirebirdParsers';
+import { ConfigRow, firebirdErrorHints, mapFirebirdConfig, mapFirebirdDatabaseInfo, TriggerGenerator, triggerGenerators } from '../db/engines/firebird/FirebirdParsers';
 import { FirebirdUsers } from '../db/engines/firebird/FirebirdUsers';
 import { BaseClient } from './BaseClient';
 
@@ -55,7 +58,7 @@ const unwrapParentheses = (source: string) => {
    return trimmed.startsWith('(') && trimmed.endsWith(')') ? trimmed.slice(1, -1).trim() : trimmed;
 };
 
-export class FirebirdSQLClient extends BaseClient implements DatabaseClient, DatabasesCapability, DbConfigCapability, RoutinesCapability, UsersCapability {
+export class FirebirdSQLClient extends BaseClient implements DatabaseClient, DatabasesCapability, DbConfigCapability, RoutinesCapability, UsersCapability, StreamRowsCapability, IdentitySyncCapability, ExplainCapability {
    protected readonly _ddl = new FirebirdDdl();
    protected readonly _dialect = new FirebirdDialect();
    private readonly _users = new FirebirdUsers();
@@ -398,6 +401,108 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
 
    async getTableOptions ({ table }: { table: string }) {
       return { name: table };
+   }
+
+   /** The plan of Firebird is read when the statement is prepared: nothing runs, and the statement is dropped afterwards */
+   async explainQuery ({ query, tabUid, autocommit }: ExplainParams): Promise<QueryPlan> {
+      const statement = query.trim().replace(/;\s*$/, '');
+      this._logger({ cUid: this._cUid, content: statement, level: 'query' });
+      const lease = await this._connections.acquire({ tabUid, autocommit });
+
+      try {
+         const target = lease.connection;
+         // A tab in manual commit prepares in its own transaction, the others in one rolled back afterwards
+         const tabTransaction = !('detach' in target);
+         const transaction = tabTransaction
+            ? target as firebird.Transaction
+            : await new Promise<firebird.Transaction>((resolve, reject) => {
+               (target as firebird.Database).transaction(firebird.ISOLATION_READ_COMMITTED_READ_ONLY, (err, tr) => err ? reject(err) : resolve(tr));
+            });
+
+         try {
+            const plan = await new Promise<string>((resolve, reject) => {
+               // eslint-disable-next-line @typescript-eslint/no-explicit-any
+               (transaction as any).connection.prepare(transaction, statement, true, (err: Error, prepared: { plan?: string; drop: (cb: () => void) => void }) => {
+                  if (err) return reject(err);
+                  const text = prepared.plan;
+                  prepared.drop(() => resolve(text));
+               });
+            });
+            if (!plan) throw new Error('Firebird gave no plan for this statement');
+            return parseFirebirdPlan(plan);
+         }
+         finally {
+            if (!tabTransaction) await new Promise<void>(resolve => transaction.rollback(() => resolve()));
+         }
+      }
+      finally {
+         lease.release();
+      }
+   }
+
+   async syncIdentities ({ table, columns }: { schema: string; table: string; columns: string[] }) {
+      let byTriggers: Map<string, TriggerGenerator>;
+      for (const column of columns) {
+         const { rows: [identity] } = await this.raw<antares.QueryResult<{ GEN: string; INCREMENT: number }>>(`
+            SELECT TRIM(f.RDB$GENERATOR_NAME) AS GEN, g.RDB$GENERATOR_INCREMENT AS INCREMENT
+            FROM RDB$RELATION_FIELDS f
+            JOIN RDB$GENERATORS g ON g.RDB$GENERATOR_NAME = f.RDB$GENERATOR_NAME
+            WHERE f.RDB$RELATION_NAME = ${this._str(table)} AND f.RDB$FIELD_NAME = ${this._str(column)} AND f.RDB$IDENTITY_TYPE IS NOT NULL
+         `);
+         if (!identity) {
+            byTriggers ??= await this._triggerGenerators(table);
+            if (byTriggers.has(column)) await this._syncTriggerGenerator(table, column, byTriggers.get(column));
+            continue;
+         }
+         if (Number(identity.INCREMENT) <= 0) continue;
+
+         const read = async () => {
+            const { rows: [row] } = await this.raw<antares.QueryResult<{ TOP: string | null; CURRENT_ID: string }>>(`
+               SELECT CAST(MAX(${this._id(column)}) AS VARCHAR(40)) AS TOP, CAST(GEN_ID(${this._id(identity.GEN)}, 0) AS VARCHAR(40)) AS CURRENT_ID
+               FROM ${this._id(table)}
+            `);
+            return { top: row.TOP === null ? null : BigInt(row.TOP), current: BigInt(row.CURRENT_ID) };
+         };
+         const increment = BigInt(identity.INCREMENT);
+         const { top, current } = await read();
+         if (top === null || current + increment > top) continue; // The next value already comes after
+
+         const restart = (value: bigint) => this.raw(`ALTER TABLE ${this._id(table)} ALTER COLUMN ${this._id(column)} RESTART WITH ${value}`);
+         await restart(top);
+         // Firebird 3 gives the value after the one of RESTART WITH, Firebird 4+ that one itself
+         if ((await read()).current < top) await restart(top + increment);
+      }
+   }
+
+   /** Generators that the active BEFORE INSERT triggers of a table give to its columns */
+   private async _triggerGenerators (table: string) {
+      const { rows } = await this.raw<antares.QueryResult<{ SOURCE: string | null }>>(`
+         SELECT RDB$TRIGGER_SOURCE AS SOURCE FROM RDB$TRIGGERS
+         WHERE RDB$RELATION_NAME = ${this._str(table)} AND RDB$TRIGGER_TYPE IN (1, 17, 25, 113)
+         AND COALESCE(RDB$TRIGGER_INACTIVE, 0) = 0 AND COALESCE(RDB$SYSTEM_FLAG, 0) = 0
+         ORDER BY RDB$TRIGGER_SEQUENCE
+      `);
+      const generators = new Map<string, TriggerGenerator>();
+      for (const { SOURCE } of rows) {
+         for (const [column, generator] of triggerGenerators(SOURCE || ''))
+            if (!generators.has(column)) generators.set(column, generator);
+      }
+      return generators;
+   }
+
+   /** Moves a generator up to the highest value of the column: the next row takes the one after */
+   private async _syncTriggerGenerator (table: string, column: string, { generator, step }: TriggerGenerator) {
+      const { rows: [row] } = await this.raw<antares.QueryResult<{ TOP: string | null; CURRENT_ID: string; INCREMENT: number | null }>>(`
+         SELECT CAST(MAX(t.${this._id(column)}) AS VARCHAR(40)) AS TOP, CAST(GEN_ID(${this._id(generator)}, 0) AS VARCHAR(40)) AS CURRENT_ID,
+            (SELECT RDB$GENERATOR_INCREMENT FROM RDB$GENERATORS WHERE RDB$GENERATOR_NAME = ${this._str(generator)}) AS INCREMENT
+         FROM ${this._id(table)} t
+      `);
+      const increment = BigInt(step ?? row.INCREMENT ?? 1);
+      if (row.TOP === null || increment <= 0n) return;
+      const top = BigInt(row.TOP);
+      const current = BigInt(row.CURRENT_ID);
+      if (current + increment > top) return; // The next value already comes after
+      await this.raw(`SELECT GEN_ID(${this._id(generator)}, ${top - current}) FROM RDB$DATABASE`);
    }
 
    async getTableIndexes ({ table }: { schema: string; table: string }) {
@@ -1173,5 +1278,70 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
 
    getCollations (): null[] {
       return [];
+   }
+
+   /**
+    * Columns of a query without reading its rows: the stream of the driver doesn't give them. A query that can't be
+    * a derived table (a CTE on old servers) gives them through its first row, the rows after it read and dropped
+    */
+   private async _streamFields (query: string, args: antares.QueryParams): Promise<StreamedField[]> {
+      const select = query.trim().replace(/;+\s*$/, '');
+      const params = { ...args, split: false, logContent: query };
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const result: any = await this.raw(`SELECT FIRST 0 * FROM (${select}) "ANTARES_ROWS"`, params)
+         .catch(() => this.raw(select, { ...params, maxRows: 1 }));
+      return (result.fields ?? []).map((field: StreamedField) => ({ name: field.name, type: field.type, length: field.length }));
+   }
+
+   async * streamRows ({ query, ...args }: { query: string } & antares.QueryParams): AsyncGenerator<RowsBatch> {
+      args = { autocommit: true, ...args };
+      const fields = await this._streamFields(query, args);
+      this._logger({ cUid: this._cUid, content: query, level: 'query' });
+      const lease = await this._connections.acquire(args);
+
+      try {
+         // eslint-disable-next-line @typescript-eslint/no-explicit-any
+         const stream = (lease.connection as any).queryStream(query, [], { asObject: false, highWaterMark: STREAM_BATCH_SIZE });
+         let isRead = false;
+
+         try {
+            let hasRows = false;
+            for await (const rows of batchRows<unknown[]>(stream)) {
+               hasRows = true;
+               // As raw(): octets as binary strings, BLOBs as bytes (read here by the driver, or on demand), times of the day
+               const blobs = fields.map(field => /BLOB/.test(field.type ?? ''));
+               for (const row of rows) {
+                  for (let i = 0; i < row.length; i++) {
+                     const value = row[i];
+                     if (Buffer.isBuffer(value)) row[i] = blobs[i] ? value : value.toString('binary');
+                     else if (value instanceof Date && fields[i]?.type === 'TIME') row[i] = timeOfDay(value);
+                     else if (typeof value === 'function') row[i] = await this._readBlob(value as Parameters<FirebirdSQLClient['_readBlob']>[0]);
+                  }
+               }
+               yield { fields, rows };
+            }
+            isRead = true;
+            if (!hasRows) yield { fields, rows: [] };
+         }
+         finally {
+            // Stops the fetch and frees the statement
+            if (!isRead) stream.destroy();
+         }
+      }
+      finally {
+         lease.release();
+      }
+   }
+
+   // eslint-disable-next-line @typescript-eslint/no-explicit-any
+   private _readBlob (read: (callback: (err: any, name: string, event: any) => void) => void) {
+      return new Promise<Buffer>((resolve, reject) => {
+         read((err, _name, event) => {
+            if (err) return reject(err);
+            const chunks: Buffer[] = [];
+            event.on('data', (chunk: Buffer) => chunks.push(chunk));
+            event.on('end', () => resolve(Buffer.concat(chunks)));
+         });
+      });
    }
 }

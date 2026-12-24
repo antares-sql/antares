@@ -42,6 +42,15 @@ export function resolveAiPolicy (policy?: Partial<AiConnectionPolicy>): AiConnec
 
 export const isAiEnabled = (policy: AiConnectionPolicy) => policy.preset !== 'off';
 
+/**
+ * Whether a bare name (from a query or a plan, without its schema) may be a hidden table: the table part of every
+ * excluded entry counts, whatever its schema. On doubt the name is hidden.
+ */
+export function isExcludedTableName (policy: AiConnectionPolicy, name: string): boolean {
+   const wanted = name.toLowerCase();
+   return policy.excludedTables.some(entry => entry.trim().toLowerCase().split('.').pop() === wanted);
+}
+
 /** Case-insensitive on purpose: on doubt the table is hidden */
 export function isTableExcluded (policy: AiConnectionPolicy, schema: string, table: string): boolean {
    const name = table.toLowerCase();

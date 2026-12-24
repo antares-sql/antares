@@ -1,5 +1,6 @@
 import duckdbTypes from '../data-types/duckdb';
 import { Customizations } from '../interfaces/customizations';
+import { DATA_FILE_TYPES } from '../libs/fileDatabases';
 import { defaults } from './defaults';
 
 /** DuckDB: a file database like SQLite, with schemas, types and catalog closer to PostgreSQL */
@@ -21,13 +22,32 @@ export const customizations: Customizations = {
    fileConnection: true,
    newDatabaseFile: ['duckdb', 'db'],
    memoryDatabase: true,
-   dataFiles: ['parquet', ...['csv', 'tsv', 'json', 'jsonl', 'ndjson'].flatMap(type => [type, `${type}.gz`, `${type}.zst`])],
+   dataFiles: DATA_FILE_TYPES,
+   dataImport: DATA_FILE_TYPES,
+   importTypes: {
+      integer: 'INTEGER',
+      bigint: 'BIGINT',
+      double: 'DOUBLE',
+      decimal: { type: 'DECIMAL', maxPrecision: 38 },
+      text: { type: 'VARCHAR', maxLength: null, long: 'VARCHAR' },
+      boolean: { type: 'BOOLEAN' },
+      date: 'DATE',
+      time: 'TIME',
+      timestamp: 'TIMESTAMP',
+      timestamptz: 'TIMESTAMP WITH TIME ZONE',
+      uuid: 'UUID',
+      blob: 'BLOB',
+      json: null
+   },
    parquetExport: true,
    dataSummary: true,
+   explain: true,
+   explainAnalyze: true,
    attachDatabases: ['duckdb', 'sqlite', 'pg', 'mysql', 'maria'],
    extensions: true,
    readOnlyMode: true,
    cancelQueries: true,
+   cancelAbortsTransaction: true,
    // Structure
    schemas: true,
    schemaDrop: true,

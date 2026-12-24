@@ -170,7 +170,7 @@
                      icon-name="power"
                      :size="18"
                      class="c-hand"
-                     @click="disconnectWorkspace(connection.uid)"
+                     @click="disconnect"
                   />
                </div>
             </span>
@@ -232,12 +232,6 @@
          v-if="isNewDBModal"
          @close="hideNewDBModal"
          @reload="refresh"
-      />
-      <ModalImportSchema
-         v-if="importSchemaName"
-         ref="importModalRef"
-         :selected-schema="importSchemaName"
-         @close="importSchemaName = ''"
       />
       <ModalTableFromFile
          v-if="tableFile"
@@ -314,7 +308,6 @@ import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
-import ModalImportSchema from '@/components/ModalImportSchema.vue';
 import ModalNewSchema from '@/components/ModalNewSchema.vue';
 import ModalTableFromFile from '@/components/ModalTableFromFile.vue';
 import WorkspaceExploreBarDetached from '@/components/WorkspaceExploreBarDetached.vue';
@@ -323,6 +316,7 @@ import MiscFolderContext from '@/components/WorkspaceExploreBarMiscFolderContext
 import WorkspaceExploreBarSchema from '@/components/WorkspaceExploreBarSchema.vue';
 import DatabaseContext from '@/components/WorkspaceExploreBarSchemaContext.vue';
 import TableContext from '@/components/WorkspaceExploreBarTableContext.vue';
+import { useBusyElements } from '@/composables/useBusyElements';
 import { useDataFiles } from '@/composables/useDataFiles';
 import { useTreeNavigation } from '@/composables/useTreeNavigation';
 import Application from '@/ipc-api/Application';
@@ -339,6 +333,7 @@ import { useConsoleStore } from '@/stores/console';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useSchemaExportStore } from '@/stores/schemaExport';
 import { useSettingsStore } from '@/stores/settings';
+import { onTaskEnded, useTasksStore } from '@/stores/tasks';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
@@ -353,6 +348,12 @@ const emit = defineEmits(['show-users', 'show-processes', 'show-variables', 'sho
 
 const { getConnectionName } = useConnectionsStore();
 const { addNotification } = useNotificationsStore();
+const { importReason } = useBusyElements();
+
+/** Asks first if background tasks are using the connection */
+const disconnect = () => {
+   useTasksStore().confirmDisconnect(props.connection.uid, () => disconnectWorkspace(props.connection.uid));
+};
 const { showExportModal } = useSchemaExportStore();
 const { toggleConsole } = useConsoleStore();
 const settingsStore = useSettingsStore();
@@ -383,9 +384,6 @@ const databases: Ref<string[]> = ref([]);
 const schema: Ref<Component & { selectSchema: (name: string) => void; $refs: {schemaAccordion: HTMLDetailsElement} }[]> = ref(null);
 const isRefreshing = ref(false);
 const isNewDBModal = ref(false);
-const importModalRef: Ref<Component & { startImport: (file: string) => void }> = ref(null);
-/** Schema being imported, empty while the import modal is closed */
-const importSchemaName = ref('');
 const localWidth = ref(null);
 const explorebarWidthInterval = ref(null);
 const searchTermInterval = ref(null);
@@ -570,26 +568,31 @@ const openSchemaDiagramTab = (schema = selectedSchema.value) => {
 };
 
 const importSchema = async (schema: string) => {
-   const result = await Application.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'SQL', extensions: ['sql'] }] });
-   if (result && !result.canceled) {
-      importSchemaName.value = schema;
-      await nextTick();
-      importModalRef.value.startImport(result.filePaths[0]);
+   // Shortcut and command palette: the menu item is already disabled
+   const busy = importReason(props.connection.uid);
+   if (busy) {
+      addNotification({ status: 'warning', message: busy });
+      return;
    }
+   const result = await Application.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'SQL', extensions: ['sql'] }] });
+   // A dialog of the background tasks: it can be minimized while the import goes on
+   if (result && !result.canceled)
+      useTasksStore().openDialog({ type: 'import-sql', uid: props.connection.uid, schema, file: result.filePaths[0] });
 };
 
-const { chooseDataFiles } = useDataFiles(props.connection.uid);
+const { chooseTableFile } = useDataFiles(props.connection.uid);
 /** Data file a table is being created from */
 const tableFile = ref<{ schema: string; path: string }>(null);
 
 const createTableFromFile = async (schema = selectedSchema.value) => {
    closeDatabaseContext();
-   const [path] = await chooseDataFiles(t('database.newTableFromFile'));
+   const path = await chooseTableFile(t('database.newTableFromFile'));
    if (path) tableFile.value = { schema, path };
 };
 
 /** The new table is shown in the explorer and opened */
 const onTableFromFile = async (table: string) => {
+   if (!tableFile.value) return;
    const { schema } = tableFile.value;
    tableFile.value = null;
    await refresh();
@@ -602,7 +605,7 @@ const currentSchema = () => workspace.value.breadcrumbs.schema;
 // Emitted by the command palette, handled by the selected workspace only
 const paletteListeners: [string, () => void][] = [
    ['refresh-structure', () => refresh()],
-   ['disconnect-workspace', () => disconnectWorkspace(props.connection.uid)],
+   ['disconnect-workspace', disconnect],
    ['create-new-schema', showNewDBModal],
    ['open-data-file', () => emit('open-data-file')],
    ['open-schema-diagram', () => currentSchema() && openSchemaDiagramTab(currentSchema())],
@@ -621,7 +624,15 @@ const togglePaletteListeners = (enabled: boolean) => {
 };
 
 watch(() => props.isSelected, togglePaletteListeners, { immediate: true });
-onBeforeUnmount(() => togglePaletteListeners(false));
+/** A table created from a file in background (its dialog closed): shown in the explorer when ready */
+const stopRefreshOnImport = onTaskEnded(task => {
+   if (task.kind === 'import-file' && task.uid === props.connection.uid && task.status === 'completed' && !tableFile.value) refresh();
+});
+
+onBeforeUnmount(() => {
+   togglePaletteListeners(false);
+   stopRefreshOnImport();
+});
 
 const openSchemaContext = (payload: { schema: string; event: PointerEvent }) => {
    selectedSchema.value = payload.schema;

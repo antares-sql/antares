@@ -18,7 +18,8 @@ async function connect (bridgeImpl: (uid: string, a: AiTabAction) => Promise<unk
       policy: resolveAiPolicy(policy),
       defaultSchema: null,
       workspaceUid: 'w1',
-      tabs
+      tabs,
+      explain: vi.fn()
    });
    const [ct, st] = InMemoryTransport.createLinkedPair();
    const client = new Client({ name: 't', version: '1' });

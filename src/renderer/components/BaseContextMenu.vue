@@ -399,4 +399,11 @@ onBeforeUnmount(() => {
    filter: grayscale(100%);
    opacity: 0.5;
 }
+
+/* Not available now, with the reason in a tooltip (e.g. in use by a background task): hover still works */
+.context-element.is-busy {
+   filter: grayscale(100%);
+   opacity: 0.5;
+   cursor: not-allowed;
+}
 </style>

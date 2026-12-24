@@ -23,7 +23,7 @@ export interface ChartConfig {
    area?: boolean;
 }
 
-export type ResultView = 'grid' | 'chart';
+export type ResultView = 'grid' | 'chart' | 'plan';
 
 /**
  * A column of the result as the chart sees it: `name` is the grid header (the row key when

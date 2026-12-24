@@ -1,15 +1,22 @@
 import { QueryParams } from 'common/interfaces/antares';
-import { ParquetExportParams, RowsSource } from 'common/interfaces/dataFiles';
+import { DataFileParams, ParquetExportParams, RowsExportParams, RowsSource } from 'common/interfaces/dataFiles';
 import { DataSummaryParams } from 'common/interfaces/dataSummary';
-import { InsertRowsParams } from 'common/interfaces/tableApis';
+import { FileImportParams, InsertRowsParams, TableFromImportParams } from 'common/interfaces/tableApis';
 import { changesData } from 'common/libs/sqlStatementSummary';
 import { ipcMain } from 'electron';
 import * as fs from 'fs';
 
-import { DatabaseClient, requireCapability } from '../libs/db/core/contracts';
+import { ParquetWriteOptions, writeParquet } from '../libs/dataExport/parquetWriter';
+import { writeRowsFile } from '../libs/dataExport/rowsWriter';
+import { dataFileReader } from '../libs/dataImport/DataFileReader';
+import { importFile } from '../libs/dataImport/fileImport';
+import { createTableFromImport } from '../libs/dataImport/tableFromFile';
+import { DatabaseClient, hasCapability, requireCapability, tableHasTransactions } from '../libs/db/core/contracts';
 import { formatValue, rowValueCondition, rowValueLiteral } from '../libs/db/core/formatValue';
 import { displayRow, generateRowValues, loadForeignSamples, toSqlRow } from '../libs/fakeRows';
 import { validateSender } from '../libs/misc/validateSender';
+import { assertNotBusy, busyEnvelope } from '../libs/tasks/busyGuard';
+import { TaskRegistry, taskRegistry } from '../libs/tasks/TaskRegistry';
 import { createHandle, IpcMainLike } from './handle';
 
 /** The rows of a table tab, all the pages */
@@ -43,7 +50,7 @@ const runOnSource = async <T>(
    }
 };
 
-export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = ipcMain) => {
+export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = ipcMain, tasks: TaskRegistry = taskRegistry) => {
    const handle = createHandle(ipc);
 
    handle('get-table-columns', async (params) => {
@@ -88,6 +95,11 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
       return await connections[params.uid].getTableOptions(params);
    });
 
+   /** False when what is written into the table can't be undone (MyISAM) */
+   handle('get-table-transactions', async (params: { uid: string; schema: string; table: string }) => {
+      return await tableHasTransactions(connections[params.uid], params);
+   });
+
    handle('get-table-indexes', async (params) => {
       const result = await connections[params.uid].getTableIndexes(params);
 
@@ -114,6 +126,8 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
 
    ipc.handle('update-table-cell', async (event, params) => {
       if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
+      const busy = busyEnvelope(tasks, 'update-table-cell', params);
+      if (busy) return busy;
 
       delete params.row._antares_id;
       const client = connections[params.uid];
@@ -159,6 +173,8 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
 
    ipc.handle('delete-table-rows', async (event, params) => {
       if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
+      const busy = busyEnvelope(tasks, 'delete-table-rows', params);
+      if (busy) return busy;
 
       const { dialect } = connections[params.uid];
 
@@ -208,6 +224,8 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
 
    ipc.handle('insert-table-fake-rows', async (event, params: InsertRowsParams) => {
       if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
+      const busy = busyEnvelope(tasks, 'insert-table-fake-rows', params);
+      if (busy) return busy;
 
       const client = connections[params.uid];
 
@@ -279,15 +297,145 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
 
    handle('preview-data-file', ({ uid, ...params }) => requireCapability(connections[uid], 'dataFiles').previewDataFile(params));
 
+   /**
+    * Rows of a file into a table (the other columns as in "Insert rows"): a background task, one import at a time per
+    * connection, in a transaction undone at the first error or when cancelled. Resolves to the rows written.
+    */
+   handle('import-table-file', async ({ taskId, ...params }: FileImportParams & { taskId?: string }) => {
+      assertNotBusy(tasks, 'import-table-file', params);
+      if (tasks.runningImport(params.uid)) throw new Error('An import is already running on this connection');
+
+      const { uid, schema, table } = params;
+      const controller = new AbortController();
+      const { id } = tasks.start({
+         id: taskId,
+         kind: 'import-file',
+         uid,
+         schema,
+         tables: [table],
+         file: params.file.file,
+         busy: [{ uid, schema, table, use: 'import-table' }]
+      }, { cancel: () => controller.abort() });
+
+      try {
+         const rows = await importFile(connections[uid], params, {
+            reader: dataFileReader,
+            tabUid: `import-${id}`,
+            signal: controller.signal,
+            onProgress: progress => tasks.progress(id, progress)
+         });
+         tasks.finish(id, 'completed');
+         return rows;
+      }
+      catch (err) {
+         const cancelled = controller.signal.aborted;
+         tasks.finish(id, cancelled ? 'cancelled' : 'error', cancelled ? undefined : err.message ?? String(err));
+         throw err;
+      }
+   });
+
+   /** A new table with the columns of a file, then its rows: dropped if they can't all be written */
+   handle('create-table-from-import', async ({ taskId, ...params }: TableFromImportParams & { taskId?: string }) => {
+      if (tasks.runningImport(params.uid)) throw new Error('An import is already running on this connection');
+
+      const { uid, schema, table } = params;
+      const controller = new AbortController();
+      const { id } = tasks.start({
+         id: taskId,
+         kind: 'import-file',
+         uid,
+         schema,
+         tables: [table],
+         file: params.file.file,
+         busy: [{ uid, schema, table, use: 'import-table' }]
+      }, { cancel: () => controller.abort() });
+
+      try {
+         const rows = await createTableFromImport(connections[uid], params, {
+            reader: dataFileReader,
+            tabUid: `import-${id}`,
+            signal: controller.signal,
+            onProgress: progress => tasks.progress(id, progress)
+         });
+         tasks.finish(id, 'completed');
+         return rows;
+      }
+      catch (err) {
+         const cancelled = controller.signal.aborted;
+         tasks.finish(id, cancelled ? 'cancelled' : 'error', cancelled ? undefined : err.message ?? String(err));
+         throw err;
+      }
+   });
+
+   /** Longest value of each column of a file to import, to size the columns of a new table */
+   handle('measure-import-file', (params: DataFileParams) => dataFileReader.textLengths(params));
+
+   /** Files to import: read apart from the connection, the same way for every engine */
+   handle('preview-import-file', (params: DataFileParams) => dataFileReader.preview(params));
+
    handle('create-table-from-file', async ({ uid, ...params }) => {
       await requireCapability(connections[uid], 'dataFiles').createTableFromFile(params);
    });
 
-   handle('export-parquet', async ({ uid, file, overwrite, source, tabUid, schema, autocommit }: ParquetExportParams & { uid: string }) => {
-      const client = requireCapability(connections[uid], 'parquetExport');
+   /**
+    * Rows of a tab written to a file as a background task: in the list of the tasks, cancelled from there by killing
+    * the query of its tab (and between two blocks)
+    */
+   const exportTask = async (
+      kind: 'parquet-export' | 'export-rows',
+      { uid, file, overwrite, source, tabUid, schema, autocommit, taskId }: ParquetExportParams & { uid: string; taskId?: string },
+      write: (params: { query: string } & QueryParams, options: ParquetWriteOptions) => Promise<number>
+   ) => {
+      const client = connections[uid];
       if (!overwrite && fs.existsSync(file)) throw new Error(`The file "${file}" already exists`);
 
-      return await runOnSource(client, { source, tabUid, schema, autocommit }, params => client.exportParquet({ ...params, file }));
+      const table = source.type === 'table' ? source : null;
+      let cancelled = false;
+      const { id } = tasks.start({
+         id: taskId,
+         kind,
+         uid,
+         schema: table?.schema ?? schema,
+         tables: table ? [table.table] : undefined,
+         file,
+         tabTransaction: autocommit === false,
+         busy: table ? [{ uid, schema: table.schema, table: table.table, use: 'export' }] : []
+      }, {
+         cancel: () => {
+            cancelled = true;
+            if (hasCapability(client, 'cancelQueries')) client.killTabQuery(tabUid).catch((): null => null);
+         }
+      });
+
+      try {
+         const rows = await runOnSource(client, { source, tabUid, schema, autocommit }, params => write(params, {
+            onRows: rows => tasks.progress(id, { rows }),
+            isCancelled: () => cancelled
+         }));
+         tasks.progress(id, { rows });
+         tasks.finish(id, 'completed');
+         return rows;
+      }
+      catch (err) {
+         tasks.finish(id, cancelled ? 'cancelled' : 'error', cancelled ? undefined : String(err));
+         throw err;
+      }
+   };
+
+   handle('export-parquet', (params: ParquetExportParams & { uid: string; taskId?: string }) => {
+      const client = connections[params.uid];
+      // DuckDB writes the file by itself; the other engines give the rows in blocks to a DuckDB of its own
+      if (hasCapability(client, 'parquetExport'))
+         return exportTask('parquet-export', params, query => client.exportParquet({ ...query, file: params.file }));
+      const streaming = requireCapability(client, 'streamRows');
+      return exportTask('parquet-export', params, (query, options) => writeParquet(streaming.streamRows(query), params.file, options));
+   });
+
+   /** All the rows, not only the ones in the grid, in the formats the grid writes */
+   handle('export-rows', (params: RowsExportParams & { uid: string; taskId?: string }) => {
+      const client = requireCapability(connections[params.uid], 'streamRows');
+      const format = { type: params.format, table: params.table, client: client._client, csvOptions: params.csvOptions, sqlOptions: params.sqlOptions };
+      return exportTask('export-rows', params, (query, options) => writeRowsFile(client.streamRows(query), params.file, format, options));
    });
 
    handle('get-data-summary', async ({ uid, ...params }: DataSummaryParams & { uid: string }) => {
@@ -296,6 +444,7 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
    });
 
    handle('alter-table', async (params) => {
+      assertNotBusy(tasks, 'alter-table', params);
       await connections[params.uid].alterTable(params);
    });
 
@@ -304,10 +453,12 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
    });
 
    handle('truncate-table', async (params) => {
+      assertNotBusy(tasks, 'truncate-table', params);
       await connections[params.uid].truncateTable(params);
    });
 
    handle('drop-table', async (params) => {
+      assertNotBusy(tasks, 'drop-table', params);
       await connections[params.uid].dropTable(params);
    });
 };

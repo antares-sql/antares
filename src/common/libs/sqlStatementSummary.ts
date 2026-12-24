@@ -107,10 +107,40 @@ function skip (list: Word[], from: number, ...optional: string[][]): number {
    return i;
 }
 
+const EXPLAIN_OPTIONS = ['ANALYZE', 'VERBOSE', 'FORMAT', 'JSON', 'TREE', 'TRADITIONAL', 'TEXT', 'QUERY', 'PLAN', 'EXTENDED', 'PARTITIONS'];
+const EXPLAINED_VERBS = ['SELECT', 'INSERT', 'REPLACE', 'UPDATE', 'DELETE', 'MERGE', 'WITH', 'CREATE', 'VALUES', 'TABLE', 'EXECUTE'];
+
+/**
+ * Where the statement run by `EXPLAIN ANALYZE ...`, `EXPLAIN (ANALYZE) ...` or MariaDB's `ANALYZE ...` starts:
+ * those run it for real (`EXPLAIN ANALYZE DELETE` deletes the rows). -1 for a plain EXPLAIN, which runs nothing
+ */
+function analyzedStatementAt (list: Word[]): number {
+   const first = list[0]?.word;
+   if (!['EXPLAIN', 'DESCRIBE', 'DESC', 'ANALYZE'].includes(first)) return -1;
+
+   let analyze = first === 'ANALYZE';
+   for (let i = 1; i < list.length; i++) {
+      const w = list[i];
+      if (w.depth > 0) {
+         // PostgreSQL and DuckDB options in parentheses: ANALYZE, ANALYZE true, but not ANALYZE false
+         if (w.word === 'ANALYZE' && !['FALSE', 'OFF'].includes(list[i + 1]?.depth > 0 ? list[i + 1].word : ''))
+            analyze = true;
+      }
+      else if (w.word === 'ANALYZE') analyze = true;
+      else if (EXPLAINED_VERBS.includes(w.word)) return analyze ? w.index : -1;
+      else if (!EXPLAIN_OPTIONS.includes(w.word)) return -1;
+   }
+   return -1;
+}
+
 function classify (sql: string, client: ClientCode): StatementInfo[] {
    const { withNames, code } = mask(sql, client);
    const list = words(code);
    if (!list.length) return [];
+
+   const analyzed = analyzedStatementAt(list);
+   if (analyzed > 0)
+      return classify(sql.slice(analyzed), client).map(info => ({ ...info, sql }));
 
    const top = list.filter(w => w.depth === 0);
    let verbAt = 0;
@@ -187,7 +217,8 @@ export function summarizeStatements (sql: string, client: ClientCode): Statement
  */
 export function changesData (sql: string, client: ClientCode): boolean {
    const { code } = mask(sql, client);
-   return /(?:^|[();])\s*(?:(?:INSERT|REPLACE|MERGE)\s+(?:OR\s+\w+\s+)?INTO\b|DELETE\s+FROM\b|UPDATE\s+\w)/i.test(code);
+   // Also after `EXPLAIN ANALYZE [VERBOSE] [FORMAT=...]` or MariaDB's `ANALYZE [FORMAT=...]`, which run the statement
+   return /(?:^|[();]|\bANALYZE(?:\s+VERBOSE)?(?:\s+FORMAT\s*=\s*\w+)?)\s*(?:(?:INSERT|REPLACE|MERGE)\s+(?:OR\s+\w+\s+)?INTO\b|DELETE\s+FROM\b|UPDATE\s+\w)/i.test(code);
 }
 
 /** Counts for the summary line, e.g. { DROP: 1, 'UPDATE without WHERE': 2 } */

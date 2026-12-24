@@ -1,7 +1,7 @@
 /** Pure parts of the DuckDB engine: parsers of the catalog, values and literals */
 import { describe, expect, it } from 'vitest';
 
-import { parseCollations, parseColumnType, parseGeneratedExpression, parseIndexExpression, parseTriggerBody, parseViewSelect, uniqueConstraintNames, unwrapParentheses } from '../../../src/main/libs/db/engines/duckdb/DuckDBParsers';
+import { outsideRead, parseCollations, parseColumnType, parseGeneratedExpression, parseIndexExpression, parseTriggerBody, parseViewSelect, uniqueConstraintNames, unwrapParentheses } from '../../../src/main/libs/db/engines/duckdb/DuckDBParsers';
 import { convertValue, shortestFloat, TypeId, valueLiteral } from '../../../src/main/libs/db/engines/duckdb/DuckDBValues';
 
 describe('DuckDB parsers', () => {
@@ -86,5 +86,24 @@ describe('DuckDB values', () => {
       expect(valueLiteral({ entries: { x: { items: [0.5] } } } as never)).toBe('{\'x\': [\'0.5\'::DOUBLE]}');
       expect(valueLiteral({ entries: [{ key: 1.5, value: -0.5 }] } as never)).toBe('MAP {\'1.5\'::DOUBLE: \'-0.5\'::DOUBLE}');
       expect(valueLiteral({ items: [2n ** 128n - 1n, 1n] } as never)).toBe('[\'340282366920938463463374607431768211455\'::UHUGEINT, 1]');
+   });
+});
+
+describe('DuckDB reads outside the database while planning', () => {
+   const query = (fromTable: object) => ({ error: false, statements: [{ node: { type: 'SELECT_NODE', from_table: fromTable, cte_map: { map: [] as unknown[] } } }] });
+   const table = (schema: string, name: string) => ({ type: 'BASE_TABLE', schema_name: schema, catalog_name: '', table_name: name });
+   const fn = (name: string) => ({ type: 'TABLE_FUNCTION', function: { function_name: name } });
+
+   it('tables, schema-qualified ones and range read nothing outside', () => {
+      expect(outsideRead(query(table('', 'orders')))).toBeNull();
+      expect(outsideRead(query(table('shop', 'orders.v2')))).toBeNull();
+      expect(outsideRead(query({ type: 'JOIN', left: table('', 'orders'), right: fn('range') }))).toBeNull();
+   });
+
+   it('file names in FROM, file functions anywhere and statements that are not queries do', () => {
+      expect(outsideRead(query(table('', 'data.parquet')))).toMatch(/file name/);
+      expect(outsideRead(query(table('', 'C:\\data')))).toMatch(/file name/);
+      expect(outsideRead(query({ type: 'JOIN', left: table('', 'orders'), right: { type: 'SUBQUERY', subquery: { node: { from_table: fn('read_csv') } } } }))).toMatch(/read_csv/);
+      expect(outsideRead({ error: true, error_message: 'Only SELECT statements can be serialized to json!' })).toMatch(/Only SELECT/);
    });
 });

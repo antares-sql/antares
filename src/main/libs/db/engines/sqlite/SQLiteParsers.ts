@@ -181,6 +181,11 @@ export const normalizeIntegers = <T extends Record<string, unknown>>(row: T): T 
    return row;
 };
 
+/** Declared type of a result column split in name and length: "VARCHAR(50)" → ["VARCHAR", 50] */
+export const parseDeclaredType = (type: string): [string, number?] => type?.includes('(')
+   ? type.replace(')', '').split('(').map((el: string | number) => !isNaN(Number(el)) ? Number(el) : (el as string).trim()) as [string, number?]
+   : [type, null];
+
 /** PRAGMAs shown by the Variables tool, read one by one (PRAGMA main.<name>) */
 export const VARIABLE_PRAGMAS = [
    'journal_mode', 'foreign_keys', 'synchronous', 'page_size', 'page_count', 'cache_size', 'encoding', 'auto_vacuum',

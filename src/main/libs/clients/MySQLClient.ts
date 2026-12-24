@@ -1,10 +1,14 @@
 import { detectClient } from 'common/customizations/resolve';
 import * as antares from 'common/interfaces/antares';
+import { ExplainParams, QueryPlan } from 'common/interfaces/explain';
+import { parseMySQLJsonPlan } from 'common/libs/explain/mysql';
+import { parseMySQLTreePlan } from 'common/libs/explain/mysqlTree';
 import { removeComments } from 'common/libs/sqlUtils';
 import * as mysql from 'mysql2/promise';
 
 import EncodingToCharset = require('../../../../node_modules/mysql2/lib/constants/encoding_charset.js');
-import { CancelQueriesCapability, DatabaseClient, DatabaseCollationCapability, DbConfigCapability, FunctionsCapability, RoutinesCapability, SchedulersCapability, SchemasCapability, TableCheckCapability, TableDdlCapability, UsersCapability } from '../db/core/contracts';
+import { batchRows, STREAM_BATCH_SIZE } from '../db/core/batchRows';
+import { CancelQueriesCapability, DatabaseClient, DatabaseCollationCapability, DbConfigCapability, ExplainCapability, FunctionsCapability, RoutinesCapability, RowsBatch, SchedulersCapability, SchemasCapability, StreamRowsCapability, TableCheckCapability, TableDdlCapability, TableTransactionsCapability, UsersCapability } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
 import { maskSecrets } from '../db/core/users';
@@ -16,7 +20,7 @@ import { MySQLUsers } from '../db/engines/mysql/MySQLUsers';
 import { BaseClient } from './BaseClient';
 EncodingToCharset.utf8mb3 = 192; // To fix https://github.com/sidorares/node-mysql2/issues/1398 until not included in mysql2
 
-export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCapability, DatabaseCollationCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, RoutinesCapability, FunctionsCapability, SchedulersCapability, UsersCapability {
+export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCapability, DatabaseCollationCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, RoutinesCapability, FunctionsCapability, SchedulersCapability, UsersCapability, ExplainCapability, StreamRowsCapability, TableTransactionsCapability {
    protected readonly _ddl = new MySQLDdl();
    // Not readonly: they follow the server when it turns out to be the other engine (_onServerVersion)
    protected _dialect = this._client === 'maria' ? new MariaDBDialect() : new MySQLDialect();
@@ -524,6 +528,16 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
          };
       }
       return {};
+   }
+
+   async hasTransactions ({ schema, table }: { schema: string; table: string }) {
+      const { rows } = await this.raw<antares.QueryResult<{ TRANSACTIONS: string }>>(`
+         SELECT e.TRANSACTIONS
+         FROM information_schema.TABLES t
+         JOIN information_schema.ENGINES e ON e.ENGINE = t.ENGINE
+         WHERE t.TABLE_SCHEMA = ${this._str(schema)} AND t.TABLE_NAME = ${this._str(table)}
+      `);
+      return rows[0]?.TRANSACTIONS !== 'NO';
    }
 
    async getTableIndexes ({ schema, table }: { schema: string; table: string }) {
@@ -1145,6 +1159,22 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
       });
    }
 
+   /**
+    * Plan on the connection of the tab. MySQL: EXPLAIN FORMAT=JSON, and EXPLAIN ANALYZE only in the TREE text (8.0.18+);
+    * MariaDB: EXPLAIN and ANALYZE FORMAT=JSON.
+    */
+   async explainQuery ({ query, schema, tabUid, autocommit, analyze }: ExplainParams): Promise<QueryPlan> {
+      const args = { schema, tabUid, autocommit, split: false };
+      const statement = query.trim().replace(/;\s*$/, '');
+      const plan = async (sql: string) => Object.values((await this.raw(sql, args)).rows[0])[0] as string;
+
+      if (this._client === 'maria')
+         return parseMySQLJsonPlan(await plan(`${analyze ? 'ANALYZE' : 'EXPLAIN'} FORMAT=JSON ${statement}`));
+      if (analyze)
+         return parseMySQLTreePlan(await plan(`EXPLAIN ANALYZE ${statement}`));
+      return parseMySQLJsonPlan(await plan(`EXPLAIN FORMAT=JSON ${statement}`));
+   }
+
    async getVersion () {
       const sql = 'SHOW VARIABLES LIKE \'%vers%\'';
       const { rows } = await this.raw(sql);
@@ -1209,10 +1239,11 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
       return await this.raw(this._ddl.killProcess(id));
    }
 
+   /** Only the query: a tab with manual commit keeps its open transaction */
    async killTabQuery (tabUid: string) {
       const id = this._connections.runningId(tabUid);
       if (id)
-         return await this.killProcess(id);
+         return await this.raw(this._ddl.killQuery(id));
    }
 
    async commitTab (tabUid: string) {
@@ -1426,5 +1457,60 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
       const result = resultsArr.length === 1 ? resultsArr[0] : resultsArr;
 
       return result as unknown as T;
+   }
+
+   async * streamRows ({ query, ...args }: { query: string } & antares.QueryParams): AsyncGenerator<RowsBatch> {
+      this._logger({ cUid: this._cUid, content: query, level: 'query' });
+      const lease = await this._connections.acquire({ autocommit: true, ...args });
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const connection = lease.connection as any;
+      const core = connection.connection;
+      const running = core.query({ sql: query, rowsAsArray: true });
+      let packets: mysql.FieldPacket[] = [];
+      running.on('fields', (fields: mysql.FieldPacket[]) => {
+         packets = fields ?? [];
+      });
+      const stream = running.stream({ highWaterMark: STREAM_BATCH_SIZE });
+      const fields = () => packets.map(field => {
+         const type = this._getType(field as undefined);
+         return { name: field.name, type: type.name, length: type.length };
+      });
+      let isRead = false;
+
+      try {
+         let hasRows = false;
+         // Leaving the loop must not destroy the stream: that would close the connection, and the transaction of a tab
+         for await (const rows of batchRows<unknown[]>(stream.iterator({ destroyOnReturn: false }))) {
+            hasRows = true;
+            const batchFields = fields();
+            // As raw(): VECTOR values arrive as float32 bytes
+            const vectors = batchFields.flatMap((field, i) => field.type === 'VECTOR' ? [i] : []);
+            for (const row of rows) {
+               for (const i of vectors)
+                  if (Buffer.isBuffer(row[i])) row[i] = vectorToText(row[i]);
+            }
+            yield { fields: batchFields, rows };
+         }
+         isRead = true;
+         if (!hasRows) yield { fields: fields(), rows: [] };
+      }
+      finally {
+         if (!isRead) {
+            // A pooled connection still receiving rows leaves the pool. The one of a tab keeps its session and transaction:
+            // the query is stopped and the rows already on their way are read, unseen
+            if (lease.pooled) connection.destroy();
+            else {
+               const ended = new Promise<void>(resolve => {
+                  stream.once('end', resolve);
+                  stream.once('error', () => resolve());
+                  stream.once('close', resolve);
+               });
+               stream.on('data', (): void => undefined);
+               if (!stream.readableEnded) await this.raw(this._ddl.killQuery(core.connectionId)).catch((): null => null);
+               await ended;
+            }
+         }
+         lease.release();
+      }
    }
 }

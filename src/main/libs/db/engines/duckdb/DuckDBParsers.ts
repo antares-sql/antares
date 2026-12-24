@@ -103,6 +103,35 @@ type Ast = any;
 
 const isEmpty = (list: unknown[] | undefined) => !list?.length;
 
+/** Table functions that read nothing outside the database */
+const INSIDE_TABLE_FUNCTIONS = new Set(['range', 'generate_series', 'unnest']);
+
+/**
+ * What a query would read outside the database while DuckDB only plans it, by the AST of `json_serialize_sql()`:
+ * DuckDB binds table functions (read_csv, glob, read_text...) and file names in FROM ('data.csv') by reading the files
+ * or URLs. Null when it reads only tables; a reason otherwise, also when the AST is not a query (only SELECT has one).
+ */
+export function outsideRead (ast: Ast): string | null {
+   if (!ast || ast.error || !Array.isArray(ast.statements)) return ast?.error_message || 'not a query';
+   const stack: Ast[] = [ast.statements];
+   while (stack.length) {
+      const item = stack.pop();
+      if (!item || typeof item !== 'object') continue;
+      if (Array.isArray(item)) {
+         stack.push(...item);
+         continue;
+      }
+      if (item.type === 'TABLE_FUNCTION') {
+         const name = String(item.function?.function_name ?? '').toLowerCase();
+         if (!INSIDE_TABLE_FUNCTIONS.has(name)) return `${name || 'a table function'} reads outside the database`;
+      }
+      if (item.type === 'BASE_TABLE' && !item.schema_name && !item.catalog_name && /[./\\:]/.test(String(item.table_name ?? '')))
+         return 'a file name in FROM reads outside the database';
+      stack.push(...Object.values(item));
+   }
+   return null;
+}
+
 /**
  * Table and columns a query reads from, by the AST of `json_serialize_sql()`: result sets don't tell it.
  * Only for plain reads of one table: the grid edits rows with the values of these columns, so a wrong origin

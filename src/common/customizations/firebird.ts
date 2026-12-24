@@ -1,5 +1,6 @@
 import firebirdTypes from '../data-types/firebird';
 import { Customizations } from '../interfaces/customizations';
+import { DATA_FILE_TYPES } from '../libs/fileDatabases';
 import { defaults } from './defaults';
 
 export const customizations: Customizations = {
@@ -55,6 +56,23 @@ export const customizations: Customizations = {
       'TIMESTAMP WITH TIME ZONE': 'CURRENT_TIMESTAMP'
    },
    tableAdd: true,
+   dataImport: DATA_FILE_TYPES,
+   parquetExport: true,
+   explain: true,
+   importTypes: {
+      integer: 'INTEGER',
+      bigint: 'BIGINT',
+      double: 'DOUBLE PRECISION',
+      decimal: { type: 'DECIMAL', maxPrecision: 18 },
+      text: { type: 'VARCHAR', maxLength: 8000, long: 'BLOB' },
+      boolean: { type: 'BOOLEAN' },
+      date: 'DATE',
+      time: 'TIME',
+      timestamp: 'TIMESTAMP',
+      timestamptz: 'TIMESTAMP WITH TIME ZONE',
+      blob: 'BLOB',
+      json: 'BLOB'
+   },
    tableSettings: true,
    tableRealCount: true,
    viewAdd: true,

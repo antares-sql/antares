@@ -152,6 +152,7 @@ import BaseIcon from '@/components/BaseIcon.vue';
 import ModalConnectionAppearance from '@/components/ModalConnectionAppearance.vue';
 import ModalFolderAppearance from '@/components/ModalFolderAppearance.vue';
 import { SidebarElement, useConnectionsStore } from '@/stores/connections';
+import { useTasksStore } from '@/stores/tasks';
 import { useThemesStore } from '@/stores/themes';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
@@ -256,7 +257,9 @@ const hideConfirmModal = () => {
 };
 
 const disconnect = () => {
-   disconnectWorkspace(props.contextConnection.uid);
+   const uid = props.contextConnection.uid;
+   // Asks first if background tasks are using the connection
+   useTasksStore().confirmDisconnect(uid, () => disconnectWorkspace(uid));
    closeContext();
 };
 

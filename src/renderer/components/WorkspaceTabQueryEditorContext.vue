@@ -16,32 +16,26 @@
                :size="18"
             /> {{ t('general.run') }}</span>
       </div>
-      <div
-         class="context-element"
-         :class="{ 'disabled': !props.hasSelection }"
-         @mousedown.prevent
-         @click.stop="action('run-selection')"
-      >
-         <span class="d-flex">
-            <BaseIcon
-               class="mt-1 mr-1"
-               icon-name="select-all+play"
-               :size="18"
-            /> {{ t('application.runSelectedQuery') }}</span>
-      </div>
-      <div
-         class="context-element"
-         :class="{ 'disabled': !props.hasQueryAtCursor }"
-         @mousedown.prevent
-         @click.stop="action('run-at-cursor')"
-      >
-         <span class="d-flex">
-            <BaseIcon
-               class="mt-1 mr-1"
-               icon-name="text-cursor+play"
-               :size="18"
-            /> {{ t('application.runQueryAtCursor') }}</span>
-      </div>
+      <template v-for="item in items" :key="item.action">
+         <div
+            v-if="item.separated"
+            class="context-separator"
+            role="separator"
+         />
+         <div
+            class="context-element"
+            :class="{ 'disabled': !isQueryRunItemEnabled(item, state) }"
+            @mousedown.prevent
+            @click.stop="isQueryRunItemEnabled(item, state) && action(item.action)"
+         >
+            <span class="d-flex">
+               <BaseIcon
+                  class="mt-1 mr-1"
+                  :icon-name="item.icon"
+                  :size="18"
+               /> {{ t(item.i18n) }}</span>
+         </div>
+      </template>
       <div
          class="context-element"
          @mousedown.prevent
@@ -98,10 +92,12 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
 import InputContextMenu from '@/components/InputContextMenu.vue';
+import { isQueryRunItemEnabled, queryRunItems } from '@/libs/queryRunActions';
 
 const { t } = useI18n();
 
@@ -111,6 +107,8 @@ const props = defineProps<{
    target: HTMLElement;
    hasSelection: boolean;
    hasQueryAtCursor: boolean;
+   /** The engine explains queries */
+   canExplain: boolean;
    /** The tab is linked to a .sql file: "Save file" is offered only then */
    hasFile: boolean;
    /** The query or chart differs from the linked file */
@@ -118,13 +116,16 @@ const props = defineProps<{
    isEmpty: boolean;
 }>();
 
-const emit = defineEmits(['close-context', 'run', 'run-selection', 'run-at-cursor', 'clear', 'save-file', 'save-file-as', 'open-file']);
+const emit = defineEmits(['close-context', 'run', 'run-selection', 'run-at-cursor', 'explain', 'clear', 'save-file', 'save-file-as', 'open-file']);
+
+const state = computed(() => ({ hasSelection: props.hasSelection, hasQueryAtCursor: props.hasQueryAtCursor, canExplain: props.canExplain }));
+const items = computed(() => queryRunItems(state.value));
 
 const closeContext = () => {
    emit('close-context');
 };
 
-const action = (name: 'run' | 'run-selection' | 'run-at-cursor' | 'clear' | 'save-file' | 'save-file-as' | 'open-file') => {
+const action = (name: 'run' | 'run-selection' | 'run-at-cursor' | 'explain' | 'clear' | 'save-file' | 'save-file-as' | 'open-file') => {
    closeContext();
    emit(name);
 };

@@ -80,6 +80,7 @@
             >
                <div class="workspace-query-buttons">
                   <div
+                     class="run-button"
                      @mouseenter="setCancelButtonVisibility(true)"
                      @mouseleave="setCancelButtonVisibility(false)"
                   >
@@ -107,6 +108,46 @@
                         />
                         <span>{{ t('general.run') }}</span>
                      </button>
+                  </div>
+                  <!-- Always in its place, disabled while running: the same items as the context menu of the editor -->
+                  <div class="dropdown run-menu">
+                     <button
+                        class="btn btn-primary btn-sm dropdown-toggle run-menu-toggle"
+                        :disabled="isQuering || !query"
+                        :title="t('database.moreRunOptions')"
+                        :aria-label="t('database.moreRunOptions')"
+                        tabindex="0"
+                        @focus="refreshRunMenu"
+                     >
+                        <BaseIcon icon-name="caret-down" :size="20" />
+                     </button>
+                     <ul class="menu text-left">
+                        <template v-for="item in runItems" :key="item.action">
+                           <li
+                              v-if="item.separated"
+                              class="divider"
+                              role="separator"
+                           />
+                           <li class="menu-item">
+                              <a
+                                 v-button
+                                 role="menuitem"
+                                 tabindex="-1"
+                                 class="c-hand"
+                                 :class="{ 'disabled': !isQueryRunItemEnabled(item, runMenuState) }"
+                                 :aria-disabled="!isQueryRunItemEnabled(item, runMenuState) || undefined"
+                                 @click="isQueryRunItemEnabled(item, runMenuState) && runAction(item.action)"
+                              >
+                                 <BaseIcon
+                                    :icon-name="item.icon"
+                                    :size="18"
+                                    class="mr-1"
+                                 />
+                                 {{ t(item.i18n) }}
+                              </a>
+                           </li>
+                        </template>
+                     </ul>
                   </div>
                   <div class="commit-group">
                      <button
@@ -393,7 +434,7 @@
             </div>
          </Teleport>
       </div>
-      <WorkspaceTabQueryEmptyState v-if="!results.length && !queryError && !isQuering" :customizations="workspace.customizations" />
+      <WorkspaceTabQueryEmptyState v-if="!results.length && !plan && !queryError && !isQuering" :customizations="workspace.customizations" />
       <div class="workspace-query-results p-relative column col-12">
          <BaseLoader v-if="isQuering" />
          <WorkspaceTabQueryError
@@ -414,7 +455,7 @@
             :summary="!!workspace.customizations.dataSummary && resultsWithRows.length > 0"
             @copy="copyTable"
             @export="downloadTable"
-            @export-parquet="downloadParquet"
+            @export-parquet="downloadTable('parquet')"
             @cancel-export="askCancelExport"
             @summary="showSummary"
          >
@@ -448,9 +489,9 @@
                <div v-radiogroup="t('chart.resultView')" class="btn-group result-view">
                   <div
                      class="btn btn-sm"
-                     :class="showChart ? 'btn-dark' : 'btn-primary'"
+                     :class="showChart || showPlan ? 'btn-dark' : 'btn-primary'"
                      role="radio"
-                     :aria-checked="!showChart"
+                     :aria-checked="!showChart && !showPlan"
                      :title="t('chart.grid')"
                      @click="setResultView('grid')"
                   >
@@ -458,6 +499,19 @@
                      <span class="results-action-label">{{ t('chart.grid') }}</span>
                   </div>
                   <div
+                     v-if="plan"
+                     class="btn btn-sm"
+                     :class="showPlan ? 'btn-primary' : 'btn-dark'"
+                     role="radio"
+                     :aria-checked="showPlan"
+                     :title="t('database.plan')"
+                     @click="setResultView('plan')"
+                  >
+                     <BaseIcon icon-name="list+search" :size="20" />
+                     <span class="results-action-label">{{ t('database.plan') }}</span>
+                  </div>
+                  <div
+                     v-else
                      class="btn btn-sm"
                      :class="[showChart ? 'btn-primary' : 'btn-dark', { disabled: !chartToShow }]"
                      role="radio"
@@ -512,9 +566,21 @@
             :chart="tab.chart"
             @update:chart="updateTabChart({ uid: connection.uid, tab: tab.uid, chart: $event })"
          />
+         <WorkspaceTabQueryPlan
+            v-if="showPlan"
+            ref="queryPlan"
+            :plan="plan"
+            :previous="comparedPlan"
+            :can-analyze="canAnalyze"
+            :can-ask-agent="canAskAgent"
+            :table-of="planStepTable"
+            @analyze="measurePlan"
+            @ask-agent="askAgentAboutPlan"
+            @open-indexes="openPlanIndexes"
+         />
          <WorkspaceTabQueryTable
             v-if="results"
-            v-show="!isQuering && !showChart"
+            v-show="!isQuering && !showChart && !showPlan"
             ref="queryTable"
             :is-quering="isQuering"
             :results="results"
@@ -527,6 +593,7 @@
             @hard-sort="sortResults"
             @update-field="updateField"
             @delete-selected="deleteSelected"
+            @export-all="exportAllRows"
          />
       </div>
       <ModalDataSummary
@@ -547,6 +614,47 @@
          </template>
          <template #body>
             {{ t('database.cancelExportRollback') }}
+         </template>
+      </ConfirmModal>
+      <ConfirmModal
+         v-if="isMeasureConfirm"
+         :confirm-text="t('database.runAndMeasure')"
+         :disable-autofocus="true"
+         @confirm="explainQuery({ analyze: true, query: explainedQuery, confirmed: true })"
+         @hide="isMeasureConfirm = false"
+      >
+         <template #header>
+            <div class="d-flex">
+               <BaseIcon
+                  icon-name="alert-triangle"
+                  class="mr-1 text-warning"
+                  :size="24"
+               /> {{ t('database.measureRealTimings') }}
+            </div>
+         </template>
+         <template #body>
+            <p>{{ t('database.measureChangesData') }}</p>
+            <pre class="measure-query">{{ explainedQuery }}</pre>
+         </template>
+      </ConfirmModal>
+      <ConfirmModal
+         v-if="busyConfirm"
+         :confirm-text="t('tasks.runAnyway')"
+         :disable-autofocus="true"
+         @confirm="settleBusyConfirm(true)"
+         @hide="settleBusyConfirm(false)"
+      >
+         <template #header>
+            <div class="d-flex">
+               <BaseIcon
+                  icon-name="alert-triangle"
+                  class="mr-1 text-warning"
+                  :size="24"
+               /> {{ t('tasks.runAnyway') }}
+            </div>
+         </template>
+         <template #body>
+            <p>{{ busyConfirm.message }}</p>
          </template>
       </ConfirmModal>
       <ModalAiRunConfirm
@@ -574,12 +682,14 @@
          :target="editorContext.target"
          :has-selection="editorContext.hasSelection"
          :has-query-at-cursor="editorContext.hasQueryAtCursor"
+         :can-explain="!!workspace.customizations.explain"
          :has-file="!!filePath"
          :is-changed="!!isChanged"
          :is-empty="!query"
          @run="runQuery(query, { exact: true })"
          @run-selection="runQuery(queryEditor.getSelectedText(), { exact: true })"
          @run-at-cursor="runQueryAtCursor({ exact: true })"
+         @explain="explainQuery()"
          @clear="clear"
          @save-file="saveFile"
          @save-file-as="saveFileAs"
@@ -593,11 +703,15 @@
 import { AiTabState } from 'common/interfaces/ai';
 import { ClientCode, ConnectionParams, QueryResult, ScriptErrorContext } from 'common/interfaces/antares';
 import { DataSummaryParams } from 'common/interfaces/dataSummary';
+import { PlanNode, QueryPlan } from 'common/interfaces/explain';
+import { isAiEnabled, resolveAiPolicy } from 'common/libs/aiPolicy';
+import { busyStatement } from 'common/libs/busyElements';
 import { extractChartComment, writeChartComment } from 'common/libs/charts/chartComment';
 import { chartForResults, validateChartConfig } from 'common/libs/charts/chartConfig';
 import { tableNameOf } from 'common/libs/fileDatabases';
 import { sortedQuery } from 'common/libs/sortedQuery';
 import { statementOfResult } from 'common/libs/sqlScanner';
+import { changesData, summarizeStatements } from 'common/libs/sqlStatementSummary';
 import { querySplitter } from 'common/libs/sqlUtils';
 import { uidGen } from 'common/libs/uidGen';
 import { ipcRenderer } from 'electron';
@@ -618,26 +732,36 @@ import QueryEditor from '@/components/QueryEditor.vue';
 import WorkspaceTabQueryEditorContext from '@/components/WorkspaceTabQueryEditorContext.vue';
 import WorkspaceTabQueryEmptyState from '@/components/WorkspaceTabQueryEmptyState.vue';
 import WorkspaceTabQueryError from '@/components/WorkspaceTabQueryError.vue';
+import WorkspaceTabQueryPlan from '@/components/WorkspaceTabQueryPlan.vue';
 import WorkspaceTabQueryTable from '@/components/WorkspaceTabQueryTable.vue';
 import WorkspaceTabResultsBar from '@/components/WorkspaceTabResultsBar.vue';
 import { useFilters } from '@/composables/useFilters';
-import { useParquetExport } from '@/composables/useParquetExport';
 import { useResultTables } from '@/composables/useResultTables';
+import { RowsExportFormat, RowsExportOptions, useRowsExport } from '@/composables/useRowsExport';
 import Application from '@/ipc-api/Application';
 import Schema from '@/ipc-api/Schema';
 import { announce } from '@/libs/a11y/announce';
+import { isKeyboardModality } from '@/libs/a11y/inputModality';
+import { chatDeps } from '@/libs/ai/chatDeps';
 import { lineDiff } from '@/libs/ai/lineDiff';
+import { planPromptBlock } from '@/libs/ai/promptContext';
 import { aiTabState } from '@/libs/ai/tabActionsDeps';
 import { chartFields, chartRows } from '@/libs/charts/chartFields';
 import { EditorApi } from '@/libs/editorApi';
+import { agentPlanOf, comparablePlans, explainTarget, isFullScan, planFromResult, planNodes, PlanTable, schemasOfQuery, tableOfStep } from '@/libs/explain';
 import { ExportFormat } from '@/libs/exportRows';
+import { requestIndexes } from '@/libs/pendingIndexes';
+import { isQueryRunItemEnabled, QueryRunAction, queryRunItems, QueryRunState } from '@/libs/queryRunActions';
 import { statementRange } from '@/libs/statementRange';
+import { taskLabel } from '@/libs/tasks';
+import { useAiChatStore } from '@/stores/aiChat';
 import { useApplicationStore } from '@/stores/application';
 import { useConsoleStore } from '@/stores/console';
 import { useHistoryStore } from '@/stores/history';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useScratchpadStore } from '@/stores/scratchpad';
 import { useSettingsStore } from '@/stores/settings';
+import { useTasksStore } from '@/stores/tasks';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
@@ -697,6 +821,31 @@ const settleAiConfirm = (ok: boolean) => {
    aiConfirm.value = null;
 };
 
+/**
+ * SQL (by hand or by the agent) that changes the structure of an element in use by a background task: not blocked,
+ * the database decides, but the user confirms it first
+ */
+const tasksStore = useTasksStore();
+const busyConfirm = ref<{ message: string; resolve:(ok: boolean) => void } | null>(null);
+
+const confirmBusyStatements = (sql: string) => {
+   const found = busyStatement(
+      summarizeStatements(sql, workspace.value.client as ClientCode),
+      tasksStore.tasks,
+      props.connection.uid,
+      selectedSchema.value || breadcrumbsSchema.value
+   );
+   if (!found) return Promise.resolve(true);
+   return new Promise<boolean>(resolve => {
+      busyConfirm.value = { message: t('tasks.statementOnBusy', { object: found.object, task: taskLabel(found.task, t) }), resolve };
+   });
+};
+
+const settleBusyConfirm = (ok: boolean) => {
+   busyConfirm.value?.resolve(ok);
+   busyConfirm.value = null;
+};
+
 /** Outcome of a run of a tab the agent has access to, read with get_tab_result (never the rows) */
 const recordAiRun = (lastRun: AiTabState['lastRun']) => {
    if (!aiState.value?.access) return;
@@ -717,7 +866,9 @@ const { showScratchpad } = useApplicationStore();
 const { addNote } = useScratchpadStore();
 
 const { consoleHeight } = storeToRefs(useConsoleStore());
-const { executeSelected, queryResultsLimit, defaultAutocommit, queryToolbarPosition } = storeToRefs(useSettingsStore());
+const { executeSelected, queryResultsLimit, defaultAutocommit, queryToolbarPosition, aiEnabled } = storeToRefs(useSettingsStore());
+const { changeAiPanelOpen } = useSettingsStore();
+const aiChat = useAiChatStore();
 
 /** Column of the result (1-based position) to sort a query by */
 interface QuerySort {
@@ -882,7 +1033,8 @@ watch(isChanged, (val) => {
  * (the editor menu has an entry for each of them)
  */
 const runQuery = async (query: string, { rerun = false, sort, exact = false }: { rerun?: boolean; sort?: QuerySort; exact?: boolean } = {}) => {
-   if (!query || isQuering.value || aiConfirm.value) return;
+   if (!query || isQuering.value || aiConfirm.value || busyConfirm.value) return;
+   if (warnTabConnectionBusy()) return;
 
    if (executeSelected.value && !rerun && !exact) {
       const selectedQuery = queryEditor.value.getSelectedText();
@@ -891,6 +1043,7 @@ const runQuery = async (query: string, { rerun = false, sort, exact = false }: {
 
    // SQL written by the AI agent runs only after the user saw what it does (the tab is not busy meanwhile)
    if (aiState.value?.access && !rerun && !(await askAiConfirm(query))) return;
+   if (!rerun && !(await confirmBusyStatements(query))) return;
 
    isQuering.value = true;
 
@@ -913,6 +1066,7 @@ const runQuery = async (query: string, { rerun = false, sort, exact = false }: {
       if (status === 'success') {
          showResults(Array.isArray(response) ? response : [response]);
          refreshChart();
+         showWrittenPlan(query);
 
          recordAiRun({
             status: 'success',
@@ -1021,7 +1175,7 @@ const chartToShow = computed(() => chartForResults(props.tab.chart, chartResults
 const showChart = computed(() => props.tab.resultView === 'chart' && !isQuering.value && isChartValid.value);
 
 /** Switching view never runs the query again: the chart draws the rows already loaded */
-const setResultView = (view: 'grid' | 'chart') => {
+const setResultView = (view: 'grid' | 'chart' | 'plan') => {
    if (view === 'chart' && !isChartValid.value) {
       // A chart whose columns are gone is replaced only when the user asks for the chart view
       if (!chartToShow.value) return;
@@ -1039,6 +1193,185 @@ const refreshChart = () => {
    if (props.tab.resultView !== 'chart' || !resultsWithRows.value.length || isChartValid.value) return;
    const chart = chartToShow.value;
    updateTabChart({ uid: props.connection.uid, tab: props.tab.uid, ...(chart ? { chart } : {}), resultView: chart ? 'chart' : 'grid' });
+};
+
+/** Plan of the last explained query (or of an EXPLAIN written by hand), shown in place of grid and chart */
+const plan = ref<QueryPlan>(null);
+/** The query of the plan, to measure it: null for an EXPLAIN written by hand */
+const explainedQuery = ref<string>(null);
+const queryPlan = ref<InstanceType<typeof WorkspaceTabQueryPlan>>(null);
+const isMeasureConfirm = ref(false);
+/** The last plan of each kind in the tab (estimated, measured): the next one of the same kind is compared with it */
+const lastPlans: { estimated: QueryPlan | null; analyzed: QueryPlan | null } = { estimated: null, analyzed: null };
+/** The previous plan the shown one is compared with: null when there is none of the same kind on a same table */
+const comparedPlan = ref<QueryPlan>(null);
+
+/** Shows a new plan, compared with the previous one of the same kind */
+const showNewPlan = (next: QueryPlan) => {
+   const kind = next.analyzed ? 'analyzed' : 'estimated';
+   comparedPlan.value = comparablePlans(lastPlans[kind], next) ? lastPlans[kind] : null;
+   lastPlans[kind] = next;
+   plan.value = next;
+   loadScannedSchemas(next);
+};
+
+/**
+ * The explorer loads the tables of a schema only when it is opened: those a full scan may read are loaded, to offer
+ * their indexes. The schema of the tab and those written in the query; without a schema in the tab, all of them.
+ */
+const loadScannedSchemas = (next: QueryPlan) => {
+   if (!workspace.value.customizations.indexes || !planNodes(next.root).some(isFullScan)) return;
+   const tabSchema = selectedSchema.value || breadcrumbsSchema.value;
+   const schemas = (workspace.value.structure ?? []).filter(schema => !schema.attached).map(schema => schema.name);
+   const written = schemasOfQuery(explainedQuery.value ?? '');
+   const wanted = tabSchema
+      ? [tabSchema, ...schemas.filter(schema => written.has(schema.toLowerCase()))]
+      : schemas;
+   for (const schema of new Set(wanted)) workspacesStore.ensureSchemaLoaded({ uid: props.connection.uid, schema });
+};
+
+/** The table a step of the plan reads, when its indexes can be opened */
+const planStepTable = (node: PlanNode) => {
+   const { customizations } = workspace.value;
+   if (!customizations.indexes || !customizations.tableSettings || !isFullScan(node)) return null;
+   const tables = (workspace.value.structure ?? [])
+      .filter(schema => !schema.attached)
+      .flatMap(schema => schema.tables.filter(table => table.type === 'table').map(table => ({ schema: schema.name, name: table.name })));
+   return tableOfStep(node, explainedQuery.value ?? '', tables, selectedSchema.value || breadcrumbsSchema.value);
+};
+
+/** The plan as the agent may see it (values removed): null when it reads a table hidden from the agent */
+/** The SQL that gave a plan written by hand (EXPLAIN ... in the tab): its tables are checked for the agent */
+const writtenPlanSql = ref<string>(null);
+
+const agentPlan = computed(() => {
+   if (!plan.value) return null;
+   const tables = (workspace.value.structure ?? []).filter(schema => !schema.attached).flatMap(schema => schema.tables.map(table => table.name));
+   const attached = (workspace.value.structure ?? []).filter(schema => schema.attached).map(schema => schema.attached.name);
+   return agentPlanOf(plan.value, explainedQuery.value ?? writtenPlanSql.value, resolveAiPolicy(props.connection.ai), tables, attached);
+});
+
+/** null: no agent on this connection; a string: why it can't be asked now */
+const canAskAgent = computed<boolean | string | null>(() => {
+   if (!aiEnabled.value || !isAiEnabled(resolveAiPolicy(props.connection.ai))) return null;
+   if (!agentPlan.value) return t('database.askAgentHiddenTables');
+   if (aiChat.chat(props.connection.uid).busy) return t('database.askAgentBusy');
+   return true;
+});
+
+/** Opens the AI panel and asks the agent about the plan shown (without an agent the panel says how to add one) */
+const askAgentAboutPlan = () => {
+   changeAiPanelOpen(true);
+   if (!chatDeps.agent() || canAskAgent.value !== true) return;
+   aiChat.send(props.connection.uid, t('database.askAgentAboutPlan'), [planPromptBlock(explainedQuery.value, agentPlan.value)]);
+};
+
+const openPlanIndexes = (table: PlanTable) => {
+   requestIndexes(props.connection.uid, table.schema, table.name);
+   newTab({ uid: props.connection.uid, schema: table.schema, elementName: table.name, type: 'table-props', elementType: 'table' });
+   changeBreadcrumbs({ schema: table.schema, table: table.name });
+};
+
+const showPlan = computed(() => !!plan.value && !isQuering.value && (props.tab.resultView === 'plan' || !results.value.length));
+
+/** null: the real timings can't be measured; a string: why not now */
+const canAnalyze = computed<boolean | string | null>(() => {
+   if (!workspace.value.customizations.explainAnalyze || !explainedQuery.value) return null;
+   if (props.connection.readonly && changesData(explainedQuery.value, workspace.value.client as ClientCode)) return t('database.measureReadonly');
+   return true;
+});
+
+/**
+ * Plan of the selection, else of the query at the cursor, on the connection of the tab. Not in the history.
+ * With `analyze` the query runs: a query that changes data is confirmed first.
+ */
+const explainQuery = async ({ analyze = false, query: given = null as string, confirmed = false } = {}) => {
+   if (isQuering.value || !workspace.value.customizations.explain) return;
+   isMeasureConfirm.value = false;
+   if (warnTabConnectionBusy()) return;
+
+   let query = given;
+   if (!query) {
+      const target = explainTarget(queryEditor.value?.getSelectedText() ?? '', getCurrentQueryAtCursor(), sql => querySplitter(sql, workspace.value.client as ClientCode));
+      if ('problem' in target) {
+         addNotification({ status: 'warning', message: target.problem === 'several' ? t('database.explainOneQuery') : t('database.noQueryToExplain') });
+         return;
+      }
+      query = target.query;
+   }
+
+   if (analyze && !confirmed && changesData(query, workspace.value.client as ClientCode)) {
+      explainedQuery.value = query;
+      isMeasureConfirm.value = true;
+      return;
+   }
+
+   const byKeyboard = isKeyboardModality();
+   isQuering.value = true;
+   clearTabData();
+
+   const { status, response } = await Schema.explainQuery({
+      uid: props.connection.uid,
+      schema: selectedSchema.value,
+      tabUid: props.tab.uid,
+      autocommit: autocommit.value,
+      query,
+      analyze
+   });
+   isQuering.value = false;
+
+   if (status === 'success') {
+      explainedQuery.value = query;
+      showNewPlan(response);
+      setResultView('plan');
+      if (analyze && !autocommit.value) setUnsavedChanges({ uid: props.connection.uid, tUid: props.tabUid, isChanged: true });
+      // From the keyboard the next step is the plan: its costliest step gets the focus
+      if (byKeyboard) nextTick(() => queryPlan.value?.focusCostliest());
+   }
+   else {
+      queryError.value = String(response);
+      if (!props.isVisible) addNotification({ status: 'error', message: queryError.value });
+   }
+};
+
+const measurePlan = () => {
+   if (explainedQuery.value) explainQuery({ analyze: true, query: explainedQuery.value });
+};
+
+/** The result of an EXPLAIN written by hand is shown as a tree too, the grid a click away */
+const showWrittenPlan = (sql: string) => {
+   const [only] = results.value;
+   const written = results.value.length === 1 ? planFromResult(only.fields, only.rows) : null;
+   if (written) {
+      explainedQuery.value = null;
+      writtenPlanSql.value = sql;
+      showNewPlan(written);
+      setResultView('plan');
+   }
+   else if (props.tab.resultView === 'plan')
+      setResultView('grid');
+};
+
+/** What the Run menu offers, read when it opens: the editor keeps its selection meanwhile */
+const runMenuState = ref<QueryRunState>({ hasSelection: false, hasQueryAtCursor: false, canExplain: false });
+const runItems = computed(() => queryRunItems({ ...runMenuState.value, canExplain: !!workspace.value.customizations.explain }));
+const refreshRunMenu = () => {
+   runMenuState.value = {
+      hasSelection: !!queryEditor.value?.getSelectedText(),
+      hasQueryAtCursor: !!getCurrentQueryAtCursor(),
+      canExplain: !!workspace.value.customizations.explain
+   };
+};
+
+const runAction = (action: QueryRunAction) => {
+   if (action === 'run-selection') runQuery(queryEditor.value.getSelectedText(), { exact: true });
+   else if (action === 'run-at-cursor') runQueryAtCursor({ exact: true });
+   else explainQuery();
+};
+
+const explainListener = () => {
+   const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
+   if (props.isActive && !hasModalOpen) explainQuery();
 };
 
 const killTabQuery = async () => {
@@ -1067,6 +1400,7 @@ const setCancelButtonVisibility = (val: boolean) => {
 };
 
 const clearTabData = () => {
+   plan.value = null;
    results.value = [];
    resultsCount.value = 0;
    durationsCount.value = 0;
@@ -1159,11 +1493,11 @@ const clear = () => {
    clearTabData();
 };
 
-const downloadTable = (format: ExportFormat) => {
+const downloadTable = (format: RowsExportFormat) => {
    queryTable.value.downloadTable(format, `${props.tab.type}-${props.tab.index}`);
 };
 
-const { isExporting, exportParquet, cancelExport } = useParquetExport(props.connection.uid);
+const { isExporting, exportAll, cancelExport } = useRowsExport(props.connection.uid);
 
 /** The statement of the shown result, to run it again, whole, on the connection of the tab */
 const shownStatement = () => {
@@ -1180,21 +1514,35 @@ const shownStatement = () => {
    };
 };
 
-const downloadParquet = async () => {
+/**
+ * With manual commit the export runs on the connection of the tab, inside its transaction: until it ends a query,
+ * a commit or a rollback would wait without a word. Said instead of leaving the tab stuck
+ */
+const tabConnectionBusy = ref(false);
+
+const warnTabConnectionBusy = () => {
+   if (tabConnectionBusy.value) addNotification({ status: 'warning', message: t('tasks.tabConnectionBusy') });
+   return tabConnectionBusy.value;
+};
+
+/** The statement of the shown result runs again, whole */
+const exportAllRows = async (format: RowsExportFormat, options: RowsExportOptions) => {
    const shown = shownStatement();
    if (!shown) return;
 
    const name = props.tab.elementName ? tableNameOf(workspace.value.customizations, props.tab.elementName).replace(/_sql$/i, '') : `query-${props.tab.index}`;
-   const outcome = await exportParquet(name, { ...shown.tab, source: { type: 'query', query: shown.sorted } });
-   // An interrupted query aborts the transaction: the tab can go on only after a rollback
-   if (outcome?.cancelled && !shown.tab.autocommit) rollbackTab();
+   tabConnectionBusy.value = !shown.tab.autocommit;
+   const outcome = await exportAll(name, format, { ...shown.tab, source: { type: 'query', query: shown.sorted } }, options);
+   tabConnectionBusy.value = false;
+   // Where an interrupted query aborts the transaction, the tab can go on only after a rollback
+   if (outcome?.cancelled && !shown.tab.autocommit && workspace.value.customizations.cancelAbortsTransaction) rollbackTab();
 };
 
 const isCancelExportAsked = ref(false);
 
-/** With manual commit, stopping it undoes the changes of the tab not yet committed */
+/** With manual commit, where it aborts the transaction, stopping it undoes the changes of the tab not yet committed */
 const askCancelExport = () => {
-   if (autocommit.value) cancelExport();
+   if (autocommit.value || !workspace.value.customizations.cancelAbortsTransaction) cancelExport();
    else isCancelExportAsked.value = true;
 };
 
@@ -1210,6 +1558,7 @@ const copyTable = (format: ExportFormat) => {
 };
 
 const commitTab = async () => {
+   if (warnTabConnectionBusy()) return;
    isQuering.value = true;
    try {
       const params = {
@@ -1229,6 +1578,7 @@ const commitTab = async () => {
 };
 
 const rollbackTab = async () => {
+   if (warnTabConnectionBusy()) return;
    isQuering.value = true;
    try {
       const params = {
@@ -1404,6 +1754,7 @@ onMounted(() => {
 
    ipcRenderer.on('run-or-reload', reloadListener);
    ipcRenderer.on('run-query-at-cursor', runQueryAtCursorListener);
+   ipcRenderer.on('explain-query', explainListener);
    ipcRenderer.on('format-query', formatListener);
    ipcRenderer.on('kill-query', killQueryListener);
    ipcRenderer.on('clear-query', clearQueryListener);
@@ -1452,6 +1803,7 @@ onBeforeUnmount(() => {
 
    ipcRenderer.removeListener('run-or-reload', reloadListener);
    ipcRenderer.removeListener('run-query-at-cursor', runQueryAtCursorListener);
+   ipcRenderer.removeListener('explain-query', explainListener);
    ipcRenderer.removeListener('format-query', formatListener);
    ipcRenderer.removeListener('kill-query', killQueryListener);
    ipcRenderer.removeListener('clear-query', clearQueryListener);
@@ -1463,6 +1815,15 @@ onBeforeUnmount(() => {
 </script>
 
 <style lang="scss">
+.measure-query {
+  max-height: 8rem;
+  margin: 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-family: var(--editor-font-family);
+  user-select: text;
+}
+
 // Toolbar above the editor: a border parts it from the editor (some themes give both the same background);
 // the results bar touches the editor, whose bottom border is enough
 .workspace-query-tab.toolbar-top {
@@ -1530,6 +1891,21 @@ onBeforeUnmount(() => {
         > div + div {
           padding-left: 0.6rem;
         }
+      }
+
+      // Run and its menu: one block of color, no gap and no line between them
+      .run-button .btn {
+        margin-right: 0;
+        border-right-width: 0;
+        border-top-right-radius: 0;
+        border-bottom-right-radius: 0;
+      }
+
+      .run-menu-toggle {
+        padding: 0 0.1rem;
+        border-left-width: 0;
+        border-top-left-radius: 0;
+        border-bottom-left-radius: 0;
       }
 
       .commit-group {

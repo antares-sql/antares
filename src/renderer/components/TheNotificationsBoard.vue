@@ -12,6 +12,8 @@
             :key="notification.uid"
             :message="notification.message"
             :status="notification.status"
+            :action-label="notification.action?.label"
+            @action="notification.action?.run()"
             @close="removeNotification(notification.uid)"
          />
       </TransitionGroup>

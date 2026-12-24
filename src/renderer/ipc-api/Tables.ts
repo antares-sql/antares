@@ -1,7 +1,7 @@
 import { AlterTableParams, CreateTableParams, IpcResponse } from 'common/interfaces/antares';
-import { DataFileParams, DataFilePreview, ParquetExportParams, TableFromFileParams } from 'common/interfaces/dataFiles';
+import { DataFileParams, DataFilePreview, ParquetExportParams, RowsExportParams, TableFromFileParams } from 'common/interfaces/dataFiles';
 import { DataSummary, DataSummaryParams } from 'common/interfaces/dataSummary';
-import { InsertRowsParams } from 'common/interfaces/tableApis';
+import { FileImportParams, InsertRowsParams, TableFromImportParams } from 'common/interfaces/tableApis';
 import { ipcRenderer } from 'electron';
 
 import { unproxify } from '../libs/unproxify';
@@ -40,6 +40,10 @@ export default class {
 
    static getTableOptions (params: { uid: string; schema: string; table: string }): Promise<IpcResponse> {
       return ipcRenderer.invoke('get-table-options', unproxify(params));
+   }
+
+   static getTableTransactions (params: { uid: string; schema: string; table: string }): Promise<IpcResponse<boolean>> {
+      return ipcRenderer.invoke('get-table-transactions', unproxify(params));
    }
 
    static getTableIndexes (params: { uid: string; schema: string; table: string }): Promise<IpcResponse> {
@@ -110,6 +114,26 @@ export default class {
       return ipcRenderer.invoke('get-data-file-query', unproxify(params));
    }
 
+   /** Rows of a file into a table, as a background task: resolves to the rows written */
+   static importFile (params: FileImportParams & { taskId: string }): Promise<IpcResponse<number>> {
+      return ipcRenderer.invoke('import-table-file', unproxify(params));
+   }
+
+   /** A new table with the columns of a file, then its rows: a background task */
+   static createTableFromImport (params: TableFromImportParams & { taskId: string }): Promise<IpcResponse<number>> {
+      return ipcRenderer.invoke('create-table-from-import', unproxify(params));
+   }
+
+   /** Longest value of each column of a file to import */
+   static measureImportFile (params: DataFileParams): Promise<IpcResponse<Record<string, number>>> {
+      return ipcRenderer.invoke('measure-import-file', unproxify(params));
+   }
+
+   /** A file whose rows can be imported into a table of any engine */
+   static previewImportFile (params: DataFileParams): Promise<IpcResponse<DataFilePreview>> {
+      return ipcRenderer.invoke('preview-import-file', unproxify(params));
+   }
+
    static previewDataFile (params: DataFileParams & { uid: string }): Promise<IpcResponse<DataFilePreview>> {
       return ipcRenderer.invoke('preview-data-file', unproxify(params));
    }
@@ -119,8 +143,14 @@ export default class {
    }
 
    /** Number of rows written */
-   static exportParquet (params: ParquetExportParams & { uid: string }): Promise<IpcResponse<number>> {
+   /** Runs as the background task `taskId` */
+   static exportParquet (params: ParquetExportParams & { uid: string; taskId: string }): Promise<IpcResponse<number>> {
       return ipcRenderer.invoke('export-parquet', unproxify(params));
+   }
+
+   /** All the rows of a table or of a query in CSV, JSON, SQL, PHP or Markdown, written in blocks; number of rows written */
+   static exportRows (params: RowsExportParams & { uid: string; taskId: string }): Promise<IpcResponse<number>> {
+      return ipcRenderer.invoke('export-rows', unproxify(params));
    }
 
    static getDataSummary (params: DataSummaryParams & { uid: string }): Promise<IpcResponse<DataSummary>> {

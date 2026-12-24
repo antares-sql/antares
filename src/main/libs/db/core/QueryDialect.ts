@@ -9,6 +9,14 @@ export type Clause = string | number | string[] | Record<string, any>;
  * Pure: no state, no I/O. Engines customize the hooks (quoting, table reference, limit/offset).
  */
 export abstract class QueryDialect {
+   /** One INSERT writes several rows; false: one statement per row (see `statementBlocks`) */
+   readonly multiRowInsert: boolean = true;
+
+   /** Statements of many rows grouped to run in fewer round trips: each alone by default */
+   statementBlocks (statements: string[]): string[] {
+      return statements;
+   }
+
    /** Quotes a table/schema/column name */
    abstract quoteIdentifier (name: string): string;
 

@@ -1,5 +1,6 @@
 import sqliteTypes from '../data-types/sqlite';
 import { Customizations } from '../interfaces/customizations';
+import { DATA_FILE_TYPES } from '../libs/fileDatabases';
 import { defaults } from './defaults';
 
 export const customizations: Customizations = {
@@ -34,6 +35,23 @@ export const customizations: Customizations = {
       DATETIME: 'CURRENT_TIMESTAMP'
    },
    tableAdd: true,
+   dataImport: DATA_FILE_TYPES,
+   parquetExport: true,
+   explain: true,
+   importTypes: {
+      integer: 'INTEGER',
+      bigint: 'INTEGER',
+      double: 'REAL',
+      decimal: { type: 'NUMERIC', maxPrecision: 1000 },
+      text: { type: 'TEXT', maxLength: null, long: 'TEXT' },
+      boolean: { type: 'BOOLEAN' },
+      date: 'DATE',
+      time: 'TIME',
+      timestamp: 'DATETIME',
+      timestamptz: 'DATETIME',
+      blob: 'BLOB',
+      json: 'TEXT'
+   },
    tableDuplicate: true,
    viewAdd: true,
    triggerAdd: true,

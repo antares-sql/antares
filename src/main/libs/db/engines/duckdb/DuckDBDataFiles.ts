@@ -30,18 +30,57 @@ export interface CsvDetection {
    sampleRows?: number;
    /** Columns of decimal numbers DuckDB would take for texts */
    numbers?: string[];
+   /** Every value as written: the types DuckDB guesses are left out */
+   text?: boolean;
 }
 
 /** What to select from to read the file */
-export function dataFileSource (dialect: DuckDBDialect, file: string, options?: CsvOptions | null, { sampleRows, numbers }: CsvDetection = {}): string {
+export function dataFileSource (dialect: DuckDBDialect, file: string, options?: CsvOptions | null, { sampleRows, numbers, text }: CsvDetection = {}): string {
    const params = [
-      ...(options && options.encoding !== DEFAULT_CSV.encoding ? [`encoding = ${dialect.quoteString(options.encoding)}`] : []),
-      ...(options?.decimal === ',' ? ['decimal_separator = \',\'', 'thousands = \'.\''] : []),
+      ...csvParams(dialect, options),
+      ...(text ? ['all_varchar = true'] : []),
       ...(numbers?.length ? [`types = {${numbers.map(name => `${dialect.quoteString(name)}: 'DOUBLE'`).join(', ')}}`] : []),
       ...(sampleRows ? [`sample_size = ${sampleRows}`] : [])
    ];
    const path = dialect.quoteString(file);
    return params.length ? `read_csv(${[path, ...params].join(', ')})` : path;
+}
+
+/** Encoding and number format of a CSV, as options of read_csv and sniff_csv */
+function csvParams (dialect: DuckDBDialect, options?: CsvOptions | null): string[] {
+   return [
+      ...(options && options.encoding !== DEFAULT_CSV.encoding ? [`encoding = ${dialect.quoteString(options.encoding)}`] : []),
+      ...(options?.decimal === ',' ? ['decimal_separator = \',\'', 'thousands = \'.\''] : [])
+   ];
+}
+
+/** The formats of dates and timestamps DuckDB detects in a CSV */
+export function csvFormatsQuery (dialect: DuckDBDialect, file: string, options?: CsvOptions | null): string {
+   return `SELECT DateFormat AS date, TimestampFormat AS timestamp FROM sniff_csv(${[dialect.quoteString(file), ...csvParams(dialect, options)].join(', ')})`;
+}
+
+export interface CsvFormats {
+   date?: string | null;
+   timestamp?: string | null;
+}
+
+const NUMBER_TYPES = /^(?:U?(?:TINYINT|SMALLINT|INTEGER|BIGINT|HUGEINT)|BIGNUM|FLOAT|DOUBLE|DECIMAL\b.*)$/;
+
+/**
+ * A column of a CSV read as written, given as the preview shows it: numbers with the decimal point, dates and timestamps
+ * in the ISO format. A value that doesn't follow the format of its column stays as written: the database judges it.
+ */
+export function csvTextValue (dialect: DuckDBDialect, { name, type }: DataFileColumn, options: CsvOptions | null, formats: CsvFormats): string {
+   const column = dialect.quoteIdentifier(name);
+   if (NUMBER_TYPES.test(type) && options?.decimal === ',') {
+      const trimmed = `trim(${column})`;
+      return `CASE WHEN regexp_full_match(${trimmed}, '[+-]?[0-9.]*(,[0-9]*)?') THEN replace(replace(${trimmed}, '.', ''), ',', '.') ELSE ${column} END`;
+   }
+   if (type === 'DATE' && formats.date)
+      return `coalesce(try_strptime(${column}, ${dialect.quoteString(formats.date)})::DATE::VARCHAR, ${column})`;
+   if (type.startsWith('TIMESTAMP') && formats.timestamp)
+      return `coalesce(try_strptime(${column}, ${dialect.quoteString(formats.timestamp)})::VARCHAR, ${column})`;
+   return column;
 }
 
 /**

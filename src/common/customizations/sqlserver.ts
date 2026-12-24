@@ -1,5 +1,6 @@
 import sqlserverTypes from '../data-types/sqlserver';
 import { Customizations } from '../interfaces/customizations';
+import { DATA_FILE_TYPES } from '../libs/fileDatabases';
 import { defaults } from './defaults';
 
 /**
@@ -58,6 +59,25 @@ export const customizations: Customizations = {
    stringsPrefix: 'N',
    blobLiteral: '0x{hex}',
    tableAdd: true,
+   dataImport: DATA_FILE_TYPES,
+   parquetExport: true,
+   explain: true,
+   explainAnalyze: true,
+   importTypes: {
+      integer: 'INT',
+      bigint: 'BIGINT',
+      double: 'FLOAT',
+      decimal: { type: 'DECIMAL', maxPrecision: 38 },
+      text: { type: 'NVARCHAR', maxLength: 4000, long: 'NVARCHAR(MAX)' },
+      boolean: { type: 'BIT' },
+      date: 'DATE',
+      time: 'TIME',
+      timestamp: 'DATETIME2',
+      timestamptz: 'DATETIMEOFFSET',
+      uuid: 'UNIQUEIDENTIFIER',
+      blob: 'VARBINARY(MAX)',
+      json: 'NVARCHAR(MAX)'
+   },
    tableSettings: true,
    tableDuplicate: true,
    tableDdl: true,

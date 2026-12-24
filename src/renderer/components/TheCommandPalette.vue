@@ -170,13 +170,15 @@ const context = computed((): PaletteContext => {
                extensions: !!workspace.customizations?.extensions
             },
             readonly: !!connectionsStore.getConnectionByUid(workspace.uid)?.readonly,
+            explain: !!workspace.customizations?.explain,
             schema: workspace.breadcrumbs?.schema || null,
             isAttachedSchema: !!workspacesStore.getAttachedDatabase(workspace.uid, workspace.breadcrumbs?.schema),
             explorer: {
                schemas: !!workspace.customizations?.schemas,
                schemaExport: !!workspace.customizations?.schemaExport,
                schemaImport: !!workspace.customizations?.schemaImport,
-               dataFiles: !!workspace.customizations?.dataFiles
+               dataFiles: !!workspace.customizations?.dataFiles,
+               dataImport: !!workspace.customizations?.dataImport?.length
             },
             creatable: CREATABLE_ELEMENTS
                .filter(({ flag }) => !!workspace.customizations?.[flag as keyof typeof workspace.customizations])

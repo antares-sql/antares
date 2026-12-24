@@ -44,9 +44,11 @@ const uiFlags: Partial<Record<Capability, keyof Customizations>> = {
    sequences: 'sequences',
    extensions: 'extensions',
    dataFiles: 'dataFiles',
-   parquetExport: 'parquetExport',
+   // DuckDB writes the file by itself (parquetExport), the other engines give the rows in blocks
+   streamRows: 'parquetExport',
    dataSummary: 'dataSummary',
-   attachDatabases: 'attachDatabases'
+   attachDatabases: 'attachDatabases',
+   explain: 'explain'
 };
 
 const capabilitiesOf = (client: DatabaseClient) =>

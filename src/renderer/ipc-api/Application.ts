@@ -12,6 +12,11 @@ export default class {
       return ipcRenderer.invoke('show-save-dialog', unproxify(options));
    }
 
+   /** Opens the folder of the file, with the file selected, in front of the app */
+   static showItemInFolder (file: string): Promise<void> {
+      return ipcRenderer.invoke('show-item-in-folder', file);
+   }
+
    static getDownloadPathDirectory (): Promise<string> {
       return ipcRenderer.invoke('get-download-dir-path');
    }

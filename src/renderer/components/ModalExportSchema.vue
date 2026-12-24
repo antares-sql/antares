@@ -1,323 +1,340 @@
 <template>
    <Teleport to="#window-content">
-      <div class="modal active">
-         <a
-            class="modal-overlay"
-            aria-hidden="true"
-            @click.stop="closeModal"
-         />
-         <div ref="trapRef" class="modal-container p-0">
-            <div class="modal-header pl-2">
-               <div class="modal-title h6">
-                  <div class="d-flex">
-                     <BaseIcon
-                        icon-name="database+up"
-                        class="mr-1"
-                        :size="24"
-                     />
-                     <span class="cut-text">{{ t('database.exportSchema') }}</span>
-                  </div>
-               </div>
-               <a
-                  v-button="t('general.close')"
-                  class="btn btn-clear c-hand"
-                  @click.stop="closeModal"
-               />
-            </div>
-            <div class="modal-body pb-0">
-               <div class="container">
-                  <div class="columns">
-                     <div class="col-3">
-                        <label class="form-label">{{ t('general.filePath') }}</label>
-                     </div>
-                     <div class="col-9">
-                        <fieldset class="input-group">
-                           <input
-                              v-model="outputFile"
-                              class="form-input"
-                              type="text"
-                              required
-                              readonly
-                              :title="outputFile"
-                              :aria-label="t('general.filePath')"
-                              @click.prevent="openPathDialog"
-                           >
-                           <button
-                              type="button"
-                              class="btn btn-primary input-group-btn"
-                              @click.prevent="openPathDialog"
-                           >
-                              {{ t('general.change') }}
-                           </button>
-                        </fieldset>
+      <Transition name="task-minimize" @before-leave="aimAtTasksIcon">
+         <div v-if="!minimized" class="modal active">
+            <a
+               class="modal-overlay"
+               aria-hidden="true"
+               @click.stop="onOverlayClick"
+            />
+            <div ref="trapRef" class="modal-container p-0">
+               <div class="modal-header pl-2">
+                  <div class="modal-title h6">
+                     <div class="d-flex">
+                        <BaseIcon
+                           icon-name="database+up"
+                           class="mr-1"
+                           :size="24"
+                        />
+                        <span class="cut-text">{{ t('database.exportSchema') }}</span>
                      </div>
                   </div>
+                  <a
+                     v-if="isExporting"
+                     v-button="t('tasks.minimize')"
+                     class="btn btn-clear c-hand task-minimize-btn"
+                     @click.stop="minimize"
+                  >
+                     <BaseIcon icon-name="window-minimize" :size="16" />
+                  </a>
+                  <a
+                     v-button="t('general.close')"
+                     class="btn btn-clear c-hand"
+                     @click.stop="requestClose"
+                  />
                </div>
-
-               <div class="columns export-options">
-                  <div class="column col-8 left">
-                     <div class="columns mb-2 mt-1 p-vcentered">
-                        <div class="column has-icon-right">
-                           <input
-                              v-model="searchTerm"
-                              class="form-input input-sm"
-                              type="text"
-                              :aria-label="t('database.searchTables')"
-                              :placeholder="t('database.searchTables')"
-                           >
-                           <BaseIcon
-                              v-if="!searchTerm"
-                              icon-name="search"
-                              class="form-icon pr-2"
-                              :size="18"
-                           />
-                           <BaseIcon
-                              v-else
-                              v-button="t('general.clear')"
-                              icon-name="backspace"
-                              class="form-icon c-hand pr-2"
-                              :size="18"
-                              @click="searchTerm = ''"
-                           />
+               <div class="modal-body pb-0">
+                  <div class="container">
+                     <div class="columns">
+                        <div class="col-3">
+                           <label class="form-label">{{ t('general.filePath') }}</label>
                         </div>
-                        <div class="column col-auto col-ml-auto">
-                           <button
-                              class="btn btn-dark btn-sm pt-1"
-                              :title="t('general.refresh')"
-                              @click="refresh"
-                           >
-                              <BaseIcon icon-name="refresh" :size="15" />
-                           </button>
-                           <button
-                              class="btn btn-dark btn-sm mx-1 pt-1"
-                              :title="t('database.uncheckAllTables')"
-                              :disabled="isRefreshing"
-                              @click="uncheckAllTables"
-                           >
-                              <BaseIcon icon-name="checkbox" :size="15" />
-                           </button>
-                           <button
-                              class="btn btn-dark btn-sm pt-1"
-                              :title="t('database.checkAllTables')"
-                              :disabled="isRefreshing"
-                              @click="checkAllTables"
-                           >
-                              <BaseIcon icon-name="checkbox-checked" :size="15" />
-                           </button>
-                        </div>
-                     </div>
-                     <div class="workspace-query-results">
-                        <div ref="table" class="table table-hover">
-                           <div class="thead">
-                              <div class="tr text-center">
-                                 <div class="th no-border" :style="'width: 50%;'" />
-                                 <div class="th no-border">
-                                    <label
-                                       class="form-checkbox m-0 px-2 form-inline"
-                                       @click.prevent="toggleAllTablesOption('includeStructure')"
-                                    >
-                                       <input
-                                          type="checkbox"
-                                          :indeterminate="includeStructureStatus === 2"
-                                          :checked="!!includeStructureStatus"
-                                       >
-                                       <i class="form-icon" />
-                                    </label>
-                                 </div>
-                                 <div class="th no-border">
-                                    <label
-                                       class="form-checkbox m-0 px-2 form-inline"
-                                       @click.prevent="toggleAllTablesOption('includeContent')"
-                                    >
-                                       <input
-                                          type="checkbox"
-                                          :indeterminate="includeContentStatus === 2"
-                                          :checked="!!includeContentStatus"
-                                       >
-                                       <i class="form-icon" />
-                                    </label>
-                                 </div>
-                                 <div class="th no-border">
-                                    <label
-                                       class="form-checkbox m-0 px-2 form-inline"
-                                       @click.prevent="toggleAllTablesOption('includeDropStatement')"
-                                    >
-                                       <input
-                                          type="checkbox"
-                                          :indeterminate="includeDropStatementStatus === 2"
-                                          :checked="!!includeDropStatementStatus"
-                                       >
-                                       <i class="form-icon" />
-                                    </label>
-                                 </div>
-                              </div>
-                              <div class="tr">
-                                 <div class="th" :style="'width: 50%;'">
-                                    <div class="table-column-title">
-                                       <span>{{ t('database.table') }}</span>
-                                    </div>
-                                 </div>
-                                 <div class="th text-center">
-                                    <div class="table-column-title">
-                                       <span>{{ t('database.structure') }}</span>
-                                    </div>
-                                 </div>
-                                 <div class="th text-center">
-                                    <div class="table-column-title">
-                                       <span>{{ t('general.content') }}</span>
-                                    </div>
-                                 </div>
-                                 <div class="th text-center">
-                                    <div class="table-column-title">
-                                       <span>{{ t('database.drop') }}</span>
-                                    </div>
-                                 </div>
-                              </div>
-                           </div>
-
-                           <div class="tbody">
-                              <div
-                                 v-for="item in filteredTables"
-                                 :key="item.table"
-                                 class="tr"
-                                 :class="{'selected': item.table === selectedTable}"
+                        <div class="col-9">
+                           <fieldset class="input-group">
+                              <input
+                                 v-model="outputFile"
+                                 class="form-input"
+                                 type="text"
+                                 required
+                                 readonly
+                                 :title="outputFile"
+                                 :aria-label="t('general.filePath')"
+                                 @click.prevent="openPathDialog"
                               >
-                                 <div class="td">
-                                    {{ item.table }}
+                              <button
+                                 type="button"
+                                 class="btn btn-primary input-group-btn"
+                                 @click.prevent="openPathDialog"
+                              >
+                                 {{ t('general.change') }}
+                              </button>
+                           </fieldset>
+                        </div>
+                     </div>
+                  </div>
+
+                  <div class="columns export-options">
+                     <div class="column col-8 left">
+                        <div class="columns mb-2 mt-1 p-vcentered">
+                           <div class="column has-icon-right">
+                              <input
+                                 v-model="searchTerm"
+                                 class="form-input input-sm"
+                                 type="text"
+                                 :aria-label="t('database.searchTables')"
+                                 :placeholder="t('database.searchTables')"
+                              >
+                              <BaseIcon
+                                 v-if="!searchTerm"
+                                 icon-name="search"
+                                 class="form-icon pr-2"
+                                 :size="18"
+                              />
+                              <BaseIcon
+                                 v-else
+                                 v-button="t('general.clear')"
+                                 icon-name="backspace"
+                                 class="form-icon c-hand pr-2"
+                                 :size="18"
+                                 @click="searchTerm = ''"
+                              />
+                           </div>
+                           <div class="column col-auto col-ml-auto">
+                              <button
+                                 class="btn btn-dark btn-sm pt-1"
+                                 :title="t('general.refresh')"
+                                 @click="refresh"
+                              >
+                                 <BaseIcon icon-name="refresh" :size="15" />
+                              </button>
+                              <button
+                                 class="btn btn-dark btn-sm mx-1 pt-1"
+                                 :title="t('database.uncheckAllTables')"
+                                 :disabled="isRefreshing"
+                                 @click="uncheckAllTables"
+                              >
+                                 <BaseIcon icon-name="checkbox" :size="15" />
+                              </button>
+                              <button
+                                 class="btn btn-dark btn-sm pt-1"
+                                 :title="t('database.checkAllTables')"
+                                 :disabled="isRefreshing"
+                                 @click="checkAllTables"
+                              >
+                                 <BaseIcon icon-name="checkbox-checked" :size="15" />
+                              </button>
+                           </div>
+                        </div>
+                        <div class="workspace-query-results">
+                           <div ref="table" class="table table-hover">
+                              <div class="thead">
+                                 <div class="tr text-center">
+                                    <div class="th no-border" :style="'width: 50%;'" />
+                                    <div class="th no-border">
+                                       <label
+                                          class="form-checkbox m-0 px-2 form-inline"
+                                          @click.prevent="toggleAllTablesOption('includeStructure')"
+                                       >
+                                          <input
+                                             type="checkbox"
+                                             :indeterminate="includeStructureStatus === 2"
+                                             :checked="!!includeStructureStatus"
+                                          >
+                                          <i class="form-icon" />
+                                       </label>
+                                    </div>
+                                    <div class="th no-border">
+                                       <label
+                                          class="form-checkbox m-0 px-2 form-inline"
+                                          @click.prevent="toggleAllTablesOption('includeContent')"
+                                       >
+                                          <input
+                                             type="checkbox"
+                                             :indeterminate="includeContentStatus === 2"
+                                             :checked="!!includeContentStatus"
+                                          >
+                                          <i class="form-icon" />
+                                       </label>
+                                    </div>
+                                    <div class="th no-border">
+                                       <label
+                                          class="form-checkbox m-0 px-2 form-inline"
+                                          @click.prevent="toggleAllTablesOption('includeDropStatement')"
+                                       >
+                                          <input
+                                             type="checkbox"
+                                             :indeterminate="includeDropStatementStatus === 2"
+                                             :checked="!!includeDropStatementStatus"
+                                          >
+                                          <i class="form-icon" />
+                                       </label>
+                                    </div>
                                  </div>
-                                 <div class="td text-center">
-                                    <label class="form-checkbox m-0 px-2 form-inline">
-                                       <input
-                                          v-model="item.includeStructure"
-                                          type="checkbox"
-                                       ><i class="form-icon" />
-                                    </label>
+                                 <div class="tr">
+                                    <div class="th" :style="'width: 50%;'">
+                                       <div class="table-column-title">
+                                          <span>{{ t('database.table') }}</span>
+                                       </div>
+                                    </div>
+                                    <div class="th text-center">
+                                       <div class="table-column-title">
+                                          <span>{{ t('database.structure') }}</span>
+                                       </div>
+                                    </div>
+                                    <div class="th text-center">
+                                       <div class="table-column-title">
+                                          <span>{{ t('general.content') }}</span>
+                                       </div>
+                                    </div>
+                                    <div class="th text-center">
+                                       <div class="table-column-title">
+                                          <span>{{ t('database.drop') }}</span>
+                                       </div>
+                                    </div>
                                  </div>
-                                 <div class="td text-center">
-                                    <label class="form-checkbox m-0 px-2 form-inline">
-                                       <input
-                                          v-model="item.includeContent"
-                                          type="checkbox"
-                                       ><i class="form-icon" />
-                                    </label>
-                                 </div>
-                                 <div class="td text-center">
-                                    <label class="form-checkbox m-0 px-2 form-inline">
-                                       <input
-                                          v-model="item.includeDropStatement"
-                                          type="checkbox"
-                                       ><i class="form-icon" />
-                                    </label>
+                              </div>
+
+                              <div class="tbody">
+                                 <div
+                                    v-for="item in filteredTables"
+                                    :key="item.table"
+                                    class="tr"
+                                    :class="{'selected': item.table === selectedTable}"
+                                 >
+                                    <div class="td">
+                                       {{ item.table }}
+                                    </div>
+                                    <div class="td text-center">
+                                       <label class="form-checkbox m-0 px-2 form-inline">
+                                          <input
+                                             v-model="item.includeStructure"
+                                             type="checkbox"
+                                          ><i class="form-icon" />
+                                       </label>
+                                    </div>
+                                    <div class="td text-center">
+                                       <label class="form-checkbox m-0 px-2 form-inline">
+                                          <input
+                                             v-model="item.includeContent"
+                                             type="checkbox"
+                                          ><i class="form-icon" />
+                                       </label>
+                                    </div>
+                                    <div class="td text-center">
+                                       <label class="form-checkbox m-0 px-2 form-inline">
+                                          <input
+                                             v-model="item.includeDropStatement"
+                                             type="checkbox"
+                                          ><i class="form-icon" />
+                                       </label>
+                                    </div>
                                  </div>
                               </div>
                            </div>
+                           <p
+                              v-if="searchTerm && !filteredTables.length"
+                              class="text-center text-gray mt-2"
+                              role="status"
+                           >
+                              {{ t('database.noMatchingTables') }}
+                           </p>
                         </div>
-                        <p
-                           v-if="searchTerm && !filteredTables.length"
-                           class="text-center text-gray mt-2"
-                           role="status"
-                        >
-                           {{ t('database.noMatchingTables') }}
-                        </p>
                      </div>
-                  </div>
-                  <div class="column col-4 right">
-                     <h5 class="h5">
-                        {{ t('general.options') }}
-                     </h5>
-                     <span class="h6">{{ t('general.includes') }}:</span>
-                     <label
-                        v-for="(_, key) in options.includes"
-                        :key="key"
-                        class="form-checkbox"
-                     >
-                        <input v-model="options.includes[key]" type="checkbox"><i class="form-icon" /> {{ t(functionTermKey(`database.${String(key).slice(0, -1)}`, clientCustoms), 2) }}
-                     </label>
-                     <div v-if="clientCustoms.exportByChunks">
-                        <div class="h6 mt-4 mb-2">
-                           {{ t('database.newInsertStmtEvery') }}:
+                     <div class="column col-4 right">
+                        <h5 class="h5">
+                           {{ t('general.options') }}
+                        </h5>
+                        <span class="h6">{{ t('general.includes') }}:</span>
+                        <label
+                           v-for="(_, key) in options.includes"
+                           :key="key"
+                           class="form-checkbox"
+                        >
+                           <input v-model="options.includes[key]" type="checkbox"><i class="form-icon" /> {{ t(functionTermKey(`database.${String(key).slice(0, -1)}`, clientCustoms), 2) }}
+                        </label>
+                        <div v-if="clientCustoms.exportByChunks">
+                           <div class="h6 mt-4 mb-2">
+                              {{ t('database.newInsertStmtEvery') }}:
+                           </div>
+                           <div class="columns">
+                              <div class="column col-6">
+                                 <input
+                                    v-model.number="options.sqlInsertAfter"
+                                    type="number"
+                                    class="form-input"
+                                 >
+                              </div>
+                              <div class="column col-6">
+                                 <BaseSelect
+                                    v-model="options.sqlInsertDivider"
+                                    class="form-select"
+                                    :options="[{value: 'bytes', label: 'KiB'}, {value: 'rows', label: t('database.row', 2)}]"
+                                 />
+                              </div>
+                           </div>
+                        </div>
+                        <div v-if="clientCustoms.exportCompatibility" class="mt-4">
+                           <label class="form-checkbox mb-0">
+                              <input
+                                 v-model="options.compatibility"
+                                 type="checkbox"
+                                 aria-describedby="export-compatibility-hint"
+                              ><i class="form-icon" /> {{ t('database.compatibleExport') }}
+                           </label>
+                           <p id="export-compatibility-hint" class="form-input-hint mt-0">
+                              {{ t('database.compatibleExportHint') }}
+                           </p>
+                        </div>
+
+                        <div class="h6 mb-2 mt-4">
+                           {{ t('general.outputFormat') }}:
                         </div>
                         <div class="columns">
-                           <div class="column col-6">
-                              <input
-                                 v-model.number="options.sqlInsertAfter"
-                                 type="number"
-                                 class="form-input"
-                              >
-                           </div>
-                           <div class="column col-6">
+                           <div class="column h5 mb-4">
                               <BaseSelect
-                                 v-model="options.sqlInsertDivider"
+                                 v-model="options.outputFormat"
                                  class="form-select"
-                                 :options="[{value: 'bytes', label: 'KiB'}, {value: 'rows', label: t('database.row', 2)}]"
+                                 :options="[{value: 'sql', label: t('general.singleFile', {ext: '.sql'})}, {value: 'sql.zip', label: t('general.zipCompressedFile', {ext: '.sql'})}]"
                               />
                            </div>
                         </div>
                      </div>
-                     <div v-if="clientCustoms.exportCompatibility" class="mt-4">
-                        <label class="form-checkbox mb-0">
-                           <input
-                              v-model="options.compatibility"
-                              type="checkbox"
-                              aria-describedby="export-compatibility-hint"
-                           ><i class="form-icon" /> {{ t('database.compatibleExport') }}
-                        </label>
-                        <p id="export-compatibility-hint" class="form-input-hint mt-0">
-                           {{ t('database.compatibleExportHint') }}
-                        </p>
-                     </div>
-
-                     <div class="h6 mb-2 mt-4">
-                        {{ t('general.outputFormat') }}:
-                     </div>
-                     <div class="columns">
-                        <div class="column h5 mb-4">
-                           <BaseSelect
-                              v-model="options.outputFormat"
-                              class="form-select"
-                              :options="[{value: 'sql', label: t('general.singleFile', {ext: '.sql'})}, {value: 'sql.zip', label: t('general.zipCompressedFile', {ext: '.sql'})}]"
-                           />
-                        </div>
-                     </div>
                   </div>
                </div>
-            </div>
-            <div class="modal-footer columns">
-               <div class="column col modal-progress-wrapper text-left">
-                  <div v-if="progressPercentage > 0" class="export-progress">
-                     <span class="progress-status">
-                        {{ progressPercentage }}% - {{ progressStatus }}
-                     </span>
-                     <progress
-                        class="progress d-block"
-                        :value="progressPercentage"
-                        max="100"
-                     />
+               <div class="modal-footer columns">
+                  <div class="column col modal-progress-wrapper text-left">
+                     <div v-if="progressPercentage > 0" class="export-progress">
+                        <span class="progress-status">
+                           {{ progressPercentage }}% - {{ progressStatus }}
+                        </span>
+                        <progress
+                           class="progress d-block"
+                           :value="progressPercentage"
+                           max="100"
+                        />
+                     </div>
                   </div>
-               </div>
-               <div class="column col-auto px-0">
-                  <button
-                     class="btn mr-2"
-                     :class="isExported ? 'btn-primary' : 'btn-link'"
-                     @click.stop="closeModal"
-                  >
-                     {{ t('general.close') }}
-                  </button>
-                  <!-- Hidden after a completed export: a second click would overwrite the file -->
-                  <button
-                     v-if="!isExported"
-                     class="btn btn-primary mr-2"
-                     :class="{'loading': isExporting}"
-                     :disabled="isExporting || isRefreshing || !outputFile"
-                     autofocus
-                     @click.prevent="startExport"
-                  >
-                     {{ t('database.export') }}
-                  </button>
+                  <div class="column col-auto px-0">
+                     <button
+                        class="btn mr-2"
+                        :class="isExported ? 'btn-primary' : 'btn-link'"
+                        @click.stop="requestClose"
+                     >
+                        {{ t('general.close') }}
+                     </button>
+                     <!-- Hidden after a completed export: a second click would overwrite the file -->
+                     <button
+                        v-if="!isExported"
+                        class="btn btn-primary mr-2"
+                        :class="{'loading': isExporting}"
+                        :disabled="isExporting || isRefreshing || !outputFile"
+                        autofocus
+                        @click.prevent="startExport"
+                     >
+                        {{ t('database.export') }}
+                     </button>
+                  </div>
                </div>
             </div>
          </div>
-      </div>
+      </Transition>
+      <ModalTaskCloseConfirm
+         v-if="isCloseConfirm"
+         :task-name="taskName"
+         @stop="stopTask"
+         @minimize="minimize"
+         @back="isCloseConfirm = false"
+      />
       <ConfirmModal
          v-if="isConfirmOverwrite"
          :confirm-text="t('database.replaceFile')"
@@ -346,38 +363,44 @@
 <script setup lang="ts">
 import { ClientCode, SchemaInfos } from 'common/interfaces/antares';
 import { Customizations } from 'common/interfaces/customizations';
-import { ExportOptions, ExportState } from 'common/interfaces/exporter';
+import { ExportOptions } from 'common/interfaces/exporter';
 import { formatDateTime } from 'common/libs/dates';
-import { ipcRenderer, IpcRendererEvent } from 'electron';
+import { uidGen } from 'common/libs/uidGen';
 import * as fs from 'fs';
 import * as path from 'path';
-import { storeToRefs } from 'pinia';
-import { computed, onBeforeUnmount, Ref, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, Ref, ref, toRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ConfirmModal from '@/components/BaseConfirmModal.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
+import ModalTaskCloseConfirm from '@/components/ModalTaskCloseConfirm.vue';
 import { useFocusTrap } from '@/composables/useFocusTrap';
+import { useTaskDialog } from '@/composables/useTaskDialog';
 import Application from '@/ipc-api/Application';
 import Schema from '@/ipc-api/Schema';
 import { replaceExportExtension } from '@/libs/exportPath';
 import { functionTermKey } from '@/libs/functionTerm';
+import { aimAtTasksIcon, taskLabel } from '@/libs/tasks';
 import { useConsoleStore } from '@/stores/console';
 import { useNotificationsStore } from '@/stores/notifications';
-import { useSchemaExportStore } from '@/stores/schemaExport';
 import { useSettingsStore } from '@/stores/settings';
+import { useTasksStore } from '@/stores/tasks';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
-const emit = defineEmits(['close']);
+/** One dialog of the tasks store, on the connection, schema and table it was opened for */
+const props = defineProps({
+   dialogKey: { type: String, required: true },
+   uid: { type: String, required: true },
+   schema: { type: String, required: true },
+   table: { type: String, default: undefined }
+});
 const { t } = useI18n();
 
 const { addNotification } = useNotificationsStore();
 const workspacesStore = useWorkspacesStore();
-const schemaExportStore = useSchemaExportStore();
 const settingsStore = useSettingsStore();
-
-const { getSelected: selectedWorkspace } = storeToRefs(workspacesStore);
+const tasksStore = useTasksStore();
 
 // No autofocus: the first control is the read-only path field, highlighted as focused also after a click
 const { trapRef } = useFocusTrap({ disableAutofocus: true });
@@ -387,14 +410,33 @@ const {
    refreshSchema
 } = workspacesStore;
 
-const { selectedTable, selectedSchema } = storeToRefs(schemaExportStore);
+const selectedTable = toRef(props, 'table');
+const selectedSchema = toRef(props, 'schema');
 
 const isExporting = ref(false);
 /** The export completed: only the close button is left */
 const isExported = ref(false);
 const isRefreshing = ref(false);
-const progressPercentage = ref(0);
-const progressStatus = ref('');
+/** The export is a background task: its progress is in the tasks store */
+const taskId = ref('');
+const task = computed(() => tasksStore.getTask(taskId.value));
+const progressPercentage = computed(() => task.value?.progress.percentage ?? 0);
+/** Outcome shown once it ended (aborted, completed, the error) */
+const endStatus = ref('');
+const progressStatus = computed(() => {
+   if (endStatus.value) return endStatus.value;
+   const item = task.value?.progress.item;
+   switch (task.value?.progress.op) {
+      case 'PROCESSING':
+         return t('database.processingTableExport', { table: item });
+      case 'FETCH':
+         return t('database.fetchingTableExport', { table: item });
+      case 'WRITE':
+         return t('database.writingTableExport', { table: item });
+      default:
+         return '';
+   }
+});
 const tables: Ref<{
    table: string;
    includeStructure: boolean;
@@ -413,7 +455,7 @@ const options: Ref<Partial<ExportOptions>> = ref({
 /** Full path of the dump, with the extension of the output format */
 const outputFile = ref('');
 
-const currentWorkspace = computed(() => getWorkspace(selectedWorkspace.value));
+const currentWorkspace = computed(() => getWorkspace(props.uid));
 const clientCustoms: Ref<Customizations> = computed(() => currentWorkspace.value.customizations);
 const schemaItems = computed(() => {
    const db: SchemaInfos = currentWorkspace.value.structure.find((db: SchemaInfos) => db.name === selectedSchema.value);
@@ -459,8 +501,12 @@ const confirmOverwrite = () => {
 
 const runExport = async (overwrite: boolean) => {
    isExporting.value = true;
+   endStatus.value = '';
+   taskId.value = uidGen('T');
+   tasksStore.setDialogTask(props.dialogKey, taskId.value);
    const { uid, client } = currentWorkspace.value;
    const params = {
+      taskId: taskId.value,
       uid,
       type: client,
       schema: selectedSchema.value,
@@ -468,7 +514,7 @@ const runExport = async (overwrite: boolean) => {
       overwrite,
       tables: [...tables.value],
       ...options.value
-   } as ExportOptions & { uid: string; type: ClientCode; overwrite: boolean };
+   } as ExportOptions & { uid: string; type: ClientCode; overwrite: boolean; taskId: string };
 
    settingsStore.changeExportDirectory(path.dirname(outputFile.value));
 
@@ -476,12 +522,13 @@ const runExport = async (overwrite: boolean) => {
       const { status, response } = await Schema.export(params);
 
       if (status === 'success') {
-         progressStatus.value = response.cancelled ? t('general.aborted') : t('general.completed');
+         endStatus.value = response.cancelled ? t('general.aborted') : t('general.completed');
          isExported.value = !response.cancelled;
       }
       else {
-         progressStatus.value = response;
-         addNotification({ status: 'error', message: response });
+         endStatus.value = response;
+         // Minimized, the notification of the end of the task tells it (useTaskNotifications)
+         if (!minimized.value) addNotification({ status: 'error', message: response });
          useConsoleStore().putLog('debug', {
             level: 'error',
             process: 'worker',
@@ -503,38 +550,18 @@ const runExport = async (overwrite: boolean) => {
    isExporting.value = false;
 };
 
-const updateProgress = (event: IpcRendererEvent, state: ExportState) => {
-   progressPercentage.value = Number((state.currentItemIndex / state.totalItems * 100).toFixed(1));
-   switch (state.op) {
-      case 'PROCESSING':
-         progressStatus.value = t('database.processingTableExport', { table: state.currentItem });
-         break;
-      case 'FETCH':
-         progressStatus.value = t('database.fetchingTableExport', { table: state.currentItem });
-         break;
-      case 'WRITE':
-         progressStatus.value = t('database.writingTableExport', { table: state.currentItem });
-         break;
-   }
-};
-
-const closeModal = async () => {
-   let willClose = true;
-   if (isExporting.value) {
-      willClose = false;
-      const { response } = await Schema.abortExport();
-      willClose = response.willAbort;
-   }
-
-   if (willClose)
-      emit('close');
-};
+const close = () => tasksStore.closeDialog(props.dialogKey);
+const { minimized, minimize, requestClose, onOverlayClick, stopTask, isCloseConfirm } =
+   useTaskDialog(toRef(props, 'dialogKey'), taskId, isExporting, close);
+const taskName = computed(() => task.value ? taskLabel(task.value, t) : t('database.exportSchema'));
 
 const onKey = (e: KeyboardEvent) => {
+   // Minimized, or under the close confirmation (which handles its own Esc): the keys aren't for this dialog
+   if (minimized.value || isCloseConfirm.value) return;
    e.stopPropagation();
    // Escape over the replace confirmation closes only that one
    if (e.key === 'Escape' && !isConfirmOverwrite.value)
-      closeModal();
+      requestClose();
 };
 
 /** Sets options of the listed tables only (the search filter hides the others) */
@@ -622,13 +649,10 @@ const defaultDirectory = async () => {
       if (val)
          options.value.includes[feat] = !selectedTable.value;
    });
-
-   ipcRenderer.on('export-progress', updateProgress);
 })();
 
 onBeforeUnmount(() => {
    window.removeEventListener('keydown', onKey);
-   ipcRenderer.off('export-progress', updateProgress);
 });
 
 </script>

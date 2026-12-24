@@ -1,0 +1,130 @@
+/**
+ * All the rows of a table of every engine to CSV, JSON and SQL INSERT through the real IPC handler, written in blocks:
+ * the same file the grid writes for the same rows. Cancelled, it leaves no file.
+ */
+import customizations from 'common/customizations';
+import { formatRows } from 'common/libs/exportRows';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import tables from '../../src/main/ipc-handlers/tables';
+import { TaskRegistry } from '../../src/main/libs/tasks/TaskRegistry';
+import { fakeIpc } from '../helpers/fakeIpc';
+import { EngineName, getTestEngines } from './helpers/engines';
+
+const TABLE = 'it_rows_export';
+const ROWS = 2500;
+
+const ddl: Record<EngineName, string[]> = {
+   mysql: ['INT', 'VARCHAR(50)', 'DECIMAL(10,2)', 'DATETIME'],
+   maria: ['INT', 'VARCHAR(50)', 'DECIMAL(10,2)', 'DATETIME'],
+   pg: ['INTEGER', 'VARCHAR(50)', 'NUMERIC(10,2)', 'TIMESTAMP'],
+   sqlite: ['INTEGER', 'TEXT', 'NUMERIC', 'DATETIME'],
+   firebird: ['INTEGER', 'VARCHAR(50)', 'DECIMAL(10,2)', 'TIMESTAMP'],
+   mssql: ['INT', 'NVARCHAR(50)', 'DECIMAL(10,2)', 'DATETIME2'],
+   duckdb: ['INTEGER', 'VARCHAR', 'DECIMAL(10,2)', 'TIMESTAMP']
+};
+const names = ['id', 'name', 'price', 'created'];
+
+let dir: string;
+beforeAll(() => {
+   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'antares-it-rows-'));
+});
+afterAll(() => {
+   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+for (const engine of getTestEngines()) {
+   describe.sequential(`${engine.name} export of all the rows`, () => {
+      const { schema } = engine;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      let client: any;
+      const uid = 'conn';
+      const ipc = fakeIpc();
+      const tasks = new TaskRegistry();
+      const q = (id: string) => client.dialect.quoteIdentifier(id);
+      const table = () => engine.name === 'firebird' ? q(TABLE) : `${q(schema)}.${q(TABLE)}`;
+      const source = { type: 'table', schema, table: TABLE, sortParams: { field: 'id', dir: 'asc' } };
+      const params = (format: string, file: string, taskId: string) => ({ uid, file, overwrite: true, schema, tabUid: `it-rows-${taskId}`, taskId, source, format, table: TABLE });
+      /** What the grid writes, with all the rows in memory */
+      const expected = async (type: 'csv' | 'json' | 'sql') => {
+         const { rows, fields } = await client.raw(`SELECT * FROM ${table()} ORDER BY ${q('id')}`, { schema });
+         const info = Object.fromEntries(fields.map((field: { name: string; type: string; length: number }) => [field.name, { type: field.type, datePrecision: field.length }]));
+         return formatRows({ type, content: rows, table: TABLE, client: engine.name, fields: info });
+      };
+
+      beforeAll(async () => {
+         client = await engine.connect();
+         tables({ [uid]: client }, ipc.ipc, tasks);
+         await client.raw(`DROP TABLE ${table()}`).catch((): null => null);
+         await client.raw(`CREATE TABLE ${table()} (${names.map((n, i) => `${q(n)} ${ddl[engine.name][i]}${i === 0 ? ' NOT NULL PRIMARY KEY' : ''}`).join(', ')})`);
+         const values = Array.from({ length: ROWS }, (_, i) => {
+            const id = i + 1;
+            if (id % 9 === 0) return `(${id}, NULL, NULL, NULL)`;
+            return `(${id}, ${client.dialect.quoteString(`it's "${id}"; ok`)}, ${id}.50, ${client.dialect.quoteString('2024-05-01 10:30:00')})`;
+         });
+         const insert = `INSERT INTO ${table()} (${names.map(q).join(', ')}) VALUES `;
+         const statements = client.dialect.multiRowInsert
+            ? Array.from({ length: Math.ceil(ROWS / 500) }, (_, i) => insert + values.slice(i * 500, (i + 1) * 500).join(', '))
+            : client.dialect.statementBlocks(values.map(value => insert + value));
+         for (const sql of statements) await client.raw(sql, { split: false });
+      }, 120000);
+
+      afterAll(async () => {
+         if (client) {
+            await client.raw(`DROP TABLE ${table()}`).catch((): null => null);
+            await client.destroy();
+         }
+      });
+
+      it.each(['csv', 'json', 'sql'] as const)('writes %s as the grid does, block by block', async (format) => {
+         const file = path.join(dir, `${engine.name}.${format}`);
+         const result = await ipc.invoke('export-rows', params(format, file, format));
+         expect(result).toEqual({ status: 'success', response: ROWS });
+         expect(tasks.get(format)).toMatchObject({ status: 'completed', kind: 'export-rows', progress: { rows: ROWS } });
+         expect(fs.readFileSync(file, 'utf8')).toBe(await expected(format));
+      }, 120000);
+
+      it('cancelled, leaves no file', async () => {
+         const file = path.join(dir, `${engine.name}-cancelled.csv`);
+         const exporting = ipc.invoke('export-rows', params('csv', file, 'stop'));
+         const cancelling = setInterval(() => {
+            if (tasks.get('stop')?.progress.rows) tasks.cancel('stop');
+         }, 1);
+         const result = await exporting as { status: string };
+         clearInterval(cancelling);
+         if (result.status === 'success') return; // Finished before the cancel arrived: nothing to check
+         expect(tasks.get('stop').status).toBe('cancelled');
+         expect(fs.readdirSync(dir).filter(name => name.startsWith(`${engine.name}-cancelled`))).toEqual([]);
+      });
+
+      it('cancelled with manual commit, the tab keeps its changes not yet committed', async ({ skip }) => {
+         // There an interrupted query aborts the transaction: the tab warns and rolls back
+         if (customizations[engine.name].cancelAbortsTransaction) skip();
+         const tabUid = 'it-rows-tx';
+         const inTab = { autocommit: false, tabUid, schema };
+         await client.raw(`UPDATE ${table()} SET ${q('name')} = 'changed' WHERE ${q('id')} = 1`, inTab);
+
+         const file = path.join(dir, `${engine.name}-tx.csv`);
+         // The result of a query tab, run again in its transaction
+         const query = { type: 'query', query: `SELECT * FROM ${table()} ORDER BY ${q('id')}` };
+         const exporting = ipc.invoke('export-rows', { ...params('csv', file, 'tx'), source: query, tabUid, autocommit: false });
+         const cancelling = setInterval(() => {
+            if (tasks.get('tx')?.progress.rows) tasks.cancel('tx');
+         }, 1);
+         await exporting;
+         clearInterval(cancelling);
+
+         try {
+            const { rows } = await client.raw(`SELECT ${q('name')} AS name FROM ${table()} WHERE ${q('id')} = 1`, inTab);
+            expect(rows[0].name ?? rows[0].NAME).toBe('changed');
+         }
+         finally {
+            await client.rollbackTab(tabUid).catch((): null => null);
+            client.destroyConnectionToCommit(tabUid);
+         }
+      }, 120000);
+   });
+}

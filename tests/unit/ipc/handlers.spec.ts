@@ -13,6 +13,7 @@ import schedulers from '../../../src/main/ipc-handlers/schedulers';
 import schema from '../../../src/main/ipc-handlers/schema';
 import sequences from '../../../src/main/ipc-handlers/sequences';
 import tables from '../../../src/main/ipc-handlers/tables';
+import tasks from '../../../src/main/ipc-handlers/tasks';
 import triggers from '../../../src/main/ipc-handlers/triggers';
 import users from '../../../src/main/ipc-handlers/users';
 import userTypes from '../../../src/main/ipc-handlers/userTypes';
@@ -35,6 +36,7 @@ function setup () {
 
    for (const register of [connection, tables, views, triggers, routines, functions, schedulers, database, schema, users, userTypes, sequences])
       register(connections, ipc.ipc);
+   tasks(ipc.ipc);
 
    return { connections, capture, ipc };
 }

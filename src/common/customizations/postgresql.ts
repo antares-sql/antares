@@ -1,5 +1,6 @@
 import postgresqlTypes from '../data-types/postgresql';
 import { Customizations } from '../interfaces/customizations';
+import { DATA_FILE_TYPES } from '../libs/fileDatabases';
 import { defaults } from './defaults';
 
 export const customizations: Customizations = {
@@ -26,6 +27,7 @@ export const customizations: Customizations = {
    sslConnection: true,
    sshConnection: true,
    cancelQueries: true,
+   cancelAbortsTransaction: true,
    // Tools
    processesList: true,
    usersManagement: true,
@@ -51,6 +53,25 @@ export const customizations: Customizations = {
    },
    blobLiteral: 'decode(\'{hex}\', \'hex\')',
    tableAdd: true,
+   dataImport: DATA_FILE_TYPES,
+   parquetExport: true,
+   explain: true,
+   explainAnalyze: true,
+   importTypes: {
+      integer: 'INTEGER',
+      bigint: 'BIGINT',
+      double: 'DOUBLE PRECISION',
+      decimal: { type: 'NUMERIC', maxPrecision: 1000 },
+      text: { type: 'CHARACTER VARYING', maxLength: 10485760, long: 'TEXT' },
+      boolean: { type: 'BOOLEAN' },
+      date: 'DATE',
+      time: 'TIME WITHOUT TIME ZONE',
+      timestamp: 'TIMESTAMP WITHOUT TIME ZONE',
+      timestamptz: 'TIMESTAMP WITH TIME ZONE',
+      uuid: 'UUID',
+      blob: 'BYTEA',
+      json: 'JSONB'
+   },
    tableDuplicate: true,
    tableDdl: true,
    viewAdd: true,

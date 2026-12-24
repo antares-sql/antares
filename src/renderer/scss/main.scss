@@ -382,6 +382,16 @@ option:checked {
           line-height: 1;
         }
       }
+
+      // Minimize of a background task dialog: a btn-clear like the close button next to it, with an icon
+      > .task-minimize-btn {
+        margin-left: auto;
+        margin-right: $unit-1;
+
+        &::before {
+          content: none;
+        }
+      }
     }
   }
 
@@ -845,4 +855,10 @@ code.sql {
   > .tab-link {
     position: relative;
   }
+}
+
+/* Not available now, with the reason in a tooltip (e.g. in use by a background task): unlike :disabled, hover works */
+.btn.is-busy {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
