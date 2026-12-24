@@ -2,6 +2,8 @@ import * as antares from 'common/interfaces/antares';
 import * as fs from 'fs';
 import { SslOptions } from 'mysql2';
 
+import { nodeSshConfigDeps, SshAuthMethod, SshConfigDeps, sshParamsFromConfig } from './sshConfigTunnel';
+
 export interface SshParams {
    host: string;
    username: string;
@@ -10,6 +12,12 @@ export interface SshParams {
    privateKey?: string;
    passphrase: string;
    keepaliveInterval?: number;
+   /** Attempts in order (connections that read ~/.ssh/config): replaces password and key */
+   authHandler?: SshAuthMethod[];
+   /** Command carrying the connection (ProxyCommand of ~/.ssh/config), on the first hop only */
+   proxyCommand?: string;
+   /** Jump hosts, first one first (ProxyJump of ~/.ssh/config) */
+   jumps?: SshParams[];
 }
 
 export interface ClientConnectionParams {
@@ -42,7 +50,11 @@ const readTextFile: ReadTextFile = path => fs.readFileSync(path).toString();
  * Converts the connection saved by the UI into the params of a database client
  * (used by both "test connection" and "connect").
  */
-export function buildClientParams (conn: antares.ConnectionParams, readFile: ReadTextFile = readTextFile): ClientConnectionParams {
+export function buildClientParams (
+   conn: antares.ConnectionParams,
+   readFile: ReadTextFile = readTextFile,
+   sshConfigDeps: () => SshConfigDeps = nodeSshConfigDeps
+): ClientConnectionParams {
    const params: ClientConnectionParams = {
       host: conn.host,
       port: +conn.port,
@@ -72,7 +84,11 @@ export function buildClientParams (conn: antares.ConnectionParams, readFile: Rea
       };
    }
 
-   if (conn.ssh) {
+   const keepaliveInterval = conn.sshKeepAliveInterval ? conn.sshKeepAliveInterval * 1000 : undefined;
+
+   if (conn.ssh && conn.sshUseConfig)
+      params.ssh = sshParamsFromConfig(conn, keepaliveInterval, sshConfigDeps());
+   else if (conn.ssh) {
       params.ssh = {
          host: conn.sshHost,
          username: conn.sshUser,
@@ -80,7 +96,7 @@ export function buildClientParams (conn: antares.ConnectionParams, readFile: Rea
          port: conn.sshPort ? conn.sshPort : 22,
          privateKey: conn.sshKey ? readFile(conn.sshKey) : undefined,
          passphrase: conn.sshPassphrase,
-         keepaliveInterval: conn.sshKeepAliveInterval ? conn.sshKeepAliveInterval * 1000 : undefined
+         keepaliveInterval
       };
    }
 

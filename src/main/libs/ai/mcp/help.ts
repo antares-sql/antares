@@ -157,7 +157,7 @@ const FEATURES: [keyof Customizations, string][] = [
    ['cancelQueries', 'Cancel a running query'],
    ['explain', 'Plan of a query (Explain query in the Run menu, the context menu of the editor or Ctrl/Cmd+Shift+E): a tree of the steps with their rows and share, the costliest ones marked; a hand-written EXPLAIN in the plan format of the engine is shown the same way. A new plan of the tab is compared with the previous one measured the same way (totals, new steps; Previous plan shows the old one), and a full table scan offers the indexes of its table. Ask the agent sends the query and the plan shown to the AI agent, values removed'],
    ['explainAnalyze', 'Real timings of a plan (Measure real timings above the plan): runs the query, asking first when it changes data'],
-   ['sshConnection', 'SSH tunnel'],
+   ['sshConnection', 'SSH tunnel (with "Use ~/.ssh/config" the host can be a Host of ~/.ssh/config: host name, user, port, keys, SSH agent and ProxyJump come from there)'],
    ['sslConnection', 'SSL connection'],
    ['connectionString', 'Connection string'],
    ['readOnlyMode', 'Read-only connections'],

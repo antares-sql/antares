@@ -4,6 +4,8 @@ import * as fs from 'fs';
 
 import { buildClientParams } from '../libs/db/core/connectionParams';
 import { DatabaseClient } from '../libs/db/core/contracts';
+import { listSshHosts, loadSshConfig } from '../libs/db/core/sshConfigFile';
+import { previewSshHost, SshConnectionFields } from '../libs/db/core/sshConfigTunnel';
 import { createClient, getEngine } from '../libs/db/EngineRegistry';
 import { validateSender } from '../libs/misc/validateSender';
 import { createHandle, IpcMainLike } from './handle';
@@ -144,6 +146,10 @@ export default (
       await getEngine(client).createDatabaseFile(databasePath);
       return 'created';
    });
+
+   // ~/.ssh/config: Host aliases to suggest, and what an alias resolves to (read again on each call)
+   createHandle(ipc)('ssh-config-hosts', () => listSshHosts(loadSshConfig()));
+   createHandle(ipc)('ssh-config-preview', (conn: SshConnectionFields) => previewSshHost(conn));
 
    ipc.on('abort-connection', (event, uid) => {
       isAborting[uid] = true;
