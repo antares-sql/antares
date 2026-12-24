@@ -103,6 +103,8 @@ const BASELINE: string[] = [
    'Workspace.vue:div:activateTab',
    // Structure fields: Enter or F2 on the focused cell edits it
    'WorkspaceTabPropsTableRow.vue:span:editON',
+   // Values and attributes of a user-defined type: as the structure fields
+   'WorkspaceTabPropsUserTypeRow.vue:span:edit',
    // Results grid: Enter on the focused cell edits it
    'WorkspaceTabQueryTableRow.vue:span:editON',
    // Explorer: task icon on an element in use, read with the tree item; from the keyboard the Tasks list (side bar,

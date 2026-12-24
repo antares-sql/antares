@@ -16,3 +16,13 @@ export const tidyTypeLength = (type: string) => {
    const { name, length } = splitTypeLength(type);
    return joinTypeLength(name, length.replace(/[,\s]+$/, ''));
 };
+
+/** Type of an attribute as the server writes it, e.g. `character varying(50)[]` */
+export interface FullType { name: string; length: string; isArray: boolean }
+
+export const splitFullType = (type: string): FullType => {
+   const isArray = type.endsWith('[]');
+   return { ...splitTypeLength(isArray ? type.slice(0, -2) : type), isArray };
+};
+
+export const joinFullType = ({ name, length, isArray }: FullType) => `${joinTypeLength(name, length)}${isArray ? '[]' : ''}`;

@@ -29,27 +29,37 @@
                   />
                   <span>{{ t('general.restore') }}</span>
                </button>
+
+               <template v-if="items">
+                  <div class="divider-vert py-3" />
+
+                  <button
+                     class="btn btn-dark btn-sm"
+                     :disabled="isSaving || isReadonly"
+                     :title="addLabel"
+                     @click="addItem()"
+                  >
+                     <BaseIcon
+                        class="mr-1"
+                        icon-name="list+plus"
+                        :size="24"
+                     />
+                     <span>{{ t('general.add') }}</span>
+                  </button>
+               </template>
             </div>
             <div class="workspace-query-info">
-               <div class="d-flex" :title="t('database.schema')">
+               <div class="p-vcentered" :title="t('database.schema')">
                   <BaseIcon
-                     class="mt-1 mr-1"
+                     class="mr-1"
                      icon-name="database"
                      :size="18"
                   /><b>{{ schema }}</b>
                </div>
             </div>
          </div>
-      </div>
-      <div
-         v-if="localType"
-         ref="editorBody"
-         class="column col-12 user-type-body p-relative"
-         :style="{ height: `${bodyHeight}px` }"
-      >
-         <BaseLoader v-if="isLoading" />
-         <div class="container">
-            <div class="columns">
+         <div v-if="localType" class="container">
+            <div class="columns mb-4">
                <div class="column col-auto">
                   <div class="form-group">
                      <label class="form-label">{{ t('general.name') }}</label>
@@ -105,117 +115,8 @@
                      >
                   </div>
                </div>
-               <div class="column">
-                  <div class="form-group">
-                     <label class="form-label">{{ t('database.comment') }}</label>
-                     <input
-                        v-model="localType.comment"
-                        class="form-input"
-                        type="text"
-                     >
-                  </div>
-               </div>
-            </div>
-
-            <!-- ENUM -->
-            <template v-if="localType.kind === 'enum'">
-               <div class="user-type-section-header">
-                  <label class="form-label">{{ t('database.enumValues') }}</label>
-                  <button class="btn btn-dark btn-sm ml-2" @click="addValue">
-                     <BaseIcon
-                        class="mr-1"
-                        icon-name="plus"
-                        :size="18"
-                     />
-                     <span>{{ t('database.addValue') }}</span>
-                  </button>
-                  <small v-if="!isNew" class="text-gray ml-2">{{ t('database.enumValuesInfo') }}</small>
-               </div>
-               <div
-                  v-for="(value, i) in localType.values"
-                  :key="i"
-                  class="user-type-row"
-               >
-                  <span class="user-type-index">{{ i + 1 }}</span>
-                  <input
-                     v-model="value.name"
-                     class="form-input input-sm"
-                     type="text"
-                  >
-                  <template v-if="value.oldName === undefined">
-                     <button
-                        class="btn btn-link btn-sm"
-                        :disabled="i === 0"
-                        :title="t('general.moveUp')"
-                        @click="moveValue(i, -1)"
-                     >
-                        <BaseIcon icon-name="arrow-up" :size="18" />
-                     </button>
-                     <button
-                        class="btn btn-link btn-sm"
-                        :disabled="i === localType.values.length - 1"
-                        :title="t('general.moveDown')"
-                        @click="moveValue(i, 1)"
-                     >
-                        <BaseIcon icon-name="arrow-down" :size="18" />
-                     </button>
-                     <button
-                        class="btn btn-link btn-sm"
-                        :title="t('general.delete')"
-                        @click="localType.values.splice(i, 1)"
-                     >
-                        <BaseIcon icon-name="trash" :size="18" />
-                     </button>
-                  </template>
-               </div>
-            </template>
-
-            <!-- COMPOSITE -->
-            <template v-else-if="localType.kind === 'composite'">
-               <div class="user-type-section-header">
-                  <label class="form-label">{{ t('database.attribute', 2) }}</label>
-                  <button class="btn btn-dark btn-sm ml-2" @click="addAttribute">
-                     <BaseIcon
-                        class="mr-1"
-                        icon-name="plus"
-                        :size="18"
-                     />
-                     <span>{{ t('database.addAttribute') }}</span>
-                  </button>
-                  <small v-if="!isNew" class="text-gray ml-2">{{ t('database.attributesInfo') }}</small>
-               </div>
-               <div
-                  v-for="(attribute, i) in localType.attributes"
-                  :key="i"
-                  class="user-type-row"
-               >
-                  <span class="user-type-index">{{ i + 1 }}</span>
-                  <input
-                     v-model="attribute.name"
-                     class="form-input input-sm"
-                     type="text"
-                     :placeholder="t('general.name')"
-                  >
-                  <input
-                     v-model="attribute.type"
-                     class="form-input input-sm"
-                     type="text"
-                     :list="`${tabUid}-types`"
-                     :placeholder="t('database.type')"
-                  >
-                  <button
-                     class="btn btn-link btn-sm"
-                     :title="t('general.delete')"
-                     @click="localType.attributes.splice(i, 1)"
-                  >
-                     <BaseIcon icon-name="trash" :size="18" />
-                  </button>
-               </div>
-            </template>
-
-            <!-- DOMAIN -->
-            <template v-else-if="localType.kind === 'domain'">
-               <div class="columns">
+               <template v-if="localType.kind === 'domain'">
+                  <div class="column col-12 p-0" />
                   <div class="column col-auto">
                      <div class="form-group">
                         <label class="form-label">{{ t('database.default') }}</label>
@@ -235,69 +136,174 @@
                         </label>
                      </div>
                   </div>
+               </template>
+               <div class="column type-comment">
+                  <div class="form-group">
+                     <label class="form-label">{{ t('database.comment') }}</label>
+                     <input
+                        v-model="localType.comment"
+                        class="form-input"
+                        type="text"
+                     >
+                  </div>
                </div>
-               <div class="user-type-section-header">
-                  <label class="form-label">{{ t('database.checkConstraints') }}</label>
-                  <button class="btn btn-dark btn-sm ml-2" @click="addCheck">
-                     <BaseIcon
-                        class="mr-1"
-                        icon-name="plus"
-                        :size="18"
-                     />
-                     <span>{{ t('database.createNewCheck') }}</span>
-                  </button>
-               </div>
-               <div
-                  v-for="(check, i) in localType.checks"
-                  :key="i"
-                  class="user-type-row"
-               >
-                  <span class="user-type-index">{{ i + 1 }}</span>
-                  <input
-                     v-model="check.name"
-                     class="form-input input-sm"
-                     type="text"
-                     :placeholder="t('general.name')"
-                  >
-                  <input
-                     v-model="check.clause"
-                     class="form-input input-sm user-type-clause"
-                     type="text"
-                     :placeholder="`${t('database.checkClause')}: VALUE > 0`"
-                  >
-                  <button
-                     class="btn btn-link btn-sm"
-                     :title="t('general.delete')"
-                     @click="localType.checks.splice(i, 1)"
-                  >
-                     <BaseIcon icon-name="trash" :size="18" />
-                  </button>
-               </div>
-            </template>
+            </div>
          </div>
-         <datalist :id="`${tabUid}-types`">
-            <option
-               v-for="type in typeSuggestions"
-               :key="type"
-               :value="type"
-            />
-         </datalist>
       </div>
+      <!-- As the fields of a new table -->
+      <div
+         ref="itemsWrapper"
+         class="workspace-query-results column col-12 p-relative"
+         :style="{ height: `${itemsHeight}px` }"
+      >
+         <BaseLoader v-if="isLoading" />
+         <div v-if="items && !items.length" class="empty">
+            <p class="h6 empty-subtitle">
+               {{ emptyLabel }}
+            </p>
+            <div v-if="!isReadonly" class="empty-action">
+               <button class="btn btn-gray d-flex" @click="addItem()">
+                  <BaseIcon
+                     class="mr-2"
+                     icon-name="list+plus"
+                     :size="24"
+                  />
+                  {{ addLabel }}
+               </button>
+            </div>
+         </div>
+         <template v-else-if="items">
+            <p v-if="itemsInfo" class="user-type-info">
+               {{ itemsInfo }}
+            </p>
+            <div
+               class="table table-hover"
+               role="table"
+               :aria-label="itemsLabel"
+            >
+               <div class="thead" role="rowgroup">
+                  <div class="tr" role="row">
+                     <div class="th" role="columnheader">
+                        <div class="text-right">
+                           {{ t('database.order') }}
+                        </div>
+                     </div>
+                     <div
+                        v-for="column in columns"
+                        :key="column.field"
+                        class="th"
+                        role="columnheader"
+                     >
+                        <div class="column-resizable" :class="{'min-100': !['isArray', 'length'].includes(column.field), 'column-clause': column.field === 'clause'}">
+                           <div class="table-column-title">
+                              {{ column.label }}
+                           </div>
+                        </div>
+                     </div>
+                  </div>
+               </div>
+               <Draggable
+                  :key="localType.kind"
+                  :list="items"
+                  class="tbody"
+                  role="rowgroup"
+                  :item-key="itemKey"
+                  handle=".row-draggable"
+                  :move="canDrop"
+               >
+                  <template #item="{element, index}">
+                     <WorkspaceTabPropsUserTypeRow
+                        :item="element"
+                        :order="index + 1"
+                        :columns="columns"
+                        :data-types="columnTypes"
+                        :is-sortable="isSortable(element)"
+                        :edit-on-mount="itemKey(element) === addedKey"
+                        @change="Object.assign(element, $event)"
+                        @contextmenu="openContext($event, element)"
+                     />
+                  </template>
+               </Draggable>
+            </div>
+         </template>
+      </div>
+      <BaseContextMenu
+         v-if="contextItem"
+         :context-event="contextEvent"
+         @close-context="contextItem = null"
+      >
+         <template v-if="localType.kind !== 'domain'">
+            <div
+               class="context-element"
+               :class="{'disabled': !canMove(-1)}"
+               @click="moveItem(-1)"
+            >
+               <span class="d-flex">
+                  <BaseIcon
+                     class="mt-1 mr-1"
+                     icon-name="arrow-up"
+                     :size="18"
+                  /> {{ t('general.moveUp') }}</span>
+            </div>
+            <div
+               class="context-element"
+               :class="{'disabled': !canMove(1)}"
+               @click="moveItem(1)"
+            >
+               <span class="d-flex">
+                  <BaseIcon
+                     class="mt-1 mr-1"
+                     icon-name="arrow-down"
+                     :size="18"
+                  /> {{ t('general.moveDown') }}</span>
+            </div>
+            <div class="context-separator" role="separator" />
+         </template>
+         <template v-if="localType.kind !== 'enum'">
+            <div class="context-element" @click="duplicateItem">
+               <span class="d-flex">
+                  <BaseIcon
+                     class="mt-1 mr-1"
+                     icon-name="copy+plus"
+                     :size="18"
+                  /> {{ t('general.duplicate') }}</span>
+            </div>
+            <div class="context-separator" role="separator" />
+         </template>
+         <div
+            class="context-element is-danger"
+            :class="{'disabled': !canDelete}"
+            @click="deleteItem"
+         >
+            <span class="d-flex">
+               <BaseIcon
+                  class="mt-1 mr-1"
+                  icon-name="trash"
+                  :size="18"
+               /> {{ t('general.delete') }}</span>
+         </div>
+      </BaseContextMenu>
    </div>
 </template>
 
 <script setup lang="ts">
 import { ConnectionParams, TypesGroup, UserTypeDetails, UserTypeKind } from 'common/interfaces/antares';
+import { uidGen } from 'common/libs/uidGen';
 import { ipcRenderer } from 'electron';
-import { computed, nextTick, onBeforeUnmount, onMounted, Prop, Ref, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, Prop, Ref, ref, toRaw, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import * as Draggable from 'vuedraggable';
 
+import BaseContextMenu from '@/components/BaseContextMenu.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseLoader from '@/components/BaseLoader.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
+import WorkspaceTabPropsUserTypeRow from '@/components/WorkspaceTabPropsUserTypeRow.vue';
 import { useFillHeight } from '@/composables/useFillHeight';
 import UserTypes from '@/ipc-api/UserTypes';
+import { canMoveInList, moveInList, refocusCell } from '@/libs/moveInList';
 import { cleanLength, joinTypeLength, splitTypeLength, tidyTypeLength } from '@/libs/typeLength';
+import { UserTypeColumn, UserTypeItem } from '@/libs/userTypeItems';
 import { useConnectionsStore } from '@/stores/connections';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore, WorkspaceTab } from '@/stores/workspaces';
@@ -331,11 +337,11 @@ const {
    removeTab
 } = workspacesStore;
 
-const editorBody: Ref<HTMLDivElement> = ref(null);
+const itemsWrapper: Ref<HTMLDivElement> = ref(null);
 const firstInput: Ref<HTMLInputElement> = ref(null);
 const isLoading = ref(false);
 const isSaving = ref(false);
-const bodyHeight = ref(300);
+const itemsHeight = ref(300);
 const originalType: Ref<UserTypeDetails> = ref(null);
 const localType: Ref<UserTypeDetails> = ref(null);
 const lastUserType = ref(null);
@@ -350,10 +356,6 @@ const kinds: { value: UserTypeKind; label: string }[] = [
    { value: 'domain', label: 'DOMAIN' },
    { value: 'range', label: 'RANGE' }
 ];
-
-/** Types suggested in the type inputs, in lower case as PostgreSQL shows them (quoted and qualified names are kept as they are) */
-const typeSuggestions = computed(() => getDataTypes(props.connection.uid, props.schema)
-   .flatMap(group => group.types.map(type => /[".]/.test(type.name) ? type.name : type.name.toLowerCase())));
 
 /** Catalog entry of a type name, written in lower case by format_type() and in upper case in the catalog */
 const catalogType = (name: string) => getDataTypes(props.connection.uid, props.schema)
@@ -383,11 +385,13 @@ const setBaseTypeLength = (event: Event) => {
    localType.value.baseType = joinTypeLength(baseTypeName.value, length);
 };
 
+/** Types of a column, without the SERIAL ones: they are only a shorthand of column definitions, not real types */
+const columnTypes = computed(() => getDataTypes(props.connection.uid, props.schema)
+   .map(group => ({ ...group, types: group.types.filter(type => !type.name.endsWith('SERIAL')) })));
+
 /** Types of the subtype select, grouped like the column types of the table editor */
 const subtypeOptions = computed(() => {
-   // SERIAL types are only a shorthand of column definitions, not real types
-   const groups = getDataTypes(props.connection.uid, props.schema)
-      .map(group => ({ ...group, types: group.types.filter(type => !type.name.endsWith('SERIAL')) }));
+   const groups = columnTypes.value;
    const subtype = baseTypeName.value;
    const isOption = !subtype || groups.some(group => group.types.some(type => type.name === subtype));
 
@@ -448,31 +452,122 @@ const getTypeData = async () => {
    isLoading.value = false;
 };
 
-/** Focuses the first input of the last row (the one just added) */
-const focusLastRow = async () => {
-   await nextTick();
-   const rows = editorBody.value?.querySelectorAll<HTMLElement>('.user-type-row');
-   rows?.[rows.length - 1]?.querySelector('input')?.focus();
+/** The list of the type, edited in the grid: enum values, composite attributes or domain checks (a range has none) */
+const items = computed<UserTypeItem[]>(() => ({
+   enum: localType.value?.values,
+   composite: localType.value?.attributes,
+   domain: localType.value?.checks,
+   range: null as UserTypeItem[]
+})[localType.value?.kind]);
+
+const columns = computed<UserTypeColumn[]>(() => {
+   switch (localType.value?.kind) {
+      case 'enum': return [{ field: 'name', label: t('general.value') }];
+      case 'composite': return [
+         { field: 'name', label: t('general.name') },
+         { field: 'type', label: t('database.type') },
+         { field: 'isArray', label: t('database.array') },
+         { field: 'length', label: t('database.length') }
+      ];
+      case 'domain': return [
+         { field: 'name', label: t('general.name'), placeholder: t('database.automatic') },
+         { field: 'clause', label: t('database.checkClause'), placeholder: 'VALUE > 0' }
+      ];
+      default: return [];
+   }
+});
+
+const itemsLabel = computed(() => ({
+   enum: t('database.enumValues'),
+   composite: t('database.attribute', 2),
+   domain: t('database.checkConstraints'),
+   range: ''
+})[localType.value?.kind]);
+
+const addLabel = computed(() => ({
+   enum: t('database.addValue'),
+   composite: t('database.addAttribute'),
+   domain: t('database.createNewCheck'),
+   range: ''
+})[localType.value?.kind]);
+
+const emptyLabel = computed(() => ({
+   enum: t('database.thereAreNoEnumValues'),
+   composite: t('database.thereAreNoAttributes'),
+   domain: t('database.thereAreNoCheckConstraints'),
+   range: ''
+})[localType.value?.kind]);
+
+/** What PostgreSQL doesn't allow on an existing type */
+const itemsInfo = computed(() => {
+   if (isNew.value) return '';
+   if (localType.value?.kind === 'enum') return t('database.enumValuesInfo');
+   return localType.value?.kind === 'composite' ? t('database.attributesInfo') : '';
+});
+
+/** Keys of the rows, kept out of the items: these are compared with the original ones and sent to the server */
+const itemKeys = new WeakMap<object, string>();
+const itemKey = (item: UserTypeItem) => {
+   const raw = toRaw(item);
+   if (!itemKeys.has(raw)) itemKeys.set(raw, uidGen());
+   return itemKeys.get(raw);
 };
 
-const addValue = () => {
-   localType.value.values.push({ name: '' });
-   focusLastRow();
+/** Row just added, that opens with its name in edit */
+const addedKey = ref<string>(null);
+
+const addItem = (item?: UserTypeItem) => {
+   items.value.push(item ?? {
+      enum: { name: '' },
+      composite: { name: '', type: 'text' },
+      domain: { name: '', clause: '' },
+      range: null
+   }[localType.value.kind]);
+   addedKey.value = itemKey(items.value[items.value.length - 1]);
 };
 
-const moveValue = (index: number, direction: number) => {
-   const values = localType.value.values;
-   [values[index], values[index + direction]] = [values[index + direction], values[index]];
+/** The server can't move what already exists; the order of the checks means nothing */
+const isSortable = (item: UserTypeItem) => localType.value.kind !== 'domain' && item.oldName === undefined;
+
+/** First position a row can be moved to: new values go anywhere, new attributes only after the existing ones */
+const firstFreeIndex = computed(() => localType.value?.kind === 'composite'
+   ? items.value.filter(item => item.oldName !== undefined).length
+   : 0);
+
+const canDrop = ({ draggedContext }: { draggedContext: { futureIndex: number } }) => draggedContext.futureIndex >= firstFreeIndex.value;
+
+const contextEvent = ref<MouseEvent>(null);
+const contextItem = ref<UserTypeItem>(null);
+
+const openContext = (event: MouseEvent, item: UserTypeItem) => {
+   contextEvent.value = event;
+   contextItem.value = item;
 };
 
-const addAttribute = () => {
-   localType.value.attributes.push({ name: '', type: 'text' });
-   focusLastRow();
+const canMove = (direction: number) => isSortable(contextItem.value) &&
+   canMoveInList(items.value, contextItem.value, direction, firstFreeIndex.value);
+
+const moveItem = (direction: number) => {
+   if (canMove(direction)) {
+      moveInList(items.value, contextItem.value, direction, firstFreeIndex.value);
+      refocusCell(contextEvent.value);
+   }
+   contextItem.value = null;
 };
 
-const addCheck = () => {
-   localType.value.checks.push({ name: '', clause: '' });
-   focusLastRow();
+const duplicateItem = () => {
+   const { name, type, clause } = contextItem.value;
+   const copy = name ? `${name}_copy` : '';
+   addItem(localType.value.kind === 'composite' ? { name: copy, type } : { name: copy, clause });
+   contextItem.value = null;
+};
+
+/** Values of an existing enum can't be removed */
+const canDelete = computed(() => localType.value.kind !== 'enum' || contextItem.value.oldName === undefined);
+
+const deleteItem = () => {
+   if (canDelete.value) items.value.splice(items.value.indexOf(contextItem.value), 1);
+   contextItem.value = null;
 };
 
 const saveChanges = async () => {
@@ -526,12 +621,14 @@ const clearChanges = () => {
    localType.value = JSON.parse(JSON.stringify(originalType.value));
 };
 
-useFillHeight(editorBody, height => {
-   bodyHeight.value = height;
+useFillHeight(itemsWrapper, height => {
+   itemsHeight.value = height;
 });
 
 const saveContentListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
+   // A cell still in edit is confirmed first
+   if (props.isActive) itemsWrapper.value?.querySelector<HTMLElement>('.editable-field:focus')?.blur();
    if (props.isActive && !hasModalOpen && isChanged.value)
       saveChanges();
 };
@@ -582,62 +679,47 @@ onBeforeUnmount(() => {
 
 <style lang="scss" scoped>
 .subtype-select {
-  min-width: 12rem;
+  min-width: 10.5rem;
+}
+
+// Goes to a new line when there is no room for it
+.type-comment {
+  min-width: 10rem;
 }
 
 .type-length {
   width: 5rem;
 }
 
-.user-type-body {
-  overflow: auto;
-  padding-bottom: 1rem;
+.empty {
+  border-radius: 0;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
 }
 
-.user-type-section-header {
-  display: flex;
-  align-items: center;
-  margin: 0.8rem 0 0.4rem;
+.user-type-info {
+  margin: 0.4rem;
+  font-size: 0.65rem;
+  color: var(--text-muted);
+}
 
-  .form-label {
-    padding: 0;
-  }
-
-  .btn {
-    display: flex;
-    align-items: center;
+.column-resizable {
+  &:hover,
+  &:active {
+    resize: horizontal;
+    overflow: hidden;
   }
 }
 
-.user-type-row {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin-bottom: 0.2rem;
-  max-width: 800px;
+.min-100 {
+  min-width: 100px !important;
+}
 
-  .user-type-index {
-    min-width: 1.5rem;
-    text-align: right;
-    opacity: 0.6;
-  }
-
-  .form-input {
-    max-width: 260px;
-  }
-
-  .user-type-clause {
-    max-width: none;
-  }
-
-  // Icon buttons as tall as the inputs, with the icon centered
-  .btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    height: 1.4rem;
-    width: 1.4rem;
-    padding: 0;
-  }
+// Expressions need more room than names
+.column-clause {
+  width: 16rem;
 }
 </style>
