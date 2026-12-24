@@ -87,7 +87,7 @@
                   </span>
                </span>
                <span class="query-plan__rows" :title="rowsTitle(row.node)">{{ rowsText(row.node) }}</span>
-               <span class="query-plan__share">
+               <span v-if="hasShares" class="query-plan__share">
                   <span class="query-plan__bar"><span :style="{ width: `${Math.round(shareOf(row.node) * 100)}%` }" /></span>
                   <span class="query-plan__percent">{{ percentText(row.node) }}</span>
                </span>
@@ -121,7 +121,7 @@ import { useI18n } from 'vue-i18n';
 import BaseIcon from '@/components/BaseIcon.vue';
 import { useFillHeight } from '@/composables/useFillHeight';
 import { useFilters } from '@/composables/useFilters';
-import { costliestNodes, mentions, selfShare } from '@/libs/explain';
+import { costliestNodes, mentions, planNodes, selfShare } from '@/libs/explain';
 
 const props = defineProps({
    plan: { type: Object as PropType<QueryPlan>, required: true },
@@ -167,6 +167,8 @@ const visibleRows = computed(() => allRows.value.filter(row => {
 const costliest = computed(() => costliestNodes(props.plan));
 const rankOf = (node: PlanNode) => costliest.value.indexOf(node) + 1;
 const shareOf = (node: PlanNode) => selfShare(props.plan, node);
+/** Bars only when the engine measures the steps (SQLite gives the steps alone) */
+const hasShares = computed(() => planNodes(props.plan.root).some(node => shareOf(node) > 0));
 const selectedNode = computed(() => allRows.value.find(row => row.id === selectedId.value)?.node);
 
 const number = (n: number) => localeString(Math.round(n * 100) / 100);

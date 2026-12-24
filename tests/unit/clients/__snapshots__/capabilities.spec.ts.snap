@@ -107,5 +107,6 @@ exports[`client capabilities > sqlite capabilities 1`] = `
   "dbConfig",
   "tableDdl",
   "streamRows",
+  "explain",
 ]
 `;

@@ -1,10 +1,12 @@
 import sqlite = require('better-sqlite3');
 import { DATETIME, FLOAT, NUMBER, TIME } from 'common/fieldTypes';
 import * as antares from 'common/interfaces/antares';
+import { ExplainParams, QueryPlan } from 'common/interfaces/explain';
+import { parseSQLitePlan, SQLitePlanRow } from 'common/libs/explain/sqlite';
 import { removeComments } from 'common/libs/sqlUtils';
 
 import { batchRows } from '../db/core/batchRows';
-import { DatabaseClient, DbConfigCapability, RowsBatch, StreamRowsCapability, TableDdlCapability } from '../db/core/contracts';
+import { DatabaseClient, DbConfigCapability, ExplainCapability, RowsBatch, StreamRowsCapability, TableDdlCapability } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
 import { SQLiteConnections, SQLiteParams } from '../db/engines/sqlite/SQLiteConnections';
@@ -13,7 +15,7 @@ import { SQLiteDialect } from '../db/engines/sqlite/SQLiteDialect';
 import { findAutoIncrementColumn, mapSQLitePragmas, normalizeIntegers, parseDeclaredType, parseGeneratedColumns, parseIndexWhere, parseTrigger, parseViewSelect, sqliteErrorHints, VARIABLE_PRAGMAS } from '../db/engines/sqlite/SQLiteParsers';
 import { BaseClient } from './BaseClient';
 
-export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfigCapability, TableDdlCapability, StreamRowsCapability {
+export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfigCapability, TableDdlCapability, StreamRowsCapability, ExplainCapability {
    protected readonly _ddl = new SQLiteDdl();
    protected readonly _dialect = new SQLiteDialect();
    private _schema?: string;
@@ -544,6 +546,13 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
          comment: '',
          isDefault: true
       };
+   }
+
+   /** EXPLAIN QUERY PLAN on the connection of the tab: the steps only (SQLite gives no rows, costs or timings) */
+   async explainQuery ({ query, schema, tabUid, autocommit }: ExplainParams): Promise<QueryPlan> {
+      const statement = query.trim().replace(/;\s*$/, '');
+      const { rows } = await this.raw<antares.QueryResult<SQLitePlanRow>>(`EXPLAIN QUERY PLAN ${statement}`, { schema, tabUid, autocommit, split: false });
+      return parseSQLitePlan(rows);
    }
 
    async getVersion () {

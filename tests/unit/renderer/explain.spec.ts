@@ -33,6 +33,13 @@ describe('planFromResult', () => {
       expect(planFromResult([{ name: 'EXPLAIN' }], [[fixture('mysql-analyze.tree')]]).root.operation).toBe('Limit');
    });
 
+   it('recognizes the steps of EXPLAIN QUERY PLAN of SQLite', () => {
+      const fields = ['id', 'parent', 'notused', 'detail'].map(name => ({ name }));
+      const plan = planFromResult(fields, [{ id: 3, parent: 0, notused: 0, detail: 'SCAN tracks' }, { id: 5, parent: 0, notused: 0, detail: 'USE TEMP B-TREE FOR ORDER BY' }]);
+      expect(plan.root.children.map(node => node.operation)).toEqual(['Full table scan', 'Sort (temporary B-tree)']);
+      expect(planFromResult(fields, [])).toBeNull();
+   });
+
    it('reads the name of the column from its alias, as mysql2 gives it', () => {
       expect(planFromResult([{ name: '', alias: 'EXPLAIN' }], [{ '.EXPLAIN': fixture('mysql.json') }]).root.operation).toBe('Sort');
    });

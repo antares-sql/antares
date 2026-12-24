@@ -10,6 +10,7 @@ import { PlanNode } from '../../../src/common/interfaces/explain';
 import { parseMySQLJsonPlan } from '../../../src/common/libs/explain/mysql';
 import { parseMySQLTreePlan } from '../../../src/common/libs/explain/mysqlTree';
 import { parsePostgreSQLPlan } from '../../../src/common/libs/explain/postgresql';
+import { parseSQLitePlan } from '../../../src/common/libs/explain/sqlite';
 
 const fixture = (name: string) => fs.readFileSync(path.join(__dirname, '../../fixtures/explain', name), 'utf8');
 const all = (node: PlanNode): PlanNode[] => [node, ...node.children.flatMap(all)];
@@ -99,5 +100,58 @@ describe('MariaDB plans', () => {
       expect(fc.loops).toBe(16);
       expect(fc.actualRows).toBeCloseTo(1000);
       expect(fc.actualTime).toBeGreaterThan(0);
+   });
+});
+
+describe('SQLite plans', () => {
+   // EXPLAIN QUERY PLAN of SQLite 3.54 on chinook
+   const union = [
+      { id: 2, parent: 0, notused: 0, detail: 'MERGE (UNION)' },
+      { id: 4, parent: 2, notused: 0, detail: 'LEFT' },
+      { id: 8, parent: 4, notused: 106, detail: 'SEARCH tracks USING INDEX IFK_TrackAlbumId (AlbumId=?)' },
+      { id: 12, parent: 4, notused: 0, detail: 'LIST SUBQUERY 1' },
+      { id: 14, parent: 12, notused: 99, detail: 'SCAN albums' },
+      { id: 44, parent: 4, notused: 0, detail: 'USE TEMP B-TREE FOR ORDER BY' },
+      { id: 61, parent: 2, notused: 0, detail: 'RIGHT' },
+      { id: 64, parent: 61, notused: 113, detail: 'SEARCH tracks USING INTEGER PRIMARY KEY (rowid<?)' }
+   ];
+
+   it('a tree by the parent of each step, under one root', () => {
+      const plan = parseSQLitePlan(union);
+      expect(plan.analyzed).toBe(false);
+      expect(plan.root.children).toHaveLength(1);
+      const merge = plan.root.children[0];
+      expect(merge.operation).toBe('Merge (union)');
+      expect(merge.children.map(child => child.operation)).toEqual(['Left', 'Right']);
+      expect(merge.children[0].children.map(child => child.operation)).toEqual(['Index search', 'List subquery 1', 'Sort (temporary B-tree)']);
+      expect(find(plan.root, node => node.object === 'albums')?.operation).toBe('Full table scan');
+      expect(all(plan.root).every(node => node.cost === undefined && node.estimatedRows === undefined)).toBe(true);
+   });
+
+   it('object, index and condition of scans and searches, the text of SQLite kept', () => {
+      const plan = parseSQLitePlan([
+         { id: 7, parent: 0, notused: 96, detail: 'SCAN a' },
+         { id: 9, parent: 0, notused: 35, detail: 'SEARCH b USING COVERING INDEX IFK_AlbumArtistId (ArtistId=?)' },
+         { id: 10, parent: 0, notused: 0, detail: 'SCAN tracks USING COVERING INDEX IFK_TrackAlbumId' },
+         { id: 11, parent: 0, notused: 0, detail: 'SEARCH tracks USING INTEGER PRIMARY KEY (rowid=?)' },
+         { id: 13, parent: 0, notused: 0, detail: 'USE TEMP B-TREE FOR GROUP BY' }
+      ]);
+      const [scan, search, indexScan, rowid, group] = plan.root.children;
+      expect(scan).toMatchObject({ operation: 'Full table scan', object: 'a' });
+      expect(search).toMatchObject({ operation: 'Index search', object: 'b', index: 'IFK_AlbumArtistId' });
+      expect(search.details).toEqual(expect.arrayContaining([
+         { label: 'Condition', value: 'ArtistId=?' },
+         { label: 'Covering index', value: '✓' },
+         { label: 'Step', value: 'SEARCH b USING COVERING INDEX IFK_AlbumArtistId (ArtistId=?)' }
+      ]));
+      expect(indexScan).toMatchObject({ operation: 'Full index scan', object: 'tracks', index: 'IFK_TrackAlbumId' });
+      expect(rowid).toMatchObject({ operation: 'Rowid search', object: 'tracks' });
+      expect(group.operation).toBe('Group (temporary B-tree)');
+   });
+
+   it('the words of older versions (SCAN TABLE), and rows as arrays', () => {
+      const plan = parseSQLitePlan([[3, 0, 0, 'SCAN TABLE film AS f'], [5, 0, 0, 'SEARCH TABLE actor USING PRIMARY KEY (actor_id=?)']]);
+      expect(plan.root.children[0]).toMatchObject({ operation: 'Full table scan', object: 'film f' });
+      expect(plan.root.children[1]).toMatchObject({ operation: 'Primary key search', object: 'actor' });
    });
 });
