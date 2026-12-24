@@ -15,6 +15,7 @@ import { vMask } from '@/directives/mask';
 import { vTablist } from '@/directives/tablist';
 import { i18n } from '@/i18n';
 import { installAnnouncer } from '@/libs/a11y/announce';
+import { installCheckboxActivation } from '@/libs/a11y/checkboxes';
 import { installDropdownKeyboard } from '@/libs/a11y/dropdowns';
 import { installFormLabels } from '@/libs/a11y/formLabels';
 import { installInputModality } from '@/libs/a11y/inputModality';
@@ -44,6 +45,7 @@ installInputModality();
 installDropdownKeyboard();
 installRegionNavigation();
 installFormLabels();
+installCheckboxActivation();
 installAnnouncer();
 installScrollbars();
 

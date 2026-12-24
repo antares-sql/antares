@@ -86,13 +86,8 @@
                />
             </div>
             <div class="form-group">
-               <!-- A click must not focus the switch; Space acts on the input alone, or its native check would be undone -->
                <label class="form-switch" @click.prevent="csvOptions.header = !csvOptions.header">
-                  <input
-                     v-model="csvOptions.header"
-                     type="checkbox"
-                     @click.stop
-                  >
+                  <input type="checkbox" :checked="csvOptions.header">
                   <i class="form-icon" /> {{ t('application.csvIncludeHeader') }}
                </label>
             </div>
