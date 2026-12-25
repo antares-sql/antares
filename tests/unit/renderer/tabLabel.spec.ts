@@ -26,7 +26,7 @@ describe('tabLabel', () => {
          icon: 'table', name: 'actor', isTemp: false, prefixKey: 'general.data', typeKey: 'database.table'
       });
       expect(tabLabel({ type: 'temp-data', elementType: 'materializedView', elementName: 'mv' })).toMatchObject({ icon: 'view', isTemp: true });
-      expect(tabLabel({ type: 'table-props', elementType: 'table', elementName: 'actor' })).toMatchObject({ icon: 'table+pencil', prefixKey: 'application.settings' });
+      expect(tabLabel({ type: 'table-props', elementType: 'table', elementName: 'actor' })).toMatchObject({ icon: 'table+pencil', prefixKey: 'general.edit' });
       expect(tabLabel({ type: 'temp-routine-props', elementType: 'procedure', elementName: 'p' })).toMatchObject({ icon: 'routine+pencil', isTemp: true, typeKey: 'database.routine' });
       expect(tabLabel({ type: 'new-trigger-function', elementType: 'trigger-function' })).toMatchObject({
          icon: 'function+plus', nameKey: 'database.newTriggerFunction', typeKey: 'database.triggerFunction'

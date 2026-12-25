@@ -8,7 +8,7 @@ export interface TabLabel {
    index?: number;
    /** Temporary tab: the next element opened replaces it */
    isTemp: boolean;
-   /** What the tab is about, e.g. "Settings: table" */
+   /** What the tab is about, e.g. "Edit: table" */
    prefixKey?: string;
    typeKey?: string;
 }
@@ -86,7 +86,7 @@ export const tabLabel = (tab: LabelledTab): TabLabel => {
       icon: isData ? icon : `${icon}+pencil`,
       name: cleanName(tab.elementName),
       isTemp,
-      prefixKey: isData ? 'general.data' : 'application.settings',
+      prefixKey: isData ? 'general.data' : 'general.edit',
       typeKey
    };
 };
