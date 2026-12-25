@@ -20,7 +20,7 @@
          <span class="d-flex">
             <BaseIcon
                class="mt-1 mr-1"
-               icon-name="table+cog"
+               :icon-name="`${elementIcon}+pencil`"
                :size="18"
             /> {{ editAction.label }}</span>
       </div>
@@ -159,7 +159,7 @@
             <span class="d-flex">
                <BaseIcon
                   class="mt-1 mr-1"
-                  icon-name="table+minus"
+                  :icon-name="`${elementIcon}+minus`"
                   :size="18"
                /> {{ isTable ? t('database.deleteTable') : t('database.deleteView') }}</span>
          </div>
@@ -199,7 +199,7 @@
             <div class="d-flex">
                <BaseIcon
                   class="mr-1"
-                  icon-name="table+minus"
+                  :icon-name="`${elementIcon}+minus`"
                   :size="24"
                />
                <span class="cut-text">{{ selectedTable.type === 'table' ? t('database.deleteTable') : t('database.deleteView') }}</span>
@@ -243,6 +243,7 @@ import { isAiAllowed } from '@/libs/ai/agentSettings';
 import { copyText } from '@/libs/copyText';
 import { ExportChoice, ExportTotal, isLargeExport, rowsFormats } from '@/libs/exportRows';
 import { isFavorite, toggleFavorite } from '@/libs/favoriteTables';
+import { iconOfElement } from '@/libs/tabLabel';
 import { useConnectionsStore } from '@/stores/connections';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useSchemaExportStore } from '@/stores/schemaExport';
@@ -293,6 +294,8 @@ const customizations = computed(() => workspace.value && workspace.value.customi
 const connection = computed(() => getConnectionByUid(selectedWorkspace.value));
 
 const isTable = computed(() => props.selectedTable?.type === 'table');
+/** Icon of the element, to which each action adds its badge */
+const elementIcon = computed(() => iconOfElement(props.selectedTable?.type));
 /** In an attached database, where the tables can only be read */
 const isAttached = computed(() => !!workspacesStore.getAttachedDatabase(selectedWorkspace.value, props.selectedSchema));
 
@@ -466,7 +469,7 @@ const openTableSettingTab = () => {
 const openViewSettingTab = () => {
    newTab({
       uid: selectedWorkspace.value,
-      elementType: 'table',
+      elementType: 'view',
       elementName: props.selectedTable.name,
       schema: props.selectedSchema,
       type: 'view-props'
@@ -483,7 +486,7 @@ const openViewSettingTab = () => {
 const openMaterializedViewSettingTab = () => {
    newTab({
       uid: selectedWorkspace.value,
-      elementType: 'table',
+      elementType: 'materializedView',
       elementName: props.selectedTable.name,
       schema: props.selectedSchema,
       type: 'materialized-view-props'
@@ -491,7 +494,7 @@ const openMaterializedViewSettingTab = () => {
 
    changeBreadcrumbs({
       schema: props.selectedSchema,
-      view: props.selectedTable.name
+      materializedView: props.selectedTable.name
    });
 
    closeContext();

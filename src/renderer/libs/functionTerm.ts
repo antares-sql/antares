@@ -4,6 +4,7 @@ const MACRO_KEYS: Record<string, string> = {
    'database.function': 'database.macro',
    'database.newFunction': 'database.newMacro',
    'database.createNewFunction': 'database.createNewMacro',
+   'database.editFunction': 'database.editMacro',
    'database.deleteFunction': 'database.deleteMacro',
    'database.functionBody': 'database.macroDefinition'
 };

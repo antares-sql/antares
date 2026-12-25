@@ -123,7 +123,7 @@ Key icons (PK/FK/unique/index) come from [_table-keys.scss](src/renderer/scss/_t
   - check the result in a screenshot at 100% and at a larger interface text size.
 - Reuse the same icon for the same concept everywhere: `save` save, `eraser` clear changes, `copy` copy, `database` schema,
   `file+up` export results, `database+up` / `database+down` export/import a schema, `history` history. A database element
-  uses its own glyph with a badge: `table+plus` new table, `view+cog` view settings, `bolt+plus` new trigger, and so on.
+  uses its own glyph with a badge: `table+plus` new table, `view+pencil` edit view (menu and tab), `trigger-function+minus` delete trigger, and so on.
   Search the components for the concept before picking a new icon.
 
 ### Motion

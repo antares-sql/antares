@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { enUS } from '@/i18n/en-US';
-import { tabLabel } from '@/libs/tabLabel';
+import { hasIcon } from '@/libs/icons';
+import { iconOfElement, tabLabel } from '@/libs/tabLabel';
 
 const hasKey = (key: string) => !!key.split('.').reduce<any>((messages, part) => messages?.[part], enUS); // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -25,8 +26,8 @@ describe('tabLabel', () => {
          icon: 'table', name: 'actor', isTemp: false, prefixKey: 'general.data', typeKey: 'database.table'
       });
       expect(tabLabel({ type: 'temp-data', elementType: 'materializedView', elementName: 'mv' })).toMatchObject({ icon: 'view', isTemp: true });
-      expect(tabLabel({ type: 'table-props', elementType: 'table', elementName: 'actor' })).toMatchObject({ icon: 'table+cog', prefixKey: 'application.settings' });
-      expect(tabLabel({ type: 'temp-routine-props', elementType: 'procedure', elementName: 'p' })).toMatchObject({ icon: 'routine+cog', isTemp: true, typeKey: 'database.routine' });
+      expect(tabLabel({ type: 'table-props', elementType: 'table', elementName: 'actor' })).toMatchObject({ icon: 'table+pencil', prefixKey: 'application.settings' });
+      expect(tabLabel({ type: 'temp-routine-props', elementType: 'procedure', elementName: 'p' })).toMatchObject({ icon: 'routine+pencil', isTemp: true, typeKey: 'database.routine' });
       expect(tabLabel({ type: 'new-trigger-function', elementType: 'trigger-function' })).toMatchObject({
          icon: 'function+plus', nameKey: 'database.newTriggerFunction', typeKey: 'database.triggerFunction'
       });
@@ -38,4 +39,13 @@ describe('tabLabel', () => {
          const { nameKey, prefixKey, typeKey } = tabLabel({ type: `new-${elementType}`, elementType });
          expect([nameKey, prefixKey, typeKey].filter(key => !hasKey(key))).toEqual([]);
       });
+
+   it('every element has an icon for each action of its menu', () => {
+      expect(iconOfElement('materializedView')).toBe('view');
+      expect(iconOfElement('procedure')).toBe('routine');
+      for (const type of ['table', 'view', 'materializedView', 'trigger', 'routine', 'function', 'triggerFunction', 'scheduler', 'userType', 'sequence']) {
+         for (const badge of ['plus', 'pencil', 'minus'])
+            expect(hasIcon(`${iconOfElement(type)}+${badge}`), `${type}+${badge}`).toBe(true);
+      }
+   });
 });

@@ -46,6 +46,9 @@ const normalizeType = (elementType = '') => {
    return type === 'procedure' ? 'routine' : type;
 };
 
+/** Icon of a database element: the actions on it add their badge (`+plus` new, `+pencil` edit, `+minus` delete) */
+export const iconOfElement = (elementType?: string) => elementIcons[normalizeType(elementType)] ?? 'table';
+
 const cleanName = (name = '') => name.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME);
 
 export const tabLabel = (tab: LabelledTab): TabLabel => {
@@ -65,7 +68,7 @@ export const tabLabel = (tab: LabelledTab): TabLabel => {
       return { icon: 'diagram', name: tab.schema, isTemp, typeKey: 'database.schemaDiagram' };
 
    const elementType = normalizeType(tab.elementType);
-   const icon = elementIcons[elementType] ?? 'table';
+   const icon = iconOfElement(elementType);
    const typeKey = `database.${elementType}`;
 
    if (type.startsWith('new-')) {
@@ -80,7 +83,7 @@ export const tabLabel = (tab: LabelledTab): TabLabel => {
 
    const isData = ['data', 'temp-data'].includes(type);
    return {
-      icon: isData ? icon : `${icon}+cog`,
+      icon: isData ? icon : `${icon}+pencil`,
       name: cleanName(tab.elementName),
       isTemp,
       prefixKey: isData ? 'general.data' : 'application.settings',

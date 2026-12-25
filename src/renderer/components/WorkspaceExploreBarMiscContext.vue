@@ -3,6 +3,14 @@
       :context-event="contextEvent"
       @close-context="closeContext"
    >
+      <div class="context-element" @click="openEditTab">
+         <span class="d-flex">
+            <BaseIcon
+               class="mt-1 mr-1"
+               :icon-name="`${elementIcon}+pencil`"
+               :size="18"
+            /> {{ editMessage }}</span>
+      </div>
       <div
          v-if="['procedure', 'routine', 'function'].includes(selectedMisc.type)"
          class="context-element"
@@ -55,11 +63,7 @@
             /> {{ t('general.disable') }}
          </span>
       </div>
-      <div
-         v-if="hasRunActions"
-         class="context-separator"
-         role="separator"
-      />
+      <div class="context-separator" role="separator" />
       <div class="context-element" @click="copyName(selectedMisc.name)">
          <span class="d-flex">
             <BaseIcon
@@ -74,9 +78,9 @@
             <span class="d-flex">
                <BaseIcon
                   class="mt-1 mr-1"
-                  icon-name="table+minus"
+                  :icon-name="`${elementIcon}+minus`"
                   :size="18"
-               /> {{ t('general.delete') }}</span>
+               /> {{ deleteMessage }}</span>
          </div>
       </template>
       <ConfirmModal
@@ -129,6 +133,7 @@ import Triggers from '@/ipc-api/Triggers';
 import UserTypes from '@/ipc-api/UserTypes';
 import { copyText } from '@/libs/copyText';
 import { functionTermKey } from '@/libs/functionTerm';
+import { iconOfElement } from '@/libs/tabLabel';
 import { useConnectionsStore } from '@/stores/connections';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore } from '@/stores/workspaces';
@@ -154,7 +159,8 @@ const {
    addLoadingElement,
    removeLoadingElement,
    removeTabs,
-   newTab
+   newTab,
+   changeBreadcrumbs
 } = workspacesStore;
 
 const isDeleteModal = ref(false);
@@ -170,10 +176,30 @@ const customizations = computed(() => {
 });
 const connection = computed(() => getConnectionByUid(selectedWorkspace.value));
 
-/** Run, enable or disable: the first group of the menu, when the element has one */
-const hasRunActions = computed(() => ['procedure', 'routine', 'function'].includes(props.selectedMisc.type) ||
-   (!connection.value?.readonly && (props.selectedMisc.type === 'scheduler' ||
-   (props.selectedMisc.type === 'trigger' && customizations.value?.triggerEnableDisable))));
+/** Icon of the element, to which each action adds its badge */
+const elementIcon = computed(() => iconOfElement(props.selectedMisc.type));
+
+const editMessage = computed(() => {
+   switch (props.selectedMisc.type) {
+      case 'trigger':
+         return t('database.editTrigger');
+      case 'routine':
+      case 'procedure':
+         return t('database.editRoutine');
+      case 'function':
+         return t(functionTermKey('database.editFunction', customizations.value));
+      case 'triggerFunction':
+         return t('database.editFunction');
+      case 'scheduler':
+         return t('database.editScheduler');
+      case 'userType':
+         return t('database.editUserType');
+      case 'sequence':
+         return t('database.editSequence');
+      default:
+         return '';
+   }
+});
 
 const deleteMessage = computed(() => {
    switch (props.selectedMisc.type) {
@@ -196,6 +222,31 @@ const deleteMessage = computed(() => {
          return '';
    }
 });
+
+/** The permanent tab of the element, as a double click on it */
+const openEditTab = () => {
+   const { name, type } = props.selectedMisc;
+   const editTabs: Record<string, string> = {
+      trigger: 'trigger-props',
+      triggerFunction: 'trigger-function-props',
+      function: 'function-props',
+      routine: 'routine-props',
+      scheduler: 'scheduler-props',
+      userType: 'user-type-props',
+      sequence: 'sequence-props'
+   };
+
+   newTab({
+      uid: selectedWorkspace.value,
+      elementName: name,
+      schema: props.selectedSchema,
+      type: editTabs[type],
+      elementType: type
+   });
+
+   changeBreadcrumbs({ schema: props.selectedSchema, [type]: name });
+   closeContext();
+};
 
 const copyName = (name: string) => {
    copyText(name);
