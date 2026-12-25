@@ -467,7 +467,7 @@
                /> <b>{{ durationsCount / 1000 }}s</b>
             </div>
             <!-- Written out, as in the data tab -->
-            <div v-if="resultsCount">
+            <div v-if="resultsCount || resultSets.length">
                {{ t('general.results') }}: <b>{{ localeString(resultsCount) }}</b>
             </div>
             <div
@@ -754,6 +754,7 @@ import { agentPlanOf, comparablePlans, explainTarget, isFullScan, planFromResult
 import { ExportFormat } from '@/libs/exportRows';
 import { requestIndexes } from '@/libs/pendingIndexes';
 import { isQueryRunItemEnabled, QueryRunAction, queryRunItems, QueryRunState } from '@/libs/queryRunActions';
+import { shownResultSets } from '@/libs/resultSets';
 import { statementRange } from '@/libs/statementRange';
 import { taskLabel } from '@/libs/tasks';
 import { useAiChatStore } from '@/stores/aiChat';
@@ -937,7 +938,7 @@ const databaseSchemas = computed(() => {
    }, []);
 });
 const hasResults = computed(() => results.value.length && results.value[0].rows);
-const hasAffected = computed(() => affectedCount.value || (!resultsCount.value && affectedCount.value !== null));
+const hasAffected = computed(() => affectedCount.value || (!resultSets.value.length && affectedCount.value !== null));
 const chartKey = computed(() => props.tab.chart ? JSON.stringify(props.tab.chart) : '');
 const isChanged = computed(() => {
    return filePath.value && (lastSavedQuery.value !== query.value || lastSavedChart.value !== chartKey.value);
@@ -1105,7 +1106,7 @@ const runQuery = async (query: string, { rerun = false, sort, exact = false }: {
             columns: resultsWithRows.value.map(result => chartFields(result).map(field => field.name))
          });
 
-         announce(affectedCount.value !== null && !resultsCount.value
+         announce(affectedCount.value !== null && !resultSets.value.length
             ? t('application.queryDoneAffected', { affected: affectedCount.value, duration: durationsCount.value / 1000 })
             : t('application.queryDone', { rows: resultsCount.value, duration: durationsCount.value / 1000 }));
 
@@ -1190,7 +1191,9 @@ const isSortableQuery = computed(() => {
 
 const isTruncated = computed(() => results.value.some(result => result.truncated));
 
-/** Result sets the chart can draw (as the grid, which lists only those with rows) */
+/** Result sets of the grid, in the same order */
+const resultSets = computed(() => shownResultSets(results.value));
+/** Result sets the chart can draw */
 const resultsWithRows = computed(() => (results.value as QueryResult[]).filter(result => result.rows?.length));
 const chartResults = computed(() => resultsWithRows.value.map(result => {
    const fields = chartFields(result);
@@ -1534,7 +1537,7 @@ const { isExporting, exportAll, cancelExport } = useRowsExport(props.connection.
 /** The statement of the shown result, to run it again, whole, on the connection of the tab */
 const shownStatement = () => {
    const client = workspace.value.client as ClientCode;
-   const result = resultsWithRows.value[queryTable.value.resultsetIndex];
+   const result = resultSets.value[queryTable.value.resultsetIndex];
    const statement = statementOfResult(lastQuery.value, client, (results.value as QueryResult[]).indexOf(result));
    if (!statement) return null;
 

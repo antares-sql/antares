@@ -40,12 +40,12 @@
             @close-context="headerContext = null"
          />
          <ul
-            v-if="resultsWithRows.length > 1"
+            v-if="resultSets.length > 1"
             v-tablist="t('general.results')"
             class="tab tab-block result-tabs"
          >
             <li
-               v-for="(result, index) in resultsWithRows"
+               v-for="(result, index) in resultSets"
                :key="index"
                class="tab-item"
                :class="{ 'active': resultsetIndex === index }"
@@ -163,7 +163,7 @@
                </div>
             </div>
             <BaseVirtualScroll
-               v-if="resultsWithRows[resultsetIndex] && resultsWithRows[resultsetIndex].rows"
+               v-if="resultSets[resultsetIndex] && resultSets[resultsetIndex].rows"
                ref="resultTable"
                :items="sortedResults"
                :item-height="rowHeight"
@@ -196,6 +196,9 @@
                   />
                </template>
             </BaseVirtualScroll>
+         </div>
+         <div v-if="$slots.empty && !sortedResults.length" class="empty-results">
+            <slot name="empty" />
          </div>
 
          <ConfirmModal
@@ -290,6 +293,7 @@ import { RowsExportFormat, RowsExportOptions } from '@/composables/useRowsExport
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { fieldForKey } from '@/libs/charts/chartFields';
 import { copyText } from '@/libs/copyText';
+import { shownResultSets } from '@/libs/resultSets';
 import { CellEdit, RowEdits, toRowChanges, withCellEdit } from '@/libs/rowEdits';
 import { columnsToShowOnly, hiddenColumnRuns, omitColumns } from '@/libs/tableColumns';
 import { unproxify } from '@/libs/unproxify';
@@ -439,14 +443,14 @@ const sortedResults = computed(() => {
 // O(1) lookups for the rendered rows (selectedRows can hold every row after a select all)
 const selectedRowsSet = computed(() => new Set(selectedRows.value));
 
-const resultsWithRows = computed(() => props.results.filter(result => result.rows.length));
-const fields = computed(() => resultsWithRows.value.length ? resultsWithRows.value[resultsetIndex.value].fields : []);
+const resultSets = computed(() => shownResultSets(props.results));
+const fields = computed(() => resultSets.value.length ? resultSets.value[resultsetIndex.value].fields : []);
 const filteredFields = computed(() => fields.value.reduce((acc, cur) => {
    if (acc.findIndex(f => JSON.stringify(f) === JSON.stringify(cur)))
       acc.push(cur);
    return acc;
 }, [] as TableField[]));
-const keyUsage = computed(() => resultsWithRows.value.length ? resultsWithRows.value[resultsetIndex.value].keys : []);
+const keyUsage = computed(() => resultSets.value.length ? resultSets.value[resultsetIndex.value].keys : []);
 
 const fieldsObj = computed(() => {
    if (sortedResults.value.length) {
@@ -466,7 +470,7 @@ const hiddenSet = computed(() => new Set(props.hiddenColumns ?? []));
 /** Keys of the rows of the hidden columns */
 const hiddenKeys = computed(() => new Set(Object.keys(fieldsObj.value).filter(key => hiddenSet.value.has(fieldsObj.value[key]?.name))));
 const visibleFieldsCount = computed(() => filteredFields.value.filter(field => !hiddenSet.value.has(field.name)).length);
-/** Without columns (no query run yet, no rows) the header would be a lone "#" */
+/** Without columns (no query run yet) the header would be a lone "#" */
 const hasRowNumberHeader = computed(() => showRowNumbers.value && filteredFields.value.length > 0);
 const hiddenRuns = computed(() => hiddenColumnRuns(filteredFields.value, hiddenSet.value));
 const lastVisibleField = computed(() => [...filteredFields.value].reverse().find(field => !hiddenSet.value.has(field.name))?.name);
@@ -525,14 +529,14 @@ const keyName = (key: string) => {
 };
 
 const getTable = (index: number) => {
-   if (resultsWithRows.value[index] && resultsWithRows.value[index].fields && resultsWithRows.value[index].fields.length)
-      return resultsWithRows.value[index].fields[0].table;
+   if (resultSets.value[index] && resultSets.value[index].fields && resultSets.value[index].fields.length)
+      return resultSets.value[index].fields[0].table;
    return '';
 };
 
 const getSchema = (index: number) => {
-   if (resultsWithRows.value[index] && resultsWithRows.value[index].fields && resultsWithRows.value[index].fields.length)
-      return resultsWithRows.value[index].fields[0].schema;
+   if (resultSets.value[index] && resultSets.value[index].fields && resultSets.value[index].fields.length)
+      return resultSets.value[index].fields[0].schema;
    return workspaceSchema.value;
 };
 
@@ -551,8 +555,8 @@ const getPrimaryValue = (row: any) => {
 };
 
 const setLocalResults = () => {
-   localResults.value = resultsWithRows.value[resultsetIndex.value] && resultsWithRows.value[resultsetIndex.value].rows
-      ? resultsWithRows.value[resultsetIndex.value].rows.map(item => {
+   localResults.value = resultSets.value[resultsetIndex.value] && resultSets.value[resultsetIndex.value].rows
+      ? resultSets.value[resultsetIndex.value].rows.map(item => {
          return { ...item, _antares_id: uidGen() };
       })
       : [];
@@ -1104,7 +1108,7 @@ const sort = (field: TableField) => {
 const sortBy = (field: TableField) => {
    selectedRows.value = [];
    let fieldName = field.name;
-   const hasTableInFieldname = Object.keys(localResults.value[0]).find(k => k !== '_antares_id').includes('.');
+   const hasTableInFieldname = Object.keys(localResults.value[0] ?? {}).find(k => k !== '_antares_id')?.includes('.');
 
    if (props.mode === 'query' && hasTableInFieldname)
       fieldName = `${field.tableAlias || field.table}.${field.name}`;
@@ -1185,7 +1189,7 @@ const copyTable = async (format: ExportFormat, table: string) => {
 /** Rows beyond the ones of the grid: given by the table tab, or the shown result of a query read only in part */
 const exportTotal = computed((): ExportTotal | null => {
    if (props.total) return props.total;
-   return resultsWithRows.value[resultsetIndex.value]?.truncated ? { count: null, estimate: true, capped: false } : null;
+   return resultSets.value[resultsetIndex.value]?.truncated ? { count: null, estimate: true, capped: false } : null;
 });
 
 /**
@@ -1412,6 +1416,12 @@ onUnmounted(() => {
 
 .column-resizable {
    overflow: hidden;
+}
+
+// Under the headers, in sight also when they are scrolled sideways
+.empty-results {
+   position: sticky;
+   left: 0;
 }
 
 // Border between two columns: dragged to resize, double clicked to fit the content

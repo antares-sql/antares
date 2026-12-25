@@ -239,14 +239,6 @@
                </button>
             </div>
          </WorkspaceTabResultsBar>
-         <div v-if="!isQuering && !results[0]?.rows.length" class="empty">
-            <div class="empty-icon">
-               <BaseIcon icon-name="island" :size="56" />
-            </div>
-            <p class="h4 empty-subtitle">
-               {{ t('database.noResultsPresent') }}
-            </p>
-         </div>
          <WorkspaceTabQueryTable
             v-if="results"
             ref="queryTable"
@@ -270,7 +262,18 @@
             @filter-by-value="filterByValue"
             @update:hidden-columns="hiddenColumns = $event"
             @export-all="exportAllRows"
-         />
+         >
+            <template #empty>
+               <div v-if="!isQuering" class="empty">
+                  <div class="empty-icon">
+                     <BaseIcon icon-name="island" :size="56" />
+                  </div>
+                  <p class="h4 empty-subtitle">
+                     {{ t('database.noResultsPresent') }}
+                  </p>
+               </div>
+            </template>
+         </WorkspaceTabQueryTable>
       </div>
       <ModalDataSummary
          v-if="summaryParams"
