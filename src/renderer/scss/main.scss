@@ -448,6 +448,17 @@ option:checked {
       bottom: 0;
     }
 
+    // Temporary tab (the next element opened replaces it): its underline is dashed, and there also when not active
+    &.is-temp::after {
+      width: 100%;
+      mask-image: repeating-linear-gradient(to right, #000 0 5px, transparent 5px 9px);
+    }
+
+    &.is-temp:not(.active)::after {
+      background-color: var(--text-muted);
+      opacity: 0.5; // quieter than the underline of the active tab
+    }
+
     .btn-clear {
       margin-top: -0.1rem;
       font-size: 0.6rem;

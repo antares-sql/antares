@@ -223,6 +223,7 @@ A new feature is added in one of these places, not in a new global menu. If an a
 ### Tabs
 
 - Spectre `.tab` / `.tab-item`. The active state is the 2px accent underline animated by `main.scss`. Do not add other active styles.
+- A temporary tab (a single click in the explorer; the next element opened replaces it) has `.is-temp`: a dashed underline, muted when the tab is not active, plus the italic name. The tooltip says what it means and the context menu has "Keep open".
 - Closable tabs have a `btn btn-clear` and support middle-click close where the workspace tabs already do.
 
 ### Side lists

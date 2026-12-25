@@ -4,6 +4,24 @@
       @close-context="closeContext"
    >
       <div
+         v-if="props.isTemp"
+         class="context-element"
+         @click.stop="keepOpen"
+      >
+         <span class="d-flex">
+            <BaseIcon
+               class="mt-1 mr-1"
+               icon-name="check"
+               :size="18"
+            /> {{ t('application.keepTabOpen') }}</span>
+      </div>
+
+      <div
+         v-if="props.isTemp && (props.isSplit || props.canSplit)"
+         class="context-separator"
+         role="separator"
+      />
+      <div
          v-if="props.isSplit || props.canSplit"
          class="context-element"
          @click.stop="moveToGroup"
@@ -48,7 +66,7 @@
       </div>
 
       <div
-         v-if="props.isSplit || props.canSplit || props.aiAccess !== null"
+         v-if="props.isTemp || props.isSplit || props.canSplit || props.aiAccess !== null"
          class="context-separator"
          role="separator"
       />
@@ -116,12 +134,15 @@ const props = defineProps({
    isSplit: Boolean,
    /** Group of the tab the menu was opened on */
    tabGroup: { type: Number, default: 0 },
+   /** Temporary tab: the next element opened replaces it */
+   isTemp: Boolean,
    /** AI agent access of a query tab (null: not a query tab or AI disabled) */
    aiAccess: { type: Boolean, default: null }
 });
 
 const emit = defineEmits([
    'close-context',
+   'keep-open',
    'move-to-group',
    'join-groups',
    'close-tab',
@@ -145,6 +166,11 @@ const moveLabel = computed(() => {
    if (!props.isSplit) return t('application.splitRight');
    return t(props.tabGroup === 1 ? 'application.moveToLeftGroup' : 'application.moveToRightGroup');
 });
+
+const keepOpen = () => {
+   emit('keep-open');
+   closeContext();
+};
 
 const moveToGroup = () => {
    emit('move-to-group');

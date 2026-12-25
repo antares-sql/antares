@@ -56,7 +56,7 @@
                      </span>
                      <span
                         class="tabs-menu-name"
-                        :class="{'text-italic': labels[tab.uid]?.isTemp}"
+                        :class="{'text-italic is-temp': labels[tab.uid]?.isTemp}"
                         dir="auto"
                      >{{ labels[tab.uid]?.name }}</span>
                      <span v-if="labels[tab.uid]?.index">#{{ labels[tab.uid].index }}</span>
@@ -336,6 +336,12 @@ const onKeydown = (event: KeyboardEvent) => {
         margin-inline-end: 0.35rem;
         overflow: hidden;
         text-overflow: ellipsis;
+
+        // Temporary tab: dashed line, as in the tab bar
+        &.is-temp {
+          text-decoration: underline dashed var(--border-width);
+          text-underline-offset: 3px;
+        }
       }
 
       .btn-clear {

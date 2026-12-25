@@ -21,8 +21,10 @@
          :can-split="canSplit"
          :is-split="isSplitView"
          :tab-group="contextTabGroup"
+         :is-temp="!!tabLabels[selectedContextTab?.uid]?.isTemp"
          :ai-access="aiEnabled && selectedContextTab?.type === 'query' ? !!aiTabState(selectedContextTab)?.access : null"
          @toggle-ai-access="setTabAccess({ uid: connection.uid, tab: selectedContextTab.uid, access: !aiTabState(selectedContextTab)?.access })"
+         @keep-open="openAsPermanentTab(selectedContextTab)"
          @move-to-group="moveContextTab"
          @join-groups="joinTabGroups({ uid: connection.uid })"
          @close-tab="closeTab(selectedContextTab)"
@@ -104,7 +106,7 @@
                         <li
                            class="tab-item tab-draggable"
                            :draggable="true"
-                           :class="{'active': isShownInBar(group, element), 'ai-working': aiChat.isWorking(connection.uid, element.uid)}"
+                           :class="{'active': isShownInBar(group, element), 'is-temp': tabLabels[element.uid]?.isTemp, 'ai-working': aiChat.isWorking(connection.uid, element.uid)}"
                            role="tab"
                            :data-tab-uid="element.uid"
                            :aria-selected="isShownInBar(group, element)"
@@ -132,6 +134,7 @@
                               >{{ tabLabels[element.uid]?.name }}</span>
                               <span v-if="tabLabels[element.uid]?.index" class="tab-index">#{{ tabLabels[element.uid].index }}</span>
                               <span v-if="element.ai" class="text-assistive">{{ t('ai.aiTab') }}</span>
+                              <span v-if="tabLabels[element.uid]?.isTemp" class="text-assistive">{{ t('application.temporaryTab') }}</span>
                               <span class="tab-close">
                                  <span
                                     class="btn btn-clear"
@@ -566,7 +569,8 @@ const tabLabels = computed(() => Object.fromEntries([...draggableTabs.value, ...
    const term = (key: string) => t(functionTermKey(key, workspace.value?.customizations));
    const name = nameKey ? term(nameKey) : label.name;
    const kind = typeKey ? `${prefixKey ? `${t(prefixKey).toUpperCase()}: ` : ''}${term(typeKey)}` : '';
-   const title = [`${name}${index ? ` #${index}` : ''}`, kind].filter(Boolean).join('\n');
+   const temporary = isTemp ? `\n${t('application.temporaryTab')}: ${t('application.temporaryTabInfo')}` : '';
+   const title = [`${name}${index ? ` #${index}` : ''}`, kind, temporary].filter(Boolean).join('\n');
    return [tab.uid, { icon, name, index, isTemp, title }];
 })));
 
