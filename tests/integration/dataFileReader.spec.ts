@@ -10,8 +10,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import tables from '../../src/main/ipc-handlers/tables';
 import { DataFileReader, dataFileReader } from '../../src/main/libs/dataImport/DataFileReader';
-import { createClient } from '../../src/main/libs/db/EngineRegistry';
 import { fakeIpc } from '../helpers/fakeIpc';
+import { createClient } from '../helpers/loadedEngines';
 import { getTestEngines } from './helpers/engines';
 
 const hasDuckDB = getTestEngines().some(engine => engine.name === 'duckdb');

@@ -6,7 +6,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-import { ClientsFactory } from '../../../src/main/libs/ClientsFactory';
+import { createClient } from '../../helpers/loadedEngines';
 import { OFFLINE_DUCKDB_CATALOG } from '../../helpers/offlineClient';
 import { EngineTypes, engineTypes } from '../../unit/clients/fixtures';
 
@@ -126,7 +126,7 @@ const factories: Record<EngineName, () => Omit<TestEngine, 'name' | 'customizati
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function connectClient (client: EngineName, params: Record<string, any>, opts: ConnectOptions = {}) {
-   const connection = ClientsFactory.getClient({
+   const connection = createClient({
       client,
       uid: `it-${client}`,
       params: { ...params, ...opts.overrides } as never,

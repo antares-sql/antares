@@ -5,10 +5,10 @@ import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import tables from '../../src/main/ipc-handlers/tables';
-import { createClient } from '../../src/main/libs/db/EngineRegistry';
 import { LocalTransfer } from '../../src/main/workers/LocalTransfer';
 import { createExportTask, createImportTask } from '../../src/main/workers/transferTask';
 import { fakeIpc } from '../helpers/fakeIpc';
+import { createClient } from '../helpers/loadedEngines';
 import { getTestEngines } from './helpers/engines';
 
 describe.runIf(getTestEngines().some(engine => engine.name === 'duckdb'))('duckdb', () => {

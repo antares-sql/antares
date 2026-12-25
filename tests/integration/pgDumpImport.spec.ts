@@ -8,7 +8,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { createClient, getEngine } from '../../src/main/libs/db/EngineRegistry';
+import { createClient, getEngine } from '../helpers/loadedEngines';
 import { getTestEngines } from './helpers/engines';
 
 const SCHEMA = 'it_pg_dump';

@@ -2,7 +2,7 @@ import * as antares from 'common/interfaces/antares';
 import { ImportOptions } from 'common/interfaces/importer';
 import { WorkerIpcMessage } from 'common/interfaces/workers';
 
-import { createClient, getEngine } from '../libs/db/EngineRegistry';
+import { loadEngine } from '../libs/db/EngineRegistry';
 
 /** What a task needs from where it runs: a worker thread, or the main process (LocalTransfer) */
 export interface TransferHost {
@@ -32,13 +32,15 @@ const close = async (connection: { destroy: () => unknown }, host: TransferHost)
 /** Handles the messages of an SQL export: `init`, then `cancel` */
 export const createExportTask = (host: TransferHost): TransferHandler => {
    let exporter: antares.Exporter;
+   let cancelledEarly = false;
 
    return async data => {
       const { type, client, tables, options } = data;
 
       if (type === 'init') {
          try {
-            const engine = getEngine(client.name);
+            const engine = await loadEngine(client.name);
+            if (cancelledEarly) return;
             if (!engine.createExporter) {
                host.send({
                   type: 'error',
@@ -47,12 +49,13 @@ export const createExportTask = (host: TransferHost): TransferHandler => {
                return;
             }
 
-            const connection = createClient({
+            const connection = engine.createClient({
                client: client.name,
                params: client.config,
                poolSize: 5
             });
             await connection.connect();
+            if (cancelledEarly) return await close(connection, host);
 
             exporter = engine.createExporter(connection, tables, options);
 
@@ -102,21 +105,28 @@ export const createExportTask = (host: TransferHost): TransferHandler => {
             });
          }
       }
-      else if (type === 'cancel')
-         exporter.cancel();
+      else if (type === 'cancel') {
+         if (exporter) exporter.cancel();
+         else { // Driver still loading or connecting: nothing written yet
+            cancelledEarly = true;
+            host.send({ type: 'cancel', payload: undefined });
+         }
+      }
    };
 };
 
 /** Handles the messages of an SQL import: `init`, then `cancel` */
 export const createImportTask = (host: TransferHost): TransferHandler => {
    let importer: antares.Importer;
+   let cancelledEarly = false;
 
    return async (data: { type: string; dbConfig: antares.ClientParams['params']; options: ImportOptions }) => {
       const { type, dbConfig, options } = data;
 
       if (type === 'init') {
          try {
-            const engine = getEngine(options.type);
+            const engine = await loadEngine(options.type);
+            if (cancelledEarly) return;
             if (!engine.createImporter) {
                host.send({
                   type: 'error',
@@ -125,7 +135,7 @@ export const createImportTask = (host: TransferHost): TransferHandler => {
                return;
             }
 
-            const connection = createClient({
+            const connection = engine.createClient({
                client: options.type,
                params: {
                   ...dbConfig,
@@ -197,7 +207,12 @@ export const createImportTask = (host: TransferHost): TransferHandler => {
             });
          }
       }
-      else if (type === 'cancel')
-         importer.cancel();
+      else if (type === 'cancel') {
+         if (importer) importer.cancel();
+         else { // Driver still loading: nothing run yet
+            cancelledEarly = true;
+            host.send({ type: 'cancel', payload: undefined });
+         }
+      }
    };
 };

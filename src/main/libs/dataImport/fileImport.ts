@@ -91,8 +91,8 @@ export async function importFile (client: DatabaseClient, params: FileImportPara
    let binary: boolean[];
 
    /** SQL literals of a block, the file columns in their place */
-   const sqlRows = (block: FileRow[]) => {
-      const generated = generateRowValues(otherParams, block.length, foreignSamples);
+   const sqlRows = async (block: FileRow[]) => {
+      const generated = await generateRowValues(otherParams, block.length, foreignSamples);
       return block.map((fileRow, i) => {
          const values = toSqlRow(client.dialect, otherParams, generated[i], fs.readFileSync);
          const row: Record<string, string | number | boolean> = {};
@@ -134,7 +134,7 @@ export async function importFile (client: DatabaseClient, params: FileImportPara
                binary = indexes.map(index => isBinaryColumn(columns[index].type));
             }
 
-            const rows = sqlRows(block);
+            const rows = await sqlRows(block);
             try {
                await run(rows);
             }

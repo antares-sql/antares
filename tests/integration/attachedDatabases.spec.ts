@@ -11,8 +11,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import database from '../../src/main/ipc-handlers/database';
 import { clientStructureReader } from '../../src/main/libs/ai/mcp/structureReader';
 import { DuckDBClient } from '../../src/main/libs/clients/DuckDBClient';
-import { createClient } from '../../src/main/libs/db/EngineRegistry';
 import { fakeIpc } from '../helpers/fakeIpc';
+import { createClient } from '../helpers/loadedEngines';
 import { getTestEngines } from './helpers/engines';
 
 const hasEngine = (name: string) => getTestEngines().some(engine => engine.name === name);

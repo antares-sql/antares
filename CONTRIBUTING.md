@@ -106,7 +106,7 @@ Workspaces and tabs **stay mounted** when you switch between them: remove global
 ## Common tasks
 
 - **Adding a feature** usually touches: engine client → IPC handler → `ipc-api` → store or component → customizations flag → i18n strings.
-- **Adding an engine**: client class and engine pieces under `db/engines/<engine>/` → `index.ts` definition → register it in `EngineRegistry.ts` → customizations and data types in `common/` → record introspection fixtures.
+- **Adding an engine**: client class and engine pieces under `db/engines/<engine>/` → `index.ts` (exports `engine`) → register it in `EngineRegistry.ts` → customizations and data types in `common/` → record introspection fixtures.
 - **Adding UI text**: add the key to `src/renderer/i18n/en-US.ts` first; other languages fall back to English. See [Translate Antares](https://github.com/antares-sql/antares/wiki/Translate-Antares) to add or update a translation.
 
 ## Tests

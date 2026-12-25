@@ -1,8 +1,6 @@
-import { allFakers, faker } from '@faker-js/faker';
 import { DATE, DATETIME } from 'common/fieldTypes';
 import { InsertRowsParams } from 'common/interfaces/tableApis';
 import { formatDateTime } from 'common/libs/dates';
-import { fakeValue } from 'common/libs/fakerCustom';
 
 import { DatabaseClient } from './db/core/contracts';
 import { formatValue } from './db/core/formatValue';
@@ -13,6 +11,12 @@ type RowValues = Record<string, unknown>;
 
 const isManual = (column: InsertRowsParams['row'][string]) => !('group' in column) || column.group === 'manual';
 const isForeign = (column: InsertRowsParams['row'][string]) => column.group === 'foreign';
+
+/** Faker takes about 25 MB: loaded at the first row that needs it */
+async function loadGenerators (locale: string) {
+   const [{ allFakers, faker }, { fakeValue }] = await Promise.all([import('@faker-js/faker'), import('common/libs/fakerCustom')]);
+   return { fakeValue, localeFaker: (locale && allFakers[locale as keyof typeof allFakers]) || faker };
+}
 
 /** Existing values of the referenced columns, by column: at most this many distinct ones are read */
 const FOREIGN_SAMPLE_SIZE = 1000;
@@ -66,8 +70,8 @@ function numericParams (params: Record<string, string>) {
  * fake ones generated in the chosen language (strings cut to the column length), foreign keys picked
  * among `foreignSamples` (see `loadForeignSamples`).
  */
-export function generateRowValues (params: RowParams, count: number, foreignSamples: Record<string, unknown[]> = {}): RowValues[] {
-   const localeFaker = (params.locale && allFakers[params.locale as keyof typeof allFakers]) || faker;
+export async function generateRowValues (params: RowParams, count: number, foreignSamples: Record<string, unknown[]> = {}): Promise<RowValues[]> {
+   const generators = Object.values(params.row).every(isManual) ? null : await loadGenerators(params.locale);
    const rows: RowValues[] = [];
 
    for (let i = 0; i < count; i++) {
@@ -82,11 +86,11 @@ export function generateRowValues (params: RowParams, count: number, foreignSamp
          }
 
          if (isForeign(column)) {
-            row[key] = localeFaker.helpers.arrayElement(foreignSamples[key]);
+            row[key] = generators.localeFaker.helpers.arrayElement(foreignSamples[key]);
             continue;
          }
 
-         let value = fakeValue(localeFaker, column.group, column.method, numericParams(column.params || {}));
+         let value = generators.fakeValue(generators.localeFaker, column.group, column.method, numericParams(column.params || {}));
          if (typeof value === 'string' && column.length)
             value = value.substring(0, column.length);
          row[key] = value;

@@ -7,7 +7,7 @@ import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { DuckDBClient } from '../../src/main/libs/clients/DuckDBClient';
-import { createClient } from '../../src/main/libs/db/EngineRegistry';
+import { createClient } from '../helpers/loadedEngines';
 import { getTestEngines } from './helpers/engines';
 
 describe.runIf(getTestEngines().some(({ name }) => name === 'duckdb')).sequential('duckdb extensions', () => {

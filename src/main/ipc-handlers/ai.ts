@@ -4,7 +4,6 @@ import { ipcMain } from 'electron';
 
 import { testAgent } from '../libs/ai/acp/testAgent';
 import { AgentSessionManager, AiPromptParams } from '../libs/ai/AgentSessionManager';
-import { listOllamaModels } from '../libs/ai/builtin/ollamaSession';
 import { listConnectionTables } from '../libs/ai/connectionTables';
 import { TabBridge } from '../libs/ai/tabBridge';
 import { DatabaseClient } from '../libs/db/core/contracts';
@@ -33,7 +32,10 @@ export default (manager: AgentSessionManager, ipc: IpcMainLike = ipcMain, tabs?:
    handle('ai-test-agent', (agent: AiAgentConfig) => testAgent(agent));
 
    // Settings: models installed on an Ollama server (built-in agent)
-   handle('ai-list-models', (endpoint: string) => listOllamaModels(endpoint));
+   handle('ai-list-models', async (endpoint: string) => {
+      const { listOllamaModels } = await import('../libs/ai/builtin/ollamaSession');
+      return await listOllamaModels(endpoint);
+   });
 
    // Connection form: tables that can be excluded from the agent (connects just for this when not connected)
    handle('ai-list-tables', (conn: ConnectionParams) => listConnectionTables(conn, connections));

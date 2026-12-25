@@ -7,7 +7,7 @@
 import * as path from 'path';
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { createClient, getEngine } from '../../src/main/libs/db/EngineRegistry';
+import { createClient, getEngine } from '../helpers/loadedEngines';
 import { EngineName, getTestEngines } from './helpers/engines';
 
 const DATABASE = 'it_dump';

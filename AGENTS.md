@@ -25,10 +25,11 @@ src/main/                 Electron main process
   ipc-handlers/           One file per domain; `ipc` injected (default ipcMain).
                           handle.ts: `handle(channel, fn)` = sender check + success/error envelope
   libs/
-    ClientsFactory.ts     Deprecated wrapper of db/EngineRegistry.createClient()
     clients/              BaseClient + one class per engine (introspection/DDL; being split into db/)
     db/                   Target architecture of the clients refactor
-      EngineRegistry.ts   One entry per engine (engines/<engine>/index.ts): client factory + optional exporter/importer
+      EngineRegistry.ts   One entry per engine: client codes + lazy load() of engines/<engine>/index.ts (client factory +
+                          optional exporter/importer). Never import an engine or a driver statically from outside:
+                          drivers, faker and the AI SDKs load at first use (tests/unit/main/startupModules.spec.ts)
       core/               QueryBuilder (one per query, no shared state), QueryDialect (pure SQL rendering),
                           DdlGenerator, contracts.ts (client interfaces), formatValue.ts,
                           SshTunnel (one per client, shared by pool/tabs/workers), ConnectionLease

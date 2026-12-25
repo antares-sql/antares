@@ -6,7 +6,7 @@ import { buildClientParams } from '../libs/db/core/connectionParams';
 import { DatabaseClient } from '../libs/db/core/contracts';
 import { listSshHosts, loadSshConfig } from '../libs/db/core/sshConfigFile';
 import { previewSshHost, SshConnectionFields } from '../libs/db/core/sshConfigTunnel';
-import { createClient, getEngine } from '../libs/db/EngineRegistry';
+import { createClient, loadEngine } from '../libs/db/EngineRegistry';
 import { validateSender } from '../libs/misc/validateSender';
 import { createHandle, IpcMainLike } from './handle';
 
@@ -94,7 +94,7 @@ export default (
       try {
          const params = buildClientParams(conn);
 
-         connection = createClient({
+         connection = await createClient({
             uid: conn.uid,
             client: conn.client,
             params,
@@ -143,7 +143,7 @@ export default (
    // A file already there is never replaced, whatever the user answered to the system dialog
    createHandle(ipc)('create-database-file', async ({ client, databasePath }: { client: antares.ClientCode; databasePath: string }) => {
       if (fs.existsSync(databasePath)) return 'exists';
-      await getEngine(client).createDatabaseFile(databasePath);
+      await (await loadEngine(client)).createDatabaseFile(databasePath);
       return 'created';
    });
 

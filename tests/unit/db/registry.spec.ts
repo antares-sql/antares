@@ -7,7 +7,7 @@ import { PostgreSQLClient } from '../../../src/main/libs/clients/PostgreSQLClien
 import { SQLiteClient } from '../../../src/main/libs/clients/SQLiteClient';
 import { SQLServerClient } from '../../../src/main/libs/clients/SQLServerClient';
 import { buildClientParams } from '../../../src/main/libs/db/core/connectionParams';
-import { createClient, getEngine, registeredClientCodes } from '../../../src/main/libs/db/EngineRegistry';
+import { createClient, getEngine, loadEngine, registeredClientCodes } from '../../../src/main/libs/db/EngineRegistry';
 
 describe('EngineRegistry', () => {
    it.each([
@@ -18,14 +18,17 @@ describe('EngineRegistry', () => {
       ['firebird', FirebirdSQLClient],
       ['mssql', SQLServerClient],
       ['duckdb', DuckDBClient]
-   ] as const)('creates the %s client', (code, Client) => {
-      const client = createClient({ client: code, uid: 'x', params: {} as never });
+   ] as const)('creates the %s client', async (code, Client) => {
+      const client = await createClient({ client: code, uid: 'x', params: {} as never });
       expect(client).toBeInstanceOf(Client);
       expect(client._client).toBe(code);
    });
 
-   it('knows which engines can export and import', () => {
-      const transfer = registeredClientCodes().map(code => [code, !!getEngine(code).createExporter, !!getEngine(code).createImporter]);
+   it('knows which engines can export and import', async () => {
+      const transfer = await Promise.all(registeredClientCodes().map(async code => {
+         const engine = await loadEngine(code);
+         return [code, !!engine.createExporter, !!engine.createImporter];
+      }));
       expect(transfer).toEqual([
          ['mysql', true, true],
          ['maria', true, true],
@@ -37,8 +40,9 @@ describe('EngineRegistry', () => {
       ]);
    });
 
-   it('rejects unknown engines', () => {
+   it('rejects unknown engines', async () => {
       expect(() => getEngine('oracle' as never)).toThrow('Unknown database client: oracle');
+      await expect(createClient({ client: 'oracle', params: {} } as never)).rejects.toThrow('Unknown database client: oracle');
    });
 });
 

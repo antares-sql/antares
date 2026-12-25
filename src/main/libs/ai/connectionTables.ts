@@ -7,7 +7,7 @@ import { clientStructureReader } from './mcp/structureReader';
 
 export interface AiConnectionTable { schema: string; name: string; type: 'table' | 'view' }
 
-type ClientFactory = (conn: antares.ConnectionParams) => DatabaseClient;
+type ClientFactory = (conn: antares.ConnectionParams) => DatabaseClient | Promise<DatabaseClient>;
 
 const spotClient: ClientFactory = conn => createClient({ uid: conn.uid, client: conn.client, params: buildClientParams(conn) });
 
@@ -21,7 +21,7 @@ export async function listConnectionTables (
    factory: ClientFactory = spotClient
 ): Promise<AiConnectionTable[]> {
    const open = connections[conn.uid];
-   const client = open ?? factory(conn);
+   const client = open ?? await factory(conn);
    try {
       if (!open) await client.connect();
       const reader = clientStructureReader(client);

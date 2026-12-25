@@ -3,20 +3,9 @@ import * as exporter from 'common/interfaces/exporter';
 import * as importer from 'common/interfaces/importer';
 
 import { DatabaseClient } from './core/contracts';
-import { duckdbEngine } from './engines/duckdb';
-import { firebirdEngine } from './engines/firebird';
-import { mysqlEngine } from './engines/mysql';
-import { postgresqlEngine } from './engines/postgresql';
-import { sqliteEngine } from './engines/sqlite';
-import { sqlserverEngine } from './engines/sqlserver';
 
-/**
- * Everything the app needs to know about a database engine.
- * Adding an engine = implementing its client (+ optional exporter/importer) and registering it here.
- */
-export interface EngineDefinition {
-   /** Client codes served by this engine (e.g. mysql + maria) */
-   codes: antares.ClientCode[];
+/** Implementation of a database engine (engines/<engine>/index.ts) */
+export interface Engine {
    createClient (args: antares.ClientParams): DatabaseClient;
    /** SQL dump (export worker). The client is connected */
    createExporter? (client: DatabaseClient, tables: exporter.TableParams[], options: exporter.ExportOptions): antares.Exporter;
@@ -24,11 +13,29 @@ export interface EngineDefinition {
    createImporter? (client: DatabaseClient, options: importer.ImportOptions): Promise<antares.Importer>;
    /** Creates an empty database file, where there is none yet */
    createDatabaseFile? (databasePath: string): Promise<void>;
-   /** Exports and imports run in the main process: a worker thread could not open the database file again */
-   transfersInMain?: boolean;
 }
 
-const engines: EngineDefinition[] = [mysqlEngine, postgresqlEngine, sqliteEngine, firebirdEngine, sqlserverEngine, duckdbEngine];
+/**
+ * What the app knows about an engine before using it.
+ * Adding an engine = implementing its client (+ optional exporter/importer) and registering it here.
+ */
+export interface EngineDefinition {
+   /** Client codes served by this engine (e.g. mysql + maria) */
+   codes: antares.ClientCode[];
+   /** Exports and imports run in the main process: a worker thread could not open the database file again */
+   transfersInMain?: boolean;
+   /** Drivers take tens of MB: an engine is loaded at its first use, never import one statically outside its folder */
+   load (): Promise<{ engine: Engine }>;
+}
+
+const engines: EngineDefinition[] = [
+   { codes: ['mysql', 'maria'], load: () => import('./engines/mysql') },
+   { codes: ['pg'], load: () => import('./engines/postgresql') },
+   { codes: ['sqlite'], load: () => import('./engines/sqlite') },
+   { codes: ['firebird'], load: () => import('./engines/firebird') },
+   { codes: ['mssql'], load: () => import('./engines/sqlserver') },
+   { codes: ['duckdb'], load: () => import('./engines/duckdb'), transfersInMain: true }
+];
 
 export function getEngine (code: antares.ClientCode): EngineDefinition {
    const engine = engines.find(e => e.codes.includes(code));
@@ -37,8 +44,13 @@ export function getEngine (code: antares.ClientCode): EngineDefinition {
    return engine;
 }
 
-export function createClient (args: antares.ClientParams): DatabaseClient {
-   return getEngine(args.client).createClient(args);
+/** The implementation of an engine, with its driver */
+export async function loadEngine (code: antares.ClientCode): Promise<Engine> {
+   return (await getEngine(code).load()).engine;
+}
+
+export async function createClient (args: antares.ClientParams): Promise<DatabaseClient> {
+   return (await loadEngine(args.client)).createClient(args);
 }
 
 export const registeredClientCodes = (): antares.ClientCode[] => engines.flatMap(e => e.codes);

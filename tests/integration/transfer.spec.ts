@@ -1,5 +1,5 @@
 /**
- * SQL export and import, created through the EngineRegistry like the worker threads do:
+ * SQL export and import, created through the engine definitions like the worker threads do:
  * dump a schema with tricky objects and values to a file, import it back, compare the data.
  */
 import Database from 'better-sqlite3';
@@ -10,7 +10,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { createClient, getEngine } from '../../src/main/libs/db/EngineRegistry';
+import { createClient, getEngine } from '../helpers/loadedEngines';
 import { EngineName, getTestEngines } from './helpers/engines';
 
 const SRC = 'it_export_src';

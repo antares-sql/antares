@@ -241,7 +241,7 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
 
       try {
          const foreignSamples = await loadForeignSamples(client, params.row);
-         const rows = generateRowValues(params, +params.repeat, foreignSamples)
+         const rows = (await generateRowValues(params, +params.repeat, foreignSamples))
             .map(values => toSqlRow(client.dialect, params, values, fs.readFileSync));
 
          await connections[params.uid]
@@ -260,7 +260,7 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
    /** Preview of the insert rows modal: three rows generated like `insert-table-fake-rows`, nothing inserted */
    handle('generate-table-fake-rows', async (params: Omit<InsertRowsParams, 'repeat'>) => {
       const foreignSamples = await loadForeignSamples(connections[params.uid], params.row);
-      return generateRowValues(params, 3, foreignSamples).map(displayRow);
+      return (await generateRowValues(params, 3, foreignSamples)).map(displayRow);
    });
 
    ipc.handle('get-foreign-list', async (event, { uid, schema, table, column, description }) => {

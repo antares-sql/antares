@@ -6,8 +6,8 @@ import { offlineClient } from '../../helpers/offlineClient';
 const manual = (value: unknown) => ({ group: 'manual', method: null as string, params: {}, value, length: null as number });
 
 describe('generateRowValues', () => {
-   it('repeats manual values and runs generators with their params', () => {
-      const rows = generateRowValues({
+   it('repeats manual values and runs generators with their params', async () => {
+      const rows = await generateRowValues({
          row: { a: manual('x'), b: { group: 'random', method: 'number', params: { min: '5', max: '5' }, value: null, length: null } },
          fields: { a: 'VARCHAR', b: 'INT' },
          locale: 'en'
@@ -16,8 +16,8 @@ describe('generateRowValues', () => {
       expect(rows).toEqual([{ a: 'x', b: 5 }, { a: 'x', b: 5 }, { a: 'x', b: 5 }]);
    });
 
-   it('cuts generated strings to the column length', () => {
-      const rows = generateRowValues({
+   it('cuts generated strings to the column length', async () => {
+      const rows = await generateRowValues({
          row: { s: { group: 'lorem', method: 'sentence', params: {}, value: null, length: 3 } },
          fields: { s: 'VARCHAR' },
          locale: 'en'
@@ -27,8 +27,8 @@ describe('generateRowValues', () => {
          expect((row.s as string).length).toBeLessThanOrEqual(3);
    });
 
-   it('uses the language of the fake data', () => {
-      const rows = generateRowValues({
+   it('uses the language of the fake data', async () => {
+      const rows = await generateRowValues({
          row: { n: { group: 'name', method: 'firstName', params: {}, value: null, length: null } },
          fields: { n: 'VARCHAR' },
          locale: 'ja'
@@ -65,8 +65,8 @@ describe('toSqlRow', () => {
 describe('foreign keys', () => {
    const fkRow = { group: 'foreign', method: 'existing', params: { refSchema: 's', refTable: 'store', refField: 'store_id' }, value: null as unknown, length: null as number };
 
-   it('picks every value among the existing ones of the referenced table', () => {
-      const rows = generateRowValues({ row: { store_id: fkRow }, fields: { store_id: 'INT' }, locale: 'en' }, 20, { store_id: [1, 2] });
+   it('picks every value among the existing ones of the referenced table', async () => {
+      const rows = await generateRowValues({ row: { store_id: fkRow }, fields: { store_id: 'INT' }, locale: 'en' }, 20, { store_id: [1, 2] });
       expect(rows).toHaveLength(20);
       for (const row of rows)
          expect([1, 2]).toContain(row.store_id);

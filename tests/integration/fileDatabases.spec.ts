@@ -8,10 +8,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import connection from '../../src/main/ipc-handlers/connection';
 import tables from '../../src/main/ipc-handlers/tables';
-import { createClient } from '../../src/main/libs/db/EngineRegistry';
 import { LocalTransfer } from '../../src/main/workers/LocalTransfer';
 import { createExportTask, createImportTask } from '../../src/main/workers/transferTask';
 import { fakeIpc } from '../helpers/fakeIpc';
+import { createClient } from '../helpers/loadedEngines';
 import { getTestEngines } from './helpers/engines';
 
 const hasEngine = (name: string) => getTestEngines().some(engine => engine.name === name);
