@@ -756,13 +756,16 @@ const maxSize = computed(() => {
 watch(breadcrumbs, (newVal, oldVal) => {
    if (JSON.stringify(newVal) !== JSON.stringify(oldVal)) {
       setTimeout(() => {
-         const element = document.querySelector<HTMLElement>('.workspace-explorebar-database .selected');
+         // A favorite is both at the top and in its schema: one of them in view is enough
+         const elements = [...document.querySelectorAll<HTMLElement>('.workspace-explorebar-database .selected')]
+            .filter(element => element.getClientRects().length);
+         const element = elements[elements.length - 1];
 
          if (element) {
-            const rect = element.getBoundingClientRect();
-            const elemTop = rect.top;
-            const elemBottom = rect.bottom;
-            const isVisible = (elemTop >= 0) && (elemBottom <= window.innerHeight);
+            const isVisible = elements.some(element => {
+               const { top, bottom } = element.getBoundingClientRect();
+               return top >= 0 && bottom <= window.innerHeight;
+            });
 
             if (!isVisible) {
                element.setAttribute('tabindex', '-1');

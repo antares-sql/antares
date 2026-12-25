@@ -209,6 +209,14 @@
             role="tree"
             @click="focusExplorebar"
          >
+            <WorkspaceExploreBarFavorites
+               v-if="favorites.length"
+               :uid="connection.uid"
+               :favorites="favorites"
+               :search="search"
+               :several-schemas="workspace.structure.length > 1"
+               @show-table-context="openTableContext"
+            />
             <WorkspaceExploreBarSchema
                v-for="db of filteredSchemas"
                :key="db.name"
@@ -311,6 +319,7 @@ import BaseSelect from '@/components/BaseSelect.vue';
 import ModalNewSchema from '@/components/ModalNewSchema.vue';
 import ModalTableFromFile from '@/components/ModalTableFromFile.vue';
 import WorkspaceExploreBarDetached from '@/components/WorkspaceExploreBarDetached.vue';
+import WorkspaceExploreBarFavorites from '@/components/WorkspaceExploreBarFavorites.vue';
 import MiscContext from '@/components/WorkspaceExploreBarMiscContext.vue';
 import MiscFolderContext from '@/components/WorkspaceExploreBarMiscFolderContext.vue';
 import WorkspaceExploreBarSchema from '@/components/WorkspaceExploreBarSchema.vue';
@@ -327,6 +336,7 @@ import { announce } from '@/libs/a11y/announce';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { CREATABLE_ELEMENTS } from '@/libs/commandPalette/items';
 import { isSchemaVisible, parseExplorebarSearch, schemaNameMatches } from '@/libs/explorebarSearch';
+import { shownFavorites } from '@/libs/favoriteTables';
 import { getExplorebarWidth } from '@/libs/resizePanels';
 import { useConnectionsStore } from '@/stores/connections';
 import { useConsoleStore } from '@/stores/console';
@@ -346,7 +356,7 @@ const props = defineProps({
 /** The modals of the tools are in the workspace: the command palette opens them too */
 const emit = defineEmits(['show-users', 'show-processes', 'show-variables', 'show-attached-databases', 'show-extensions', 'open-data-file']);
 
-const { getConnectionName } = useConnectionsStore();
+const { getConnectionByUid, getConnectionName } = useConnectionsStore();
 const { addNotification } = useNotificationsStore();
 const { importReason } = useBusyElements();
 
@@ -421,6 +431,14 @@ const filteredSchemas = computed(() => {
    const loadedSchemas = workspace.value.loadedSchemas;
    return workspace.value.structure.filter(schema => isSchemaVisible(search, schema, loadedSchemas.has(schema.name)));
 });
+
+const search = computed(() => parseExplorebarSearch(workspace.value.searchTerm));
+
+const favorites = computed(() => shownFavorites(getConnectionByUid(props.connection.uid)?.favorites, workspace.value.structure, {
+   loadedSchemas: workspace.value.loadedSchemas,
+   database: workspace.value.database,
+   search: search.value
+}));
 
 const detachedDatabases = computed(() => {
    const search = parseExplorebarSearch(workspace.value.searchTerm);

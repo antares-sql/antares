@@ -24,6 +24,14 @@
                :size="18"
             /> {{ editAction.label }}</span>
       </div>
+      <div class="context-element" @click="toggleFavoriteTable">
+         <span class="d-flex">
+            <BaseIcon
+               class="mt-1 mr-1"
+               :icon-name="isFavoriteTable ? 'heart+minus' : 'heart+plus'"
+               :size="18"
+            /> {{ isFavoriteTable ? t('database.removeFromFavorites') : t('database.addToFavorites') }}</span>
+      </div>
 
       <!-- Copy and export -->
       <div class="context-separator" role="separator" />
@@ -216,6 +224,7 @@
 </template>
 
 <script setup lang="ts">
+import { FavoriteTable } from 'common/interfaces/favorites';
 import { isTableExcluded, resolveAiPolicy } from 'common/libs/aiPolicy';
 import { uidGen } from 'common/libs/uidGen';
 import { storeToRefs } from 'pinia';
@@ -233,6 +242,7 @@ import Tables from '@/ipc-api/Tables';
 import { isAiAllowed } from '@/libs/ai/agentSettings';
 import { copyText } from '@/libs/copyText';
 import { ExportChoice, ExportTotal, isLargeExport, rowsFormats } from '@/libs/exportRows';
+import { isFavorite, toggleFavorite } from '@/libs/favoriteTables';
 import { useConnectionsStore } from '@/stores/connections';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useSchemaExportStore } from '@/stores/schemaExport';
@@ -346,6 +356,20 @@ const copyDdl = async () => {
    catch (err) {
       addNotification({ status: 'error', message: err.stack });
    }
+};
+
+/* Favorites, at the top of the explorer */
+const favorite = computed((): FavoriteTable => ({
+   schema: props.selectedSchema,
+   name: props.selectedTable?.name,
+   type: props.selectedTable?.type,
+   ...(workspace.value?.database ? { database: workspace.value.database } : {})
+}));
+const isFavoriteTable = computed(() => isFavorite(connection.value?.favorites, favorite.value));
+
+const toggleFavoriteTable = () => {
+   editConnection({ ...connection.value, favorites: toggleFavorite(connection.value.favorites, favorite.value) });
+   closeContext();
 };
 
 /* Tables hidden from the AI agent: the same list as in the connection form */

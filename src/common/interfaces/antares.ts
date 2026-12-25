@@ -4,6 +4,7 @@ import * as pg from 'pg';
 import { AiConnectionPolicy } from 'src/common/interfaces/ai';
 import { AttachedSource } from 'src/common/interfaces/attachedDatabases';
 import { SavedExtension } from 'src/common/interfaces/extensions';
+import { FavoriteTable } from 'src/common/interfaces/favorites';
 import { BaseExporter } from 'src/main/libs/exporters/BaseExporter';
 import { BaseImporter } from 'src/main/libs/importers/BaseImporter';
 
@@ -112,6 +113,8 @@ export interface ConnectionParams {
    attached?: AttachedSource[];
    /** Extensions to load when it connects (customizations.extensions) */
    extensions?: SavedExtension[];
+   /** Tables and views at the top of the explorer */
+   favorites?: FavoriteTable[];
 }
 
 /** Server of a connection, read once on connect (client.serverVersion) */
