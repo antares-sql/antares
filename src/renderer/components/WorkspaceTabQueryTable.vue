@@ -229,7 +229,7 @@ import { dateTimePattern, formatDateTime, isValidDateTime } from 'common/libs/da
 import { fakeValue as generateFakeValue } from 'common/libs/fakerCustom';
 import { isNumericType } from 'common/libs/numericType';
 import { plainNumber } from 'common/libs/plainNumber';
-import { escapeAndQuote, jsonToSqlInsert } from 'common/libs/sqlUtils';
+import { escapeAndQuote } from 'common/libs/sqlUtils';
 import { uidGen } from 'common/libs/uidGen';
 import * as json2php from 'json2php';
 import { storeToRefs } from 'pinia';
@@ -686,6 +686,18 @@ const copyCell = () => {
 };
 
 const copyRow = (format: string) => {
+   if (format === 'csv' || format === 'sql' || format === 'md') {
+      // As the exports: the JSON conversion below would break the binary values
+      copyText(formatRows({
+         type: format,
+         content: getExportableRows(localResults.value.filter((row: any) => selectedRowsSet.value.has(row._antares_id))),
+         fields: getExportableFields(),
+         client: workspaceClient.value,
+         table: getTable(resultsetIndex.value)
+      }));
+      return;
+   }
+
    let contentToCopy;
 
    if (selectedRows.value.length === 1) {
@@ -705,24 +717,6 @@ const copyRow = (format: string) => {
 
    if (format === 'json')
       copyText(JSON.stringify(contentToCopy));
-   else if (format === 'sql') {
-      if (!Array.isArray(contentToCopy)) contentToCopy = [contentToCopy];
-
-      const sqlInserts = jsonToSqlInsert({
-         json: contentToCopy,
-         client: workspaceClient.value,
-         fields: fieldsObj.value as {
-            [key: string]: { type: string; datePrecision: number };
-         },
-         table: getTable(resultsetIndex.value)
-      });
-      copyText(sqlInserts);
-   }
-   else if (format === 'csv') {
-      // Not contentToCopy: its JSON conversion breaks the binary values
-      const content = getExportableRows(localResults.value.filter((row: any) => selectedRowsSet.value.has(row._antares_id)));
-      copyText(formatRows({ type: 'csv', content, table: getTable(resultsetIndex.value) }));
-   }
    else if (format === 'html') {
       const arrayContent = new Array<string[]>();
       if (!Array.isArray(contentToCopy)) contentToCopy = [contentToCopy];
@@ -745,10 +739,6 @@ const copyRow = (format: string) => {
       const printer = json2php.make({ linebreak: '\n', indent: '\t', shortArraySyntax: true });
       const phpString = printer(contentToCopy);
       copyText(phpString);
-   }
-   else if (format === 'md') {
-      if (!Array.isArray(contentToCopy)) contentToCopy = [contentToCopy];
-      copyText(formatRows({ type: 'md', content: contentToCopy, table: getTable(resultsetIndex.value) }));
    }
 };
 
