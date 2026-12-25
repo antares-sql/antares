@@ -23,6 +23,8 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, Ref, ref, watch } from 'vue';
 
+import { isOutOfWindow, needsNewWindow, VirtualWindow, virtualWindow } from '@/libs/virtualWindow';
+
 const props = defineProps({
    items: Array,
    itemHeight: Number,
@@ -43,33 +45,42 @@ const topHeight: Ref<number> = ref(0);
 const bottomHeight: Ref<number> = ref(0);
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const visibleItems: Ref<any[]> = ref([]);
-const renderTimeout: Ref<NodeJS.Timeout> = ref(null);
 const localScrollElement: Ref<HTMLDivElement> = ref(null);
 
-const checkScrollPosition = () => {
-   clearTimeout(renderTimeout.value);
+/** Shortest time between two renders of a list dragged by its scrollbar, where every item is replaced each time */
+const JUMP_INTERVAL = 120;
 
-   renderTimeout.value = setTimeout(() => {
-      updateWindow();
-   }, 200);
-};
+/** Items on the page now */
+let rendered: VirtualWindow = { first: 0, last: 0 };
+let renderedAt = 0;
+let jumpTimeout: ReturnType<typeof setTimeout> = null;
+
+const currentView = () => ({
+   scrollTop: localScrollElement.value?.scrollTop,
+   visibleHeight: props.visibleHeight,
+   itemHeight: props.itemHeight,
+   count: props.items.length,
+   offset: props.offset
+});
 
 const updateWindow = () => {
-   const visibleItemsCount = Math.ceil(props.visibleHeight / props.itemHeight);
-   const totalScrollHeight = props.items.length * props.itemHeight;
-   const offset = props.offset;
+   clearTimeout(jumpTimeout);
+   jumpTimeout = null;
+   renderedAt = performance.now();
+   rendered = virtualWindow(currentView());
+   visibleItems.value = props.items.slice(rendered.first, rendered.last);
+   topHeight.value = rendered.first * props.itemHeight;
+   bottomHeight.value = (props.items.length - rendered.last) * props.itemHeight;
+};
 
-   const scrollTop = localScrollElement.value?.scrollTop;
+// The browser sends one event per frame, before painting it
+const checkScrollPosition = () => {
+   const view = currentView();
+   if (!needsNewWindow(rendered, view)) return;
 
-   const firstVisibleIndex = Math.floor(scrollTop / props.itemHeight);
-   const lastVisibleIndex = firstVisibleIndex + visibleItemsCount;
-   const firstCutIndex = Math.max(firstVisibleIndex - offset, 0);
-   const lastCutIndex = lastVisibleIndex + offset;
-
-   visibleItems.value = props.items.slice(firstCutIndex, lastCutIndex);
-
-   topHeight.value = firstCutIndex * props.itemHeight;
-   bottomHeight.value = totalScrollHeight - visibleItems.value.length * props.itemHeight - topHeight.value;
+   const wait = renderedAt + JUMP_INTERVAL - performance.now();
+   if (wait <= 0 || !isOutOfWindow(rendered, view)) updateWindow();
+   else jumpTimeout ??= setTimeout(updateWindow, wait);
 };
 
 const setScrollElement = () => {
@@ -90,6 +101,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+   clearTimeout(jumpTimeout);
    localScrollElement.value.removeEventListener('scroll', checkScrollPosition);
 });
 

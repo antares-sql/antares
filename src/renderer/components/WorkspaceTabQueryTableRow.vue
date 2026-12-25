@@ -273,7 +273,7 @@ import { isNumericType } from 'common/libs/numericType';
 import { plainNumber } from 'common/libs/plainNumber';
 import { webUtils } from 'electron';
 import { storeToRefs } from 'pinia';
-import { computed, nextTick, onBeforeUnmount, Prop, Ref, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, Prop, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ConfirmModal from '@/components/BaseConfirmModal.vue';
@@ -694,6 +694,12 @@ watch(() => props.selected, (isSelected) => {
       editOFF();
       window.removeEventListener('keydown', onKey);
    }
+});
+
+// A selected row scrolled away is created again when it comes back
+onMounted(() => {
+   if (props.selected)
+      window.addEventListener('keydown', onKey);
 });
 
 onBeforeUnmount(() => {

@@ -171,6 +171,7 @@
                role="rowgroup"
                :visible-height="gridHeight"
                :scroll-element="scrollElement"
+               :offset="isEditingRow ? 50 : 15"
             >
                <template #default="{ items }">
                   <WorkspaceTabQueryTableRow
@@ -291,6 +292,7 @@ import { useColumnWidths } from '@/composables/useColumnWidths';
 import { useFillHeight } from '@/composables/useFillHeight';
 import { RowsExportFormat, RowsExportOptions } from '@/composables/useRowsExport';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
+import { cellText } from '@/libs/cellText';
 import { fieldForKey } from '@/libs/charts/chartFields';
 import { copyText } from '@/libs/copyText';
 import { shownResultSets } from '@/libs/resultSets';
@@ -1244,7 +1246,7 @@ const onKey = async (e: KeyboardEvent) => {
       const copyType = defaultCopyType.value;
       if (selectedRows.value.length >= 1) {
          if (selectedRows.value.length === 1 && copyType === 'cell')
-            await copyText(scrollElement.value.querySelector('.td.selected').innerText);
+            await copyText(selectedCellText());
          else if (selectedRows.value.length > 1 && copyType === 'cell')
             copyRow('html');
          else
@@ -1329,16 +1331,36 @@ const onKey = async (e: KeyboardEvent) => {
 
       if (sortedResults.value[nextIndex] && nextIndex !== selectedIndex) {
          selectedRows.value = [(sortedResults.value[nextIndex] as any)._antares_id];
-         await nextTick();
-         scrollToCell(scrollElement.value.querySelector('.td.selected'));
+         await revealSelectedCell();
       }
 
       if (aviableFields[nextFieldIndex] && nextFieldIndex !== selectedFieldIndex) {
          selectedField.value = aviableFields[nextFieldIndex];
-         await nextTick();
-         scrollToCell(scrollElement.value.querySelector('.td.selected'));
+         await revealSelectedCell();
       }
    }
+};
+
+const selectedCellElement = () => scrollElement.value.querySelector<HTMLElement>('.td.selected');
+
+/** Text of the selected cell, whose row is not rendered when scrolled away */
+const selectedCellText = () => {
+   const element = selectedCellElement();
+   if (element) return element.innerText;
+   const row: any = localResults.value.find((row: any) => row._antares_id === selectedRows.value[0]);
+   const value = row?.[selectedField.value] ?? null;
+   return value === null ? '' : cellText(value, fieldsObj.value[selectedField.value]);
+};
+
+const revealSelectedCell = async () => {
+   await nextTick();
+   if (!selectedCellElement()) {
+      const index = sortedResults.value.findIndex((row: any) => row._antares_id === selectedRows.value[0]);
+      scrollElement.value.scrollTop = index * rowHeight.value;
+      resultTable.value?.updateWindow();
+      await nextTick();
+   }
+   scrollToCell(selectedCellElement());
 };
 
 const scrollToCell = (el: HTMLElement) => {

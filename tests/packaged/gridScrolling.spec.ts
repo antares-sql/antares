@@ -1,0 +1,157 @@
+/**
+ * The data grid renders only the rows around the visible ones: what the user does with a row must work also when the
+ * row is scrolled out of them.
+ *
+ *   npm run compile && npm run test:grid-scrolling    # on dist/, without packaging the app
+ */
+import { expect, test } from '@playwright/test';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { ElectronApplication, Page } from 'playwright';
+
+import { closeModals, connectFromUi, invoke, launchPackaged, withStores } from '../helpers/electronApp';
+
+const UID = 'GRIDSCROLL';
+const GRID = '.workspace-query-results >> visible=true';
+
+let tmpDir: string;
+let app: ElectronApplication;
+let page: Page;
+let clipboard: string;
+
+test.beforeAll(async () => {
+   tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'antares-grid-'));
+   ({ app, page } = await launchPackaged(path.join(tmpDir, 'profile')));
+   await closeModals(page);
+   clipboard = await app.evaluate(({ clipboard }) => clipboard.readText());
+
+   const databasePath = path.join(tmpDir, 'grid.db');
+   fs.writeFileSync(databasePath, '');
+   await withStores(page, (stores, { uid, databasePath }) => {
+      stores.get('connections').addConnection({
+         uid, name: 'Grid', client: 'sqlite', databasePath, host: '', port: null, user: '', password: '', ask: false, readonly: false, singleConnectionMode: false, ssl: false, untrustedConnection: false, ssh: false
+      });
+   }, { uid: UID, databasePath });
+   await connectFromUi(page, UID);
+
+   for (const table of ['numbers', 'others']) {
+      const seed = await invoke(page, 'raw-query', {
+         uid: UID,
+         schema: 'main',
+         query: `CREATE TABLE "${table}" ("id" INTEGER PRIMARY KEY, "name" VARCHAR(50));
+            WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1000) INSERT INTO "${table}" SELECT i, 'name ' || i FROM n;`
+      });
+      expect(seed.status, JSON.stringify(seed.response)).toBe('success');
+   }
+});
+
+test.afterAll(async () => {
+   // The clipboard is the one of the system
+   await app?.evaluate((electron, text) => electron.clipboard.writeText(text), clipboard ?? '').catch((): null => null);
+   await app?.close();
+   if (tmpDir) fs.rmSync(tmpDir, { recursive: true, force: true });
+});
+
+const openTable = async (elementName: string) => {
+   await withStores(page, (stores, { uid, elementName }) => {
+      stores.get('workspaces').newTab({ uid, schema: 'main', elementName, elementType: 'table', type: 'data' });
+   }, { uid: UID, elementName });
+   await page.locator('.workspace-query-results .tbody .cell-content >> visible=true').first().waitFor();
+};
+
+const cell = (id: number) => page.locator('.workspace-query-results .tbody .cell-content >> visible=true').getByText(`name ${id}`, { exact: true });
+
+/** Scrolls the grid and waits for longer than any delay before the rows are rendered */
+const scrollToRow = async (row: number) => {
+   await page.locator('.workspace-query-results .vscroll >> visible=true').evaluate((el, row) => {
+      el.scrollTop = row * 23;
+   }, row);
+   await page.waitForTimeout(400);
+};
+
+/** Reads the clipboard once the copy is done */
+const copied = async () => {
+   await app.evaluate(({ clipboard }) => clipboard.writeText('-'));
+   await page.keyboard.press('Control+c');
+   await page.waitForTimeout(200);
+   return app.evaluate(({ clipboard }) => clipboard.readText());
+};
+
+test.beforeEach(async () => {
+   await withStores(page, (stores, uid) => {
+      const workspaces = stores.get('workspaces');
+      for (const tab of [...workspaces.getWorkspace(uid).tabs]) workspaces.closeTab({ uid, tab: tab.uid });
+   }, UID);
+   await openTable('numbers');
+   await page.locator(GRID).first().waitFor();
+});
+
+test('rows are there while the grid scrolls, not only when it stops', async () => {
+   const empty = await page.locator('.workspace-query-results .vscroll >> visible=true').evaluate(async el => {
+      const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+      let empty = 0;
+      for (let i = 0; i < 60; i++) {
+         el.scrollTop += 200;
+         await frame(); // Scroll event and rendering of this frame
+         await frame();
+         const box = el.getBoundingClientRect();
+         if (!document.elementFromPoint(box.left + 20, box.top + box.height / 2)?.closest('.tr')) empty++;
+      }
+      return empty;
+   });
+   expect(empty).toBe(0);
+});
+
+test('the selected cell is copied when its row is scrolled away', async () => {
+   await withStores(page, stores => stores.get('settings').changeDefaultCopyType('cell'));
+   await cell(5).click();
+   expect(await copied()).toBe('name 5');
+   await scrollToRow(200);
+   expect(await copied()).toBe('name 5');
+});
+
+test('Enter edits the selected cell after its row was scrolled away and back', async () => {
+   await cell(5).click();
+   await scrollToRow(200);
+   await scrollToRow(0);
+   await page.keyboard.press('Enter');
+   await expect(page.locator('.editable-field')).toBeVisible();
+   await page.keyboard.press('Escape');
+});
+
+test('the arrows go back to the selection scrolled away', async () => {
+   await cell(5).click();
+   await scrollToRow(200);
+   await page.keyboard.press('ArrowDown');
+   await expect(cell(6)).toBeInViewport();
+   await expect(page.locator('.workspace-query-results .td.selected >> visible=true')).toHaveText('name 6');
+});
+
+test('a cell being edited keeps its text when scrolled out of sight', async () => {
+   await cell(5).dblclick();
+   await page.locator('.editable-field').fill('changed');
+   await scrollToRow(35);
+   await scrollToRow(0);
+   await expect(page.locator('.editable-field')).toHaveValue('changed');
+   await page.keyboard.press('Escape');
+});
+
+test('the keyboard works after a row being edited is gone', async () => {
+   await cell(5).dblclick();
+   await scrollToRow(300);
+   await cell(305).click();
+   await page.keyboard.press('ArrowDown');
+   await expect(page.locator('.workspace-query-results .td.selected >> visible=true')).toHaveText('name 306');
+});
+
+test('a tab shown again keeps its scroll and its rows', async () => {
+   await scrollToRow(500);
+   await openTable('others');
+   await expect(cell(1)).toBeInViewport();
+   await withStores(page, (stores, uid) => {
+      const workspaces = stores.get('workspaces');
+      workspaces.selectTab({ uid, tab: workspaces.getWorkspace(uid).tabs[0].uid });
+   }, UID);
+   await expect(cell(505)).toBeInViewport();
+});
