@@ -108,12 +108,16 @@ export const csvLines = (rows: object[], csvOptions: ExportRowsArgs['csvOptions'
    if (rows.length && withHeader && csvOptions.header)
       lines.push(Object.keys(rows[0]).join(csvOptions.fieldDelimiter));
 
+   // A delimiter inside a text is doubled, as CSV readers expect
+   const quoted = (text: string) => `${sd}${sd ? text.replaceAll(sd, sd + sd) : text}${sd}`;
+
    for (const row of rows) {
       lines.push(Object.values(row).map(col => {
-         if (typeof col === 'string') return `${sd}${col}${sd}`;
-         if (col instanceof Date) return `${sd}${formatDateTime(col, 'YYYY-MM-DD HH:mm:ss')}${sd}`;
+         if (typeof col === 'string') return quoted(col);
+         if (col instanceof Date) return quoted(formatDateTime(col, 'YYYY-MM-DD HH:mm:ss'));
          if (col instanceof Buffer) return col.toString('base64');
          if (col instanceof Uint8Array) return Buffer.from(col).toString('base64');
+         if (col !== null && typeof col === 'object') return quoted(JSON.stringify(col)); // JSON and array columns
          return plainNumber(col);
       }).join(csvOptions.fieldDelimiter));
    }
