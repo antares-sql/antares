@@ -197,6 +197,7 @@ export const enUS = {
       visibleColumns: '{n} of {total} visible',
       showAll: 'Show all',
       hideAll: 'Hide all',
+      fitColumnWidth: 'Fit width to content',
       hideColumn: 'Hide column',
       showOnlyThisColumn: 'Show only this column',
       showAllColumns: 'Show all columns',

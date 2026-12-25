@@ -1,7 +1,16 @@
 <template>
    <BaseContextMenu :context-event="contextEvent" @close-context="emit('close-context')">
+      <div class="context-element" @click="run('fit')">
+         <span class="d-flex">
+            <BaseIcon
+               icon-name="arrows-horizontal"
+               class="mr-1 mt-1"
+               :size="18"
+            /> {{ t('database.fitColumnWidth') }}
+         </span>
+      </div>
       <div
-         v-if="canHide"
+         v-if="canChooseColumns && canHide"
          class="context-element"
          @click="run('hide')"
       >
@@ -13,7 +22,11 @@
             /> {{ t('database.hideColumn') }}
          </span>
       </div>
-      <div class="context-element" @click="run('show-only')">
+      <div
+         v-if="canChooseColumns"
+         class="context-element"
+         @click="run('show-only')"
+      >
          <span class="d-flex">
             <BaseIcon
                icon-name="eye"
@@ -46,9 +59,11 @@ import BaseIcon from '@/components/BaseIcon.vue';
 
 const { t } = useI18n();
 
-/** Context menu of a column header (table data tabs): column visibility */
+/** Context menu of a column header: its width and, in the table data tabs, the visible columns */
 defineProps<{
    contextEvent: MouseEvent;
+   /** Columns can be hidden (table data tabs) */
+   canChooseColumns: boolean;
    /** False for the last visible column */
    canHide: boolean;
    hasHidden: boolean;
@@ -56,7 +71,7 @@ defineProps<{
 
 const emit = defineEmits(['close-context', 'action']);
 
-const run = (action: 'hide' | 'show-only' | 'show-all') => {
+const run = (action: 'fit' | 'hide' | 'show-only' | 'show-all') => {
    emit('action', action);
    emit('close-context');
 };

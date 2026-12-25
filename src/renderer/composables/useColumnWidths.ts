@@ -70,7 +70,7 @@ export function useColumnWidths ({ table, wrapper, fields, fieldsByKey, rows, hi
    };
 
    /** Width of the content of a column in the given rows */
-   const contentWidth = (index: number, from: Record<string, unknown>[], padding: number, limit: number) => {
+   const contentWidth = (index: number, from: Record<string, unknown>[], padding: number, limit = Infinity) => {
       const key = keyOf(index);
       const field = fields.value[index];
       if (!key || !field) return 0;
@@ -111,6 +111,14 @@ export function useColumnWidths ({ table, wrapper, fields, fieldsByKey, rows, hi
    /** To call when the rows come from the database again, not when a cell is edited */
    const fitNewResults = () => {
       mayWiden = true;
+   };
+
+   /** As wide as the title and all the loaded values of the column */
+   const fitColumn = (index: number) => {
+      const element = headers()[index];
+      if (!element) return;
+      chosen.add(index);
+      columnWidths.value[index] = Math.max(titleWidths([element])[0], contentWidth(index, rows.value, readCellStyle()));
    };
 
    const startResize = (event: PointerEvent, index: number) => {
@@ -158,5 +166,5 @@ export function useColumnWidths ({ table, wrapper, fields, fieldsByKey, rows, hi
       measure();
    }));
 
-   return { columnWidths, resizedColumn, startResize, fitNewResults };
+   return { columnWidths, resizedColumn, startResize, fitColumn, fitNewResults };
 }

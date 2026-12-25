@@ -237,7 +237,7 @@ A list on the left that picks what the rest of the view shows (settings sections
 ### Result grid and data display
 
 - Results use `.workspace-query-results .table` with `.th`/`.td` divs, virtualized with [BaseVirtualScroll.vue](src/renderer/components/BaseVirtualScroll.vue). Never render unbounded row lists without virtualization.
-- Column widths come from the titles and the loaded rows, never from the rendered ones ([useColumnWidths.ts](src/renderer/composables/useColumnWidths.ts)): they don't change while scrolling.
+- Column widths come from the titles and the loaded rows, never from the rendered ones ([useColumnWidths.ts](src/renderer/composables/useColumnWidths.ts)): they don't change while scrolling. The border of a column resizes it (drag) or fits it to its content (double click).
 - Cells: `0.7rem`, ellipsis, the value colored by data type, `NULL` shown distinctly.
 - A few rows to read in a dialog (previews, summaries) use [BaseDataTable.vue](src/renderer/components/BaseDataTable.vue): the look of the results, with the same settings (colors by data type, numbers alignment). Never style another table for data.
 - Editing happens in place. Pending changes are highlighted until saved or cleared.

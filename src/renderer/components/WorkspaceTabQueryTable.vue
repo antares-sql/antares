@@ -30,6 +30,7 @@
       <HeaderContext
          v-if="headerContext"
          :context-event="headerContext.event"
+         :can-choose-columns="hiddenColumns !== null"
          :can-hide="visibleFieldsCount > 1"
          :has-hidden="hiddenSet.size > 0"
          @action="onHeaderAction"
@@ -146,12 +147,14 @@
                   >
                      {{ hiddenRuns.after.length }}
                   </button>
+                  <!-- With the keyboard: "Fit width to content" in the menu of the title -->
                   <div
                      class="column-resizer"
                      :class="{ active: resizedColumn === index }"
                      aria-hidden="true"
                      @pointerdown="startResize($event, index)"
                      @mousedown.prevent
+                     @dblclick.stop="fitColumn(index)"
                   />
                </div>
             </div>
@@ -436,15 +439,16 @@ const showColumns = (columns: string[]) => {
 const hiddenMarkerLabel = (columns: string[]) => t('database.showHiddenColumns', { n: columns.length, columns: columns.join(', ') }, columns.length);
 
 const openHeaderContext = (event: MouseEvent, field: TableField) => {
-   if (props.hiddenColumns === null) return;
    headerContext.value = { event, field };
 };
 
-const onHeaderAction = (action: 'hide' | 'show-only' | 'show-all') => {
+const onHeaderAction = (action: 'fit' | 'hide' | 'show-only' | 'show-all') => {
    const field = headerContext.value?.field;
    if (!field) return;
 
-   if (action === 'hide')
+   if (action === 'fit')
+      fitColumn(filteredFields.value.indexOf(field));
+   else if (action === 'hide')
       setHiddenColumns([...(props.hiddenColumns ?? []), field.name]);
    else if (action === 'show-only')
       setHiddenColumns(columnsToShowOnly(filteredFields.value, field.name));
@@ -508,7 +512,7 @@ const setLocalResults = () => {
       : [];
 };
 
-const { columnWidths, resizedColumn, startResize, fitNewResults } = useColumnWidths({
+const { columnWidths, resizedColumn, startResize, fitColumn, fitNewResults } = useColumnWidths({
    table,
    wrapper: tableWrapper,
    fields: filteredFields,
@@ -1233,7 +1237,7 @@ onUnmounted(() => {
    overflow: hidden;
 }
 
-// Border between two columns: dragged to resize
+// Border between two columns: dragged to resize, double clicked to fit the content
 // More specific than the padding and the width of `.th > div` in main.scss
 .table .th > .column-resizer {
    position: absolute;

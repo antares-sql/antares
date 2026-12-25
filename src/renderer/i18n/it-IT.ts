@@ -179,6 +179,7 @@ export const itIT = {
       visibleColumns: '{n} di {total} visibili',
       showAll: 'Mostra tutte',
       hideAll: 'Nascondi tutte',
+      fitColumnWidth: 'Adatta larghezza al contenuto',
       hideColumn: 'Nascondi colonna',
       showOnlyThisColumn: 'Mostra solo questa colonna',
       showAllColumns: 'Mostra tutte le colonne',
