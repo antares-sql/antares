@@ -20,9 +20,19 @@
          @add-new-index="emit('add-new-index', $event)"
          @add-to-index="emit('add-to-index', $event)"
       />
+      <HeaderContext
+         v-if="headerContext"
+         :context-event="headerContext.event"
+         :can-choose-columns="false"
+         :can-hide="false"
+         :has-hidden="false"
+         @action="fitColumn(headerContext.column)"
+         @close-context="headerContext = null"
+      />
       <div
          ref="propTable"
          class="table table-hover"
+         :class="{ 'fixed-columns': isFixed }"
          role="table"
          :aria-label="table"
       >
@@ -38,99 +48,28 @@
                      {{ t('database.key', 2) }}
                   </div>
                </div>
-               <div class="th" role="columnheader">
-                  <div class="column-resizable min-100">
-                     <div class="table-column-title">
-                        {{ t('general.name') }}
-                     </div>
-                  </div>
-               </div>
-               <div class="th" role="columnheader">
-                  <div class="column-resizable min-100">
-                     <div class="table-column-title">
-                        {{ t('database.type') }}
-                     </div>
-                  </div>
-               </div>
                <div
-                  v-if="customizations.tableArray"
+                  v-for="column in columns"
+                  :key="column.name"
                   class="th"
                   role="columnheader"
+                  tabindex="0"
+                  :title="column.label"
+                  @contextmenu.prevent="headerContext = { event: $event, column: column.name }"
                >
-                  <div class="column-resizable">
+                  <div
+                     class="column-resizable"
+                     :class="{ 'min-100': column.isWide }"
+                     :style="{ width: columnWidths[column.name] ? `${columnWidths[column.name]}px` : undefined }"
+                  >
                      <div class="table-column-title">
-                        {{ t('database.array') }}
+                        <span class="table-column-name">{{ column.label }}</span>
                      </div>
                   </div>
-               </div>
-               <div class="th" role="columnheader">
-                  <div class="column-resizable">
-                     <div class="table-column-title">
-                        {{ t('database.length') }}
-                     </div>
-                  </div>
-               </div>
-               <div
-                  v-if="customizations.unsigned"
-                  class="th"
-                  role="columnheader"
-               >
-                  <div class="column-resizable">
-                     <div class="table-column-title">
-                        {{ t('database.unsigned') }}
-                     </div>
-                  </div>
-               </div>
-               <div
-                  v-if="customizations.nullable"
-                  class="th"
-                  role="columnheader"
-               >
-                  <div class="column-resizable">
-                     <div class="table-column-title">
-                        {{ t('database.allowNull') }}
-                     </div>
-                  </div>
-               </div>
-               <div
-                  v-if="customizations.zerofill"
-                  class="th"
-                  role="columnheader"
-               >
-                  <div class="column-resizable">
-                     <div class="table-column-title">
-                        {{ t('database.zeroFill') }}
-                     </div>
-                  </div>
-               </div>
-               <div class="th" role="columnheader">
-                  <div class="column-resizable">
-                     <div class="table-column-title">
-                        {{ t('database.default') }}
-                     </div>
-                  </div>
-               </div>
-               <div
-                  v-if="customizations.comment"
-                  class="th"
-                  role="columnheader"
-               >
-                  <div class="column-resizable">
-                     <div class="table-column-title">
-                        {{ t('database.comment') }}
-                     </div>
-                  </div>
-               </div>
-               <div
-                  v-if="customizations.collation"
-                  class="th"
-                  role="columnheader"
-               >
-                  <div class="column-resizable min-100">
-                     <div class="table-column-title">
-                        {{ t('database.collation') }}
-                     </div>
-                  </div>
+                  <BaseColumnResizer
+                     @resize="setColumnWidth(column.name, $event)"
+                     @fit="fitColumn(column.name)"
+                  />
                </div>
             </div>
          </div>
@@ -164,9 +103,12 @@ import { Component, computed, onUpdated, Prop, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import * as Draggable from 'vuedraggable';
 
+import BaseColumnResizer from '@/components/BaseColumnResizer.vue';
 import TableContext from '@/components/WorkspaceTabPropsTableContext.vue';
 import TableRow from '@/components/WorkspaceTabPropsTableRow.vue';
+import HeaderContext from '@/components/WorkspaceTabQueryTableHeaderContext.vue';
 import { useFillHeight } from '@/composables/useFillHeight';
+import { useRenderedColumnWidths } from '@/composables/useRenderedColumnWidths';
 import { canMoveInList, moveInList, refocusCell } from '@/libs/moveInList';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
@@ -204,14 +146,33 @@ const isContext = ref(false);
 const contextEvent = ref(null);
 const selectedField = ref(null);
 const scrollElement = ref(null);
+const headerContext: Ref<{ event: MouseEvent; column: string }> = ref(null);
 
 const customizations = computed(() => getWorkspace(props.connUid).customizations);
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const dataTypes = computed(() => getDataTypes(props.connUid, props.schema)) as any;
+/** Resizable columns, in the order of the cells of WorkspaceTabPropsTableRow */
+const columns = computed(() => [
+   { name: 'name', label: t('general.name'), isWide: true },
+   { name: 'type', label: t('database.type'), isWide: true },
+   customizations.value.tableArray && { name: 'array', label: t('database.array') },
+   { name: 'length', label: t('database.length') },
+   customizations.value.unsigned && { name: 'unsigned', label: t('database.unsigned') },
+   customizations.value.nullable && { name: 'nullable', label: t('database.allowNull') },
+   customizations.value.zerofill && { name: 'zerofill', label: t('database.zeroFill') },
+   { name: 'default', label: t('database.default') },
+   customizations.value.comment && { name: 'comment', label: t('database.comment') },
+   customizations.value.collation && { name: 'collation', label: t('database.collation'), isWide: true }
+].filter(Boolean) as { name: string; label: string; isWide?: boolean }[]);
 const fieldsLength = computed(() => props.fields.length);
 
 const { refresh: refreshScroller } = useFillHeight(tableWrapper, height => {
    resultsSize.value = height;
+});
+
+const { columnWidths, isFixed, setColumnWidth, fitColumn } = useRenderedColumnWidths({
+   table: propTable,
+   columns: computed(() => columns.value.map(({ name }) => name))
 });
 
 const contextMenu = (event: MouseEvent, uid: string) => {
@@ -264,14 +225,6 @@ defineExpose({ tableWrapper });
 </script>
 
 <style lang="scss" scoped>
-.column-resizable {
-  &:hover,
-  &:active {
-    resize: horizontal;
-    overflow: hidden;
-  }
-}
-
 .vscroll {
   overflow: auto;
 }

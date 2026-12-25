@@ -11,6 +11,15 @@
             @kill-process="killProcess"
             @close-context="closeContext"
          />
+         <HeaderContext
+            v-if="headerContext"
+            :context-event="headerContext.event"
+            :can-choose-columns="false"
+            :can-hide="false"
+            :has-hidden="false"
+            @action="fitColumn(headerContext.index)"
+            @close-context="headerContext = null"
+         />
          <a
             class="modal-overlay"
             aria-hidden="true"
@@ -150,7 +159,8 @@
                >
                   <div
                      ref="table"
-                     class="table table-hover"
+                     class="table table-hover data-grid"
+                     :class="{ 'fill-last': isLastAutomatic }"
                      role="table"
                      :aria-label="t('database.processesList')"
                   >
@@ -158,27 +168,35 @@
                         <div class="tr" role="row">
                            <div
                               v-for="(field, index) in fields"
-                              :key="index"
+                              :key="field"
                               class="th c-hand"
                               role="columnheader"
+                              :title="field"
                               :aria-sort="currentSort === field ? (currentSortDir === 'asc' ? 'ascending' : 'descending') : null"
                            >
-                              <div ref="columnResize" class="column-resizable">
+                              <div
+                                 class="column-resizable"
+                                 :style="{ width: columnWidths[index] ? `${columnWidths[index]}px` : undefined }"
+                              >
                                  <div
                                     v-button
                                     class="table-column-title"
                                     @click="sort(field)"
+                                    @contextmenu.prevent="headerContext = { event: $event, index }"
                                  >
-                                    <span>{{ field.toUpperCase() }}</span>
-
+                                    <span class="table-column-name">{{ field.toUpperCase() }}</span>
                                     <BaseIcon
-                                       v-if="currentSort === field"
-                                       :icon-name="currentSortDir === 'asc' ? 'sort-asc':'sort-desc'"
+                                       :icon-name="currentSort !== field ? 'minus' : currentSortDir === 'asc' ? 'sort-asc' : 'sort-desc'"
                                        :size="18"
-                                       class="ml-1"
+                                       class="sort-icon"
+                                       :class="currentSort === field ? 'ml-1' : 'd-invisible'"
                                     />
                                  </div>
                               </div>
+                              <BaseColumnResizer
+                                 @resize="setColumnWidth(index, $event)"
+                                 @fit="fitColumn(index)"
+                              />
                            </div>
                         </div>
                      </div>
@@ -194,7 +212,6 @@
                            <ModalProcessesListRow
                               v-for="row in items"
                               :key="row.id"
-                              class="process-row"
                               :row="row"
                               @select-row="selectRow(row.id)"
                               @contextmenu="contextMenu"
@@ -216,10 +233,13 @@ import { ipcRenderer } from 'electron';
 import { Component, computed, onBeforeUnmount, onMounted, onUpdated, Prop, Ref, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import BaseColumnResizer from '@/components/BaseColumnResizer.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseVirtualScroll from '@/components/BaseVirtualScroll.vue';
 import ModalProcessesListContext from '@/components/ModalProcessesListContext.vue';
 import ModalProcessesListRow from '@/components/ModalProcessesListRow.vue';
+import HeaderContext from '@/components/WorkspaceTabQueryTableHeaderContext.vue';
+import { useColumnWidths } from '@/composables/useColumnWidths';
 import { useFilters } from '@/composables/useFilters';
 import { useFocusTrap } from '@/composables/useFocusTrap';
 import Schema from '@/ipc-api/Schema';
@@ -231,7 +251,7 @@ import { useNotificationsStore } from '@/stores/notifications';
 import { exportRows } from '../libs/exportRows';
 
 const { t } = useI18n();
-const { localeString } = useFilters();
+const { cutText, localeString } = useFilters();
 
 const { addNotification } = useNotificationsStore();
 const { getConnectionName } = useConnectionsStore();
@@ -262,6 +282,7 @@ const currentSort = ref('');
 const currentSortDir = ref('asc');
 const scrollElement = ref(null);
 const searchTerm = ref('');
+const headerContext: Ref<{ event: MouseEvent; index: number }> = ref(null);
 
 const connectionName = computed(() => getConnectionName(props.connection.uid));
 
@@ -298,6 +319,7 @@ const getProcessesList = async () => {
       const { status, response } = await Schema.getProcesses(props.connection.uid);
 
       if (status === 'success') {
+         fitNewResults();
          results.value = response;
          fields.value = response.length ? Object.keys(response[0]) : [];
       }
@@ -326,6 +348,15 @@ const clearRefresh = () => {
    if (refreshInterval.value)
       clearInterval(refreshInterval.value);
 };
+
+const { columnWidths, isLastAutomatic, setColumnWidth, fitColumn, fitNewResults } = useColumnWidths({
+   table,
+   wrapper: tableWrapper,
+   columns: fields,
+   rows: sortedResults,
+   columnId: field => field,
+   cellReader: field => row => row[field] === null ? 'NULL' : String(cutText(row[field], 250) ?? '')
+});
 
 const resizeResults = () => {
    if (resultTable.value) {
@@ -424,7 +455,7 @@ const downloadTable = (format: 'csv' | 'json') => {
  * (they handle their own Escape). Other keys go on to the focus trap, v-button and the context menu.
  */
 const onKey = (e: KeyboardEvent) => {
-   if (e.key !== 'Escape' || isContext.value) return;
+   if (e.key !== 'Escape' || headerContext.value || isContext.value) return;
    const active = document.activeElement;
    if (active && !trapRef.value?.contains(active) && active.closest('[aria-modal="true"]')) return;
    e.stopPropagation();
@@ -463,25 +494,6 @@ defineExpose({ refreshScroller });
   height: 1000px;
   overflow: auto;
   overflow-anchor: none;
-}
-
-.column-resizable {
-  &:hover,
-  &:active {
-    resize: horizontal;
-    overflow: hidden;
-  }
-}
-
-.table-column-title {
-  display: flex;
-  align-items: center;
-}
-
-.sort-icon {
-  font-size: 0.7rem;
-  line-height: 1;
-  margin-left: 0.2rem;
 }
 
 .result-tabs {

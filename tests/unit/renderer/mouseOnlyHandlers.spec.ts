@@ -107,8 +107,8 @@ const BASELINE: string[] = [
    'WorkspaceTabPropsUserTypeRow.vue:span:edit',
    // Results grid: Enter on the focused cell edits it
    'WorkspaceTabQueryTableRow.vue:span:editON',
-   // Results grid, border of a column: "Fit width to content" in the menu of its title does the same
-   'WorkspaceTabQueryTable.vue:div:fitColumn',
+   // Border of a column: "Fit width to content" in the menu of its title does the same
+   'BaseColumnResizer.vue:div:fit',
    // Explorer: task icon on an element in use, read with the tree item; from the keyboard the Tasks list (side bar,
    // shortcut) opens the same dialog. A tab stop inside tree items would break the tree navigation
    'WorkspaceExploreBarSchema.vue:span:openTask',

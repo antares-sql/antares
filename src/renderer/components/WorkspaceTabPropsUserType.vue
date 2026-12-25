@@ -191,7 +191,9 @@
                {{ itemsInfo }}
             </p>
             <div
+               ref="itemsTable"
                class="table table-hover"
+               :class="{ 'fixed-columns': isFixed }"
                role="table"
                :aria-label="itemsLabel"
             >
@@ -207,12 +209,23 @@
                         :key="column.field"
                         class="th"
                         role="columnheader"
+                        tabindex="0"
+                        :title="column.label"
+                        @contextmenu.prevent="headerContext = { event: $event, column: column.field }"
                      >
-                        <div class="column-resizable" :class="{'min-100': !['isArray', 'length'].includes(column.field), 'column-clause': column.field === 'clause'}">
+                        <div
+                           class="column-resizable"
+                           :class="{'min-100': !['isArray', 'length'].includes(column.field), 'column-clause': column.field === 'clause'}"
+                           :style="{ width: columnWidths[column.field] ? `${columnWidths[column.field]}px` : undefined }"
+                        >
                            <div class="table-column-title">
-                              {{ column.label }}
+                              <span class="table-column-name">{{ column.label }}</span>
                            </div>
                         </div>
+                        <BaseColumnResizer
+                           @resize="setColumnWidth(column.field, $event)"
+                           @fit="fitColumn(column.field)"
+                        />
                      </div>
                   </div>
                </div>
@@ -245,6 +258,15 @@
       <p class="text-assistive m-0" role="alert">
          {{ alertText }}
       </p>
+      <HeaderContext
+         v-if="headerContext"
+         :context-event="headerContext.event"
+         :can-choose-columns="false"
+         :can-hide="false"
+         :has-hidden="false"
+         @action="fitColumn(headerContext.column)"
+         @close-context="headerContext = null"
+      />
       <BaseContextMenu
          v-if="contextItem"
          :context-event="contextEvent"
@@ -312,13 +334,16 @@ import { computed, nextTick, onBeforeUnmount, onMounted, Prop, Ref, ref, toRaw, 
 import { useI18n } from 'vue-i18n';
 import * as Draggable from 'vuedraggable';
 
+import BaseColumnResizer from '@/components/BaseColumnResizer.vue';
 import BaseContextMenu from '@/components/BaseContextMenu.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseLoader from '@/components/BaseLoader.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import WorkspaceTabPropsUserTypeRow from '@/components/WorkspaceTabPropsUserTypeRow.vue';
+import HeaderContext from '@/components/WorkspaceTabQueryTableHeaderContext.vue';
 import { useConfirmValidation } from '@/composables/useConfirmValidation';
 import { useFillHeight } from '@/composables/useFillHeight';
+import { useRenderedColumnWidths } from '@/composables/useRenderedColumnWidths';
 import UserTypes from '@/ipc-api/UserTypes';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { canMoveInList, moveInList, refocusCell } from '@/libs/moveInList';
@@ -360,6 +385,8 @@ const {
 
 const root: Ref<HTMLDivElement> = ref(null);
 const itemsWrapper: Ref<HTMLDivElement> = ref(null);
+const itemsTable: Ref<HTMLDivElement> = ref(null);
+const headerContext: Ref<{ event: MouseEvent; column: string }> = ref(null);
 const firstInput: Ref<HTMLInputElement> = ref(null);
 const isLoading = ref(false);
 const isSaving = ref(false);
@@ -497,6 +524,11 @@ const columns = computed<UserTypeColumn[]>(() => {
       ];
       default: return [];
    }
+});
+
+const { columnWidths, isFixed, setColumnWidth, fitColumn } = useRenderedColumnWidths({
+   table: itemsTable,
+   columns: computed(() => columns.value.map(({ field }) => field))
 });
 
 const itemsLabel = computed(() => ({
@@ -778,14 +810,6 @@ onBeforeUnmount(() => {
   margin: 0.4rem;
   font-size: 0.65rem;
   color: var(--text-muted);
-}
-
-.column-resizable {
-  &:hover,
-  &:active {
-    resize: horizontal;
-    overflow: hidden;
-  }
 }
 
 .min-100 {

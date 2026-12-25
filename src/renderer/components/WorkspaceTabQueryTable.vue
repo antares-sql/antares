@@ -150,14 +150,9 @@
                      >
                         {{ hiddenRuns.after.length }}
                      </button>
-                     <!-- With the keyboard: "Fit width to content" in the menu of the title -->
-                     <div
-                        class="column-resizer"
-                        :class="{ active: resizedColumn === index }"
-                        aria-hidden="true"
-                        @pointerdown="startResize($event, index)"
-                        @mousedown.prevent
-                        @dblclick.stop="fitColumn(index)"
+                     <BaseColumnResizer
+                        @resize="setColumnWidth(index, $event)"
+                        @fit="fitColumn(index)"
                      />
                   </div>
                </div>
@@ -278,6 +273,7 @@ import { storeToRefs } from 'pinia';
 import { Component, computed, nextTick, onMounted, onUnmounted, onUpdated, Prop, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import BaseColumnResizer from '@/components/BaseColumnResizer.vue';
 import ConfirmModal from '@/components/BaseConfirmModal.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseVirtualScroll from '@/components/BaseVirtualScroll.vue';
@@ -564,12 +560,17 @@ const setLocalResults = () => {
       : [];
 };
 
-const { columnWidths, resizedColumn, startResize, fitColumn, fitNewResults } = useColumnWidths({
+const { columnWidths, setColumnWidth, fitColumn, fitNewResults } = useColumnWidths({
    table,
    wrapper: tableWrapper,
-   fields: filteredFields,
-   fieldsByKey: fieldsObj,
+   columns: filteredFields,
    rows: sortedResults,
+   columnId: field => [field.schema, field.table, field.name, field.alias],
+   cellReader: (field, index) => {
+      const keys = Object.keys(fieldsObj.value);
+      const key = fieldsObj.value[keys[index]] === field ? keys[index] : keys.find(key => fieldsObj.value[key] === field);
+      return key ? row => cellText(row[key], field) : null;
+   },
    hidden: hiddenSet
 });
 
@@ -1436,65 +1437,10 @@ onUnmounted(() => {
    overflow-anchor: none;
 }
 
-.column-resizable {
-   overflow: hidden;
-}
-
 // Under the headers, in sight also when they are scrolled sideways
 .empty-results {
    position: sticky;
    left: 0;
-}
-
-// Border between two columns: dragged to resize, double clicked to fit the content
-// More specific than the padding and the width of `.th > div` in main.scss
-.table .th > .column-resizer {
-   position: absolute;
-   top: 0;
-   right: 0;
-   bottom: 0;
-   z-index: 1;
-   width: 7px;
-   min-width: 0;
-   padding: 0;
-   cursor: col-resize;
-   touch-action: none;
-
-   &:hover,
-   &.active {
-      background: linear-gradient(var(--primary-color), var(--primary-color)) right / 2px 100% no-repeat;
-   }
-}
-
-.table-column-title {
-   display: flex;
-   align-items: center;
-
-   // A narrowed column cuts its name with an ellipsis (the full name is in the tooltip); icons keep their size
-   > * {
-      flex-shrink: 0;
-   }
-
-   // Centered on the name, not on the baseline of a line box
-   > .table-column-key {
-      display: flex;
-      margin-bottom: 1px; // an even icon in an odd line: without it, it's drawn half a pixel lower
-   }
-
-   > .table-column-name {
-      flex-shrink: 1;
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-   }
-
-   // The invisible placeholder of the sort arrow (same room as the arrow and its margin) goes first in a narrowed column
-   > .sort-icon.d-invisible {
-      flex-shrink: 100;
-      min-width: 0;
-      width: calc(18px + 0.2rem);
-      margin: 0;
-   }
 }
 
 // Hidden columns: a marker where they were, with how many; a click shows them again
@@ -1535,12 +1481,6 @@ onUnmounted(() => {
 
 .hidden-columns-marker-after {
    right: 0.1rem;
-}
-
-.sort-icon {
-   font-size: 0.7rem;
-   line-height: 1;
-   margin-left: 0.2rem;
 }
 
 .result-tabs {

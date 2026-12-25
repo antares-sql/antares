@@ -28,3 +28,15 @@ export const widestText = (texts: Iterable<string>, measure: (text: string) => n
 
 /** Width of a column while its border is dragged by `delta` pixels to the right */
 export const draggedWidth = (start: number, delta: number, isRtl: boolean) => Math.max(MIN_WIDTH, Math.round(start + (isRtl ? -delta : delta)));
+
+/** Widths of the elements on their content alone, whatever the current ones */
+export const naturalWidths = (elements: HTMLElement[]): number[] => {
+   const previous = elements.map(({ style }) => [style.width, style.minWidth]);
+   for (const { style } of elements) {
+      style.width = 'max-content';
+      style.minWidth = '0';
+   }
+   const widths = elements.map(element => Math.ceil(element.getBoundingClientRect().width));
+   elements.forEach(({ style }, i) => ([style.width, style.minWidth] = previous[i]));
+   return widths;
+};

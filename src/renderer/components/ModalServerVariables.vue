@@ -34,6 +34,15 @@
                </span>
             </div>
          </BaseContextMenu>
+         <HeaderContext
+            v-if="headerContext"
+            :context-event="headerContext.event"
+            :can-choose-columns="false"
+            :can-hide="false"
+            :has-hidden="false"
+            @action="fitColumn(headerContext.index)"
+            @close-context="headerContext = null"
+         />
          <a
             class="modal-overlay"
             aria-hidden="true"
@@ -105,7 +114,8 @@
                >
                   <div
                      ref="table"
-                     class="table table-hover"
+                     class="table table-hover data-grid"
+                     :class="{ 'fill-last': isLastAutomatic }"
                      role="table"
                      :aria-label="t('database.variables')"
                      :aria-rowcount="sortedRows.length + 1"
@@ -113,27 +123,36 @@
                      <div class="thead" role="rowgroup">
                         <div class="tr" role="row">
                            <div
-                              v-for="column in columns"
+                              v-for="(column, index) in columns"
                               :key="column"
                               class="th c-hand"
                               role="columnheader"
+                              :title="columnLabel(column)"
                               :aria-sort="currentSort === column ? (currentSortDir === 'asc' ? 'ascending' : 'descending') : null"
                            >
-                              <div class="column-resizable">
+                              <div
+                                 class="column-resizable"
+                                 :style="{ width: columnWidths[index] ? `${columnWidths[index]}px` : undefined }"
+                              >
                                  <div
                                     v-button
                                     class="table-column-title"
                                     @click="sort(column)"
+                                    @contextmenu.prevent="headerContext = { event: $event, index }"
                                  >
-                                    <span>{{ columnLabel(column).toUpperCase() }}</span>
+                                    <span class="table-column-name">{{ columnLabel(column).toUpperCase() }}</span>
                                     <BaseIcon
-                                       v-if="currentSort === column"
-                                       :icon-name="currentSortDir === 'asc' ? 'sort-asc':'sort-desc'"
+                                       :icon-name="currentSort !== column ? 'minus' : currentSortDir === 'asc' ? 'sort-asc' : 'sort-desc'"
                                        :size="18"
-                                       class="ml-1"
+                                       class="sort-icon"
+                                       :class="currentSort === column ? 'ml-1' : 'd-invisible'"
                                     />
                                  </div>
                               </div>
+                              <BaseColumnResizer
+                                 @resize="setColumnWidth(index, $event)"
+                                 @fit="fitColumn(index)"
+                              />
                            </div>
                         </div>
                      </div>
@@ -200,9 +219,12 @@ import { ipcRenderer } from 'electron';
 import { Component, computed, onBeforeUnmount, onMounted, onUpdated, Prop, Ref, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import BaseColumnResizer from '@/components/BaseColumnResizer.vue';
 import BaseContextMenu from '@/components/BaseContextMenu.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseVirtualScroll from '@/components/BaseVirtualScroll.vue';
+import HeaderContext from '@/components/WorkspaceTabQueryTableHeaderContext.vue';
+import { useColumnWidths } from '@/composables/useColumnWidths';
 import { useFilters } from '@/composables/useFilters';
 import { useFocusTrap } from '@/composables/useFocusTrap';
 import Schema from '@/ipc-api/Schema';
@@ -235,6 +257,7 @@ const isLoading = ref(false);
 const columns: Ref<Column[]> = ref([]);
 const rows: Ref<ServerVariable[]> = ref([]);
 const searchTerm = ref('');
+const headerContext: Ref<{ event: MouseEvent; index: number }> = ref(null);
 const currentSort: Ref<Column | ''> = ref('');
 const currentSortDir = ref('asc');
 const selectedName = ref('');
@@ -308,6 +331,7 @@ const getVariables = async () => {
       const { status, response } = await Schema.getVariables(props.connection.uid);
 
       if (status === 'success') {
+         fitNewResults();
          columns.value = response.columns;
          rows.value = response.rows;
       }
@@ -354,6 +378,17 @@ const copyRow = () => {
    if (contextRow.value) copyText(JSON.stringify(contextRow.value));
 };
 
+const { columnWidths, isLastAutomatic, setColumnWidth, fitColumn, fitNewResults } = useColumnWidths({
+   table,
+   wrapper: tableWrapper,
+   columns,
+   rows: sortedRows,
+   columnId: column => column,
+   // Flags are drawn as an icon, narrower than any title
+   cellReader: column => row => typeof row[column] === 'boolean' ? '' : String(row[column] ?? ''),
+   maxAutoWidth: 400
+});
+
 const resizeResults = () => {
    if (resultTable.value) {
       const el = tableWrapper.value.parentElement;
@@ -366,7 +401,7 @@ const closeModal = () => emit('close');
 
 /** Escape closes the modal; with the context menu open it closes the menu first (BaseContextMenu handles it) */
 const onKey = (e: KeyboardEvent) => {
-   if (e.key !== 'Escape' || contextEvent.value) return;
+   if (e.key !== 'Escape' || headerContext.value || contextEvent.value) return;
    e.stopPropagation();
    closeModal();
 };
@@ -401,23 +436,6 @@ onBeforeUnmount(() => {
   overflow-anchor: none;
 }
 
-.column-resizable {
-  &:hover,
-  &:active {
-    resize: horizontal;
-    overflow: hidden;
-  }
-}
-
-.table-column-title {
-  display: flex;
-  align-items: center;
-}
-
-.variable-row .td {
-  max-width: 400px;
-}
-
 .cell-content {
   display: block;
   padding: 0 0.2rem;
@@ -425,10 +443,6 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
   overflow: hidden;
-}
-
-.variable-row .td:last-child {
-  width: 100%;
 }
 
 .modal {

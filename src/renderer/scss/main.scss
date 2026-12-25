@@ -188,8 +188,60 @@ option:checked {
   }
 }
 
-.process-row .td:last-child {
-  width: 100%;
+/* Columns resized by the user (BaseColumnResizer) */
+.workspace-query-results .table {
+  // Every column is as wide as its title (useColumnWidths): what the rendered rows hold never changes it
+  &.data-grid .td:not(.row-number),
+  // The same, once the user resizes a column (useRenderedColumnWidths): the cells of the others keep their own room
+  &.fixed-columns .td:has(> .cell-content) {
+    max-width: 0;
+  }
+
+  // The last column takes the room left, until the user resizes it
+  &.fill-last .th:last-child {
+    width: 100%;
+  }
+
+  .column-resizable {
+    overflow: hidden;
+
+    > .table-column-title {
+      display: flex;
+      align-items: center;
+
+      // A narrowed column cuts its name with an ellipsis (the full name is in the tooltip); icons keep their size
+      > * {
+        flex-shrink: 0;
+      }
+
+      // Centered on the name, not on the baseline of a line box
+      > .table-column-key {
+        display: flex;
+        margin-bottom: 1px; // an even icon in an odd line: without it, it's drawn half a pixel lower
+      }
+
+      > .table-column-name {
+        flex-shrink: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      > .sort-icon {
+        font-size: 0.7rem;
+        line-height: 1;
+        margin-left: 0.2rem;
+      }
+
+      // The invisible placeholder of the sort arrow (same room as the arrow and its margin) goes first in a narrowed column
+      > .sort-icon.d-invisible {
+        flex-shrink: 100;
+        min-width: 0;
+        width: calc(18px + 0.2rem);
+        margin: 0;
+      }
+    }
+  }
 }
 
 /* Scrollbars */
@@ -788,6 +840,11 @@ code.sql {
 :root:not([data-input-modality="pointer"]) :focus-visible:not(input, textarea, select, .form-input, .form-select, .cm-content, .cm-editor, .td, [role="dialog"]) {
   outline: max(2px, var(--focus-ring-width)) solid var(--primary-color) !important;
   outline-offset: 1px;
+}
+
+// Inside the title of a column: the wrapper and the next title would cover it
+:root:not([data-input-modality="pointer"]) .workspace-query-results .th:focus-visible {
+  outline-offset: calc(-1 * max(2px, var(--focus-ring-width)));
 }
 
 /*

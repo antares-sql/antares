@@ -782,11 +782,6 @@ input.editable-field.form-input {
   height: 50vh !important;
 }
 
-// The width of a column is the one of its title (useColumnWidths): what the rendered rows hold never changes it
-.workspace-query-results .data-grid .td:not(.row-number) {
-  max-width: 0;
-}
-
 // Row numbers: a first column styled as the header, kept in view when scrolling sideways
 .workspace-query-results .table {
   .th.row-number,
