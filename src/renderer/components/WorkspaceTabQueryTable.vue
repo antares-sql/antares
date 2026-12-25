@@ -59,7 +59,7 @@
       </div>
       <div
          ref="table"
-         class="table table-hover"
+         class="table table-hover data-grid"
          role="grid"
          :aria-label="t('general.results')"
          :aria-rowcount="sortedResults.length + 1"
@@ -96,8 +96,8 @@
                      {{ hiddenRuns.before[field.name].length }}
                   </button>
                   <div
-                     ref="columnResize"
                      class="column-resizable"
+                     :style="{ width: columnWidths[index] ? `${columnWidths[index]}px` : undefined }"
                      :class="{
                         'has-marker-before': hiddenRuns.before[field.name],
                         'has-marker-after': hiddenRuns.after.length && field.name === lastVisibleField
@@ -146,6 +146,13 @@
                   >
                      {{ hiddenRuns.after.length }}
                   </button>
+                  <div
+                     class="column-resizer"
+                     :class="{ active: resizedColumn === index }"
+                     aria-hidden="true"
+                     @pointerdown="startResize($event, index)"
+                     @mousedown.prevent
+                  />
                </div>
             </div>
          </div>
@@ -243,6 +250,7 @@ import ModalExportRows from '@/components/ModalExportRows.vue';
 import TableContext from '@/components/WorkspaceTabQueryTableContext.vue';
 import HeaderContext from '@/components/WorkspaceTabQueryTableHeaderContext.vue';
 import WorkspaceTabQueryTableRow from '@/components/WorkspaceTabQueryTableRow.vue';
+import { useColumnWidths } from '@/composables/useColumnWidths';
 import { useFillHeight } from '@/composables/useFillHeight';
 import { RowsExportFormat, RowsExportOptions } from '@/composables/useRowsExport';
 import { fieldForKey } from '@/libs/charts/chartFields';
@@ -499,6 +507,15 @@ const setLocalResults = () => {
       })
       : [];
 };
+
+const { columnWidths, resizedColumn, startResize, fitNewResults } = useColumnWidths({
+   table,
+   wrapper: tableWrapper,
+   fields: filteredFields,
+   fieldsByKey: fieldsObj,
+   rows: sortedResults,
+   hidden: hiddenSet
+});
 
 const { refresh: resizeResults } = useFillHeight(tableWrapper, height => {
    resultsSize.value = height;
@@ -1179,10 +1196,12 @@ defineExpose({
 watch(() => props.results, () => {
    setLocalResults();
    resultsetIndex.value = 0;
+   fitNewResults();
 });
 
 watch(resultsetIndex, () => {
    setLocalResults();
+   fitNewResults();
 });
 
 onUpdated(() => {
@@ -1191,11 +1210,6 @@ onUpdated(() => {
 
    if (tableWrapper.value)
       scrollElement.value = tableWrapper.value;
-
-   document.querySelectorAll<HTMLElement>('.column-resizable').forEach(element => {
-      if (element.clientWidth !== 0)
-         element.style.width = element.clientWidth + 'px';
-   });
 });
 
 onMounted(() => {
@@ -1216,11 +1230,26 @@ onUnmounted(() => {
 }
 
 .column-resizable {
+   overflow: hidden;
+}
+
+// Border between two columns: dragged to resize
+// More specific than the padding and the width of `.th > div` in main.scss
+.table .th > .column-resizer {
+   position: absolute;
+   top: 0;
+   right: 0;
+   bottom: 0;
+   z-index: 1;
+   width: 7px;
+   min-width: 0;
+   padding: 0;
+   cursor: col-resize;
+   touch-action: none;
 
    &:hover,
-   &:active {
-      resize: horizontal;
-      overflow: hidden;
+   &.active {
+      background: linear-gradient(var(--primary-color), var(--primary-color)) right / 2px 100% no-repeat;
    }
 }
 
@@ -1268,7 +1297,7 @@ onUnmounted(() => {
 .hidden-columns-marker {
    position: absolute;
    top: 50%;
-   z-index: 1;
+   z-index: 2;
    min-width: 0.8rem;
    height: 0.8rem;
    padding: 0 0.1rem;

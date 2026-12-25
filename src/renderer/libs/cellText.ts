@@ -1,0 +1,71 @@
+import { ARRAY, BINARY, BIT, BLOB, DATE, DATETIME, SPATIAL } from 'common/fieldTypes';
+import { TableField } from 'common/interfaces/antares';
+import { dateTimePattern, formatDateTime, isValidDateTime } from 'common/libs/dates';
+import { formatBytes } from 'common/libs/formatBytes';
+import hexToBinary, { HexChar } from 'common/libs/hexToBinary';
+import { mimeFromHex } from 'common/libs/mimeFromHex';
+import { plainNumber } from 'common/libs/plainNumber';
+
+/** Longest text shown in a cell of the grid */
+export const CELL_TEXT_LENGTH = 250;
+
+/** A value of a result row as it is shown and edited in the grid */
+export const formatCellValue = (val: string | number | Date | number[], type: string, precision?: number | false) => {
+   if (!val) return val;
+
+   type = type.toUpperCase();
+
+   // SQLite stores dates also as numbers (Julian day, Unix time): they are not milliseconds, show them as they are
+   if (typeof val === 'number' && [...DATE, ...DATETIME].includes(type))
+      return val;
+
+   if (DATE.includes(type))
+      return isValidDateTime(val as Date | string) ? formatDateTime(val as Date | string, 'YYYY-MM-DD') : val;
+
+   if (DATETIME.includes(type)) {
+      if (typeof val === 'string')
+         return val;
+
+      return isValidDateTime(val as Date) ? formatDateTime(val as Date, dateTimePattern(precision)) : val;
+   }
+
+   if (BLOB.includes(type)) {
+      if (typeof val === 'string') return val;
+
+      const buff = Buffer.from(val as unknown as ArrayBuffer);
+      if (!buff.length) return '';
+
+      const hex = buff.toString('hex').substring(0, 8).toUpperCase();
+      return `${mimeFromHex(hex).mime} (${formatBytes(buff.length)})`;
+   }
+
+   if (BIT.includes(type)) {
+      if (typeof val === 'number') val = [val] as number[];
+      const hex = Buffer.from(val as number[]).toString('hex') as unknown as HexChar[];
+      const bitString = hexToBinary(hex);
+      return parseInt(bitString).toString().padStart(Number(precision), '0');
+   }
+
+   if (BINARY.includes(type))
+      return Buffer.from(val as number[]).toString('hex');
+
+   if (ARRAY.includes(type)) {
+      if (Array.isArray(val))
+         return JSON.stringify(val).replaceAll('[', '{').replaceAll(']', '}');
+      return val;
+   }
+
+   if (SPATIAL.includes(type))
+      return val;
+
+   return typeof val === 'object' ? JSON.stringify(val) : val;
+};
+
+/** Text drawn in a cell, cut as in the grid (NULL is written by the style sheet) */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const cellText = (value: any, field: Pick<TableField, 'type' | 'length'>): string => {
+   if (value === null || value === undefined) return 'NULL';
+   const shown = plainNumber(formatCellValue(value, field.type, field.length));
+   const text = typeof shown === 'object' ? JSON.stringify(shown) : String(shown);
+   return text.length > CELL_TEXT_LENGTH ? `${text.substring(0, CELL_TEXT_LENGTH)}...` : text;
+};

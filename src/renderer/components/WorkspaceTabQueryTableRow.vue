@@ -37,7 +37,7 @@
                class="cell-content"
                :class="`${isNull(col)} ${columnTypeClass(fields[cKey].type)}`"
                @dblclick="editON(cKey)"
-            >{{ cutText(plainNumber(typeFormat(col, fields[cKey].type.toLowerCase(), fields[cKey].length)) as string, 250) }}</span>
+            >{{ cutText(plainNumber(formatCellValue(col, fields[cKey].type.toLowerCase(), fields[cKey].length)) as string, CELL_TEXT_LENGTH) }}</span>
             <ForeignKeySelect
                v-else-if="isForeignKey(cKey)"
                v-model="editingContent"
@@ -248,7 +248,6 @@
 import {
    ARRAY,
    BINARY,
-   BIT,
    BLOB,
    BOOLEAN,
    DATE,
@@ -266,10 +265,8 @@ import {
    TIME } from 'common/fieldTypes';
 import { QueryForeign, TableField } from 'common/interfaces/antares';
 import { bufferToBase64 } from 'common/libs/bufferToBase64';
-import { dateTimePattern, formatDateTime, isValidDateTime } from 'common/libs/dates';
 import { joinSetValue, parseEnumValues, splitSetValue } from 'common/libs/enumValues';
 import { formatBytes } from 'common/libs/formatBytes';
-import hexToBinary, { HexChar } from 'common/libs/hexToBinary';
 import { langDetector } from 'common/libs/langDetector';
 import { mimeFromHex } from 'common/libs/mimeFromHex';
 import { isNumericType } from 'common/libs/numericType';
@@ -287,6 +284,7 @@ import TextEditor from '@/components/BaseTextEditor.vue';
 import ForeignKeySelect from '@/components/ForeignKeySelect.vue';
 import { useBusyElements } from '@/composables/useBusyElements';
 import { useFilters } from '@/composables/useFilters';
+import { CELL_TEXT_LENGTH, formatCellValue } from '@/libs/cellText';
 import { columnTypeClass } from '@/libs/columnType';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore } from '@/stores/workspaces';
@@ -470,14 +468,14 @@ const editON = async (field: string) => {
 
    if (BINARY.includes(type)) return;
 
-   originalContent.value = typeFormat(content, type, props.fields[field].length);
+   originalContent.value = formatCellValue(content, type, props.fields[field].length);
    editingType.value = type;
    editingField.value = field;
    editingLength.value = props.fields[field].length;
 
    if ([...LONG_TEXT, ...STRUCTURED_TEXT, ...ARRAY, ...TEXT_SEARCH].includes(type)) {
       isTextareaEditor.value = true;
-      editingContent.value = typeFormat(content, type);
+      editingContent.value = formatCellValue(content, type);
       emit('start-editing', field);
       return;
    }
@@ -486,7 +484,7 @@ const editON = async (field: string) => {
       if (content) {
          isMultiSpatial.value = IS_MULTI_SPATIAL.includes(type);
          isMapModal.value = true;
-         editingContent.value = typeFormat(content, type);
+         editingContent.value = formatCellValue(content, type);
       }
       emit('start-editing', field);
       return;
@@ -541,7 +539,7 @@ const editOFF = () => {
       }
 
       // If not changed
-      if (editingContent.value === typeFormat(originalContent.value, editingType.value, editingLength.value)) {
+      if (editingContent.value === formatCellValue(originalContent.value, editingType.value, editingLength.value)) {
          editingType.value = null;
          editingField.value = null;
          emit('stop-editing', editingField.value);
@@ -670,57 +668,6 @@ const onKey = (e: KeyboardEvent) => {
    }
 };
 
-const typeFormat = (val: string | number | Date | number[], type: string, precision?: number | false) => {
-   if (!val) return val;
-
-   type = type.toUpperCase();
-
-   // SQLite stores dates also as numbers (Julian day, Unix time): they are not milliseconds, show them as they are
-   if (typeof val === 'number' && [...DATE, ...DATETIME].includes(type))
-      return val;
-
-   if (DATE.includes(type))
-      return isValidDateTime(val as Date | string) ? formatDateTime(val as Date | string, 'YYYY-MM-DD') : val;
-
-   if (DATETIME.includes(type)) {
-      if (typeof val === 'string')
-         return val;
-
-      return isValidDateTime(val as Date) ? formatDateTime(val as Date, dateTimePattern(precision)) : val;
-   }
-
-   if (BLOB.includes(type)) {
-      if (typeof val === 'string') return val;
-
-      const buff = Buffer.from(val as unknown as ArrayBuffer);
-      if (!buff.length) return '';
-
-      const hex = buff.toString('hex').substring(0, 8).toUpperCase();
-      return `${mimeFromHex(hex).mime} (${formatBytes(buff.length)})`;
-   }
-
-   if (BIT.includes(type)) {
-      if (typeof val === 'number') val = [val] as number[];
-      const hex = Buffer.from(val as number[]).toString('hex') as unknown as HexChar[];
-      const bitString = hexToBinary(hex);
-      return parseInt(bitString).toString().padStart(Number(precision), '0');
-   }
-
-   if (BINARY.includes(type))
-      return Buffer.from(val as number[]).toString('hex');
-
-   if (ARRAY.includes(type)) {
-      if (Array.isArray(val))
-         return JSON.stringify(val).replaceAll('[', '{').replaceAll(']', '}');
-      return val;
-   }
-
-   if (SPATIAL.includes(type))
-      return val;
-
-   return typeof val === 'object' ? JSON.stringify(val) : val;
-};
-
 watch(() => props.fields, () => {
    Object.keys(props.fields).forEach(field => {
       isInlineEditor.value[field] = false;
@@ -823,6 +770,11 @@ input.editable-field.form-input {
 
 .textarea-editor {
   height: 50vh !important;
+}
+
+// The width of a column is the one of its title (useColumnWidths): what the rendered rows hold never changes it
+.workspace-query-results .data-grid .td:not(.row-number) {
+  max-width: 0;
 }
 
 // Row numbers: a first column styled as the header, kept in view when scrolling sideways
