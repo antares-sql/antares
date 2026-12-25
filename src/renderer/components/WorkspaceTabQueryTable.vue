@@ -719,8 +719,9 @@ const copyRow = (format: string) => {
       copyText(sqlInserts);
    }
    else if (format === 'csv') {
-      if (!Array.isArray(contentToCopy)) contentToCopy = [contentToCopy];
-      copyText(formatRows({ type: 'csv', content: contentToCopy, table: getTable(resultsetIndex.value) }));
+      // Not contentToCopy: its JSON conversion breaks the binary values
+      const content = getExportableRows(localResults.value.filter((row: any) => selectedRowsSet.value.has(row._antares_id)));
+      copyText(formatRows({ type: 'csv', content, table: getTable(resultsetIndex.value) }));
    }
    else if (format === 'html') {
       const arrayContent = new Array<string[]>();
@@ -965,7 +966,7 @@ const selectResultset = (index: number) => {
 };
 
 /** Exports and copies hold what the grid shows: the hidden columns are left out */
-const getExportableRows = () => sortedResults.value.map((row: any) => {
+const getExportableRows = (rows: any[] = sortedResults.value) => rows.map((row: any) => {
    const clonedRow = { ...row };
    delete clonedRow._antares_id;
    for (const key of hiddenKeys.value) delete clonedRow[key];
