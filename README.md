@@ -44,8 +44,10 @@ Antares is still under active development and new features arrive with every rel
 
 ### Data and queries
 
-- Browse and edit table data, and jump to the row a foreign key points to.
+- Browse and edit table data, review the changes and their SQL before saving them, and jump to the row a foreign key points to.
+- Import CSV, JSON and Parquet files into a table, or create a new table from a file.
 - Query editor with formatting and autocompletion that knows your schema: run the whole script, the selected text or just the query under the cursor.
+- See the plan of a query as a tree with its costliest steps marked, and compare it with the previous one.
 - Turn query results into charts, and save them as images or together with the query.
 - Open and save `.sql` files directly from query tabs.
 - Copy or export results as JSON, CSV, Markdown, PHP array or SQL INSERT statements.
