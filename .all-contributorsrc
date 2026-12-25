@@ -473,6 +473,15 @@
       "contributions": [
         "code"
       ]
+    },
+    {
+      "login": "alanchan-io",
+      "name": "Alan Chan",
+      "avatar_url": "https://avatars.githubusercontent.com/u/296804560?v=4",
+      "profile": "https://alanchan-io.github.io/",
+      "contributions": [
+        "translation"
+      ]
     }
   ],
   "contributorsPerLine": 7,
