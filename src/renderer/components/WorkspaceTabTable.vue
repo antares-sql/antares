@@ -9,7 +9,7 @@
                         class="btn btn-dark btn-sm mr-0 pr-1 p-vcentered"
                         :class="{'loading':isQuering}"
                         :title="`${t('general.refresh')}`"
-                        @click="reloadTable"
+                        @click="guardEdits(reloadTable)"
                      >
                         <BaseIcon
                            v-if="!+autorefreshTimer"
@@ -262,6 +262,8 @@
             :total="exportTotal"
             :element-type="elementType"
             @update-field="updateField"
+            @update-rows="updateRows"
+            @edits-change="onEditsChange"
             @delete-selected="deleteSelected"
             @duplicate-row="showFakerModal"
             @hard-sort="hardSort"
@@ -354,6 +356,8 @@ const {
    queryTable,
    isQuering,
    updateField,
+   updateRows,
+   guardEdits,
    deleteSelected
 } = useResultTables(props.connection.uid, reloadTable);
 
@@ -366,7 +370,14 @@ const workspacesStore = useWorkspacesStore();
 
 const { dataTabLimit: limit } = storeToRefs(settingsStore);
 
-const { changeBreadcrumbs, getWorkspace, newTab, updateTabTableState } = workspacesStore;
+const { changeBreadcrumbs, getWorkspace, newTab, setUnsavedChanges, updateTabTableState } = workspacesStore;
+
+/** Cells changed and not saved yet: reading the rows again would lose them */
+const editsCount = ref(0);
+const onEditsChange = (count: number) => {
+   if (!!count !== !!editsCount.value) setUnsavedChanges({ uid: props.connection.uid, tUid: props.tabUid, isChanged: !!count });
+   editsCount.value = count;
+};
 
 const pageSelect: Ref<HTMLInputElement> = ref(null);
 const isPageMenu = ref(false);
@@ -517,15 +528,20 @@ const openPageMenu = () => {
 const setPageNumber = () => {
    isPageMenu.value = false;
 
-   if (pageProxy.value > 0)
-      page.value = pageProxy.value;
-   else
-      pageProxy.value = page.value;
+   const chosen = pageProxy.value;
+   pageProxy.value = page.value;
+   if (chosen > 0 && chosen !== page.value)
+      guardEdits(() => (page.value = chosen));
 };
 
 const pageChange = (direction: 'prev' | 'next') => {
    if (isQuering.value) return;
+   if (direction === 'prev' && page.value <= 1) return;
+   if (direction === 'next' && results.value[0]?.rows.length !== limit.value) return;
+   guardEdits(() => goToPage(direction));
+};
 
+const goToPage = (direction: 'prev' | 'next') => {
    if (direction === 'next' && (results.value.length && results.value[0].rows.length === limit.value)) {
       if (!page.value)
          page.value = 2;
@@ -543,8 +559,10 @@ const showFakerModal = (row?: any) => {
       addNotification({ status: 'warning', message: rowsBusy.value });
       return;
    }
-   isFakerModal.value = true;
-   rowToDuplicate.value = row;
+   guardEdits(() => {
+      isFakerModal.value = true;
+      rowToDuplicate.value = row;
+   });
 };
 
 const hideFakerModal = () => {
@@ -567,7 +585,8 @@ watch(() => [tasksStore.pendingFileImport, fields.value.length, props.isVisible]
 /** Rows written by an import into this table (or its schema) appear without a reload by hand */
 const stopReloadOnImport = onTaskEnded(task => {
    if (task.status !== 'completed' || task.uid !== props.connection.uid || task.schema !== props.schema) return;
-   if (task.kind === 'import-sql' || (task.kind === 'import-file' && task.tables?.includes(props.table))) reloadTable();
+   if (task.kind === 'import-sql' || (task.kind === 'import-file' && task.tables?.includes(props.table)))
+      if (!editsCount.value) reloadTable();
 });
 onBeforeUnmount(stopReloadOnImport);
 
@@ -577,7 +596,7 @@ const setRefreshInterval = () => {
 
    if (+autorefreshTimer.value) {
       refreshInterval.value = setInterval(() => {
-         if (!isQuering.value)
+         if (!isQuering.value && !editsCount.value)
             reloadTable();
       }, autorefreshTimer.value * 1000);
    }
@@ -658,12 +677,12 @@ const updateFilters = (clausoles: string[]) => {
 };
 
 /** Filters the data by `state`: the popover draft follows the applied filters */
-const applyFilters = (state: TableFilterState) => {
+const applyFilters = (state: TableFilterState) => guardEdits(() => {
    const hasConditions = state.mode === 'raw' ? !!state.raw.trim() : state.rows.length > 0;
    appliedFilters.value = hasConditions ? cloneFilterState(state) : emptyFilterState();
    draftFilters.value = cloneFilterState(appliedFilters.value);
    updateFilters(filterStateToWhere(appliedFilters.value, knownFields.value, props.connection.client));
-};
+});
 
 const openFilterPopover = (focusRow: number = null) => {
    columnsPopup.close();
@@ -750,7 +769,7 @@ const filterByValue = ({ field, op, value }: { field: string; op: TableFilterOpe
 const reloadListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
    if (props.isActive && !hasModalOpen)
-      reloadTable();
+      guardEdits(reloadTable);
 };
 
 const openFilterListener = () => {

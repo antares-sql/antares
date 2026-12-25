@@ -6,7 +6,7 @@
       :class="{'small-select': size === 'small'}"
       :value="currentValue"
       dropdown-class="select-sm"
-      dropdown-container=".workspace-query-results > .vscroll"
+      dropdown-container=".workspace-query-results .vscroll"
       @change="onChange"
       @blur="emit('blur')"
    />

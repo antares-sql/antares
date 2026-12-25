@@ -1,8 +1,9 @@
 import { QueryParams } from 'common/interfaces/antares';
 import { DataFileParams, ParquetExportParams, RowsExportParams, RowsSource } from 'common/interfaces/dataFiles';
 import { DataSummaryParams } from 'common/interfaces/dataSummary';
-import { FileImportParams, InsertRowsParams, TableFromImportParams } from 'common/interfaces/tableApis';
+import { FileImportParams, InsertRowsParams, TableFromImportParams, TableRowsUpdateParams } from 'common/interfaces/tableApis';
 import { changesData } from 'common/libs/sqlStatementSummary';
+import { uidGen } from 'common/libs/uidGen';
 import { ipcMain } from 'electron';
 import * as fs from 'fs';
 
@@ -15,6 +16,7 @@ import { DatabaseClient, hasCapability, requireCapability, tableHasTransactions 
 import { formatValue, rowValueCondition, rowValueLiteral } from '../libs/db/core/formatValue';
 import { displayRow, generateRowValues, loadForeignSamples, toSqlRow } from '../libs/fakeRows';
 import { validateSender } from '../libs/misc/validateSender';
+import { previewRowUpdates, updateTableRows } from '../libs/rowEdits';
 import { assertNotBusy, busyEnvelope } from '../libs/tasks/busyGuard';
 import { TaskRegistry, taskRegistry } from '../libs/tasks/TaskRegistry';
 import { createHandle, IpcMainLike } from './handle';
@@ -170,6 +172,14 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
          return { status: 'error', response: err.toString() };
       }
    });
+
+   /** The changed cells of the grid, saved together: all of them or none */
+   handle('update-table-rows', async (params: TableRowsUpdateParams) => {
+      assertNotBusy(tasks, 'update-table-rows', params);
+      return await updateTableRows(connections[params.uid], params, { tabUid: uidGen('T'), readFile: fs.readFileSync });
+   });
+
+   handle('preview-table-rows-update', (params: TableRowsUpdateParams) => previewRowUpdates(connections[params.uid], params));
 
    ipc.handle('delete-table-rows', async (event, params) => {
       if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };

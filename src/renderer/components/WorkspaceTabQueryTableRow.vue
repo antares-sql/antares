@@ -20,7 +20,7 @@
          class="td p-0"
          role="gridcell"
          :aria-selected="selectedCell === cKey"
-         :class="{selected: selectedCell === cKey, 'is-numeric': isNumericType(fields[cKey]?.type)}"
+         :class="{selected: selectedCell === cKey, 'is-changed': edits?.[cKey], 'is-numeric': isNumericType(fields[cKey]?.type)}"
          @click="selectRow($event, cKey)"
 
          @contextmenu.prevent="openContext($event, {
@@ -286,6 +286,7 @@ import { useBusyElements } from '@/composables/useBusyElements';
 import { useFilters } from '@/composables/useFilters';
 import { CELL_TEXT_LENGTH, formatCellValue } from '@/libs/cellText';
 import { columnTypeClass } from '@/libs/columnType';
+import { RowEdits } from '@/libs/rowEdits';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
@@ -305,6 +306,8 @@ const props = defineProps({
    elementType: { type: String, default: 'table' },
    selected: { type: Boolean, default: false },
    selectedCell: { type: String, default: null },
+   /** Cells of the row changed and not saved yet */
+   edits: { type: Object as Prop<RowEdits>, default: null },
    /** Number shown in the first column, null without row numbers */
    rowNumber: { type: Number, default: null },
    /** Keys of the hidden columns */
@@ -463,8 +466,9 @@ const editON = async (field: string) => {
    }
    if (props.fields[field]?.generated) return; // Computed by the database
 
-   const content = props.row[field];
    const type = props.fields[field].type.toUpperCase();
+   // A changed binary cell holds the path of its new file: its editor shows the content still in the database
+   const content = BLOB.includes(type) && props.edits?.[field] ? props.edits[field].original as string : props.row[field];
 
    if (BINARY.includes(type)) return;
 

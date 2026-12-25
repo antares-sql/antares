@@ -54,6 +54,8 @@ export const useSettingsStore = defineStore('settings', {
       dataTabLimit: settingsStore.get('data_tab_limit', 1000) as number,
       /** Values of the data grids colored by their data type (strings, numbers, dates...) */
       dataTypeColors: settingsStore.get('data_type_colors', true) as boolean,
+      /** Changed cells wait to be saved together, after a review; off: each one is saved as soon as it's left */
+      confirmRowEdits: settingsStore.get('confirm_row_edits', true) as boolean,
       /** Results grids show the number of each row in a first column */
       showRowNumbers: settingsStore.get('show_row_numbers', false) as boolean,
       /** Alignment of the values of numeric columns in the results grids */
@@ -119,6 +121,10 @@ export const useSettingsStore = defineStore('settings', {
       changeDataTypeColors (enabled: boolean) {
          this.dataTypeColors = enabled;
          settingsStore.set('data_type_colors', this.dataTypeColors);
+      },
+      changeConfirmRowEdits (enabled: boolean) {
+         this.confirmRowEdits = enabled;
+         settingsStore.set('confirm_row_edits', this.confirmRowEdits);
       },
       changeShowRowNumbers (enabled: boolean) {
          this.showRowNumbers = enabled;
@@ -300,6 +306,7 @@ export const useSettingsStore = defineStore('settings', {
             keepErrorNotifications: this.changeKeepErrorNotifications,
             dataTabLimit: this.changePageSize,
             dataTypeColors: this.changeDataTypeColors,
+            confirmRowEdits: this.changeConfirmRowEdits,
             showRowNumbers: this.changeShowRowNumbers,
             numberAlignment: this.changeNumberAlignment,
             queryResultsLimit: this.changeQueryResultsLimit,

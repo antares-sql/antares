@@ -235,6 +235,22 @@
                                  <div class="form-group column col-12">
                                     <div class="col-5 col-sm-12">
                                        <label class="form-label">
+                                          {{ t('application.confirmRowEdits') }}
+                                       </label>
+                                    </div>
+                                    <div class="col-3 col-sm-12">
+                                       <label class="form-switch d-inline-block" @click.prevent="changeConfirmRowEdits(!confirmRowEdits)">
+                                          <input type="checkbox" :checked="confirmRowEdits">
+                                          <i class="form-icon" />
+                                       </label>
+                                    </div>
+                                    <div class="col-4 col-sm-12 px-2 p-vcentered">
+                                       <small class="d-block text-gray settings-hint">{{ t('application.confirmRowEditsHint') }}</small>
+                                    </div>
+                                 </div>
+                                 <div class="form-group column col-12">
+                                    <div class="col-5 col-sm-12">
+                                       <label class="form-label">
                                           {{ t('application.showRowNumbers') }}
                                        </label>
                                     </div>
@@ -440,6 +456,7 @@ const {
    notificationsTimeout,
    keepErrorNotifications,
    dataTypeColors,
+   confirmRowEdits,
    showRowNumbers,
    numberAlignment,
    restoreTabs
@@ -455,6 +472,7 @@ const {
    changeKeepErrorNotifications,
    changeDefaultCopyType,
    changeDataTypeColors,
+   changeConfirmRowEdits,
    changeShowRowNumbers,
    changeNumberAlignment
 } = settingsStore;

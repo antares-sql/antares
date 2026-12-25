@@ -76,6 +76,7 @@ export const PORTABLE_SETTINGS = [
    'keepErrorNotifications',
    'dataTabLimit',
    'dataTypeColors',
+   'confirmRowEdits',
    'showRowNumbers',
    'numberAlignment',
    'queryResultsLimit',

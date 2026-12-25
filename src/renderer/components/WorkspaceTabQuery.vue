@@ -592,6 +592,8 @@
             mode="query"
             @hard-sort="sortResults"
             @update-field="updateField"
+            @update-rows="updateRows"
+            @edits-change="onEditsChange"
             @delete-selected="deleteSelected"
             @export-all="exportAllRows"
          />
@@ -856,6 +858,8 @@ const {
    queryTable,
    isQuering,
    updateField,
+   updateRows,
+   guardEdits,
    deleteSelected
 } = useResultTables(props.connection.uid, reloadTable);
 
@@ -1023,8 +1027,27 @@ watch(() => props.tab.content, () => {
 });
 
 watch(isChanged, (val) => {
-   setUnsavedChanges({ uid: props.connection.uid, tUid: props.tabUid, isChanged: val });
+   changedBesideEdits = val;
+   setUnsavedChanges({ uid: props.connection.uid, tUid: props.tabUid, isChanged: val || editsCount.value > 0 });
 });
+
+/** Cells of the results changed and not saved yet: reading the rows again would lose them */
+const editsCount = ref(0);
+/** The tab has other unsaved changes: its file, or a transaction to commit */
+let changedBesideEdits = false;
+
+const onEditsChange = (count: number) => {
+   if (count && !editsCount.value) changedBesideEdits = !!props.tab.isChanged;
+   if (!!count !== !!editsCount.value)
+      setUnsavedChanges({ uid: props.connection.uid, tUid: props.tabUid, isChanged: !!count || changedBesideEdits });
+   editsCount.value = count;
+};
+
+/** After a commit or a rollback */
+const transactionEnded = () => {
+   changedBesideEdits = false;
+   setUnsavedChanges({ uid: props.connection.uid, tUid: props.tabUid, isChanged: editsCount.value > 0 });
+};
 
 /**
  * Runs a query of the editor, or (`rerun`) the last one again sorted by a column of its result: the result
@@ -1035,6 +1058,10 @@ watch(isChanged, (val) => {
 const runQuery = async (query: string, { rerun = false, sort, exact = false }: { rerun?: boolean; sort?: QuerySort; exact?: boolean } = {}) => {
    if (!query || isQuering.value || aiConfirm.value || busyConfirm.value) return;
    if (warnTabConnectionBusy()) return;
+   if (queryTable.value?.editsCount) {
+      guardEdits(() => runQuery(query, { rerun, sort, exact }));
+      return;
+   }
 
    if (executeSelected.value && !rerun && !exact) {
       const selectedQuery = queryEditor.value.getSelectedText();
@@ -1306,6 +1333,11 @@ const explainQuery = async ({ analyze = false, query: given = null as string, co
       return;
    }
 
+   if (queryTable.value?.editsCount) {
+      guardEdits(() => explainQuery({ analyze, confirmed: true, query }));
+      return;
+   }
+
    const byKeyboard = isKeyboardModality();
    isQuering.value = true;
    clearTabData();
@@ -1487,11 +1519,11 @@ const selectQuery = (sql: string) => {
    isHistoryOpen.value = false;
 };
 
-const clear = () => {
+const clear = () => guardEdits(() => {
    if (queryEditor.value)
       queryEditor.value.setValue('');
    clearTabData();
-};
+});
 
 const downloadTable = (format: RowsExportFormat) => {
    queryTable.value.downloadTable(format, `${props.tab.type}-${props.tab.index}`);
@@ -1567,7 +1599,7 @@ const commitTab = async () => {
       };
 
       await Schema.commitTab(params);
-      setUnsavedChanges({ uid: props.connection.uid, tUid: props.tabUid, isChanged: false });
+      transactionEnded();
       addNotification({ status: 'success', message: t('general.actionSuccessful', { action: 'COMMIT' }) });
    }
    catch (err) {
@@ -1587,7 +1619,7 @@ const rollbackTab = async () => {
       };
 
       await Schema.rollbackTab(params);
-      setUnsavedChanges({ uid: props.connection.uid, tUid: props.tabUid, isChanged: false });
+      transactionEnded();
       addNotification({ status: 'success', message: t('general.actionSuccessful', { action: 'ROLLBACK' }) });
    }
    catch (err) {
@@ -1663,7 +1695,8 @@ const saveFileAsListener = () => {
 
 const saveContentListener = () => {
    const hasModalOpen = !!document.querySelectorAll('.modal.active').length;
-   if (props.isActive && !hasModalOpen && filePath)
+   // The changed cells of the results have the same shortcut, unless the focus is in the editor
+   if (props.isActive && !hasModalOpen && filePath && !queryTable.value?.canSaveEdits())
       saveFile();
 };
 

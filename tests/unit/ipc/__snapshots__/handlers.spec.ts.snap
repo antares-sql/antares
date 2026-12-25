@@ -101,6 +101,7 @@ exports[`IPC handlers > registers every channel once 1`] = `
   "measure-import-file",
   "preview-data-file",
   "preview-import-file",
+  "preview-table-rows-update",
   "raw-query",
   "rollback-tab",
   "ssh-config-hosts",
@@ -111,6 +112,7 @@ exports[`IPC handlers > registers every channel once 1`] = `
   "truncate-table",
   "update-schema",
   "update-table-cell",
+  "update-table-rows",
   "use-schema",
 ]
 `;

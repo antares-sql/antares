@@ -1,7 +1,7 @@
 import { AlterTableParams, CreateTableParams, IpcResponse } from 'common/interfaces/antares';
 import { DataFileParams, DataFilePreview, ParquetExportParams, RowsExportParams, TableFromFileParams } from 'common/interfaces/dataFiles';
 import { DataSummary, DataSummaryParams } from 'common/interfaces/dataSummary';
-import { FileImportParams, InsertRowsParams, TableFromImportParams } from 'common/interfaces/tableApis';
+import { FileImportParams, InsertRowsParams, TableFromImportParams, TableRowsUpdateParams } from 'common/interfaces/tableApis';
 import { ipcRenderer } from 'electron';
 
 import { unproxify } from '../libs/unproxify';
@@ -73,6 +73,16 @@ export default class {
       field: string;
    }): Promise<IpcResponse> {
       return ipcRenderer.invoke('update-table-cell', unproxify(params));
+   }
+
+   /** The changed cells of the grid, in one transaction. `reload`: the stored values can differ from the ones shown */
+   static updateTableRows (params: TableRowsUpdateParams): Promise<IpcResponse<{ reload: boolean }>> {
+      return ipcRenderer.invoke('update-table-rows', unproxify(params));
+   }
+
+   /** The statements that `updateTableRows` would run */
+   static previewTableRowsUpdate (params: TableRowsUpdateParams): Promise<IpcResponse<string[]>> {
+      return ipcRenderer.invoke('preview-table-rows-update', unproxify(params));
    }
 
    static deleteTableRows (params: {

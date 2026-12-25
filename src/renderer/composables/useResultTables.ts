@@ -1,4 +1,4 @@
-import { TableDeleteParams, TableUpdateParams } from 'common/interfaces/tableApis';
+import { TableDeleteParams, TableRowsUpdateParams, TableUpdateParams } from 'common/interfaces/tableApis';
 import { Component, Ref, ref } from 'vue';
 
 import { useBusyElements } from '@/composables/useBusyElements';
@@ -16,6 +16,11 @@ export function useResultTables (uid: string, reloadTable: () => void) {
       copyTable: (format: ExportFormat, fileName: string) => void;
       resultsetIndex: number;
       applyUpdate: (payload: TableUpdateParams) => void;
+      editsSaved: () => void;
+      guardEdits: (action: () => void) => void;
+      canSaveEdits: () => boolean;
+      /** Changed cells not saved yet */
+      editsCount: number;
    }> = ref(null);
    const isQuering = ref(false);
    const { busyReason } = useBusyElements();
@@ -54,6 +59,35 @@ export function useResultTables (uid: string, reloadTable: () => void) {
       isQuering.value = false;
    }
 
+   /** The changed cells of the grid, saved together. After an error they stay in the grid, to be corrected */
+   async function updateRows (params: TableRowsUpdateParams) {
+      if (isBusy(params)) return;
+      isQuering.value = true;
+
+      let reload = false;
+      try {
+         const { status, response } = await Tables.updateTableRows(params);
+         if (status === 'success') {
+            queryTable.value.editsSaved();
+            reload = response.reload;
+         }
+         else
+            addNotification({ status: 'error', message: String(response) });
+      }
+      catch (err) {
+         addNotification({ status: 'error', message: err.stack });
+      }
+
+      isQuering.value = false;
+      if (reload) reloadTable();
+   }
+
+   /** Runs an action that reads the rows again: asks first when some changed cells are not saved */
+   const guardEdits = (action: () => void) => {
+      if (queryTable.value) queryTable.value.guardEdits(action);
+      else action();
+   };
+
    async function deleteSelected (payload: TableDeleteParams) {
       if (isBusy(payload)) return;
       isQuering.value = true;
@@ -82,6 +116,8 @@ export function useResultTables (uid: string, reloadTable: () => void) {
       queryTable,
       isQuering,
       updateField,
+      updateRows,
+      guardEdits,
       deleteSelected
    };
 }

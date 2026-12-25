@@ -21,6 +21,7 @@ const params: Record<string, Record<string, unknown>> = {
    'truncate-table': { uid: 'my', schema: 's', table: 't' },
    'drop-table': { uid: 'my', schema: 's', table: 't' },
    'update-table-cell': { uid: 'my', schema: 's', table: 't', primary: 'id', id: 1, field: 'a', type: 'VARCHAR', content: 'x', row: {} },
+   'update-table-rows': { uid: 'my', schema: 's', table: 't', primary: 'id', rows: [{ id: 1, orgRow: { id: 1 }, cells: [{ field: 'a', type: 'VARCHAR', content: 'x' }] }] },
    'delete-table-rows': { uid: 'my', schema: 's', table: 't', primary: 'id', rows: [{ id: 1 }] },
    'insert-table-fake-rows': { uid: 'my', schema: 's', table: 't', row: {}, repeat: 1, fields: {} },
    'import-table-file': { uid: 'my', schema: 's', table: 't', row: {}, fields: {}, locale: 'en', file: { file: 'x.csv' } },

@@ -240,7 +240,7 @@ A list on the left that picks what the rest of the view shows (settings sections
 - Column widths come from the titles and the loaded rows, never from the rendered ones ([useColumnWidths.ts](src/renderer/composables/useColumnWidths.ts)): they don't change while scrolling. The border of a column resizes it (drag) or fits it to its content (double click).
 - Cells: `0.7rem`, ellipsis, the value colored by data type, `NULL` shown distinctly.
 - A few rows to read in a dialog (previews, summaries) use [BaseDataTable.vue](src/renderer/components/BaseDataTable.vue): the look of the results, with the same settings (colors by data type, numbers alignment). Never style another table for data.
-- Editing happens in place. Pending changes are highlighted until saved or cleared.
+- Editing happens in place. Pending changes are highlighted until saved or cleared: the changed cells are saved together from a bar under the grid (setting *Confirm data changes*). An action that reads the rows again goes through `guardEdits()` first.
 
 ### Status indicators
 

@@ -17,6 +17,23 @@ export interface TableUpdateParams {
    row?: Record<string, any>;
 }
 
+/** Changed cells of a row, saved together */
+export interface RowChanges {
+   /** Original value of the key, when the table has a single-column one */
+   id: unknown;
+   /** Original values, to find the row without a key */
+   orgRow: Record<string, unknown>;
+   cells: { field: string; type: string; content: unknown }[];
+}
+
+export interface TableRowsUpdateParams {
+   uid: string;
+   schema: string;
+   table: string;
+   primary?: string;
+   rows: RowChanges[];
+}
+
 export interface TableDeleteParams {
    uid: string;
    schema: string;

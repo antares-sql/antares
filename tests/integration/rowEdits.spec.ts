@@ -152,6 +152,35 @@ for (const engine of getTestEngines()) {
          expect(await labels()).toEqual(['d', 'c']);
       });
 
+      it('saves the changed cells of the grid together, or none of them', async () => {
+         const cell = (content: unknown) => [{ field: 'row-label', type: 'VARCHAR', content }];
+         const saved = await ipc.invoke('update-table-rows', {
+            uid,
+            schema,
+            table: TABLE,
+            primary: 'row-id',
+            rows: [{ id: 1, orgRow: {}, cells: cell('it\'s') }, { id: null, orgRow: { 'row-id': 2, 'row-label': 'd' }, cells: cell('z') }]
+         });
+         expect(saved).toEqual({ status: 'success', response: { reload: true } });
+         expect(await labels()).toEqual(['z', 'it\'s']);
+
+         // The second row takes the key of the first one: refused, and the first change is undone
+         const refused = await ipc.invoke('update-table-rows', {
+            uid,
+            schema,
+            table: TABLE,
+            primary: 'row-id',
+            rows: [{ id: 1, orgRow: {}, cells: cell('lost') }, { id: 2, orgRow: {}, cells: [{ field: 'row-id', type: 'INTEGER', content: 1 }] }]
+         });
+         expect(refused).toMatchObject({ status: 'error' });
+         expect(await labels()).toEqual(['z', 'it\'s']);
+
+         await ipc.invoke('update-table-rows', {
+            uid, schema, table: TABLE, primary: 'row-id', rows: [{ id: 1, orgRow: {}, cells: cell('c') }, { id: 2, orgRow: {}, cells: cell('d') }]
+         });
+         expect(await labels()).toEqual(['d', 'c']);
+      });
+
       it('deletes rows by primary key and by row values', async () => {
          const byKey = await ipc.invoke('delete-table-rows', { uid, schema, table: TABLE, primary: 'row-id', field: 'row-id', rows: [{ 'row-id': 1 }] });
          expect(byKey).toMatchObject({ status: 'success' });

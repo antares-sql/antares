@@ -315,6 +315,12 @@
           border-color: var(--grid-border);
           border-radius: 1px;
 
+          // Changed and not saved yet: the bar on its side tells it apart also without colors
+          &.is-changed {
+            box-shadow: inset 3px 0 0 0 var(--warning);
+            background-color: color-mix(in srgb, var(--warning) 18%, transparent);
+          }
+
           // Also while edited: the cell draws its highlight, not the input, that is only as tall as the text
           &:focus,
           &.selected,

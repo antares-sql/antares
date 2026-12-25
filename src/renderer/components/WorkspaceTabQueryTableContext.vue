@@ -171,6 +171,19 @@
          </span>
       </div>
       <div
+         v-if="selectedRows.length === 1 && isChanged"
+         class="context-element"
+         @click="restoreCell"
+      >
+         <span class="d-flex">
+            <BaseIcon
+               icon-name="restore"
+               class="mr-1 mt-1"
+               :size="18"
+            /> {{ t('database.restoreCell') }}
+         </span>
+      </div>
+      <div
          v-if="selectedRows.length === 1 && foreignKey && selectedCell.value !== null"
          class="context-element"
          @click="goToForeignKey"
@@ -222,13 +235,16 @@ const props = defineProps({
    selectedRows: Array,
    selectedCell: Object,
    keyUsage: Array as Prop<QueryForeign[]>,
-   mode: String as Prop<'table' | 'query'>
+   mode: String as Prop<'table' | 'query'>,
+   /** The cell has a new value not saved yet */
+   isChanged: Boolean
 });
 
 const emit = defineEmits([
    'show-delete-modal',
    'close-context',
    'set-null',
+   'restore-cell',
    'copy-cell',
    'copy-row',
    'duplicate-row',
@@ -346,6 +362,11 @@ const closeContext = () => {
 
 const setNull = () => {
    emit('set-null');
+   closeContext();
+};
+
+const restoreCell = () => {
+   emit('restore-cell');
    closeContext();
 };
 

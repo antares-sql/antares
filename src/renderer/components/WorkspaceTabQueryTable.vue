@@ -1,230 +1,257 @@
 <template>
-   <div
-      ref="tableWrapper"
-      class="vscroll no-outline"
-      :class="{ 'no-type-colors': !dataTypeColors, 'numbers-right': numberAlignment === 'right' }"
-      tabindex="0"
-      :style="{ 'height': resultsSize + 'px' }"
-      @blur="deselectRows"
-      @focus="hasFocus = true"
-      @keyup.delete="showDeleteConfirmModal"
-      @keydown.esc="deselectRows"
-   >
-      <TableContext
-         v-if="isContext"
-         :context-event="contextEvent"
-         :selected-rows="selectedRows"
-         :selected-cell="selectedCell"
-         :key-usage="keyUsage"
-         :mode="mode"
-         @show-delete-modal="showDeleteConfirmModal"
-         @set-null="setNull"
-         @copy-cell="copyCell"
-         @fill-cell="fillCell"
-         @copy-row="copyRow"
-         @duplicate-row="duplicateRow"
-         @go-to-foreign-key="goToForeignKey"
-         @filter-by-value="emit('filter-by-value', $event)"
-         @close-context="closeContext"
-      />
-      <HeaderContext
-         v-if="headerContext"
-         :context-event="headerContext.event"
-         :can-choose-columns="hiddenColumns !== null"
-         :can-hide="visibleFieldsCount > 1"
-         :has-hidden="hiddenSet.size > 0"
-         @action="onHeaderAction"
-         @close-context="headerContext = null"
-      />
-      <ul
-         v-if="resultsWithRows.length > 1"
-         v-tablist="t('general.results')"
-         class="tab tab-block result-tabs"
+   <div>
+      <div
+         ref="tableWrapper"
+         class="vscroll no-outline"
+         :class="{ 'no-type-colors': !dataTypeColors, 'numbers-right': numberAlignment === 'right' }"
+         tabindex="0"
+         :style="{ 'height': gridHeight + 'px' }"
+         @blur="deselectRows"
+         @focus="hasFocus = true"
+         @keyup.delete="showDeleteConfirmModal"
+         @keydown.esc="deselectRows"
       >
-         <li
-            v-for="(result, index) in resultsWithRows"
-            :key="index"
-            class="tab-item"
-            :class="{ 'active': resultsetIndex === index }"
-            @click="selectResultset(index)"
+         <TableContext
+            v-if="isContext"
+            :context-event="contextEvent"
+            :selected-rows="selectedRows"
+            :selected-cell="selectedCell"
+            :key-usage="keyUsage"
+            :mode="mode"
+            :is-changed="!!cellEdits[selectedCell?.id]?.[selectedCell?.orgField]"
+            @show-delete-modal="showDeleteConfirmModal"
+            @restore-cell="restoreCell"
+            @set-null="setNull"
+            @copy-cell="copyCell"
+            @fill-cell="fillCell"
+            @copy-row="copyRow"
+            @duplicate-row="duplicateRow"
+            @go-to-foreign-key="goToForeignKey"
+            @filter-by-value="emit('filter-by-value', $event)"
+            @close-context="closeContext"
+         />
+         <HeaderContext
+            v-if="headerContext"
+            :context-event="headerContext.event"
+            :can-choose-columns="hiddenColumns !== null"
+            :can-hide="visibleFieldsCount > 1"
+            :has-hidden="hiddenSet.size > 0"
+            @action="onHeaderAction"
+            @close-context="headerContext = null"
+         />
+         <ul
+            v-if="resultsWithRows.length > 1"
+            v-tablist="t('general.results')"
+            class="tab tab-block result-tabs"
          >
-            <a>{{ result.fields ? result.fields[0]?.tableAlias ?? result.fields[0]?.table : `${t('general.results')} #${index}` }} ({{ result.rows.length }})</a>
-         </li>
-      </ul>
-      <div
-         class="text-assistive"
-         aria-live="polite"
-         aria-atomic="true"
-      >
-         {{ cellAnnouncement }}
-      </div>
-      <div
-         ref="table"
-         class="table table-hover data-grid"
-         role="grid"
-         :aria-label="t('general.results')"
-         :aria-rowcount="sortedResults.length + 1"
-         :aria-colcount="visibleFieldsCount + (showRowNumbers ? 1 : 0)"
-      >
-         <div class="thead">
-            <div class="tr" role="row">
-               <div
-                  v-if="showRowNumbers"
-                  class="th row-number"
-                  role="columnheader"
-                  :aria-label="t('application.rowNumber')"
-               >
-                  <div>#</div>
-               </div>
-               <div
-                  v-for="(field, index) in filteredFields"
-                  v-show="!hiddenSet.has(field.name)"
-                  :key="index"
-                  class="th c-hand"
-                  :class="{ 'is-numeric': isNumericType(field.type) }"
-                  role="columnheader"
-                  :aria-sort="ariaSort(field)"
-                  :title="`${field.alias || field.name}\n${field.type} ${fieldLength(field) ? `(${fieldLength(field)})` : ''}`"
-               >
-                  <button
-                     v-if="hiddenRuns.before[field.name]"
-                     type="button"
-                     class="hidden-columns-marker hidden-columns-marker-before"
-                     :title="hiddenMarkerLabel(hiddenRuns.before[field.name])"
-                     :aria-label="hiddenMarkerLabel(hiddenRuns.before[field.name])"
-                     @click.stop="showColumns(hiddenRuns.before[field.name])"
-                  >
-                     {{ hiddenRuns.before[field.name].length }}
-                  </button>
+            <li
+               v-for="(result, index) in resultsWithRows"
+               :key="index"
+               class="tab-item"
+               :class="{ 'active': resultsetIndex === index }"
+               @click="selectResultset(index)"
+            >
+               <a>{{ result.fields ? result.fields[0]?.tableAlias ?? result.fields[0]?.table : `${t('general.results')} #${index}` }} ({{ result.rows.length }})</a>
+            </li>
+         </ul>
+         <div
+            class="text-assistive"
+            aria-live="polite"
+            aria-atomic="true"
+         >
+            {{ cellAnnouncement }}
+         </div>
+         <div
+            ref="table"
+            class="table table-hover data-grid"
+            role="grid"
+            :aria-label="t('general.results')"
+            :aria-rowcount="sortedResults.length + 1"
+            :aria-colcount="visibleFieldsCount + (showRowNumbers ? 1 : 0)"
+         >
+            <div class="thead">
+               <div class="tr" role="row">
                   <div
-                     class="column-resizable"
-                     :style="{ width: columnWidths[index] ? `${columnWidths[index]}px` : undefined }"
-                     :class="{
-                        'has-marker-before': hiddenRuns.before[field.name],
-                        'has-marker-after': hiddenRuns.after.length && field.name === lastVisibleField
-                     }"
+                     v-if="showRowNumbers"
+                     class="th row-number"
+                     role="columnheader"
+                     :aria-label="t('application.rowNumber')"
                   >
+                     <div>#</div>
+                  </div>
+                  <div
+                     v-for="(field, index) in filteredFields"
+                     v-show="!hiddenSet.has(field.name)"
+                     :key="index"
+                     class="th c-hand"
+                     :class="{ 'is-numeric': isNumericType(field.type) }"
+                     role="columnheader"
+                     :aria-sort="ariaSort(field)"
+                     :title="`${field.alias || field.name}\n${field.type} ${fieldLength(field) ? `(${fieldLength(field)})` : ''}`"
+                  >
+                     <button
+                        v-if="hiddenRuns.before[field.name]"
+                        type="button"
+                        class="hidden-columns-marker hidden-columns-marker-before"
+                        :title="hiddenMarkerLabel(hiddenRuns.before[field.name])"
+                        :aria-label="hiddenMarkerLabel(hiddenRuns.before[field.name])"
+                        @click.stop="showColumns(hiddenRuns.before[field.name])"
+                     >
+                        {{ hiddenRuns.before[field.name].length }}
+                     </button>
                      <div
-                        v-button
-                        class="table-column-title"
-                        @click="sort(field)"
-                        @contextmenu.prevent="openHeaderContext($event, field)"
+                        class="column-resizable"
+                        :style="{ width: columnWidths[index] ? `${columnWidths[index]}px` : undefined }"
+                        :class="{
+                           'has-marker-before': hiddenRuns.before[field.name],
+                           'has-marker-after': hiddenRuns.after.length && field.name === lastVisibleField
+                        }"
                      >
                         <div
-                           v-if="field.key"
-                           class="table-column-key"
-                           :title="keyName(field.key)"
+                           v-button
+                           class="table-column-title"
+                           @click="sort(field)"
+                           @contextmenu.prevent="openHeaderContext($event, field)"
                         >
+                           <div
+                              v-if="field.key"
+                              class="table-column-key"
+                              :title="keyName(field.key)"
+                           >
+                              <BaseIcon
+                                 icon-name="key"
+                                 :size="14"
+                                 class="column-key c-help mr-1"
+                                 :class="`key-${field.key}`"
+                              />
+                           </div>
+                           <span class="table-column-name">{{ field.alias || field.name }}</span>
                            <BaseIcon
-                              icon-name="key"
-                              :size="14"
-                              class="column-key c-help mr-1"
-                              :class="`key-${field.key}`"
+                              v-if="isSortable && currentSort[resultsetIndex]?.field === field.name || currentSort[resultsetIndex]?.field === `${field.tableAlias || field.table}.${field.name}`"
+                              :icon-name="currentSort[resultsetIndex].dir === 'asc' ? 'sort-asc' : 'sort-desc'"
+                              :size="18"
+                              class="sort-icon ml-1"
+                           />
+                           <BaseIcon
+                              v-else
+                              icon-name="minus"
+                              :size="18"
+                              class="sort-icon d-invisible"
                            />
                         </div>
-                        <span class="table-column-name">{{ field.alias || field.name }}</span>
-                        <BaseIcon
-                           v-if="isSortable && currentSort[resultsetIndex]?.field === field.name || currentSort[resultsetIndex]?.field === `${field.tableAlias || field.table}.${field.name}`"
-                           :icon-name="currentSort[resultsetIndex].dir === 'asc' ? 'sort-asc' : 'sort-desc'"
-                           :size="18"
-                           class="sort-icon ml-1"
-                        />
-                        <BaseIcon
-                           v-else
-                           icon-name="minus"
-                           :size="18"
-                           class="sort-icon d-invisible"
-                        />
                      </div>
+                     <button
+                        v-if="hiddenRuns.after.length && field.name === lastVisibleField"
+                        type="button"
+                        class="hidden-columns-marker hidden-columns-marker-after"
+                        :title="hiddenMarkerLabel(hiddenRuns.after)"
+                        :aria-label="hiddenMarkerLabel(hiddenRuns.after)"
+                        @click.stop="showColumns(hiddenRuns.after)"
+                     >
+                        {{ hiddenRuns.after.length }}
+                     </button>
+                     <!-- With the keyboard: "Fit width to content" in the menu of the title -->
+                     <div
+                        class="column-resizer"
+                        :class="{ active: resizedColumn === index }"
+                        aria-hidden="true"
+                        @pointerdown="startResize($event, index)"
+                        @mousedown.prevent
+                        @dblclick.stop="fitColumn(index)"
+                     />
                   </div>
-                  <button
-                     v-if="hiddenRuns.after.length && field.name === lastVisibleField"
-                     type="button"
-                     class="hidden-columns-marker hidden-columns-marker-after"
-                     :title="hiddenMarkerLabel(hiddenRuns.after)"
-                     :aria-label="hiddenMarkerLabel(hiddenRuns.after)"
-                     @click.stop="showColumns(hiddenRuns.after)"
-                  >
-                     {{ hiddenRuns.after.length }}
-                  </button>
-                  <!-- With the keyboard: "Fit width to content" in the menu of the title -->
-                  <div
-                     class="column-resizer"
-                     :class="{ active: resizedColumn === index }"
-                     aria-hidden="true"
-                     @pointerdown="startResize($event, index)"
-                     @mousedown.prevent
-                     @dblclick.stop="fitColumn(index)"
-                  />
                </div>
             </div>
+            <BaseVirtualScroll
+               v-if="resultsWithRows[resultsetIndex] && resultsWithRows[resultsetIndex].rows"
+               ref="resultTable"
+               :items="sortedResults"
+               :item-height="rowHeight"
+               class="tbody"
+               role="rowgroup"
+               :visible-height="gridHeight"
+               :scroll-element="scrollElement"
+            >
+               <template #default="{ items }">
+                  <WorkspaceTabQueryTableRow
+                     v-for="row in items"
+                     :key="row._antares_id"
+                     :item-height="rowHeight"
+                     :row="row"
+                     :row-number="showRowNumbers ? rowNumberOffset + rowIndexes.get(row._antares_id) + 1 : null"
+                     :fields="fieldsObj"
+                     :hidden-keys="hiddenKeys"
+                     :key-usage="keyUsage"
+                     :edits="cellEdits[row._antares_id]"
+                     :element-type="elementType"
+                     :class="{ 'selected': selectedRowsSet.has(row._antares_id) }"
+                     :selected="selectedRowsSet.has(row._antares_id)"
+                     :selected-cell="selectedRows.length === 1 && selectedRowsSet.has(row._antares_id) ? selectedField : null"
+                     @start-editing="isEditingRow = true"
+                     @stop-editing="isEditingRow = false"
+                     @select-row="selectRow"
+                     @update-field="updateField($event, row)"
+                     @contextmenu="contextMenu"
+                     @ctrl-click-cell="handleForeignKeyClick"
+                  />
+               </template>
+            </BaseVirtualScroll>
          </div>
-         <BaseVirtualScroll
-            v-if="resultsWithRows[resultsetIndex] && resultsWithRows[resultsetIndex].rows"
-            ref="resultTable"
-            :items="sortedResults"
-            :item-height="rowHeight"
-            class="tbody"
-            role="rowgroup"
-            :visible-height="resultsSize"
-            :scroll-element="scrollElement"
+
+         <ConfirmModal
+            v-if="isDeleteConfirmModal"
+            @confirm="deleteSelected"
+            @hide="hideDeleteConfirmModal"
          >
-            <template #default="{ items }">
-               <WorkspaceTabQueryTableRow
-                  v-for="row in items"
-                  :key="row._antares_id"
-                  :item-height="rowHeight"
-                  :row="row"
-                  :row-number="showRowNumbers ? rowNumberOffset + rowIndexes.get(row._antares_id) + 1 : null"
-                  :fields="fieldsObj"
-                  :hidden-keys="hiddenKeys"
-                  :key-usage="keyUsage"
-                  :element-type="elementType"
-                  :class="{ 'selected': selectedRowsSet.has(row._antares_id) }"
-                  :selected="selectedRowsSet.has(row._antares_id)"
-                  :selected-cell="selectedRows.length === 1 && selectedRowsSet.has(row._antares_id) ? selectedField : null"
-                  @start-editing="isEditingRow = true"
-                  @stop-editing="isEditingRow = false"
-                  @select-row="selectRow"
-                  @update-field="updateField($event, row)"
-                  @contextmenu="contextMenu"
-                  @ctrl-click-cell="handleForeignKeyClick"
-               />
+            <template #header>
+               <div class="d-flex">
+                  <BaseIcon
+                     icon-name="trash"
+                     class="mr-1"
+                     :size="24"
+                  />
+                  <span class="cut-text">{{ t('database.deleteRows', selectedRows.length) }}</span>
+               </div>
             </template>
-         </BaseVirtualScroll>
+            <template #body>
+               <div class="mb-2">
+                  {{ t('database.confirmToDeleteRows', selectedRows.length) }}
+               </div>
+            </template>
+         </ConfirmModal>
+
+         <ModalExportRows
+            v-if="exportRequest"
+            :format="exportRequest.format"
+            :shown="sortedResults.length"
+            :total="exportTotal"
+            :table="exportRequest.table"
+            :sql-chunks="!!customizations.exportByChunks"
+            @confirm="confirmExport"
+            @hide="exportRequest = null"
+         />
       </div>
-
-      <ConfirmModal
-         v-if="isDeleteConfirmModal"
-         @confirm="deleteSelected"
-         @hide="hideDeleteConfirmModal"
-      >
-         <template #header>
-            <div class="d-flex">
-               <BaseIcon
-                  icon-name="trash"
-                  class="mr-1"
-                  :size="24"
-               />
-               <span class="cut-text">{{ t('database.deleteRows', selectedRows.length) }}</span>
-            </div>
-         </template>
-         <template #body>
-            <div class="mb-2">
-               {{ t('database.confirmToDeleteRows', selectedRows.length) }}
-            </div>
-         </template>
-      </ConfirmModal>
-
-      <ModalExportRows
-         v-if="exportRequest"
-         :format="exportRequest.format"
-         :shown="sortedResults.length"
-         :total="exportTotal"
-         :table="exportRequest.table"
-         :sql-chunks="!!customizations.exportByChunks"
-         @confirm="confirmExport"
-         @hide="exportRequest = null"
+      <div v-if="editsCount" ref="changesBar">
+         <TableChanges
+            :count="editsCount"
+            :disabled="isQuering"
+            @save="saveEdits"
+            @discard="discardEdits"
+            @preview="previewParams = editsParams()"
+         />
+      </div>
+      <ModalRowChangesPreview
+         v-if="previewParams"
+         :params="previewParams"
+         :dialect="customizations.sqlDialect"
+         @save="saveEdits"
+         @hide="previewParams = null"
+      />
+      <ModalDiscardChanges
+         v-if="guardedAction"
+         :message="t('database.discardUnsavedRows')"
+         @confirm="runGuardedAction"
+         @close="guardedAction = null"
       />
    </div>
 </template>
@@ -234,13 +261,14 @@
 import { faker } from '@faker-js/faker';
 import { BLOB, DATE, DATETIME, LONG_TEXT, STRUCTURED_TEXT, TEXT, TIME } from 'common/fieldTypes';
 import { QueryForeign, QueryResult, TableField } from 'common/interfaces/antares';
-import { TableUpdateParams } from 'common/interfaces/tableApis';
+import { TableRowsUpdateParams, TableUpdateParams } from 'common/interfaces/tableApis';
 import { dateTimePattern, formatDateTime, isValidDateTime } from 'common/libs/dates';
 import { fakeValue as generateFakeValue } from 'common/libs/fakerCustom';
 import { isNumericType } from 'common/libs/numericType';
 import { plainNumber } from 'common/libs/plainNumber';
 import { escapeAndQuote } from 'common/libs/sqlUtils';
 import { uidGen } from 'common/libs/uidGen';
+import { ipcRenderer } from 'electron';
 import * as json2php from 'json2php';
 import { storeToRefs } from 'pinia';
 import { Component, computed, nextTick, onMounted, onUnmounted, onUpdated, Prop, Ref, ref, watch } from 'vue';
@@ -249,15 +277,20 @@ import { useI18n } from 'vue-i18n';
 import ConfirmModal from '@/components/BaseConfirmModal.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseVirtualScroll from '@/components/BaseVirtualScroll.vue';
+import ModalDiscardChanges from '@/components/ModalDiscardChanges.vue';
 import ModalExportRows from '@/components/ModalExportRows.vue';
+import ModalRowChangesPreview from '@/components/ModalRowChangesPreview.vue';
+import TableChanges from '@/components/WorkspaceTabQueryTableChanges.vue';
 import TableContext from '@/components/WorkspaceTabQueryTableContext.vue';
 import HeaderContext from '@/components/WorkspaceTabQueryTableHeaderContext.vue';
 import WorkspaceTabQueryTableRow from '@/components/WorkspaceTabQueryTableRow.vue';
 import { useColumnWidths } from '@/composables/useColumnWidths';
 import { useFillHeight } from '@/composables/useFillHeight';
 import { RowsExportFormat, RowsExportOptions } from '@/composables/useRowsExport';
+import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { fieldForKey } from '@/libs/charts/chartFields';
 import { copyText } from '@/libs/copyText';
+import { CellEdit, RowEdits, toRowChanges, withCellEdit } from '@/libs/rowEdits';
 import { columnsToShowOnly, hiddenColumnRuns, omitColumns } from '@/libs/tableColumns';
 import { unproxify } from '@/libs/unproxify';
 import { useNotificationsStore } from '@/stores/notifications';
@@ -273,7 +306,7 @@ const workspacesStore = useWorkspacesStore();
 const { getWorkspace, newTab } = workspacesStore;
 const { addNotification } = useNotificationsStore();
 
-const { dataTabLimit, defaultCopyType, dataTypeColors, showRowNumbers, numberAlignment } = storeToRefs(settingsStore);
+const { dataTabLimit, defaultCopyType, dataTypeColors, showRowNumbers, numberAlignment, confirmRowEdits } = storeToRefs(settingsStore);
 
 const props = defineProps({
    results: Array as Prop<QueryResult[]>,
@@ -302,6 +335,10 @@ const props = defineProps({
 
 const emit = defineEmits<{(e: 'update-field' | 'delete-selected' | 'hard-sort' | 'duplicate-row' | 'filter-by-value', payload: any): void;
    (e: 'update:hiddenColumns', columns: string[]): void;
+   /** Changed cells to save together: on success the parent calls `editsSaved` */
+   (e: 'update-rows', params: TableRowsUpdateParams): void;
+   /** Number of the changed cells not saved yet */
+   (e: 'edits-change', count: number): void;
    /** Every row of the source to a file, not only the ones of the grid: the parent knows the source */
    (e: 'export-all', format: RowsExportFormat, options: RowsExportOptions): void;
 }>();
@@ -310,6 +347,13 @@ const resultTable: Ref<Component & { updateWindow: () => void }> = ref(null);
 const tableWrapper: Ref<HTMLDivElement> = ref(null);
 const table: Ref<HTMLDivElement> = ref(null);
 const resultsSize = ref(0);
+const changesBar: Ref<HTMLDivElement> = ref(null);
+const changesBarHeight = ref(0);
+/** Cells changed and not saved yet, by _antares_id of their row: the grid shows the new values */
+const cellEdits: Ref<Record<string, RowEdits>> = ref({});
+const previewParams: Ref<TableRowsUpdateParams> = ref(null);
+/** What the user asked for and would lose the changed cells, until they confirm it */
+const guardedAction: Ref<() => void> = ref(null);
 const localResults: Ref<QueryResult<any>[]> = ref([]);
 const isContext = ref(false);
 const isDeleteConfirmModal = ref(false);
@@ -528,7 +572,110 @@ const { refresh: resizeResults } = useFillHeight(tableWrapper, height => {
 
 const refreshScroller = () => resizeResults();
 
+const editsCount = computed(() => Object.values(cellEdits.value).reduce((count, edits) => count + Object.keys(edits).length, 0));
+/** The bar of the changes takes its room from the grid: the rows don't move */
+const gridHeight = computed(() => Math.max(0, resultsSize.value - changesBarHeight.value));
+/** The changed cells wait to be saved together. Setting off: only the ones already changed do */
+const isStaging = computed(() => confirmRowEdits.value || editsCount.value > 0);
+
+const setRowEdits = (rowId: string, edits: RowEdits) => {
+   const all = { ...cellEdits.value };
+   if (Object.keys(edits).length) all[rowId] = edits;
+   else delete all[rowId];
+   cellEdits.value = all;
+};
+
+const stageEdit = (rowId: string, { field, key = field, type, content }: { field: string; key?: string; type: string; content: unknown }) => {
+   const row: any = localResults.value.find((lr: any) => lr._antares_id === rowId);
+   const edit: CellEdit = { field, type: type.toUpperCase(), content, original: row[key] };
+   const edits = withCellEdit(cellEdits.value[rowId] ?? {}, key, edit, fieldsObj.value[key]?.length);
+   row[key] = edits[key] ? content : cellEdits.value[rowId]?.[key]?.original ?? row[key];
+   setRowEdits(rowId, edits);
+};
+
+const restoreCell = () => {
+   const { id, orgField } = selectedCell.value;
+   const row: any = localResults.value.find((lr: any) => lr._antares_id === id);
+   const { [orgField]: edit, ...others } = cellEdits.value[id];
+   row[orgField] = edit.original;
+   setRowEdits(id, others);
+};
+
+const discardEdits = () => {
+   for (const row of localResults.value as any[]) {
+      const edits = cellEdits.value[row._antares_id];
+      for (const key in edits) row[key] = edits[key].original;
+   }
+   cellEdits.value = {};
+   focusGridFromKeyboard();
+};
+
+const editsParams = (): TableRowsUpdateParams => ({
+   uid: props.connUid,
+   primary: primaryField.value?.name,
+   schema: getSchema(resultsetIndex.value),
+   table: getTable(resultsetIndex.value),
+   rows: (localResults.value as any[])
+      .filter(row => cellEdits.value[row._antares_id])
+      .map(row => toRowChanges(row, cellEdits.value[row._antares_id], fieldsObj.value, getPrimaryValue))
+});
+
+const saveEdits = () => {
+   if (editsCount.value && !props.isQuering) emit('update-rows', editsParams());
+};
+
+/** The changed cells are in the database: the grid already shows them */
+const editsSaved = () => {
+   cellEdits.value = {};
+   focusGridFromKeyboard();
+};
+
+/** The bar goes away with its buttons: the focus of the keyboard goes back to the grid */
+const focusGridFromKeyboard = () => {
+   if (isKeyboardModality()) tableWrapper.value?.focus({ preventScroll: true });
+};
+
+/** Runs an action that reads the rows again: with changed cells not saved, only if the user agrees to lose them */
+const guardEdits = (action: () => void) => {
+   if (editsCount.value) guardedAction.value = action;
+   else action();
+};
+
+const runGuardedAction = () => {
+   const action = guardedAction.value;
+   guardedAction.value = null;
+   discardEdits();
+   action();
+};
+
+/** Save shortcut: in a query tab with the focus in the editor it saves the file instead */
+const canSaveEdits = () => editsCount.value > 0 && !document.activeElement?.closest('.cm-editor');
+
+const saveContentListener = async () => {
+   if (!props.isActive || document.querySelectorAll('.modal.active').length) return;
+   // The cell still open in its editor is saved too
+   if (isEditingRow.value) {
+      (document.activeElement as HTMLElement)?.blur();
+      await nextTick();
+   }
+   if (canSaveEdits()) saveEdits();
+};
+
+watch(editsCount, async (count, previous) => {
+   emit('edits-change', count);
+   if (!!count === !!previous) return;
+   await nextTick();
+   changesBarHeight.value = changesBar.value?.offsetHeight ?? 0;
+   await nextTick();
+   if (count) scrollToCell(scrollElement.value?.querySelector('.td.selected'));
+});
+
 const updateField = (payload: { field: string; key?: string; type: string; content: any }, row: { [key: string]: any }) => {
+   if (isStaging.value) {
+      stageEdit(row._antares_id, payload);
+      return;
+   }
+
    const orgRow: any = localResults.value.find((lr: any) => lr._antares_id === row._antares_id);
 
    Object.keys(orgRow).forEach(key => { // remap the row
@@ -651,7 +798,10 @@ const showDeleteConfirmModal = (e: any) => {
       return;
    if (selectedRows.value.length === 0) return;
 
-   isDeleteConfirmModal.value = true;
+   guardEdits(() => {
+      isDeleteConfirmModal.value = true;
+   });
+   isContext.value = false;
 };
 
 const hideDeleteConfirmModal = () => {
@@ -676,7 +826,11 @@ const deleteSelected = () => {
 };
 
 const setNull = () => {
-   const row = localResults.value.find((row: any) => selectedRowsSet.value.has(row._antares_id));
+   const row: any = localResults.value.find((row: any) => selectedRowsSet.value.has(row._antares_id));
+   if (isStaging.value) {
+      stageEdit(row._antares_id, { ...selectedCell.value, key: selectedCell.value.orgField, content: null });
+      return;
+   }
 
    const params = {
       primary: primaryField.value?.name,
@@ -783,7 +937,7 @@ const createHtmlTable = (tableData: Array<string[]>) => {
 };
 
 const fillCell = (event: { name: string; group: string; type: string }) => {
-   const row = localResults.value.find((row: any) => selectedRowsSet.value.has(row._antares_id));
+   const row: any = localResults.value.find((row: any) => selectedRowsSet.value.has(row._antares_id));
    let fakeValue;
    let datePrecision = '';
 
@@ -804,6 +958,11 @@ const fillCell = (event: { name: string; group: string; type: string }) => {
    }
    else if (TIME.includes(selectedCell.value.type))
       fakeValue = formatDateTime(fakeValue as Date | string | number, `HH:mm:ss${datePrecision}`);
+
+   if (isStaging.value) {
+      stageEdit(row._antares_id, { ...selectedCell.value, key: selectedCell.value.orgField, content: fakeValue });
+      return;
+   }
 
    const params = {
       primary: primaryField.value?.name,
@@ -892,6 +1051,8 @@ const selectAllRows = (e: KeyboardEvent) => {
 const deselectRows = (e: Event) => {
    // The context menu takes the focus when it opens: its actions work on the current selection
    if (e.type === 'blur' && isContext.value) return;
+   // Asking whether to lose the changed cells, before an action on the selected rows
+   if (guardedAction.value) return;
 
    if (!isEditingRow.value) {
       if (!isDeleteConfirmModal.value)
@@ -929,12 +1090,16 @@ const cellAnnouncement = computed(() => {
    const text = value === null || value === undefined
       ? 'NULL'
       : typeof value === 'object' && !(value instanceof Date) ? JSON.stringify(value) : String(value);
-   return `${selectedField.value}: ${text.slice(0, 200)}. ${t('database.row')} ${index + 1} / ${sortedResults.value.length}`;
+   const changed = cellEdits.value[selectedRows.value[0]]?.[selectedField.value] ? ` (${t('database.notSaved')})` : '';
+   return `${selectedField.value}: ${text.slice(0, 200)}${changed}. ${t('database.row')} ${index + 1} / ${sortedResults.value.length}`;
 });
 
 const sort = (field: TableField) => {
    if (!isSortable.value || props.isQuering) return;
+   guardEdits(() => sortBy(field));
+};
 
+const sortBy = (field: TableField) => {
    selectedRows.value = [];
    let fieldName = field.name;
    const hasTableInFieldname = Object.keys(localResults.value[0]).find(k => k !== '_antares_id').includes('.');
@@ -973,7 +1138,10 @@ const resetSort = () => {
 };
 
 const selectResultset = (index: number) => {
-   resultsetIndex.value = index;
+   if (index === resultsetIndex.value) return;
+   guardEdits(() => {
+      resultsetIndex.value = index;
+   });
 };
 
 /** Exports and copies hold what the grid shows: the hidden columns are left out */
@@ -1189,6 +1357,10 @@ const scrollToCell = (el: HTMLElement) => {
 
 defineExpose({
    applyUpdate,
+   editsSaved,
+   guardEdits,
+   canSaveEdits,
+   editsCount,
    refreshScroller,
    resetSort,
    resizeResults,
@@ -1198,6 +1370,7 @@ defineExpose({
 });
 
 watch(() => props.results, () => {
+   cellEdits.value = {};
    setLocalResults();
    resultsetIndex.value = 0;
    fitNewResults();
@@ -1218,10 +1391,12 @@ onUpdated(() => {
 
 onMounted(() => {
    window.addEventListener('keydown', onKey);
+   ipcRenderer.on('save-content', saveContentListener);
 });
 
 onUnmounted(() => {
    window.removeEventListener('keydown', onKey);
+   ipcRenderer.removeListener('save-content', saveContentListener);
 });
 
 </script>
