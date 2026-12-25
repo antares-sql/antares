@@ -10,6 +10,23 @@ describe('formatRows', () => {
          .toBe(`id;value;big\n1;0.0000001;15${'0'.repeat(20)}`);
    });
 
+   it('doubles the string delimiter inside CSV texts', () => {
+      const rows = [{ id: 1, text: 'say "hi"; it\'s ok' }];
+      expect(formatRows({ type: 'csv', content: rows, table: 't' }))
+         .toBe('id;text\n1;"say ""hi""; it\'s ok"');
+
+      const csvOptions = { header: false, fieldDelimiter: ',', linesTerminator: '\\n' };
+      expect(formatRows({ type: 'csv', content: rows, table: 't', csvOptions: { ...csvOptions, stringDelimiter: 'single' } }))
+         .toBe('1,\'say "hi"; it\'\'s ok\'');
+      expect(formatRows({ type: 'csv', content: rows, table: 't', csvOptions: { ...csvOptions, stringDelimiter: '' } }))
+         .toBe('1,say "hi"; it\'s ok');
+   });
+
+   it('writes JSON and array values of a CSV as JSON', () => {
+      expect(formatRows({ type: 'csv', content: [{ doc: { a: 1 }, tags: ['x', 'y;z'], none: null }], table: 't' }))
+         .toBe('doc;tags;none\n"{""a"":1}";"[""x"",""y;z""]";');
+   });
+
    it('writes Markdown numbers without scientific notation', () => {
       expect(formatRows({ type: 'md', content, table: 't' }).split('\n')[2])
          .toContain('| 0.0000001 |');

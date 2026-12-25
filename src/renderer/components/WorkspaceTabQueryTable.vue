@@ -719,16 +719,8 @@ const copyRow = (format: string) => {
       copyText(sqlInserts);
    }
    else if (format === 'csv') {
-      const csv = [];
       if (!Array.isArray(contentToCopy)) contentToCopy = [contentToCopy];
-
-      if (contentToCopy.length)
-         csv.push(Object.keys(contentToCopy[0]).join(';'));
-
-      for (const row of contentToCopy)
-         csv.push(Object.values(row).map(col => typeof col === 'string' ? `"${col}"` : plainNumber(col)).join(';'));
-
-      copyText(csv.join('\n'));
+      copyText(formatRows({ type: 'csv', content: contentToCopy, table: getTable(resultsetIndex.value) }));
    }
    else if (format === 'html') {
       const arrayContent = new Array<string[]>();
