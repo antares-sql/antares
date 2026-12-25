@@ -225,6 +225,7 @@ Thanks goes to these wonderful people ([emoji key](https://allcontributors.org/d
     <tr>
       <td align="center"><a href="https://devlion.co/"><img src="https://avatars.githubusercontent.com/u/23627990?v=4?s=100" width="100px;" alt="Kiril Goldenshteyn"/><br /><sub><b>Kiril Goldenshteyn</b></sub></a><br /><a href="https://github.com/antares-sql/antares/commits?author=kirildevlion" title="Code">💻</a></td>
       <td align="center"><a href="https://github.com/DaniilPak"><img src="https://avatars.githubusercontent.com/u/101089638?v=4?s=100" width="100px;" alt="I'am"/><br /><sub><b>I'am</b></sub></a><br /><a href="https://github.com/antares-sql/antares/commits?author=DaniilPak" title="Code">💻</a></td>
+      <td align="center"><a href="https://alanchan-io.github.io/"><img src="https://avatars.githubusercontent.com/u/296804560?v=4?s=100" width="100px;" alt="Alan Chan"/><br /><sub><b>Alan Chan</b></sub></a><br /><a href="#translation-alanchan-io" title="Translation">🌍</a></td>
     </tr>
   </tbody>
 </table>
