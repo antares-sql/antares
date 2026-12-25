@@ -67,12 +67,12 @@
             role="grid"
             :aria-label="t('general.results')"
             :aria-rowcount="sortedResults.length + 1"
-            :aria-colcount="visibleFieldsCount + (showRowNumbers ? 1 : 0)"
+            :aria-colcount="visibleFieldsCount + (hasRowNumberHeader ? 1 : 0)"
          >
             <div class="thead">
                <div class="tr" role="row">
                   <div
-                     v-if="showRowNumbers"
+                     v-if="hasRowNumberHeader"
                      class="th row-number"
                      role="columnheader"
                      :aria-label="t('application.rowNumber')"
@@ -466,6 +466,8 @@ const hiddenSet = computed(() => new Set(props.hiddenColumns ?? []));
 /** Keys of the rows of the hidden columns */
 const hiddenKeys = computed(() => new Set(Object.keys(fieldsObj.value).filter(key => hiddenSet.value.has(fieldsObj.value[key]?.name))));
 const visibleFieldsCount = computed(() => filteredFields.value.filter(field => !hiddenSet.value.has(field.name)).length);
+/** Without columns (no query run yet, no rows) the header would be a lone "#" */
+const hasRowNumberHeader = computed(() => showRowNumbers.value && filteredFields.value.length > 0);
 const hiddenRuns = computed(() => hiddenColumnRuns(filteredFields.value, hiddenSet.value));
 const lastVisibleField = computed(() => [...filteredFields.value].reverse().find(field => !hiddenSet.value.has(field.name))?.name);
 
