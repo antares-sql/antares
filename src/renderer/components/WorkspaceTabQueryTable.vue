@@ -1113,8 +1113,9 @@ const cellAnnouncement = computed(() => {
    return `${selectedField.value}: ${text.slice(0, 200)}${changed}. ${t('database.row')} ${index + 1} / ${sortedResults.value.length}`;
 });
 
+/** Also while the rows are loading: the tab reads them again with the last sort chosen */
 const sort = (field: TableField) => {
-   if (!isSortable.value || props.isQuering) return;
+   if (!isSortable.value) return;
    guardEdits(() => sortBy(field));
 };
 

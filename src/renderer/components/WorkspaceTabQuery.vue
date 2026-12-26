@@ -448,8 +448,8 @@
             @locate="showFailedStatement"
          />
          <WorkspaceTabResultsBar
-            v-if="results.length && !isQuering"
-            :disabled="!hasResults"
+            v-if="results.length && (!isQuering || isSorting)"
+            :disabled="!hasResults || isQuering"
             :parquet="!!workspace.customizations.parquetExport && resultsWithRows.length > 0"
             :exporting="isExporting"
             :summary="!!workspace.customizations.dataSummary && resultsWithRows.length > 0"
@@ -580,7 +580,7 @@
          />
          <WorkspaceTabQueryTable
             v-if="results"
-            v-show="!isQuering && !showChart && !showPlan"
+            v-show="(!isQuering || isSorting) && !showChart && !showPlan"
             ref="queryTable"
             :is-quering="isQuering"
             :results="results"
@@ -903,6 +903,10 @@ const filePath = ref('');
 const lastQuery = ref('');
 /** Order the results were asked in, from their headers */
 const lastSort = ref<QuerySort>(null);
+/** The last query is running again for another sort: its rows stay in sight, and the headers can be clicked again */
+const isSorting = ref(false);
+/** Sort chosen while the previous one was running, read as soon as it ends (`sort` null: as the query is written) */
+let nextSort: { sort: QuerySort | null } | null = null;
 const lastSavedQuery = ref('');
 /** Chart written in the file with the query (its JSON, '' without one): changing only the chart changes the file */
 const lastSavedChart = ref('');
@@ -1074,22 +1078,36 @@ const runQuery = async (query: string, { rerun = false, sort, exact = false }: {
    if (!rerun && !(await confirmBusyStatements(query))) return;
 
    isQuering.value = true;
+   isSorting.value = rerun;
+   nextSort = null;
 
-   clearTabData();
-   if (!rerun) queryTable.value.resetSort();
+   if (!rerun) {
+      clearTabData();
+      queryTable.value.resetSort();
+   }
 
    try { // Query Data
-      const params = {
+      const getParams = () => ({
          uid: props.connection.uid,
          schema: selectedSchema.value,
          tabUid: props.tab.uid,
          autocommit: autocommit.value,
          query: sort ? sortedQuery(query, workspace.value.client as ClientCode, sort.position, sort.dir) : query,
          maxRows: queryResultsLimit.value || undefined
-      };
+      });
 
       const cursor = queryEditor.value?.getCursorIndex() ?? 0;
-      const { status, response, script } = await Schema.rawQuery(params);
+      let params = getParams();
+      let result = await Schema.rawQuery(params);
+      // The rows in an order no longer wanted are not shown
+      while (nextSort && result.status === 'success') {
+         sort = nextSort.sort;
+         nextSort = null;
+         params = getParams();
+         result = await Schema.rawQuery(params);
+      }
+      const { status, response, script } = result;
+      if (rerun) clearTabData();
 
       if (status === 'success') {
          showResults(Array.isArray(response) ? response : [response]);
@@ -1131,11 +1149,13 @@ const runQuery = async (query: string, { rerun = false, sort, exact = false }: {
       }
    }
    catch (err) {
+      if (rerun) clearTabData();
       queryError.value = err.stack;
       if (!props.isVisible) addNotification({ status: 'error', message: queryError.value });
    }
 
    isQuering.value = false;
+   isSorting.value = false;
    lastSort.value = sort ?? null;
    if (!rerun) lastQuery.value = query;
 };
@@ -1178,7 +1198,9 @@ const showFailedStatement = () => {
 
 /** Sort of a column header: the last query runs again sorted by that column, or as written when the sort is removed */
 const sortResults = ({ position, dir, field }: QuerySort & { field: string }) => {
-   runQuery(lastQuery.value, { rerun: true, sort: field ? { position, dir } : undefined });
+   const sort = field ? { position, dir } : null;
+   if (isSorting.value) nextSort = { sort };
+   else runQuery(lastQuery.value, { rerun: true, sort });
 };
 
 /** A single SELECT can be sorted by the database (sortedQuery): other statements, or scripts, are not sorted */
@@ -1413,6 +1435,7 @@ const killTabQuery = async () => {
    if (isCancelling.value) return;
 
    isCancelling.value = true;
+   nextSort = null; // Cancelling stops the sort waiting for its turn too
 
    try {
       const params = {

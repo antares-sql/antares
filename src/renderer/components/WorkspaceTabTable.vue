@@ -450,7 +450,7 @@ const getTableData = async () => {
 
    lastTable.value = props.table;
 
-   const params = {
+   const getParams = () => ({
       uid: props.connection.uid,
       schema: props.schema,
       table: props.table,
@@ -458,19 +458,28 @@ const getTableData = async () => {
       page: page.value,
       sortParams: { ...sortParams.value },
       where: [...filters.value] || []
-   };
+   });
+   let params = getParams();
+   // The sort was changed while these rows were loading: they are read again, and not shown in the old order
+   const isOldSort = () => (params.sortParams.field ?? null) !== (sortParams.value.field ?? null) ||
+      (!!params.sortParams.field && params.sortParams.dir !== sortParams.value.dir);
 
-   try { // Table data
-      const { status, response } = await Tables.getTableData(params);
+   do {
+      params = getParams();
 
-      if (status === 'success')
-         results.value = [response];
-      else
-         addNotification({ status: 'error', message: response });
-   }
-   catch (err) {
-      addNotification({ status: 'error', message: err.stack });
-   }
+      try { // Table data
+         const { status, response } = await Tables.getTableData(params);
+         if (isOldSort()) continue;
+
+         if (status === 'success')
+            results.value = [response];
+         else
+            addNotification({ status: 'error', message: response });
+      }
+      catch (err) {
+         addNotification({ status: 'error', message: err.stack });
+      }
+   } while (isOldSort());
 
    isQuering.value = false;
 
