@@ -326,8 +326,7 @@ const emit = defineEmits([
    'open-create-sequence-tab',
    'open-schema-diagram-tab',
    'import-schema',
-   'close-context',
-   'reload'
+   'close-context'
 ]);
 
 const { addNotification } = useNotificationsStore();
@@ -341,7 +340,8 @@ const { getConnectionByUid } = connectionsStore;
 
 const {
    getWorkspace,
-   changeBreadcrumbs
+   changeBreadcrumbs,
+   refreshStructure
 } = workspacesStore;
 
 const isDeleteModal = ref(false);
@@ -414,6 +414,7 @@ const showDeleteModal = () => {
 
 const hideDeleteModal = () => {
    isDeleteModal.value = false;
+   closeContext();
 };
 
 const showEditModal = () => {
@@ -441,18 +442,20 @@ const closeContext = () => {
 };
 
 const deleteSchema = async () => {
+   // Closed with the dialog: from here on the menu can't emit events, and another connection may get selected
+   const uid = selectedWorkspace.value;
+
    try {
       const { status, response } = await Schema.deleteSchema({
-         uid: selectedWorkspace.value,
+         uid,
          database: props.selectedSchema
       });
 
       if (status === 'success') {
-         if (props.selectedSchema === workspace.value.breadcrumbs.schema)
+         if (uid === selectedWorkspace.value && props.selectedSchema === workspace.value.breadcrumbs.schema)
             changeBreadcrumbs({ schema: null });
 
-         closeContext();
-         emit('reload');
+         refreshStructure(uid);
       }
       else
          addNotification({ status: 'error', message: response });

@@ -267,7 +267,6 @@
          @open-create-sequence-tab="openCreateElementTab('sequence')"
          @open-schema-diagram-tab="openSchemaDiagramTab"
          @import-schema="importSchema(selectedSchema)"
-         @reload="refresh"
       />
       <TableContext
          v-if="isTableContext"
@@ -277,7 +276,6 @@
          @delete-table="deleteTable"
          @duplicate-table="duplicateTable"
          @close-context="closeTableContext"
-         @reload="refresh"
       />
       <MiscContext
          v-if="isMiscContext"
