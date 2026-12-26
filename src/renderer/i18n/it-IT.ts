@@ -92,6 +92,8 @@ export const itIT = {
       preview: 'Anteprima',
       client: 'Client',
       hostName: 'Nome host',
+      hostOrSocket: 'Host, IP o socket',
+      portNotUsed: 'Non usata con un socket',
       port: 'Porta',
       user: 'Utente',
       password: 'Password',

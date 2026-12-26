@@ -159,6 +159,7 @@ const FEATURES: [keyof Customizations, string][] = [
    ['explainAnalyze', 'Real timings of a plan (Measure real timings above the plan): runs the query, asking first when it changes data'],
    ['sshConnection', 'SSH tunnel (with "Use ~/.ssh/config" the host can be a Host of ~/.ssh/config: host name, user, port, keys, SSH agent and ProxyJump come from there)'],
    ['sslConnection', 'SSL connection'],
+   ['socketConnection', 'Connection to a local server through a socket: its path goes in the host field (/run/mysqld/mysqld.sock, a \\\\.\\pipe\\ named pipe on Windows, or for PostgreSQL the folder of the socket, /var/run/postgresql)'],
    ['connectionString', 'Connection string'],
    ['readOnlyMode', 'Read-only connections'],
    ['memoryDatabase', 'In-memory databases (checkbox in the connection panel; lost when disconnecting)'],

@@ -18,6 +18,7 @@ export const defaults: Customizations = {
    connectionSchema: false,
    sslConnection: false,
    sshConnection: false,
+   socketConnection: false,
    fileConnection: false,
    memoryDatabase: false,
    preview: false,

@@ -100,6 +100,8 @@ export const enUS = {
       preview: 'Preview',
       connectionName: 'Connection name',
       hostName: 'Host name',
+      hostOrSocket: 'Host, IP or socket',
+      portNotUsed: 'Not used with a socket',
       client: 'Client',
       port: 'Port',
       user: 'User',

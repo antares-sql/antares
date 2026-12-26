@@ -182,6 +182,7 @@ import { useI18n } from 'vue-i18n';
 import ConfirmModal from '@/components/BaseConfirmModal.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import { useFocusTrap } from '@/composables/useFocusTrap';
+import { serverAddress } from '@/libs/connectionAddress';
 import { THIN_STROKE } from '@/libs/icons';
 import { useConnectionsStore } from '@/stores/connections';
 import { useWorkspacesStore } from '@/stores/workspaces';
@@ -245,7 +246,7 @@ const selectedConnection: Ref<ConnectionParams> = ref(null);
 const connectionDetails = (c: ConnectionParams) => {
    const details: { icon: string; text: string }[] = [];
    if (c.databasePath) details.push({ icon: 'file', text: c.databasePath });
-   else details.push({ icon: 'server', text: `${c.host}:${c.port}` });
+   else details.push({ icon: 'server', text: serverAddress(c) });
    if (c.user) details.push({ icon: 'user', text: c.user });
    if (c.database) details.push({ icon: 'database', text: c.database });
    if (c.schema) details.push({ icon: 'database', text: c.schema });
