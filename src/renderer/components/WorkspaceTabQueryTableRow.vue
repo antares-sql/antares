@@ -455,6 +455,15 @@ const isNull = (value: null | string | number) => {
    return value === null ? ' is-null' : '';
 };
 
+/** Whether the cells of a column have an editor (the one of the spatial types only shows the map) */
+const isCellEditable = (key: string) => {
+   const field = props.fields[key];
+   if (!isEditable.value || !field || field.generated) return false; // Generated: computed by the database
+   const type = field.type.toUpperCase();
+   if (BINARY.includes(type)) return false;
+   return !(BLOB.includes(type) && field.key === 'pri'); // Disabled on BLOB primary until we are sure it's not problematic
+};
+
 const editON = async (field: string) => {
    if (!isEditable.value || editingType.value === 'none') return;
    // A background task uses the table: says why instead of opening an editor whose change would be refused
@@ -464,13 +473,11 @@ const editON = async (field: string) => {
       addNotification({ status: 'warning', message: reason });
       return;
    }
-   if (props.fields[field]?.generated) return; // Computed by the database
+   if (!isCellEditable(field)) return;
 
    const type = props.fields[field].type.toUpperCase();
    // A changed binary cell holds the path of its new file: its editor shows the content still in the database
    const content = BLOB.includes(type) && props.edits?.[field] ? props.edits[field].original as string : props.row[field];
-
-   if (BINARY.includes(type)) return;
 
    originalContent.value = formatCellValue(content, type, props.fields[field].length);
    editingType.value = type;
@@ -494,7 +501,7 @@ const editON = async (field: string) => {
       return;
    }
 
-   if (BLOB.includes(type) && props.fields[field].key !== 'pri') {
+   if (BLOB.includes(type)) {
       isBlobEditor.value = true;
       editingContent.value = content || '';
       fileToUpload.value = null;
@@ -516,8 +523,6 @@ const editON = async (field: string) => {
       emit('start-editing', field);
       return;
    }
-   else if (BLOB.includes(type) && props.fields[field].key === 'pri')// Disable edit on BLOB primary until we are sure it's not problematic
-      return;
 
    // Inline editable fields
    editingContent.value = originalContent.value;
@@ -643,6 +648,7 @@ const openContext = (event: MouseEvent, payload: {
    orgField: string;
    isEditable?: boolean;
    isGenerated?: boolean;
+   hasEditor?: boolean;
    type: string;
    length: number | false;
    value?: unknown;
@@ -653,6 +659,7 @@ const openContext = (event: MouseEvent, payload: {
    payload.field = props.fields[payload.orgField].name;// Ensures field name only
    payload.isEditable = isEditable.value;
    payload.isGenerated = !!props.fields[payload.orgField].generated;
+   payload.hasEditor = isCellEditable(payload.orgField) && !SPATIAL.includes(payload.type.toUpperCase());
    emit('contextmenu', event, payload);
 };
 
@@ -671,6 +678,8 @@ const onKey = (e: KeyboardEvent) => {
       emit('stop-editing', editingField.value);
    }
 };
+
+defineExpose({ editCell: editON });
 
 watch(() => props.fields, () => {
    Object.keys(props.fields).forEach(field => {

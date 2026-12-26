@@ -120,6 +120,20 @@ test('Enter edits the selected cell after its row was scrolled away and back', a
    await page.keyboard.press('Escape');
 });
 
+test('the context menu edits the cell it was opened on, after scrolling', async () => {
+   await scrollToRow(200);
+   for (const withKeyboard of [false, true]) {
+      await cell(205).click({ button: 'right' });
+      const item = page.locator('.context-element', { hasText: 'Edit cell' });
+      if (withKeyboard) await item.press('Enter');
+      else await item.click();
+      await expect(page.locator('.editable-field')).toBeFocused();
+      await expect(page.locator('.editable-field')).toHaveValue('name 205');
+      await page.keyboard.press('Escape');
+      await expect(page.locator('.editable-field')).toHaveCount(0);
+   }
+});
+
 test('the arrows go back to the selection scrolled away', async () => {
    await cell(5).click();
    await scrollToRow(200);

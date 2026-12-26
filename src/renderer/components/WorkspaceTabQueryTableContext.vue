@@ -116,6 +116,19 @@
          role="separator"
       />
       <div
+         v-if="selectedRows.length === 1 && selectedCell.hasEditor"
+         class="context-element"
+         @click="editCell"
+      >
+         <span class="d-flex">
+            <BaseIcon
+               icon-name="pencil"
+               class="mr-1 mt-1"
+               :size="18"
+            /> {{ t('database.editCell') }}
+         </span>
+      </div>
+      <div
          v-if="selectedRows.length === 1 && selectedCell.isEditable && mode === 'table'"
          class="context-element"
          @click="duplicateRow"
@@ -243,6 +256,7 @@ const props = defineProps({
 const emit = defineEmits([
    'show-delete-modal',
    'close-context',
+   'edit-cell',
    'set-null',
    'restore-cell',
    'copy-cell',
@@ -358,6 +372,11 @@ const showConfirmModal = () => {
 
 const closeContext = () => {
    emit('close-context');
+};
+
+const editCell = () => {
+   emit('edit-cell');
+   closeContext();
 };
 
 const setNull = () => {

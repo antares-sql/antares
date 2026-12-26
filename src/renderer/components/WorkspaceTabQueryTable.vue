@@ -21,6 +21,7 @@
             :is-changed="!!cellEdits[selectedCell?.id]?.[selectedCell?.orgField]"
             @show-delete-modal="showDeleteConfirmModal"
             @restore-cell="restoreCell"
+            @edit-cell="editCell"
             @set-null="setNull"
             @copy-cell="copyCell"
             @fill-cell="fillCell"
@@ -172,6 +173,7 @@
                   <WorkspaceTabQueryTableRow
                      v-for="row in items"
                      :key="row._antares_id"
+                     ref="tableRows"
                      :item-height="rowHeight"
                      :row="row"
                      :row-number="showRowNumbers ? rowNumberOffset + rowIndexes.get(row._antares_id) + 1 : null"
@@ -358,6 +360,8 @@ const previewParams: Ref<TableRowsUpdateParams> = ref(null);
 const guardedAction: Ref<() => void> = ref(null);
 const localResults: Ref<QueryResult<any>[]> = ref([]);
 const isContext = ref(false);
+/** Rendered rows, in no particular order */
+const tableRows = ref<InstanceType<typeof WorkspaceTabQueryTableRow>[]>([]);
 const isDeleteConfirmModal = ref(false);
 const hasFocus = ref(false);
 const contextEvent = ref(null);
@@ -832,6 +836,12 @@ const deleteSelected = () => {
    };
    console.log(params);
    emit('delete-selected', params);
+};
+
+/** Opens the editor of the cell the menu was opened on, as a double click on it */
+const editCell = () => {
+   const { id, orgField } = selectedCell.value;
+   tableRows.value.find(({ $props }) => $props.row._antares_id === id)?.editCell(orgField);
 };
 
 const setNull = () => {
