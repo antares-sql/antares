@@ -1384,7 +1384,8 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
                      const type = this._getType(field as undefined);
 
                      return {
-                        name: field.orgName,
+                        // Computed columns have no original name
+                        name: field.orgName || aliases[i] || field.name,
                         alias: aliases[i] ?? field.name,
                         orgName: field.orgName,
                         schema: args.schema || (field as mysql.FieldPacket & {schema: string}).schema,

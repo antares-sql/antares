@@ -33,6 +33,24 @@ for (const engine of getTestEngines()) {
          }
       });
 
+      // MySQL gave no name to the computed columns, and the grid sorts only when every column has one
+      it('names the computed columns', async () => {
+         const client = await engine.connect();
+         try {
+            const from = engine.name === 'firebird' ? ' FROM RDB$DATABASE' : '';
+            // SQL Server gives no name at all to an expression without an alias
+            const count = engine.name === 'mssql' ? 'COUNT(*) AS n' : 'COUNT(*)';
+            const result = await client.raw(`SELECT 1 + 1 AS total, UPPER('x') AS total, ${count}${from}`, { nest: true, details: true, comments: false, schema: engine.schema, autocommit: true });
+            const { fields } = Array.isArray(result) ? result[0] : result;
+            expect((fields as Field[]).map(field => field.name)).toEqual([expect.stringMatching(/^total$/i), expect.stringMatching(/^total/i), expect.stringMatching(/./)]);
+            // Not taken for a column of a table: the grid would let its cells be edited
+            expect((fields as (Field & { key?: string })[]).every(field => !field.table && !field.key)).toBe(true);
+         }
+         finally {
+            await client.destroy();
+         }
+      });
+
       // SQLite returned none: foreign keys had no select in the grid and no mark in the insert rows modal
       it('returns the foreign keys of the table', async () => {
          const client = await engine.connect();
