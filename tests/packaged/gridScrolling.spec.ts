@@ -120,6 +120,38 @@ test('Enter edits the selected cell after its row was scrolled away and back', a
    await page.keyboard.press('Escape');
 });
 
+test('the values of a column are copied, of the rows scrolled away too', async () => {
+   const read = async () => {
+      await page.waitForTimeout(300);
+      // Windows gives back its own line ends
+      return (await app.evaluate(({ clipboard }) => clipboard.readText())).replaceAll('\r\n', '\n');
+   };
+   const menu = async (submenu: string, entry: string) => {
+      await page.locator('.context-element >> visible=true').filter({ hasText: submenu }).first().hover();
+      await page.locator('.context-submenu .context-element >> visible=true').filter({ hasText: entry }).click();
+   };
+
+   const header = page.locator('.workspace-query-results .th .table-column-name >> visible=true').getByText('id', { exact: true });
+   await header.click({ button: 'right' });
+   await menu('Copy column', 'SQL list');
+   expect(await read()).toBe(Array.from({ length: 1000 }, (_, i) => i + 1).join(', '));
+
+   await cell(2).click({ button: 'right' });
+   await page.locator('.context-element >> visible=true').filter({ hasText: 'Copy' }).first().hover();
+   await expect(page.locator('.context-submenu .context-element').filter({ hasText: 'Column (' })).toHaveCount(0);
+   await page.keyboard.press('Escape');
+
+   await cell(2).click();
+   await cell(4).click({ modifiers: ['Shift'] });
+   await cell(3).click({ button: 'right' });
+   await menu('Copy', 'SQL list');
+   expect(await read()).toBe('\'name 2\', \'name 3\', \'name 4\'');
+
+   await cell(3).click({ button: 'right' });
+   await menu('Copy', 'one per line');
+   expect(await read()).toBe('name 2\nname 3\nname 4');
+});
+
 test('the notification of a copy tells how many rows were copied', async () => {
    const copyJson = async (id: number) => {
       await cell(id).click({ button: 'right' });

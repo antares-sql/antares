@@ -19,6 +19,7 @@
             :key-usage="keyUsage"
             :mode="mode"
             :is-changed="!!cellEdits[selectedCell?.id]?.[selectedCell?.orgField]"
+            :can-copy-values="isColumnCopyable(selectedCell.orgField)"
             @show-delete-modal="showDeleteConfirmModal"
             @restore-cell="restoreCell"
             @edit-cell="editCell"
@@ -26,6 +27,7 @@
             @copy-cell="copyCell"
             @fill-cell="fillCell"
             @copy-row="copyRow"
+            @copy-values="copyValues($event, selectedCell.orgField, true)"
             @duplicate-row="duplicateRow"
             @go-to-foreign-key="goToForeignKey"
             @filter-by-value="emit('filter-by-value', $event)"
@@ -37,7 +39,10 @@
             :can-choose-columns="hiddenColumns !== null"
             :can-hide="visibleFieldsCount > 1"
             :has-hidden="hiddenSet.size > 0"
+            :has-rows="sortedResults.length > 0"
+            :can-copy-values="isColumnCopyable(fieldKey(headerContext.field))"
             @action="onHeaderAction"
+            @copy-values="copyValues($event, fieldKey(headerContext.field))"
             @close-context="headerContext = null"
          />
          <ul
@@ -292,6 +297,7 @@ import { RowsExportFormat, RowsExportOptions } from '@/composables/useRowsExport
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { cellText } from '@/libs/cellText';
 import { fieldForKey } from '@/libs/charts/chartFields';
+import { canCopyValues, columnValues, ColumnValuesFormat } from '@/libs/columnValues';
 import { copyItem, copyText } from '@/libs/copyText';
 import { shownResultSets } from '@/libs/resultSets';
 import { CellEdit, RowEdits, toRowChanges, withCellEdit } from '@/libs/rowEdits';
@@ -933,6 +939,23 @@ const copyRow = (format: string) => {
       const phpString = printer(contentToCopy);
       copyText(phpString, message);
    }
+};
+
+/** Key of the field in the rows */
+const fieldKey = (field: TableField) => Object.keys(fieldsObj.value).find(key => fieldsObj.value[key] === field);
+
+const isColumnCopyable = (key: string) => canCopyValues(fieldsObj.value[key]?.type, sortedResults.value.map((row: any) => row[key]));
+
+/** The values of a column in the rows of the grid, or only in the selected ones */
+const copyValues = (format: ColumnValuesFormat, key: string, onlySelected = false) => {
+   const rows = onlySelected
+      ? sortedResults.value.filter((row: any) => selectedRowsSet.value.has(row._antares_id))
+      : sortedResults.value;
+   const { text, count } = columnValues(rows.map((row: any) => row[key]), format, fieldsObj.value[key], workspaceClient.value);
+
+   const message = t('database.valuesCopied', { n: count }, count);
+   if (count) copyText(text, message);
+   else addNotification({ status: 'warning', message, isCopy: true });
 };
 
 const createHtmlTable = (tableData: Array<string[]>) => {

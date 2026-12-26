@@ -84,6 +84,41 @@
                   /> {{ t('database.row', selectedRows.length) }} (Markdown)
                </span>
             </div>
+            <template v-if="selectedRows.length > 1">
+               <div class="context-separator" role="separator" />
+               <div
+                  v-tooltip="{ content: t('database.valuesNotCopyable'), disabled: canCopyValues, placement: 'right' }"
+                  class="context-element"
+                  :class="{ 'is-busy': !canCopyValues }"
+                  :aria-disabled="canCopyValues ? undefined : 'true'"
+                  @click="canCopyValues && copyValues('sql')"
+               >
+                  <span class="d-flex">
+                     <BaseIcon
+                        icon-name="table-row"
+                        class="mr-1 mt-1"
+                        :rotate="90"
+                        :size="18"
+                     /> {{ t('database.columnSqlList') }}
+                  </span>
+               </div>
+               <div
+                  v-tooltip="{ content: t('database.valuesNotCopyable'), disabled: canCopyValues, placement: 'right' }"
+                  class="context-element"
+                  :class="{ 'is-busy': !canCopyValues }"
+                  :aria-disabled="canCopyValues ? undefined : 'true'"
+                  @click="canCopyValues && copyValues('lines')"
+               >
+                  <span class="d-flex">
+                     <BaseIcon
+                        icon-name="table-row"
+                        class="mr-1 mt-1"
+                        :rotate="90"
+                        :size="18"
+                     /> {{ t('database.columnOnePerLine') }}
+                  </span>
+               </div>
+            </template>
          </div>
       </div>
       <div v-if="isFilterable" class="context-element">
@@ -240,6 +275,7 @@ import { useI18n } from 'vue-i18n';
 
 import BaseContextMenu from '@/components/BaseContextMenu.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
+import { ColumnValuesFormat } from '@/libs/columnValues';
 
 const { t } = useI18n();
 
@@ -250,7 +286,9 @@ const props = defineProps({
    keyUsage: Array as Prop<QueryForeign[]>,
    mode: String as Prop<'table' | 'query'>,
    /** The cell has a new value not saved yet */
-   isChanged: Boolean
+   isChanged: Boolean,
+   /** False for binary and spatial columns */
+   canCopyValues: Boolean
 });
 
 const emit = defineEmits([
@@ -261,6 +299,7 @@ const emit = defineEmits([
    'restore-cell',
    'copy-cell',
    'copy-row',
+   'copy-values',
    'duplicate-row',
    'fill-cell',
    'go-to-foreign-key',
@@ -396,6 +435,12 @@ const copyCell = () => {
 
 const copyRow = (format: string) => {
    emit('copy-row', format);
+   closeContext();
+};
+
+/** The values of the column of the cell, in the selected rows */
+const copyValues = (format: ColumnValuesFormat) => {
+   emit('copy-values', format);
    closeContext();
 };
 
