@@ -144,10 +144,22 @@
       <div class="context-element" @click="copyLog">
          <span class="d-flex">
             <BaseIcon
-               class="text-light mt-1 mr-1"
+               class="mt-1 mr-1"
                icon-name="copy"
                :size="18"
             /> {{ t('general.copy') }}</span>
+      </div>
+      <div
+         v-if="isQueryContext"
+         class="context-element"
+         @click="openLog"
+      >
+         <span class="d-flex">
+            <BaseIcon
+               class="mt-1 mr-1"
+               icon-name="open-external"
+               :size="18"
+            /> {{ t('application.openInQueryTab') }}</span>
       </div>
    </BaseContextMenu>
 </template>
@@ -160,6 +172,7 @@ import { useI18n } from 'vue-i18n';
 
 import BaseContextMenu from '@/components/BaseContextMenu.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
+import { useOpenQuery } from '@/composables/useOpenQuery';
 import { copyText } from '@/libs/copyText';
 import { highlightSql } from '@/libs/editor/sql/highlightSql';
 import { CONSOLE_CLOSE_HEIGHT, DebugLog, LogType, QueryLog, useConsoleStore } from '@/stores/console';
@@ -171,6 +184,7 @@ const consoleStore = useConsoleStore();
 
 const { resizeConsole, previewConsoleHeight, getLogsByWorkspace, clearLogs } = consoleStore;
 const { getWorkspace } = useWorkspacesStore();
+const { openQuery } = useOpenQuery();
 const {
    isConsoleOpen,
    consoleHeight,
@@ -198,6 +212,8 @@ const localHeight = ref(consoleHeight.value);
 const isResizing = ref(false);
 const isContext = ref(false);
 const contextContent: Ref<string> = ref(null);
+/** The entry of the menu is a query, not a debug message */
+const isQueryContext = ref(false);
 const contextEvent: Ref<MouseEvent> = ref(null);
 const filter = ref('');
 /** Per tab: keep the log scrolled to the latest entry (off while the user reads older entries) */
@@ -294,12 +310,18 @@ const stopResize = () => {
 
 const contextMenu = (event: MouseEvent, log: QueryLog | DebugLog) => {
    contextEvent.value = event;
+   isQueryContext.value = 'sql' in log;
    contextContent.value = 'sql' in log ? log.sql : log.message;
    isContext.value = true;
 };
 
 const copyLog = () => {
    copyText(contextContent.value);
+   isContext.value = false;
+};
+
+const openLog = () => {
+   openQuery({ uid: props.uid, sql: contextContent.value, schema: getWorkspace(props.uid)?.breadcrumbs.schema });
    isContext.value = false;
 };
 

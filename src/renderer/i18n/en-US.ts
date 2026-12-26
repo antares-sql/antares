@@ -958,6 +958,7 @@ export const enUS = {
       debugConsole: 'Debug console', // <- console tab name
       executedQueries: 'Executed queries', // <- console tab name
       followNewLogs: 'Follow new entries', // <- console: keep scrolled to the latest log
+      openInQueryTab: 'Open in a query tab',
       copyAllLogs: 'Copy all',
       sizeLimitError: 'Maximum size of {size} exceeded',
       fullScreen: 'Full screen',

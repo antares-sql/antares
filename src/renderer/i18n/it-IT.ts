@@ -943,6 +943,7 @@ export const itIT = {
       debugConsole: 'Console di debug',
       executedQueries: 'Query eseguite',
       followNewLogs: 'Segui le nuove voci',
+      openInQueryTab: 'Apri in una scheda query',
       copyAllLogs: 'Copia tutto',
       sizeLimitError: 'Dimensione massima di {size} superata',
       fullScreen: 'Schermo intero',
