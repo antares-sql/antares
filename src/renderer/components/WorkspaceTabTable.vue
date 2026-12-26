@@ -138,10 +138,10 @@
                   v-if="!isAttached"
                   class="btn btn-dark btn-sm mr-0 ml-2"
                   :disabled="isQuering"
-                  :title="t('application.settings')"
+                  :title="isTable ? t('database.editTable') : t('database.editView')"
                   @click="openTableSettingTab()"
                >
-                  <BaseIcon icon-name="cog" :size="24" />
+                  <BaseIcon icon-name="pencil" :size="24" />
                </button>
             </div>
          </div>
