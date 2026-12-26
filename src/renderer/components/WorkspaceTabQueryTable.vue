@@ -128,7 +128,7 @@
                            </div>
                            <span class="table-column-name">{{ field.alias || field.name }}</span>
                            <BaseIcon
-                              v-if="isSortable && currentSort[resultsetIndex]?.field === field.name || currentSort[resultsetIndex]?.field === `${field.tableAlias || field.table}.${field.name}`"
+                              v-if="isSortedBy(field)"
                               :icon-name="currentSort[resultsetIndex].dir === 'asc' ? 'sort-asc' : 'sort-desc'"
                               :size="18"
                               class="sort-icon ml-1"
@@ -368,7 +368,7 @@ const contextEvent = ref(null);
 const headerContext: Ref<{ event: MouseEvent; field: TableField }> = ref(null);
 const selectedCell = ref(null);
 const selectedRows = ref([]);
-const currentSort: Ref<{field: string; dir: 'asc' | 'desc'}[]> = ref([]);
+const currentSort: Ref<{field: string; dir: 'asc' | 'desc'; position?: number}[]> = ref([]);
 const resultsetIndex = ref(0);
 const scrollElement = ref(null);
 const rowHeight = ref(23);
@@ -1094,10 +1094,18 @@ const contextMenu = (event: MouseEvent, cell: any) => {
    isContext.value = true;
 };
 
-const ariaSort = (field: TableField) => {
+/** Position in the result, from 1: the columns of a query can have the same name */
+const fieldPosition = (field: TableField) => fields.value.indexOf(field) + 1;
+
+const isSortedBy = (field: TableField) => {
    const sort = currentSort.value[resultsetIndex.value];
-   if (!sort || (sort.field !== field.name && sort.field !== `${field.tableAlias || field.table}.${field.name}`)) return undefined;
-   return sort.dir === 'asc' ? 'ascending' : 'descending';
+   if (!sort?.field) return false;
+   return props.mode === 'query' ? sort.position === fieldPosition(field) : sort.field === field.name;
+};
+
+const ariaSort = (field: TableField) => {
+   if (!isSortedBy(field)) return undefined;
+   return currentSort.value[resultsetIndex.value].dir === 'asc' ? 'ascending' : 'descending';
 };
 
 /** Read by screen readers (live region) while moving between cells with the keyboard */
@@ -1121,13 +1129,8 @@ const sort = (field: TableField) => {
 
 const sortBy = (field: TableField) => {
    selectedRows.value = [];
-   let fieldName = field.name;
-   const hasTableInFieldname = Object.keys(localResults.value[0] ?? {}).find(k => k !== '_antares_id')?.includes('.');
 
-   if (props.mode === 'query' && hasTableInFieldname)
-      fieldName = `${field.tableAlias || field.table}.${field.name}`;
-
-   if (fieldName === currentSort.value[resultsetIndex.value]?.field) {
+   if (isSortedBy(field)) {
       if (currentSort.value[resultsetIndex.value].dir === 'asc')
          currentSort.value[resultsetIndex.value].dir = 'desc';
       else
@@ -1135,8 +1138,9 @@ const sortBy = (field: TableField) => {
    }
    else {
       currentSort.value[resultsetIndex.value] = {
-         field: fieldName,
-         dir: 'asc'
+         field: field.name,
+         dir: 'asc',
+         position: fieldPosition(field)
       };
    }
 
@@ -1144,8 +1148,8 @@ const sortBy = (field: TableField) => {
    emit('hard-sort', {
       field: currentSort.value[resultsetIndex.value].field,
       dir: currentSort.value[resultsetIndex.value].dir,
-      // Position in the result, to sort queries by column number (names can repeat or be expressions)
-      position: fields.value.indexOf(field) + 1
+      // To sort queries by column number (names can repeat or be expressions)
+      position: fieldPosition(field)
    });
    // }
 };

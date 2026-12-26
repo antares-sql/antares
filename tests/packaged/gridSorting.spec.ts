@@ -133,3 +133,25 @@ for (const [tab, open] of [['table', openTable], ['query', openQuery]] as const)
       expect(await reads() - before).toBe(1);
    });
 }
+
+// The headers of the same table twice were told apart by their name: the arrow was on both, or on the wrong one
+test('query tab: columns with the same name are sorted one at a time', async () => {
+   await openQuery('SELECT a.id, b.id, b.name FROM numbers a JOIN numbers b ON b.id = a.id ORDER BY a.id LIMIT 3');
+   const headers = page.locator('.workspace-query-results .th[role="columnheader"] >> visible=true').filter({ has: page.locator('.table-column-name') });
+   const sorts = () => headers.evaluateAll(cells => cells.map(cell => cell.getAttribute('aria-sort')));
+   const titles = await headers.locator('.table-column-name').allInnerTexts();
+   const click = async (index: number) => {
+      await headers.nth(index).locator('.table-column-name').click();
+      await page.waitForTimeout(DELAY * 1.5);
+   };
+
+   await click(1);
+   expect(await sorts()).toEqual([null, 'ascending', null]);
+   await click(1);
+   expect(await sorts()).toEqual([null, 'descending', null]);
+   expect(await names()).toEqual(['a', 'c', 'b']);
+   await click(0);
+   expect(await sorts()).toEqual(['ascending', null, null]);
+   expect(await names()).toEqual(['b', 'c', 'a']);
+   expect(await headers.locator('.table-column-name').allInnerTexts()).toEqual(titles);
+});

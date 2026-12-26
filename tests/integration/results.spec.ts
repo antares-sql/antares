@@ -1,7 +1,7 @@
 /**
  * Query results as the query tab receives them (nest + details).
  */
-import { sortedQuery } from 'common/libs/sortedQuery';
+import { restoreColumnNames, sortedQuery } from 'common/libs/sortedQuery';
 import { describe, expect, it } from 'vitest';
 
 import { getTestEngines } from './helpers/engines';
@@ -70,6 +70,36 @@ for (const engine of getTestEngines()) {
             expect(sorted.rows.map((row: Record<string, unknown>) => row['(No column name)'])).toEqual([6, 4, 2]);
          }
          finally {
+            await client.destroy();
+         }
+      });
+
+      it.runIf(engine.name === 'mssql')('sorts a limited query with columns of the same name', async () => {
+         const client = await engine.connect();
+         const drop = () => client.raw('DROP TABLE IF EXISTS sort_a; DROP TABLE IF EXISTS sort_b');
+         try {
+            await drop();
+            await client.raw('CREATE TABLE sort_a (id INT PRIMARY KEY); CREATE TABLE sort_b (id INT PRIMARY KEY, a INT); INSERT INTO sort_a VALUES (1), (2), (3); INSERT INTO sort_b VALUES (10, 3), (20, 2), (30, 1)');
+            const run = async (sql: string) => {
+               const result = await client.raw(sql, { nest: true, details: true, comments: false, schema: engine.schema, autocommit: true });
+               return Array.isArray(result) ? result[0] : result;
+            };
+
+            const joined = 'SELECT TOP 2 a.id, b.id FROM sort_a a JOIN sort_b b ON b.a = a.id ORDER BY a.id';
+            const written = await run(joined);
+            const names = written.fields.map((field: Field) => field.name);
+            const sorted = restoreColumnNames(await run(sortedQuery(joined, 'mssql', 2, 'asc', names)), written.fields);
+            expect(sorted.rows).toEqual([{ 'sort_a.id': 2, 'sort_b.id': 20 }, { 'sort_a.id': 1, 'sort_b.id': 30 }]);
+            expect(sorted.fields.map((field: Field) => [field.name, field.alias])).toEqual([['id', 'id'], ['id', 'id']]);
+
+            // The same table twice
+            const self = 'SELECT TOP 2 x.id, y.id FROM sort_a x JOIN sort_a y ON y.id = 4 - x.id ORDER BY x.id';
+            const selfWritten = await run(self);
+            const selfSorted = restoreColumnNames(await run(sortedQuery(self, 'mssql', 2, 'asc', selfWritten.fields.map((field: Field) => field.name))), selfWritten.fields);
+            expect(selfSorted.rows).toEqual([...selfWritten.rows].reverse());
+         }
+         finally {
+            await drop();
             await client.destroy();
          }
       });

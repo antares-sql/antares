@@ -1,4 +1,5 @@
-import { sortedQuery } from 'common/libs/sortedQuery';
+import { TableField } from 'common/interfaces/antares';
+import { restoreColumnNames, sortedQuery } from 'common/libs/sortedQuery';
 import { describe, expect, it } from 'vitest';
 
 describe('sortedQuery', () => {
@@ -57,5 +58,32 @@ describe('sortedQuery', () => {
       expect(sortedQuery('SELECT * INTO u FROM t', 'mssql', 1, 'asc')).toBeNull();
       expect(sortedQuery('SELECT * FROM t FOR UPDATE', 'pg', 1, 'asc')).toBeNull();
       expect(sortedQuery('SELECT * FROM t FOR JSON AUTO', 'mssql', 1, 'asc')).toBeNull();
+   });
+});
+
+describe('restoreColumnNames', () => {
+   const field = (name: string, alias: string, table: string = null) => ({ name, alias, table, type: 'int' }) as TableField;
+
+   it('gives back the names of the query as written, in the fields and in the rows', () => {
+      const written = [field('id', 'id', 'a'), field('id', 'id', 'b'), field('n', 'n', 'b')];
+      const sorted = {
+         fields: [field('id', 'id', 'a'), field('id_2', 'id_2', 'b'), field('n', 'n', 'b')],
+         rows: [{ 'a.id': 1, 'b.id_2': 2, 'b.n': 3 }]
+      };
+      const { fields, rows } = restoreColumnNames(sorted, written);
+      expect(fields).toEqual(written);
+      expect(rows).toEqual([{ 'a.id': 1, 'b.id': 2, 'b.n': 3 }]);
+      expect(Object.keys(rows[0])).toEqual(['a.id', 'b.id', 'b.n']);
+   });
+
+   it('leaves the result alone when nothing changed, or when values would be lost', () => {
+      const written = [field('id', 'id', 'a'), field('id', 'id', 'b')];
+      const same = { fields: written, rows: [{ 'a.id': 1, 'b.id': 2 }] };
+      expect(restoreColumnNames(same, written)).toBe(same);
+      // The tables are not known anymore: both columns would be "id"
+      const lost = { fields: [field('id', 'id'), field('id_2', 'id_2')], rows: [{ id: 1, id_2: 2 }] };
+      expect(restoreColumnNames(lost, written)).toBe(lost);
+      const other = { fields: [field('x', 'x')], rows: [{ x: 1 }] };
+      expect(restoreColumnNames(other, written)).toBe(other);
    });
 });

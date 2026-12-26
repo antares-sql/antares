@@ -1,4 +1,4 @@
-import { ClientCode } from 'common/interfaces/antares';
+import { ClientCode, QueryResult, TableField } from 'common/interfaces/antares';
 
 import { removeComments, scanSql } from './sqlScanner';
 
@@ -57,7 +57,7 @@ function columnList (names: string[]): string {
 /**
  * The query sorted by the result column at `position` (1-based), or null when it can't be sorted:
  * not a single SELECT (or WITH ... SELECT) statement.
- * `columnNames`: names shown for the columns of the result, when some have none in the query.
+ * `columnNames`: names of the columns of the result, when some have none in the query or the same one.
  */
 export function sortedQuery (sql: string, dbType: ClientCode, position: number, direction: 'asc' | 'desc', columnNames?: string[]): string | null {
    const body = removeComments(sql, dbType).trim().replace(/[;\s]+$/, '');
@@ -76,7 +76,7 @@ export function sortedQuery (sql: string, dbType: ClientCode, position: number, 
    if (isLimited) {
       // SQL Server doesn't accept a WITH inside a subquery
       if (dbType === 'mssql' && words[0].word === 'WITH') return null;
-      // ...nor columns without a name
+      // ...nor columns without a name, or with the same one
       const columns = dbType === 'mssql' && columnNames?.length ? columnList(columnNames) : '';
       return `SELECT * FROM (\n${body}\n) antares_sorted${columns} ${orderBy}`;
    }
@@ -86,4 +86,32 @@ export function sortedQuery (sql: string, dbType: ClientCode, position: number, 
       return `${body.slice(0, words[order].start).trimEnd()}\n${orderBy}`;
 
    return `${body}\n${orderBy}`;
+}
+
+type NamedField = Pick<TableField, 'name' | 'alias'>;
+
+/**
+ * The result of a sorted query with the column names of the query as written: in a subquery the columns
+ * with the same name get others (id_2, id:1). Left as it is if two columns of its rows would become one.
+ */
+export function restoreColumnNames<T extends Pick<QueryResult, 'fields' | 'rows'>> (result: T, written: NamedField[]): T {
+   const { fields } = result;
+   if (fields.length !== written.length) return result;
+   if (fields.every((field, i) => field.name === written[i].name && field.alias === written[i].alias)) return result;
+
+   const firstRow = result.rows[0] ?? {};
+   const newKeys = new Map<string, string>();
+   fields.forEach((field, i) => {
+      const prefix = [`${field.table}.`, `${field.tableAlias}.`, ''].find(prefix => `${prefix}${field.alias}` in firstRow);
+      if (prefix !== undefined) newKeys.set(`${prefix}${field.alias}`, `${prefix}${written[i].alias}`);
+   });
+
+   const keys = Object.keys(firstRow).map(key => [key, newKeys.get(key) ?? key]);
+   if (new Set(keys.map(([, newKey]) => newKey)).size !== keys.length) return result;
+
+   return {
+      ...result,
+      fields: fields.map((field, i) => ({ ...field, name: written[i].name, alias: written[i].alias })),
+      rows: result.rows.map(row => Object.fromEntries(keys.map(([key, newKey]) => [newKey, row[key]])))
+   };
 }

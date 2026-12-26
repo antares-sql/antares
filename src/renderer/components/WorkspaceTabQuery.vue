@@ -711,7 +711,7 @@ import { busyStatement } from 'common/libs/busyElements';
 import { extractChartComment, writeChartComment } from 'common/libs/charts/chartComment';
 import { chartForResults, validateChartConfig } from 'common/libs/charts/chartConfig';
 import { tableNameOf } from 'common/libs/fileDatabases';
-import { sortedQuery } from 'common/libs/sortedQuery';
+import { restoreColumnNames, sortedQuery } from 'common/libs/sortedQuery';
 import { statementOfResult } from 'common/libs/sqlScanner';
 import { changesData, summarizeStatements } from 'common/libs/sqlStatementSummary';
 import { querySplitter } from 'common/libs/sqlUtils';
@@ -903,8 +903,14 @@ const filePath = ref('');
 const lastQuery = ref('');
 /** Order the results were asked in, from their headers */
 const lastSort = ref<QuerySort>(null);
-/** Names shown for the columns of the last query, when some have none in it: sorting may need them (sortedQuery) */
-const lastColumnNames = ref<string[]>(undefined);
+/** Columns of the last query as written, without a sort */
+const lastFields = ref<QueryResult['fields']>([]);
+/** Their names, when some have none in the query or the same one: sorting may need them (sortedQuery) */
+const lastColumnNames = computed(() => {
+   const names = lastFields.value.map(field => field.name);
+   const areUnique = new Set(names.map(name => name?.toLowerCase())).size === names.length;
+   return areUnique && lastFields.value.every(field => field.orgName) ? undefined : names;
+});
 /** The last query is running again for another sort: its rows stay in sight, and the headers can be clicked again */
 const isSorting = ref(false);
 /** Sort chosen while the previous one was running, read as soon as it ends (`sort` null: as the query is written) */
@@ -1112,11 +1118,9 @@ const runQuery = async (query: string, { rerun = false, sort, exact = false }: {
       if (rerun) clearTabData();
 
       if (status === 'success') {
-         showResults(Array.isArray(response) ? response : [response]);
-         if (!rerun) {
-            const fields = results.value[0]?.fields ?? [];
-            lastColumnNames.value = fields.some(field => !field.orgName) ? fields.map(field => field.alias) : undefined;
-         }
+         const list: QueryResult[] = Array.isArray(response) ? response : [response];
+         if (!rerun) lastFields.value = list[0]?.fields ?? [];
+         showResults(sort ? list.map(result => restoreColumnNames(result, lastFields.value)) : list);
          refreshChart();
          showWrittenPlan(query);
 
