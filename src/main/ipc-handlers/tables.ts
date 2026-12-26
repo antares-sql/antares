@@ -1,7 +1,8 @@
+import customizations from 'common/customizations';
 import { QueryParams } from 'common/interfaces/antares';
 import { DataFileParams, ParquetExportParams, RowsExportParams, RowsSource } from 'common/interfaces/dataFiles';
 import { DataSummaryParams } from 'common/interfaces/dataSummary';
-import { FileImportParams, InsertRowsParams, TableFromImportParams, TableRowsUpdateParams } from 'common/interfaces/tableApis';
+import { FileImportParams, InsertRowsParams, TableCount, TableCountParams, TableFromImportParams, TableRowsUpdateParams } from 'common/interfaces/tableApis';
 import { changesData } from 'common/libs/sqlStatementSummary';
 import { uidGen } from 'common/libs/uidGen';
 import { ipcMain } from 'electron';
@@ -79,18 +80,27 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
       return result;
    });
 
-   handle('get-table-count', async ({ uid, schema, table, where, limit }) => {
+   handle('get-table-count', async ({ uid, schema, table, isView, where, limit, tabUid }: TableCountParams): Promise<TableCount> => {
       const client = connections[uid];
-      if (!where?.length)
-         return await client.getTableApproximateCount({ schema, table });
+      const hasRealCount = customizations[client._client].tableRealCount;
 
-      // Rows matching the filters: the estimates of the engines don't know them, so they are counted.
-      // Reading at most limit + 1 rows bounds the query on huge tables (the caller shows "more than limit")
-      const matchingRows = client.select('1 AS matching_row').schema(schema).from(table).where(where);
+      if (limit && !where?.length && (hasRealCount || isView)) {
+         const count = await client.getTableApproximateCount({ schema, table });
+         return { count, type: hasRealCount ? 'exact' : 'estimate' };
+      }
+
+      const matchingRows = client.select(limit ? '1 AS matching_row' : 'COUNT(*) AS matching_rows').schema(schema).from(table);
+      if (where?.length) matchingRows.where(where as never);
+      // Reading at most limit + 1 rows bounds the query on huge tables
       if (limit) matchingRows.limit(limit + 1);
+      const query = matchingRows.toSQL();
 
-      const { rows } = await client.raw(`SELECT COUNT(*) AS matching_rows FROM (${matchingRows.toSQL()}) matching_rows`, { schema });
-      return Number(Object.values(rows[0] ?? {})[0] ?? 0);
+      const { rows } = await client.raw(limit ? `SELECT COUNT(*) AS matching_rows FROM (${query}) matching_rows` : query, { schema, tabUid });
+      const count = Number(Object.values(rows[0] ?? {})[0] ?? 0);
+      if (!limit || count <= limit) return { count, type: 'exact' };
+
+      const estimate = where?.length ? 0 : await client.getTableApproximateCount({ schema, table });
+      return estimate > limit ? { count: estimate, type: 'estimate' } : { count: limit, type: 'more' };
    });
 
    handle('get-table-options', async (params) => {
