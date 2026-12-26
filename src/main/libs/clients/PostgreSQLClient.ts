@@ -1500,9 +1500,11 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
    }
 
    async killTabQuery (tabUid: string) {
-      const id = this._connections.runningId(tabUid);
-      if (id)
-         return await this.raw(`SELECT pg_cancel_backend(${id})`);
+      await this._connections.cancelTab(tabUid, id => {
+         const sql = `SELECT pg_cancel_backend(${id})`;
+         this._logger({ cUid: this._cUid, content: sql, level: 'query' });
+         return sql;
+      });
    }
 
    async commitTab (tabUid: string) {

@@ -5,6 +5,7 @@ import { ConnectionOptions } from 'tls';
 
 import { LostConnectionError, TCP_KEEPALIVE_DELAY_MS } from '../../core/connectionHealth';
 import { ConnectionLease, createLease } from '../../core/ConnectionLease';
+import { RunningQueries } from '../../core/RunningQueries';
 import { SshTunnel } from '../../core/SshTunnel';
 
 export type PostgreSQLParams = pg.ClientConfig & {
@@ -29,8 +30,7 @@ export class PostgreSQLConnections {
    private _keepaliveTimer?: NodeJS.Timeout;
    /** Dedicated clients of query tabs with autocommit off */
    private readonly _tabConnections = new Map<string, pg.Client>();
-   /** Backend PID of the query running in each tab, to cancel it */
-   private readonly _runningIds = new Map<string, number>();
+   private readonly _running = new RunningQueries();
    /** Standalone clients closed by the server or the network: replaced on the next acquire */
    private readonly _broken = new WeakSet<pg.Client>();
 
@@ -149,23 +149,30 @@ export class PostgreSQLConnections {
          connection = this._main as pg.Client;
       }
 
-      if (args.tabUid && this.isPool)
-         this._runningIds.set(args.tabUid, (connection as pg.PoolClient & { processID: number }).processID);
+      await this._running.settled(this.serverId(connection));
+      const endRun = args.tabUid && this.isPool ? this._running.start(args.tabUid, this.serverId(connection)) : undefined;
 
       return createLease(connection, () => {
          if (fromPool) (connection as pg.PoolClient).release();
-         if (args.tabUid) this._runningIds.delete(args.tabUid);
+         endRun?.();
       });
    }
 
-   runningId (tabUid: string) {
-      return this._runningIds.get(tabUid);
+   /** PID of the backend */
+   private serverId (connection: PostgreSQLConnection): number {
+      return (connection as pg.PoolClient & { processID: number }).processID;
+   }
+
+   /** Cancels the query running in a tab with the command given by `sql` */
+   async cancelTab (tabUid: string, sql: (id: number) => string) {
+      await this._running.cancel(tabUid, () => this.acquire({ autocommit: true }), (connection, id) => connection.query(sql(id)));
    }
 
    /** Commits and closes the tab client: the next query of the tab starts a new transaction */
    async commitTab (tabUid: string) {
       const connection = this._tabConnections.get(tabUid);
       if (connection) {
+         await this._running.settled(this.serverId(connection));
          await connection.query('COMMIT');
          this.closeTab(tabUid);
       }
@@ -174,6 +181,7 @@ export class PostgreSQLConnections {
    async rollbackTab (tabUid: string) {
       const connection = this._tabConnections.get(tabUid);
       if (connection) {
+         await this._running.settled(this.serverId(connection));
          await connection.query('ROLLBACK');
          this.closeTab(tabUid);
       }

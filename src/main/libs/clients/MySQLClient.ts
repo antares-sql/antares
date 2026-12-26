@@ -1241,9 +1241,11 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
 
    /** Only the query: a tab with manual commit keeps its open transaction */
    async killTabQuery (tabUid: string) {
-      const id = this._connections.runningId(tabUid);
-      if (id)
-         return await this.raw(this._ddl.killQuery(id));
+      await this._connections.cancelTab(tabUid, id => {
+         const sql = this._ddl.killQuery(id);
+         this._logger({ cUid: this._cUid, content: sql, level: 'query' });
+         return sql;
+      });
    }
 
    async commitTab (tabUid: string) {

@@ -97,6 +97,30 @@ for (const engine of getTestEngines()) {
          expect(await count()).toBe(3);
       });
 
+      // The command that cancels goes through another connection: late, it stopped the next query of the tab
+      it('a late cancel does not stop the next query of the tab', async ({ skip }) => {
+         if (!['mysql', 'maria', 'pg'].includes(engine.name)) skip();
+         const sleep = (seconds: number) => engine.name === 'pg' ? `SELECT pg_sleep(${seconds}) AS s` : `SELECT SLEEP(${seconds}) AS s`;
+         const single = await engine.connect({ poolSize: 1 });
+         try {
+            await single.raw('SELECT 1', tab('late'));
+            // The only connection of the pool is busy: the cancel waits for it, and the query ends in the meantime
+            const busy = single.raw(sleep(1), { autocommit: true });
+            const cancelled = single.raw(sleep(0.3), tab('late')).catch((err: Error) => err);
+            await delay(100);
+            const cancelling = single.killTabQuery('late');
+            await cancelled;
+
+            const { rows } = await single.raw(sleep(1.5), tab('late'));
+            if (engine.name !== 'pg') expect(Number(rows[0].s)).toBe(0); // 1: interrupted
+            await Promise.all([busy, cancelling]);
+         }
+         finally {
+            single.destroyConnectionToCommit('late');
+            await single.destroy();
+         }
+      });
+
       // Cancelling an export of a tab with manual commit must not lose its changes: the flag says where it would
       it('a cancelled query of a tab with manual commit keeps its transaction, unless the engine aborts it', async ({ skip }) => {
          if (!hasCapability(client, 'cancelQueries')) skip();

@@ -4,6 +4,7 @@ import * as mysql from 'mysql2/promise';
 
 import { LostConnectionError, TCP_KEEPALIVE_DELAY_MS } from '../../core/connectionHealth';
 import { ConnectionLease, createLease } from '../../core/ConnectionLease';
+import { RunningQueries } from '../../core/RunningQueries';
 import { SshTunnel } from '../../core/SshTunnel';
 
 export type MySQLParams = mysql.ConnectionOptions & {
@@ -32,8 +33,7 @@ export class MySQLConnections {
    private _sessionSetup: string[] = [];
    /** Dedicated connections of query tabs with autocommit off */
    private readonly _tabConnections = new Map<string, mysql.Connection>();
-   /** Connection id of the query running in each tab, to cancel it */
-   private readonly _runningIds = new Map<string, number>();
+   private readonly _running = new RunningQueries();
    /** Standalone connections closed by the server or the network: replaced on the next acquire */
    private readonly _broken = new WeakSet<mysql.Connection>();
 
@@ -166,17 +166,15 @@ export class MySQLConnections {
             connection = this._main;
          }
 
-         if (args.tabUid && this.isPool) {
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            this._runningIds.set(args.tabUid, (connection as any).connection.connectionId);
-         }
+         await this._running.settled(this.serverId(connection));
+         const endRun = args.tabUid && this.isPool ? this._running.start(args.tabUid, this.serverId(connection)) : undefined;
 
          if (args.schema)
             await connection.query(`USE \`${args.schema.replaceAll('`', '``')}\``);
 
          return createLease(connection, () => {
             if (fromPool) (connection as mysql.PoolConnection).release();
-            if (args.tabUid) this._runningIds.delete(args.tabUid);
+            endRun?.();
          }, fromPool);
       }
       catch (error) {
@@ -193,16 +191,29 @@ export class MySQLConnections {
       }
    }
 
-   runningId (tabUid: string) {
-      return this._runningIds.get(tabUid);
+   private serverId (connection: MySQLConnection): number {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      return (connection as any).connection.connectionId;
+   }
+
+   /** Cancels the query running in a tab with the command given by `sql` */
+   async cancelTab (tabUid: string, sql: (id: number) => string) {
+      await this._running.cancel(tabUid, () => this.acquire({ autocommit: true }), (connection, id) => connection.query(sql(id)));
    }
 
    async commitTab (tabUid: string) {
-      await this._tabConnections.get(tabUid)?.query('COMMIT');
+      await this.endTransaction(tabUid, 'COMMIT');
    }
 
    async rollbackTab (tabUid: string) {
-      await this._tabConnections.get(tabUid)?.query('ROLLBACK');
+      await this.endTransaction(tabUid, 'ROLLBACK');
+   }
+
+   private async endTransaction (tabUid: string, sql: string) {
+      const connection = this._tabConnections.get(tabUid);
+      if (!connection) return;
+      await this._running.settled(this.serverId(connection));
+      await connection.query(sql);
    }
 
    closeTab (tabUid: string) {
