@@ -79,7 +79,7 @@
                <span class="d-flex">
                   <BaseIcon
                      icon-name="table-row"
-                     class="mr-1 mt-1 text-light"
+                     class="mr-1 mt-1"
                      :size="18"
                   /> {{ t('database.row', selectedRows.length) }} (Markdown)
                </span>
