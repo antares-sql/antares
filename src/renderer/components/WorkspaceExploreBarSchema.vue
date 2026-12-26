@@ -625,7 +625,7 @@ import { useI18n } from 'vue-i18n';
 import BaseIcon from '@/components/BaseIcon.vue';
 import { useBusyElements } from '@/composables/useBusyElements';
 import { isAiAllowed } from '@/libs/ai/agentSettings';
-import { elementMatches, highlightElementName, highlightSchemaName, parseExplorebarSearch, schemaNameMatches } from '@/libs/explorebarSearch';
+import { elementMatches, highlightElementName, highlightSchemaName, isWholeSchemaShown, schemaNameMatches } from '@/libs/explorebarSearch';
 import { functionTermKey } from '@/libs/functionTerm';
 import { taskLabel } from '@/libs/tasks';
 import { useConnectionsStore } from '@/stores/connections';
@@ -652,7 +652,7 @@ const workspacesStore = useWorkspacesStore();
 const {
    getLoadedSchemas,
    getWorkspace,
-   getSearchTerm,
+   getExplorebarSearch,
    changeBreadcrumbs,
    addLoadedSchema,
    newTab,
@@ -687,13 +687,11 @@ const isHiddenFromAi = (name: string) =>
 const schemaAccordion: Ref<HTMLDetailsElement> = ref(null);
 const isLoading = ref(false);
 
-const searchTerm = computed(() => {
-   return getSearchTerm(props.connection.uid);
-});
+const search = computed(() => getExplorebarSearch(props.connection.uid));
 
-const search = computed(() => parseExplorebarSearch(searchTerm.value));
+const isWholeShown = computed(() => isWholeSchemaShown(search.value, props.database as WorkspaceStructure));
 
-const matchesSearch = (name: string) => elementMatches(search.value, props.database.name, name);
+const matchesSearch = (name: string) => isWholeShown.value || elementMatches(search.value, props.database.name, name);
 
 // Schema not loaded yet during a search that doesn't match its name: its elements are unknown
 const isSearchPending = computed(() =>

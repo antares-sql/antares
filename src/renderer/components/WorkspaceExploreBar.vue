@@ -181,11 +181,25 @@
                   ref="searchInput"
                   v-model="searchTerm"
                   class="form-input input-sm"
+                  :class="{'is-error': isSearchInvalid}"
                   type="text"
                   :aria-label="t('database.searchSchemasAndElements')"
+                  :aria-invalid="isSearchInvalid"
                   :placeholder="t('database.searchSchemasAndElements')"
-                  :title="t('database.searchSchemasAndElementsHint')"
+                  :title="searchHint"
                >
+               <button
+                  type="button"
+                  class="search-regex"
+                  :class="{'active': searchRegex}"
+                  :title="t('database.useRegularExpression')"
+                  :aria-label="t('database.useRegularExpression')"
+                  :aria-pressed="searchRegex"
+                  @mousedown.prevent
+                  @click="searchRegex = !searchRegex"
+               >
+                  <span dir="ltr">.*</span>
+               </button>
                <BaseIcon
                   v-if="!searchTerm"
                   class="form-icon"
@@ -333,7 +347,7 @@ import Views from '@/ipc-api/Views';
 import { announce } from '@/libs/a11y/announce';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { CREATABLE_ELEMENTS } from '@/libs/commandPalette/items';
-import { isSchemaVisible, parseExplorebarSearch, schemaNameMatches } from '@/libs/explorebarSearch';
+import { isSchemaVisible, isValidExplorebarSearch, schemaNameMatches } from '@/libs/explorebarSearch';
 import { shownFavorites } from '@/libs/favoriteTables';
 import { getExplorebarWidth } from '@/libs/resizePanels';
 import { useConnectionsStore } from '@/stores/connections';
@@ -408,6 +422,8 @@ const selectedTable = ref(null);
 const selectedMisc = ref(null);
 // Kept in sync with the workspace filter, which outlives this component (e.g. disconnect and reconnect)
 const searchTerm = ref(getWorkspace(props.connection.uid)?.searchTerm || '');
+const searchRegex = ref(!!getWorkspace(props.connection.uid)?.searchRegex);
+const isSearchInvalid = ref(false);
 
 const workspace = computed(() => {
    return getWorkspace(props.connection.uid);
@@ -421,16 +437,20 @@ const customizations = computed(() => {
    return workspace.value.customizations;
 });
 
-// Same debounced term the schemas filter their elements with
-const filteredSchemas = computed(() => {
-   const search = parseExplorebarSearch(workspace.value.searchTerm);
-   if (!search.term) return workspace.value.structure;
+// Same debounced search the schemas filter their elements with
+const search = computed(() => workspacesStore.getExplorebarSearch(props.connection.uid));
 
-   const loadedSchemas = workspace.value.loadedSchemas;
-   return workspace.value.structure.filter(schema => isSchemaVisible(search, schema, loadedSchemas.has(schema.name)));
+const searchHint = computed(() => {
+   if (isSearchInvalid.value) return t('database.invalidRegularExpression');
+   return searchRegex.value ? t('database.searchRegularExpressionHint') : t('database.searchSchemasAndElementsHint');
 });
 
-const search = computed(() => parseExplorebarSearch(workspace.value.searchTerm));
+const filteredSchemas = computed(() => {
+   if (!search.value.term) return workspace.value.structure;
+
+   const loadedSchemas = workspace.value.loadedSchemas;
+   return workspace.value.structure.filter(schema => isSchemaVisible(search.value, schema, loadedSchemas.has(schema.name)));
+});
 
 const favorites = computed(() => shownFavorites(getConnectionByUid(props.connection.uid)?.favorites, workspace.value.structure, {
    loadedSchemas: workspace.value.loadedSchemas,
@@ -438,10 +458,8 @@ const favorites = computed(() => shownFavorites(getConnectionByUid(props.connect
    search: search.value
 }));
 
-const detachedDatabases = computed(() => {
-   const search = parseExplorebarSearch(workspace.value.searchTerm);
-   return workspacesStore.getDetachedDatabases(props.connection.uid).filter(({ name }) => schemaNameMatches(search, name));
-});
+const detachedDatabases = computed(() =>
+   workspacesStore.getDetachedDatabases(props.connection.uid).filter(({ name }) => schemaNameMatches(search.value, name)));
 
 watch(localWidth, (val: number) => {
    clearTimeout(explorebarWidthInterval.value);
@@ -455,13 +473,20 @@ watch(() => props.isSelected, (val: boolean) => {
    if (val) localWidth.value = explorebarSize.value;
 });
 
+// An invalid regular expression, e.g. one half typed, leaves the elements found by the last valid search
+const applySearch = () => {
+   clearTimeout(searchTermInterval.value);
+   isSearchInvalid.value = !isValidExplorebarSearch(searchTerm.value, searchRegex.value);
+   if (!isSearchInvalid.value)
+      setSearchTerm(searchTerm.value, props.connection.uid, searchRegex.value);
+};
+
 watch(searchTerm, () => {
    clearTimeout(searchTermInterval.value);
-
-   searchTermInterval.value = setTimeout(() => {
-      setSearchTerm(searchTerm.value, props.connection.uid);
-   }, 200);
+   searchTermInterval.value = setTimeout(applySearch, 200);
 });
+
+watch(searchRegex, applySearch);
 
 watch(selectedDatabase, (val, oldVal) => {
    if (oldVal)
@@ -924,7 +949,7 @@ const duplicateTable = async (payload: { schema: string; table: { name: string }
       display: flex;
       justify-content: space-between;
       font-size: 0.6rem;
-      height: 28px;
+      height: 32px;
       margin: 0 0 5px 0;
       z-index: 10;
 
@@ -938,11 +963,13 @@ const duplicateTable = async (payload: { schema: string; table: { name: string }
         }
 
         .form-input {
-          height: 1.2rem;
+          height: 28px;
           padding-left: 0.2rem;
+          padding-right: 52px;
+          text-overflow: ellipsis;
           border-radius: $border-radius;
 
-          &:focus + .form-icon {
+          &:focus ~ .form-icon {
             opacity: 0.9;
           }
 
@@ -950,12 +977,49 @@ const duplicateTable = async (payload: { schema: string; table: { name: string }
             opacity: 0.6;
           }
         }
+
+        .search-regex {
+          position: absolute;
+          top: 50%;
+          right: 29px;
+          transform: translateY(-50%);
+          z-index: 1;
+          width: 22px;
+          height: 20px;
+          padding: 0;
+          border: 0;
+          border-radius: $border-radius;
+          background: transparent;
+          color: inherit;
+          font-size: 0.6rem;
+          font-weight: 700;
+          line-height: 20px;
+          cursor: pointer;
+
+          span {
+            opacity: 0.5;
+            transition: opacity 0.2s;
+          }
+
+          &:hover span {
+            opacity: 0.9;
+          }
+
+          &.active {
+            background: var(--primary-color);
+            color: var(--primary-color-text);
+
+            span {
+              opacity: 1;
+            }
+          }
+        }
       }
     }
 
     .workspace-explorebar-body {
       width: 100%;
-      height: calc(100vh - #{$tabbar-height} - 33px - #{$excluding-size});
+      height: calc(100vh - #{$tabbar-height} - 37px - #{$excluding-size});
       overflow: overlay;
       padding: 0 0.1rem;
     }

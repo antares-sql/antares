@@ -34,7 +34,7 @@ import { computed, PropType } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
-import { highlightSchemaName, parseExplorebarSearch } from '@/libs/explorebarSearch';
+import { highlightSchemaName } from '@/libs/explorebarSearch';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
@@ -48,7 +48,7 @@ const { t } = useI18n();
 const workspacesStore = useWorkspacesStore();
 const { addNotification } = useNotificationsStore();
 
-const search = computed(() => parseExplorebarSearch(workspacesStore.getWorkspace(props.uid).searchTerm));
+const search = computed(() => workspacesStore.getExplorebarSearch(props.uid));
 const isAttaching = computed(() => workspacesStore.isAttaching(props.uid, props.source.name));
 const hint = computed(() => isAttaching.value ? t('database.attaching') : t('database.clickToAttach'));
 

@@ -33,6 +33,7 @@ import Databases from '@/ipc-api/Databases';
 import Schema from '@/ipc-api/Schema';
 import Users from '@/ipc-api/Users';
 import { addClosedTab, isEmptyQuery, isSameElement } from '@/libs/closedTabs';
+import { parseExplorebarSearch } from '@/libs/explorebarSearch';
 import { restoreTabs } from '@/libs/restoredTabs';
 import {
    activeGroup,
@@ -127,6 +128,8 @@ export interface Workspace {
    /** Split editor: the tab the other group was showing */
    inactiveGroupTab?: string;
    searchTerm: string;
+   /** The search of the explorer is a regular expression, always a valid one */
+   searchRegex?: boolean;
    tabs: WorkspaceTab[];
    structure: WorkspaceStructure[];
    /** Default collation of new schemas, tables and columns (engines with collations) */
@@ -201,8 +204,10 @@ export const useWorkspacesStore = defineStore('workspaces', {
       getLoadedSchemas: state => (uid: string) => {
          return state.workspaces.find(workspace => workspace.uid === uid).loadedSchemas;
       },
-      getSearchTerm: state => (uid: string) => {
-         return state.workspaces.find(workspace => workspace.uid === uid).searchTerm;
+      /** Parsed search of the explorer */
+      getExplorebarSearch: state => (uid: string) => {
+         const { searchTerm, searchRegex } = state.workspaces.find(workspace => workspace.uid === uid);
+         return parseExplorebarSearch(searchTerm, searchRegex);
       },
       /** Data types of the engine plus the user-defined types of the loaded schemas, as written in the tables of `schema` */
       getDataTypes: state => (uid: string, schema: string): TypesGroup[] => {
@@ -788,11 +793,12 @@ export const useWorkspacesStore = defineStore('workspaces', {
             return workspace;
          });
       },
-      setSearchTerm (term: string, uid: string = this.getSelected) {
+      setSearchTerm (term: string, uid: string = this.getSelected, isRegex = false) {
          this.workspaces = (this.workspaces as Workspace[]).map(workspace => workspace.uid === uid
             ? {
                ...workspace,
-               searchTerm: term
+               searchTerm: term,
+               searchRegex: isRegex
             }
             : workspace);
       },
