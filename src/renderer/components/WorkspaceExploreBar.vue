@@ -719,6 +719,13 @@ const deleteTable = async (payload: { schema: string; table: { name: string; typ
             schema: payload.schema
          });
       }
+      else if (payload.table.type === 'materializedView') {
+         res = await Views.dropMaterializedView({
+            uid: props.connection.uid,
+            view: payload.table.name,
+            schema: payload.schema
+         });
+      }
 
       const { status, response } = res;
 
