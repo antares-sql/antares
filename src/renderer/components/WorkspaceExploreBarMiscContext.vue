@@ -85,6 +85,9 @@
       </template>
       <ConfirmModal
          v-if="isDeleteModal"
+         :confirm-text="t('general.delete')"
+         destructive
+         irreversible
          @confirm="deleteMisc"
          @hide="hideDeleteModal"
       >

@@ -180,6 +180,7 @@ A new feature is added in one of these places, not in a new global menu. If an a
 | Class | Meaning |
 |---|---|
 | `btn btn-primary` | The single main action of a view or modal (Save, Confirm, Run). Only **one** per area. |
+| `btn btn-error` | The confirm button of a dialog that deletes something, instead of `btn-primary` (`destructive` prop of `BaseConfirmModal`) |
 | `btn btn-dark` | Neutral secondary actions in toolbars |
 | `btn btn-link` | Low-emphasis actions (Cancel, Clear, Remove row) |
 | `btn btn-clear` | Close "×" in modal headers, tabs and chips |
@@ -202,7 +203,7 @@ A new feature is added in one of these places, not in a new global menu. If an a
   - Slots: `header` (title, with an icon), `body`. The footer is Confirm (`btn-primary`) + Cancel (`btn-link`). Override labels with `confirm-text`/`cancel-text`.
   - Sizes: `small` (default), `400`, `medium`, `large`, `resize`.
   - It already handles teleport to `#window-content`, the focus trap, Escape and the overlay click. Custom modals must provide the same behaviour (`useFocusTrap`, Escape closes, `Teleport to="#window-content"`).
-- Destructive confirmations name the object being deleted and use the confirm button text that describes the action (e.g. "Delete"), not just "Confirm".
+- Destructive confirmations name the object being deleted and use the confirm button text that describes the action (e.g. "Delete"), not just "Confirm". They set `destructive` (red button) and, when what is lost is in the database, `irreversible` (adds the line "This can't be undone."). Dialogs that delete nothing (save, export, discard changes) stay `btn-primary`.
 - File names: `Modal<Name>.vue`, or `<ParentComponent>Modal.vue` when tied to one tab.
 
 ### Context menus

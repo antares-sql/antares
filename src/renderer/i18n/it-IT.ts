@@ -9,6 +9,7 @@ export const itIT = {
       back: 'Indietro',
       delete: 'Elimina',
       confirm: 'Conferma',
+      cannotBeUndone: 'L\'operazione non può essere annullata.',
       cancel: 'Annulla',
       send: 'Invia',
       refresh: 'Aggiorna',

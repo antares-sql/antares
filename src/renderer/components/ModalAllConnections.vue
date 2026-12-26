@@ -151,6 +151,8 @@
 
       <ConfirmModal
          v-if="isConfirmModal"
+         :confirm-text="t('general.delete')"
+         destructive
          @confirm="confirmDeleteConnection"
          @hide="isConfirmModal = false"
       >

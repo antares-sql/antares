@@ -123,6 +123,7 @@
       <ConfirmModal
          v-if="isClearHistoryModal"
          :confirm-text="t('application.clearQueryHistory')"
+         destructive
          @confirm="clearHistory"
          @hide="isClearHistoryModal = false"
       >
@@ -144,6 +145,7 @@
       <ConfirmModal
          v-if="isClearDataModal"
          :confirm-text="t('application.clearAndRestart')"
+         destructive
          @confirm="clearAppData"
          @hide="isClearDataModal = false"
       >

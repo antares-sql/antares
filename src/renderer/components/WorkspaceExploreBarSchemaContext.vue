@@ -257,6 +257,9 @@
 
       <ConfirmModal
          v-if="isDeleteModal"
+         :confirm-text="t('general.delete')"
+         destructive
+         irreversible
          @confirm="deleteSchema"
          @hide="hideDeleteModal"
       >

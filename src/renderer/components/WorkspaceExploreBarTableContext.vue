@@ -167,6 +167,9 @@
 
       <ConfirmModal
          v-if="isEmptyModal"
+         :confirm-text="t('database.emptyTable')"
+         destructive
+         irreversible
          @confirm="emptyTable"
          @hide="hideEmptyModal"
       >
@@ -192,6 +195,9 @@
       </ConfirmModal>
       <ConfirmModal
          v-if="isDeleteModal"
+         :confirm-text="t('general.delete')"
+         destructive
+         irreversible
          @confirm="deleteTable"
          @hide="hideDeleteModal"
       >
