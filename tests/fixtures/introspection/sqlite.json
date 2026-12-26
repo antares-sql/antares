@@ -19,7 +19,7 @@
               {
                 "seq": 0,
                 "name": "main",
-                "file": "C:\\Users\\fabio\\AppData\\Local\\Temp\\antares-it-8408.db"
+                "file": "C:\\Users\\fabio\\AppData\\Local\\Temp\\antares-it-30036.db"
               }
             ],
             "report": null,
@@ -59,7 +59,7 @@
               }
             ],
             "keys": [],
-            "duration": 1
+            "duration": 0
           }
         },
         {
@@ -283,7 +283,7 @@
       ],
       "queries": [
         {
-          "sql": "SELECT * FROM \"main\".pragma_table_xinfo('products')",
+          "sql": "SELECT * FROM pragma_table_xinfo('products', 'main')",
           "args": {
             "split": false
           },
@@ -591,7 +591,7 @@
       ],
       "queries": [
         {
-          "sql": "SELECT * FROM \"main\".pragma_table_xinfo('categories')",
+          "sql": "SELECT * FROM pragma_table_xinfo('categories', 'main')",
           "args": {
             "split": false
           },
@@ -783,7 +783,7 @@
       ],
       "queries": [
         {
-          "sql": "SELECT * FROM \"main\".pragma_table_info('products') WHERE pk != 0 ORDER BY pk",
+          "sql": "SELECT * FROM pragma_table_info('products', 'main') WHERE pk != 0 ORDER BY pk",
           "args": {
             "split": false
           },
@@ -868,11 +868,11 @@
               }
             ],
             "keys": [],
-            "duration": 0
+            "duration": 1
           }
         },
         {
-          "sql": "SELECT * FROM \"main\".pragma_index_list('products');",
+          "sql": "SELECT * FROM pragma_index_list('products', 'main');",
           "args": {
             "split": false
           },
@@ -959,11 +959,11 @@
               }
             ],
             "keys": [],
-            "duration": 1
+            "duration": 0
           }
         },
         {
-          "sql": "SELECT * FROM \"main\".pragma_index_info('products_category_name_uq') ORDER BY seqno;",
+          "sql": "SELECT * FROM pragma_index_info('products_category_name_uq', 'main') ORDER BY seqno;",
           "args": {
             "split": false
           },
@@ -1050,7 +1050,7 @@
           }
         },
         {
-          "sql": "SELECT * FROM \"main\".pragma_index_info('products_price_idx') ORDER BY seqno;",
+          "sql": "SELECT * FROM pragma_index_info('products_price_idx', 'main') ORDER BY seqno;",
           "args": {
             "split": false
           },
@@ -1103,7 +1103,7 @@
           }
         },
         {
-          "sql": "SELECT * FROM \"main\".pragma_index_info('products_name_uq') ORDER BY seqno;",
+          "sql": "SELECT * FROM pragma_index_info('products_name_uq', 'main') ORDER BY seqno;",
           "args": {
             "split": false
           },
@@ -1212,7 +1212,7 @@
       ],
       "queries": [
         {
-          "sql": "SELECT * FROM \"main\".pragma_foreign_key_list('products');",
+          "sql": "SELECT * FROM pragma_foreign_key_list('products', 'main');",
           "args": {
             "split": false
           },
@@ -1433,7 +1433,7 @@
               }
             ],
             "keys": [],
-            "duration": 1
+            "duration": 0
           }
         }
       ],

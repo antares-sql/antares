@@ -2216,19 +2216,19 @@ exports[`sqlite client SQL generation > alterTable 1`] = `
       "args": {
         "split": false,
       },
-      "sql": "SELECT DISTINCT m.name FROM "test_schema".sqlite_master m JOIN "test_schema".pragma_foreign_key_list(m.name) f WHERE m.type = 'table' AND f."table" = 'products' COLLATE NOCASE",
+      "sql": "SELECT DISTINCT m.name FROM "test_schema".sqlite_master m JOIN pragma_foreign_key_list(m.name, 'test_schema') f WHERE m.type = 'table' AND f."table" = 'products' COLLATE NOCASE",
     },
     {
       "args": {
         "split": false,
       },
-      "sql": "SELECT COUNT(*) AS violations FROM "test_schema".pragma_foreign_key_check('products')",
+      "sql": "SELECT COUNT(*) AS violations FROM pragma_foreign_key_check('products', 'test_schema')",
     },
     {
       "args": {
         "split": false,
       },
-      "sql": "CREATE TABLE "Antares_products_tmp" AS SELECT * FROM "products"",
+      "sql": "CREATE TABLE "test_schema"."Antares_products_tmp" AS SELECT * FROM "test_schema"."products"",
     },
     {
       "args": {
@@ -2246,13 +2246,13 @@ exports[`sqlite client SQL generation > alterTable 1`] = `
       "sql": "DROP TABLE "test_schema"."products"",
     },
     {
-      "sql": "CREATE TABLE "test_schema"."products" ("id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT , "title" VARCHAR(150) NULL DEFAULT 'unnamed' , "price" NUMERIC(10) NOT NULL DEFAULT 0 , "stock" INTEGER(11) NOT NULL DEFAULT 0 , CONSTRAINT "products_category_fk" FOREIGN KEY ("category_id") REFERENCES "categories" ("id") ON UPDATE CASCADE ON DELETE RESTRICT); CREATE INDEX "products_price_idx" ON "products" ("price","created_at")",
+      "sql": "CREATE TABLE "test_schema"."products" ("id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT , "title" VARCHAR(150) NULL DEFAULT 'unnamed' , "price" NUMERIC(10) NOT NULL DEFAULT 0 , "stock" INTEGER(11) NOT NULL DEFAULT 0 , CONSTRAINT "products_category_fk" FOREIGN KEY ("category_id") REFERENCES "categories" ("id") ON UPDATE CASCADE ON DELETE RESTRICT); CREATE INDEX "test_schema"."products_price_idx" ON "products" ("price","created_at")",
     },
     {
       "args": {
         "split": false,
       },
-      "sql": "INSERT INTO "products" ("id","title","price") SELECT "id","name","price" FROM "Antares_products_tmp"",
+      "sql": "INSERT INTO "test_schema"."products" ("id","title","price") SELECT "id","name","price" FROM "test_schema"."Antares_products_tmp"",
     },
     {
       "sql": "DROP TABLE "test_schema"."Antares_products_tmp"",
@@ -2267,7 +2267,7 @@ exports[`sqlite client SQL generation > alterTable 1`] = `
       "args": {
         "split": false,
       },
-      "sql": "SELECT COUNT(*) AS violations FROM "test_schema".pragma_foreign_key_check('products')",
+      "sql": "SELECT COUNT(*) AS violations FROM pragma_foreign_key_check('products', 'test_schema')",
     },
     {
       "sql": "COMMIT",
@@ -2321,7 +2321,7 @@ exports[`sqlite client SQL generation > createTable 1`] = `
 {
   "queries": [
     {
-      "sql": "CREATE TABLE "test_schema"."products" ("id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT , "name" VARCHAR(100) NULL DEFAULT 'unnamed' , "price" NUMERIC(10) NOT NULL DEFAULT 0 , "created_at" DATETIME NULL , CONSTRAINT "products_category_fk" FOREIGN KEY ("category_id") REFERENCES "categories" ("id") ON UPDATE CASCADE ON DELETE RESTRICT); CREATE UNIQUE INDEX "products_name_uq" ON "products" ("name");CREATE INDEX "products_price_idx" ON "products" ("price","created_at")",
+      "sql": "CREATE TABLE "test_schema"."products" ("id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT , "name" VARCHAR(100) NULL DEFAULT 'unnamed' , "price" NUMERIC(10) NOT NULL DEFAULT 0 , "created_at" DATETIME NULL , CONSTRAINT "products_category_fk" FOREIGN KEY ("category_id") REFERENCES "categories" ("id") ON UPDATE CASCADE ON DELETE RESTRICT); CREATE UNIQUE INDEX "test_schema"."products_name_uq" ON "products" ("name");CREATE INDEX "test_schema"."products_price_idx" ON "products" ("price","created_at")",
     },
   ],
 }

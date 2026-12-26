@@ -165,6 +165,9 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
       });
    }
 
+   // The pragma functions take the database as their second argument: before their name ("db".pragma_...) it's ignored,
+   // and they answer about the first table with that name, of any database
+
    async getTableColumns ({ schema, table }: { schema: string; table: string }) {
       interface TableColumnsResult {
          cid: number;
@@ -177,7 +180,7 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
          /** table_xinfo: 2 virtual generated, 3 stored generated (1: hidden columns of virtual tables) */
          hidden: number;
       }
-      const { rows: xfields } = await this.raw<antares.QueryResult<TableColumnsResult>>(`SELECT * FROM ${this._id(schema)}.pragma_table_xinfo(${this._str(table)})`, { split: false });
+      const { rows: xfields } = await this.raw<antares.QueryResult<TableColumnsResult>>(`SELECT * FROM pragma_table_xinfo(${this._str(table)}, ${this._str(schema)})`, { split: false });
       const fields = xfields.filter(field => Number(field.hidden) !== 1);
       const { rows: [definition] } = await this.raw<antares.QueryResult<{ sql: string }>>(`SELECT sql FROM ${this._id(schema)}.sqlite_master WHERE type = 'table' AND name = ${this._str(table)}`, { split: false });
       const autoIncrementColumn = findAutoIncrementColumn(definition?.sql, fields);
@@ -257,7 +260,7 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
       }
 
       const remappedIndexes = [];
-      const { rows: primaryKeys } = await this.raw<antares.QueryResult<TableColumnsResult>>(`SELECT * FROM ${this._id(schema)}.pragma_table_info(${this._str(table)}) WHERE pk != 0 ORDER BY pk`, { split: false });
+      const { rows: primaryKeys } = await this.raw<antares.QueryResult<TableColumnsResult>>(`SELECT * FROM pragma_table_info(${this._str(table)}, ${this._str(schema)}) WHERE pk != 0 ORDER BY pk`, { split: false });
 
       for (const key of primaryKeys) {
          remappedIndexes.push({
@@ -267,10 +270,10 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
          });
       }
 
-      const { rows: indexes } = await this.raw<antares.QueryResult<ShowIndexesResult>>(`SELECT * FROM ${this._id(schema)}.pragma_index_list(${this._str(table)});`, { split: false });
+      const { rows: indexes } = await this.raw<antares.QueryResult<ShowIndexesResult>>(`SELECT * FROM pragma_index_list(${this._str(table)}, ${this._str(schema)});`, { split: false });
 
       for (const index of indexes) {
-         const { rows: details } = await this.raw(`SELECT * FROM ${this._id(schema)}.pragma_index_info(${this._str(index.name)}) ORDER BY seqno;`, { split: false });
+         const { rows: details } = await this.raw(`SELECT * FROM pragma_index_info(${this._str(index.name)}, ${this._str(schema)}) ORDER BY seqno;`, { split: false });
 
          let where: string = null;
          if (index.partial === 1) {
@@ -308,12 +311,12 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
       }
       /* eslint-enable camelcase */
 
-      const { rows } = await this.raw<antares.QueryResult<KeyResult>>(`SELECT * FROM ${this._id(schema)}.pragma_foreign_key_list(${this._str(table)});`, { split: false });
+      const { rows } = await this.raw<antares.QueryResult<KeyResult>>(`SELECT * FROM pragma_foreign_key_list(${this._str(table)}, ${this._str(schema)});`, { split: false });
 
       // "REFERENCES parent" without columns points to the primary key of parent: to is NULL
       const primaryKeys = new Map<string, string[]>();
       for (const refTable of new Set(rows.filter(row => row.to === null).map(row => row.table))) {
-         const { rows: pkRows } = await this.raw<antares.QueryResult<{ name: string; pk: number }>>(`SELECT name, pk FROM ${this._id(schema)}.pragma_table_info(${this._str(refTable)}) WHERE pk > 0 ORDER BY pk;`, { split: false });
+         const { rows: pkRows } = await this.raw<antares.QueryResult<{ name: string; pk: number }>>(`SELECT name, pk FROM pragma_table_info(${this._str(refTable)}, ${this._str(schema)}) WHERE pk > 0 ORDER BY pk;`, { split: false });
          primaryKeys.set(refTable, pkRows.map(row => row.name));
       }
 
@@ -381,7 +384,7 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
       const violations = checkForeignKeys ? await this._getForeignKeyViolations(schema, table) : null;
 
       const tmpName = `Antares_${table}_tmp`;
-      await this.raw(`CREATE TABLE ${this._id(tmpName)} AS SELECT * FROM ${this._id(table)}`, { split: false });
+      await this.raw(`CREATE TABLE ${this._id(schema)}.${this._id(tmpName)} AS SELECT * FROM ${this._id(schema)}.${this._id(table)}`, { split: false });
 
       // AUTOINCREMENT counter, deleted with the table
       const sequence = await this.raw(`SELECT seq FROM ${this._id(schema)}.sqlite_sequence WHERE name = ${this._str(table)}`, { split: false })
@@ -426,7 +429,7 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
          return field;
       });
 
-      await this.raw(`INSERT INTO ${this._id(createTableParams.options.name)} (${insertFields.join(',')}) SELECT ${selectFields.join(',')} FROM ${this._id(tmpName)}`, { split: false });
+      await this.raw(`INSERT INTO ${this._id(schema)}.${this._id(createTableParams.options.name)} (${insertFields.join(',')}) SELECT ${selectFields.join(',')} FROM ${this._id(schema)}.${this._id(tmpName)}`, { split: false });
 
       await this.dropTable({ schema: schema, table: tmpName });
 
@@ -458,7 +461,7 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
     * null: the table can't be checked (its foreign keys point to columns that are not a key)
     */
    private async _getForeignKeyViolations (schema: string, table: string) {
-      const { rows } = await this.raw<antares.QueryResult<{ name: string }>>(`SELECT DISTINCT m.name FROM ${this._id(schema)}.sqlite_master m JOIN ${this._id(schema)}.pragma_foreign_key_list(m.name) f WHERE m.type = 'table' AND f."table" = ${this._str(table)} COLLATE NOCASE`, { split: false });
+      const { rows } = await this.raw<antares.QueryResult<{ name: string }>>(`SELECT DISTINCT m.name FROM ${this._id(schema)}.sqlite_master m JOIN pragma_foreign_key_list(m.name, ${this._str(schema)}) f WHERE m.type = 'table' AND f."table" = ${this._str(table)} COLLATE NOCASE`, { split: false });
 
       const violations = new Map<string, number | null>();
       for (const name of new Set([table, ...rows.map(row => row.name)]))
@@ -468,7 +471,7 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
    }
 
    private async _countForeignKeyViolations (schema: string, table: string) {
-      const { rows } = await this.raw<antares.QueryResult<{ violations: number }>>(`SELECT COUNT(*) AS violations FROM ${this._id(schema)}.pragma_foreign_key_check(${this._str(table)})`, { split: false });
+      const { rows } = await this.raw<antares.QueryResult<{ violations: number }>>(`SELECT COUNT(*) AS violations FROM pragma_foreign_key_check(${this._str(table)}, ${this._str(schema)})`, { split: false });
       return Number(rows[0]?.violations ?? 0);
    }
 

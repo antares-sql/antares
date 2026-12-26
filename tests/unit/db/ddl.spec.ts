@@ -138,7 +138,7 @@ describe('partial indexes', () => {
    describe('SQLite', () => {
       it('creates a partial index', () => {
          expect(normalizeSql(new SQLiteDdl().createTable(table([partial]))))
-            .toContain('CREATE UNIQUE INDEX "users_email_uq" ON "t" ("email") WHERE deleted_at IS NULL');
+            .toContain('CREATE UNIQUE INDEX "s"."users_email_uq" ON "t" ("email") WHERE deleted_at IS NULL');
       });
    });
 
