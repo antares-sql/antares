@@ -187,6 +187,7 @@ export const itIT = {
       restoreCell: 'Ripristina valore originale',
       notSaved: 'non salvato',
       fitColumnWidth: 'Adatta larghezza al contenuto',
+      rowsCopied: '{n} riga copiata | {n} righe copiate',
       hideColumn: 'Nascondi colonna',
       showOnlyThisColumn: 'Mostra solo questa colonna',
       showAllColumns: 'Mostra tutte le colonne',

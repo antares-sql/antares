@@ -50,8 +50,9 @@ const armTimeout = (notification: Notification, extra = 0) => {
    }, (notificationsTimeout.value * 1000) + extra);
 };
 
-watch(() => notifications.value.length, (val) => {
-   if (val > 0) armTimeout(notifications.value[0]);
+// Not their number: a notification can take the place of another one
+watch(() => notifications.value[0]?.uid, (uid) => {
+   if (uid) armTimeout(notifications.value[0]);
 });
 
 const clearTimeouts = () => {

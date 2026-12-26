@@ -140,9 +140,9 @@
                         class="btn btn-link btn-sm copy-command"
                         :title="t('general.copy')"
                         :aria-label="`${t('general.copy')}: ${step.command}`"
-                        @click="copyCommand(step.command)"
+                        @click="copyText(step.command)"
                      >
-                        <BaseIcon :icon-name="copiedCommand === step.command ? 'check' : 'copy'" :size="16" />
+                        <BaseIcon icon-name="copy" :size="16" />
                      </button>
                   </p>
                </div>
@@ -177,7 +177,7 @@
 import { AiAgentConfig } from 'common/interfaces/ai';
 import { AGENT_PRESETS, agentGuideUrl, ignoredArgs } from 'common/libs/aiAgentPresets';
 import { shell } from 'electron';
-import { computed, onMounted, onUnmounted, PropType, ref } from 'vue';
+import { computed, onMounted, PropType, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ConfirmModal from '@/components/BaseConfirmModal.vue';
@@ -213,15 +213,6 @@ const presetCommands = computed(() => preset.value
       { label: t('ai.loginWith'), command: preset.value.login }
    ]
    : []);
-const copiedCommand = ref('');
-let copiedTimer: ReturnType<typeof setTimeout>;
-const copyCommand = (command: string) => {
-   copyText(command);
-   copiedCommand.value = command;
-   clearTimeout(copiedTimer);
-   copiedTimer = setTimeout(() => (copiedCommand.value = ''), 1500);
-};
-onUnmounted(() => clearTimeout(copiedTimer));
 
 /* Built-in agent: the models installed on the Ollama server */
 const models = ref<string[]>([]);

@@ -16,6 +16,8 @@ export interface Notification {
    message: string;
    /** A button after the message */
    action?: NotificationAction;
+   /** Tells that something was copied: only the last one is shown, and it's not in the console */
+   isCopy?: boolean;
 }
 
 export const useNotificationsStore = defineStore('notifications', {
@@ -23,10 +25,13 @@ export const useNotificationsStore = defineStore('notifications', {
       notifications: [] as Notification[]
    }),
    actions: {
-      addNotification (payload: { status: string; message: string; action?: NotificationAction }) {
+      addNotification (payload: { status: string; message: string; action?: NotificationAction; isCopy?: boolean }) {
          const notification: Notification = { uid: uidGen('N'), ...payload };
+         if (notification.isCopy)
+            this.notifications = (this.notifications as Notification[]).filter(item => !item.isCopy);
          this.notifications.unshift(notification);
          if (notification.status !== 'error') announce(notification.message);
+         if (notification.isCopy) return;
 
          useConsoleStore().putLog('debug', {
             level: notification.status,

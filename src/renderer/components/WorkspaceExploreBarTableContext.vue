@@ -349,10 +349,8 @@ const copyDdl = async () => {
 
    try {
       const { status, response } = await Tables.getTableDll({ uid: selectedWorkspace.value, schema, table });
-      if (status === 'success') {
+      if (status === 'success')
          copyText(response);
-         addNotification({ status: 'success', message: t('general.copiedToClipboard') });
-      }
       else
          addNotification({ status: 'error', message: response });
    }

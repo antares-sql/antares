@@ -292,7 +292,7 @@ import { RowsExportFormat, RowsExportOptions } from '@/composables/useRowsExport
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { cellText } from '@/libs/cellText';
 import { fieldForKey } from '@/libs/charts/chartFields';
-import { copyText } from '@/libs/copyText';
+import { copyItem, copyText } from '@/libs/copyText';
 import { shownResultSets } from '@/libs/resultSets';
 import { CellEdit, RowEdits, toRowChanges, withCellEdit } from '@/libs/rowEdits';
 import { columnsToShowOnly, hiddenColumnRuns, omitColumns } from '@/libs/tableColumns';
@@ -879,7 +879,11 @@ const copyCell = () => {
    copyText(plainNumber(valueToCopy));
 };
 
+const rowsCopied = (n: number) => t('database.rowsCopied', { n }, n);
+
 const copyRow = (format: string) => {
+   const message = rowsCopied(selectedRows.value.length);
+
    if (format === 'csv' || format === 'sql' || format === 'md') {
       // As the exports: the JSON conversion below would break the binary values
       copyText(formatRows({
@@ -888,7 +892,7 @@ const copyRow = (format: string) => {
          fields: getExportableFields(),
          client: workspaceClient.value,
          table: getTable(resultsetIndex.value)
-      }));
+      }), message);
       return;
    }
 
@@ -910,7 +914,7 @@ const copyRow = (format: string) => {
    }
 
    if (format === 'json')
-      copyText(JSON.stringify(contentToCopy));
+      copyText(JSON.stringify(contentToCopy), message);
    else if (format === 'html') {
       const arrayContent = new Array<string[]>();
       if (!Array.isArray(contentToCopy)) contentToCopy = [contentToCopy];
@@ -921,18 +925,13 @@ const copyRow = (format: string) => {
       const htmlContent = createHtmlTable(arrayContent);
       const htmlBlob = new Blob([htmlContent.outerHTML], { type: 'text/html' });
       const textBlob = new Blob([arrayContent.map(row => row.join('\t')).join('\n')], { type: 'text/plain' });
-      const data = [new ClipboardItem({
-         'text/plain': textBlob,
-         'text/html': htmlBlob
-      })];
-
-      navigator.clipboard.write(data);
+      copyItem({ 'text/plain': textBlob, 'text/html': htmlBlob }, message);
    }
    else if (format === 'php') {
       if (!Array.isArray(contentToCopy)) contentToCopy = [contentToCopy];
       const printer = json2php.make({ linebreak: '\n', indent: '\t', shortArraySyntax: true });
       const phpString = printer(contentToCopy);
-      copyText(phpString);
+      copyText(phpString, message);
    }
 };
 
@@ -1195,13 +1194,7 @@ const copyTable = async (format: ExportFormat, table: string) => {
       table: getTable(resultsetIndex.value) || table
    });
 
-   try {
-      await navigator.clipboard.writeText(content);
-      addNotification({ status: 'success', message: t('general.copiedToClipboard') });
-   }
-   catch (err) {
-      addNotification({ status: 'error', message: err.stack });
-   }
+   await copyText(content, rowsCopied(sortedResults.value.length));
 };
 
 /** Rows beyond the ones of the grid: given by the table tab, or the shown result of a query read only in part */

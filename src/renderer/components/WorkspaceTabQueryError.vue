@@ -24,13 +24,13 @@
             type="button"
             class="btn btn-link btn-sm query-error-action"
             :class="{ 'query-error-locate': !canLocate }"
-            @click="copy"
+            @click="copyText(message)"
          >
             <BaseIcon
                class="mr-1"
-               :icon-name="isCopied ? 'check' : 'copy'"
+               icon-name="copy"
                :size="16"
-            />{{ isCopied ? t('general.copiedToClipboard') : t('general.copy') }}
+            />{{ t('general.copy') }}
          </button>
       </div>
       <!-- In a script, the statement that stopped it: the ones before it ran, their results are below -->
@@ -40,7 +40,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, PropType, ref } from 'vue';
+import { computed, PropType } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
@@ -79,15 +79,6 @@ const title = computed(() => isScript.value
 // "error: ..." / "Error: ..." repeats the title: the copy keeps it
 const shownMessage = computed(() => props.message.replace(/^error:\s*/i, ''));
 
-const isCopied = ref(false);
-let copiedTimer: ReturnType<typeof setTimeout>;
-
-const copy = () => {
-   copyText(props.message);
-   isCopied.value = true;
-   clearTimeout(copiedTimer);
-   copiedTimer = setTimeout(() => (isCopied.value = false), 1500);
-};
 </script>
 
 <style lang="scss" scoped>

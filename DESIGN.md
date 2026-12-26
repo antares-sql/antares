@@ -219,6 +219,7 @@ A new feature is added in one of these places, not in a new global menu. If an a
 - Loading a whole panel: [BaseLoader.vue](src/renderer/components/BaseLoader.vue). Loading an action: `.loading` on its button.
 - Errors from IPC calls go to the notification board: `useNotificationsStore().addNotification({ status: 'error', message })`.
   Do not use `alert()`, inline red text for server errors, or console-only failures. Use `status: 'success'` sparingly, for actions with no other visible result.
+- Copies: `copyText()` / `copyItem()` ([copyText.ts](src/renderer/libs/copyText.ts)), never `navigator.clipboard` directly. They notify by themselves.
 
 ### Tabs
 

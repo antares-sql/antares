@@ -205,6 +205,7 @@ export const enUS = {
       restoreCell: 'Restore original value',
       notSaved: 'not saved',
       fitColumnWidth: 'Fit width to content',
+      rowsCopied: '{n} row copied | {n} rows copied',
       hideColumn: 'Hide column',
       showOnlyThisColumn: 'Show only this column',
       showAllColumns: 'Show all columns',

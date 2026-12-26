@@ -120,6 +120,22 @@ test('Enter edits the selected cell after its row was scrolled away and back', a
    await page.keyboard.press('Escape');
 });
 
+test('the notification of a copy tells how many rows were copied', async () => {
+   const copyJson = async (id: number) => {
+      await cell(id).click({ button: 'right' });
+      await page.locator('.context-element >> visible=true').filter({ hasText: 'Copy' }).first().hover();
+      await page.locator('.context-submenu .context-element >> visible=true').filter({ hasText: '(JSON)' }).click();
+   };
+
+   await cell(2).click();
+   await copyJson(2);
+   await expect(page.locator('#notifications-board .toast').filter({ hasText: '1 row copied' })).toBeVisible();
+
+   await cell(4).click({ modifiers: ['Shift'] });
+   await copyJson(3);
+   await expect(page.locator('#notifications-board .toast').filter({ hasText: '3 rows copied' })).toBeVisible();
+});
+
 test('the context menu edits the cell it was opened on, after scrolling', async () => {
    await scrollToRow(200);
    for (const withKeyboard of [false, true]) {
