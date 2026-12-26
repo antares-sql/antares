@@ -319,7 +319,7 @@ const workspacesStore = useWorkspacesStore();
 const { getWorkspace, newTab } = workspacesStore;
 const { addNotification } = useNotificationsStore();
 
-const { dataTabLimit, defaultCopyType, dataTypeColors, showRowNumbers, numberAlignment, confirmRowEdits } = storeToRefs(settingsStore);
+const { dataTabLimit, defaultCopyType, csvOptions, dataTypeColors, showRowNumbers, numberAlignment, confirmRowEdits } = storeToRefs(settingsStore);
 
 const props = defineProps({
    results: Array as Prop<QueryResult[]>,
@@ -905,7 +905,8 @@ const copyRow = (format: string) => {
          content: getExportableRows(localResults.value.filter((row: any) => selectedRowsSet.value.has(row._antares_id))),
          fields: getExportableFields(),
          client: workspaceClient.value,
-         table: copiedTable()
+         table: copiedTable(),
+         csvOptions: csvOptions.value
       }), message);
       return;
    }

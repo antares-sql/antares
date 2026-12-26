@@ -1,4 +1,5 @@
 import { AiAgentConfig } from 'common/interfaces/ai';
+import { DEFAULT_CSV_OPTIONS, ExportRowsArgs, isCsvOptions } from 'common/libs/exportRows';
 import { ShortcutRecord } from 'common/shortcuts';
 import Store from 'electron-store';
 import { defineStore } from 'pinia';
@@ -33,6 +34,7 @@ const storedNumberAlignment = settingsStore.get('number_alignment', 'right') as 
 export type NumberAlignment = 'left' | 'right';
 const isNumberAlignment = (val: string): val is NumberAlignment => val === 'left' || val === 'right';
 
+const storedCsvOptions = settingsStore.get('csv_options', null);
 const storedQueryToolbarPosition = settingsStore.get('query_toolbar_position', 'top') as string;
 
 export type QueryToolbarPosition = 'top' | 'bottom';
@@ -106,13 +108,20 @@ export const useSettingsStore = defineStore('settings', {
       aiPanelSize: settingsStore.get('ai_panel_size', 380) as number,
       aiSaveChats: settingsStore.get('ai_save_chats', true) as boolean,
       /** Folder of the last schema export, proposed by the next one */
-      exportDirectory: settingsStore.get('export_directory', null) as string | null
+      exportDirectory: settingsStore.get('export_directory', null) as string | null,
+      /** CSV options of the last export: proposed by the next one, used as they are by what has no dialog (copied rows, processes) */
+      csvOptions: (isCsvOptions(storedCsvOptions) ? storedCsvOptions : { ...DEFAULT_CSV_OPTIONS }) as ExportRowsArgs['csvOptions']
    }),
    actions: {
       changeLocale (locale: AvailableLocale) {
          this.locale = locale;
          i18n.global.locale.value = locale;
          settingsStore.set('locale', this.locale);
+      },
+      changeCsvOptions (options: ExportRowsArgs['csvOptions']) {
+         if (!isCsvOptions(options)) return;
+         this.csvOptions = { ...options };
+         settingsStore.set('csv_options', { ...options });
       },
       changePageSize (limit: number) {
          this.dataTabLimit = limit;

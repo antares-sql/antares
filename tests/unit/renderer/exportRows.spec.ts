@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { DEFAULT_CSV_OPTIONS, isCsvOptions } from '../../../src/common/libs/exportRows';
 import { formatRows, isLargeExport, LARGE_EXPORT_ROWS } from '../../../src/renderer/libs/exportRows';
 
 describe('formatRows', () => {
@@ -20,6 +21,12 @@ describe('formatRows', () => {
          .toBe('1,\'say "hi"; it\'\'s ok\'');
       expect(formatRows({ type: 'csv', content: rows, table: 't', csvOptions: { ...csvOptions, stringDelimiter: '' } }))
          .toBe('1,say "hi"; it\'s ok');
+   });
+
+   it('writes a tab for the \\t typed as CSV field delimiter', () => {
+      const csvOptions = { ...DEFAULT_CSV_OPTIONS, fieldDelimiter: '\\t' };
+      expect(formatRows({ type: 'csv', content: [{ id: 1, text: 'C:\\temp' }], table: 't', csvOptions }))
+         .toBe('id\ttext\n1\t"C:\\temp"');
    });
 
    it('writes JSON and array values of a CSV as JSON', () => {
@@ -49,5 +56,17 @@ describe('isLargeExport', () => {
       expect(isLargeExport({ count: LARGE_EXPORT_ROWS - 1, estimate: true, capped: false })).toBe(false);
       expect(isLargeExport({ count: LARGE_EXPORT_ROWS, estimate: true, capped: false })).toBe(true);
       expect(isLargeExport({ count: null, estimate: true, capped: false })).toBe(true);
+   });
+});
+
+describe('isCsvOptions', () => {
+   it('accepts the options of the dialog', () => {
+      expect(isCsvOptions(DEFAULT_CSV_OPTIONS)).toBe(true);
+      expect(isCsvOptions({ header: false, fieldDelimiter: '\\t', linesTerminator: '\\r\\n', stringDelimiter: '' })).toBe(true);
+   });
+
+   it('refuses what would break the next exports', () => {
+      for (const value of [null, undefined, 'csv', {}, { ...DEFAULT_CSV_OPTIONS, fieldDelimiter: '' }, { ...DEFAULT_CSV_OPTIONS, linesTerminator: '' }, { ...DEFAULT_CSV_OPTIONS, stringDelimiter: 'x' }, { ...DEFAULT_CSV_OPTIONS, header: 1 }])
+         expect(isCsvOptions(value)).toBe(false);
    });
 });
