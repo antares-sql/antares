@@ -69,6 +69,7 @@ exports[`IPC handlers > registers every channel once 1`] = `
   "get-materialized-view-informations",
   "get-processes",
   "get-routine-informations",
+  "get-rows-query",
   "get-scheduler-informations",
   "get-schema-collation",
   "get-schema-diagram",

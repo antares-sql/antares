@@ -92,6 +92,20 @@
                         <span class="text-assistive">{{ t('database.hiddenColumnsCount', { n: hiddenColumns.length }, hiddenColumns.length) }}</span>
                      </template>
                   </button>
+                  <button
+                     class="btn btn-dark btn-sm"
+                     :disabled="isQuering"
+                     :title="t('database.openAsQueryHint')"
+                     :aria-label="t('database.openAsQuery')"
+                     @click="openAsQuery"
+                  >
+                     <BaseIcon
+                        icon-name="open-external"
+                        class="mr-1"
+                        :size="24"
+                     />
+                     <span class="toolbar-optional-label">{{ t('database.openAsQuery') }}</span>
+                  </button>
                   <!-- In use by a background task: greyed with the reason, not disabled (a disabled button gets no hover) -->
                   <button
                      v-if="isTable && !connection.readonly && !isAttached"
@@ -323,6 +337,7 @@ import WorkspaceTabTableTotal from '@/components/WorkspaceTabTableTotal.vue';
 import { useAnchoredPopover } from '@/composables/useAnchoredPopover';
 import { useBusyElements } from '@/composables/useBusyElements';
 import { useFilters } from '@/composables/useFilters';
+import { useOpenQuery } from '@/composables/useOpenQuery';
 import { useResultTables } from '@/composables/useResultTables';
 import { RowsExportFormat, RowsExportOptions, useRowsExport } from '@/composables/useRowsExport';
 import { TotalParams, useTableTotal } from '@/composables/useTableTotal';
@@ -599,6 +614,17 @@ const shownRows = (): RowsSource => ({
       ? knownFields.value.map(field => field.name).filter(name => !hiddenColumns.value.includes(name))
       : undefined
 });
+
+const { openQuery } = useOpenQuery();
+
+/** The query of the rows shown, to go on from there */
+const openAsQuery = async () => {
+   const { uid } = props.connection;
+   const { schema } = props;
+   const { status, response } = await Tables.getRowsQuery({ uid, source: shownRows() });
+   if (status === 'success') openQuery({ uid, sql: response as string, schema });
+   else addNotification({ status: 'error', message: response as string });
+};
 
 /** Every page, on a connection of its own */
 const exportAllRows = (format: RowsExportFormat, options: RowsExportOptions) => exportAll(props.table, format, { tabUid: uidGen('T'), source: shownRows() }, options);

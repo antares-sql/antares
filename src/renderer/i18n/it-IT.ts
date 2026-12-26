@@ -273,6 +273,8 @@ export const itIT = {
       serverDefault: 'Default del server',
       deleteDatabase: 'Cancella database',
       editDatabase: 'Modifica database',
+      openAsQuery: 'Apri come query',
+      openAsQueryHint: 'Apri la query di queste righe (filtri, ordinamento, colonne visibili) in una scheda query',
       editTable: 'Modifica tabella',
       editView: 'Modifica vista',
       openData: 'Apri dati',

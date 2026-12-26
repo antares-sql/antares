@@ -1,6 +1,10 @@
 <template>
    <div ref="root" class="toolbar-overflow">
-      <div v-show="!collapsed" class="toolbar-overflow-items">
+      <div
+         v-show="!collapsed"
+         class="toolbar-overflow-items"
+         :class="{'compact': compact}"
+      >
          <slot />
       </div>
       <div
@@ -38,6 +42,7 @@ import BaseIcon from '@/components/BaseIcon.vue';
  * when the toolbar (`.workspace-query-runner-footer`) is too narrow to show everything on one row.
  * The dropdown shows the default slot again as a menu (buttons restyled as menu items),
  * or the `menu` slot (`<li class="menu-item">` elements) when the actions need a custom menu.
+ * Before collapsing, the texts marked `toolbar-optional-label` are hidden: their buttons need an `aria-label` and a title.
  * Slot content is rendered twice while collapsed: don't put template refs in it.
  */
 const { t } = useI18n();
@@ -45,6 +50,8 @@ const slots = useSlots();
 
 const root: Ref<HTMLDivElement> = ref(null);
 const collapsed = ref(false);
+/** Not enough room for every text: the optional ones are hidden */
+const compact = ref(false);
 const alignRight = ref(false);
 
 let toolbar: HTMLElement = null;
@@ -56,18 +63,28 @@ const outerWidth = (el: HTMLElement) => {
    return el.scrollWidth + parseFloat(style.marginLeft) + parseFloat(style.marginRight);
 };
 
-/** Expands the group, measures the width the whole toolbar needs and collapses again if it doesn't fit */
+/** The whole toolbar fits in one row, as it is now */
+const fits = () => {
+   const style = getComputedStyle(toolbar);
+   const available = toolbar.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+   const needed = [...toolbar.children].reduce((acc, el) => acc + outerWidth(el as HTMLElement), 0);
+   return needed <= available + 1;
+};
+
+/** Expands the group, then hides the optional texts and at last collapses it, as long as the toolbar doesn't fit */
 const check = async () => {
    if (isChecking || !toolbar?.clientWidth) return; // clientWidth is 0 in hidden tabs
    isChecking = true;
 
    collapsed.value = false;
+   compact.value = false;
    await nextTick();
 
-   const style = getComputedStyle(toolbar);
-   const available = toolbar.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-   const needed = [...toolbar.children].reduce((acc, el) => acc + outerWidth(el as HTMLElement), 0);
-   collapsed.value = needed > available + 1;
+   if (!fits()) {
+      compact.value = true;
+      await nextTick();
+      collapsed.value = !fits();
+   }
 
    await nextTick();
    isChecking = false;
@@ -103,6 +120,16 @@ onBeforeUnmount(() => {
 .toolbar-overflow,
 .toolbar-overflow-items {
   display: contents;
+}
+
+.toolbar-overflow-items.compact {
+  .toolbar-optional-label {
+    display: none;
+  }
+
+  .btn:has(> .toolbar-optional-label) > .antares-icon {
+    margin-right: 0 !important;
+  }
 }
 
 .toolbar-overflow-more {

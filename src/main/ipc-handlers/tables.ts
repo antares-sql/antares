@@ -458,6 +458,9 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
       return exportTask('export-rows', params, (query, options) => writeRowsFile(client.streamRows(query), params.file, format, options));
    });
 
+   /** The query of a table tab, to go on writing it in a query tab: not run */
+   handle('get-rows-query', ({ uid, source }: { uid: string; source: Extract<RowsSource, { type: 'table' }> }) => tableQuery(connections[uid], source).trim());
+
    handle('get-data-summary', async ({ uid, ...params }: DataSummaryParams & { uid: string }) => {
       const client = requireCapability(connections[uid], 'dataSummary');
       return await runOnSource(client, params, query => client.getDataSummary(query));

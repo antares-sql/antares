@@ -291,6 +291,8 @@ export const enUS = {
       serverDefault: 'Server default',
       deleteDatabase: 'Delete database',
       editDatabase: 'Edit database',
+      openAsQuery: 'Open as query',
+      openAsQueryHint: 'Open the query of these rows (filters, order, visible columns) in a query tab',
       editTable: 'Edit table',
       editView: 'Edit view',
       openData: 'Open data',

@@ -1,5 +1,5 @@
 import { AlterTableParams, CreateTableParams, IpcResponse } from 'common/interfaces/antares';
-import { DataFileParams, DataFilePreview, ParquetExportParams, RowsExportParams, TableFromFileParams } from 'common/interfaces/dataFiles';
+import { DataFileParams, DataFilePreview, ParquetExportParams, RowsExportParams, RowsSource, TableFromFileParams } from 'common/interfaces/dataFiles';
 import { DataSummary, DataSummaryParams } from 'common/interfaces/dataSummary';
 import { FileImportParams, InsertRowsParams, TableCount, TableCountParams, TableFromImportParams, TableRowsUpdateParams } from 'common/interfaces/tableApis';
 import { ipcRenderer } from 'electron';
@@ -155,6 +155,11 @@ export default class {
    /** All the rows of a table or of a query in CSV, JSON, SQL, PHP or Markdown, written in blocks; number of rows written */
    static exportRows (params: RowsExportParams & { uid: string; taskId: string }): Promise<IpcResponse<number>> {
       return ipcRenderer.invoke('export-rows', unproxify(params));
+   }
+
+   /** The SELECT of the rows of a table tab (filters, order, columns), without running it */
+   static getRowsQuery (params: { uid: string; source: RowsSource }): Promise<IpcResponse<string>> {
+      return ipcRenderer.invoke('get-rows-query', unproxify(params));
    }
 
    static getDataSummary (params: DataSummaryParams & { uid: string }): Promise<IpcResponse<DataSummary>> {

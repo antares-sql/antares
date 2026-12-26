@@ -110,6 +110,20 @@ describe('IPC handlers', () => {
       expect(capture.lite.sql).toEqual(['UPDATE "main"."t" SET "name" = \'O\'\'Reilly\' WHERE "id" = \'it\'\'s\' LIMIT 1']);
    });
 
+   it('gives the query of the rows of a table tab without running it', async () => {
+      const { ipc, capture } = setup();
+      const table = { type: 'table', schema: 's', table: 't' };
+
+      await expect(ipc.invoke('get-rows-query', { uid: 'my', source: { ...table, where: [], sortParams: {} } }))
+         .resolves.toEqual({ status: 'success', response: 'SELECT * FROM `s`.`t`' });
+
+      await expect(ipc.invoke('get-rows-query', {
+         uid: 'my',
+         source: { ...table, where: ['`a` = 1', '`b` = 2'], sortParams: { field: 'b', dir: 'desc' }, columns: ['a', 'b'] }
+      })).resolves.toEqual({ status: 'success', response: 'SELECT `a`, `b` FROM `s`.`t` WHERE `a` = 1 AND `b` = 2 ORDER BY `b` DESC' });
+      expect(capture.my.sql).toEqual([]);
+   });
+
    // Insert rows modal: a column on "Default" is absent from row, "NULL" is a manual null value
    it('inserts only the columns sent, NULL as a manual null value', async () => {
       const { ipc, capture } = setup();
