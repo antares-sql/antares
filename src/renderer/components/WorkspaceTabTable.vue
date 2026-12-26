@@ -250,6 +250,7 @@
             :is-visible="isVisible"
             :is-active="isActive"
             mode="table"
+            :rows-name="table"
             :hidden-columns="hiddenColumns"
             :total="exportTotal"
             :element-type="elementType"
@@ -650,7 +651,7 @@ const showSummary = () => {
 };
 
 const copyTable = (format: ExportFormat) => {
-   queryTable.value.copyTable(format, props.table);
+   queryTable.value.copyTable(format);
 };
 
 const resizeScroller = () => {

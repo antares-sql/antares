@@ -32,6 +32,12 @@ describe('formatRows', () => {
          .toContain('| 0.0000001 |');
    });
 
+   it('escapes the table name in every INSERT', () => {
+      const fields = { id: { type: 'INT', datePrecision: 0 } };
+      expect(formatRows({ type: 'sql', content: [{ id: 1 }, { id: 2 }], table: 'a"b', client: 'pg', fields }))
+         .toBe('INSERT INTO "a""b" ("id") VALUES (1);\nINSERT INTO "a""b" ("id") VALUES (2);');
+   });
+
    it('names the PHP variable after the table', () => {
       expect(formatRows({ type: 'php', content, table: 'my-table' })).toMatch(/^<\?php\n\$my_table = \[/);
    });

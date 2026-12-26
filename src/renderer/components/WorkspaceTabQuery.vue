@@ -589,6 +589,7 @@
             :is-visible="isVisible"
             :is-active="isActive"
             :is-sortable-query="isSortableQuery"
+            :rows-name="rowsName"
             mode="query"
             @hard-sort="sortResults"
             @update-field="updateField"
@@ -1560,8 +1561,11 @@ const clear = () => guardEdits(() => {
    clearTabData();
 });
 
+/** Name of the exported file, and of the table of rows that have none */
+const rowsName = computed(() => `${props.tab.type}-${props.tab.index}`);
+
 const downloadTable = (format: RowsExportFormat) => {
-   queryTable.value.downloadTable(format, `${props.tab.type}-${props.tab.index}`);
+   queryTable.value.downloadTable(format, rowsName.value);
 };
 
 const { isExporting, exportAll, cancelExport } = useRowsExport(props.connection.uid);
@@ -1621,7 +1625,7 @@ const showSummary = () => {
 };
 
 const copyTable = (format: ExportFormat) => {
-   queryTable.value.copyTable(format, `${props.tab.type}-${props.tab.index}`);
+   queryTable.value.copyTable(format);
 };
 
 const commitTab = async () => {

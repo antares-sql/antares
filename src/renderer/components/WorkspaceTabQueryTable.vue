@@ -332,6 +332,8 @@ const props = defineProps({
    /** The tab is the one in use: it gets shortcuts, saving and breadcrumbs */
    isActive: Boolean,
    elementType: { type: String, default: 'table' },
+   /** Name given to the copied rows when no column comes from a table */
+   rowsName: { type: String, default: '' },
    /** Query mode: the query can be run again sorted by a column (a single SELECT) */
    isSortableQuery: { type: Boolean, default: true },
    /** Table mode: names of the hidden columns (v-model). Null where columns can't be hidden (query tabs) */
@@ -885,6 +887,9 @@ const copyCell = () => {
    copyText(plainNumber(valueToCopy));
 };
 
+/** The table the copied rows belong to: computed columns have none */
+const copiedTable = () => resultSets.value[resultsetIndex.value]?.fields?.find(field => field.table)?.table || props.rowsName;
+
 const rowsCopied = (n: number) => t('database.rowsCopied', { n }, n);
 
 const copyRow = (format: string) => {
@@ -897,7 +902,7 @@ const copyRow = (format: string) => {
          content: getExportableRows(localResults.value.filter((row: any) => selectedRowsSet.value.has(row._antares_id))),
          fields: getExportableFields(),
          client: workspaceClient.value,
-         table: getTable(resultsetIndex.value)
+         table: copiedTable()
       }), message);
       return;
    }
@@ -1206,7 +1211,7 @@ const getExportableFields = () => {
    return exportable;
 };
 
-const copyTable = async (format: ExportFormat, table: string) => {
+const copyTable = async (format: ExportFormat) => {
    if (!sortedResults.value || !sortedResults.value.length) return;
 
    const content = formatRows({
@@ -1214,7 +1219,7 @@ const copyTable = async (format: ExportFormat, table: string) => {
       content: getExportableRows(),
       fields: getExportableFields(),
       client: workspaceClient.value,
-      table: getTable(resultsetIndex.value) || table
+      table: copiedTable()
    });
 
    await copyText(content, rowsCopied(sortedResults.value.length));

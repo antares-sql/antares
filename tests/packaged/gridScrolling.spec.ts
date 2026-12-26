@@ -168,6 +168,25 @@ test('the notification of a copy tells how many rows were copied', async () => {
    await expect(page.locator('#notifications-board .toast').filter({ hasText: '3 rows copied' })).toBeVisible();
 });
 
+test('rows with computed columns are copied as SQL INSERT', async () => {
+   const copyInsert = async (content: string) => {
+      await withStores(page, (stores, { uid, content }) => {
+         stores.get('workspaces').newTab({ uid, type: 'query', content, schema: 'main', autorun: true });
+      }, { uid: UID, content });
+      await page.locator('.workspace-query-results .tbody .cell-content >> visible=true').getByText('computed', { exact: true }).click({ button: 'right' });
+      await page.locator('.context-element >> visible=true').filter({ hasText: 'Copy' }).first().hover();
+      await page.locator('.context-submenu .context-element >> visible=true').filter({ hasText: '(SQL INSERT)' }).click();
+      await expect(page.locator('.context-overlay')).toHaveCount(0);
+      await page.waitForTimeout(300);
+      return app.evaluate(({ clipboard }) => clipboard.readText());
+   };
+
+   // The table of the first column that has one
+   expect(await copyInsert('SELECT \'computed\' AS label, name FROM numbers WHERE id = 7')).toBe('INSERT INTO "numbers" ("label", "name") VALUES (\'computed\',\'name 7\');');
+   // No table at all: named as the tab, like the Copy menu of the results
+   expect(await copyInsert('SELECT \'computed\' AS label')).toMatch(/^INSERT INTO "query-\d+" \("label"\) VALUES \('computed'\);$/);
+});
+
 test('the context menu edits the cell it was opened on, after scrolling', async () => {
    await scrollToRow(200);
    for (const withKeyboard of [false, true]) {
