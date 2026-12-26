@@ -105,11 +105,17 @@ export const csvLines = (rows: object[], csvOptions: ExportRowsArgs['csvOptions'
          : '';
    const lines: string[] = [];
 
-   if (rows.length && withHeader && csvOptions.header)
-      lines.push(Object.keys(rows[0]).join(csvOptions.fieldDelimiter));
-
    // A delimiter inside a text is doubled, as CSV readers expect
    const quoted = (text: string) => `${sd}${sd ? text.replaceAll(sd, sd + sd) : text}${sd}`;
+
+   if (rows.length && withHeader && csvOptions.header) {
+      const { fieldDelimiter } = csvOptions;
+      lines.push(Object.keys(rows[0]).map(name => {
+         if (!sd) return name;
+         const needsQuotes = (fieldDelimiter && name.includes(fieldDelimiter)) || name.includes(sd) || /[\r\n]/.test(name);
+         return needsQuotes ? quoted(name) : name;
+      }).join(fieldDelimiter));
+   }
 
    for (const row of rows) {
       lines.push(Object.values(row).map(col => {

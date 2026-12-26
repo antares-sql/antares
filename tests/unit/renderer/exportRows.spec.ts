@@ -10,6 +10,21 @@ describe('formatRows', () => {
          .toBe(`id;value;big\n1;0.0000001;15${'0'.repeat(20)}`);
    });
 
+   it('quotes only CSV headers containing a separator, quote or line break', () => {
+      const rows = [{ 中文: 1, 'a;b': 2, 'a,b': 3, 'a"b': 4, 'a\rb': 5, 'a\nb': 6 }];
+      expect(formatRows({ type: 'csv', content: rows, table: 't' }))
+         .toBe('中文;"a;b";a,b;"a""b";"a\rb";"a\nb"\n1;2;3;4;5;6');
+   });
+
+   it('uses the configured CSV delimiters for headers', () => {
+      const rows = [{ 'a,b': 1, 'it\'s': 2, 'a;b': 3 }];
+      const csvOptions = { header: true, fieldDelimiter: ',', linesTerminator: '\\n', stringDelimiter: 'single' };
+      expect(formatRows({ type: 'csv', content: rows, table: 't', csvOptions }))
+         .toBe('\'a,b\',\'it\'\'s\',a;b\n1,2,3');
+      expect(formatRows({ type: 'csv', content: rows, table: 't', csvOptions: { ...csvOptions, stringDelimiter: '' } }))
+         .toBe('a,b,it\'s,a;b\n1,2,3');
+   });
+
    it('doubles the string delimiter inside CSV texts', () => {
       const rows = [{ id: 1, text: 'say "hi"; it\'s ok' }];
       expect(formatRows({ type: 'csv', content: rows, table: 't' }))
