@@ -19,6 +19,7 @@
             :key-usage="keyUsage"
             :mode="mode"
             :is-changed="!!cellEdits[selectedCell?.id]?.[selectedCell?.orgField]"
+            :can-copy-values="isColumnCopyable(selectedCell.orgField)"
             @show-delete-modal="showDeleteConfirmModal"
             @restore-cell="restoreCell"
             @edit-cell="editCell"
@@ -26,6 +27,7 @@
             @copy-cell="copyCell"
             @fill-cell="fillCell"
             @copy-row="copyRow"
+            @copy-values="copyValues($event, selectedCell.orgField, true)"
             @duplicate-row="duplicateRow"
             @go-to-foreign-key="goToForeignKey"
             @filter-by-value="emit('filter-by-value', $event)"
@@ -37,7 +39,10 @@
             :can-choose-columns="hiddenColumns !== null"
             :can-hide="visibleFieldsCount > 1"
             :has-hidden="hiddenSet.size > 0"
+            :has-rows="sortedResults.length > 0"
+            :can-copy-values="isColumnCopyable(fieldKey(headerContext.field))"
             @action="onHeaderAction"
+            @copy-values="copyValues($event, fieldKey(headerContext.field))"
             @close-context="headerContext = null"
          />
          <ul
@@ -201,6 +206,9 @@
 
          <ConfirmModal
             v-if="isDeleteConfirmModal"
+            :confirm-text="t('general.delete')"
+            destructive
+            irreversible
             @confirm="deleteSelected"
             @hide="hideDeleteConfirmModal"
          >
@@ -292,7 +300,8 @@ import { RowsExportFormat, RowsExportOptions } from '@/composables/useRowsExport
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { cellText } from '@/libs/cellText';
 import { fieldForKey } from '@/libs/charts/chartFields';
-import { copyText } from '@/libs/copyText';
+import { canCopyValues, columnValues, ColumnValuesFormat } from '@/libs/columnValues';
+import { copyItem, copyText } from '@/libs/copyText';
 import { shownResultSets } from '@/libs/resultSets';
 import { CellEdit, RowEdits, toRowChanges, withCellEdit } from '@/libs/rowEdits';
 import { columnsToShowOnly, hiddenColumnRuns, omitColumns } from '@/libs/tableColumns';
@@ -310,7 +319,7 @@ const workspacesStore = useWorkspacesStore();
 const { getWorkspace, newTab } = workspacesStore;
 const { addNotification } = useNotificationsStore();
 
-const { dataTabLimit, defaultCopyType, dataTypeColors, showRowNumbers, numberAlignment, confirmRowEdits } = storeToRefs(settingsStore);
+const { dataTabLimit, defaultCopyType, csvOptions, dataTypeColors, showRowNumbers, numberAlignment, confirmRowEdits } = storeToRefs(settingsStore);
 
 const props = defineProps({
    results: Array as Prop<QueryResult[]>,
@@ -326,6 +335,8 @@ const props = defineProps({
    /** The tab is the one in use: it gets shortcuts, saving and breadcrumbs */
    isActive: Boolean,
    elementType: { type: String, default: 'table' },
+   /** Name given to the copied rows when no column comes from a table */
+   rowsName: { type: String, default: '' },
    /** Query mode: the query can be run again sorted by a column (a single SELECT) */
    isSortableQuery: { type: Boolean, default: true },
    /** Table mode: names of the hidden columns (v-model). Null where columns can't be hidden (query tabs) */
@@ -879,7 +890,14 @@ const copyCell = () => {
    copyText(plainNumber(valueToCopy));
 };
 
+/** The table the copied rows belong to: computed columns have none */
+const copiedTable = () => resultSets.value[resultsetIndex.value]?.fields?.find(field => field.table)?.table || props.rowsName;
+
+const rowsCopied = (n: number) => t('database.rowsCopied', { n }, n);
+
 const copyRow = (format: string) => {
+   const message = rowsCopied(selectedRows.value.length);
+
    if (format === 'csv' || format === 'sql' || format === 'md') {
       // As the exports: the JSON conversion below would break the binary values
       copyText(formatRows({
@@ -887,8 +905,9 @@ const copyRow = (format: string) => {
          content: getExportableRows(localResults.value.filter((row: any) => selectedRowsSet.value.has(row._antares_id))),
          fields: getExportableFields(),
          client: workspaceClient.value,
-         table: getTable(resultsetIndex.value)
-      }));
+         table: copiedTable(),
+         csvOptions: csvOptions.value
+      }), message);
       return;
    }
 
@@ -910,7 +929,7 @@ const copyRow = (format: string) => {
    }
 
    if (format === 'json')
-      copyText(JSON.stringify(contentToCopy));
+      copyText(JSON.stringify(contentToCopy), message);
    else if (format === 'html') {
       const arrayContent = new Array<string[]>();
       if (!Array.isArray(contentToCopy)) contentToCopy = [contentToCopy];
@@ -921,19 +940,31 @@ const copyRow = (format: string) => {
       const htmlContent = createHtmlTable(arrayContent);
       const htmlBlob = new Blob([htmlContent.outerHTML], { type: 'text/html' });
       const textBlob = new Blob([arrayContent.map(row => row.join('\t')).join('\n')], { type: 'text/plain' });
-      const data = [new ClipboardItem({
-         'text/plain': textBlob,
-         'text/html': htmlBlob
-      })];
-
-      navigator.clipboard.write(data);
+      copyItem({ 'text/plain': textBlob, 'text/html': htmlBlob }, message);
    }
    else if (format === 'php') {
       if (!Array.isArray(contentToCopy)) contentToCopy = [contentToCopy];
       const printer = json2php.make({ linebreak: '\n', indent: '\t', shortArraySyntax: true });
       const phpString = printer(contentToCopy);
-      copyText(phpString);
+      copyText(phpString, message);
    }
+};
+
+/** Key of the field in the rows */
+const fieldKey = (field: TableField) => Object.keys(fieldsObj.value).find(key => fieldsObj.value[key] === field);
+
+const isColumnCopyable = (key: string) => canCopyValues(fieldsObj.value[key]?.type, sortedResults.value.map((row: any) => row[key]));
+
+/** The values of a column in the rows of the grid, or only in the selected ones */
+const copyValues = (format: ColumnValuesFormat, key: string, onlySelected = false) => {
+   const rows = onlySelected
+      ? sortedResults.value.filter((row: any) => selectedRowsSet.value.has(row._antares_id))
+      : sortedResults.value;
+   const { text, count } = columnValues(rows.map((row: any) => row[key]), format, fieldsObj.value[key], workspaceClient.value);
+
+   const message = t('database.valuesCopied', { n: count }, count);
+   if (count) copyText(text, message);
+   else addNotification({ status: 'warning', message, isCopy: true });
 };
 
 const createHtmlTable = (tableData: Array<string[]>) => {
@@ -1184,7 +1215,7 @@ const getExportableFields = () => {
    return exportable;
 };
 
-const copyTable = async (format: ExportFormat, table: string) => {
+const copyTable = async (format: ExportFormat) => {
    if (!sortedResults.value || !sortedResults.value.length) return;
 
    const content = formatRows({
@@ -1192,16 +1223,10 @@ const copyTable = async (format: ExportFormat, table: string) => {
       content: getExportableRows(),
       fields: getExportableFields(),
       client: workspaceClient.value,
-      table: getTable(resultsetIndex.value) || table
+      table: copiedTable()
    });
 
-   try {
-      await navigator.clipboard.writeText(content);
-      addNotification({ status: 'success', message: t('general.copiedToClipboard') });
-   }
-   catch (err) {
-      addNotification({ status: 'error', message: err.stack });
-   }
+   await copyText(content, rowsCopied(sortedResults.value.length));
 };
 
 /** Rows beyond the ones of the grid: given by the table tab, or the shown result of a query read only in part */

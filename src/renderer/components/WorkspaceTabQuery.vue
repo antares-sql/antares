@@ -73,7 +73,7 @@
             :disabled="queryToolbarPosition !== 'top'"
             defer
          >
-            <div
+            <BaseToolbar
                ref="queryAreaFooter"
                class="workspace-query-runner-footer"
                :class="{'manual-commit': !autocommit}"
@@ -99,6 +99,7 @@
                         class="btn btn-primary btn-sm"
                         :class="{'loading':isQuering}"
                         :disabled="!query"
+                        :title="t('general.run')"
                         @click="runQuery(query)"
                      >
                         <BaseIcon
@@ -154,6 +155,7 @@
                         v-if="!autocommit"
                         class="btn btn-dark btn-sm commit-action mr-0"
                         :class="{'loading':isQuering}"
+                        :title="t('database.commit')"
                         @click="commitTab()"
                      >
                         <BaseIcon
@@ -167,6 +169,7 @@
                         v-if="!autocommit"
                         class="btn btn-dark btn-sm commit-action mr-0"
                         :class="{'loading':isQuering}"
+                        :title="t('database.rollback')"
                         @click="rollbackTab()"
                      >
                         <BaseIcon
@@ -179,7 +182,7 @@
                      <div class="dropdown">
                         <button
                            class="btn btn-dark btn-sm dropdown-toggle commit-mode mr-0"
-                           :title="t('database.commitMode')"
+                           :title="`${t('database.commitMode')}: ${autocommit ? t('database.autoCommit') : t('database.manualCommit')}`"
                            tabindex="0"
                         >
                            <BaseIcon
@@ -431,7 +434,7 @@
                      />
                   </div>
                </div>
-            </div>
+            </BaseToolbar>
          </Teleport>
       </div>
       <WorkspaceTabQueryEmptyState v-if="!results.length && !plan && !queryError && !isQuering" :customizations="workspace.customizations" />
@@ -496,7 +499,7 @@
                      @click="setResultView('grid')"
                   >
                      <BaseIcon icon-name="table" :size="20" />
-                     <span class="results-action-label">{{ t('chart.grid') }}</span>
+                     <span>{{ t('chart.grid') }}</span>
                   </div>
                   <div
                      v-if="plan"
@@ -508,7 +511,7 @@
                      @click="setResultView('plan')"
                   >
                      <BaseIcon icon-name="list+search" :size="20" />
-                     <span class="results-action-label">{{ t('database.plan') }}</span>
+                     <span>{{ t('database.plan') }}</span>
                   </div>
                   <div
                      v-else
@@ -521,7 +524,7 @@
                      @click="chartToShow && setResultView('chart')"
                   >
                      <BaseIcon icon-name="chart" :size="20" />
-                     <span class="results-action-label">{{ t('chart.chart') }}</span>
+                     <span>{{ t('chart.chart') }}</span>
                   </div>
                </div>
             </template>
@@ -589,6 +592,7 @@
             :is-visible="isVisible"
             :is-active="isActive"
             :is-sortable-query="isSortableQuery"
+            :rows-name="rowsName"
             mode="query"
             @hard-sort="sortResults"
             @update-field="updateField"
@@ -725,6 +729,7 @@ import ConfirmModal from '@/components/BaseConfirmModal.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseLoader from '@/components/BaseLoader.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
+import BaseToolbar from '@/components/BaseToolbar.vue';
 import BaseToolbarOverflow from '@/components/BaseToolbarOverflow.vue';
 import ModalAiRunConfirm from '@/components/ModalAiRunConfirm.vue';
 import ModalDataSummary from '@/components/ModalDataSummary.vue';
@@ -891,7 +896,7 @@ const {
 } = workspacesStore;
 
 const queryEditor: Ref<Component & EditorApi & { $el: HTMLElement }> = ref(null);
-const queryAreaFooter: Ref<HTMLDivElement> = ref(null);
+const queryAreaFooter: Ref<InstanceType<typeof BaseToolbar>> = ref(null);
 /** The chart view: its image is copied and saved from the results bar menus */
 const queryChart: Ref<{ copyImage: () => Promise<void>; saveImage: (format: 'png' | 'svg') => Promise<void> }> = ref(null);
 /** Menu of the query editor: its actions plus cut/copy/paste */
@@ -1478,7 +1483,7 @@ const clearTabData = () => {
 
 const resize = (e: MouseEvent) => {
    const el = queryEditor.value.$el;
-   const queryFooterHeight = queryAreaFooter.value.clientHeight;
+   const queryFooterHeight = queryAreaFooter.value.$el.clientHeight;
    const bottom = e.pageY || resizer.value.getBoundingClientRect().bottom;
    const maxHeight = window.innerHeight - 100 - queryFooterHeight - consoleHeight.value;
    let localEditorHeight = bottom - el.getBoundingClientRect().top;
@@ -1493,7 +1498,7 @@ const resizeResults = () => queryTable.value.resizeResults();
 const onWindowResize = async () => {
    if (!queryEditor.value) return;
    const el = queryEditor.value.$el;
-   const queryFooterHeight = queryAreaFooter.value.clientHeight;
+   const queryFooterHeight = queryAreaFooter.value.$el.clientHeight;
    const bottom = resizer.value.getBoundingClientRect().bottom;
    const maxHeight = Math.max(50, window.innerHeight - 100 - queryFooterHeight - consoleHeight.value);
    const localEditorHeight = bottom - el.getBoundingClientRect().top;
@@ -1560,8 +1565,11 @@ const clear = () => guardEdits(() => {
    clearTabData();
 });
 
+/** Name of the exported file, and of the table of rows that have none */
+const rowsName = computed(() => `${props.tab.type}-${props.tab.index}`);
+
 const downloadTable = (format: RowsExportFormat) => {
-   queryTable.value.downloadTable(format, `${props.tab.type}-${props.tab.index}`);
+   queryTable.value.downloadTable(format, rowsName.value);
 };
 
 const { isExporting, exportAll, cancelExport } = useRowsExport(props.connection.uid);
@@ -1621,7 +1629,7 @@ const showSummary = () => {
 };
 
 const copyTable = (format: ExportFormat) => {
-   queryTable.value.copyTable(format, `${props.tab.type}-${props.tab.index}`);
+   queryTable.value.copyTable(format);
 };
 
 const commitTab = async () => {

@@ -267,7 +267,6 @@
          @open-create-sequence-tab="openCreateElementTab('sequence')"
          @open-schema-diagram-tab="openSchemaDiagramTab"
          @import-schema="importSchema(selectedSchema)"
-         @reload="refresh"
       />
       <TableContext
          v-if="isTableContext"
@@ -277,7 +276,6 @@
          @delete-table="deleteTable"
          @duplicate-table="duplicateTable"
          @close-context="closeTableContext"
-         @reload="refresh"
       />
       <MiscContext
          v-if="isMiscContext"
@@ -716,6 +714,13 @@ const deleteTable = async (payload: { schema: string; table: { name: string; typ
       }
       else if (payload.table.type === 'view') {
          res = await Views.dropView({
+            uid: props.connection.uid,
+            view: payload.table.name,
+            schema: payload.schema
+         });
+      }
+      else if (payload.table.type === 'materializedView') {
+         res = await Views.dropMaterializedView({
             uid: props.connection.uid,
             view: payload.table.name,
             schema: payload.schema

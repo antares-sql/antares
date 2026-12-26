@@ -1,7 +1,7 @@
 import { AlterTableParams, CreateTableParams, IpcResponse } from 'common/interfaces/antares';
-import { DataFileParams, DataFilePreview, ParquetExportParams, RowsExportParams, TableFromFileParams } from 'common/interfaces/dataFiles';
+import { DataFileParams, DataFilePreview, ParquetExportParams, RowsExportParams, RowsSource, TableFromFileParams } from 'common/interfaces/dataFiles';
 import { DataSummary, DataSummaryParams } from 'common/interfaces/dataSummary';
-import { FileImportParams, InsertRowsParams, TableFromImportParams, TableRowsUpdateParams } from 'common/interfaces/tableApis';
+import { FileImportParams, InsertRowsParams, TableCount, TableCountParams, TableFromImportParams, TableRowsUpdateParams } from 'common/interfaces/tableApis';
 import { ipcRenderer } from 'electron';
 
 import { unproxify } from '../libs/unproxify';
@@ -27,14 +27,8 @@ export default class {
       return ipcRenderer.invoke('get-table-data', unproxify(params));
    }
 
-   /** With `where`, counts the matching rows up to `limit` + 1; without, the (approximate) rows of the table */
-   static getTableApproximateCount (params: {
-      uid: string;
-      schema: string;
-      table: string;
-      where?: string[];
-      limit?: number;
-   }): Promise<IpcResponse<number>> {
+   /** With `limit` a quick count, that may stop at the limit or be the estimate of the engine; without, all the rows */
+   static getTableCount (params: TableCountParams): Promise<IpcResponse<TableCount>> {
       return ipcRenderer.invoke('get-table-count', unproxify(params));
    }
 
@@ -161,6 +155,11 @@ export default class {
    /** All the rows of a table or of a query in CSV, JSON, SQL, PHP or Markdown, written in blocks; number of rows written */
    static exportRows (params: RowsExportParams & { uid: string; taskId: string }): Promise<IpcResponse<number>> {
       return ipcRenderer.invoke('export-rows', unproxify(params));
+   }
+
+   /** The SELECT of the rows of a table tab (filters, order, columns), without running it */
+   static getRowsQuery (params: { uid: string; source: RowsSource }): Promise<IpcResponse<string>> {
+      return ipcRenderer.invoke('get-rows-query', unproxify(params));
    }
 
    static getDataSummary (params: DataSummaryParams & { uid: string }): Promise<IpcResponse<DataSummary>> {

@@ -134,6 +134,7 @@ import { buildChartOption, CHART_MAX_ROWS } from '@/libs/charts/buildChartOption
 import { chartFields, chartRows } from '@/libs/charts/chartFields';
 import { EChartsType, init } from '@/libs/charts/echarts';
 import { readChartPalette } from '@/libs/charts/palette';
+import { copyItem } from '@/libs/copyText';
 import { isReducedMotion } from '@/libs/reducedMotion';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useSettingsStore } from '@/stores/settings';
@@ -296,8 +297,7 @@ const copyImage = async () => {
    if (!instance) return;
    try {
       const blob = await (await fetch(pngDataUrl())).blob();
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-      addNotification({ status: 'success', message: t('chart.imageCopied') });
+      await copyItem({ 'image/png': blob }, t('chart.imageCopied'));
    }
    catch (err) {
       addNotification({ status: 'error', message: (err as Error).message });

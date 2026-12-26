@@ -167,6 +167,9 @@
 
       <ConfirmModal
          v-if="isEmptyModal"
+         :confirm-text="t('database.emptyTable')"
+         destructive
+         irreversible
          @confirm="emptyTable"
          @hide="hideEmptyModal"
       >
@@ -192,6 +195,9 @@
       </ConfirmModal>
       <ConfirmModal
          v-if="isDeleteModal"
+         :confirm-text="t('general.delete')"
+         destructive
+         irreversible
          @confirm="deleteTable"
          @hide="hideDeleteModal"
       >
@@ -259,7 +265,7 @@ const props = defineProps({
    selectedSchema: String
 });
 
-const emit = defineEmits(['close-context', 'duplicate-table', 'reload', 'delete-table']);
+const emit = defineEmits(['close-context', 'duplicate-table', 'delete-table']);
 
 const { addNotification } = useNotificationsStore();
 const workspacesStore = useWorkspacesStore();
@@ -274,7 +280,8 @@ const {
    newTab,
    addLoadingElement,
    removeLoadingElement,
-   changeBreadcrumbs
+   changeBreadcrumbs,
+   refreshStructure
 } = workspacesStore;
 
 const { busyReason, importReason } = useBusyElements();
@@ -349,10 +356,8 @@ const copyDdl = async () => {
 
    try {
       const { status, response } = await Tables.getTableDll({ uid: selectedWorkspace.value, schema, table });
-      if (status === 'success') {
+      if (status === 'success')
          copyText(response);
-         addNotification({ status: 'success', message: t('general.copiedToClipboard') });
-      }
       else
          addNotification({ status: 'error', message: response });
    }
@@ -435,6 +440,7 @@ const showDeleteModal = () => {
 
 const hideDeleteModal = () => {
    isDeleteModal.value = false;
+   closeContext();
 };
 
 const showEmptyModal = () => {
@@ -443,6 +449,7 @@ const showEmptyModal = () => {
 
 const hideEmptyModal = () => {
    isEmptyModal.value = false;
+   closeContext();
 };
 
 const closeContext = () => {
@@ -505,6 +512,8 @@ const duplicateTable = () => {
 };
 
 const emptyTable = async () => {
+   // Closed with the dialog: from here on the menu can't emit events, and another connection may get selected
+   const uid = selectedWorkspace.value;
    closeContext();
 
    addLoadingElement({
@@ -515,14 +524,14 @@ const emptyTable = async () => {
 
    try {
       const { status, response } = await Tables.truncateTable({
-         uid: selectedWorkspace.value,
+         uid,
          table: props.selectedTable.name,
          schema: props.selectedSchema,
          force: forceTruncate.value
       });
 
       if (status === 'success')
-         emit('reload');
+         refreshStructure(uid);
       else
          addNotification({ status: 'error', message: response });
    }

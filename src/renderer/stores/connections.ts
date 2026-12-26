@@ -11,6 +11,7 @@ import * as path from 'path';
 import { defineStore } from 'pinia';
 
 import { i18n } from '@/i18n';
+import { serverAddress } from '@/libs/connectionAddress';
 import { sanitizeSvgBase64 } from '@/libs/sanitize';
 import { useAiChatStore } from '@/stores/aiChat';
 import { useHistoryStore } from '@/stores/history';
@@ -170,7 +171,7 @@ export const useConnectionsStore = defineStore('connections', {
             if (connection.name)
                connectionName = connection.name;
             else if (connection.ask)
-               connectionName = `${connection.host}:${connection.port}`;
+               connectionName = serverAddress(connection);
             else if (isMemoryDatabase(connection.databasePath))
                connectionName = i18n.global.t('connection.memoryDatabase');
             else if (connection.databasePath) {
@@ -182,7 +183,7 @@ export const useConnectionsStore = defineStore('connections', {
                connectionName = string;
             }
             else
-               connectionName = `${connection.user + '@'}${connection.host}:${connection.port}`;
+               connectionName = `${connection.user}@${serverAddress(connection)}`;
          }
 
          return connectionName;

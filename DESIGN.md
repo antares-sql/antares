@@ -180,6 +180,7 @@ A new feature is added in one of these places, not in a new global menu. If an a
 | Class | Meaning |
 |---|---|
 | `btn btn-primary` | The single main action of a view or modal (Save, Confirm, Run). Only **one** per area. |
+| `btn btn-error` | The confirm button of a dialog that deletes something, instead of `btn-primary` (`destructive` prop of `BaseConfirmModal`) |
 | `btn btn-dark` | Neutral secondary actions in toolbars |
 | `btn btn-link` | Low-emphasis actions (Cancel, Clear, Remove row) |
 | `btn btn-clear` | Close "×" in modal headers, tabs and chips |
@@ -187,6 +188,7 @@ A new feature is added in one of these places, not in a new global menu. If an a
 
 - Add `.loading` while an async action runs and set `:disabled` when it cannot run. A "Save" button is disabled until something changed.
 - Icon-only buttons must have a `title` (or `tooltip` + `data-tooltip`) with an i18n string.
+- Toolbars of the tabs use [BaseToolbar.vue](src/renderer/components/BaseToolbar.vue), which measures its content: when the room ends **every** button hides its text (icon first, text in a `<span>`; the text stays for screen readers, so the button needs a `title`), and only if that is not enough the secondary actions, wrapped in [BaseToolbarOverflow.vue](src/renderer/components/BaseToolbarOverflow.vue), go into a "⋯" menu. The results bar takes two rows instead. No fixed widths (`@container`, `@media`) for this.
 
 ### Forms
 
@@ -202,7 +204,7 @@ A new feature is added in one of these places, not in a new global menu. If an a
   - Slots: `header` (title, with an icon), `body`. The footer is Confirm (`btn-primary`) + Cancel (`btn-link`). Override labels with `confirm-text`/`cancel-text`.
   - Sizes: `small` (default), `400`, `medium`, `large`, `resize`.
   - It already handles teleport to `#window-content`, the focus trap, Escape and the overlay click. Custom modals must provide the same behaviour (`useFocusTrap`, Escape closes, `Teleport to="#window-content"`).
-- Destructive confirmations name the object being deleted and use the confirm button text that describes the action (e.g. "Delete"), not just "Confirm".
+- Destructive confirmations name the object being deleted and use the confirm button text that describes the action (e.g. "Delete"), not just "Confirm". They set `destructive` (red button) and, when what is lost is in the database, `irreversible` (adds the line "This can't be undone."). Dialogs that delete nothing (save, export, discard changes) stay `btn-primary`.
 - File names: `Modal<Name>.vue`, or `<ParentComponent>Modal.vue` when tied to one tab.
 
 ### Context menus
@@ -219,6 +221,7 @@ A new feature is added in one of these places, not in a new global menu. If an a
 - Loading a whole panel: [BaseLoader.vue](src/renderer/components/BaseLoader.vue). Loading an action: `.loading` on its button.
 - Errors from IPC calls go to the notification board: `useNotificationsStore().addNotification({ status: 'error', message })`.
   Do not use `alert()`, inline red text for server errors, or console-only failures. Use `status: 'success'` sparingly, for actions with no other visible result.
+- Copies: `copyText()` / `copyItem()` ([copyText.ts](src/renderer/libs/copyText.ts)), never `navigator.clipboard` directly. They notify by themselves.
 
 ### Tabs
 

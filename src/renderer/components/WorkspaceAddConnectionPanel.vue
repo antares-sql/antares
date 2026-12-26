@@ -100,7 +100,7 @@
                         </div>
                         <div v-if="!clientCustomizations.fileConnection" class="form-group columns">
                            <div class="column col-5 col-sm-12">
-                              <label class="form-label cut-text">{{ t('connection.hostName') }}/IP</label>
+                              <label class="form-label cut-text">{{ clientCustomizations.socketConnection ? t('connection.hostOrSocket') : `${t('connection.hostName')}/IP` }}</label>
                            </div>
                            <div class="column col-7 col-sm-12">
                               <input
@@ -129,6 +129,8 @@
                                  type="number"
                                  min="1"
                                  max="65535"
+                                 :disabled="isPortUnused"
+                                 :title="isPortUnused ? t('connection.portNotUsed') : ''"
                               >
                            </div>
                         </div>
@@ -408,6 +410,7 @@ import customizations from 'common/customizations';
 import { ConnectionParams } from 'common/interfaces/antares';
 import { authFields, AuthType, authTypeLabels } from 'common/libs/connectionAuth';
 import { isMemoryDatabase } from 'common/libs/fileDatabases';
+import { isSocketHost } from 'common/libs/socketHost';
 import { uidGen } from 'common/libs/uidGen';
 import { webUtils } from 'electron';
 import { storeToRefs } from 'pinia';
@@ -493,6 +496,9 @@ const selectedTab = ref('general');
 const clientCustomizations = computed(() => {
    return customizations[connection.value.client];
 });
+
+/** The path of the socket is all a connection needs */
+const isPortUnused = computed(() => clientCustomizations.value.socketConnection === 'file' && isSocketHost(connection.value.host));
 
 const { aiEnabled } = storeToRefs(useSettingsStore());
 

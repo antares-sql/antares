@@ -2,6 +2,25 @@ import { ImportColumn } from '../libs/importTypes';
 import { TableOptions } from './antares';
 import { DataFileParams } from './dataFiles';
 
+/** Rows of a table, or matching its filters. `more`: the count stopped at `count`; a missing estimate is 0 */
+export interface TableCount {
+   count: number;
+   type: 'exact' | 'estimate' | 'more';
+}
+
+export interface TableCountParams {
+   uid: string;
+   schema: string;
+   table: string;
+   /** Views are not counted by themselves: it can take as long as running them */
+   isView?: boolean;
+   where?: string[];
+   /** Rows to count at most; without it, all of them */
+   limit?: number;
+   /** To cancel the count */
+   tabUid?: string;
+}
+
 export interface TableUpdateParams {
    uid: string;
    schema: string;

@@ -2,6 +2,7 @@ import * as antares from 'common/interfaces/antares';
 import * as fs from 'fs';
 import { SslOptions } from 'mysql2';
 
+import { SocketDeps, socketParams } from './socketParams';
 import { nodeSshConfigDeps, SshAuthMethod, SshConfigDeps, sshParamsFromConfig } from './sshConfigTunnel';
 
 export interface SshParams {
@@ -23,6 +24,8 @@ export interface SshParams {
 export interface ClientConnectionParams {
    host: string;
    port: number;
+   /** Local socket (MySQL/MariaDB): used instead of host and port */
+   socketPath?: string;
    user: string;
    password: string;
    authType?: string;
@@ -53,8 +56,10 @@ const readTextFile: ReadTextFile = path => fs.readFileSync(path).toString();
 export function buildClientParams (
    conn: antares.ConnectionParams,
    readFile: ReadTextFile = readTextFile,
-   sshConfigDeps: () => SshConfigDeps = nodeSshConfigDeps
+   sshConfigDeps: () => SshConfigDeps = nodeSshConfigDeps,
+   socketDeps?: SocketDeps
 ): ClientConnectionParams {
+   const socket = socketParams(conn, socketDeps);
    const params: ClientConnectionParams = {
       host: conn.host,
       port: +conn.port,
@@ -71,10 +76,12 @@ export function buildClientParams (
       schema: conn.schema || '',
       databasePath: conn.databasePath || '',
       ssl: undefined,
-      ssh: undefined
+      ssh: undefined,
+      ...socket
    };
 
-   if (conn.ssl) {
+   // Nothing to encrypt on a local socket
+   if (conn.ssl && !socket) {
       params.ssl = {
          key: conn.key ? readFile(conn.key) : null,
          cert: conn.cert ? readFile(conn.cert) : null,

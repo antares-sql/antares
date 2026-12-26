@@ -84,6 +84,19 @@ describe('databases attached to duckdb', () => {
       expect(mysql.attach).toBe('ATTACH \'connect_timeout=10\' AS "x" (TYPE mysql, READ_ONLY, SECRET "antares_x")');
    });
 
+   it('servers reached through a local socket', () => {
+      const deps = { home: '/home/me', exists: () => true, isSandboxed: false };
+      const mysql = attachServer(dialect, 'x', connection({ client: 'mysql', host: '/run/mysqld/mysqld.sock', ssl: true, password: '' }), deps);
+      expect(mysql.createSecret).toBe('CREATE OR REPLACE TEMPORARY SECRET "antares_x" (TYPE mysql, HOST \'localhost\', SOCKET \'/run/mysqld/mysqld.sock\', USER \'me\', DATABASE \'information_schema\')');
+
+      const pipe = attachServer(dialect, 'x', connection({ client: 'mysql', host: '\\\\.\\pipe\\MySQL', password: '' }), deps);
+      expect(pipe.createSecret).toContain('HOST \'.\', SOCKET \'MySQL\'');
+
+      const pg = attachServer(dialect, 'x', connection({ host: '/var/run/postgresql', ssl: true, password: '' }), deps);
+      expect(pg.createSecret).toBe('CREATE OR REPLACE TEMPORARY SECRET "antares_x" (TYPE postgres, HOST \'/var/run/postgresql\', PORT \'5432\', USER \'me\', DATABASE \'postgres\')');
+      expect(pg.attach).not.toContain('sslmode');
+   });
+
    it('files are attached to read only, counts run on the server', () => {
       expect(attachFile(dialect, 'x', '/it\'s.db')).toBe('ATTACH \'/it\'\'s.db\' AS "x" (READ_ONLY)');
       expect(serverCount(dialect, 'mysql', { catalog: 'm', schema: 'a`b' }, 't')).toBe('SELECT * FROM mysql_query(\'m\', \'SELECT COUNT(*) AS count FROM `a``b`.`t`\')');

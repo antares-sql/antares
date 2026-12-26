@@ -1,7 +1,7 @@
 <template>
    <div v-show="isVisible" class="workspace-query-tab column col-12 columns col-gapless no-outline p-0">
       <div class="workspace-query-runner column col-12">
-         <div class="workspace-query-runner-footer">
+         <BaseToolbar class="workspace-query-runner-footer">
             <div class="workspace-query-buttons">
                <div class="dropdown p-vcentered">
                   <div class="btn-group">
@@ -92,6 +92,19 @@
                         <span class="text-assistive">{{ t('database.hiddenColumnsCount', { n: hiddenColumns.length }, hiddenColumns.length) }}</span>
                      </template>
                   </button>
+                  <button
+                     class="btn btn-dark btn-sm"
+                     :disabled="isQuering"
+                     :title="t('database.openAsQueryHint')"
+                     @click="openAsQuery"
+                  >
+                     <BaseIcon
+                        icon-name="open-external"
+                        class="mr-1"
+                        :size="24"
+                     />
+                     <span>{{ t('database.openAsQuery') }}</span>
+                  </button>
                   <!-- In use by a background task: greyed with the reason, not disabled (a disabled button gets no hover) -->
                   <button
                      v-if="isTable && !connection.readonly && !isAttached"
@@ -101,6 +114,7 @@
                      :disabled="isQuering"
                      :aria-disabled="rowsBusy ? 'true' : undefined"
                      :aria-description="rowsBusy || undefined"
+                     :title="rowsBusy ? undefined : t('database.insertRow', 2)"
                      @click="showFakerModal()"
                   >
                      <BaseIcon
@@ -124,13 +138,13 @@
                   v-if="!isAttached"
                   class="btn btn-dark btn-sm mr-0 ml-2"
                   :disabled="isQuering"
-                  :title="t('application.settings')"
+                  :title="isTable ? t('database.editTable') : t('database.editView')"
                   @click="openTableSettingTab()"
                >
-                  <BaseIcon icon-name="cog" :size="24" />
+                  <BaseIcon icon-name="pencil" :size="24" />
                </button>
             </div>
-         </div>
+         </BaseToolbar>
       </div>
       <WorkspaceTabTableFilterChips
          v-if="activeFilters || appliedFilters.rows.length"
@@ -193,15 +207,15 @@
             <div v-if="results.length && results[0].rows">
                {{ t('general.results') }}: <b>{{ localeString(results[0].rows.length) }}</b>
             </div>
-            <div v-if="hasApproximately || (page > 1 && approximateCount)">
-               {{ t('database.total') }}: <b
-                  :title="!isExactCount ? t('database.approximately') : ''"
-               >
-                  <span v-if="isCountCapped">&gt;</span>
-                  <span v-else-if="!isExactCount">≈</span>
-                  {{ localeString(isCountCapped ? FILTERED_COUNT_LIMIT : approximateCount) }}
-               </b>
-            </div>
+            <WorkspaceTabTableTotal
+               v-if="rowsTotal"
+               :total="rowsTotal"
+               :is-counting="isCounting"
+               :is-cancelable="customizations.cancelQueries"
+               :disabled="isQuering"
+               @count="countAll(totalParams())"
+               @cancel="cancelCount"
+            />
             <div class="btn-group">
                <button
                   class="btn btn-dark btn-sm mr-0"
@@ -250,6 +264,7 @@
             :is-visible="isVisible"
             :is-active="isActive"
             mode="table"
+            :rows-name="table"
             :hidden-columns="hiddenColumns"
             :total="exportTotal"
             :element-type="elementType"
@@ -310,6 +325,7 @@ import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseLoader from '@/components/BaseLoader.vue';
+import BaseToolbar from '@/components/BaseToolbar.vue';
 import BaseToolbarOverflow from '@/components/BaseToolbarOverflow.vue';
 import ModalDataSummary from '@/components/ModalDataSummary.vue';
 import ModalInsertRows from '@/components/ModalInsertRows.vue';
@@ -318,21 +334,22 @@ import WorkspaceTabResultsBar from '@/components/WorkspaceTabResultsBar.vue';
 import WorkspaceTabTableColumns from '@/components/WorkspaceTabTableColumns.vue';
 import WorkspaceTabTableFilterChips from '@/components/WorkspaceTabTableFilterChips.vue';
 import WorkspaceTabTableFilters from '@/components/WorkspaceTabTableFilters.vue';
+import WorkspaceTabTableTotal from '@/components/WorkspaceTabTableTotal.vue';
 import { useAnchoredPopover } from '@/composables/useAnchoredPopover';
 import { useBusyElements } from '@/composables/useBusyElements';
 import { useFilters } from '@/composables/useFilters';
+import { useOpenQuery } from '@/composables/useOpenQuery';
 import { useResultTables } from '@/composables/useResultTables';
 import { RowsExportFormat, RowsExportOptions, useRowsExport } from '@/composables/useRowsExport';
+import { TotalParams, useTableTotal } from '@/composables/useTableTotal';
 import Tables from '@/ipc-api/Tables';
-import { ExportFormat, ExportTotal } from '@/libs/exportRows';
+import { ExportFormat } from '@/libs/exportRows';
 import { activeFiltersCount, cloneFilterState, emptyFilterState, filterStateToWhere, newFilterRow } from '@/libs/tableFilters';
+import { exportableTotal, shownTotal } from '@/libs/tableTotal';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useSettingsStore } from '@/stores/settings';
 import { onTaskEnded, useTasksStore } from '@/stores/tasks';
 import { useWorkspacesStore } from '@/stores/workspaces';
-
-/** Rows matching the filters are counted up to this number (then "> 100,000"), to bound the count on huge tables */
-const FILTERED_COUNT_LIMIT = 100000;
 
 const { localeString } = useFilters();
 
@@ -352,6 +369,7 @@ const props = defineProps({
 
 const reloadTable = async () => {
    await nextTick();
+   invalidateTotal();
    getTableData();
 };
 
@@ -399,6 +417,8 @@ const hiddenColumns: Ref<string[]> = ref([]);
 const appliedFilters: Ref<TableFilterState> = ref(emptyFilterState());
 const draftFilters: Ref<TableFilterState> = ref(emptyFilterState());
 const results = ref([]);
+/** Page of the rows shown: `page` changes before they are read */
+const resultsPage = ref(1);
 const lastTable = ref(null);
 const isFakerModal = ref(false);
 const autorefreshTimer = ref(0);
@@ -408,10 +428,8 @@ const sortParams = ref({} as { field: string; dir: 'asc' | 'desc'});
 const filters: Ref<string[]> = ref([]);
 const page = ref(1);
 const pageProxy = ref(1);
-const approximateCount = ref(0);
-/** The total counts the rows matching the filters, not the rows of the table */
-const isFilteredCount = ref(false);
-let countRequest = 0;
+const { total, isCounting, update: updateTotal, countAll, cancel: cancelCount, invalidate: invalidateTotal, reset: resetTotal } = useTableTotal(props.connection.uid);
+const totalParams = (): TotalParams => ({ schema: props.schema, table: props.table, isView: props.elementType === 'view', where: [...filters.value] });
 const rowToDuplicate = ref(null);
 
 const workspace = computed(() => {
@@ -471,8 +489,10 @@ const getTableData = async () => {
          const { status, response } = await Tables.getTableData(params);
          if (isOldSort()) continue;
 
-         if (status === 'success')
+         if (status === 'success') {
             results.value = [response];
+            resultsPage.value = params.page;
+         }
          else
             addNotification({ status: 'error', message: response });
       }
@@ -483,45 +503,9 @@ const getTableData = async () => {
 
    isQuering.value = false;
 
-   if (results.value.length && results.value[0].rows.length === limit.value)
-      getTableCount(params);
-};
-
-/**
- * Total rows of the table, or of the filters: with filters the rows are counted up to FILTERED_COUNT_LIMIT + 1.
- * It doesn't hold the table: a count answered after the page or the filters changed is ignored
- */
-const getTableCount = async (params: { uid: string; schema: string; table: string; where: string[] }) => {
-   const request = ++countRequest;
-
-   try {
-      const { status, response } = await Tables.getTableApproximateCount({
-         uid: params.uid,
-         schema: params.schema,
-         table: params.table,
-         where: params.where,
-         limit: FILTERED_COUNT_LIMIT
-      });
-      if (request !== countRequest) return;
-
-      if (status === 'success') {
-         approximateCount.value = response;
-         isFilteredCount.value = params.where.length > 0;
-      }
-      else
-         addNotification({ status: 'error', message: response as unknown as string });
-   }
-   catch (err) {
-      if (request === countRequest)
-         addNotification({ status: 'error', message: err.stack });
-   }
-};
-
-/** A new count for other filters (or another table): the old total is not theirs */
-const resetCount = () => {
-   countRequest++;
-   approximateCount.value = 0;
-   isFilteredCount.value = false;
+   // A first page not full holds all the rows
+   if (results.value.length && (resultsPage.value > 1 || results.value[0].rows.length === limit.value))
+      updateTotal(totalParams());
 };
 
 const hardSort = (params: { field: string; dir: 'asc' | 'desc'}) => {
@@ -632,16 +616,23 @@ const shownRows = (): RowsSource => ({
       : undefined
 });
 
+const { openQuery } = useOpenQuery();
+
+/** The query of the rows shown, to go on from there */
+const openAsQuery = async () => {
+   const { uid } = props.connection;
+   const { schema } = props;
+   const { status, response } = await Tables.getRowsQuery({ uid, source: shownRows() });
+   if (status === 'success') openQuery({ uid, sql: response as string, schema });
+   else addNotification({ status: 'error', message: response as string });
+};
+
 /** Every page, on a connection of its own */
 const exportAllRows = (format: RowsExportFormat, options: RowsExportOptions) => exportAll(props.table, format, { tabUid: uidGen('T'), source: shownRows() }, options);
 
-/** Rows of the table beyond the ones of this page, for the export dialog: null when the page holds them all */
-const exportTotal = computed((): ExportTotal | null => {
-   const shown = results.value[0]?.rows?.length ?? 0;
-   if (page.value === 1 && (shown < limit.value || (isExactCount.value && approximateCount.value === shown))) return null;
-   if (isCountCapped.value) return { count: FILTERED_COUNT_LIMIT, estimate: false, capped: true };
-   return { count: approximateCount.value || null, estimate: !isExactCount.value, capped: false };
-});
+const pageRows = computed(() => ({ page: resultsPage.value, limit: limit.value, rows: results.value[0]?.rows?.length ?? 0 }));
+const rowsTotal = computed(() => results.value.length ? shownTotal(total.value, pageRows.value) : null);
+const exportTotal = computed(() => exportableTotal(total.value, pageRows.value));
 
 const summaryParams = ref<DataSummaryParams>(null);
 
@@ -650,7 +641,7 @@ const showSummary = () => {
 };
 
 const copyTable = (format: ExportFormat) => {
-   queryTable.value.copyTable(format, props.table);
+   queryTable.value.copyTable(format);
 };
 
 const resizeScroller = () => {
@@ -664,7 +655,7 @@ const updateFilters = (clausoles: string[]) => {
    results.value = [];
    page.value = 1;
    pageProxy.value = 1;
-   resetCount();
+   resetTotal();
    resizeScroller();
 
    const permanentTabs = {
@@ -802,16 +793,6 @@ const prevPageListener = () => {
       pageChange('prev');
 };
 
-const isExactCount = computed(() => customizations.value.tableRealCount || isFilteredCount.value);
-const isCountCapped = computed(() => isFilteredCount.value && approximateCount.value > FILTERED_COUNT_LIMIT);
-
-const hasApproximately = computed(() => {
-   return results.value.length &&
-      results.value[0].rows &&
-      results.value[0].rows.length === limit.value &&
-      results.value[0].rows.length < approximateCount.value;
-});
-
 /** In an attached database, where the tables can only be read */
 const isAttached = computed(() => !!workspacesStore.getAttachedDatabase(props.connection.uid, props.schema));
 
@@ -834,7 +815,7 @@ const openTableSettingTab = () => {
 watch(() => props.schema, () => {
    if (props.isVisible) {
       page.value = 1;
-      resetCount();
+      resetTotal();
       sortParams.value = {} as { field: string; dir: 'asc' | 'desc'};
       getTableData();
       lastTable.value = props.table;
@@ -852,7 +833,7 @@ watch(() => props.table, () => {
       hiddenColumns.value = [];
       closeFilterPopover();
       closeColumnsPopover();
-      resetCount();
+      resetTotal();
       sortParams.value = {} as { field: string; dir: 'asc' | 'desc'};
       getTableData();
       lastTable.value = props.table;

@@ -223,6 +223,8 @@
 
       <ConfirmModal
          v-if="themeToRemove"
+         :confirm-text="t('application.removeTheme')"
+         destructive
          @confirm="removeTheme(themeToRemove.id)"
          @hide="themeToRemove = null"
       >

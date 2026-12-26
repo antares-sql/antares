@@ -5,12 +5,13 @@
       class="workspace-query-tab column col-12 columns col-gapless"
    >
       <div class="workspace-query-runner column col-12">
-         <div class="workspace-query-runner-footer">
+         <BaseToolbar class="workspace-query-runner-footer">
             <div class="workspace-query-buttons">
                <button
                   class="btn btn-primary btn-sm"
                   :disabled="!isChanged || isReadonly"
                   :class="{'loading':isSaving}"
+                  :title="t('general.save')"
                   @click="saveChanges"
                >
                   <BaseIcon
@@ -61,7 +62,7 @@
                   /><b>{{ schema }}</b>
                </div>
             </div>
-         </div>
+         </BaseToolbar>
          <div v-if="localType" class="container">
             <div class="columns mb-4">
                <div class="column col-auto">
@@ -339,6 +340,7 @@ import BaseContextMenu from '@/components/BaseContextMenu.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseLoader from '@/components/BaseLoader.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
+import BaseToolbar from '@/components/BaseToolbar.vue';
 import WorkspaceTabPropsUserTypeRow from '@/components/WorkspaceTabPropsUserTypeRow.vue';
 import HeaderContext from '@/components/WorkspaceTabQueryTableHeaderContext.vue';
 import { useConfirmValidation } from '@/composables/useConfirmValidation';

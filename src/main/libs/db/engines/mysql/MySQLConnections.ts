@@ -63,6 +63,11 @@ export class MySQLConnections {
 
       if (this._params.schema?.length) dbConfig.database = this._params.schema;
 
+      if (this._params.socketPath) {
+         dbConfig.socketPath = this._params.socketPath;
+         dbConfig.host = undefined;
+      }
+
       if (this._params.ssl) dbConfig.ssl = this._params.ssl;
 
       if (this._params.ssh) {

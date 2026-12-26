@@ -224,7 +224,7 @@ export const jsonToSqlInsert = (args: {
          (sqlInsertDivider === 'rows' && rowsWritten === sqlInsertAfter)
       ) {
          insertsString += insertStmt + ';';
-         insertStmt = `\nINSERT INTO ${ew}${table}${ew} (${fieldNames.join(', ')}) VALUES `;
+         insertStmt = `\nINSERT INTO ${quote(table)} (${fieldNames.join(', ')}) VALUES `;
          rowsWritten = 0;
       }
       rowsWritten++;

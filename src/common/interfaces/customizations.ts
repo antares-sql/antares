@@ -41,6 +41,8 @@ export interface Customizations {
    connectionSchema?: boolean;
    sslConnection?: boolean;
    sshConnection?: boolean;
+   /** The host can be a local socket: the path of its file, or the folder where the port names it (PostgreSQL) */
+   socketConnection?: false | 'file' | 'folder';
    fileConnection?: boolean;
    /** New database files can be created from the connection panels: extensions offered, the first is the default */
    newDatabaseFile?: string[];

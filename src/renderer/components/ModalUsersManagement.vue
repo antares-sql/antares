@@ -389,6 +389,8 @@
       <BaseConfirmModal
          v-if="isDeleteModal"
          :confirm-text="t('general.delete')"
+         destructive
+         irreversible
          @confirm="deleteUser"
          @hide="isDeleteModal = false"
       >

@@ -1,5 +1,6 @@
 import { ConnectionParams } from 'common/interfaces/antares';
 
+import { SocketDeps, socketParams } from '../../core/socketParams';
 import { DuckDBDialect, SchemaRef } from './DuckDBDialect';
 
 /** Seconds: without it an unreachable server would block for minutes */
@@ -65,18 +66,27 @@ function mysqlSsl ({ ssl, untrustedConnection, cert, key, ca }: ConnectionParams
    return { SSL_MODE: untrustedConnection ? 'required' : 'verify_identity', SSL_CERT: cert, SSL_KEY: key, SSL_CA: ca };
 }
 
+/** The library of MySQL wants the socket apart from the host; of a named pipe, only the name */
+const mysqlSocket = (socketPath: string) => socketPath.startsWith('\\')
+   ? { HOST: '.', SOCKET: socketPath.split('\\').pop() }
+   : { HOST: 'localhost', SOCKET: socketPath };
+
 /**
  * Statements to attach the server of a saved connection. The credentials are in a secret, needed only to attach: the
  * connection string ends in the errors and in duckdb_databases().
  */
-export function attachServer (dialect: DuckDBDialect, name: string, connection: ConnectionParams) {
+export function attachServer (dialect: DuckDBDialect, name: string, saved: ConnectionParams, socketDeps?: SocketDeps) {
+   const socket = socketParams(saved, socketDeps);
+   // Nothing to encrypt on a local socket
+   const connection = socket ? { ...saved, ...socket, ssl: false } : saved;
    const isPostgres = connection.client === 'pg';
    const type = isPostgres ? 'postgres' : 'mysql';
    const secret = dialect.quoteIdentifier(`antares_${name}`);
 
    const options = Object.entries({
-      HOST: connection.host,
-      PORT: String(+connection.port),
+      ...(socket?.socketPath
+         ? mysqlSocket(socket.socketPath)
+         : { HOST: connection.host, PORT: String(+connection.port) }),
       USER: connection.user,
       PASSWORD: connection.password,
       // Without a database every function would fail on a connection that uses a MySQL schema: this one is always there

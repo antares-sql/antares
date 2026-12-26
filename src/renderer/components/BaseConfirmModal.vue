@@ -43,11 +43,15 @@
                         />
                         <div class="content">
                            <slot name="body" />
+                           <p v-if="irreversible" class="text-error mb-2">
+                              {{ t('general.cannotBeUndone') }}
+                           </p>
                         </div>
                      </div>
                      <div v-if="!hideFooter" class="modal-footer">
                         <button
-                           class="btn btn-primary mr-2"
+                           class="btn mr-2"
+                           :class="destructive ? 'btn-error' : 'btn-primary'"
                            :disabled="confirmDisabled"
                            @click.stop="confirmModal"
                         >
@@ -98,6 +102,16 @@ const props = defineProps({
    },
    /** With a sidebar: height of the dialog content when the default one (60vh, which stays the maximum) is too much */
    splitHeight: String,
+   /** It deletes something: red confirm button. Its text must name the action, not just "Confirm" */
+   destructive: {
+      type: Boolean,
+      default: false
+   },
+   /** Says that the action can't be undone (what is lost is in the database) */
+   irreversible: {
+      type: Boolean,
+      default: false
+   },
    /** The confirm button is disabled (e.g. until a confirmation is typed) */
    confirmDisabled: {
       type: Boolean,

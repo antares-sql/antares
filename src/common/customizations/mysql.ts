@@ -44,6 +44,7 @@ export const customizations: Customizations = {
    engines: true,
    sslConnection: true,
    sshConnection: true,
+   socketConnection: 'file',
    cancelQueries: true,
    singleConnectionMode: true,
    showTableSizeOption: true,

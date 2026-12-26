@@ -120,6 +120,73 @@ test('Enter edits the selected cell after its row was scrolled away and back', a
    await page.keyboard.press('Escape');
 });
 
+test('the values of a column are copied, of the rows scrolled away too', async () => {
+   const read = async () => {
+      await page.waitForTimeout(300);
+      // Windows gives back its own line ends
+      return (await app.evaluate(({ clipboard }) => clipboard.readText())).replaceAll('\r\n', '\n');
+   };
+   const menu = async (submenu: string, entry: string) => {
+      await page.locator('.context-element >> visible=true').filter({ hasText: submenu }).first().hover();
+      await page.locator('.context-submenu .context-element >> visible=true').filter({ hasText: entry }).click();
+   };
+
+   const header = page.locator('.workspace-query-results .th .table-column-name >> visible=true').getByText('id', { exact: true });
+   await header.click({ button: 'right' });
+   await menu('Copy column', 'SQL list');
+   expect(await read()).toBe(Array.from({ length: 1000 }, (_, i) => i + 1).join(', '));
+
+   await cell(2).click({ button: 'right' });
+   await page.locator('.context-element >> visible=true').filter({ hasText: 'Copy' }).first().hover();
+   await expect(page.locator('.context-submenu .context-element').filter({ hasText: 'Column (' })).toHaveCount(0);
+   await page.keyboard.press('Escape');
+
+   await cell(2).click();
+   await cell(4).click({ modifiers: ['Shift'] });
+   await cell(3).click({ button: 'right' });
+   await menu('Copy', 'SQL list');
+   expect(await read()).toBe('\'name 2\', \'name 3\', \'name 4\'');
+
+   await cell(3).click({ button: 'right' });
+   await menu('Copy', 'one per line');
+   expect(await read()).toBe('name 2\nname 3\nname 4');
+});
+
+test('the notification of a copy tells how many rows were copied', async () => {
+   const copyJson = async (id: number) => {
+      await cell(id).click({ button: 'right' });
+      await page.locator('.context-element >> visible=true').filter({ hasText: 'Copy' }).first().hover();
+      await page.locator('.context-submenu .context-element >> visible=true').filter({ hasText: '(JSON)' }).click();
+   };
+
+   await cell(2).click();
+   await copyJson(2);
+   await expect(page.locator('#notifications-board .toast').filter({ hasText: '1 row copied' })).toBeVisible();
+
+   await cell(4).click({ modifiers: ['Shift'] });
+   await copyJson(3);
+   await expect(page.locator('#notifications-board .toast').filter({ hasText: '3 rows copied' })).toBeVisible();
+});
+
+test('rows with computed columns are copied as SQL INSERT', async () => {
+   const copyInsert = async (content: string) => {
+      await withStores(page, (stores, { uid, content }) => {
+         stores.get('workspaces').newTab({ uid, type: 'query', content, schema: 'main', autorun: true });
+      }, { uid: UID, content });
+      await page.locator('.workspace-query-results .tbody .cell-content >> visible=true').getByText('computed', { exact: true }).click({ button: 'right' });
+      await page.locator('.context-element >> visible=true').filter({ hasText: 'Copy' }).first().hover();
+      await page.locator('.context-submenu .context-element >> visible=true').filter({ hasText: '(SQL INSERT)' }).click();
+      await expect(page.locator('.context-overlay')).toHaveCount(0);
+      await page.waitForTimeout(300);
+      return app.evaluate(({ clipboard }) => clipboard.readText());
+   };
+
+   // The table of the first column that has one
+   expect(await copyInsert('SELECT \'computed\' AS label, name FROM numbers WHERE id = 7')).toBe('INSERT INTO "numbers" ("label", "name") VALUES (\'computed\',\'name 7\');');
+   // No table at all: named as the tab, like the Copy menu of the results
+   expect(await copyInsert('SELECT \'computed\' AS label')).toMatch(/^INSERT INTO "query-\d+" \("label"\) VALUES \('computed'\);$/);
+});
+
 test('the context menu edits the cell it was opened on, after scrolling', async () => {
    await scrollToRow(200);
    for (const withKeyboard of [false, true]) {

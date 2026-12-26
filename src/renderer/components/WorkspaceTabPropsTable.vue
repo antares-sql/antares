@@ -1,7 +1,7 @@
 <template>
    <div v-show="isVisible" class="workspace-query-tab column col-12 columns col-gapless">
       <div class="workspace-query-runner column col-12">
-         <div class="workspace-query-runner-footer">
+         <BaseToolbar class="workspace-query-runner-footer">
             <div class="workspace-query-buttons">
                <!-- In use by a background task: greyed with the reason, not disabled (a disabled button gets no hover) -->
                <button
@@ -11,6 +11,7 @@
                   :class="{'loading':isSaving, 'is-busy': saveBusy}"
                   :aria-disabled="saveBusy ? 'true' : undefined"
                   :aria-description="saveBusy || undefined"
+                  :title="saveBusy ? undefined : t('general.save')"
                   @click="saveChanges"
                >
                   <BaseIcon
@@ -96,6 +97,7 @@
                      v-if="workspace.customizations.tableDdl"
                      class="btn btn-dark btn-sm"
                      :disabled="isSaving"
+                     :title="t('database.ddl')"
                      @click="showDdlModal"
                   >
                      <BaseIcon
@@ -116,7 +118,7 @@
                   /><b>{{ schema }}</b>
                </div>
             </div>
-         </div>
+         </BaseToolbar>
       </div>
       <div class="container">
          <div class="columns mb-4">
@@ -262,6 +264,7 @@ import { useI18n } from 'vue-i18n';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseLoader from '@/components/BaseLoader.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
+import BaseToolbar from '@/components/BaseToolbar.vue';
 import BaseToolbarOverflow from '@/components/BaseToolbarOverflow.vue';
 import WorkspaceTabPropsTableChecksModal from '@/components/WorkspaceTabPropsTableChecksModal.vue';
 import WorkspaceTabPropsTableDdlModal from '@/components/WorkspaceTabPropsTableDdlModal.vue';

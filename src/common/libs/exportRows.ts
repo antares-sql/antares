@@ -36,6 +36,16 @@ export const DEFAULT_CSV_OPTIONS: ExportRowsArgs['csvOptions'] = {
    stringDelimiter: 'double'
 };
 
+/** Options read from the settings file, which can hold anything. Without a field delimiter the columns run together */
+export const isCsvOptions = (value: unknown): value is ExportRowsArgs['csvOptions'] => {
+   const options = value as ExportRowsArgs['csvOptions'];
+   return !!options && typeof options === 'object' &&
+      typeof options.header === 'boolean' &&
+      typeof options.fieldDelimiter === 'string' && options.fieldDelimiter !== '' &&
+      typeof options.linesTerminator === 'string' && options.linesTerminator !== '' &&
+      ['', 'single', 'double'].includes(options.stringDelimiter);
+};
+
 // Cells wider than this are not used to pad the whole column, so a single long text value doesn't bloat every row
 const MD_MAX_PAD_WIDTH = 40;
 
@@ -103,18 +113,18 @@ export const csvLines = (rows: object[], csvOptions: ExportRowsArgs['csvOptions'
       : csvOptions.stringDelimiter === 'double'
          ? '"'
          : '';
+   const fd = csvOptions.fieldDelimiter.replaceAll('\\t', '\t'); // A tab can only be typed as an escape
    const lines: string[] = [];
 
    // A delimiter inside a text is doubled, as CSV readers expect
    const quoted = (text: string) => `${sd}${sd ? text.replaceAll(sd, sd + sd) : text}${sd}`;
 
    if (rows.length && withHeader && csvOptions.header) {
-      const { fieldDelimiter } = csvOptions;
       lines.push(Object.keys(rows[0]).map(name => {
          if (!sd) return name;
-         const needsQuotes = (fieldDelimiter && name.includes(fieldDelimiter)) || name.includes(sd) || /[\r\n]/.test(name);
+         const needsQuotes = (fd && name.includes(fd)) || name.includes(sd) || /[\r\n]/.test(name);
          return needsQuotes ? quoted(name) : name;
-      }).join(fieldDelimiter));
+      }).join(fd));
    }
 
    for (const row of rows) {
@@ -125,7 +135,7 @@ export const csvLines = (rows: object[], csvOptions: ExportRowsArgs['csvOptions'
          if (col instanceof Uint8Array) return Buffer.from(col).toString('base64');
          if (col !== null && typeof col === 'object') return quoted(JSON.stringify(col)); // JSON and array columns
          return plainNumber(col);
-      }).join(csvOptions.fieldDelimiter));
+      }).join(fd));
    }
    return lines;
 };

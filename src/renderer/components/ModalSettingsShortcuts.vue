@@ -153,6 +153,8 @@
       <ConfirmModal
          v-if="isConfirmDeleteModal"
          :disable-autofocus="true"
+         :confirm-text="t('general.delete')"
+         destructive
          @confirm="deleteShortcut"
          @hide="isConfirmDeleteModal = false"
       >

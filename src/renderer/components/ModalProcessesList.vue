@@ -247,6 +247,7 @@ import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { copyText } from '@/libs/copyText';
 import { useConnectionsStore } from '@/stores/connections';
 import { useNotificationsStore } from '@/stores/notifications';
+import { useSettingsStore } from '@/stores/settings';
 
 import { exportRows } from '../libs/exportRows';
 
@@ -255,6 +256,7 @@ const { cutText, localeString } = useFilters();
 
 const { addNotification } = useNotificationsStore();
 const { getConnectionName } = useConnectionsStore();
+const settingsStore = useSettingsStore();
 
 // Opened with the mouse: no autofocus on the toolbar buttons (Spectre highlights a focused .btn)
 const { trapRef } = useFocusTrap({ disableAutofocus: !isKeyboardModality() });
@@ -446,7 +448,8 @@ const downloadTable = (format: 'csv' | 'json') => {
    exportRows({
       type: format,
       content: sortedResults.value,
-      table: 'processes'
+      table: 'processes',
+      csvOptions: settingsStore.csvOptions
    });
 };
 

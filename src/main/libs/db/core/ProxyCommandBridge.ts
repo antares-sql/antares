@@ -10,7 +10,7 @@ import * as net from 'net';
 
 export type ProxySpawn = (command: string) => ChildProcess;
 
-const isFlatpak = () => !!process.env.FLATPAK_ID || fs.existsSync('/.flatpak-info');
+export const isFlatpak = () => !!process.env.FLATPAK_ID || fs.existsSync('/.flatpak-info');
 
 /** Through the shell of the system, as OpenSSH does; on the host when the app is a Flatpak */
 export const defaultProxySpawn: ProxySpawn = command => isFlatpak()

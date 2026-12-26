@@ -130,7 +130,6 @@
 </template>
 
 <script setup lang="ts">
-import { DEFAULT_CSV_OPTIONS } from 'common/libs/exportRows';
 import { computed, PropType, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -140,6 +139,7 @@ import BaseSelect from '@/components/BaseSelect.vue';
 import { useFilters } from '@/composables/useFilters';
 import { RowsExportFormat } from '@/composables/useRowsExport';
 import { EXCEL_MAX_ROWS, ExportChoice, ExportTotal, isLargeExport } from '@/libs/exportRows';
+import { useSettingsStore } from '@/stores/settings';
 
 const FORMAT_NAMES: Record<RowsExportFormat, string> = { csv: 'CSV', json: 'JSON', sql: 'SQL', php: 'PHP', md: 'Markdown', parquet: 'Parquet' };
 
@@ -164,9 +164,10 @@ const emit = defineEmits<{(e: 'confirm', choice: ExportChoice): void;
 
 const { t } = useI18n();
 const { localeString } = useFilters();
+const settingsStore = useSettingsStore();
 
 const all = ref(props.format === 'parquet' || props.shown === null || !!props.total);
-const csvOptions = ref({ ...DEFAULT_CSV_OPTIONS });
+const csvOptions = ref({ ...settingsStore.csvOptions });
 const sqlOptions = ref({ sqlInsertAfter: 250, sqlInsertDivider: 'bytes' as 'bytes' | 'rows', targetTable: '' });
 
 const allRowsLabel = computed(() => {
@@ -180,6 +181,7 @@ const isLarge = computed(() => isLargeExport(props.total));
 const isOverExcel = computed(() => props.format === 'csv' && !!props.total?.count && props.total.count > EXCEL_MAX_ROWS);
 
 const confirm = () => {
+   if (props.format === 'csv') settingsStore.changeCsvOptions(csvOptions.value);
    emit('confirm', {
       all: all.value,
       csvOptions: props.format === 'csv' ? { ...csvOptions.value } : undefined,

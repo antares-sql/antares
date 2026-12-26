@@ -13,7 +13,7 @@ export function useResultTables (uid: string, reloadTable: () => void) {
       resizeResults: () => void;
       refreshScroller: () => void;
       downloadTable: (format: ExportFormat, fileName: string) => void;
-      copyTable: (format: ExportFormat, fileName: string) => void;
+      copyTable: (format: ExportFormat) => void;
       resultsetIndex: number;
       applyUpdate: (payload: TableUpdateParams) => void;
       editsSaved: () => void;

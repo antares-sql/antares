@@ -85,6 +85,9 @@
       </template>
       <ConfirmModal
          v-if="isDeleteModal"
+         :confirm-text="t('general.delete')"
+         destructive
+         irreversible
          @confirm="deleteMisc"
          @hide="hideDeleteModal"
       >
@@ -160,7 +163,8 @@ const {
    removeLoadingElement,
    removeTabs,
    newTab,
-   changeBreadcrumbs
+   changeBreadcrumbs,
+   refreshStructure
 } = workspacesStore;
 
 const isDeleteModal = ref(false);
@@ -259,6 +263,7 @@ const showDeleteModal = () => {
 
 const hideDeleteModal = () => {
    isDeleteModal.value = false;
+   closeContext();
 };
 
 const showAskParamsModal = () => {
@@ -275,13 +280,16 @@ const closeContext = () => {
 };
 
 const deleteMisc = async () => {
+   // Closed with the dialog: from here on the menu can't emit events, and another connection may get selected
+   const uid = selectedWorkspace.value;
+
    try {
       let res: IpcResponse;
 
       switch (props.selectedMisc.type) {
          case 'trigger':
             res = await Triggers.dropTrigger({
-               uid: selectedWorkspace.value,
+               uid,
                schema: props.selectedSchema,
                trigger: props.selectedMisc.name
             });
@@ -289,7 +297,7 @@ const deleteMisc = async () => {
          case 'routine':
          case 'procedure':
             res = await Routines.dropRoutine({
-               uid: selectedWorkspace.value,
+               uid,
                schema: props.selectedSchema,
                routine: props.selectedMisc.name
             });
@@ -297,28 +305,28 @@ const deleteMisc = async () => {
          case 'function':
          case 'triggerFunction':
             res = await Functions.dropFunction({
-               uid: selectedWorkspace.value,
+               uid,
                schema: props.selectedSchema,
                func: props.selectedMisc.name
             });
             break;
          case 'scheduler':
             res = await Schedulers.dropScheduler({
-               uid: selectedWorkspace.value,
+               uid,
                schema: props.selectedSchema,
                scheduler: props.selectedMisc.name
             });
             break;
          case 'userType':
             res = await UserTypes.dropUserType({
-               uid: selectedWorkspace.value,
+               uid,
                schema: props.selectedSchema,
                userType: props.selectedMisc.name
             });
             break;
          case 'sequence':
             res = await Sequences.dropSequence({
-               uid: selectedWorkspace.value,
+               uid,
                schema: props.selectedSchema,
                sequence: props.selectedMisc.name
             });
@@ -329,14 +337,13 @@ const deleteMisc = async () => {
 
       if (status === 'success') {
          removeTabs({
-            uid: selectedWorkspace.value,
+            uid,
             elementName: props.selectedMisc.name,
             elementType: props.selectedMisc.type,
             schema: props.selectedSchema
          });
 
-         closeContext();
-         emit('reload');
+         refreshStructure(uid);
       }
       else
          addNotification({ status: 'error', message: response });
