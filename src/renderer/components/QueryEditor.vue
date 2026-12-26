@@ -32,8 +32,8 @@ import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
 import Tables from '@/ipc-api/Tables';
-import { actionsPanel } from '@/libs/editor/actionsPanel';
 import { breakpoints } from '@/libs/editor/breakpoints';
+import { editorActions } from '@/libs/editor/editorActions';
 import { flashLines as flashEditorLines, flashLinesExtension } from '@/libs/editor/flashLines';
 import { indentationExtension } from '@/libs/editor/indentation';
 import { autoCloseBracketsExtension, baseSetup } from '@/libs/editor/setup';
@@ -228,7 +228,7 @@ onMounted(() => {
             breakpoints(),
             flashLinesExtension,
             baseSetup({ label: t('application.queryEditor') }),
-            hasActions.value ? actionsPanel(actionsEl) : [],
+            hasActions.value ? editorActions(actionsEl) : [],
             dialectDefinition.value.dialect,
             completion.of(buildCompletion()),
             theme.of(buildEditorTheme(editorTheme.value)),

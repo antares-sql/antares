@@ -148,7 +148,7 @@ export const buildEditorTheme = (theme: EditorThemeDefinition): Extension => {
       '.cm-search-button:hover': {
          backgroundColor: `color-mix(in srgb, ${editor.foreground} 12%, transparent)`
       },
-      // Editor actions (format, clear), floating under the search widget
+      // Editor actions (format, clear), floating at the bottom right
       '.cm-editor-actions': {
          backgroundColor: editor.gutterBackground,
          color: editor.foreground,
