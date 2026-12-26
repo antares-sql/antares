@@ -1,12 +1,14 @@
 import sqlite = require('better-sqlite3');
 import { DATETIME, FLOAT, NUMBER, TIME } from 'common/fieldTypes';
 import * as antares from 'common/interfaces/antares';
+import { AttachDatabaseParams, AttachedDatabase } from 'common/interfaces/attachedDatabases';
 import { ExplainParams, QueryPlan } from 'common/interfaces/explain';
 import { parseSQLitePlan, SQLitePlanRow } from 'common/libs/explain/sqlite';
 import { removeComments } from 'common/libs/sqlUtils';
+import * as fs from 'fs';
 
 import { batchRows } from '../db/core/batchRows';
-import { DatabaseClient, DbConfigCapability, ExplainCapability, RowsBatch, StreamRowsCapability, TableDdlCapability } from '../db/core/contracts';
+import { AttachDatabasesCapability, DatabaseClient, DbConfigCapability, ExplainCapability, RowsBatch, StreamRowsCapability, TableDdlCapability } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
 import { SQLiteConnections, SQLiteParams } from '../db/engines/sqlite/SQLiteConnections';
@@ -15,7 +17,7 @@ import { SQLiteDialect } from '../db/engines/sqlite/SQLiteDialect';
 import { findAutoIncrementColumn, mapSQLitePragmas, normalizeIntegers, parseDeclaredType, parseGeneratedColumns, parseIndexWhere, parseTrigger, parseViewSelect, sqliteErrorHints, VARIABLE_PRAGMAS } from '../db/engines/sqlite/SQLiteParsers';
 import { BaseClient } from './BaseClient';
 
-export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfigCapability, TableDdlCapability, StreamRowsCapability, ExplainCapability {
+export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfigCapability, TableDdlCapability, StreamRowsCapability, ExplainCapability, AttachDatabasesCapability {
    protected readonly _ddl = new SQLiteDdl();
    protected readonly _dialect = new SQLiteDialect();
    private _schema?: string;
@@ -68,6 +70,49 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
       return null;
    }
 
+   // Attached databases: read-only only when the connected one is (this SQLite has no other way)
+
+   async getAttachedDatabases (): Promise<AttachedDatabase[]> {
+      const { rows } = await this.raw<antares.QueryResult<{ name: string; file: string }>>('SELECT name, file FROM pragma_database_list WHERE seq > 1 ORDER BY name');
+      return rows.map(({ name, file }) => ({ name, type: 'sqlite', ...(file ? { file } : {}) }));
+   }
+
+   async attachDatabase ({ name, file }: AttachDatabaseParams) {
+      if (!name?.trim()) throw new Error('The attached database needs a name');
+      if (!file) throw new Error('Only the files of SQLite can be attached');
+      if (!fs.existsSync(file)) throw new Error(`Cannot open database "${file}": the file does not exist`); // SQLite would create it
+
+      const attached = await this.getAttachedDatabases();
+      if (['main', 'temp', ...attached.map(database => database.name)].some(other => other.toLowerCase() === name.toLowerCase()))
+         throw new Error(`"${name}" is already the name of a database: choose another one`);
+
+      // Twice in the same connection, a transaction that changes both would wait for itself
+      const realPath = fs.realpathSync.native(file);
+      if ([this._params.databasePath, ...attached.map(database => database.file)].some(other => other && fs.existsSync(other) && fs.realpathSync.native(other) === realPath))
+         throw new Error(`"${file}" is already open in this connection`);
+
+      await this.raw(`ATTACH DATABASE ${this._str(file)} AS ${this._id(name)}`, { split: false });
+      try {
+         await this.raw(`SELECT COUNT(*) FROM ${this._id(name)}.sqlite_master`, { split: false }); // It opens any file: this one reads it
+         this._connections.attachToTabs(name, file);
+      }
+      catch (err) {
+         await this.detachDatabase({ name });
+         throw err;
+      }
+   }
+
+   async detachDatabase ({ name }: { name: string }) {
+      try {
+         await this._connections.detach(name, () => this.raw(`DETACH DATABASE ${this._id(name)}`, { split: false }));
+      }
+      catch (err) {
+         throw /is locked/i.test(String(err))
+            ? new Error(`Database "${name}" is in use: commit or roll back the changes in the query tabs, then detach it again`)
+            : err;
+      }
+   }
+
    async getStructure (schemas: Set<string>) {
       /* eslint-disable camelcase */
       interface ShowTableResult {
@@ -82,7 +127,7 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
       type ShowTriggersResult = ShowTableResult
       /* eslint-enable camelcase */
 
-      const { rows: databases } = await this.raw<antares.QueryResult<{ name: string}>>('SELECT * FROM pragma_database_list');
+      const { rows: databases } = await this.raw<antares.QueryResult<{ seq: number; name: string; file: string }>>('SELECT * FROM pragma_database_list');
 
       const filteredDatabases = databases;
 
@@ -118,6 +163,9 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
          }
       }
 
+      const attachedInfo = ({ seq, name, file }: typeof databases[number]): { attached?: AttachedDatabase } =>
+         seq > 1 ? { attached: { name, type: 'sqlite', ...(file ? { file } : {}) } } : {};
+
       return filteredDatabases.map(db => {
          if (schemas.has(db.name)) {
             // TABLES
@@ -143,6 +191,7 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
 
             return {
                name: db.name,
+               ...attachedInfo(db),
                size: schemaSize,
                tables: remappedTables,
                functions: [] as null[],
@@ -154,6 +203,7 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
          else {
             return {
                name: db.name,
+               ...attachedInfo(db),
                size: 0,
                tables: [],
                functions: [],

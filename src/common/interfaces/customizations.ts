@@ -64,6 +64,8 @@ export interface Customizations {
    explainAnalyze?: boolean;
    /** Clients whose databases can be attached to the connected one, to query them together */
    attachDatabases?: ClientCode[];
+   /** The attached databases can be changed as the connected one, otherwise they are read-only */
+   editAttached?: boolean;
    /** Extensions of the engine loaded for a connection, every time it connects */
    extensions?: boolean;
    /** Recent engine support: "(Preview)" next to its name in the connection panels */

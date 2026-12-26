@@ -1281,6 +1281,9 @@ const showNewPlan = (next: QueryPlan) => {
    loadScannedSchemas(next);
 };
 
+/** The indexes of a read-only schema can't be opened */
+const isEditableSchema = ({ name }: { name: string }) => !workspacesStore.isReadOnlySchema(props.connection.uid, name);
+
 /**
  * The explorer loads the tables of a schema only when it is opened: those a full scan may read are loaded, to offer
  * their indexes. The schema of the tab and those written in the query; without a schema in the tab, all of them.
@@ -1288,7 +1291,7 @@ const showNewPlan = (next: QueryPlan) => {
 const loadScannedSchemas = (next: QueryPlan) => {
    if (!workspace.value.customizations.indexes || !planNodes(next.root).some(isFullScan)) return;
    const tabSchema = selectedSchema.value || breadcrumbsSchema.value;
-   const schemas = (workspace.value.structure ?? []).filter(schema => !schema.attached).map(schema => schema.name);
+   const schemas = (workspace.value.structure ?? []).filter(isEditableSchema).map(schema => schema.name);
    const written = schemasOfQuery(explainedQuery.value ?? '');
    const wanted = tabSchema
       ? [tabSchema, ...schemas.filter(schema => written.has(schema.toLowerCase()))]
@@ -1301,7 +1304,7 @@ const planStepTable = (node: PlanNode) => {
    const { customizations } = workspace.value;
    if (!customizations.indexes || !customizations.tableSettings || !isFullScan(node)) return null;
    const tables = (workspace.value.structure ?? [])
-      .filter(schema => !schema.attached)
+      .filter(isEditableSchema)
       .flatMap(schema => schema.tables.filter(table => table.type === 'table').map(table => ({ schema: schema.name, name: table.name })));
    return tableOfStep(node, explainedQuery.value ?? '', tables, selectedSchema.value || breadcrumbsSchema.value);
 };

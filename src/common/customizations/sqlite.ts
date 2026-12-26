@@ -37,6 +37,8 @@ export const customizations: Customizations = {
    tableAdd: true,
    dataImport: DATA_FILE_TYPES,
    parquetExport: true,
+   attachDatabases: ['sqlite'],
+   editAttached: true,
    explain: true,
    importTypes: {
       integer: 'INTEGER',

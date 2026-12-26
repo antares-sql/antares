@@ -151,7 +151,7 @@
          </div>
       </div>
       <div
-         v-if="!attached"
+         v-if="!isReadOnlySchema"
          class="context-element"
          @click="openSchemaDiagramTab"
       >
@@ -163,7 +163,7 @@
             /> {{ t('database.schemaDiagram') }}</span>
       </div>
       <div
-         v-if="!attached"
+         v-if="!isReadOnlySchema"
          class="context-separator"
          role="separator"
       />
@@ -200,7 +200,7 @@
             /> {{ t('database.exportToSql') }}</span>
       </div>
       <div
-         v-if="workspace.customizations.schemaImport && !isReadonly"
+         v-if="workspace.customizations.schemaImport && !isReadonly && !attached"
          v-tooltip="{ content: importBusy, disabled: !importBusy, placement: 'right' }"
          class="context-element"
          :class="{ 'is-busy': importBusy }"
@@ -358,7 +358,8 @@ const deleteBusy = computed(() => busyReason(schemaTarget.value, 'drop-schema'))
 const importBusy = computed(() => importReason(selectedWorkspace.value));
 const connection = computed(() => getConnectionByUid(selectedWorkspace.value));
 const attached = computed(() => workspacesStore.getAttachedDatabase(selectedWorkspace.value, props.selectedSchema));
-const isReadonly = computed(() => connection.value.readonly || !!attached.value);
+const isReadOnlySchema = computed(() => workspacesStore.isReadOnlySchema(selectedWorkspace.value, props.selectedSchema));
+const isReadonly = computed(() => connection.value.readonly || isReadOnlySchema.value);
 
 const openCreateTableTab = () => {
    emit('open-create-table-tab');

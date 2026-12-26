@@ -90,7 +90,7 @@ export interface WorkspaceTab {
 
 export interface WorkspaceStructure {
    name: string;
-   /** Schemas of another database, attached to the connected one: they can only be read */
+   /** Schemas of another database, attached to the connected one: they can only be read, unless the engine has `editAttached` */
    attached?: AttachedDatabase;
    functions: FunctionInfos[];
    procedures: RoutineInfos[];
@@ -193,6 +193,11 @@ export const useWorkspacesStore = defineStore('workspaces', {
       /** The attached database a schema belongs to, none for the schemas of the connected one */
       getAttachedDatabase: state => (uid: string, schema: string): AttachedDatabase | undefined => {
          return state.workspaces.find(workspace => workspace.uid === uid)?.structure.find(({ name }) => name === schema)?.attached;
+      },
+      /** The schema of an attached database that can't be changed */
+      isReadOnlySchema: state => (uid: string, schema: string): boolean => {
+         const workspace = (state.workspaces as Workspace[]).find(workspace => workspace.uid === uid);
+         return !workspace?.customizations?.editAttached && !!workspace?.structure.find(({ name }) => name === schema)?.attached;
       },
       /** Databases saved with the connection that are not attached now */
       getDetachedDatabases: state => (uid: string): AttachedSource[] => {

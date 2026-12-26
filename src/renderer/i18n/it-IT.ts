@@ -406,6 +406,8 @@ export const itIT = {
       attachedDatabases: 'Database collegati',
       attachedDatabase: 'Database collegato (sola lettura)',
       attachedHint: 'Interroga altri database insieme a questo. Sono in sola lettura e vengono ricollegati a ogni connessione.',
+      attachedDatabaseEditable: 'Database collegato',
+      attachedHintEditable: 'Interroga e modifica altri database insieme a questo. Vengono ricollegati a ogni connessione.',
       attach: 'Collega',
       attachAgain: 'Ricollega',
       attachAnother: 'Collega un database',

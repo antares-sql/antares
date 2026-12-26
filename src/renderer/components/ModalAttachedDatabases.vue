@@ -65,7 +65,7 @@
                   </li>
                </ul>
                <p v-else class="modal-hint">
-                  {{ t('database.attachedHint') }}
+                  {{ t(workspace.customizations.editAttached ? 'database.attachedHintEditable' : 'database.attachedHint') }}
                </p>
                <form id="attached-form" @submit.prevent="attach">
                   <h3 v-if="databases.length" class="modal-list-title">
@@ -269,7 +269,8 @@ const example = computed(() => {
 
 /** Other engines are read through a component the engine downloads once */
 const needsDownload = computed(() => {
-   if (!selected.value) return false;
+   const { attachDatabases } = workspace.value.customizations;
+   if (!selected.value || attachDatabases.every(client => client === workspace.value.client)) return false;
    if (selectedConnection.value) return selectedConnection.value.client !== workspace.value.client;
    return !workspace.value.customizations.newDatabaseFile?.some(extension => file.value.toLowerCase().endsWith(`.${extension}`));
 });

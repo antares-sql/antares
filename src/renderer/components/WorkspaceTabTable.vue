@@ -107,7 +107,7 @@
                   </button>
                   <!-- In use by a background task: greyed with the reason, not disabled (a disabled button gets no hover) -->
                   <button
-                     v-if="isTable && !connection.readonly && !isAttached"
+                     v-if="isTable && !connection.readonly && !isReadOnlySchema"
                      v-tooltip="{ content: rowsBusy, disabled: !rowsBusy }"
                      class="btn btn-dark btn-sm"
                      :class="{ 'is-busy': rowsBusy }"
@@ -135,7 +135,7 @@
                   /><b>{{ schema }}</b>
                </div>
                <button
-                  v-if="!isAttached"
+                  v-if="!isReadOnlySchema"
                   class="btn btn-dark btn-sm mr-0 ml-2"
                   :disabled="isQuering"
                   :title="isTable ? t('database.editTable') : t('database.editView')"
@@ -794,7 +794,7 @@ const prevPageListener = () => {
 };
 
 /** In an attached database, where the tables can only be read */
-const isAttached = computed(() => !!workspacesStore.getAttachedDatabase(props.connection.uid, props.schema));
+const isReadOnlySchema = computed(() => workspacesStore.isReadOnlySchema(props.connection.uid, props.schema));
 
 const openTableSettingTab = () => {
    newTab({

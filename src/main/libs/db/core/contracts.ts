@@ -230,7 +230,7 @@ export interface DataSummaryCapability {
 
 export interface AttachDatabasesCapability {
    getAttachedDatabases (): Promise<AttachedDatabase[]>;
-   /** Adds another database to the connected one, to read only: the structure gets its schemas too */
+   /** Adds another database to the connected one, to read only unless the engine has `editAttached`: the structure gets its schemas too */
    attachDatabase (params: AttachDatabaseParams): Promise<void>;
    detachDatabase (params: { name: string }): Promise<void>;
 }

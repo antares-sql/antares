@@ -35,6 +35,7 @@ const ctx = (fields: Partial<PaletteContext> = {}): PaletteContext => ({
       readonly: false,
       schema: 'public',
       isAttachedSchema: false,
+      isReadOnlySchema: false,
       explorer: { schemas: true, schemaExport: true, schemaImport: true, dataFiles: true },
       creatable: ['table', 'view', 'trigger-function']
    },
@@ -108,10 +109,16 @@ describe('command palette items', () => {
       expect(limited).not.toContain('import-schema');
       expect(commandsWith({ connected: false })).not.toContain('refresh-structure');
 
-      const attached = commandsWith({ isAttachedSchema: true });
+      const attached = commandsWith({ isAttachedSchema: true, isReadOnlySchema: true });
       expect(attached).toContain('refresh-structure');
       for (const command of ['open-schema-diagram', 'export-schema', 'import-schema', 'create-table-from-file', 'create-element-table'])
          expect(attached).not.toContain(command);
+
+      const editable = commandsWith({ isAttachedSchema: true });
+      for (const command of ['open-schema-diagram', 'create-element-table'])
+         expect(editable).toContain(command);
+      for (const command of ['export-schema', 'import-schema'])
+         expect(editable).not.toContain(command);
 
       const diagram = buildItems(ctx()).find(item => item.id === 'command:open-schema-diagram');
       expect(diagram.detail).toBe('public');

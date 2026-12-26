@@ -44,7 +44,7 @@
             /> {{ t('general.copyName') }}</span>
       </div>
       <div
-         v-if="isTable && customizations.tableDdl && !isAttached"
+         v-if="isTable && customizations.tableDdl && !isReadOnlySchema"
          class="context-element"
          @click="copyDdl"
       >
@@ -119,7 +119,7 @@
          </div>
       </template>
 
-      <template v-if="!connection.readonly && !isAttached">
+      <template v-if="!connection.readonly && !isReadOnlySchema">
          <template v-if="isTable && customizations.tableDuplicate">
             <div class="context-separator" role="separator" />
             <div class="context-element" @click="duplicateTable">
@@ -303,12 +303,13 @@ const connection = computed(() => getConnectionByUid(selectedWorkspace.value));
 const isTable = computed(() => props.selectedTable?.type === 'table');
 /** Icon of the element, to which each action adds its badge */
 const elementIcon = computed(() => iconOfElement(props.selectedTable?.type));
-/** In an attached database, where the tables can only be read */
+/** In an attached database: not dumped with the connected one, nor shown to the AI agents */
 const isAttached = computed(() => !!workspacesStore.getAttachedDatabase(selectedWorkspace.value, props.selectedSchema));
+const isReadOnlySchema = computed(() => workspacesStore.isReadOnlySchema(selectedWorkspace.value, props.selectedSchema));
 
 /** "Edit table" / "Edit view": the tab with its structure or definition, if the engine has one */
 const editAction = computed(() => {
-   if (isAttached.value) return null;
+   if (isReadOnlySchema.value) return null;
    const type = props.selectedTable?.type;
    if (type === 'table' && customizations.value?.tableSettings)
       return { label: t('database.editTable'), open: openTableSettingTab };
@@ -332,7 +333,7 @@ const openDataTab = () => {
    closeContext();
 };
 
-const canImportData = computed(() => isTable.value && !!customizations.value?.dataImport?.length && !connection.value.readonly && !isAttached.value);
+const canImportData = computed(() => isTable.value && !!customizations.value?.dataImport?.length && !connection.value.readonly && !isReadOnlySchema.value);
 
 /** Chooses the file, then the tab of the table opens "Insert rows" with it */
 const importData = async () => {

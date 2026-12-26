@@ -72,7 +72,9 @@ export interface PaletteContext {
       /** Schema selected in the explorer (breadcrumbs), null when none is */
       schema: string | null;
       /** It's of an attached database: nothing to do on it but reading */
+      /** Of an attached database: not exported nor imported with the connected one */
       isAttachedSchema: boolean;
+      isReadOnlySchema: boolean;
       /** Explorer features the engine has (customizations) */
       explorer: { schemas: boolean; schemaExport: boolean; schemaImport: boolean; dataFiles: boolean; dataImport?: boolean };
       /** Element types the engine can create (customizations <element>Add), see CREATABLE_ELEMENTS */
@@ -185,8 +187,8 @@ const EXPLORER_COMMANDS: { event: string; i18n: string; icon: string; onSchema?:
    { event: 'open-data-file', i18n: 'database.openDataFile', icon: 'file-text+arrow', available: s => s.explorer.dataFiles },
    { event: 'create-table-from-file', i18n: 'database.newTableFromFile', icon: 'table+down', onSchema: true, available: s => (s.explorer.dataFiles || s.explorer.dataImport) && !s.readonly },
    { event: 'open-schema-diagram', i18n: 'database.schemaDiagram', icon: 'diagram', onSchema: true },
-   { event: 'export-schema', i18n: 'database.exportSchema', icon: 'database+up', onSchema: true, available: s => s.explorer.schemaExport },
-   { event: 'import-schema', i18n: 'database.importSchema', icon: 'database+down', onSchema: true, available: s => s.explorer.schemaImport && !s.readonly }
+   { event: 'export-schema', i18n: 'database.exportSchema', icon: 'database+up', onSchema: true, available: s => s.explorer.schemaExport && !s.isAttachedSchema },
+   { event: 'import-schema', i18n: 'database.importSchema', icon: 'database+down', onSchema: true, available: s => s.explorer.schemaImport && !s.readonly && !s.isAttachedSchema }
 ];
 
 /** Elements created from the explorer schema menu, in its order: type of the new tab, label, icon (the explorer tree glyph with the plus badge: one badge per icon, so trigger functions get the function one, as in the tab bar), customization flag */
@@ -255,7 +257,7 @@ const explorerItems = (ctx: PaletteContext): PaletteItem[] => {
    if (!selected?.connected) return [];
 
    return EXPLORER_COMMANDS
-      .filter(({ onSchema, available }) => (!onSchema || (!!selected.schema && !selected.isAttachedSchema)) && (!available || available(selected)))
+      .filter(({ onSchema, available }) => (!onSchema || (!!selected.schema && !selected.isReadOnlySchema)) && (!available || available(selected)))
       .map(({ event, i18n, icon, onSchema }) => ({
          id: `command:${event}`,
          group: 'commands' as const,
@@ -269,7 +271,7 @@ const explorerItems = (ctx: PaletteContext): PaletteItem[] => {
 /** New element tabs in the current schema (events create-element-<type>, handled by WorkspaceExploreBar.vue) */
 const createItems = (ctx: PaletteContext): PaletteItem[] => {
    const selected = ctx.selected;
-   if (!selected?.connected || !selected.schema || selected.isAttachedSchema || selected.readonly) return [];
+   if (!selected?.connected || !selected.schema || selected.isReadOnlySchema || selected.readonly) return [];
 
    return CREATABLE_ELEMENTS
       .filter(({ element }) => selected.creatable.includes(element))

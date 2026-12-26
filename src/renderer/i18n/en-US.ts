@@ -425,6 +425,8 @@ export const enUS = {
       attachedDatabases: 'Attached databases',
       attachedDatabase: 'Attached database (read-only)',
       attachedHint: 'Query other databases together with this one. They are read-only, and are attached again every time you connect.',
+      attachedDatabaseEditable: 'Attached database',
+      attachedHintEditable: 'Query and edit other databases together with this one. They are attached again every time you connect.',
       attach: 'Attach',
       attachAgain: 'Attach again',
       attachAnother: 'Attach a database',

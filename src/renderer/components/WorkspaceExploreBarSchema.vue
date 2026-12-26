@@ -36,10 +36,10 @@
             <span
                v-if="database.attached"
                class="attached-icon"
-               :title="t('database.attachedDatabase')"
+               :title="attachedLabel"
             >
                <BaseIcon icon-name="link" :size="14" />
-               <span class="text-assistive">{{ t('database.attachedDatabase') }}</span>
+               <span class="text-assistive">{{ attachedLabel }}</span>
             </span>
             <!-- In use by a background task (also on a closed schema): a still icon, a long export would make a spinner tiring -->
             <span
@@ -740,6 +740,8 @@ const customizations = computed(() => {
    return workspace.value.customizations;
 });
 
+const attachedLabel = computed(() => t(customizations.value.editAttached ? 'database.attachedDatabaseEditable' : 'database.attachedDatabase'));
+
 const loadedSchemas = computed(() => {
    return getLoadedSchemas(props.connection.uid);
 });
@@ -866,7 +868,7 @@ const showMiscContext = (event: MouseEvent, misc: TriggerInfos | TriggerFunction
 };
 
 const showMiscFolderContext = (event: MouseEvent, type: string) => {
-   if (props.database.attached) return; // Nothing can be added
+   if (workspacesStore.isReadOnlySchema(props.connection.uid, props.database.name)) return; // Nothing can be added
    emit('show-misc-folder-context', { event, schema: props.database.name, type });
 };
 

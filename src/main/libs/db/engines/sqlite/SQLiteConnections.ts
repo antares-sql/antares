@@ -1,4 +1,5 @@
 import * as antares from 'common/interfaces/antares';
+import * as fs from 'fs';
 
 import sqlite = require('better-sqlite3');
 
@@ -8,6 +9,15 @@ export interface SQLiteParams {
    databasePath: string;
    readonly: boolean;
 }
+
+/** Databases attached to a handle, by Antares or by a statement: 0 is the main one, 1 the temporary one */
+const attachedTo = (connection: sqlite.Database) =>
+   (connection.pragma('database_list') as { seq: number; name: string; file: string }[]).filter(({ seq }) => seq > 1);
+
+const isAttachedTo = (connection: sqlite.Database, name: string) =>
+   attachedTo(connection).some(database => database.name.toLowerCase() === name.toLowerCase());
+
+const attach = (connection: sqlite.Database, name: string, file: string) => connection.prepare('ATTACH ? AS ?').run(file, name);
 
 /**
  * Connections of an SQLite client: the main database handle and the dedicated
@@ -26,12 +36,45 @@ export class SQLiteConnections {
       this._main = this.open();
    }
 
-   /** A new handle on the database file */
+   /** A new handle on the database file, with the databases attached to the main one */
    open () {
-      return sqlite(this._params.databasePath, {
+      const connection = sqlite(this._params.databasePath, {
          fileMustExist: true,
          readonly: this._params.readonly
       });
+      try {
+         for (const { name, file } of this._main ? attachedTo(this._main) : [])
+            if (file && fs.existsSync(file)) attach(connection, name, file); // SQLite would create a missing file
+      }
+      catch (err) {
+         connection.close();
+         throw err;
+      }
+      return connection;
+   }
+
+   /** Attaches a database, already attached to the main handle, to the ones of the tabs */
+   attachToTabs (name: string, file: string) {
+      for (const connection of this._tabConnections.values())
+         if (!isAttachedTo(connection, name)) attach(connection, name, file);
+   }
+
+   /** Detaches a database from every handle, or from none: a tab that changed it in its transaction refuses */
+   async detach (name: string, detachMain: () => Promise<unknown>) {
+      const detached: { connection: sqlite.Database; file: string }[] = [];
+      try {
+         for (const connection of this._tabConnections.values()) {
+            const database = attachedTo(connection).find(database => database.name === name);
+            if (!database) continue;
+            connection.prepare('DETACH ?').run(name);
+            detached.push({ connection, file: database.file });
+         }
+         await detachMain();
+      }
+      catch (err) {
+         for (const { connection, file } of detached) attach(connection, name, file);
+         throw err;
+      }
    }
 
    /** The tab handle when autocommit is off, otherwise the main handle */
