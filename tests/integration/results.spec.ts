@@ -1,6 +1,7 @@
 /**
  * Query results as the query tab receives them (nest + details).
  */
+import { sortedQuery } from 'common/libs/sortedQuery';
 import { describe, expect, it } from 'vitest';
 
 import { getTestEngines } from './helpers/engines';
@@ -33,18 +34,40 @@ for (const engine of getTestEngines()) {
          }
       });
 
-      // MySQL gave no name to the computed columns, and the grid sorts only when every column has one
+      // MySQL and SQL Server gave no name to the computed columns, and the grid sorts only when every column has one
       it('names the computed columns', async () => {
          const client = await engine.connect();
          try {
             const from = engine.name === 'firebird' ? ' FROM RDB$DATABASE' : '';
-            // SQL Server gives no name at all to an expression without an alias
-            const count = engine.name === 'mssql' ? 'COUNT(*) AS n' : 'COUNT(*)';
-            const result = await client.raw(`SELECT 1 + 1 AS total, UPPER('x') AS total, ${count}${from}`, { nest: true, details: true, comments: false, schema: engine.schema, autocommit: true });
+            const result = await client.raw(`SELECT 1 + 1 AS total, UPPER('x') AS total, COUNT(*)${from}`, { nest: true, details: true, comments: false, schema: engine.schema, autocommit: true });
             const { fields } = Array.isArray(result) ? result[0] : result;
             expect((fields as Field[]).map(field => field.name)).toEqual([expect.stringMatching(/^total$/i), expect.stringMatching(/^total/i), expect.stringMatching(/./)]);
             // Not taken for a column of a table: the grid would let its cells be edited
             expect((fields as (Field & { key?: string })[]).every(field => !field.table && !field.key)).toBe(true);
+         }
+         finally {
+            await client.destroy();
+         }
+      });
+
+      // The query becomes a subquery, where SQL Server refuses the columns without a name
+      it.runIf(engine.name === 'mssql')('sorts a limited query with unnamed columns', async () => {
+         const client = await engine.connect();
+         try {
+            const params = { nest: true, details: true, comments: false, schema: engine.schema, autocommit: true };
+            const query = 'SELECT TOP 3 id, id * 2, id * 3 FROM (VALUES (1), (2), (3), (4)) t(id) ORDER BY id';
+            const run = async (sql: string) => {
+               const result = await client.raw(sql, params);
+               return Array.isArray(result) ? result[0] : result;
+            };
+            const names = (fields: Field[]) => fields.map(field => field.alias);
+
+            const written = await run(query);
+            expect(names(written.fields)).toEqual(['id', '(No column name)', '(No column name)_2']);
+
+            const sorted = await run(sortedQuery(query, 'mssql', 2, 'desc', names(written.fields)));
+            expect(names(sorted.fields)).toEqual(names(written.fields));
+            expect(sorted.rows.map((row: Record<string, unknown>) => row['(No column name)'])).toEqual([6, 4, 2]);
          }
          finally {
             await client.destroy();

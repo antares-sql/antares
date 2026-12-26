@@ -41,11 +41,25 @@ const LIMITING = new Set(['LIMIT', 'OFFSET', 'FETCH', 'ROWS']);
 /** Words after SELECT that limit the rows (TOP of SQL Server, FIRST and SKIP of Firebird) */
 const LIMITING_AFTER_SELECT = new Set(['TOP', 'FIRST', 'SKIP']);
 
+/** Column list of a SQL Server subquery: every column needs a name, unique whatever its case */
+function columnList (names: string[]): string {
+   const used = new Set<string>();
+   const unique = names.map(name => {
+      let result = name;
+      for (let n = 2; used.has(result.toLowerCase()); n++)
+         result = `${name}_${n}`;
+      used.add(result.toLowerCase());
+      return `[${result.replace(/]/g, ']]')}]`;
+   });
+   return ` (${unique.join(', ')})`;
+}
+
 /**
  * The query sorted by the result column at `position` (1-based), or null when it can't be sorted:
  * not a single SELECT (or WITH ... SELECT) statement.
+ * `columnNames`: names shown for the columns of the result, when some have none in the query.
  */
-export function sortedQuery (sql: string, dbType: ClientCode, position: number, direction: 'asc' | 'desc'): string | null {
+export function sortedQuery (sql: string, dbType: ClientCode, position: number, direction: 'asc' | 'desc', columnNames?: string[]): string | null {
    const body = removeComments(sql, dbType).trim().replace(/[;\s]+$/, '');
    const words = topLevelWords(body, dbType);
    if (!words.length || !['SELECT', 'WITH'].includes(words[0].word)) return null;
@@ -62,7 +76,9 @@ export function sortedQuery (sql: string, dbType: ClientCode, position: number, 
    if (isLimited) {
       // SQL Server doesn't accept a WITH inside a subquery
       if (dbType === 'mssql' && words[0].word === 'WITH') return null;
-      return `SELECT * FROM (\n${body}\n) antares_sorted ${orderBy}`;
+      // ...nor columns without a name
+      const columns = dbType === 'mssql' && columnNames?.length ? columnList(columnNames) : '';
+      return `SELECT * FROM (\n${body}\n) antares_sorted${columns} ${orderBy}`;
    }
 
    const order = words.findIndex(({ word }, i) => word === 'ORDER' && words[i + 1]?.word === 'BY');

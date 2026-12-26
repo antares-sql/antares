@@ -31,6 +31,15 @@ describe('sortedQuery', () => {
       expect(sortedQuery('SELECT DISTINCT ON (a) a, b FROM t ORDER BY a, b', 'pg', 2, 'asc')).toBe(wrapped('SELECT DISTINCT ON (a) a, b FROM t ORDER BY a, b'));
    });
 
+   it('names the columns of the subquery in SQL Server, that refuses the ones without a name', () => {
+      const query = 'SELECT TOP 5 a, b, COUNT(*) FROM t GROUP BY a, b';
+      expect(sortedQuery(query, 'mssql', 3, 'desc', ['a', 'A', 'x]y']))
+         .toBe(`SELECT * FROM (\n${query}\n) antares_sorted ([a], [A_2], [x]]y]) ORDER BY 3 DESC`);
+      // Not needed without a subquery, nor by the other engines
+      expect(sortedQuery('SELECT COUNT(*) FROM t', 'mssql', 1, 'asc', ['n'])).toBe('SELECT COUNT(*) FROM t\nORDER BY 1 ASC');
+      expect(sortedQuery('SELECT a FROM t LIMIT 1', 'pg', 1, 'asc', ['a'])).toBe('SELECT * FROM (\nSELECT a FROM t LIMIT 1\n) antares_sorted ORDER BY 1 ASC');
+   });
+
    it('doesn\'t take NULLS FIRST of an ORDER BY for a Firebird FIRST', () => {
       expect(sortedQuery('SELECT a FROM t ORDER BY a NULLS FIRST', 'firebird', 1, 'desc')).toBe('SELECT a FROM t\nORDER BY 1 DESC');
    });

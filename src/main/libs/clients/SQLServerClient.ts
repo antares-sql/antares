@@ -17,6 +17,8 @@ import { databasePrivileges, DatabaseUsers, SQLServerUsers } from '../db/engines
 import { convertRow, typeName } from '../db/engines/sqlserver/SQLServerValues';
 import { BaseClient } from './BaseClient';
 
+/** Shown for an expression without an alias, as in SQL Server Management Studio: the server gives it no name */
+const NO_COLUMN_NAME = '(No column name)';
 /** Types whose max_length is in bytes of 2-byte characters */
 const UNICODE_TYPES = ['nchar', 'nvarchar'];
 /** Types with a length (max_length, -1 = MAX) */
@@ -1103,12 +1105,12 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
                // Only the first result set is described
                const sources = i === 0 && described.length === columns.length ? described : [];
                const prefixes = args.nest ? columns.map((_c, n) => sources[n]?.source_table ? `${sources[n].source_table}.` : '') : [];
-               const aliases = uniqueColumnNames(columns.map(column => column.name), prefixes);
+               const aliases = uniqueColumnNames(columns.map(column => column.name || NO_COLUMN_NAME), prefixes);
 
                let fields: ResultField[] = columns.map((column, n) => {
                   const source = sources[n];
                   return {
-                     name: column.name,
+                     name: column.name || aliases[n],
                      alias: aliases[n],
                      orgName: source?.source_column ?? column.name,
                      schema: source?.source_schema ?? args.schema ?? this._schema,
@@ -1262,7 +1264,7 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
 
       // tedious reports MAX lengths as 65535
       const fields = () => columns.map(column => ({
-         name: column.name,
+         name: column.name || NO_COLUMN_NAME,
          type: typeName(column.type, column.length === 65535 ? -1 : column.length),
          length: column.length ?? column.precision
       }));

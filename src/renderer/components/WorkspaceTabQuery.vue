@@ -903,6 +903,8 @@ const filePath = ref('');
 const lastQuery = ref('');
 /** Order the results were asked in, from their headers */
 const lastSort = ref<QuerySort>(null);
+/** Names shown for the columns of the last query, when some have none in it: sorting may need them (sortedQuery) */
+const lastColumnNames = ref<string[]>(undefined);
 /** The last query is running again for another sort: its rows stay in sight, and the headers can be clicked again */
 const isSorting = ref(false);
 /** Sort chosen while the previous one was running, read as soon as it ends (`sort` null: as the query is written) */
@@ -1092,7 +1094,7 @@ const runQuery = async (query: string, { rerun = false, sort, exact = false }: {
          schema: selectedSchema.value,
          tabUid: props.tab.uid,
          autocommit: autocommit.value,
-         query: sort ? sortedQuery(query, workspace.value.client as ClientCode, sort.position, sort.dir) : query,
+         query: sort ? sortedQuery(query, workspace.value.client as ClientCode, sort.position, sort.dir, lastColumnNames.value) : query,
          maxRows: queryResultsLimit.value || undefined
       });
 
@@ -1111,6 +1113,10 @@ const runQuery = async (query: string, { rerun = false, sort, exact = false }: {
 
       if (status === 'success') {
          showResults(Array.isArray(response) ? response : [response]);
+         if (!rerun) {
+            const fields = results.value[0]?.fields ?? [];
+            lastColumnNames.value = fields.some(field => !field.orgName) ? fields.map(field => field.alias) : undefined;
+         }
          refreshChart();
          showWrittenPlan(query);
 
@@ -1567,7 +1573,7 @@ const shownStatement = () => {
    const sort = lastSort.value;
    return {
       statement,
-      sorted: (sort && sortedQuery(statement, client, sort.position, sort.dir)) || statement,
+      sorted: (sort && sortedQuery(statement, client, sort.position, sort.dir, lastColumnNames.value)) || statement,
       tab: { tabUid: props.tab.uid, schema: selectedSchema.value, autocommit: autocommit.value }
    };
 };
