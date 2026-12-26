@@ -1,5 +1,5 @@
 <template>
-   <div class="workspace-results-bar">
+   <BaseToolbar class="workspace-results-bar">
       <div class="workspace-results-info">
          <slot />
       </div>
@@ -14,7 +14,7 @@
             @click="emit('summary')"
          >
             <BaseIcon icon-name="chart-kpi" :size="20" />
-            <span class="results-action-label">{{ t('database.summary') }}</span>
+            <span>{{ t('database.summary') }}</span>
          </button>
          <div class="dropdown dropdown-right table-dropdown">
             <button
@@ -24,7 +24,7 @@
                tabindex="0"
             >
                <BaseIcon icon-name="copy" :size="20" />
-               <span class="results-action-label">{{ t('general.copy') }}</span>
+               <span>{{ t('general.copy') }}</span>
                <BaseIcon icon-name="caret-down" :size="20" />
             </button>
             <ul class="menu text-left">
@@ -56,7 +56,7 @@
                class="rotate"
                :size="20"
             />
-            <span class="results-action-label">{{ t('general.cancel') }}</span>
+            <span>{{ t('general.cancel') }}</span>
          </button>
          <div v-else class="dropdown dropdown-right table-dropdown">
             <button
@@ -67,7 +67,7 @@
                tabindex="0"
             >
                <BaseIcon icon-name="file+up" :size="20" />
-               <span class="results-action-label">{{ t('database.export') }}</span>
+               <span>{{ t('database.export') }}</span>
                <BaseIcon icon-name="caret-down" :size="20" />
             </button>
             <ul class="menu text-left">
@@ -97,7 +97,7 @@
             </ul>
          </div>
       </div>
-   </div>
+   </BaseToolbar>
 </template>
 
 <script setup lang="ts">
@@ -105,6 +105,7 @@ import { computed, nextTick, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
+import BaseToolbar from '@/components/BaseToolbar.vue';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { ExportFormat, rowsFormats } from '@/libs/exportRows';
 
@@ -192,16 +193,14 @@ const formats = computed(() => rowsFormats(t('application.phpArray')));
     }
   }
 
-  // Narrow tab: icons only
-  @container (max-width: 800px) {
-    .results-summary .results-action-label {
-      display: none;
-    }
-  }
+  // Not enough room even with the icons only: the counts and the pages, then the actions below
+  &.toolbar-narrow {
+    flex-wrap: wrap;
+    row-gap: 0.2rem;
 
-  @container (max-width: 560px) {
-    .results-action-label {
-      display: none;
+    .workspace-results-info {
+      flex-wrap: wrap;
+      row-gap: 0.2rem;
     }
   }
 }

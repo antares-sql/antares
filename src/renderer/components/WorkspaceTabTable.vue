@@ -1,7 +1,7 @@
 <template>
    <div v-show="isVisible" class="workspace-query-tab column col-12 columns col-gapless no-outline p-0">
       <div class="workspace-query-runner column col-12">
-         <div class="workspace-query-runner-footer">
+         <BaseToolbar class="workspace-query-runner-footer">
             <div class="workspace-query-buttons">
                <div class="dropdown p-vcentered">
                   <div class="btn-group">
@@ -96,7 +96,6 @@
                      class="btn btn-dark btn-sm"
                      :disabled="isQuering"
                      :title="t('database.openAsQueryHint')"
-                     :aria-label="t('database.openAsQuery')"
                      @click="openAsQuery"
                   >
                      <BaseIcon
@@ -104,7 +103,7 @@
                         class="mr-1"
                         :size="24"
                      />
-                     <span class="toolbar-optional-label">{{ t('database.openAsQuery') }}</span>
+                     <span>{{ t('database.openAsQuery') }}</span>
                   </button>
                   <!-- In use by a background task: greyed with the reason, not disabled (a disabled button gets no hover) -->
                   <button
@@ -115,6 +114,7 @@
                      :disabled="isQuering"
                      :aria-disabled="rowsBusy ? 'true' : undefined"
                      :aria-description="rowsBusy || undefined"
+                     :title="rowsBusy ? undefined : t('database.insertRow', 2)"
                      @click="showFakerModal()"
                   >
                      <BaseIcon
@@ -144,7 +144,7 @@
                   <BaseIcon icon-name="pencil" :size="24" />
                </button>
             </div>
-         </div>
+         </BaseToolbar>
       </div>
       <WorkspaceTabTableFilterChips
          v-if="activeFilters || appliedFilters.rows.length"
@@ -325,6 +325,7 @@ import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseLoader from '@/components/BaseLoader.vue';
+import BaseToolbar from '@/components/BaseToolbar.vue';
 import BaseToolbarOverflow from '@/components/BaseToolbarOverflow.vue';
 import ModalDataSummary from '@/components/ModalDataSummary.vue';
 import ModalInsertRows from '@/components/ModalInsertRows.vue';

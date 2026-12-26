@@ -1,12 +1,13 @@
 <template>
    <div v-show="isVisible" class="workspace-query-tab column col-12 columns col-gapless">
       <div class="workspace-query-runner column col-12">
-         <div class="workspace-query-runner-footer">
+         <BaseToolbar class="workspace-query-runner-footer">
             <div class="workspace-query-buttons">
                <button
                   class="btn btn-primary btn-sm"
                   :disabled="!isChanged"
                   :class="{'loading':isSaving}"
+                  :title="t('general.save')"
                   @click="saveChanges"
                >
                   <BaseIcon
@@ -31,7 +32,11 @@
                </button>
 
                <div class="divider-vert py-3" />
-               <button class="btn btn-dark btn-sm" @click="showTimingModal">
+               <button
+                  class="btn btn-dark btn-sm"
+                  :title="t('database.timing')"
+                  @click="showTimingModal"
+               >
                   <BaseIcon
                      class="mr-1"
                      icon-name="timer"
@@ -49,7 +54,7 @@
                   /><b>{{ schema }}</b>
                </div>
             </div>
-         </div>
+         </BaseToolbar>
       </div>
       <div class="container">
          <div class="columns">
@@ -148,6 +153,7 @@ import { useI18n } from 'vue-i18n';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseLoader from '@/components/BaseLoader.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
+import BaseToolbar from '@/components/BaseToolbar.vue';
 import QueryEditor from '@/components/QueryEditor.vue';
 import WorkspaceTabPropsSchedulerTimingModal from '@/components/WorkspaceTabPropsSchedulerTimingModal.vue';
 import { useFillHeight } from '@/composables/useFillHeight';

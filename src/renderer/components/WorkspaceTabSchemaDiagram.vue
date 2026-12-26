@@ -1,7 +1,7 @@
 <template>
    <div v-show="isVisible" class="workspace-query-tab column col-12 columns col-gapless">
       <div class="workspace-query-runner column col-12">
-         <div class="workspace-query-runner-footer">
+         <BaseToolbar class="workspace-query-runner-footer">
             <div class="workspace-query-buttons">
                <button
                   class="btn btn-dark btn-sm"
@@ -18,57 +18,62 @@
                   <span>{{ t('general.refresh') }}</span>
                </button>
                <div class="divider-vert py-3" />
-               <button
-                  class="btn btn-dark btn-sm"
-                  :disabled="!hasTables"
-                  :title="t('application.zoomIn')"
-                  @click="zoomBy(1.2)"
-               >
-                  <BaseIcon icon-name="zoom-in" :size="24" />
-               </button>
-               <button
-                  class="btn btn-dark btn-sm"
-                  :disabled="!hasTables"
-                  :title="t('application.zoomOut')"
-                  @click="zoomBy(1 / 1.2)"
-               >
-                  <BaseIcon icon-name="zoom-out" :size="24" />
-               </button>
-               <button
-                  class="btn btn-dark btn-sm"
-                  :disabled="!hasTables"
-                  :title="t('database.fitToScreen')"
-                  @click="fitToScreen"
-               >
-                  <BaseIcon icon-name="fit" :size="24" />
-               </button>
-               <button
-                  class="btn btn-dark btn-sm"
-                  :disabled="!hasTables"
-                  :title="t('database.resetLayout')"
-                  @click="resetLayout"
-               >
-                  <BaseIcon
-                     class="mr-1"
-                     icon-name="wand"
-                     :size="24"
-                  />
-                  <span>{{ t('database.resetLayout') }}</span>
-               </button>
-               <div class="divider-vert py-3" />
-               <button
-                  class="btn btn-dark btn-sm"
-                  :disabled="!hasTables"
-                  :title="t('database.exportAsSvg')"
-                  @click="exportSvg"
-               >
-                  <BaseIcon
-                     class="mr-1"
-                     icon-name="file-image"
-                     :size="24"
-                  />
-                  <span>{{ t('database.export') }}</span>
-               </button>
+               <BaseToolbarOverflow>
+                  <button
+                     class="btn btn-dark btn-sm"
+                     :disabled="!hasTables"
+                     :title="t('application.zoomIn')"
+                     @click="zoomBy(1.2)"
+                  >
+                     <BaseIcon icon-name="zoom-in" :size="24" />
+                     <span class="toolbar-menu-label">{{ t('application.zoomIn') }}</span>
+                  </button>
+                  <button
+                     class="btn btn-dark btn-sm"
+                     :disabled="!hasTables"
+                     :title="t('application.zoomOut')"
+                     @click="zoomBy(1 / 1.2)"
+                  >
+                     <BaseIcon icon-name="zoom-out" :size="24" />
+                     <span class="toolbar-menu-label">{{ t('application.zoomOut') }}</span>
+                  </button>
+                  <button
+                     class="btn btn-dark btn-sm"
+                     :disabled="!hasTables"
+                     :title="t('database.fitToScreen')"
+                     @click="fitToScreen"
+                  >
+                     <BaseIcon icon-name="fit" :size="24" />
+                     <span class="toolbar-menu-label">{{ t('database.fitToScreen') }}</span>
+                  </button>
+                  <button
+                     class="btn btn-dark btn-sm"
+                     :disabled="!hasTables"
+                     :title="t('database.resetLayout')"
+                     @click="resetLayout"
+                  >
+                     <BaseIcon
+                        class="mr-1"
+                        icon-name="wand"
+                        :size="24"
+                     />
+                     <span>{{ t('database.resetLayout') }}</span>
+                  </button>
+                  <div class="divider-vert py-3" />
+                  <button
+                     class="btn btn-dark btn-sm"
+                     :disabled="!hasTables"
+                     :title="t('database.exportAsSvg')"
+                     @click="exportSvg"
+                  >
+                     <BaseIcon
+                        class="mr-1"
+                        icon-name="file-image"
+                        :size="24"
+                     />
+                     <span>{{ t('database.export') }}</span>
+                  </button>
+               </BaseToolbarOverflow>
             </div>
             <div class="workspace-query-info">
                <div class="d-flex" :title="t('database.schema')">
@@ -108,7 +113,7 @@
                   >{{ Math.round(zoom * 100) }}%</span>
                </div>
             </div>
-         </div>
+         </BaseToolbar>
       </div>
       <div
          ref="canvasRef"
@@ -258,6 +263,8 @@ import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseLoader from '@/components/BaseLoader.vue';
+import BaseToolbar from '@/components/BaseToolbar.vue';
+import BaseToolbarOverflow from '@/components/BaseToolbarOverflow.vue';
 import { useFillHeight } from '@/composables/useFillHeight';
 import Application from '@/ipc-api/Application';
 import Schema from '@/ipc-api/Schema';

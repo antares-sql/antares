@@ -1,12 +1,13 @@
 <template>
    <div v-show="isVisible" class="workspace-query-tab column col-12 columns col-gapless">
       <div class="workspace-query-runner column col-12">
-         <div class="workspace-query-runner-footer">
+         <BaseToolbar class="workspace-query-runner-footer">
             <div class="workspace-query-buttons">
                <button
                   class="btn btn-primary btn-sm"
                   :disabled="!isChanged"
                   :class="{'loading':isSaving}"
+                  :title="t('general.save')"
                   @click="saveChanges"
                >
                   <BaseIcon
@@ -35,6 +36,7 @@
                   <button
                      class="btn btn-dark btn-sm"
                      :disabled="!hasLoaded || isChanged"
+                     :title="t('general.run')"
                      @click="runFunctionCheck"
                   >
                      <BaseIcon
@@ -47,6 +49,7 @@
                   <button
                      v-if="!customizations.functionHeaderInSql"
                      class="btn btn-dark btn-sm"
+                     :title="t('database.parameters')"
                      @click="showParamsModal"
                   >
                      <BaseIcon
@@ -67,7 +70,7 @@
                   /><b>{{ schema }}</b>
                </div>
             </div>
-         </div>
+         </BaseToolbar>
       </div>
       <div class="container">
          <div class="columns">
@@ -230,6 +233,7 @@ import { useI18n } from 'vue-i18n';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseLoader from '@/components/BaseLoader.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
+import BaseToolbar from '@/components/BaseToolbar.vue';
 import BaseToolbarOverflow from '@/components/BaseToolbarOverflow.vue';
 import ModalAskParameters from '@/components/ModalAskParameters.vue';
 import QueryEditor from '@/components/QueryEditor.vue';

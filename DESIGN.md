@@ -188,6 +188,7 @@ A new feature is added in one of these places, not in a new global menu. If an a
 
 - Add `.loading` while an async action runs and set `:disabled` when it cannot run. A "Save" button is disabled until something changed.
 - Icon-only buttons must have a `title` (or `tooltip` + `data-tooltip`) with an i18n string.
+- Toolbars of the tabs use [BaseToolbar.vue](src/renderer/components/BaseToolbar.vue), which measures its content: when the room ends **every** button hides its text (icon first, text in a `<span>`; the text stays for screen readers, so the button needs a `title`), and only if that is not enough the secondary actions, wrapped in [BaseToolbarOverflow.vue](src/renderer/components/BaseToolbarOverflow.vue), go into a "⋯" menu. The results bar takes two rows instead. No fixed widths (`@container`, `@media`) for this.
 
 ### Forms
 
