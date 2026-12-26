@@ -1,6 +1,7 @@
 import { ClientCode, QueryResult, TableField } from 'common/interfaces/antares';
 
 import { removeComments, scanSql } from './sqlScanner';
+import { compareVersions } from './versionUtils';
 
 /**
  * A query of a query tab sorted by a column of its result, run again by the database: the tab may show only
@@ -41,25 +42,52 @@ const LIMITING = new Set(['LIMIT', 'OFFSET', 'FETCH', 'ROWS']);
 /** Words after SELECT that limit the rows (TOP of SQL Server, FIRST and SKIP of Firebird) */
 const LIMITING_AFTER_SELECT = new Set(['TOP', 'FIRST', 'SKIP']);
 
-/** Column list of a SQL Server subquery: every column needs a name, unique whatever its case */
-function columnList (names: string[]): string {
+/** The columns of the result of the query as written, and the version of the server */
+interface WrittenResult {
+   columns: Pick<TableField, 'alias' | 'orgName'>[];
+   version?: string;
+}
+
+/** Longest column name of the engines that want the names of the columns of a subquery */
+const MAX_NAME_LENGTH: Partial<Record<ClientCode, number>> = { mssql: 128, mysql: 64, maria: 64, firebird: 63 };
+
+/** Whether the engine refuses the query as a subquery, unless its columns are given other names */
+function needsColumnNames (columns: WrittenResult['columns'], dbType: ClientCode): boolean {
+   // Firebird refuses the expressions without an alias, and its results don't tell which ones they are
+   if (dbType === 'firebird') return true;
+   if (!MAX_NAME_LENGTH[dbType]) return false;
+   if (dbType === 'mssql' && columns.some(({ orgName }) => !orgName)) return true;
+
+   // The clients already add a number to the names repeated in the same table (id_2)
+   const names = columns.map(({ alias }) => (alias ?? '').toLowerCase());
+   const unique = new Set(names);
+   return unique.size < names.length || names.some(name => /_\d+$/.test(name) && unique.has(name.replace(/_\d+$/, '')));
+}
+
+/** Column list of a subquery: the names of the result, unique whatever their case */
+function columnList (columns: WrittenResult['columns'], dbType: ClientCode): string {
+   const max = MAX_NAME_LENGTH[dbType];
    const used = new Set<string>();
-   const unique = names.map(name => {
-      let result = name;
-      for (let n = 2; used.has(result.toLowerCase()); n++)
-         result = `${name}_${n}`;
-      used.add(result.toLowerCase());
-      return `[${result.replace(/]/g, ']]')}]`;
+   const names = columns.map(({ alias }, i) => {
+      const name = alias?.slice(0, max).trim() || `column${i + 1}`;
+      let unique = name;
+      for (let n = 2; used.has(unique.toLowerCase()); n++)
+         unique = `${name.slice(0, max - `_${n}`.length)}_${n}`;
+      used.add(unique.toLowerCase());
+
+      if (dbType === 'mssql') return `[${unique.replace(/]/g, ']]')}]`;
+      if (dbType === 'firebird') return `"${unique.replace(/"/g, '""')}"`;
+      return `\`${unique.replace(/`/g, '``')}\``;
    });
-   return ` (${unique.join(', ')})`;
+   return `(${names.join(', ')})`;
 }
 
 /**
  * The query sorted by the result column at `position` (1-based), or null when it can't be sorted:
  * not a single SELECT (or WITH ... SELECT) statement.
- * `columnNames`: names of the columns of the result, when some have none in the query or the same one.
+ * `written`: the result of the query as written; without it, columns with the same name are not handled.
  */
-export function sortedQuery (sql: string, dbType: ClientCode, position: number, direction: 'asc' | 'desc', columnNames?: string[]): string | null {
+export function sortedQuery (sql: string, dbType: ClientCode, position: number, direction: 'asc' | 'desc', written?: WrittenResult): string | null {
    const body = removeComments(sql, dbType).trim().replace(/[;\s]+$/, '');
    const words = topLevelWords(body, dbType);
    if (!words.length || !['SELECT', 'WITH'].includes(words[0].word)) return null;
@@ -76,9 +104,18 @@ export function sortedQuery (sql: string, dbType: ClientCode, position: number, 
    if (isLimited) {
       // SQL Server doesn't accept a WITH inside a subquery
       if (dbType === 'mssql' && words[0].word === 'WITH') return null;
-      // ...nor columns without a name, or with the same one
-      const columns = dbType === 'mssql' && columnNames?.length ? columnList(columnNames) : '';
-      return `SELECT * FROM (\n${body}\n) antares_sorted${columns} ${orderBy}`;
+      if (!written || !needsColumnNames(written.columns, dbType))
+         return `SELECT * FROM (\n${body}\n) antares_sorted ${orderBy}`;
+
+      if (dbType === 'mysql' || dbType === 'maria') {
+         // No WITH before MySQL 8: a UNION accepts the same name twice, but changes some types
+         if (written.version && compareVersions(written.version, '8') < 0)
+            return `(${body})\nUNION ALL (SELECT ${written.columns.map(() => 'NULL').join(', ')} FROM DUAL WHERE FALSE) ${orderBy}`;
+         // MariaDB has no column list for a subquery
+         return `WITH antares_sorted ${columnList(written.columns, dbType)} AS (\n${body}\n)\nSELECT * FROM antares_sorted ${orderBy}`;
+      }
+
+      return `SELECT * FROM (\n${body}\n) antares_sorted ${columnList(written.columns, dbType)} ${orderBy}`;
    }
 
    const order = words.findIndex(({ word }, i) => word === 'ORDER' && words[i + 1]?.word === 'BY');
@@ -88,30 +125,40 @@ export function sortedQuery (sql: string, dbType: ClientCode, position: number, 
    return `${body}\n${orderBy}`;
 }
 
-type NamedField = Pick<TableField, 'name' | 'alias'>;
+/** What a result says of its columns, and the key of each one in its rows (null: rows without all of them) */
+export interface ResultColumns extends Pick<QueryResult, 'fields' | 'keys'> {
+   rowKeys: string[] | null;
+}
+
+export function resultColumns ({ fields = [], keys, rows }: Pick<QueryResult, 'fields' | 'keys' | 'rows'>): ResultColumns {
+   const row = rows?.[0] ?? {};
+   const used = new Set<string>();
+   const rowKeys = fields.map(({ alias, name, table, tableAlias }) => {
+      const key = [tableAlias, table, undefined]
+         .map(prefix => `${prefix === undefined ? '' : `${prefix ?? ''}.`}${alias ?? name}`)
+         .find(key => key in row && !used.has(key));
+      used.add(key);
+      return key;
+   });
+   return { fields, keys, rowKeys: rowKeys.includes(undefined) ? null : rowKeys };
+}
 
 /**
- * The result of a sorted query with the column names of the query as written: in a subquery the columns
- * with the same name get others (id_2, id:1). Left as it is if two columns of its rows would become one.
+ * The rows of a sorted query with the columns of the query as written: as a subquery it has other tables and types,
+ * and other names for the columns with the same one (id_2, id:1). Left as it is if they can't be matched.
  */
-export function restoreColumnNames<T extends Pick<QueryResult, 'fields' | 'rows'>> (result: T, written: NamedField[]): T {
-   const { fields } = result;
-   if (fields.length !== written.length) return result;
-   if (fields.every((field, i) => field.name === written[i].name && field.alias === written[i].alias)) return result;
+export function withWrittenColumns<T extends Pick<QueryResult, 'fields' | 'keys' | 'rows'>> (sorted: T, written: ResultColumns): T {
+   if (sorted.fields?.length !== written.fields.length) return sorted;
+   const { fields, keys } = written;
+   if (!sorted.rows.length) return { ...sorted, fields, keys };
 
-   const firstRow = result.rows[0] ?? {};
-   const newKeys = new Map<string, string>();
-   fields.forEach((field, i) => {
-      const prefix = [`${field.table}.`, `${field.tableAlias}.`, ''].find(prefix => `${prefix}${field.alias}` in firstRow);
-      if (prefix !== undefined) newKeys.set(`${prefix}${field.alias}`, `${prefix}${written[i].alias}`);
-   });
-
-   const keys = Object.keys(firstRow).map(key => [key, newKeys.get(key) ?? key]);
-   if (new Set(keys.map(([, newKey]) => newKey)).size !== keys.length) return result;
+   const { rowKeys } = resultColumns(sorted);
+   if (!rowKeys || !written.rowKeys) return sorted;
 
    return {
-      ...result,
-      fields: fields.map((field, i) => ({ ...field, name: written[i].name, alias: written[i].alias })),
-      rows: result.rows.map(row => Object.fromEntries(keys.map(([key, newKey]) => [newKey, row[key]])))
+      ...sorted,
+      fields,
+      keys,
+      rows: sorted.rows.map(row => Object.fromEntries(rowKeys.map((key, i) => [written.rowKeys[i], row[key]])))
    };
 }

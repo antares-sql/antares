@@ -711,14 +711,14 @@ import { busyStatement } from 'common/libs/busyElements';
 import { extractChartComment, writeChartComment } from 'common/libs/charts/chartComment';
 import { chartForResults, validateChartConfig } from 'common/libs/charts/chartConfig';
 import { tableNameOf } from 'common/libs/fileDatabases';
-import { restoreColumnNames, sortedQuery } from 'common/libs/sortedQuery';
+import { ResultColumns, resultColumns, sortedQuery, withWrittenColumns } from 'common/libs/sortedQuery';
 import { statementOfResult } from 'common/libs/sqlScanner';
 import { changesData, summarizeStatements } from 'common/libs/sqlStatementSummary';
 import { querySplitter } from 'common/libs/sqlUtils';
 import { uidGen } from 'common/libs/uidGen';
 import { ipcRenderer } from 'electron';
 import { storeToRefs } from 'pinia';
-import { Component, computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, Prop, Ref, ref, toRaw, watch } from 'vue';
+import { Component, computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, Prop, Ref, ref, shallowRef, toRaw, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ConfirmModal from '@/components/BaseConfirmModal.vue';
@@ -904,13 +904,7 @@ const lastQuery = ref('');
 /** Order the results were asked in, from their headers */
 const lastSort = ref<QuerySort>(null);
 /** Columns of the last query as written, without a sort */
-const lastFields = ref<QueryResult['fields']>([]);
-/** Their names, when some have none in the query or the same one: sorting may need them (sortedQuery) */
-const lastColumnNames = computed(() => {
-   const names = lastFields.value.map(field => field.name);
-   const areUnique = new Set(names.map(name => name?.toLowerCase())).size === names.length;
-   return areUnique && lastFields.value.every(field => field.orgName) ? undefined : names;
-});
+const lastColumns = shallowRef<ResultColumns>(null);
 /** The last query is running again for another sort: its rows stay in sight, and the headers can be clicked again */
 const isSorting = ref(false);
 /** Sort chosen while the previous one was running, read as soon as it ends (`sort` null: as the query is written) */
@@ -1100,7 +1094,7 @@ const runQuery = async (query: string, { rerun = false, sort, exact = false }: {
          schema: selectedSchema.value,
          tabUid: props.tab.uid,
          autocommit: autocommit.value,
-         query: sort ? sortedQuery(query, workspace.value.client as ClientCode, sort.position, sort.dir, lastColumnNames.value) : query,
+         query: sort ? sortBy(query, sort) : query,
          maxRows: queryResultsLimit.value || undefined
       });
 
@@ -1119,8 +1113,8 @@ const runQuery = async (query: string, { rerun = false, sort, exact = false }: {
 
       if (status === 'success') {
          const list: QueryResult[] = Array.isArray(response) ? response : [response];
-         if (!rerun) lastFields.value = list[0]?.fields ?? [];
-         showResults(sort ? list.map(result => restoreColumnNames(result, lastFields.value)) : list);
+         if (!rerun) lastColumns.value = list[0] ? resultColumns(list[0]) : null;
+         showResults(sort && lastColumns.value ? list.map(result => withWrittenColumns(result, lastColumns.value)) : list);
          refreshChart();
          showWrittenPlan(query);
 
@@ -1212,6 +1206,11 @@ const sortResults = ({ position, dir, field }: QuerySort & { field: string }) =>
    if (isSorting.value) nextSort = { sort };
    else runQuery(lastQuery.value, { rerun: true, sort });
 };
+
+/** The last query sorted by a column of its result */
+const sortBy = (query: string, { position, dir }: QuerySort) => sortedQuery(query, workspace.value.client as ClientCode, position, dir, lastColumns.value
+   ? { columns: lastColumns.value.fields, version: workspace.value.version?.number }
+   : undefined);
 
 /** A single SELECT can be sorted by the database (sortedQuery): other statements, or scripts, are not sorted */
 const isSortableQuery = computed(() => {
@@ -1577,7 +1576,7 @@ const shownStatement = () => {
    const sort = lastSort.value;
    return {
       statement,
-      sorted: (sort && sortedQuery(statement, client, sort.position, sort.dir, lastColumnNames.value)) || statement,
+      sorted: (sort && sortBy(statement, sort)) || statement,
       tab: { tabUid: props.tab.uid, schema: selectedSchema.value, autocommit: autocommit.value }
    };
 };

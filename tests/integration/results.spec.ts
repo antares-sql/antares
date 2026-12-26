@@ -1,7 +1,7 @@
 /**
  * Query results as the query tab receives them (nest + details).
  */
-import { restoreColumnNames, sortedQuery } from 'common/libs/sortedQuery';
+import { resultColumns, sortedQuery, withWrittenColumns } from 'common/libs/sortedQuery';
 import { describe, expect, it } from 'vitest';
 
 import { getTestEngines } from './helpers/engines';
@@ -65,7 +65,7 @@ for (const engine of getTestEngines()) {
             const written = await run(query);
             expect(names(written.fields)).toEqual(['id', '(No column name)', '(No column name)_2']);
 
-            const sorted = await run(sortedQuery(query, 'mssql', 2, 'desc', names(written.fields)));
+            const sorted = await run(sortedQuery(query, 'mssql', 2, 'desc', { columns: written.fields }));
             expect(names(sorted.fields)).toEqual(names(written.fields));
             expect(sorted.rows.map((row: Record<string, unknown>) => row['(No column name)'])).toEqual([6, 4, 2]);
          }
@@ -74,29 +74,46 @@ for (const engine of getTestEngines()) {
          }
       });
 
-      it.runIf(engine.name === 'mssql')('sorts a limited query with columns of the same name', async () => {
+      // Several engines refuse a subquery with the same name twice
+      it('sorts a limited query with columns of the same name', async () => {
          const client = await engine.connect();
-         const drop = () => client.raw('DROP TABLE IF EXISTS sort_a; DROP TABLE IF EXISTS sort_b');
+         const args = { nest: true, details: true, comments: false, schema: engine.schema, autocommit: true };
+         const run = async (sql: string) => {
+            const result = await client.raw(sql, args);
+            return Array.isArray(result) ? result[0] : result;
+         };
+         const drop = async () => {
+            for (const table of ['sort_a', 'sort_b']) await run(`DROP TABLE ${table}`).catch((): null => null);
+         };
+         const limited = (columns: string, rest: string) => ({
+            mssql: `SELECT TOP 2 ${columns} FROM ${rest}`,
+            firebird: `SELECT FIRST 2 ${columns} FROM ${rest}`
+         } as Record<string, string>)[engine.name] ?? `SELECT ${columns} FROM ${rest} LIMIT 2`;
+         const { number } = await client.getVersion();
+
          try {
             await drop();
-            await client.raw('CREATE TABLE sort_a (id INT PRIMARY KEY); CREATE TABLE sort_b (id INT PRIMARY KEY, a INT); INSERT INTO sort_a VALUES (1), (2), (3); INSERT INTO sort_b VALUES (10, 3), (20, 2), (30, 1)');
-            const run = async (sql: string) => {
-               const result = await client.raw(sql, { nest: true, details: true, comments: false, schema: engine.schema, autocommit: true });
-               return Array.isArray(result) ? result[0] : result;
-            };
+            await run('CREATE TABLE sort_a (id INT NOT NULL PRIMARY KEY)');
+            await run('CREATE TABLE sort_b (id INT NOT NULL PRIMARY KEY, a INT)');
+            for (const i of [1, 2, 3]) {
+               await run(`INSERT INTO sort_a VALUES (${i})`);
+               await run(`INSERT INTO sort_b VALUES (${i * 10}, ${4 - i})`);
+            }
 
-            const joined = 'SELECT TOP 2 a.id, b.id FROM sort_a a JOIN sort_b b ON b.a = a.id ORDER BY a.id';
-            const written = await run(joined);
-            const names = written.fields.map((field: Field) => field.name);
-            const sorted = restoreColumnNames(await run(sortedQuery(joined, 'mssql', 2, 'asc', names)), written.fields);
-            expect(sorted.rows).toEqual([{ 'sort_a.id': 2, 'sort_b.id': 20 }, { 'sort_a.id': 1, 'sort_b.id': 30 }]);
-            expect(sorted.fields.map((field: Field) => [field.name, field.alias])).toEqual([['id', 'id'], ['id', 'id']]);
-
-            // The same table twice
-            const self = 'SELECT TOP 2 x.id, y.id FROM sort_a x JOIN sort_a y ON y.id = 4 - x.id ORDER BY x.id';
-            const selfWritten = await run(self);
-            const selfSorted = restoreColumnNames(await run(sortedQuery(self, 'mssql', 2, 'asc', selfWritten.fields.map((field: Field) => field.name))), selfWritten.fields);
-            expect(selfSorted.rows).toEqual([...selfWritten.rows].reverse());
+            const queries = [
+               limited('a.id, b.id, a.id * 2, COUNT(*)', 'sort_a a JOIN sort_b b ON b.a = a.id GROUP BY a.id, b.id ORDER BY a.id'),
+               // The same table twice
+               limited('x.id, y.id', 'sort_a x JOIN sort_a y ON y.id = 4 - x.id ORDER BY x.id'),
+               limited('id AS v, a AS v', 'sort_b ORDER BY id')
+            ];
+            for (const query of queries) {
+               const written = await run(query);
+               const sql = sortedQuery(query, engine.name, 1, 'desc', { columns: written.fields, version: number });
+               const sorted = withWrittenColumns(await run(sql), resultColumns(written));
+               expect(written.rows).toHaveLength(2);
+               expect(sorted.rows, sql).toEqual([...written.rows].reverse());
+               expect(sorted.fields).toEqual(written.fields);
+            }
          }
          finally {
             await drop();
