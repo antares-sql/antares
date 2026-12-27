@@ -261,9 +261,10 @@ for (const engine of getTestEngines()) {
       it.runIf(['mysql', 'maria'].includes(engine.name))('a table without transactions: rows written before an error stay, never twice', async () => {
          const target = `${q(schema)}.${q('it_file_myisam')}`;
          await client.raw(`DROP TABLE ${target}`).catch((): null => null);
-         await client.raw(`CREATE TABLE ${target} (${q('code')} VARCHAR(10) NOT NULL CHECK (${q('code')} <> 'X')) ENGINE=MyISAM`);
+         // A duplicate key, not a CHECK: MySQL ignores those before 8.0.16
+         await client.raw(`CREATE TABLE ${target} (${q('code')} VARCHAR(10) NOT NULL PRIMARY KEY) ENGINE=MyISAM`);
          const file = path.join(dir, `myisam-${engine.name}.csv`);
-         fs.writeFileSync(file, 'code\nA\nB\nX\nD\n');
+         fs.writeFileSync(file, 'code\nA\nB\nA\nD\n');
          try {
             expect(await ipc.invoke('get-table-transactions', { uid, schema, table: 'it_file_myisam' })).toEqual({ status: 'success', response: false });
             expect(await ipc.invoke('get-table-transactions', { uid, schema, table: TABLE })).toEqual({ status: 'success', response: true });
