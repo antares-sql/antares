@@ -1612,13 +1612,16 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
 
                   // eslint-disable-next-line @typescript-eslint/no-explicit-any
                   let ast: any;
-
-                  try {
-                     [ast] = pgAst.parse(query);// TODO: maybe refactor
-                  }
-                  catch (err) {}
-
                   const { rows, fields } = res;
+
+                  // It only tells where the columns come from, and it's slow: an INSERT of many rows would take longer here than in the server
+                  if (fields?.length) {
+                     try {
+                        [ast] = pgAst.parse(query);// TODO: maybe refactor
+                     }
+                     catch (err) {}
+                  }
+
                   let queryResult;
                   let tablesInfo: { table: string; schema: string }[];
                   let aliases: string[] = [];
