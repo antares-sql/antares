@@ -6,7 +6,7 @@
  *
  * Start the app and prepare the scene first (e.g. a query tab with results), see .claude/skills/run-app:
  * for each theme the script installs it, activates it, takes a screenshot and saves it as
- * themes/<id>/preview.png. At the end the previous theme is restored and the gallery themes removed.
+ * themes/<id>/preview.png, with the window buttons of the OS. At the end the previous theme is restored and the gallery themes removed.
  */
 const { execFileSync } = require('child_process');
 const fs = require('fs');
@@ -43,7 +43,7 @@ const pinia = 'document.querySelector(\'#app\').__vue_app__.config.globalPropert
          continue;
       }
       await sleep(600); // editor reconfiguration and transitions
-      const shot = driver('ss', `theme-${id}`, '--page').replace(/^screenshot:\s*/, '');
+      const shot = driver('ss', `theme-${id}`).replace(/^screenshot:\s*/, '');
       fs.copyFileSync(shot, path.join(themesDir, id, 'preview.png'));
       console.log(`${id}: preview.png`);
    }
