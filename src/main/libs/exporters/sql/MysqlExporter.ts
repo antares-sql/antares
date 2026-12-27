@@ -17,6 +17,8 @@ const DUMP_SQL_MODE = 'NO_AUTO_VALUE_ON_ZERO';
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const typeCast = (field: any, next: () => unknown) => {
+   // MariaDB: a text for the server, that the driver would parse, rounding its numbers
+   if (field.extendedFormat === 'json') return field.string('utf8');
    switch (field.type) {
       case 'LONGLONG':
       case 'NEWDECIMAL':

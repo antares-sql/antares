@@ -143,7 +143,13 @@ const scenarios: Partial<Record<EngineName, Scenario>> = {
 };
 scenarios.maria = {
    ...scenarios.mysql,
-   setup: scenarios.mysql.setup.map(sql => sql.replace('j json', 'j longtext')),
+   setup: [
+      ...scenarios.mysql.setup.map(sql => sql.replace('j json', 'j longtext')),
+      // Texts with a check, that the driver would parse
+      'CREATE TABLE js (id int PRIMARY KEY, j json)',
+      'INSERT INTO js VALUES (1, \'{"b": 12345678901234567890, "a": 1.50}\'), (2, \'"text"\'), (3, \'[1, null]\'), (4, NULL)'
+   ],
+   checks: [...scenarios.mysql.checks, 'SELECT id, CAST(j AS CHAR) AS j FROM {schema}.js ORDER BY id'],
    versioned: [
       {
          minVersion: '10.5',
