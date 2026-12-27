@@ -2,7 +2,7 @@ import { DATE, DATETIME } from 'common/fieldTypes';
 import { InsertRowsParams } from 'common/interfaces/tableApis';
 import { formatDateTime } from 'common/libs/dates';
 
-import { DatabaseClient } from './db/core/contracts';
+import { DatabaseClient, hasCapability, tableHasTransactions } from './db/core/contracts';
 import { formatValue } from './db/core/formatValue';
 import { QueryDialect } from './db/core/QueryDialect';
 
@@ -126,6 +126,38 @@ export function toSqlRow (
    }
 
    return row;
+}
+
+/**
+ * Writes the rows of the insert rows modal with one INSERT. Where the server could change the values that don't fit
+ * their column, on a connection of its own that refuses them.
+ */
+export async function insertRows (
+   client: DatabaseClient,
+   { schema, table }: Pick<InsertRowsParams, 'schema' | 'table'>,
+   rows: Record<string, string | number | boolean>[],
+   tabUid: string
+) {
+   const query = client.schema(schema).into(table).insert(rows);
+   if (!hasCapability(client, 'strictWrites')) {
+      await query.run();
+      return;
+   }
+
+   try {
+      await client.useStrictWrites(tabUid);
+      await query.run({ tabUid, autocommit: false, split: false });
+      await client.commitTab(tabUid);
+   }
+   catch (err) {
+      await client.rollbackTab(tabUid).catch((): null => null);
+      if (rows.length > 1 && !await tableHasTransactions(client, { schema, table }).catch(() => true))
+         throw new Error(`${err.message ?? err}. The table has no transactions: any rows written before the error stay in it`);
+      throw err;
+   }
+   finally {
+      await client.destroyConnectionToCommit(tabUid);
+   }
 }
 
 /** A row of `generateRowValues` as text for the preview: NULL stays `null` */

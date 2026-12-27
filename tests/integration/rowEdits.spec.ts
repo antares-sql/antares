@@ -213,6 +213,39 @@ for (const engine of getTestEngines()) {
          await client.raw(`DELETE FROM ${table()}`);
       });
 
+      // By default MySQL changes it to the nearest one with a warning there, unless it is in the first row of the INSERT
+      it.runIf(['mysql', 'maria'].includes(engine.name))('a generated number out of range is refused, not changed, in a table without transactions too', async () => {
+         const target = `${q(schema)}.${q('it_strict_rows')}`;
+         const insert = (repeat: number) => ipc.invoke('insert-table-fake-rows', {
+            uid,
+            schema,
+            table: 'it_strict_rows',
+            repeat,
+            locale: 'en',
+            fields: { n: 'TINYINT' },
+            row: { n: { group: 'random', method: 'number', params: { min: '0', max: '200' }, length: 0 } }
+         }) as Promise<{ status: string; response: string }>;
+         try {
+            for (const storage of ['MyISAM', 'InnoDB']) {
+               await client.raw(`DROP TABLE IF EXISTS ${target}`);
+               await client.raw(`CREATE TABLE ${target} (${q('n')} TINYINT NOT NULL) ENGINE=${storage}`);
+               // About two in three have a first row that fits; 200 rows that all fit never happen
+               for (let i = 0; i < 12; i++) {
+                  const result = await insert(200);
+                  expect(result.status, storage).toBe('error');
+                  expect(result.response).toMatch(/Out of range value for column 'n'/);
+                  expect(/no transactions/.test(result.response), storage).toBe(storage === 'MyISAM');
+               }
+               const { rows } = await client.raw(`SELECT COUNT(*) AS n FROM ${target}`);
+               if (storage === 'InnoDB') expect(Number(rows[0].n)).toBe(0);
+               else expect(Number(rows[0].n)).toBeLessThan(12 * 200);
+            }
+         }
+         finally {
+            await client.raw(`DROP TABLE IF EXISTS ${target}`);
+         }
+      });
+
       // JSONB and XML were edited inline as plain strings instead of in the editor modal
       it('edits structured text columns in the editor modal', async () => {
          const docTable = engine.name === 'firebird' ? q(`${TABLE}_docs`) : `${q(schema)}.${q(`${TABLE}_docs`)}`;

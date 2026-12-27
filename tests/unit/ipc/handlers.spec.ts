@@ -142,6 +142,31 @@ describe('IPC handlers', () => {
       expect(capture.lite.sql[0]).toMatch(/^INSERT INTO "main"\."t" \("name"\) VALUES \(NULL\), ?\(NULL\)/);
    });
 
+   it('inserts rows on a connection of its own that refuses the values that do not fit, where the server could change them', async () => {
+      const { ipc, connections, capture } = setup();
+      const client = connections.my as DatabaseClient & { useStrictWrites: (tabUid: string) => Promise<void> };
+      const strict = vi.spyOn(client, 'useStrictWrites');
+      const commit = vi.spyOn(client, 'commitTab');
+      const close = vi.spyOn(client, 'destroyConnectionToCommit');
+      const result = await ipc.invoke('insert-table-fake-rows', {
+         uid: 'my',
+         schema: 's',
+         table: 't',
+         row: { n: { group: 'manual', method: null, params: {}, value: 1, length: null } },
+         repeat: 2,
+         fields: { n: 'INT' },
+         locale: 'en'
+      });
+
+      expect(result).toEqual({ status: 'success' });
+      expect(capture.my.sql).toHaveLength(2);
+      expect(capture.my.sql[0]).toContain('STRICT_ALL_TABLES');
+      expect(capture.my.sql[1]).toMatch(/^INSERT INTO `s`\.`t`/);
+      const [tabUid] = strict.mock.calls[0];
+      expect(commit).toHaveBeenCalledWith(tabUid);
+      expect(close).toHaveBeenCalledWith(tabUid);
+   });
+
    it('previews three generated rows without running any query', async () => {
       const { ipc, capture } = setup();
       const result = await ipc.invoke('generate-table-fake-rows', {

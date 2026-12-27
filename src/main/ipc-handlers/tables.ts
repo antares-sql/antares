@@ -15,7 +15,7 @@ import { importFile } from '../libs/dataImport/fileImport';
 import { createTableFromImport } from '../libs/dataImport/tableFromFile';
 import { DatabaseClient, hasCapability, requireCapability, tableHasTransactions } from '../libs/db/core/contracts';
 import { formatValue, rowValueCondition, rowValueLiteral } from '../libs/db/core/formatValue';
-import { displayRow, generateRowValues, loadForeignSamples, toSqlRow } from '../libs/fakeRows';
+import { displayRow, generateRowValues, insertRows, loadForeignSamples, toSqlRow } from '../libs/fakeRows';
 import { validateSender } from '../libs/misc/validateSender';
 import { previewRowUpdates, updateTableRows } from '../libs/rowEdits';
 import { assertNotBusy, busyEnvelope } from '../libs/tasks/busyGuard';
@@ -254,11 +254,7 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
          const rows = (await generateRowValues(params, +params.repeat, foreignSamples))
             .map(values => toSqlRow(client.dialect, params, values, fs.readFileSync));
 
-         await connections[params.uid]
-            .schema(params.schema)
-            .into(params.table)
-            .insert(rows)
-            .run();
+         await insertRows(client, params, rows, uidGen('T'));
 
          return { status: 'success' };
       }
