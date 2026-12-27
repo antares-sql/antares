@@ -41,7 +41,7 @@ describe.runIf(engine)('pg_dump import', () => {
          params: { ...await client.getDbConfig(), schema },
          poolSize: 1
       });
-      const importer = await getEngine('pg').createImporter(importClient, { uid: 'it', schema, type: 'pg', file });
+      const importer = await getEngine('pg').createImporter(importClient, { uid: 'it', destination: 'file', schema, type: 'pg', file });
       const errors: string[] = [];
       importer.on('query-error', (err: { message: string; sql: string }) => errors.push(`${err.message}\n${err.sql}`));
       onImporter?.(importer);

@@ -8,6 +8,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { readScriptSchemas } from '../../src/main/libs/importers/readScriptSchemas';
+import { FILE_SCHEMAS, importDestination } from '../../src/renderer/libs/importTarget';
 import { createClient, getEngine } from '../helpers/loadedEngines';
 import { EngineName, getTestEngines } from './helpers/engines';
 
@@ -46,14 +48,24 @@ const dump = async (client: Client, name: EngineName, schema: string, options: P
    return fs.readFileSync(file, 'utf8');
 };
 
-/** Import with a client configured like the import worker does: returns the query errors */
-const load = async (client: Client, name: EngineName, schema: string) => {
+/**
+ * Import with a client configured like the import worker does, and the options of the import window: returns the query
+ * errors. `schema`: the one chosen, FILE_SCHEMAS for the one in the file
+ */
+const load = async (client: Client, name: EngineName, chosen: string) => {
+   const structure = await client.getStructure(new Set());
+   const options = importDestination(structure, true, chosen, chosen, await readScriptSchemas(client, name, file));
+   const { schema } = options;
    const importClient = createClient({ client: name, params: { ...await client.getDbConfig(), schema }, poolSize: 1 } as never);
-   const importer: Client = await getEngine(name).createImporter(importClient, { uid: 'it', schema, type: name, file });
+   const importer: Client = await getEngine(name).createImporter(importClient, { uid: 'it', type: name, file, ...options });
    const errors: string[] = [];
    importer.on('query-error', (err: { message: string; sql: string }) => errors.push(`${err.message}\n${err.sql.slice(0, 300)}`));
-   await run(importer);
-   await importClient.destroy();
+   try {
+      await run(importer);
+   }
+   finally {
+      await importClient.destroy();
+   }
    return errors;
 };
 
@@ -125,7 +137,8 @@ for (const engine of getTestEngines().filter(e => ['mysql', 'maria', 'pg', 'duck
       it.runIf(isMssql)('is written with the name chosen at export', async () => {
          await dump(client, engine.name, SRC, { includeSchema: true, targetSchema: DST });
          // Twice: the DROP statements are for the destination too
-         for (let i = 0; i < 2; i++) expect(await load(client, engine.name, SRC)).toEqual([]);
+         expect(await readScriptSchemas(client, engine.name, file)).toMatchObject({ choice: 'fixed', schemas: [DST] });
+         for (let i = 0; i < 2; i++) expect(await load(client, engine.name, FILE_SCHEMAS)).toEqual([]);
          expect((await rows(DST)).orders).toEqual(expected.orders);
          expect((await client.raw(`SELECT ${q(DST)}.twice(2) AS r`)).rows).toEqual([{ r: 4 }]);
          expect((await client.raw(`SELECT name FROM sys.triggers WHERE parent_id = OBJECT_ID(${client.dialect.quoteString(`${q(DST)}.orders`)})`)).rows).toEqual([{ name: 'orders_trg' }]);
@@ -143,10 +156,32 @@ for (const engine of getTestEngines().filter(e => ['mysql', 'maria', 'pg', 'duck
          expect(sql).not.toMatch(/DROP (SCHEMA|DATABASE)/);
          await dropSchema(SRC);
 
-         expect(await load(client, engine.name, '')).toEqual([]);
+         expect(await load(client, engine.name, FILE_SCHEMAS)).toEqual([]);
          expect(await rows(SRC)).toEqual(expected);
          // Already there
-         expect(await load(client, engine.name, '')).toEqual([]);
+         expect(await load(client, engine.name, FILE_SCHEMAS)).toEqual([]);
+         expect(await rows(SRC)).toEqual(expected);
+      }, 60000);
+
+      it.skipIf(isMssql)('goes in another schema also when it has its own', async () => {
+         await dump(client, engine.name, SRC, { includeSchema: true });
+         expect(await readScriptSchemas(client, engine.name, file)).toMatchObject({ choice: 'replaceable', schemas: [SRC] });
+         // A row only in the source: replaced by the import if it went there
+         await client.raw(`INSERT INTO ${q(SRC)}.${q('orders')} VALUES (3, 7)`);
+         await dropSchema(DST);
+         await createSchema(DST);
+         expect(await load(client, engine.name, DST)).toEqual([]);
+         expect(await rows(DST)).toEqual(expected);
+         expect((await rows(SRC)).orders).toHaveLength(3);
+         await client.raw(`DELETE FROM ${q(SRC)}.${q('orders')} WHERE id = 3`);
+      }, 60000);
+
+      it.skipIf(isMssql)('stops before an unexpected schema', async () => {
+         const change = engine.name === 'pg' ? `SET search_path = ${q(SRC)};` : `USE ${q(SRC)};`;
+         fs.writeFileSync(file, `CREATE TABLE ${q('first')} (id INT);\n-- ${'x'.repeat(1024 * 1024)}\n${change}\nDROP TABLE ${q('orders')};\n`);
+         await dropSchema(DST);
+         await createSchema(DST);
+         await expect(load(client, engine.name, DST)).rejects.toThrow('Import stopped');
          expect(await rows(SRC)).toEqual(expected);
       }, 60000);
    });

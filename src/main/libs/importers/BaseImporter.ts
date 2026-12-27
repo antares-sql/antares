@@ -3,8 +3,10 @@ import { EventEmitter } from 'events';
 import * as fs from 'fs';
 
 export class BaseImporter extends EventEmitter {
-   protected _options;
+   protected _options: importer.ImportOptions;
    protected _isCancelled;
+   /** The import stopped by itself with an error: the one of the interrupted reading would hide it */
+   protected _isStopped = false;
    protected _fileHandler;
    protected _state;
 
@@ -19,6 +21,7 @@ export class BaseImporter extends EventEmitter {
       this._state = {};
 
       this._fileHandler.once('error', err => {
+         if (this._isStopped) return;
          this._isCancelled = true;
          this.emit('error', err);
       });

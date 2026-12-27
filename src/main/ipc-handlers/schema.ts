@@ -1,6 +1,6 @@
 import { ExplainParams } from 'common/interfaces/explain';
 import { ExportState, TableParams } from 'common/interfaces/exporter';
-import { ImportState } from 'common/interfaces/importer';
+import { ImportOptions, ImportState } from 'common/interfaces/importer';
 import { NewTask, TaskError } from 'common/interfaces/tasks';
 import * as workers from 'common/interfaces/workers';
 import { app, ipcMain } from 'electron';
@@ -11,6 +11,7 @@ import { DatabaseClient, requireCapability } from '../libs/db/core/contracts';
 import { getSchemaDiagram } from '../libs/db/core/schemaDiagram';
 import { scriptContextOf } from '../libs/db/core/scriptError';
 import { getEngine } from '../libs/db/EngineRegistry';
+import { readScriptSchemas } from '../libs/importers/readScriptSchemas';
 import { validateSender } from '../libs/misc/validateSender';
 import { assertNotBusy } from '../libs/tasks/busyGuard';
 import { TaskRegistry, taskRegistry } from '../libs/tasks/TaskRegistry';
@@ -247,7 +248,10 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
       }
    });
 
-   ipc.handle('import-sql', async (event, { taskId, ...options }) => {
+   /** Schemas an SQL file names, to choose where to import it */
+   handle('read-script-schemas', ({ uid, type, file }: Pick<ImportOptions, 'uid' | 'type' | 'file'>) => readScriptSchemas(connections[uid], type, file));
+
+   ipc.handle('import-sql', async (event, { taskId, ...options }: ImportOptions & { taskId: string }) => {
       if (!validateSender(event.senderFrame)) return UNAUTHORIZED;
 
       if (tasks.runningImport(options.uid))
@@ -262,13 +266,14 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
             // @ts-ignore
             : new Worker(new URL('../workers/importer', import.meta.url), { workerData: getWorkerData() });
 
+         const used = new Set([...(options.destination === 'file' ? [] : [options.schema]), ...(options.writtenSchemas ?? [])]);
          return await runTransfer({
             id: taskId,
             kind: 'import-sql',
             uid: options.uid,
-            schema: options.schema,
+            schema: options.schema || options.writtenSchemas?.[0],
             file: options.file,
-            busy: [{ uid: options.uid, schema: options.schema, use: 'import-schema' }]
+            busy: [...used].map(schema => ({ uid: options.uid, schema, use: 'import-schema' as const }))
          }, worker, { type: 'init', dbConfig, options });
       }
       catch (err) {

@@ -150,7 +150,7 @@ const FEATURES: [keyof Customizations, string][] = [
    ['tableCheck', 'Check constraints'],
    ['tableDdl', 'Show the DDL of tables'],
    ['schemaExport', 'Export a schema or a table to an SQL dump (right-click it > Export to SQL… / Export table to SQL…)'],
-   ['schemaImport', 'Import (run) an SQL file into a schema: right-click it > Import SQL file…, or the tools menu above the explorer; a dialog asks for the destination, also a new schema, before running it'],
+   ['schemaImport', 'Import (run) an SQL file into a schema: right-click it > Import SQL file…, or the tools menu above the explorer; a dialog asks for the destination, also a new schema, before running it. A file that sets its schema (USE, search_path) can go in that one or in another; one with schema-qualified names only in its own'],
    ['processesList', 'Processes list'],
    ['usersManagement', 'Users management'],
    ['variables', 'Server variables'],

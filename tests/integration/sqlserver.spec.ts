@@ -561,7 +561,7 @@ for (const engine of getTestEngines().filter(e => e.name === 'mssql')) {
 
             // Import with a client configured like the import worker does
             const importClient = createClient({ client: 'mssql', params: { ...await client.getDbConfig(), schema: SRC }, poolSize: 1 });
-            const importer = await getEngine('mssql').createImporter(importClient, { uid: 'it', schema: SRC, type: 'mssql', file });
+            const importer = await getEngine('mssql').createImporter(importClient, { uid: 'it', destination: 'file', schema: SRC, type: 'mssql', file });
             const errors: string[] = [];
             importer.on('query-error', (err: { message: string; sql: string }) => errors.push(`${err.message}\n${err.sql}`));
             await new Promise<void>((resolve, reject) => {
@@ -580,7 +580,7 @@ for (const engine of getTestEngines().filter(e => e.name === 'mssql')) {
             await client.raw(`EXEC ${SRC}.touch`);
 
             // Running the dump again replaces the objects
-            const again = await getEngine('mssql').createImporter(createClient({ client: 'mssql', params: await client.getDbConfig(), poolSize: 1 }), { uid: 'it', schema: SRC, type: 'mssql', file });
+            const again = await getEngine('mssql').createImporter(createClient({ client: 'mssql', params: await client.getDbConfig(), poolSize: 1 }), { uid: 'it', destination: 'file', schema: SRC, type: 'mssql', file });
             const againErrors: string[] = [];
             again.on('query-error', (err: { message: string }) => againErrors.push(err.message));
             await new Promise<void>(resolve => {

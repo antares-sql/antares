@@ -1,7 +1,7 @@
 import { ClientCode, IpcResponse, SchemaDiagram, ScriptErrorContext, ServerVariablesResult/*, EventInfos, QueryResult, RoutineInfos, TableInfos, TriggerInfos */ } from 'common/interfaces/antares';
 import { ExplainParams, QueryPlan } from 'common/interfaces/explain';
 import { ExportOptions } from 'common/interfaces/exporter';
-import { ImportOptions } from 'common/interfaces/importer';
+import { ImportOptions, ScriptSchemas } from 'common/interfaces/importer';
 import { ipcRenderer } from 'electron';
 
 import { unproxify } from '../libs/unproxify';
@@ -131,6 +131,11 @@ export default class {
    /** Runs as the background task `taskId` (state in the `tasks` store), answers when it ends */
    static import (params: ImportOptions & { taskId: string }): Promise<IpcResponse> {
       return ipcRenderer.invoke('import-sql', unproxify(params));
+   }
+
+   /** Schemas an SQL file names, to choose where to import it */
+   static readScriptSchemas (params: { uid: string; type: ClientCode; file: string }): Promise<IpcResponse<ScriptSchemas>> {
+      return ipcRenderer.invoke('read-script-schemas', unproxify(params));
    }
 
    /** Plan of a query on the connection of its tab */

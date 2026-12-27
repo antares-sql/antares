@@ -580,8 +580,10 @@ watch(() => [tasksStore.pendingFileImport, fields.value.length, props.isVisible]
 
 /** Rows written by an import into this table (or its schema) appear without a reload by hand */
 const stopReloadOnImport = onTaskEnded(task => {
-   if (task.status !== 'completed' || task.uid !== props.connection.uid || task.schema !== props.schema) return;
-   if (task.kind === 'import-sql' || (task.kind === 'import-file' && task.tables?.includes(props.table)))
+   if (task.status !== 'completed' || task.uid !== props.connection.uid) return;
+   // An SQL file can write in more than one schema
+   if ((task.kind === 'import-sql' && task.busy.some(({ schema }) => schema === props.schema)) ||
+      (task.kind === 'import-file' && task.schema === props.schema && task.tables?.includes(props.table)))
       if (!editsCount.value) reloadTable();
 });
 onBeforeUnmount(stopReloadOnImport);

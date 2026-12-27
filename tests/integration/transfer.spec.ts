@@ -243,7 +243,7 @@ for (const engine of getTestEngines().filter(e => getEngine(e.name).createExport
             params: { ...await client.getDbConfig(), schema: target },
             poolSize: 1
          });
-         const importer = await getEngine(engine.name).createImporter(importClient, { uid: 'it', schema: target, type: engine.name, file });
+         const importer = await getEngine(engine.name).createImporter(importClient, { uid: 'it', destination: 'file', schema: target, type: engine.name, file });
          const errors: string[] = [];
          importer.on('query-error', (err: { message: string; sql: string }) => errors.push(`${err.message}\n${err.sql}`));
          const imported = waitFor(importer);
@@ -718,7 +718,7 @@ for (const engine of getTestEngines().filter(e => fileScenarios[e.name])) {
 /** Imports a file with the importer of the engine, like the import worker: returns the query errors */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function importFile (client: any, type: EngineName, file: string, onImporter?: (importer: any) => void) {
-   const importer = await getEngine(type).createImporter(client, { uid: 'it', schema: '', type, file });
+   const importer = await getEngine(type).createImporter(client, { uid: 'it', destination: 'file', schema: '', type, file });
    const errors: string[] = [];
    importer.on('query-error', (err: { message: string; sql: string }) => errors.push(`${err.message}\n${err.sql.slice(0, 300)}`));
    onImporter?.(importer);

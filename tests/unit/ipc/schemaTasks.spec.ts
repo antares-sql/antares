@@ -128,6 +128,14 @@ describe('export and import tasks', () => {
       expect(registry.get('i1')).toMatchObject({ progress: { percentage: 12.3, queryCount: 7 }, errors: [{ time: 't', message: 'boom' }] });
    });
 
+   it('an import whose file decides uses the schemas of the file', async () => {
+      const { ipc, registry } = setup();
+      const before = threads.list.length;
+      ipc.invoke('import-sql', { uid: 'a', taskId: 'i4', type: 'mysql', schema: '', destination: 'file', writtenSchemas: ['x', 'y'], file: 'dump.sql' });
+      await nextThread(before + 1);
+      expect(registry.get('i4')).toMatchObject({ schema: 'x', busy: [{ uid: 'a', schema: 'x', use: 'import-schema' }, { uid: 'a', schema: 'y', use: 'import-schema' }] });
+   });
+
    it('a failed task keeps its error', async () => {
       const { ipc, registry } = setup();
       const before = threads.list.length;

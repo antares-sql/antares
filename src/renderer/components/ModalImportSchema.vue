@@ -118,8 +118,23 @@
                         </div>
                      </template>
                   </form>
+                  <template v-if="!isStarted">
+                     <div
+                        v-for="notice in notices"
+                        :key="notice"
+                        class="import-notice"
+                        role="status"
+                     >
+                        <BaseIcon
+                           icon-name="info"
+                           :size="18"
+                           class="mr-1"
+                        />
+                        <span>{{ notice }}</span>
+                     </div>
+                  </template>
                   <div
-                     v-if="tablesCount && !isStarted"
+                     v-if="tablesCount && selectedTarget && !isStarted"
                      class="import-notice text-warning"
                      role="status"
                   >
@@ -128,7 +143,7 @@
                         :size="18"
                         class="mr-1"
                      />
-                     <span>{{ t(hasSchemas ? 'database.schemaHasTables' : 'database.databaseHasTables', tablesCount) }}</span>
+                     <span>{{ t(tablesWarning, tablesCount) }}</span>
                   </div>
                   <div
                      v-if="createError"
@@ -192,7 +207,9 @@
 </template>
 
 <script setup lang="ts">
+import { ScriptSchemas } from 'common/interfaces/importer';
 import { formatDateTime } from 'common/libs/dates';
+import { isSameSchema } from 'common/libs/scriptSchemas';
 import { uidGen } from 'common/libs/uidGen';
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, toRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -205,8 +222,9 @@ import { useFocusTrap } from '@/composables/useFocusTrap';
 import { useTaskDialog } from '@/composables/useTaskDialog';
 import Application from '@/ipc-api/Application';
 import Schema from '@/ipc-api/Schema';
-import { initialImportSchema, isNewSchemaTaken, schemaTablesCount, targetSchemas } from '@/libs/importTarget';
+import { FILE_SCHEMAS, importDestination, initialImportSchema, isNewSchemaTaken, NEW_SCHEMA, proposedTarget, schemaTablesCount, targetSchemas } from '@/libs/importTarget';
 import { aimAtTasksIcon, taskLabel } from '@/libs/tasks';
+import { useConnectionsStore } from '@/stores/connections';
 import { useConsoleStore } from '@/stores/console';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useTasksStore } from '@/stores/tasks';
@@ -219,6 +237,7 @@ const { trapRef } = useFocusTrap({ disableAutofocus: true });
 const { addNotification } = useNotificationsStore();
 const tasksStore = useTasksStore();
 const { getWorkspace, refreshSchema, refreshStructure, ensureSchemaLoaded } = useWorkspacesStore();
+const { getConnectionByUid } = useConnectionsStore();
 const { importReason } = useBusyElements();
 
 /** One dialog of the tasks store: it asks where to import `file` (`schema` is the proposed one), then runs the import */
@@ -229,9 +248,6 @@ const props = defineProps({
    file: { type: String, required: true }
 });
 
-/** Option of the select to create the schema: not a valid name */
-const NEW_SCHEMA = '\0';
-
 const workspace = computed(() => getWorkspace(props.uid));
 const hasSchemas = workspace.value.customizations.schemas;
 const filePath = ref(props.file);
@@ -241,22 +257,55 @@ const nameInput = ref<HTMLInputElement>(null);
 const fileInput = ref<HTMLInputElement>(null);
 /** The tables of the chosen schema are being read */
 const isChecking = ref(false);
-/** The new schema could not be created: the import didn't start */
+/** Schemas the file names, null until it's read */
+const fileSchemas = ref<ScriptSchemas | null>(null);
+/** The file can't be read, or the new schema created, or the import stopped */
 const createError = ref('');
 
-const targetOptions = computed(() => [
-   { value: NEW_SCHEMA, label: t('database.newSchema') },
-   ...targetSchemas(workspace.value.structure).map(name => ({ value: name, label: name }))
-]);
+const targetOptions = computed(() => {
+   const { choice, schemas } = fileSchemas.value ?? { choice: 'any', schemas: [] };
+   return [
+      ...(['fixed', 'replaceable'].includes(choice)
+         ? [{ value: FILE_SCHEMAS, label: t('database.schemaOfFile', { schemas: schemas.join(', ') }, schemas.length) }]
+         : []),
+      ...(choice === 'fixed'
+         ? []
+         : [
+            { value: NEW_SCHEMA, label: t('database.newSchema') },
+            ...targetSchemas(workspace.value.structure).map(name => ({ value: name, label: name }))
+         ])
+   ];
+});
 const isNewSchema = computed(() => selectedTarget.value === NEW_SCHEMA);
 const targetSchema = computed(() => isNewSchema.value ? newSchema.name.trim() : selectedTarget.value);
-const tablesCount = computed(() => isNewSchema.value ? 0 : schemaTablesCount(workspace.value.structure, selectedTarget.value));
+const destination = computed(() => importDestination(workspace.value.structure, hasSchemas, selectedTarget.value, targetSchema.value, fileSchemas.value));
+/** Existing schemas the import writes in */
+const usedSchemas = computed(() => [...new Set([destination.value.schema, ...destination.value.writtenSchemas])]
+   .filter(schema => targetSchemas(workspace.value.structure).includes(schema)));
+const tablesCount = computed(() => usedSchemas.value.reduce((count, schema) => count + schemaTablesCount(workspace.value.structure, schema), 0));
+const tablesWarning = computed(() => !hasSchemas
+   ? 'database.databaseHasTables'
+   : destination.value.writtenSchemas.length > 1 || fileSchemas.value?.choice === 'partial' ? 'database.schemasHaveTables' : 'database.schemaHasTables');
+
+const notices = computed(() => {
+   if (!fileSchemas.value) return [];
+   const { choice, databases } = fileSchemas.value;
+   const schemas = fileSchemas.value.schemas.join(', ');
+   const connected = getConnectionByUid(props.uid)?.database;
+   const others = databases.filter(name => name !== connected);
+   return [
+      ...(choice === 'fixed' ? [t('database.fileDecidesSchema', { schemas })] : []),
+      ...(choice === 'replaceable' && ![FILE_SCHEMAS, fileSchemas.value.schemas[0]].includes(selectedTarget.value) ? [t('database.fileHasSchema', { schemas })] : []),
+      ...(choice === 'partial' ? [t('database.fileWritesInSchemas', { schemas })] : []),
+      ...(others.length ? [t('database.fileUsesDatabases', { databases: others.join(', ') })] : [])
+   ];
+});
 
 /** The user confirmed: creating the schema or importing */
 const isStarted = ref(false);
 const isNameTaken = computed(() => isNewSchema.value && !isStarted.value && isNewSchemaTaken(workspace.value.structure, newSchema.name));
 const importBusy = computed(() => isStarted.value ? null : importReason(props.uid));
-const canImport = computed(() => !!targetSchema.value && !isNameTaken.value && !isChecking.value && !isStarted.value);
+const canImport = computed(() => !!fileSchemas.value && !!targetSchema.value && !isNameTaken.value && !isChecking.value && !isStarted.value);
 
 const isImporting = ref(false);
 const completed = ref(false);
@@ -303,18 +352,39 @@ watch([filePath, fileInput], () => {
    if (fileInput.value) fileInput.value.scrollLeft = fileInput.value.scrollWidth;
 }, { flush: 'post' });
 
-/** Its tables are known only once it's loaded: read before the import can start, to warn about them */
-watch(selectedTarget, async schema => {
+/** Where the file can go is known only by reading it */
+watch(filePath, async file => {
+   fileSchemas.value = null;
    createError.value = '';
-   isChecking.value = false;
-   if (isNewSchema.value) {
-      nextTick(() => nameInput.value?.focus());
+   if (!hasSchemas) {
+      fileSchemas.value = { schemas: [], choice: 'any', databases: [] };
       return;
    }
-   if (!schema) return;
+
+   const { status, response } = await Schema.readScriptSchemas({ uid: props.uid, type: workspace.value.client, file });
+   if (filePath.value !== file) return;
+   if (status === 'error') {
+      createError.value = String(response);
+      return;
+   }
+
+   const { structure, client } = workspace.value;
+   // As they are called in the database, where upper and lower case are the same
+   const schemas = response.schemas.map(name => structure.find(schema => isSameSchema(schema.name, name, client))?.name ?? name);
+   fileSchemas.value = { ...response, schemas };
+   selectedTarget.value = proposedTarget(structure, fileSchemas.value, props.schema, selectedTarget.value);
+}, { immediate: true });
+
+watch(selectedTarget, () => {
+   createError.value = '';
+   if (isNewSchema.value) nextTick(() => nameInput.value?.focus());
+});
+
+/** The tables of a schema are known only once it's loaded: read before the import can start, to warn about them */
+watch(() => usedSchemas.value.join('\0'), async key => {
    isChecking.value = true;
-   await ensureSchemaLoaded({ uid: props.uid, schema });
-   if (selectedTarget.value === schema) isChecking.value = false;
+   await Promise.all(usedSchemas.value.map(schema => ensureSchemaLoaded({ uid: props.uid, schema })));
+   if (usedSchemas.value.join('\0') === key) isChecking.value = false;
 }, { immediate: true });
 
 /** Resolves to false, with the reason shown, if the schema can't be created */
@@ -332,9 +402,10 @@ const startImport = async () => {
 
    const { uid } = props;
    const file = filePath.value;
-   const schema = targetSchema.value;
+   const { client } = workspace.value;
+   const target = destination.value;
    const isNew = isNewSchema.value;
-   if (isNew && !await createSchema(schema)) {
+   if (isNew && !await createSchema(target.schema)) {
       isStarted.value = false;
       return;
    }
@@ -348,17 +419,16 @@ const startImport = async () => {
       const { status, response } = await Schema.import({
          taskId: taskId.value,
          uid,
-         type: getWorkspace(uid).client,
-         schema,
-         file
+         type: client,
+         file,
+         ...target
       });
 
       if (status === 'success')
          progressStatus.value = response.cancelled ? t('general.aborted') : t('general.completed');
       else {
-         progressStatus.value = response;
-         // Minimized, the notification of the end of the task tells it (useTaskNotifications)
-         if (!minimized.value) addNotification({ status: 'error', message: response });
+         progressStatus.value = t('tasks.failed');
+         createError.value = String(response);
          useConsoleStore().putLog('debug', {
             level: 'error',
             process: 'worker',
@@ -366,8 +436,9 @@ const startImport = async () => {
             date: new Date()
          });
       }
-      if (isNew) refreshStructure(uid);
-      else refreshSchema({ uid, schema });
+      // The file could have created its schemas
+      if (isNew || (hasSchemas && target.writtenSchemas.length)) refreshStructure(uid);
+      else refreshSchema({ uid, schema: target.schema });
       completed.value = true;
    }
    catch (err) {

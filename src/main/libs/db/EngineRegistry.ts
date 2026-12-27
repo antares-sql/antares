@@ -11,6 +11,8 @@ export interface Engine {
    createExporter? (client: DatabaseClient, tables: exporter.TableParams[], options: exporter.ExportOptions): antares.Exporter;
    /** SQL file import (import worker) */
    createImporter? (client: DatabaseClient, options: importer.ImportOptions): Promise<antares.Importer>;
+   /** Schema of the names without one in a script, where the current schema can't be changed: the user can't choose it */
+   getScriptSchema? (client: DatabaseClient): Promise<string>;
    /** Creates an empty database file, where there is none yet */
    createDatabaseFile? (databasePath: string): Promise<void>;
 }

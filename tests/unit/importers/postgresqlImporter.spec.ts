@@ -1,3 +1,4 @@
+import { ImportOptions } from 'common/interfaces/importer';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -52,13 +53,13 @@ afterAll(() => {
 });
 
 /** Imports a script read in chunks of the given size */
-async function importScript (script: string, chunkSize?: number, setup?: (importer: RecordingImporter) => void) {
+async function importScript (script: string, chunkSize?: number, setup?: (importer: RecordingImporter) => void, options: Partial<ImportOptions> = {}) {
    const file = path.join(os.tmpdir(), `antares-pg-import-${process.pid}-${files.length}.sql`);
    files.push(file);
    fs.writeFileSync(file, script);
 
    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-   const importer = new RecordingImporter(null as any, { uid: 'test', schema: '', type: 'pg', file });
+   const importer = new RecordingImporter(null as any, { uid: 'test', schema: '', destination: 'file', type: 'pg', file, ...options });
    setup?.(importer);
    const buffer = Buffer.from(script);
    if (chunkSize) {
@@ -211,5 +212,26 @@ describe('PostgreSQL import', () => {
       });
       expect(steps).toHaveLength(1);
       expect(steps[0].aborted).toBe(true);
+   });
+});
+
+describe('PostgreSQLImporter in the schema chosen by the user', () => {
+   const options: Partial<ImportOptions> = { schema: 'copy', destination: 'schema', skipSchemas: ['shop'] };
+
+   it('leaves out the schema of the file', async () => {
+      const { steps } = await importScript('CREATE SCHEMA shop;\nSET search_path = shop;\nCREATE TABLE t (id int);\nCOPY t (id) FROM stdin;\n1\n\\.\n', undefined, undefined, options);
+      expect(steps).toEqual([{ sql: 'CREATE TABLE t (id int);' }, { sql: 'COPY t (id) FROM stdin;', data: '1\n' }]);
+   });
+
+   it.each(['SET search_path = other;', 'DROP TABLE other.t;', 'COPY other.t (id) FROM stdin;'])('stops before %s', async sql => {
+      const steps: string[] = [];
+      const reported: string[] = [];
+      await expect(importScript(`CREATE TABLE t (id int);\n${sql}\nDROP TABLE t;\n${'SELECT 1;\n'.repeat(5000)}`, undefined, importer => {
+         importer.onStep = ({ steps: done }) => steps.push(done[done.length - 1].sql);
+         importer.on('error', (err: Error) => reported.push(err.message));
+      }, options)).rejects.toThrow('schema "other", not the chosen one "copy"');
+      expect(steps).toEqual(['CREATE TABLE t (id int);']);
+      await new Promise(resolve => setTimeout(resolve, 20));
+      expect(reported).toEqual([expect.stringContaining('schema "other"')]);
    });
 });

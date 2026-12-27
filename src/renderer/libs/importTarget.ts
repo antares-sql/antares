@@ -1,3 +1,5 @@
+import type { ImportOptions, ScriptSchemas } from 'common/interfaces/importer';
+
 import type { WorkspaceStructure } from '@/stores/workspaces';
 
 type Structure = Pick<WorkspaceStructure, 'name' | 'tables' | 'attached'>[];
@@ -20,3 +22,37 @@ export const schemaTablesCount = (structure: Structure, schema: string) =>
    structure.find(({ name }) => name === schema)?.tables.filter(({ type }) => type === 'table').length ?? 0;
 
 export const isNewSchemaTaken = (structure: Structure, schema: string) => structure.some(({ name }) => name === schema.trim());
+
+/** Options of the destination that are not a schema of the connection: not valid names */
+export const NEW_SCHEMA = '\0new';
+export const FILE_SCHEMAS = '\0file';
+
+/**
+ * Destination proposed once the file is read. Opened from a schema, a file made for another one is never imported
+ * without a choice of the user: `''`. `current`: the one already chosen, kept when only the file changes
+ */
+export function proposedTarget (structure: Structure, { choice, schemas }: ScriptSchemas, schema?: string, current = ''): string {
+   if (choice === 'any' || choice === 'partial')
+      return current && current !== FILE_SCHEMAS ? current : initialImportSchema(structure, true, schema);
+
+   if (!schema) return FILE_SCHEMAS;
+   return schemas.length === 1 && schemas[0] === schema ? FILE_SCHEMAS : '';
+}
+
+/** Options of the import for the chosen destination (`schema`: its name, also of a new one) */
+export function importDestination (structure: Structure, hasSchemas: boolean, target: string, schema: string, file: ScriptSchemas | null): Pick<ImportOptions, 'schema' | 'destination' | 'skipSchemas' | 'writtenSchemas'> {
+   if (!hasSchemas) return { destination: 'file', schema, skipSchemas: [], writtenSchemas: [schema] };
+
+   const schemas = file?.schemas ?? [];
+   if (target === FILE_SCHEMAS) {
+      // The names without a schema go with the others. It can't be the current one if the file has still to create it
+      const current = schemas.length === 1 && targetSchemas(structure).includes(schemas[0]) ? schemas[0] : '';
+      return { destination: 'file', schema: current, skipSchemas: [], writtenSchemas: schemas };
+   }
+   return {
+      destination: 'schema',
+      schema,
+      skipSchemas: file?.choice === 'replaceable' ? schemas : [],
+      writtenSchemas: file?.choice === 'partial' ? schemas : []
+   };
+}

@@ -47,6 +47,7 @@ for (const engine of getTestEngines().filter(e => fixtures[e.name])) {
          const importer = await getEngine(engine.name).createImporter(importClient, {
             uid: 'it',
             schema: '',
+            destination: 'file',
             type: engine.name,
             file: path.join(FIXTURES, fixtures[engine.name])
          });

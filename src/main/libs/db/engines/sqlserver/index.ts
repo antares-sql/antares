@@ -1,3 +1,5 @@
+import * as antares from 'common/interfaces/antares';
+
 import { SQLServerClient } from '../../../clients/SQLServerClient';
 import SQLServerExporter from '../../../exporters/sql/SQLServerExporter';
 import SQLServerImporter from '../../../importers/sql/SQLServerImporter';
@@ -6,5 +8,6 @@ import type { Engine } from '../../EngineRegistry';
 export const engine: Engine = {
    createClient: args => new SQLServerClient(args),
    createExporter: (client, tables, options) => new SQLServerExporter(client as SQLServerClient, tables, options),
-   createImporter: async (client, options) => new SQLServerImporter(client as SQLServerClient, options)
+   createImporter: async (client, options) => new SQLServerImporter(client as SQLServerClient, options),
+   getScriptSchema: async client => (await client.raw<antares.QueryResult<{ name: string }>>('SELECT SCHEMA_NAME() AS name')).rows[0]?.name ?? 'dbo'
 };

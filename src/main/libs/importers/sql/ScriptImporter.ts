@@ -1,5 +1,6 @@
 import { ClientCode } from 'common/interfaces/antares';
-import { splitStatements } from 'common/libs/sqlScanner';
+import { guardStatement } from 'common/libs/scriptSchemas';
+import { removeComments, splitStatements } from 'common/libs/sqlScanner';
 import * as fs from 'fs';
 import { StringDecoder } from 'string_decoder';
 
@@ -64,6 +65,22 @@ export abstract class ScriptImporter extends BaseImporter {
       return sql;
    }
 
+   /**
+    * The script must stay in the schema chosen by the user: false for a statement that sets the one of the file, to leave
+    * out. The import stops before one that would go in a schema the user doesn't know of.
+    */
+   private _staysInSchema (sql: string) {
+      const { destination, schema, skipSchemas: skip, writtenSchemas: write } = this._options;
+      if (destination !== 'schema' || !schema) return true;
+
+      const result = guardStatement(sql, this._dialect, { target: schema, skip, write });
+      if (typeof result === 'object') {
+         this._isStopped = true;
+         throw new Error(`Import stopped before a statement for the schema "${result.schema}", not the chosen one "${schema}": ${removeComments(sql, this._dialect).trim().slice(0, 200)}`);
+      }
+      return result === 'run';
+   }
+
    /** The statement is followed by inline data, up to a "\." line (PostgreSQL COPY ... FROM stdin) */
    // eslint-disable-next-line @typescript-eslint/no-unused-vars
    protected hasInlineData (_sql: string) {
@@ -98,7 +115,7 @@ export abstract class ScriptImporter extends BaseImporter {
 
       const runStatement = async (statement: string) => {
          const sql = this.prepareStatement(statement);
-         if (!sql) return;
+         if (!sql || !this._staysInSchema(sql)) return;
          queryCount++;
 
          if (this.hasInlineData(sql)) {

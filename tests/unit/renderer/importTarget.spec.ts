@@ -1,7 +1,7 @@
 /** Destination of an SQL file: the schemas offered, the one proposed and the checks before the import starts */
 import { describe, expect, it } from 'vitest';
 
-import { initialImportSchema, isNewSchemaTaken, schemaTablesCount, targetSchemas } from '../../../src/renderer/libs/importTarget';
+import { FILE_SCHEMAS, importDestination, initialImportSchema, isNewSchemaTaken, NEW_SCHEMA, proposedTarget, schemaTablesCount, targetSchemas } from '../../../src/renderer/libs/importTarget';
 
 const table = (type: string) => ({ name: type, type });
 const structure = [
@@ -38,5 +38,38 @@ describe('import target', () => {
       expect(isNewSchemaTaken(structure, ' shop ')).toBe(true);
       expect(isNewSchemaTaken(structure, 'Shop')).toBe(false);
       expect(isNewSchemaTaken(structure, 'new')).toBe(false);
+   });
+});
+
+describe('import target of a file with its schema', () => {
+   const file = (choice: string, ...schemas: string[]) => ({ choice, schemas, databases: [] }) as never;
+
+   it('proposes the one of the file, but never from another schema', () => {
+      for (const choice of ['replaceable', 'fixed']) {
+         expect(proposedTarget(structure, file(choice, 'shop'))).toBe(FILE_SCHEMAS);
+         expect(proposedTarget(structure, file(choice, 'shop'), 'shop')).toBe(FILE_SCHEMAS);
+         expect(proposedTarget(structure, file(choice, 'shop'), 'public', 'public')).toBe('');
+      }
+      expect(proposedTarget(structure, file('fixed', 'shop', 'public'), 'shop')).toBe('');
+   });
+
+   it('keeps the choice of the user when the new file can go anywhere', () => {
+      expect(proposedTarget(structure, file('any'), 'shop')).toBe('shop');
+      expect(proposedTarget(structure, file('any'), 'shop', NEW_SCHEMA)).toBe(NEW_SCHEMA);
+      expect(proposedTarget(structure, file('any'), undefined, FILE_SCHEMAS)).toBe('');
+      expect(proposedTarget(structure, file('partial', 'shop'), 'public')).toBe('public');
+   });
+
+   it('tells the importer what to do with the schemas of the file', () => {
+      expect(importDestination(structure, true, 'public', 'public', file('replaceable', 'shop')))
+         .toEqual({ destination: 'schema', schema: 'public', skipSchemas: ['shop'], writtenSchemas: [] });
+      expect(importDestination(structure, true, 'public', 'public', file('partial', 'shop')))
+         .toEqual({ destination: 'schema', schema: 'public', skipSchemas: [], writtenSchemas: ['shop'] });
+      expect(importDestination(structure, true, FILE_SCHEMAS, FILE_SCHEMAS, file('fixed', 'shop')))
+         .toEqual({ destination: 'file', schema: 'shop', skipSchemas: [], writtenSchemas: ['shop'] });
+      // Still to create, or more than one: no current schema
+      expect(importDestination(structure, true, FILE_SCHEMAS, FILE_SCHEMAS, file('fixed', 'missing')).schema).toBe('');
+      expect(importDestination(structure, true, FILE_SCHEMAS, FILE_SCHEMAS, file('fixed', 'shop', 'public')).schema).toBe('');
+      expect(importDestination(structure, false, 'main', 'main', null)).toEqual({ destination: 'file', schema: 'main', skipSchemas: [], writtenSchemas: ['main'] });
    });
 });

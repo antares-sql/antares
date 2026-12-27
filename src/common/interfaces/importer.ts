@@ -2,7 +2,17 @@ import * as antares from './antares';
 
 export interface ImportOptions {
    uid: string;
+   /** Current schema when the import starts, empty for the default one of the connection */
    schema: string;
+   /**
+    * - `schema`: the script stays in `schema`: changes to the `skipSchemas` are left out, any other one stops the import
+    * - `file`: the script runs as it is
+    */
+   destination: 'schema' | 'file';
+   /** Schemas the file sets, left out to stay in `schema` */
+   skipSchemas?: string[];
+   /** Schemas the file writes in with qualified names, known by the user */
+   writtenSchemas?: string[];
    type: antares.ClientCode;
    file: string;
 }
@@ -13,4 +23,19 @@ export interface ImportState {
    percentage?: number;
    queryCount?: number;
    op?: string;
+}
+
+/** Schemas named by an SQL file */
+export interface ScriptSchemas {
+   schemas: string[];
+   /**
+    * Where the file can be imported:
+    * - `any`: it names no schema
+    * - `replaceable`: it sets its schema, that can be left out to use another one
+    * - `fixed`: only in its schemas, they are in the names of the objects or more than one
+    * - `partial`: in any schema, but some objects have the name of theirs
+    */
+   choice: 'any' | 'replaceable' | 'fixed' | 'partial';
+   /** Databases it works in, where a connection can reach several (SQL Server, DuckDB) */
+   databases: string[];
 }

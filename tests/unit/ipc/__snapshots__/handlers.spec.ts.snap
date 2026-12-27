@@ -104,6 +104,7 @@ exports[`IPC handlers > registers every channel once 1`] = `
   "preview-import-file",
   "preview-table-rows-update",
   "raw-query",
+  "read-script-schemas",
   "rollback-tab",
   "ssh-config-hosts",
   "ssh-config-preview",
