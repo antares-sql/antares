@@ -107,7 +107,7 @@ describe('partial indexes', () => {
 
       it('creates a partial unique index instead of a UNIQUE constraint', () => {
          const sql = normalizeSql(ddl.createTable(table([partial])));
-         expect(sql).toContain('CREATE UNIQUE INDEX "users_email_uq" ON "s"."t" (email) WHERE deleted_at IS NULL');
+         expect(sql).toContain('CREATE UNIQUE INDEX "users_email_uq" ON "s"."t" ("email") WHERE deleted_at IS NULL');
          expect(sql).not.toContain('CONSTRAINT');
       });
 

@@ -1,7 +1,7 @@
 import dataTypes from 'common/data-types/sqlserver';
 import * as antares from 'common/interfaces/antares';
 
-import { DdlGenerator } from '../../core/DdlGenerator';
+import { DdlGenerator, groupForeigns } from '../../core/DdlGenerator';
 import { SQLServerDialect } from './SQLServerDialect';
 
 /** A column as it is in the database before an ALTER TABLE (from getTableColumns) */
@@ -154,14 +154,18 @@ export class SQLServerDdl extends DdlGenerator {
       return value === 'RESTRICT' ? 'NO ACTION' : value;
    }
 
-   /** ALTER TABLE ... ADD CONSTRAINT ... FOREIGN KEY (dumps create the foreign keys after all the tables) */
-   addForeignKey (schema: string, table: string, foreign: antares.TableForeign): string {
-      return `ALTER TABLE ${this._ref(schema, table)} ADD ${this._foreignSql(schema, foreign)}`;
+   /**
+    * ALTER TABLE ... ADD CONSTRAINT ... FOREIGN KEY (dumps create the foreign keys after all the tables).
+    * `group`: one item per column of the key
+    */
+   addForeignKey (schema: string, table: string, group: antares.TableForeign[]): string {
+      return `ALTER TABLE ${this._ref(schema, table)} ADD ${this._foreignSql(schema, group)}`;
    }
 
-   private _foreignSql (schema: string, foreign: antares.TableForeign): string {
-      return `CONSTRAINT ${this._q(foreign.constraintName)} FOREIGN KEY (${this._q(foreign.field)}) ` +
-         `REFERENCES ${this._ref(foreign.refSchema || schema, foreign.refTable)} (${this._q(foreign.refField)}) ` +
+   private _foreignSql (schema: string, group: antares.TableForeign[]): string {
+      const [foreign] = group;
+      return `CONSTRAINT ${this._q(foreign.constraintName)} ` +
+         `${this._foreignColumns(group, name => this._q(name), this._ref(foreign.refSchema || schema, foreign.refTable))} ` +
          `ON UPDATE ${this._action(foreign.onUpdate)} ON DELETE ${this._action(foreign.onDelete)}`;
    }
 
@@ -176,7 +180,7 @@ export class SQLServerDdl extends DdlGenerator {
       const definitions = [
          ...fields.map(field => this._columnSql(table, field)),
          ...indexes.filter(index => this._isConstraint(index)).map(index => this._constraintSql(table, index)),
-         ...foreigns.map(foreign => this._foreignSql(schema, foreign)),
+         ...groupForeigns(foreigns).map(group => this._foreignSql(schema, group)),
          ...checks.map(check => `CONSTRAINT ${this._q(check.name)} CHECK (${check.clause})`)
       ];
       const statements = [`CREATE TABLE ${this._ref(schema, table)} (\n   ${definitions.join(',\n   ')}\n)`];
@@ -278,7 +282,7 @@ export class SQLServerDdl extends DdlGenerator {
       [...checkChanges.additions, ...checkChanges.changes]
          .forEach(check => statements.push(`ALTER TABLE ${ref} ADD CONSTRAINT ${this._q(check.name)} CHECK (${check.clause})`));
       [...foreignChanges.additions, ...foreignChanges.changes]
-         .forEach(foreign => statements.push(`ALTER TABLE ${ref} ADD ${this._foreignSql(schema, foreign)}`));
+         .forEach(foreign => statements.push(`ALTER TABLE ${ref} ADD ${this._foreignSql(schema, [foreign])}`));
 
       if (options.comment != null) statements.push(this.comment(schema, table, null, options.comment));
       if (options.name && options.name !== table)

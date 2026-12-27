@@ -1976,7 +1976,7 @@ exports[`pg client SQL generation > createTable 1`] = `
       "args": {
         "schema": "test_schema",
       },
-      "sql": "CREATE TABLE "test_schema"."products" ("id" INTEGER NOT NULL , "name" CHARACTER VARYING(100) NULL DEFAULT 'unnamed' , "price" NUMERIC(10,2) NOT NULL DEFAULT 0 , "created_at" TIMESTAMP WITHOUT TIME ZONE NULL , PRIMARY KEY (id), CONSTRAINT "products_name_uq" UNIQUE (name), CONSTRAINT "products_category_fk" FOREIGN KEY ("category_id") REFERENCES "test_schema"."categories" ("id") ON UPDATE CASCADE ON DELETE RESTRICT); CREATE INDEX "products_price_idx" ON "test_schema"."products" (price,created_at); COMMENT ON TABLE "test_schema"."products" IS 'Products table'; COMMENT ON COLUMN "test_schema"."products"."name" IS 'Product name';",
+      "sql": "CREATE TABLE "test_schema"."products" ("id" INTEGER NOT NULL , "name" CHARACTER VARYING(100) NULL DEFAULT 'unnamed' , "price" NUMERIC(10,2) NOT NULL DEFAULT 0 , "created_at" TIMESTAMP WITHOUT TIME ZONE NULL , PRIMARY KEY ("id"), CONSTRAINT "products_name_uq" UNIQUE ("name"), CONSTRAINT "products_category_fk" FOREIGN KEY ("category_id") REFERENCES "test_schema"."categories" ("id") ON UPDATE CASCADE ON DELETE RESTRICT, CONSTRAINT "products_price_chk" CHECK (price >= 0)); CREATE INDEX "products_price_idx" ON "test_schema"."products" ("price","created_at"); COMMENT ON TABLE "test_schema"."products" IS 'Products table'; COMMENT ON COLUMN "test_schema"."products"."name" IS 'Product name';",
     },
   ],
 }

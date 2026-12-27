@@ -790,30 +790,37 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
       }
       /* eslint-enable camelcase */
 
+      // From the catalog: information_schema pairs the columns only by the name of the constraint, that several tables can use
+      const action = (column: string) => `CASE c.${column} WHEN 'a' THEN 'NO ACTION' WHEN 'r' THEN 'RESTRICT' WHEN 'c' THEN 'CASCADE' WHEN 'n' THEN 'SET NULL' WHEN 'd' THEN 'SET DEFAULT' END`;
       const { rows } = await this.raw<antares.QueryResult<KeyResult>>(`
-         SELECT 
-            tc.table_schema, 
-            tc.constraint_name, 
-            tc.table_name, 
-            kcu.column_name, 
-            kcu.position_in_unique_constraint, 
-            kcu.ordinal_position, 
-            ccu.table_schema AS foreign_table_schema,
-            ccu.table_name AS foreign_table_name,
-            ccu.column_name AS foreign_column_name,
-            rc.update_rule,
-            rc.delete_rule
-         FROM information_schema.table_constraints AS tc 
-         JOIN information_schema.key_column_usage AS kcu
-            ON tc.constraint_name = kcu.constraint_name
-            AND tc.table_schema = kcu.table_schema
-         JOIN information_schema.constraint_column_usage AS ccu
-            ON ccu.constraint_name = tc.constraint_name
-            AND ccu.table_schema = tc.table_schema
-         JOIN information_schema.referential_constraints AS rc 
-            ON rc.constraint_name = kcu.constraint_name
-         WHERE tc.constraint_type = 'FOREIGN KEY' AND tc.table_schema = ${this._str(schema)}
-         AND tc.table_name = ${this._str(table)}
+         SELECT
+            n.nspname AS table_schema,
+            c.conname AS constraint_name,
+            t.relname AS table_name,
+            a.attname AS column_name,
+            array_position(i.indkey::int2[], fk.ref_attnum)::int + 1 AS position_in_unique_constraint,
+            fk.position::int AS ordinal_position,
+            rn.nspname AS foreign_table_schema,
+            rt.relname AS foreign_table_name,
+            ra.attname AS foreign_column_name,
+            ${action('confupdtype')} AS update_rule,
+            ${action('confdeltype')} AS delete_rule
+         FROM pg_catalog.pg_constraint c
+         JOIN pg_catalog.pg_class t ON t.oid = c.conrelid
+         JOIN pg_catalog.pg_namespace n ON n.oid = t.relnamespace
+         JOIN pg_catalog.pg_class rt ON rt.oid = c.confrelid
+         JOIN pg_catalog.pg_namespace rn ON rn.oid = rt.relnamespace
+         CROSS JOIN LATERAL unnest(c.conkey, c.confkey) WITH ORDINALITY AS fk(attnum, ref_attnum, position)
+         JOIN pg_catalog.pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = fk.attnum
+         JOIN pg_catalog.pg_attribute ra ON ra.attrelid = c.confrelid AND ra.attnum = fk.ref_attnum
+         LEFT JOIN pg_catalog.pg_index i ON i.indexrelid = c.conindid
+         WHERE c.contype = 'f' AND n.nspname = ${this._str(schema)} AND t.relname = ${this._str(table)}
+         -- The ones added by the server for each partition of the referenced table (conparentid: PostgreSQL 11)
+         AND NOT EXISTS (
+            SELECT 1 FROM pg_catalog.pg_constraint parent
+            WHERE parent.conrelid = c.conrelid AND parent.oid::text = to_jsonb(c) ->> 'conparentid'
+         )
+         ORDER BY c.conname, fk.position
       `);
 
       return rows.map(field => {

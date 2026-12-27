@@ -1,7 +1,7 @@
 import dataTypes from 'common/data-types/mariadb';
 import * as antares from 'common/interfaces/antares';
 
-import { DdlGenerator } from '../../core/DdlGenerator';
+import { DdlGenerator, groupForeigns } from '../../core/DdlGenerator';
 import { MySQLDialect } from './MySQLDialect';
 
 /**
@@ -88,8 +88,9 @@ export class MySQLDdl extends DdlGenerator {
       });
 
       // ADD FOREIGN KEYS
-      foreigns.forEach(foreign => {
-         newForeigns.push(`CONSTRAINT ${this._q(foreign.constraintName)} FOREIGN KEY (${this._q(foreign.field)}) REFERENCES ${this._q(foreign.refTable)} (${this._q(foreign.refField)}) ON UPDATE ${foreign.onUpdate} ON DELETE ${foreign.onDelete}`);
+      groupForeigns(foreigns).forEach(group => {
+         const [foreign] = group;
+         newForeigns.push(`CONSTRAINT ${this._q(foreign.constraintName)} ${this._foreignColumns(group, name => this._q(name), this._q(foreign.refTable))} ON UPDATE ${foreign.onUpdate} ON DELETE ${foreign.onDelete}`);
       });
 
       // ADD TABLE CHECKS

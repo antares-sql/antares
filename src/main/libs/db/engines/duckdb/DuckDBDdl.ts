@@ -1,7 +1,7 @@
 import dataTypes from 'common/data-types/duckdb';
 import * as antares from 'common/interfaces/antares';
 
-import { DdlGenerator } from '../../core/DdlGenerator';
+import { DdlGenerator, groupForeigns } from '../../core/DdlGenerator';
 import { DuckDBDialect } from './DuckDBDialect';
 
 type TypedField = Pick<antares.TableField, 'type' | 'numLength' | 'numPrecision' | 'numScale'> & { collation?: string };
@@ -119,22 +119,9 @@ export class DuckDBDdl extends DdlGenerator {
       return `DROP INDEX ${this._ref(schema, name)}`;
    }
 
-   /** Foreign keys on several columns come as one item per column, with the same constraint name */
-   private _groupForeigns (foreigns: antares.TableForeign[]): antares.TableForeign[][] {
-      const groups = new Map<string, antares.TableForeign[]>();
-      for (const foreign of foreigns)
-         groups.set(foreign.constraintName, [...groups.get(foreign.constraintName) ?? [], foreign]);
-
-      return [...groups.values()];
-   }
-
    private _foreignKeys (schema: string | undefined, foreigns: antares.TableForeign[]): string[] {
-      return this._groupForeigns(foreigns).map(group => {
-         const columns = group.map(foreign => this._q(foreign.field)).join(', ');
-         const refColumns = group.map(foreign => this._q(foreign.refField)).join(', ');
-         const table = this._ref(group[0].refSchema || schema, group[0].refTable);
-         return `FOREIGN KEY (${columns}) REFERENCES ${table} (${refColumns})`;
-      });
+      return groupForeigns(foreigns)
+         .map(group => this._foreignColumns(group, name => this._q(name), this._ref(group[0].refSchema || schema, group[0].refTable)));
    }
 
    createTableStructure ({ schema, name, fields, indexes, foreigns, checks = [], uniqueConstraints = [] }: TableDefinition): string {
@@ -296,7 +283,7 @@ export class DuckDBDdl extends DdlGenerator {
       const { name, fields } = tableStructure;
       const temporary = `Antares_${table}_tmp`;
       const isItself = (foreign: antares.TableForeign) => isSelfReference(foreign, schema, table);
-      const selfReferences = this._groupForeigns(tableStructure.foreigns.filter(isItself));
+      const selfReferences = groupForeigns(tableStructure.foreigns.filter(isItself));
 
       const definition: TableDefinition = {
          schema,

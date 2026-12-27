@@ -2,7 +2,7 @@ import dataTypes from 'common/data-types/postgresql';
 import * as antares from 'common/interfaces/antares';
 import { isVersionInRange } from 'common/libs/versionUtils';
 
-import { DdlGenerator } from '../../core/DdlGenerator';
+import { DdlGenerator, groupForeigns } from '../../core/DdlGenerator';
 import { PostgreSQLDialect } from './PostgreSQLDialect';
 
 /**
@@ -91,6 +91,7 @@ export class PostgreSQLDdl extends DdlGenerator {
          fields,
          foreigns,
          indexes,
+         checks = [],
          options
       } = params;
       const newColumns: string[] = [];
@@ -123,7 +124,7 @@ export class PostgreSQLDdl extends DdlGenerator {
 
       // ADD INDEX
       indexes.forEach(index => {
-         const fields = index.fields.map(field => `${field}`).join(',');
+         const fields = index.fields.map(field => this._q(field)).join(',');
          const type = index.type;
 
          if (type === 'PRIMARY')
@@ -135,11 +136,17 @@ export class PostgreSQLDdl extends DdlGenerator {
       });
 
       // ADD FOREIGN KEYS
-      foreigns.forEach(foreign => {
-         newForeigns.push(`CONSTRAINT ${this._q(foreign.constraintName)} FOREIGN KEY (${this._q(foreign.field)}) REFERENCES ${this._q(schema)}.${this._q(foreign.refTable)} (${this._q(foreign.refField)}) ON UPDATE ${foreign.onUpdate} ON DELETE ${foreign.onDelete}`);
+      groupForeigns(foreigns).forEach(group => {
+         const [foreign] = group;
+         newForeigns.push(`CONSTRAINT ${this._q(foreign.constraintName)} ${this._foreignColumns(group, name => this._q(name), `${this._q(schema)}.${this._q(foreign.refTable)}`)} ON UPDATE ${foreign.onUpdate} ON DELETE ${foreign.onDelete}`);
       });
 
-      sql = `${sql} (${[...newColumns, ...newIndexes, ...newForeigns].join(', ')}); `;
+      // ADD CHECKS
+      const newChecks = checks
+         .filter(check => check.clause.trim())
+         .map(check => `${check.name ? `CONSTRAINT ${this._q(check.name)} ` : ''}CHECK (${check.clause})`);
+
+      sql = `${sql} (${[...newColumns, ...newIndexes, ...newForeigns, ...newChecks].join(', ')}); `;
       if (manageIndexes.length) sql = `${sql} ${manageIndexes.join(';')}; `;
       // TABLE COMMENT
       if (options.comment != null) sql = `${sql} COMMENT ON TABLE ${this._q(schema)}.${this._q(options.name)} IS ${this._str(options.comment)}; `;

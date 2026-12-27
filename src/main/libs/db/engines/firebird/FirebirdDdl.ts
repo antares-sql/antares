@@ -1,7 +1,7 @@
 import dataTypes from 'common/data-types/firebird';
 import * as antares from 'common/interfaces/antares';
 
-import { DdlGenerator } from '../../core/DdlGenerator';
+import { DdlGenerator, groupForeigns } from '../../core/DdlGenerator';
 import { FirebirdDialect } from './FirebirdDialect';
 
 /**
@@ -57,10 +57,11 @@ export class FirebirdDdl extends DdlGenerator {
       });
 
       // ADD FOREIGN KEYS
-      foreigns.forEach(foreign => {
+      groupForeigns(foreigns).forEach(group => {
+         const [foreign] = group;
          newForeigns.push(`
             ADD CONSTRAINT ${this._q(foreign.constraintName)} 
-            FOREIGN KEY (${this._q(foreign.field)}) REFERENCES ${this._q(foreign.refTable)} (${this._q(foreign.refField)}) 
+            ${this._foreignColumns(group, name => this._q(name), this._q(foreign.refTable))} 
             ${foreign.onUpdate !== 'RESTRICT' ? `ON UPDATE ${foreign.onUpdate}` : ''}
             ${foreign.onDelete !== 'RESTRICT' ? `ON DELETE ${foreign.onDelete}` : ''}
          `);
@@ -72,7 +73,7 @@ export class FirebirdDdl extends DdlGenerator {
          sql = `${sql}; ${plainIndexes.join('; ')}`;
 
       if (newForeigns.length)
-         sql = `${sql}; ALTER TABLE ${this._q(options.name)} ${newForeigns.join(';')}`;
+         sql = `${sql}; ALTER TABLE ${this._q(options.name)} ${newForeigns.join(',')}`;
 
       return sql;
    }
@@ -228,7 +229,7 @@ export class FirebirdDdl extends DdlGenerator {
       }
 
       if (newForeigns.length)
-         sql = `${sql}; ALTER TABLE ${this._q(table)} ${newForeigns.join(';')}`;
+         sql = `${sql}; ALTER TABLE ${this._q(table)} ${newForeigns.join(',')}`;
 
       return sql;
    }

@@ -4,6 +4,7 @@ import { removeComments } from 'common/libs/sqlScanner';
 import sql = require('mssql');
 
 import { SQLServerClient } from '../../clients/SQLServerClient';
+import { groupForeigns } from '../../db/core/DdlGenerator';
 import { SQLServerDdl } from '../../db/engines/sqlserver/SQLServerDdl';
 import { moveModule } from '../../db/engines/sqlserver/SQLServerParsers';
 import { convertRow } from '../../db/engines/sqlserver/SQLServerValues';
@@ -111,11 +112,13 @@ export default class SQLServerExporter extends SqlExporter {
       const options = await this._client.getTableOptions(ref) as { comment?: string };
 
       // Foreign keys: after all the tables, whose order doesn't follow the references
-      const keys = await this._client.getKeyUsage(ref);
-      for (const key of keys) {
-         if (key.refSchema === this.schemaName && !this._canReference(tableName, key.refTable)) continue;
-         const foreign = { ...key, table: tableName, refSchema: key.refSchema === this.schemaName ? this.targetSchema : key.refSchema };
-         this._postTablesSql += `${this._ddl.addForeignKey(this.targetSchema, tableName, foreign as antares.TableForeign)};\nGO\n`;
+      const keys = await this._client.getKeyUsage(ref) as antares.TableForeign[];
+      for (const group of groupForeigns(keys)) {
+         const [{ refSchema, refTable }] = group;
+         const isInternal = refSchema === this.schemaName;
+         if (isInternal && !this._canReference(tableName, refTable)) continue;
+         const foreign = group.map(key => ({ ...key, table: tableName, refSchema: isInternal ? this.targetSchema : refSchema }));
+         this._postTablesSql += `${this._ddl.addForeignKey(this.targetSchema, tableName, foreign)};\nGO\n`;
       }
 
       const statements = this._ddl.createTableStatements({

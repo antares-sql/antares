@@ -1,11 +1,26 @@
 import * as antares from 'common/interfaces/antares';
 import { isVersionInRange } from 'common/libs/versionUtils';
 
+/** Foreign keys on several columns come as one item per column, with the same constraint name */
+export function groupForeigns (foreigns: antares.TableForeign[]): antares.TableForeign[][] {
+   const groups = new Map<string, antares.TableForeign[]>();
+   for (const foreign of foreigns)
+      groups.set(foreign.constraintName, [...groups.get(foreign.constraintName) ?? [], foreign]);
+
+   return [...groups.values()];
+}
+
 /**
  * Base of the per-engine DDL generators: pure classes that build CREATE/ALTER/DROP statements
  * from UI parameters and return SQL. Executing it (and multi-step orchestration) is up to the client.
  */
 export abstract class DdlGenerator {
+   /** Its columns and the referenced ones: `FOREIGN KEY ("a", "b") REFERENCES table ("x", "y")` */
+   protected _foreignColumns (group: antares.TableForeign[], quote: (name: string) => string, refTable: string) {
+      const columns = (key: 'field' | 'refField') => group.map(foreign => quote(foreign[key])).join(', ');
+      return `FOREIGN KEY (${columns('field')}) REFERENCES ${refTable} (${columns('refField')})`;
+   }
+
    protected readonly _dataTypes: antares.TypesGroup[];
    /** Features version of the connected server (set by the client on connect), undefined if unknown */
    protected _serverVersion?: string;
