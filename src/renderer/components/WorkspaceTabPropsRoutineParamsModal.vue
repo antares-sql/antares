@@ -64,7 +64,7 @@
                               <BaseIcon
                                  class="mt-2"
                                  icon-name="parameter"
-                                 :class="typeClass(param.type)"
+                                 :class="columnTypeClass(param.type)"
                                  :size="24"
                               />
                            </div>
@@ -192,6 +192,7 @@ import { useI18n } from 'vue-i18n';
 import ConfirmModal from '@/components/BaseConfirmModal.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
+import { columnTypeClass } from '@/libs/columnType';
 
 const { t } = useI18n();
 
@@ -223,12 +224,6 @@ const isChanged = computed(() => {
 const customizations = computed(() => {
    return props.workspace.customizations;
 });
-
-const typeClass = (type: string) => {
-   if (type)
-      return `type-${type.toLowerCase().replaceAll(' ', '_').replaceAll('"', '')}`;
-   return '';
-};
 
 const confirmParametersChange = () => {
    emit('parameters-update', parametersProxy.value);

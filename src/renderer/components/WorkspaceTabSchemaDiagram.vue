@@ -241,7 +241,7 @@
                      >{{ fitText(field.name, fieldNameSpace(table.name, field), NAME_CHAR_WIDTH) }}</text>
                      <text
                         class="field-type"
-                        :class="typeClass(field.type)"
+                        :class="columnTypeClass(field.type)"
                         :x="boxes[table.name]?.width - BOX_PADDING"
                         :y="ROW_HEIGHT / 2"
                         text-anchor="end"
@@ -268,6 +268,7 @@ import BaseToolbarOverflow from '@/components/BaseToolbarOverflow.vue';
 import { useFillHeight } from '@/composables/useFillHeight';
 import Application from '@/ipc-api/Application';
 import Schema from '@/ipc-api/Schema';
+import { columnTypeClass } from '@/libs/columnType';
 import { iconMarkup, iconMasksMarkup } from '@/libs/icons';
 import {
    BOX_PADDING,
@@ -373,8 +374,6 @@ const fieldKey = (table: string, field: SchemaDiagramField) => {
    if (field.key === 'uni') return 'uni';
    return '';
 };
-
-const typeClass = (type: string) => `type-${(type || '').toLowerCase().replaceAll(' ', '_').replaceAll('"', '')}`;
 
 /** Width available for the type label: at most half of the row */
 const typeSpace = (table: string) => {

@@ -54,7 +54,7 @@
                v-if="editing !== column.field"
                class="cell-content"
                :class="[
-                  column.field === 'type' ? typeClass : '',
+                  column.field === 'type' ? columnTypeClass(type.name) : '',
                   {'cell-placeholder': !cellValue(column.field) && column.placeholder}
                ]"
                :title="cellValue(column.field)"
@@ -98,6 +98,7 @@ import { computed, nextTick, onMounted, PropType, Ref, ref } from 'vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
+import { columnTypeClass } from '@/libs/columnType';
 import { cleanLength, joinFullType, splitFullType } from '@/libs/typeLength';
 import { UserTypeColumn, UserTypeField, UserTypeItem } from '@/libs/userTypeItems';
 
@@ -133,8 +134,6 @@ const typeInfo = computed(() => catalogType(type.value.name));
 const typeName = computed(() => typeInfo.value?.name ?? type.value.name);
 /** User-defined types can be quoted or schema-qualified: shown as they are */
 const isIdentifier = computed(() => typeInfo.value?.group === 'user-defined' || /[".]/.test(type.value.name));
-const typeClass = computed(() => `type-${type.value.name.toLowerCase().replaceAll(' ', '_').replaceAll('"', '')}`);
-
 /** A type missing from the catalog (e.g. `timestamp(3) without time zone`) is kept as first option */
 const typeOptions = computed(() => typeInfo.value || !typeName.value
    ? props.dataTypes

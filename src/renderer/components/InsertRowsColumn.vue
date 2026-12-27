@@ -10,7 +10,7 @@
             >*</span>
          </div>
          <div class="insert-rows__type">
-            <span :class="typeClass">{{ field.type }}{{ fieldLength ? `(${fieldLength})` : '' }}</span>
+            <span :class="columnTypeClass(field.type)">{{ field.type }}{{ fieldLength ? `(${fieldLength})` : '' }}</span>
             <span v-if="field.key === 'pri'" class="insert-rows__badge insert-rows__badge--pk">PK</span>
             <span v-if="field.autoIncrement" class="insert-rows__badge">AI</span>
             <span
@@ -98,6 +98,7 @@ import { useI18n } from 'vue-i18n';
 
 import BaseSelect from '@/components/BaseSelect.vue';
 import InsertRowsValueInput from '@/components/InsertRowsValueInput.vue';
+import { columnTypeClass } from '@/libs/columnType';
 import { availableOrigins, ColumnOrigin, ColumnState, defaultHint, FOREIGN_GENERATOR, foreignGeneratorState, generatorOptions, isRequired } from '@/libs/insertRows';
 
 const { t } = useI18n();
@@ -115,8 +116,6 @@ const emit = defineEmits(['update:state']);
 
 const required = computed(() => isRequired(props.field));
 const isDimmed = computed(() => ['default', 'null'].includes(props.state.origin));
-
-const typeClass = computed(() => `type-${props.field.type.toLowerCase().replaceAll(' ', '_').replaceAll('"', '')}`);
 
 const originLabels: Record<ColumnOrigin, () => string> = {
    default: () => t('database.originDefault'),

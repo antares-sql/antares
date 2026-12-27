@@ -135,7 +135,7 @@
                                     {{ column.fileColumn || '—' }}
                                  </div>
                                  <div class="table-file__type cut-text" :title="preview.columns[i].type">
-                                    <span :class="typeClass(preview.columns[i].type)">{{ preview.columns[i].type }}</span>
+                                    <span :class="columnTypeClass(preview.columns[i].type)">{{ preview.columns[i].type }}</span>
                                  </div>
                               </th>
                               <td>
@@ -250,6 +250,7 @@ import { useFocusTrap } from '@/composables/useFocusTrap';
 import Application from '@/ipc-api/Application';
 import Schema from '@/ipc-api/Schema';
 import Tables from '@/ipc-api/Tables';
+import { columnTypeClass } from '@/libs/columnType';
 import { progressiveName } from '@/libs/progressiveName';
 import { columnProblems, proposeColumns, ProposedColumn } from '@/libs/tableFromImport';
 import { useNotificationsStore } from '@/stores/notifications';
@@ -315,8 +316,6 @@ const canCreate = computed(() => !!preview.value && (isNative.value || !!columns
    !error.value && !isLoading.value && !isCreating.value && !!tableName.value.trim());
 
 const typeInfo = (name: string) => dataTypes.value.flatMap(group => group.types).find(type => type.name === name);
-/** Colors of the types, as in the other grids */
-const typeClass = (type: string) => `type-${type.toLowerCase().replace(/\(.*$/, '').replaceAll(' ', '_')}`;
 const takesLength = (name: string) => !!typeInfo(name)?.length;
 /** A type without a length drops it */
 const fitLength = (column: ProposedColumn) => {

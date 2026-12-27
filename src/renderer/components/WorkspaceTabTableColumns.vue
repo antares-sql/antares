@@ -36,7 +36,7 @@
                :class="`key-${field.key}`"
             />
             <span class="cut-text">{{ field.name }}</span>
-            <small class="workspace-table-columns-type" :class="typeClass(field.type)">{{ field.type }}</small>
+            <small class="workspace-table-columns-type" :class="columnTypeClass(field.type)">{{ field.type }}</small>
          </label>
          <div v-if="!shownFields.length" class="workspace-table-columns-empty text-muted">
             {{ t('database.noColumnsFound') }}
@@ -70,6 +70,7 @@ import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
+import { columnTypeClass } from '@/libs/columnType';
 import { columnsToHideAll } from '@/libs/tableColumns';
 
 const { t } = useI18n();
@@ -96,8 +97,6 @@ const shownFields = computed(() => {
    const term = search.value.trim().toLowerCase();
    return term ? props.fields.filter(field => field.name.toLowerCase().includes(term)) : props.fields;
 });
-
-const typeClass = (type: string) => type ? `type-${type.toLowerCase().replaceAll(' ', '_').replaceAll('"', '')}` : '';
 
 const toggle = (name: string) => {
    hidden.value = hiddenSet.value.has(name)

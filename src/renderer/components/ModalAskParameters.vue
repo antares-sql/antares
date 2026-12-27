@@ -39,7 +39,7 @@
                            v-if="parameter.type"
                            :title="`${parameter.type} ${parameter.length}`"
                            class="input-group-addon field-type cut-text"
-                           :class="typeClass(parameter.type)"
+                           :class="columnTypeClass(parameter.type)"
                         >
                            {{ parameter.type }} {{ wrapNumber(parameter.length) }}
                         </span>
@@ -61,6 +61,7 @@ import { useI18n } from 'vue-i18n';
 import ConfirmModal from '@/components/BaseConfirmModal.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import { useFilters } from '@/composables/useFilters';
+import { columnTypeClass } from '@/libs/columnType';
 
 const { t } = useI18n();
 
@@ -78,12 +79,6 @@ const values: Ref<Record<string, string>> = ref({});
 const inParameters = computed(() => {
    return props.localRoutine.parameters.filter(param => param.context === 'IN');
 });
-
-const typeClass = (type: string) => {
-   if (type)
-      return `type-${type.toLowerCase().replaceAll(' ', '_').replaceAll('"', '')}`;
-   return '';
-};
 
 const runRoutine = () => {
    const typed = inParameters.value.map((param, i) => values.value[`${i}-${param.name}`]);

@@ -88,7 +88,7 @@
          <span
             v-if="!isInlineEditor.type"
             class="cell-content text-left"
-            :class="typeClass(localRow.type)"
+            :class="columnTypeClass(localRow.type)"
             @dblclick="editON($event, typeOption(localRow.type), 'type')"
          >
             {{ localRow.type }}
@@ -321,6 +321,7 @@ import BaseSelect from '@/components/BaseSelect.vue';
 import WorkspaceTabPropsTableDefaultModal from '@/components/WorkspaceTabPropsTableDefaultModal.vue';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { DefaultPatch } from '@/libs/columnDefault';
+import { columnTypeClass } from '@/libs/columnType';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
@@ -416,12 +417,6 @@ const typeOption = (type: string) => {
 };
 
 const isUserType = computed(() => fieldType.value.group === 'user-defined' || localRow.value.type?.includes('"'));
-
-const typeClass = (type: string) => {
-   if (type)
-      return `type-${type.toLowerCase().replaceAll(' ', '_').replaceAll('"', '')}`;
-   return '';
-};
 
 const initLocalRow = () => {
    Object.keys(localRow.value).forEach(key => {
