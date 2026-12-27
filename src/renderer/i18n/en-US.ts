@@ -588,6 +588,7 @@ export const enUS = {
       noResultsPresent: 'No results present',
       sqlExportOptions: 'SQL export options',
       targetTable: 'Target table',
+      includeAutoIncrement: 'Include auto increment ({columns})',
       switchDatabase: 'Switch the database',
       searchSchemasAndElements: 'Search schemas and elements',
       searchSchemasAndElementsHint: 'Use schema.element to search elements of a schema',

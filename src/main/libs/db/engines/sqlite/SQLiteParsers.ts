@@ -61,8 +61,18 @@ export function findAutoIncrementColumn (statement: string, columns: { name: str
    const code = (statement ?? '').replace(/'(?:[^']|'')*'|--[^\n]*|\/\*[\s\S]*?\*\//g, '');
    if (!/\bAUTOINCREMENT\b/i.test(code)) return null;
 
+   return integerPrimaryKey(columns);
+}
+
+const integerPrimaryKey = (columns: { name: string; type: string; pk: number }[]) => {
    const primary = columns.filter(column => Number(column.pk) > 0);
    return primary.length === 1 && primary[0].type.toUpperCase() === 'INTEGER' ? primary[0].name : null;
+};
+
+/** The INTEGER PRIMARY KEY of a table: an alias of the rowid, numbered when left out also without AUTOINCREMENT */
+export function findRowidColumn (statement: string, columns: { name: string; type: string; pk: number }[]): string | null {
+   const isWithoutRowid = /\bWITHOUT\s+ROWID\b[^)]*$/i.test(statement ?? '');
+   return statement && !isWithoutRowid ? integerPrimaryKey(columns) : null;
 }
 
 /**

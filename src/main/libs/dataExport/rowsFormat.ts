@@ -11,6 +11,8 @@ export interface RowsFormatOptions {
    client: ClientCode;
    csvOptions?: ExportRowsArgs['csvOptions'];
    sqlOptions?: ExportRowsArgs['sqlOptions'];
+   /** Positions of the columns left out */
+   omitColumns?: number[];
 }
 
 /**
@@ -31,6 +33,8 @@ export async function * formatBatches (batches: AsyncIterable<RowsBatch>, option
       fields ??= Object.fromEntries(batch.fields.map((field, i) => [aliases[i], { type: field.type, datePrecision: field.length }]));
       if (!batch.rows.length) continue;
       const rows = arrayRowsToObjects(batch.rows, aliases);
+      for (const position of options.omitColumns ?? [])
+         for (const row of rows) delete row[aliases[position]];
       const first = written === 0;
 
       switch (options.type) {

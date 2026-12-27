@@ -14,7 +14,7 @@ import { useTasksStore } from '@/stores/tasks';
 export type RowsExportFormat = ExportFormat | 'parquet';
 
 /** The format: what the main process needs besides the rows (name of the table, CSV and SQL options) */
-export type RowsExportOptions = Pick<RowsExportParams, 'table' | 'csvOptions' | 'sqlOptions'>;
+export type RowsExportOptions = Pick<RowsExportParams, 'table' | 'csvOptions' | 'sqlOptions' | 'omitColumns'>;
 
 const FILTERS: Record<RowsExportFormat, string> = {
    csv: 'CSV',

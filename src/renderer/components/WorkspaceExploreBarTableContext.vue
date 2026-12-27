@@ -223,6 +223,7 @@
          :total="rowsTotal"
          :table="selectedTable.name"
          :sql-chunks="!!customizations.exportByChunks"
+         :auto-increment="autoIncrement"
          @confirm="confirmExport"
          @hide="closeContext"
       />
@@ -230,6 +231,7 @@
 </template>
 
 <script setup lang="ts">
+import { TableField } from 'common/interfaces/antares';
 import { FavoriteTable } from 'common/interfaces/favorites';
 import { isTableExcluded, resolveAiPolicy } from 'common/libs/aiPolicy';
 import { uidGen } from 'common/libs/uidGen';
@@ -246,6 +248,7 @@ import { RowsExportFormat, useRowsExport } from '@/composables/useRowsExport';
 import Application from '@/ipc-api/Application';
 import Tables from '@/ipc-api/Tables';
 import { isAiAllowed } from '@/libs/ai/agentSettings';
+import { omittableColumns, readColumns } from '@/libs/autoIncrement';
 import { copyText } from '@/libs/copyText';
 import { ExportChoice, ExportTotal, isLargeExport, rowsFormats } from '@/libs/exportRows';
 import { isFavorite, toggleFavorite } from '@/libs/favoriteTables';
@@ -406,6 +409,9 @@ const showTableExportModal = () => {
 const { exportAll } = useRowsExport(selectedWorkspace.value);
 /** The export dialog is open, for this format */
 const exportFormat = ref<RowsExportFormat>(null);
+/** Columns of the table, read for the SQL INSERT: the auto increment ones can be left out */
+const exportColumns = ref<TableField[]>([]);
+const autoIncrement = computed(() => omittableColumns(exportColumns.value).map(position => exportColumns.value[position].name));
 
 const exportFormats = computed((): { value: RowsExportFormat; label: string }[] => [
    ...rowsFormats(t('application.phpArray')),
@@ -418,16 +424,20 @@ const rowsTotal = computed((): ExportTotal | null => {
    return rows > 0 ? { count: rows, estimate: true, capped: false } : null;
 });
 
-const exportRows = (format: RowsExportFormat) => {
-   const hasOptions = format === 'csv' || (format === 'sql' && customizations.value.exportByChunks);
+const exportRows = async (format: RowsExportFormat) => {
+   if (format === 'sql') exportColumns.value = await readColumns(selectedWorkspace.value, tableTarget.value);
+   const hasOptions = format === 'csv' || (format === 'sql' && (customizations.value.exportByChunks || autoIncrement.value.length > 0));
    if (hasOptions || isLargeExport(rowsTotal.value)) exportFormat.value = format;
    else confirmExport({ all: true }, format);
 };
 
-const confirmExport = ({ csvOptions, sqlOptions }: ExportChoice, format = exportFormat.value) => {
+const confirmExport = ({ csvOptions, sqlOptions, omitAutoIncrement }: ExportChoice, format = exportFormat.value) => {
    const { schema, table } = tableTarget.value;
+   const columns = omitAutoIncrement
+      ? exportColumns.value.map(column => column.name).filter(name => !autoIncrement.value.includes(name))
+      : undefined;
    closeContext();
-   exportAll(table, format, { tabUid: uidGen('T'), source: { type: 'table', schema, table } }, { table: sqlOptions?.targetTable || table, csvOptions, sqlOptions });
+   exportAll(table, format, { tabUid: uidGen('T'), source: { type: 'table', schema, table, columns } }, { table: sqlOptions?.targetTable || table, csvOptions, sqlOptions });
 };
 
 const copyName = (name: string) => {

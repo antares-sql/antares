@@ -65,4 +65,6 @@ export interface RowsExportParams extends ParquetExportParams {
    table: string;
    csvOptions?: ExportRowsArgs['csvOptions'];
    sqlOptions?: ExportRowsArgs['sqlOptions'];
+   /** Positions of the columns of the source left out of the file */
+   omitColumns?: number[];
 }

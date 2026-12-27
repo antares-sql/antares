@@ -14,7 +14,7 @@ import { failedStatement } from '../db/core/scriptError';
 import { SQLiteConnections, SQLiteParams } from '../db/engines/sqlite/SQLiteConnections';
 import { SQLiteDdl } from '../db/engines/sqlite/SQLiteDdl';
 import { SQLiteDialect } from '../db/engines/sqlite/SQLiteDialect';
-import { findAutoIncrementColumn, mapSQLitePragmas, normalizeIntegers, parseDeclaredType, parseGeneratedColumns, parseIndexWhere, parseTrigger, parseViewSelect, sqliteErrorHints, VARIABLE_PRAGMAS } from '../db/engines/sqlite/SQLiteParsers';
+import { findAutoIncrementColumn, findRowidColumn, mapSQLitePragmas, normalizeIntegers, parseDeclaredType, parseGeneratedColumns, parseIndexWhere, parseTrigger, parseViewSelect, sqliteErrorHints, VARIABLE_PRAGMAS } from '../db/engines/sqlite/SQLiteParsers';
 import { BaseClient } from './BaseClient';
 
 export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfigCapability, TableDdlCapability, StreamRowsCapability, ExplainCapability, AttachDatabasesCapability {
@@ -234,6 +234,7 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
       const fields = xfields.filter(field => Number(field.hidden) !== 1);
       const { rows: [definition] } = await this.raw<antares.QueryResult<{ sql: string }>>(`SELECT sql FROM ${this._id(schema)}.sqlite_master WHERE type = 'table' AND name = ${this._str(table)}`, { split: false });
       const autoIncrementColumn = findAutoIncrementColumn(definition?.sql, fields);
+      const rowidColumn = autoIncrementColumn ? null : findRowidColumn(definition?.sql, fields);
       const generated = fields.some(field => Number(field.hidden) > 1) ? parseGeneratedColumns(definition?.sql) : {};
 
       return fields.map(field => {
@@ -263,6 +264,7 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
             autoIncrement: field.name === autoIncrementColumn,
             onUpdate: null as null,
             comment: '',
+            ...field.name === rowidColumn ? { isIdentity: true } : {},
             ...Number(field.hidden) > 1
                ? { generated: generated[field.name] ?? '', generatedStorage: Number(field.hidden) === 3 ? 'STORED' as const : 'VIRTUAL' as const }
                : {}

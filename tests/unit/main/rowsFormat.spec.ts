@@ -38,6 +38,13 @@ describe('formatBatches', () => {
       expect(await format('sql', 2, { sqlOptions })).toBe(expected);
    });
 
+   it('leaves out the columns at the given positions, also with a repeated name', async () => {
+      const sqlOptions = { sqlInsertAfter: 2, sqlInsertDivider: 'rows' as const, targetTable: '' };
+      const content = objects.map(({ id, name }) => ({ id, name }));
+      const expected = formatRows({ type: 'sql', content, table: 'people', client: 'mysql', fields: fieldsInfo, sqlOptions });
+      expect(await format('sql', 2, { sqlOptions, omitColumns: [2] })).toBe(expected);
+   });
+
    it('writes CSV with the options of the dialog', async () => {
       const csvOptions = { header: false, fieldDelimiter: ',', linesTerminator: '\\r\\n', stringDelimiter: 'single' };
       const expected = formatRows({ type: 'csv', content: objects, table: 'people', csvOptions });

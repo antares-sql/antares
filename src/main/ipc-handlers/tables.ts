@@ -454,7 +454,7 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
    /** All the rows, not only the ones in the grid, in the formats the grid writes */
    handle('export-rows', (params: RowsExportParams & { uid: string; taskId?: string }) => {
       const client = requireCapability(connections[params.uid], 'streamRows');
-      const format = { type: params.format, table: params.table, client: client._client, csvOptions: params.csvOptions, sqlOptions: params.sqlOptions };
+      const format = { type: params.format, table: params.table, client: client._client, csvOptions: params.csvOptions, sqlOptions: params.sqlOptions, omitColumns: params.omitColumns };
       return exportTask('export-rows', params, (query, options) => writeRowsFile(client.streamRows(query), params.file, format, options));
    });
 

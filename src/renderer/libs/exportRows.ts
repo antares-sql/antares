@@ -46,6 +46,8 @@ export interface ExportChoice {
    all: boolean;
    csvOptions?: ExportRowsArgs['csvOptions'];
    sqlOptions?: ExportRowsArgs['sqlOptions'];
+   /** SQL INSERT without the auto increment columns: the database numbers the new rows */
+   omitAutoIncrement?: boolean;
 }
 
 /** Above it, the export of all the rows can take time and disk space: said once, in the export dialog */

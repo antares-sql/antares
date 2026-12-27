@@ -436,6 +436,7 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
          column_comment: string;
          /** PostgreSQL 12+ */
          generation_expression?: string;
+         is_identity: 'YES' | 'NO';
          attgenerated: string | null;
       }
       /* eslint-enable camelcase */
@@ -503,6 +504,7 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
             autoIncrement: false,
             onUpdate: null as null,
             comment: field.column_comment,
+            ...field.is_identity === 'YES' ? { isIdentity: true } : {},
             ...field.attgenerated
                ? { generated: field.generation_expression, generatedStorage: field.attgenerated === 'v' ? 'VIRTUAL' as const : 'STORED' as const }
                : {}

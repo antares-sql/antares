@@ -93,10 +93,10 @@
             </div>
          </div>
 
+         <div v-if="format === 'sql' && (sqlChunks || autoIncrement.length)" class="h6 mt-2 mb-2">
+            {{ t('database.sqlExportOptions') }}
+         </div>
          <div v-if="format === 'sql' && sqlChunks" class="columns">
-            <div class="column col-12 h6 mt-2 mb-2">
-               {{ t('database.sqlExportOptions') }}
-            </div>
             <label class="column col-12 mb-2 cut-text">{{ t('database.targetTable') }}</label>
             <div class="column col-12">
                <input
@@ -124,6 +124,16 @@
                   :options="[{ value: 'bytes', label: 'KiB' }, { value: 'rows', label: t('database.row', 2) }]"
                />
             </div>
+         </div>
+         <div
+            v-if="format === 'sql' && autoIncrement.length"
+            class="form-group"
+            :class="{'mt-2': sqlChunks}"
+         >
+            <label class="form-checkbox" @click.prevent="includeAutoIncrement = !includeAutoIncrement">
+               <input type="checkbox" :checked="includeAutoIncrement">
+               <i class="form-icon" /> {{ t('database.includeAutoIncrement', { columns: autoIncrement.join(', ') }) }}
+            </label>
          </div>
       </template>
    </ConfirmModal>
@@ -155,7 +165,9 @@ const props = defineProps({
    total: { type: Object as PropType<ExportTotal>, default: null },
    table: { type: String, default: '' },
    /** The SQL INSERT can be split (engines with `exportByChunks`) */
-   sqlChunks: { type: Boolean, default: false }
+   sqlChunks: { type: Boolean, default: false },
+   /** Names of the auto increment columns, which the SQL INSERT can leave out */
+   autoIncrement: { type: Array as PropType<string[]>, default: () => [] as string[] }
 });
 
 const emit = defineEmits<{(e: 'confirm', choice: ExportChoice): void;
@@ -169,6 +181,7 @@ const settingsStore = useSettingsStore();
 const all = ref(props.format === 'parquet' || props.shown === null || !!props.total);
 const csvOptions = ref({ ...settingsStore.csvOptions });
 const sqlOptions = ref({ sqlInsertAfter: 250, sqlInsertDivider: 'bytes' as 'bytes' | 'rows', targetTable: '' });
+const includeAutoIncrement = ref(true);
 
 const allRowsLabel = computed(() => {
    const { count, estimate, capped } = props.total;
@@ -185,7 +198,8 @@ const confirm = () => {
    emit('confirm', {
       all: all.value,
       csvOptions: props.format === 'csv' ? { ...csvOptions.value } : undefined,
-      sqlOptions: props.format === 'sql' && props.sqlChunks ? { ...sqlOptions.value } : undefined
+      sqlOptions: props.format === 'sql' && props.sqlChunks ? { ...sqlOptions.value } : undefined,
+      omitAutoIncrement: props.format === 'sql' && props.autoIncrement.length > 0 && !includeAutoIncrement.value
    });
 };
 </script>

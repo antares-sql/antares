@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { findAutoIncrementColumn, normalizeIntegers, parseGeneratedColumns, parseIndexWhere, parseTrigger, parseViewSelect } from '../../../src/main/libs/db/engines/sqlite/SQLiteParsers';
+import { findAutoIncrementColumn, findRowidColumn, normalizeIntegers, parseGeneratedColumns, parseIndexWhere, parseTrigger, parseViewSelect } from '../../../src/main/libs/db/engines/sqlite/SQLiteParsers';
 
 describe('SQLite parseTrigger', () => {
    it.each([
@@ -76,6 +76,21 @@ describe('SQLite findAutoIncrementColumn', () => {
       expect(findAutoIncrementColumn('CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT)', columns)).toBeNull();
       expect(findAutoIncrementColumn('CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT DEFAULT \'AUTOINCREMENT\') -- AUTOINCREMENT', columns)).toBeNull();
       expect(findAutoIncrementColumn(undefined, columns)).toBeNull();
+   });
+});
+
+describe('SQLite findRowidColumn', () => {
+   const columns = [{ name: 'id', type: 'INTEGER', pk: 1 }, { name: 'name', type: 'TEXT', pk: 0 }];
+
+   it('finds the INTEGER PRIMARY KEY, numbered by the database', () => {
+      expect(findRowidColumn('CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT)', columns)).toBe('id');
+   });
+
+   it('ignores other keys, tables without rowid and views', () => {
+      expect(findRowidColumn('CREATE TABLE t (id INT PRIMARY KEY)', [{ name: 'id', type: 'INT', pk: 1 }])).toBeNull();
+      expect(findRowidColumn('CREATE TABLE t (a INTEGER, b INTEGER, PRIMARY KEY (a, b))', [{ name: 'a', type: 'INTEGER', pk: 1 }, { name: 'b', type: 'INTEGER', pk: 2 }])).toBeNull();
+      expect(findRowidColumn('CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT) WITHOUT ROWID', columns)).toBeNull();
+      expect(findRowidColumn(undefined, columns)).toBeNull();
    });
 });
 

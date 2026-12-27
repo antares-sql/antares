@@ -236,6 +236,7 @@
             :total="exportTotal"
             :table="exportRequest.table"
             :sql-chunks="!!customizations.exportByChunks"
+            :auto-increment="exportRequest.autoIncrement.map(position => exportedFields[position]?.alias || exportedFields[position]?.name)"
             @confirm="confirmExport"
             @hide="exportRequest = null"
          />
@@ -298,6 +299,7 @@ import { useColumnWidths } from '@/composables/useColumnWidths';
 import { useFillHeight } from '@/composables/useFillHeight';
 import { RowsExportFormat, RowsExportOptions } from '@/composables/useRowsExport';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
+import { autoIncrementColumns } from '@/libs/autoIncrement';
 import { cellText } from '@/libs/cellText';
 import { fieldForKey } from '@/libs/charts/chartFields';
 import { canCopyValues, columnValues, ColumnValuesFormat } from '@/libs/columnValues';
@@ -385,8 +387,8 @@ const scrollElement = ref(null);
 const rowHeight = ref(23);
 const selectedField = ref(null);
 const isEditingRow = ref(false);
-/** The export dialog is open, for this format */
-const exportRequest: Ref<{ format: RowsExportFormat; table: string } | null> = ref(null);
+/** The export dialog is open, for this format. `autoIncrement`: positions in the exported columns */
+const exportRequest: Ref<{ format: RowsExportFormat; table: string; autoIncrement: number[] } | null> = ref(null);
 
 const workspaceSchema = computed(() => getWorkspace(props.connUid).breadcrumbs.schema);
 const workspaceClient = computed(() => getWorkspace(props.connUid).client);
@@ -1207,6 +1209,9 @@ const getExportableRows = (rows: any[] = sortedResults.value) => rows.map((row: 
    return clonedRow;
 });
 
+/** Columns of the exports, in the order of the result */
+const exportedFields = computed(() => fields.value.filter(field => !hiddenSet.value.has(field.name)));
+
 const getExportableFields = () => {
    const exportable = JSON.parse(JSON.stringify(fieldsObj.value)) as {
       [key: string]: { type: string; datePrecision: number };
@@ -1240,27 +1245,32 @@ const exportTotal = computed((): ExportTotal | null => {
  * (CSV, SQL INSERT split by the engine): otherwise the file is written at once. Parquet always writes all the rows,
  * the dialog only warns about a large export
  */
-const downloadTable = (format: RowsExportFormat, table: string) => {
+const downloadTable = async (format: RowsExportFormat, table: string) => {
    if (!sortedResults.value) return;
+
+   const autoIncrement = format === 'sql' ? await autoIncrementColumns(props.connUid, exportedFields.value) : [];
 
    const needsDialog = format === 'parquet'
       ? isLargeExport(exportTotal.value)
-      : format === 'csv' || (format === 'sql' && customizations.value.exportByChunks) || !!exportTotal.value;
-   if (needsDialog) exportRequest.value = { format, table };
-   else confirmExport({ all: format === 'parquet' }, { format, table });
+      : format === 'csv' || (format === 'sql' && (customizations.value.exportByChunks || autoIncrement.length > 0)) || !!exportTotal.value;
+   if (needsDialog) exportRequest.value = { format, table, autoIncrement };
+   else confirmExport({ all: format === 'parquet' }, { format, table, autoIncrement });
 };
 
 const confirmExport = (choice: ExportChoice, request = exportRequest.value) => {
    exportRequest.value = null;
    const { format, table } = request;
+   const omitted = choice.omitAutoIncrement ? request.autoIncrement : [];
    if (format === 'parquet' || choice.all) {
-      emit('export-all', format, { table: choice.sqlOptions?.targetTable || table, csvOptions: choice.csvOptions, sqlOptions: choice.sqlOptions });
+      emit('export-all', format, { table: choice.sqlOptions?.targetTable || table, csvOptions: choice.csvOptions, sqlOptions: choice.sqlOptions, omitColumns: omitted });
       return;
    }
 
+   const omittedFields = omitted.map(position => exportedFields.value[position]);
+   const omittedKeys = new Set(Object.keys(fieldsObj.value).filter(key => omittedFields.includes(fieldsObj.value[key])));
    exportRows({
       type: format,
-      content: getExportableRows(),
+      content: omitColumns(getExportableRows(), omittedKeys),
       fields: getExportableFields(),
       client: workspaceClient.value,
       table,

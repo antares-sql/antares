@@ -568,6 +568,7 @@ export const itIT = {
       noResultsPresent: 'Nessun risultato presente',
       sqlExportOptions: 'Opzioni di esportazione SQL',
       targetTable: 'Tabella di destinazione',
+      includeAutoIncrement: 'Includi auto increment ({columns})',
       switchDatabase: 'Cambia database',
       searchSchemasAndElements: 'Cerca schemi ed elementi',
       searchSchemasAndElementsHint: 'Usa schema.elemento per cercare gli elementi di uno schema',

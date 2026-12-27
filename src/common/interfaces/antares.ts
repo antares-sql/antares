@@ -184,6 +184,8 @@ export interface TableField {
    charset?: string;
    collation?: string;
    autoIncrement?: boolean;
+   /** The database numbers it without AUTO_INCREMENT: identity (PostgreSQL, Firebird), INTEGER PRIMARY KEY (SQLite) */
+   isIdentity?: boolean;
    isArray?: boolean;
    onUpdate?: string;
    comment?: string;
