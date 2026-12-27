@@ -4,6 +4,7 @@ import { analyzeScriptSchemas } from 'common/libs/scriptSchemas';
 
 import { DatabaseClient } from '../db/core/contracts';
 import { loadEngine } from '../db/EngineRegistry';
+import { textEncoding } from '../misc/textEncoding';
 import { listScripts, openScript } from './scriptFile';
 
 /** Dumps name their schema at the start */
@@ -26,5 +27,7 @@ export async function readScriptSchemas (client: DatabaseClient, type: ClientCod
       isWhole = false;
       break;
    }
-   return { ...analyzeScriptSchemas(Buffer.concat(chunks).toString('utf8'), type, { isWhole, defaultSchema }), entries };
+   const start = Buffer.concat(chunks);
+   const text = new TextDecoder(textEncoding(start)).decode(start);
+   return { ...analyzeScriptSchemas(text, type, { isWhole, defaultSchema }), entries };
 }
