@@ -1,6 +1,5 @@
 import { EventEmitter } from 'events';
 
-import { ipcLogger } from '../libs/misc/ipcLogger';
 import { TransferHandler, TransferHost } from './transferTask';
 
 /** The part of a worker thread used to run an export or an import */
@@ -23,7 +22,10 @@ export class LocalTransfer extends EventEmitter implements TransferWorker {
       super();
       this._handler = createTask({
          send: message => this.emit('message', message),
-         logError: content => ipcLogger({ content, cUid: '', level: 'error' }),
+         // In the log file, as the threads do: who started the task shows its error
+         logError: content => {
+            import('electron-log/main').then(({ default: log }) => log.error(content)).catch((): null => null);
+         },
          onClosed: () => null
       });
    }
