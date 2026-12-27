@@ -166,6 +166,11 @@ export class SQLServerDdl extends DdlGenerator {
    }
 
    createTable (params: antares.CreateTableParams): string {
+      return this.createTableStatements(params).join(';\n');
+   }
+
+   /** CREATE TABLE, then the statements for its indexes and its comments */
+   createTableStatements (params: antares.CreateTableParams): string[] {
       const { schema, fields, foreigns, indexes, checks = [], options } = params;
       const table = options.name;
       const definitions = [
@@ -180,7 +185,7 @@ export class SQLServerDdl extends DdlGenerator {
       if (options.comment) statements.push(this.comment(schema, table, null, options.comment, false));
       fields.filter(field => field.comment).forEach(field => statements.push(this.comment(schema, table, field.name, field.comment, false)));
 
-      return statements.join(';\n');
+      return statements;
    }
 
    /**

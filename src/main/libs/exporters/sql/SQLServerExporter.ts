@@ -22,6 +22,9 @@ const NUMBERS = [...EXACT_NUMBERS, 'int', 'smallint', 'tinyint', 'bit'];
 /** CLR types and sql_variant are dumped as their binary/text value */
 const AS_BINARY = ['hierarchyid', 'geography', 'geometry'];
 
+/** Created as in the table editor, the others with statements of their own */
+const ROW_INDEXES = ['CLUSTERED', 'NONCLUSTERED'];
+
 /** Rows buffered while the file is written */
 const HIGH_WATER_MARK = 1000;
 
@@ -103,7 +106,7 @@ export default class SQLServerExporter extends SqlExporter {
    async getCreateTable (tableName: string) {
       const ref = { schema: this.schemaName, table: tableName };
       const fields = await this._client.getTableColumns(ref);
-      const indexRows = await this._client.getTableIndexes(ref);
+      const indexRows = (await this._client.getTableIndexes(ref)).filter(row => ROW_INDEXES.includes(row.indexType));
       const indexes = indexRows.reduce((acc, row) => {
          const index = acc.find(i => i.name === row.name);
          if (index) index.fields.push(row.column);
@@ -120,7 +123,7 @@ export default class SQLServerExporter extends SqlExporter {
          this._postTablesSql += `${this._ddl.addForeignKey(this.targetSchema, tableName, foreign as antares.TableForeign)};\nGO\n`;
       }
 
-      const create = this._ddl.createTable({
+      const statements = this._ddl.createTableStatements({
          schema: this.targetSchema,
          fields: fields as unknown as antares.TableField[],
          indexes,
@@ -129,7 +132,39 @@ export default class SQLServerExporter extends SqlExporter {
          options: { name: tableName, comment: options.comment }
       });
 
-      return `${create};\nGO`;
+      // One batch each: an index that fails doesn't stop the others
+      return [...statements, ...await this._otherIndexes(tableName)].map(statement => `${statement};\nGO`).join('\n');
+   }
+
+   /** XML indexes, the primary ones first. A comment in place of the spatial and columnstore ones, that have options of their own */
+   private async _otherIndexes (tableName: string) {
+      const { rows } = await this._client.raw<antares.QueryResult<{ name: string; type: string; column: string; primary: string | null; use: string | null }>>(`
+         SELECT i.name, i.type_desc AS type, p.name AS [primary], x.secondary_type_desc AS [use],
+            (SELECT TOP 1 c.name FROM sys.index_columns ic JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+               WHERE ic.object_id = i.object_id AND ic.index_id = i.index_id ORDER BY ic.index_column_id) AS [column]
+         FROM sys.indexes i
+         LEFT JOIN sys.xml_indexes x ON x.object_id = i.object_id AND x.index_id = i.index_id
+         LEFT JOIN sys.indexes p ON p.object_id = x.object_id AND p.index_id = x.using_xml_index_id
+         WHERE i.object_id = OBJECT_ID(${this.quoteString(this._source(tableName))}) AND i.type > 2 AND i.is_hypothetical = 0
+         ORDER BY CASE WHEN p.name IS NULL THEN 0 ELSE 1 END, i.index_id
+      `);
+
+      const statements: string[] = [];
+      for (const index of rows) {
+         if (index.type === 'XML') {
+            const on = `INDEX ${this.quoteName(index.name)} ON ${this.qualified(tableName)} (${this.quoteName(index.column)})`;
+            statements.push(index.primary
+               ? `CREATE XML ${on} USING XML INDEX ${this.quoteName(index.primary)} FOR ${index.use}`
+               : `CREATE PRIMARY XML ${on}`);
+         }
+         else
+            this._skipIndex(tableName, index.name, index.type);
+      }
+      return statements;
+   }
+
+   private _skipIndex (table: string, index: string, type: string) {
+      this._postTablesSql += `${this.buildComment(`The index ${index} (${type}) of the table ${table} is not in this dump`)}\n`;
    }
 
    /** Columns with a value of their own: computed and rowversion columns can't be inserted */
