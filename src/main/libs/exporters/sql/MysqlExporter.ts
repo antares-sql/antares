@@ -105,6 +105,18 @@ export default class MysqlExporter extends SqlExporter {
       return rows as T[];
    }
 
+   /** Option includeSchema: the database with its charset and collation */
+   private async _createSchema () {
+      if (!this._options.includeSchema) return '';
+
+      const [schema] = await this._query<{ charset: string; collation: string }>(
+         `SELECT DEFAULT_CHARACTER_SET_NAME AS charset, DEFAULT_COLLATION_NAME AS collation FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = ${this.escapeAndQuote(this.schemaName)}`
+      );
+      const name = this.quoteName(this.targetSchema);
+      const defaults = schema ? ` DEFAULT CHARACTER SET ${schema.charset} COLLATE ${schema.collation}` : '';
+      return `\n\nCREATE DATABASE IF NOT EXISTS ${name}${this._compat ? portableCollations(defaults) : defaults};\nUSE ${name};`;
+   }
+
    async getSqlHeader () {
       let dump = await super.getSqlHeader();
 
@@ -117,7 +129,7 @@ SET TIME_ZONE='+00:00';
 SET UNIQUE_CHECKS=0;
 SET FOREIGN_KEY_CHECKS=0;
 SET SQL_MODE='${DUMP_SQL_MODE}';
-SET SQL_NOTES=0;`;
+SET SQL_NOTES=0;` + await this._createSchema();
       }
 
       dump += `
@@ -134,7 +146,7 @@ SET NAMES utf8mb4;
 /*!40101 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */;
 /*!40111 SET @OLD_SQL_NOTES=@@SQL_NOTES, SQL_NOTES=0 */;`;
 
-      return dump;
+      return dump + await this._createSchema();
    }
 
    async getFooter () {

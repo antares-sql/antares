@@ -189,7 +189,8 @@ for (const engine of getTestEngines().filter(e => getEngine(e.name).createExport
          if (isPg) await client.raw('SET search_path = \'\'');
          for (const sql of serverScenario.checks) {
             const { rows } = await client.raw(sql.replaceAll('{schema}', schema));
-            results.push(JSON.parse(JSON.stringify(rows)));
+            // The definitions of the catalog have the name of the schema
+            results.push(JSON.parse(JSON.stringify(rows).replaceAll(schema, '{schema}')));
          }
          return results;
       };
@@ -234,9 +235,7 @@ for (const engine of getTestEngines().filter(e => getEngine(e.name).createExport
          exporter.run().catch((): null => null);
          await exported;
 
-         // PostgreSQL dumps use schema-qualified names: the import recreates the source schema
-         const target = isPg ? SRC : DST;
-         if (isPg) await client.raw(`DROP SCHEMA ${SRC} CASCADE`);
+         const target = DST;
 
          // Import, with a client configured like the import worker does
          const importClient = createClient({
@@ -256,6 +255,9 @@ for (const engine of getTestEngines().filter(e => getEngine(e.name).createExport
 
          for (const sql of scenario.after ?? [])
             await client.raw(sql.replaceAll('{schema}', target));
+
+         // The dump has DROP statements: none of them touches the source schema
+         expect(await runChecks(SRC)).toEqual(expected);
       }, 60000);
 
       it('deletes the partial file when cancelled', async () => {

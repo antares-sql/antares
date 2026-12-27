@@ -21,8 +21,9 @@ export class PostgreSQLTypes {
       return `"${name.replaceAll('"', '""')}"`;
    }
 
+   /** Without a schema, the name for the current one (SQL dumps) */
    qualified (schema: string, name: string): string {
-      return `${this.identifier(schema)}.${this.identifier(name)}`;
+      return schema ? `${this.identifier(schema)}.${this.identifier(name)}` : this.identifier(name);
    }
 
    private _literal (value: string): string {

@@ -169,7 +169,7 @@ export interface SchedulersCapability {
 }
 
 export interface UserTypesCapability {
-   getUserTypeInformations (params: { schema: string; userType: string; qualifyTypes?: boolean }): Promise<antares.UserTypeDetails>;
+   getUserTypeInformations (params: { schema: string; userType: string }): Promise<antares.UserTypeDetails>;
    createUserType (params: antares.UserTypeDetails): Promise<void>;
    alterUserType (params: antares.AlterUserTypeParams): Promise<void>;
    dropUserType (params: { schema: string; userType: string }): Promise<void>;

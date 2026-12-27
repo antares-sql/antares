@@ -44,6 +44,44 @@ export function moduleBody (definition: string): string {
    return definition.trim();
 }
 
+/**
+ * The definition of a module (CREATE VIEW/PROCEDURE/FUNCTION/TRIGGER) in another schema: changes the names of its
+ * header, the one of the module and the one of the table of a trigger. The body stays as it is.
+ * `schema` is quoted.
+ */
+export function moveModule (definition: string, schema: string): string {
+   const tokens: { text: string; start: number; end: number }[] = [];
+   for (const { type, start, end } of scanSql(definition, 'mssql')) {
+      if (type === 'comment') continue;
+      if (type !== 'code') {
+         tokens.push({ text: definition.slice(start, end), start, end });
+         continue;
+      }
+      for (const match of definition.slice(start, end).matchAll(/[\p{L}_#@][\p{L}\p{N}_@#$]*|[^\s]/gu))
+         tokens.push({ text: match[0], start: start + match.index, end: start + match.index + match[0].length });
+   }
+
+   const word = (i: number) => tokens[i]?.text.toUpperCase();
+   /** Index after a name with one or more parts */
+   const nameEnd = (i: number) => {
+      while (word(i + 1) === '.') i += 2;
+      return i + 1;
+   };
+
+   const kind = tokens.findIndex((_, i) => /^(VIEW|PROC|PROCEDURE|FUNCTION|TRIGGER)$/.test(word(i)));
+   if (kind === -1) return definition;
+
+   const names = [kind + 1];
+   const next = nameEnd(kind + 1);
+   if (word(kind) === 'TRIGGER' && word(next) === 'ON') names.push(next + 1);
+
+   // From the last one, to keep the positions of the others
+   return names.reverse().reduce((sql, first) => {
+      const last = tokens[nameEnd(first) - 1];
+      return last ? `${sql.slice(0, tokens[first].start)}${schema}.${sql.slice(last.start)}` : sql;
+   }, definition);
+}
+
 /** Default constraint definitions are stored wrapped in parentheses: ((0)), (getdate()), (N'x') */
 export function unwrapDefault (definition: string | null): string | null {
    if (definition == null) return null;

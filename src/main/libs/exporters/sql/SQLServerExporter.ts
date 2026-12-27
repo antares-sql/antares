@@ -4,6 +4,7 @@ import sql = require('mssql');
 
 import { SQLServerClient } from '../../clients/SQLServerClient';
 import { SQLServerDdl } from '../../db/engines/sqlserver/SQLServerDdl';
+import { moveModule } from '../../db/engines/sqlserver/SQLServerParsers';
 import { convertRow } from '../../db/engines/sqlserver/SQLServerValues';
 import { DataColumn, NUMERIC_LITERAL, SqlExporter } from './SqlExporter';
 
@@ -28,6 +29,7 @@ const HIGH_WATER_MARK = 1000;
  * T-SQL dump: every statement ends with a GO batch separator (the importer runs one batch at a time,
  * CREATE VIEW/PROCEDURE/FUNCTION/TRIGGER must be alone in their batch). Foreign keys are created after
  * all the tables, identity values are inserted with IDENTITY_INSERT.
+ * Names are always qualified, a session has no current schema: the dump goes in the one of the option targetSchema.
  */
 export default class SQLServerExporter extends SqlExporter {
    protected _client: SQLServerClient;
@@ -55,7 +57,13 @@ export default class SQLServerExporter extends SqlExporter {
       return this._client.dialect.quoteString(value);
    }
 
+   /** Name written in the dump */
    qualified (name: string) {
+      return `${this.quoteName(this.targetSchema)}.${this.quoteName(name)}`;
+   }
+
+   /** Name of the object to read */
+   private _source (name: string) {
       return `${this.quoteName(this.schemaName)}.${this.quoteName(name)}`;
    }
 
@@ -73,8 +81,9 @@ export default class SQLServerExporter extends SqlExporter {
       let dump = await super.getSqlHeader();
       dump += '\n\n\nSET ANSI_NULLS ON;\nSET QUOTED_IDENTIFIER ON;\nGO\n\n';
 
-      if (this.schemaName !== 'dbo')
-         dump += `IF SCHEMA_ID(${this.quoteString(this.schemaName)}) IS NULL EXEC (${this.quoteString(`CREATE SCHEMA ${this.quoteName(this.schemaName)}`)});\nGO\n`;
+      // Not only when asked: the names of the dump need it
+      if (this._options.includeSchema !== false && this.targetSchema !== 'dbo')
+         dump += `IF SCHEMA_ID(${this.quoteString(this.targetSchema)}) IS NULL EXEC (${this.quoteString(`CREATE SCHEMA ${this.quoteName(this.targetSchema)}`)});\nGO\n`;
 
       return dump;
    }
@@ -106,11 +115,13 @@ export default class SQLServerExporter extends SqlExporter {
 
       // Foreign keys: after all the tables, whose order doesn't follow the references
       const keys = await this._client.getKeyUsage(ref);
-      for (const key of keys)
-         this._postTablesSql += `${this._ddl.addForeignKey(this.schemaName, tableName, { ...key, table: tableName } as antares.TableForeign)};\nGO\n`;
+      for (const key of keys) {
+         const foreign = { ...key, table: tableName, refSchema: key.refSchema === this.schemaName ? this.targetSchema : key.refSchema };
+         this._postTablesSql += `${this._ddl.addForeignKey(this.targetSchema, tableName, foreign as antares.TableForeign)};\nGO\n`;
+      }
 
       const create = this._ddl.createTable({
-         schema: this.schemaName,
+         schema: this.targetSchema,
          fields: fields as unknown as antares.TableField[],
          indexes,
          foreigns: [],
@@ -127,7 +138,7 @@ export default class SQLServerExporter extends SqlExporter {
          this._columns.set(tableName, this._client.raw<antares.QueryResult<ColumnInfo>>(`
             SELECT c.name, COALESCE(TYPE_NAME(c.system_type_id), TYPE_NAME(c.user_type_id)) AS type, c.scale, c.is_identity AS isIdentity
             FROM sys.columns c
-            WHERE c.object_id = OBJECT_ID(${this.quoteString(this.qualified(tableName))})
+            WHERE c.object_id = OBJECT_ID(${this.quoteString(this._source(tableName))})
             AND c.is_computed = 0 AND c.system_type_id <> 189 -- rowversion
             ORDER BY c.column_id
          `).then(({ rows }) => rows));
@@ -219,7 +230,7 @@ export default class SQLServerExporter extends SqlExporter {
          done = true;
          notify();
       });
-      request.query(`SELECT ${columns.map(c => c.select).join(', ')} FROM ${this.qualified(tableName)}`);
+      request.query(`SELECT ${columns.map(c => c.select).join(', ')} FROM ${this._source(tableName)}`);
 
       try {
          while (true) {
@@ -241,7 +252,10 @@ export default class SQLServerExporter extends SqlExporter {
       }
    }
 
-   /** Modules of the schema: OBJECT_DEFINITION gives the CREATE statement as it was written */
+   /**
+    * Modules of the schema: OBJECT_DEFINITION gives the CREATE statement as it was written. With another target schema
+    * only its header changes, not the names in the body
+    */
    private async _modules (types: string[], drop: string) {
       const { rows } = await this._client.raw<antares.QueryResult<{ name: string; definition: string }>>(`
          SELECT o.name, OBJECT_DEFINITION(o.object_id) AS definition
@@ -251,8 +265,11 @@ export default class SQLServerExporter extends SqlExporter {
          ORDER BY o.create_date, o.object_id
       `);
 
+      const isMoved = this.targetSchema !== this.schemaName;
+
       return rows
          .filter(row => row.definition)
+         .map(row => ({ name: row.name, definition: isMoved ? moveModule(row.definition, this.quoteName(this.targetSchema)) : row.definition }))
          .map(row => `DROP ${drop} IF EXISTS ${this.qualified(row.name)};\nGO\n${row.definition.trim()}\nGO\n`)
          .join('\n');
    }

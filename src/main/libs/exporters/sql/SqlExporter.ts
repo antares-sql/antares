@@ -41,8 +41,14 @@ export abstract class SqlExporter extends BaseExporter {
    /** End of an INSERT statement (SQL Server dumps add a GO batch separator) */
    protected _statementEnd = ';\n';
 
+   /** Schema the objects are read from */
    get schemaName () {
       return this._options.schema;
+   }
+
+   /** Schema written in the dump, by the exporters that write one */
+   get targetSchema () {
+      return this._options.targetSchema || this._options.schema;
    }
 
    abstract get host (): string;

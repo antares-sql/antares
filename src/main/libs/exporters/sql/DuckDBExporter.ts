@@ -21,7 +21,8 @@ interface DumpObject {
 }
 
 /**
- * DuckDB dump. Names are not qualified with the schema, to import it in another one.
+ * DuckDB dump. Names are not qualified with the schema, to import it in another one (option includeSchema: the
+ * dump creates its schema and uses it).
  * Foreign keys can be created only with their table: the tables they reference come first.
  */
 export default class DuckDBExporter extends SqlExporter {
@@ -143,6 +144,11 @@ export default class DuckDBExporter extends SqlExporter {
             statements.push(`CREATE SEQUENCE IF NOT EXISTS ${this.quoteName(name)} ${options};`);
             if (comment) statements.push(`${this._client.ddl.commentSequence(undefined, name, comment)};`);
          }
+      }
+
+      if (this._options.includeSchema) {
+         const name = this.quoteName(this.targetSchema);
+         statements.unshift(`CREATE SCHEMA IF NOT EXISTS ${name};`, `USE ${name};`);
       }
 
       return [await super.getSqlHeader(), ...statements].join('\n\n').replaceAll(';\n\n', ';\n');

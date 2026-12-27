@@ -6,7 +6,15 @@ export interface TableParams {
 }
 
 export interface ExportOptions {
+   /** Schema the objects are read from */
    schema: string;
+   /**
+    * The dump creates its schema, if missing, and works in it. Otherwise it goes in the one chosen at import
+    * (SQL Server: names are always qualified, the schema is created unless this is false)
+    */
+   includeSchema?: boolean;
+   /** Name of the schema written in the dump, when it has one: the source one by default */
+   targetSchema?: string;
    tables: {
       table: string;
       includeStructure: boolean;

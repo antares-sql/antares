@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { SQLServerDialect } from '../../../src/main/libs/db/engines/sqlserver/SQLServerDialect';
-import { moduleBody, parseVersion, referentialAction, returnsClause, typeLength, unwrapDefault } from '../../../src/main/libs/db/engines/sqlserver/SQLServerParsers';
+import { moduleBody, moveModule, parseVersion, referentialAction, returnsClause, typeLength, unwrapDefault } from '../../../src/main/libs/db/engines/sqlserver/SQLServerParsers';
 import { convertRow, formatTemporal } from '../../../src/main/libs/db/engines/sqlserver/SQLServerValues';
 
 describe('SQL Server moduleBody', () => {
@@ -15,6 +15,19 @@ describe('SQL Server moduleBody', () => {
       expect(moduleBody(def)).toBe('SELECT @x');
       expect(moduleBody('CREATE FUNCTION f (@a INT) RETURNS @t TABLE (id INT) WITH EXECUTE AS CALLER AS BEGIN RETURN END')).toBe('BEGIN RETURN END');
       expect(moduleBody('CREATE FUNCTION f () RETURNS TABLE AS RETURN (SELECT 1 AS a)')).toBe('RETURN (SELECT 1 AS a)');
+   });
+});
+
+describe('SQL Server moveModule', () => {
+   it.each([
+      ['CREATE VIEW src.v AS SELECT * FROM src.t', 'CREATE VIEW [d].v AS SELECT * FROM src.t'],
+      ['create or alter view [s r]].c] . [v]\nAS SELECT 1 AS a', 'create or alter view [d].[v]\nAS SELECT 1 AS a'],
+      ['CREATE PROC p @a int AS EXEC src.q', 'CREATE PROC [d].p @a int AS EXEC src.q'],
+      ['-- CREATE VIEW src.old\nCREATE FUNCTION /* the VIEW */ "src"."f"(@x int) RETURNS int AS BEGIN RETURN 1 END', '-- CREATE VIEW src.old\nCREATE FUNCTION /* the VIEW */ [d]."f"(@x int) RETURNS int AS BEGIN RETURN 1 END'],
+      ['CREATE TRIGGER src.tr ON src.[on] AFTER INSERT AS UPDATE src.t SET a = 1', 'CREATE TRIGGER [d].tr ON [d].[on] AFTER INSERT AS UPDATE src.t SET a = 1'],
+      ['CREATE TRIGGER tr ON città FOR DELETE AS SELECT 1', 'CREATE TRIGGER [d].tr ON [d].città FOR DELETE AS SELECT 1']
+   ])('%s', (definition, expected) => {
+      expect(moveModule(definition, '[d]')).toBe(expected);
    });
 });
 

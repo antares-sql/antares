@@ -976,7 +976,7 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
       await this._runStatements(this._users.dropUser(await this.getUserDetails(user)));
    }
 
-   private async _getUserTypeRow (schema: string, userType: string, searchPath = schema) {
+   private async _getUserTypeRow (schema: string, userType: string) {
       const { rows: [row] } = await this.raw(`
          SELECT t.oid, t.typname, t.typtype, t.typnotnull, t.typdefault,
             format_type(t.typbasetype, t.typtypmod) AS base_type,
@@ -985,19 +985,15 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
          FROM pg_type t
          JOIN pg_namespace n ON n.oid = t.typnamespace
          WHERE n.nspname = ${this._dialect.quoteString(schema)} AND t.typname = ${this._dialect.quoteString(userType)}
-      `, { schema: searchPath });
+      `, { schema });
 
       if (!row || !typeKinds[row.typtype]) throw new Error(`Type ${schema}.${userType} not found`);
       return row;
    }
 
-   /**
-    * Types are read with the search path of their schema: format_type() does not qualify the types of that schema.
-    * `qualifyTypes` qualifies them all (SQL dumps run with an empty search path).
-    */
-   async getUserTypeInformations ({ schema, userType, qualifyTypes = false }: { schema: string; userType: string; qualifyTypes?: boolean }): Promise<antares.UserTypeDetails> {
-      const searchPath = qualifyTypes ? 'pg_catalog' : schema;
-      const row = await this._getUserTypeRow(schema, userType, searchPath);
+   /** Types are read with the search path of their schema: format_type() does not qualify the types of that schema */
+   async getUserTypeInformations ({ schema, userType }: { schema: string; userType: string }): Promise<antares.UserTypeDetails> {
+      const row = await this._getUserTypeRow(schema, userType);
       const kind = typeKinds[row.typtype];
       const details: antares.UserTypeDetails = {
          schema,
@@ -1023,7 +1019,7 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
             JOIN pg_type t ON t.typrelid = a.attrelid
             WHERE t.oid = ${row.oid} AND a.attnum > 0 AND NOT a.attisdropped
             ORDER BY a.attnum
-         `, { schema: searchPath });
+         `, { schema });
          details.attributes = rows.map(r => ({ name: r.attname, type: r.type, oldName: r.attname }));
       }
       else if (kind === 'domain') {

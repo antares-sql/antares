@@ -138,16 +138,18 @@ for (const engine of getTestEngines().filter(e => e.customizations.userTypes)) {
          ]);
       });
 
-      it('dumps the types with qualified names', async () => {
+      it('dumps the types without the name of their schema', async () => {
          const exporter = new PostgreSQLExporter(client, [], { schema: S, outputFile: path.join(os.tmpdir(), 'antares-it-types.sql') } as never);
+         await exporter.prepare();
          const dump = await exporter.getCreateTypes();
+         await exporter.cleanup();
 
-         expect(dump).toContain(`CREATE TYPE "${S}"."status" AS ENUM ('new', 'Draft', 'review', 'approved', 'it''s live');`);
-         expect(dump).toContain(`CREATE TYPE "${S}"."dimensions" AS ("width" bigint, "unit" character varying(5));`);
-         expect(dump).toContain(`CREATE DOMAIN "${S}"."Weight" AS numeric(8,3) CONSTRAINT "below_1000" CHECK ((VALUE < (1000)::numeric));`);
+         expect(dump).toContain('CREATE TYPE "status" AS ENUM (\'new\', \'Draft\', \'review\', \'approved\', \'it\'\'s live\');');
+         expect(dump).toContain('CREATE TYPE "dimensions" AS ("width" bigint, "unit" character varying(5));');
+         expect(dump).toContain('CREATE DOMAIN "Weight" AS numeric(8,3) CONSTRAINT "below_1000" CHECK ((VALUE < (1000)::numeric));');
 
-         // Replayed in another schema with an empty search path, like a dump import
-         await client.raw(`CREATE SCHEMA ${COPY}; SET search_path TO ''; ${dump.replaceAll(`"${S}"`, `"${COPY}"`)}`, { split: false });
+         // Replayed in another schema, like a dump import
+         await client.raw(`CREATE SCHEMA ${COPY}; SET search_path TO ${COPY}; ${dump}`, { split: false });
          expect(await client.getUserTypeInformations({ schema: COPY, userType: 'status' })).toMatchObject({ comment: 'Lifecycle' });
       });
 

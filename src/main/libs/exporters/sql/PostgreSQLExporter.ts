@@ -6,6 +6,7 @@ import * as pg from 'pg';
 import QueryStream = require('pg-query-stream');
 
 import { PostgreSQLClient } from '../../clients/PostgreSQLClient';
+import { unqualifiedRoutine } from '../../db/engines/postgresql/PostgreSQLParsers';
 import { PostgreSQLTypes } from '../../db/engines/postgresql/PostgreSQLTypes';
 import { DataColumn, NUMERIC_LITERAL, SqlExporter, ValueFormatter } from './SqlExporter';
 
@@ -25,6 +26,9 @@ interface ColumnInfo {
 }
 
 interface SequenceInfo {
+   /** Qualified, to read it */
+   source: string;
+   /** As written in the dump: qualified only if it is in another schema */
    name: string;
    type: string;
    start: string;
@@ -47,17 +51,24 @@ interface TableInfo {
    sequences: SequenceInfo[];
 }
 
+/**
+ * SQL dump of a schema. The names of its objects are not qualified, so that it goes in the schema of the search_path
+ * (the one chosen at import): only the ones of other schemas are.
+ */
 export default class PostgreSQLExporter extends SqlExporter {
    protected _client: PostgreSQLClient;
    private readonly _types = new PostgreSQLTypes();
    /**
     * Connection of the dump, like pg_dump: one REPEATABLE READ read only transaction (all the rows come from
-    * the same snapshot) and an empty search_path, so that the definitions read from the catalog are schema qualified
+    * the same snapshot). Its search_path is the exported schema: the definitions read from the catalog are qualified only
+    * for the objects of the others
     */
    private _connection?: pg.Client;
    private readonly _tableInfos = new Map<string, Promise<TableInfo>>();
    /** Tables with GENERATED ALWAYS identity columns: their INSERT statements need OVERRIDING SYSTEM VALUE */
    private readonly _overridingTables = new Set<string>();
+   /** The schema has objects of extensions (e.g. public): the dump uses them, but doesn't create them */
+   private _hasExtensions = false;
 
    constructor (client: PostgreSQLClient, tables: exporter.TableParams[], options: exporter.ExportOptions) {
       super(tables, options);
@@ -77,8 +88,8 @@ export default class PostgreSQLExporter extends SqlExporter {
       return this._client.dialect.quoteString(value);
    }
 
-   /** Schema qualified name */
-   qualified (name: string) {
+   /** Qualified name, to read from the exported schema */
+   private _source (name: string) {
       return `${this.quoteName(this.schemaName)}.${this.quoteName(name)}`;
    }
 
@@ -95,10 +106,37 @@ export default class PostgreSQLExporter extends SqlExporter {
          'SET DateStyle = ISO',
          'SET IntervalStyle = postgres',
          'SET extra_float_digits = 3',
-         'SELECT pg_catalog.set_config(\'search_path\', \'\', false)',
+         `SELECT pg_catalog.set_config('search_path', ${this.quoteString(this.quoteName(this.schemaName))}, false)`,
          'BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY'
       ])
          await this._connection.query(sql);
+
+      const [{ found }] = await this._query<{ found: boolean }>(`
+         SELECT EXISTS (
+            SELECT 1 FROM pg_catalog.pg_depend d
+            JOIN pg_catalog.pg_namespace n ON n.nspname = $1
+            LEFT JOIN pg_catalog.pg_type t ON d.classid = 'pg_catalog.pg_type'::pg_catalog.regclass AND t.oid = d.objid
+            LEFT JOIN pg_catalog.pg_proc p ON d.classid = 'pg_catalog.pg_proc'::pg_catalog.regclass AND p.oid = d.objid
+            LEFT JOIN pg_catalog.pg_class c ON d.classid = 'pg_catalog.pg_class'::pg_catalog.regclass AND c.oid = d.objid
+            LEFT JOIN pg_catalog.pg_opclass o ON d.classid = 'pg_catalog.pg_opclass'::pg_catalog.regclass AND o.oid = d.objid
+            LEFT JOIN pg_catalog.pg_operator op ON d.classid = 'pg_catalog.pg_operator'::pg_catalog.regclass AND op.oid = d.objid
+            WHERE d.deptype = 'e' AND n.oid IN (t.typnamespace, p.pronamespace, c.relnamespace, o.opcnamespace, op.oprnamespace)
+         ) AS found
+      `, [this.schemaName]);
+      this._hasExtensions = found;
+   }
+
+   /**
+    * SQL creating objects that can use the ones of extensions in the exported schema, whose names are not qualified:
+    * the source schema is added to the search_path for these statements only. All the others (DROP, INSERT, ALTER...)
+    * must never see it: a name missing in the destination would be found there, and they would change the source objects.
+    */
+   private _withExtensions (sql: string) {
+      if (!this._hasExtensions || !sql) return sql;
+
+      const current = 'pg_catalog.quote_ident(pg_catalog.current_schema())';
+      const setPath = (value: string) => `SELECT pg_catalog.set_config('search_path', ${value}, false);\n`;
+      return `${setPath(`${current} || ${this.quoteString(`, ${this.quoteName(this.schemaName)}`)}`)}${sql}${sql.endsWith('\n') ? '' : '\n'}${setPath(current)}`;
    }
 
    async cleanup () {
@@ -123,13 +161,15 @@ SET lock_timeout = 0;
 SET idle_in_transaction_session_timeout = 0;
 SET client_encoding = 'UTF8';
 SET standard_conforming_strings = on;
-SELECT pg_catalog.set_config('search_path', ${this.quoteString(this.quoteName(this.schemaName))}, false);
 SET check_function_bodies = false;
 SET xmloption = content;
 SET client_min_messages = warning;
 SET row_security = off;\n\n\n`;
 
-      if (this.schemaName !== 'public') dump += `CREATE SCHEMA IF NOT EXISTS ${this.quoteName(this.schemaName)};\n\n`;
+      if (this._options.includeSchema) {
+         const name = this.quoteName(this.targetSchema);
+         dump += `CREATE SCHEMA IF NOT EXISTS ${name};\nSELECT pg_catalog.set_config('search_path', ${this.quoteString(name)}, false);\n\n`;
+      }
 
       dump += await this.getCreateTypes();
 
@@ -178,7 +218,8 @@ SET row_security = off;\n\n\n`;
       const sequences = !this._serverSince('10')
          ? []
          : await this._query<SequenceInfo>(`
-         SELECT pg_catalog.quote_ident(sn.nspname) || '.' || pg_catalog.quote_ident(s.relname) AS name,
+         SELECT pg_catalog.quote_ident(sn.nspname) || '.' || pg_catalog.quote_ident(s.relname) AS source,
+            CASE WHEN sn.nspname = $2 THEN '' ELSE pg_catalog.quote_ident(sn.nspname) || '.' END || pg_catalog.quote_ident(s.relname) AS name,
             pg_catalog.format_type(ps.seqtypid, NULL) AS type,
             ps.seqstart::text AS start,
             ps.seqincrement::text AS increment,
@@ -207,11 +248,11 @@ SET row_security = off;\n\n\n`;
             AND d.refclassid = 'pg_catalog.pg_class'::pg_catalog.regclass
          ))
          ORDER BY s.oid
-      `, [table.oid]);
+      `, [table.oid, this.schemaName]);
 
       for (const sequence of sequences) {
          const [state] = await this._query<{ lastValue: string; isCalled: boolean }>(
-            `SELECT last_value::text AS "lastValue", is_called AS "isCalled" FROM ${sequence.name}`
+            `SELECT last_value::text AS "lastValue", is_called AS "isCalled" FROM ${sequence.source}`
          );
          sequence.lastValue = state.lastValue;
          sequence.isCalled = state.isCalled;
@@ -226,7 +267,7 @@ SET row_security = off;\n\n\n`;
 
    async getCreateTable (tableName: string) {
       const { oid, columns, sequences } = await this._tableInfo(tableName);
-      const table = this.qualified(tableName);
+      const table = this.quoteName(tableName);
       const identities = new Map(sequences.filter(s => s.deptype === 'i').map(s => [s.owner, s]));
       let sql = '';
 
@@ -263,7 +304,7 @@ SET row_security = off;\n\n\n`;
       for (const constraint of constraints.filter(c => c.type !== 'f'))
          definitions.push(`CONSTRAINT ${this.quoteName(constraint.name)} ${constraint.definition}`);
 
-      sql += `CREATE TABLE ${table} (\n   ${definitions.join(',\n   ')}\n);\n`;
+      sql += this._withExtensions(`CREATE TABLE ${table} (\n   ${definitions.join(',\n   ')}\n);\n`);
 
       for (const sequence of sequences.filter(s => s.deptype === 'a'))
          sql += `ALTER SEQUENCE ${sequence.name} OWNED BY ${table}.${this.quoteName(sequence.owner)};\n`;
@@ -276,7 +317,7 @@ SET row_security = off;\n\n\n`;
 
       // Indexes and foreign keys are created after the data of all tables: faster import, any table order
       for (const index of await this._indexes(oid))
-         this._postTablesSql += `${index};\n`;
+         this._postTablesSql += this._withExtensions(`${index};\n`);
 
       for (const constraint of constraints.filter(c => c.type === 'f'))
          this._postTablesSql += `ALTER TABLE ONLY ${table}\n   ADD CONSTRAINT ${this.quoteName(constraint.name)} ${constraint.definition};\n`;
@@ -284,10 +325,10 @@ SET row_security = off;\n\n\n`;
       return sql;
    }
 
-   /** CREATE INDEX statements of the indexes not created by constraints */
+   /** CREATE INDEX statements of the indexes not created by constraints (only the "pretty" ones don't qualify the table) */
    private async _indexes (oid: number) {
       const rows = await this._query<{ definition: string }>(`
-         SELECT pg_catalog.pg_get_indexdef(i.indexrelid) AS definition
+         SELECT pg_catalog.pg_get_indexdef(i.indexrelid, 0, true) AS definition
          FROM pg_catalog.pg_index i
          WHERE i.indrelid = $1 AND NOT EXISTS (
             SELECT 1 FROM pg_catalog.pg_constraint c
@@ -301,7 +342,7 @@ SET row_security = off;\n\n\n`;
 
    /** Tables are dropped with what depends on them (views, foreign keys): the dump recreates them */
    getDropTable (tableName: string) {
-      return `DROP TABLE IF EXISTS ${this.qualified(tableName)} CASCADE;`;
+      return `DROP TABLE IF EXISTS ${this.quoteName(tableName)} CASCADE;`;
    }
 
    async getDataColumns (tableName: string): Promise<DataColumn[]> {
@@ -328,7 +369,7 @@ SET row_security = off;\n\n\n`;
    }
 
    getInsertHead (tableName: string, columns: DataColumn[]) {
-      const head = `INSERT INTO ${this.qualified(tableName)} (${columns.map(c => this.quoteName(c.name)).join(', ')})`;
+      const head = `INSERT INTO ${this.quoteName(tableName)} (${columns.map(c => this.quoteName(c.name)).join(', ')})`;
       // Values of GENERATED ALWAYS identity columns
       return `${head}${this._overridingTables.has(tableName) ? ' OVERRIDING SYSTEM VALUE' : ''} VALUES`;
    }
@@ -344,7 +385,7 @@ SET row_security = off;\n\n\n`;
       let sql = '';
       for (const sequence of sequences) {
          const target = sequence.owner && sequence.deptype
-            ? `pg_catalog.pg_get_serial_sequence(${this.quoteString(this.qualified(tableName))}, ${this.quoteString(sequence.owner)})`
+            ? `pg_catalog.pg_get_serial_sequence(${this.quoteString(this.quoteName(tableName))}, ${this.quoteString(sequence.owner)})`
             : this.quoteString(sequence.name);
          sql += `SELECT pg_catalog.setval(${target}, ${sequence.lastValue}, ${sequence.isCalled});\n`;
       }
@@ -352,7 +393,7 @@ SET row_security = off;\n\n\n`;
    }
 
    async * streamRows (tableName: string, columns: DataColumn[]): AsyncIterable<unknown[]> {
-      const sql = `SELECT ${columns.map(c => c.select).join(', ')} FROM ONLY ${this.qualified(tableName)}`;
+      const sql = `SELECT ${columns.map(c => c.select).join(', ')} FROM ONLY ${this._source(tableName)}`;
       const stream = this._connection.query(new QueryStream(sql, [], { batchSize: 1000, highWaterMark: 1000, rowMode: 'array' }));
 
       yield * stream;
@@ -373,12 +414,14 @@ SET row_security = off;\n\n\n`;
 
       if (types.length) {
          sqlString += this.buildComment('Dump of types\n------------------------------------------------------------') + '\n\n';
+         let statements = '';
 
          for (const { typname } of types) {
-            const details = await this._client.getUserTypeInformations({ schema: this.schemaName, userType: typname, qualifyTypes: true });
-            for (const statement of this._types.createType(details))
-               sqlString += `${statement};\n`;
+            const details = await this._client.getUserTypeInformations({ schema: this.schemaName, userType: typname });
+            if (details.kind === 'domain') await this._readDomain(details);
+            statements += this._types.createType({ ...details, schema: '' }).map(statement => `${statement};\n`).join('');
          }
+         sqlString += this._withExtensions(statements);
 
          sqlString += '\n';
       }
@@ -386,10 +429,29 @@ SET row_security = off;\n\n\n`;
       return sqlString;
    }
 
+   /** Default and checks with the names of the dump: pg_type.typdefault has the ones of when the domain was created */
+   private async _readDomain (domain: antares.UserTypeDetails) {
+      const [row] = await this._query<{ oid: number; default: string | null }>(`
+         SELECT t.oid, pg_catalog.pg_get_expr(t.typdefaultbin, 0) AS default
+         FROM pg_catalog.pg_type t
+         JOIN pg_catalog.pg_namespace n ON n.oid = t.typnamespace
+         WHERE n.nspname = $1 AND t.typname = $2
+      `, [this.schemaName, domain.name]);
+      const checks = await this._query<{ name: string; definition: string }>(`
+         SELECT conname AS name, pg_catalog.pg_get_constraintdef(oid) AS definition
+         FROM pg_catalog.pg_constraint
+         WHERE contypid = $1 AND contype = 'c'
+         ORDER BY conname
+      `, [row.oid]);
+
+      domain.default = row.default ?? '';
+      domain.checks = checks.map(({ name, definition }) => ({ name, clause: this._types.checkClause(definition) }));
+   }
+
    /** Functions, procedures and aggregates of the schema (not of extensions) */
    private async _routines (condition: string) {
-      return this._query<{ oid: number; definition: string }>(`
-         SELECT p.oid, CASE WHEN p.prokind = 'a' THEN NULL ELSE pg_catalog.pg_get_functiondef(p.oid) END AS definition
+      const routines = await this._query<{ oid: number; schema: string; definition: string }>(`
+         SELECT p.oid, pg_catalog.quote_ident(n.nspname) AS schema, CASE WHEN p.prokind = 'a' THEN NULL ELSE pg_catalog.pg_get_functiondef(p.oid) END AS definition
          FROM pg_catalog.pg_proc p
          JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
          WHERE n.nspname = $1 AND ${condition}
@@ -399,6 +461,18 @@ SET row_security = off;\n\n\n`;
          )
          ORDER BY p.oid
       `, [this.schemaName]);
+
+      return routines.map(({ oid, schema, definition }) => ({ oid, definition: definition && unqualifiedRoutine(definition, schema) }));
+   }
+
+   private async _createRoutines (condition: string) {
+      const routines = await this._routines(condition);
+      return this._withExtensions(routines.map(({ definition }) => `\n${definition.trim()};\n`).join(''));
+   }
+
+   /** SQL of the name of a function (regproc would qualify the overloaded ones), qualified only if it is in another schema */
+   private _functionName (alias: string) {
+      return `CASE WHEN ${alias}n.nspname = $2 THEN '' ELSE pg_catalog.quote_ident(${alias}n.nspname) || '.' END || pg_catalog.quote_ident(${alias}.proname)`;
    }
 
    async getCreateAggregates () {
@@ -408,12 +482,13 @@ SET row_security = off;\n\n\n`;
          const [aggregate] = await this._query<{ definition: string }>(`
             SELECT pg_catalog.format(
                E'CREATE AGGREGATE %s (\n%s\n);',
-               (pg_catalog.pg_identify_object('pg_catalog.pg_proc'::pg_catalog.regclass, aggfnoid, 0)).identity,
+               pg_catalog.quote_ident(agg.proname) || '(' ||
+                  CASE WHEN agg.pronargs = 0 THEN '*' ELSE pg_catalog.pg_get_function_identity_arguments(agg.oid) END || ')',
                pg_catalog.array_to_string(
                   ARRAY[
-                     pg_catalog.format(E'\tSFUNC = %s', aggtransfn::pg_catalog.regproc),
+                     pg_catalog.format(E'\tSFUNC = %s', ${this._functionName('trans')}),
                      pg_catalog.format(E'\tSTYPE = %s', pg_catalog.format_type(aggtranstype, NULL)),
-                     CASE aggfinalfn WHEN 0 THEN NULL ELSE pg_catalog.format(E'\tFINALFUNC = %s', aggfinalfn::pg_catalog.regproc) END,
+                     CASE aggfinalfn WHEN 0 THEN NULL ELSE pg_catalog.format(E'\tFINALFUNC = %s', ${this._functionName('final')}) END,
                      CASE aggsortop WHEN 0 THEN NULL ELSE pg_catalog.format(E'\tSORTOP = OPERATOR(%s.%s)', pg_catalog.quote_ident(opn.nspname), oprname) END,
                      CASE WHEN agginitval IS NULL THEN NULL ELSE pg_catalog.format(E'\tINITCOND = %L', agginitval) END
                   ],
@@ -421,16 +496,21 @@ SET row_security = off;\n\n\n`;
                )
             ) AS definition
             FROM pg_catalog.pg_aggregate
+            JOIN pg_catalog.pg_proc agg ON agg.oid = aggfnoid
+            JOIN pg_catalog.pg_proc trans ON trans.oid = aggtransfn
+            JOIN pg_catalog.pg_namespace transn ON transn.oid = trans.pronamespace
+            LEFT JOIN pg_catalog.pg_proc final ON final.oid = aggfinalfn
+            LEFT JOIN pg_catalog.pg_namespace finaln ON finaln.oid = final.pronamespace
             LEFT JOIN pg_catalog.pg_operator op ON op.oid = aggsortop
             LEFT JOIN pg_catalog.pg_namespace opn ON opn.oid = op.oprnamespace
             WHERE aggfnoid = $1
-         `, [oid]);
+         `, [oid, this.schemaName]);
 
          if (aggregate)
             sqlString += `\n${aggregate.definition}\n`;
       }
 
-      return sqlString;
+      return this._withExtensions(sqlString);
    }
 
    async getViews () {
@@ -474,19 +554,21 @@ SET row_security = off;\n\n\n`;
       let sqlString = '';
 
       for (const view of sorted) {
-         const name = this.qualified(view.name);
+         const name = this.quoteName(view.name);
          const definition = view.definition.trim().replace(/;$/, '');
          const options = view.options?.length ? ` WITH (${view.options.join(', ')})` : '';
 
          if (view.kind === 'm') {
             sqlString += `\nDROP MATERIALIZED VIEW IF EXISTS ${name} CASCADE;\n`;
-            sqlString += `CREATE MATERIALIZED VIEW ${name}${options} AS\n${definition}\nWITH ${view.populated ? 'DATA' : 'NO DATA'};\n`;
-            for (const index of await this._indexes(view.oid))
-               sqlString += `${index};\n`;
+            const indexes = await this._indexes(view.oid);
+            sqlString += this._withExtensions(
+               `CREATE MATERIALIZED VIEW ${name}${options} AS\n${definition}\nWITH ${view.populated ? 'DATA' : 'NO DATA'};\n` +
+               indexes.map(index => `${index};\n`).join('')
+            );
          }
          else {
             sqlString += `\nDROP VIEW IF EXISTS ${name} CASCADE;\n`;
-            sqlString += `CREATE VIEW ${name}${options} AS\n${definition};\n`;
+            sqlString += this._withExtensions(`CREATE VIEW ${name}${options} AS\n${definition};\n`);
          }
       }
 
@@ -494,14 +576,11 @@ SET row_security = off;\n\n\n`;
    }
 
    async getTriggers () {
-      let sqlString = '';
-
       // Trigger functions
-      for (const func of await this._routines('p.prokind = \'f\' AND p.prorettype = \'pg_catalog.trigger\'::pg_catalog.regtype'))
-         sqlString += `\n${func.definition.trim()};\n`;
+      let sqlString = await this._createRoutines('p.prokind = \'f\' AND p.prorettype = \'pg_catalog.trigger\'::pg_catalog.regtype');
 
       const triggers = await this._query<{ name: string; table: string; definition: string; enabled: string }>(`
-         SELECT t.tgname AS name, c.relname AS table, pg_catalog.pg_get_triggerdef(t.oid) AS definition, t.tgenabled AS enabled
+         SELECT t.tgname AS name, c.relname AS table, pg_catalog.pg_get_triggerdef(t.oid, true) AS definition, t.tgenabled AS enabled
          FROM pg_catalog.pg_trigger t
          JOIN pg_catalog.pg_class c ON c.oid = t.tgrelid
          JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
@@ -510,9 +589,9 @@ SET row_security = off;\n\n\n`;
       `, [this.schemaName]);
 
       for (const trigger of triggers) {
-         const table = this.qualified(trigger.table);
+         const table = this.quoteName(trigger.table);
          sqlString += `\nDROP TRIGGER IF EXISTS ${this.quoteName(trigger.name)} ON ${table};\n`;
-         sqlString += `${trigger.definition};\n`;
+         sqlString += this._withExtensions(`${trigger.definition};\n`);
          if (trigger.enabled === 'D')
             sqlString += `ALTER TABLE ${table} DISABLE TRIGGER ${this.quoteName(trigger.name)};\n`;
       }
@@ -521,23 +600,12 @@ SET row_security = off;\n\n\n`;
    }
 
    async getFunctions () {
-      let sqlString = '';
-
-      for (const func of await this._routines('p.prokind = \'f\' AND p.prorettype <> \'pg_catalog.trigger\'::pg_catalog.regtype'))
-         sqlString += `\n${func.definition.trim()};\n`;
-
-      sqlString += await this.getCreateAggregates();
-
-      return sqlString;
+      return await this._createRoutines('p.prokind = \'f\' AND p.prorettype <> \'pg_catalog.trigger\'::pg_catalog.regtype') +
+         await this.getCreateAggregates();
    }
 
    async getRoutines () {
-      let sqlString = '';
-
-      for (const procedure of await this._routines('p.prokind = \'p\''))
-         sqlString += `\n${procedure.definition.trim()};\n`;
-
-      return sqlString;
+      return this._createRoutines('p.prokind = \'p\'');
    }
 
    /** Standard SQL string literal (the dump sets standard_conforming_strings = on) */

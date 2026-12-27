@@ -33,6 +33,17 @@ export function parseFunctionDefinition (definition: string): FunctionDefinition
    };
 }
 
+/**
+ * pg_get_functiondef() without the schema of the function, that it always writes. Only in the header: the body stays
+ * as it is. `schema` is as written by quote_ident().
+ */
+export function unqualifiedRoutine (definition: string, schema: string): string {
+   const [create] = /^CREATE OR REPLACE (?:FUNCTION|PROCEDURE) /.exec(definition) ?? [];
+   return create && definition.startsWith(`${schema}.`, create.length)
+      ? create + definition.slice(create.length + schema.length + 1)
+      : definition;
+}
+
 export interface PgSettingRow {
    name: string;
    setting: string;
