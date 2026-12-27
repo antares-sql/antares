@@ -224,6 +224,8 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
    ipc.handle('export', async (event, { uid, type, tables: exported, overwrite, taskId, convertTo, ...rest }) => {
       if (!validateSender(event.senderFrame)) return UNAUTHORIZED;
 
+      const preparing = tasks.prepare(taskId);
+
       try {
          // Read before the task exists: a failure here must not leave an export "running" forever
          const config = await requireCapability(connections[uid], 'dbConfig').getDbConfig();
@@ -235,6 +237,7 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
 
          // For another engine: its tables are converted before the task, that only writes them
          const conversion = convertTo ? await prepareFile(connections[uid], { schema: rest.schema, tables: exported }, convertTo as ExportConversion) : undefined;
+         if (preparing.isCancelled) return { status: 'success', response: { cancelled: true } };
 
          const worker: TransferWorker = getEngine(type).transfersInMain
             ? new LocalTransfer(createExportTask)
@@ -260,6 +263,9 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
       }
       catch (err) {
          return { status: 'error', response: String(err) };
+      }
+      finally {
+         tasks.prepared(taskId);
       }
    });
 
@@ -354,6 +360,7 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
       const busy: IpcEnvelope = { status: 'error', response: 'An import or a copy is already running on the connection of the destination' };
       if (isTargetBusy()) return busy;
 
+      const preparing = tasks.prepare(params.taskId);
       try {
          const isConverted = source && target && isConversion(customizations[source._client], target._client);
          const prepared = await (isConverted ? prepareDataCopy : prepareCopy)(source, target, params);
@@ -366,27 +373,31 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
 
          const tables = 'conversion' in data ? data.conversion.model.map(({ name }) => name) : data.tables.map(({ table }) => table);
 
+         const cancelled: IpcEnvelope = { status: 'success', response: { cancelled: true } };
+         if (preparing.isCancelled) return cancelled;
          if (isNewSchema) await createTargetSchema(source, target, schema, targetSchema);
 
-         const worker: TransferWorker = [source, target].some(({ _client }) => getEngine(_client).transfersInMain)
+         const createWorker = (): TransferWorker => [source, target].some(({ _client }) => getEngine(_client).transfersInMain)
             ? new LocalTransfer(createCopyTask)
             // eslint-disable-next-line @typescript-eslint/ban-ts-comment
             // @ts-ignore
             : new Worker(new URL('../workers/copier', import.meta.url), { workerData: getWorkerData() });
 
-         const result = await runTransfer({
-            id: params.taskId,
-            kind: 'copy',
-            uid,
-            schema,
-            targetUid,
-            targetSchema,
-            tables,
-            busy: [
-               ...tables.map(table => ({ uid, schema, table, use: 'export' as const })),
-               { uid: targetUid, schema: targetSchema, use: 'import-schema' as const }
-            ]
-         }, worker, { type: 'init', ...data });
+         const result = preparing.isCancelled
+            ? cancelled
+            : await runTransfer({
+               id: params.taskId,
+               kind: 'copy',
+               uid,
+               schema,
+               targetUid,
+               targetSchema,
+               tables,
+               busy: [
+                  ...tables.map(table => ({ uid, schema, table, use: 'export' as const })),
+                  { uid: targetUid, schema: targetSchema, use: 'import-schema' as const }
+               ]
+            }, createWorker(), { type: 'init', ...data });
 
          const isCompleted = result.status === 'success' && !(result.response as CopySchemaResponse)?.cancelled;
          if (isNewSchema && !isCompleted) {
@@ -397,6 +408,9 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
       }
       catch (err) {
          return { status: 'error', response: String(err) };
+      }
+      finally {
+         tasks.prepared(params.taskId);
       }
    });
 

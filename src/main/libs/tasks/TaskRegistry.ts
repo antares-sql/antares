@@ -27,6 +27,8 @@ const copy = (task: TaskInfo): TaskInfo => ({
 export class TaskRegistry {
    private readonly _tasks = new Map<string, TaskInfo>();
    private readonly _controls = new Map<string, TaskControls>();
+   /** Tasks not started yet, and whether the user already stopped them */
+   private readonly _preparing = new Map<string, { isCancelled: boolean }>();
    private readonly _changeListeners: ChangeListener[] = [];
    private readonly _removeListeners: RemoveListener[] = [];
 
@@ -36,6 +38,20 @@ export class TaskRegistry {
 
    onRemove (listener: RemoveListener) {
       this._removeListeners.push(listener);
+   }
+
+   /**
+    * For a task with long checks before its start: until then `cancel` finds it here. Who prepares it reads
+    * `isCancelled` right before starting it, and calls `prepared` in any case at the end.
+    */
+   prepare (id: string): { readonly isCancelled: boolean } {
+      const state = { isCancelled: false };
+      this._preparing.set(id, state);
+      return state;
+   }
+
+   prepared (id: string) {
+      this._preparing.delete(id);
    }
 
    start (info: NewTask, controls: TaskControls): TaskInfo {
@@ -58,6 +74,7 @@ export class TaskRegistry {
          errors: [],
          startedAt: Date.now()
       };
+      this._preparing.delete(id);
       this._tasks.set(id, task);
       this._controls.set(id, controls);
       this._emit(task);
@@ -115,6 +132,11 @@ export class TaskRegistry {
 
    /** False if the task isn't running anymore */
    cancel (id: string): boolean {
+      const preparing = this._preparing.get(id);
+      if (preparing) {
+         preparing.isCancelled = true;
+         return true;
+      }
       const controls = this._running(id) && this._controls.get(id);
       if (!controls) return false;
       controls.cancel();

@@ -21,9 +21,10 @@ export default (ipc: IpcMainLike = ipcMain, tasks: TaskRegistry = taskRegistry) 
    /** `confirm`: asks the user first with a native dialog */
    handle('cancel-task', async ({ id, confirm }: { id: string; confirm?: boolean }) => {
       const task = tasks.get(id);
-      if (task?.status !== 'running') return { willAbort: false };
+      // No task yet: it may still be preparing its data, `tasks.cancel()` knows
+      if (task && task.status !== 'running') return { willAbort: false };
 
-      if (confirm) {
+      if (confirm && task) {
          const result = await dialog.showMessageBox({
             type: 'warning',
             message: CONFIRM_MESSAGES[task.kind] ?? 'Are you sure you want to abort the operation',

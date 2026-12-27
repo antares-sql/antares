@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import schema from '../../../src/main/ipc-handlers/schema';
+import taskHandlers from '../../../src/main/ipc-handlers/tasks';
 import { DatabaseClient } from '../../../src/main/libs/db/core/contracts';
 import { TaskRegistry } from '../../../src/main/libs/tasks/TaskRegistry';
 import { fakeIpc } from '../../helpers/fakeIpc';
@@ -45,6 +46,7 @@ function setup () {
    const registry = new TaskRegistry();
    const ipc = fakeIpc();
    schema({ a: source } as unknown as Record<string, DatabaseClient>, ipc.ipc, registry);
+   taskHandlers(ipc.ipc, registry);
    const run = (params: Record<string, unknown> = {}) => ipc.invoke('export', {
       uid: 'a', type: 'mysql', taskId: 'e1', schema: 'shop', tables, outputFile: 'no-such-file.sql', ...params
    });
@@ -75,6 +77,21 @@ describe('SQL file for another engine', () => {
       await expect(run({ convertTo })).resolves.toEqual({ status: 'error', response: expect.stringContaining('Table not found') });
       expect(mocks.threads).toHaveLength(0);
       expect(registry.list().filter(({ status }) => status === 'running')).toEqual([]);
+   });
+
+   it('stopped while the tables are converted, it writes nothing', async () => {
+      let converted: (conversion: unknown) => void;
+      mocks.prepareFile.mockReturnValue(new Promise(resolve => {
+         converted = resolve;
+      }));
+      const { ipc, registry, run } = setup();
+      const answer = run({ convertTo });
+      await vi.waitFor(() => expect(mocks.prepareFile).toHaveBeenCalled());
+      await expect(ipc.invoke('cancel-task', { id: 'e1' })).resolves.toEqual({ status: 'success', response: { willAbort: true } });
+      converted({ client: 'pg' });
+      await expect(answer).resolves.toEqual({ status: 'success', response: { cancelled: true } });
+      expect(mocks.threads).toHaveLength(0);
+      expect(registry.cancel('e1')).toBe(false);
    });
 
    it('a file for the same engine is not converted', async () => {

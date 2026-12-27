@@ -151,6 +151,19 @@ describe('copy-schema', () => {
       await expect(copy({ replace: ['table users'] })).resolves.toEqual({ status: 'error', response: expect.stringContaining('in use') });
    });
 
+   it('stopped before it starts, it copies nothing and leaves no new schema', async () => {
+      threads.list = [];
+      const { copy, target, registry, created } = setup([], { newSchema: true });
+      const createSchema = target.createSchema;
+      target.createSchema = async (params: { name: string }) => {
+         await createSchema(params);
+         expect(registry.cancel('c1')).toBe(true);
+      };
+      await expect(copy({ isNewSchema: true })).resolves.toEqual({ status: 'success', response: { cancelled: true } });
+      expect(threads.list).toHaveLength(0);
+      expect(created).toEqual([]);
+   });
+
    it('the schema created for a copy that failed is removed only if empty', async () => {
       for (const [tables, left] of [[[], []], [['partial'], ['dest']]]) {
          threads.list = [];
