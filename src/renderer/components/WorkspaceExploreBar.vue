@@ -120,6 +120,25 @@
                            <span>{{ t('database.processesList') }}</span>
                         </a>
                      </li>
+                     <li v-if="canImport" class="menu-item">
+                        <a
+                           v-button
+                           v-tooltip="{ content: importBusy, disabled: !importBusy, placement: 'right' }"
+                           role="menuitem"
+                           tabindex="-1"
+                           class="p-vcentered"
+                           :class="importBusy ? 'is-busy' : 'c-hand'"
+                           :aria-disabled="importBusy ? 'true' : undefined"
+                           @click="importBusy || importSchema()"
+                        >
+                           <BaseIcon
+                              icon-name="database+down"
+                              :size="18"
+                              class="mr-1"
+                           />
+                           <span>{{ t('database.importSqlFile') }}</span>
+                        </a>
+                     </li>
                      <li class="menu-item">
                         <a
                            v-button
@@ -542,13 +561,17 @@ const refresh = async () => {
    }
 };
 
-// Keeps the type-to-search active after a click, without stealing the focus from the clicked tree item
-const hasTools = computed(() => customizations.value?.processesList ||
+const canImport = computed(() => customizations.value?.schemaImport && !getConnectionByUid(props.connection.uid)?.readonly);
+const importBusy = computed(() => importReason(props.connection.uid));
+
+const hasTools = computed(() => canImport.value ||
+   customizations.value?.processesList ||
    customizations.value?.usersManagement ||
    customizations.value?.attachDatabases ||
    customizations.value?.extensions ||
    customizations.value?.variables);
 
+// Keeps the type-to-search active after a click, without stealing the focus from the clicked tree item
 const focusExplorebar = (event: MouseEvent) => {
    if (!(event.target as HTMLElement).closest('summary, [data-tree-item]'))
       explorebar.value.focus();
@@ -608,11 +631,11 @@ const openSchemaDiagramTab = (schema = selectedSchema.value) => {
    });
 };
 
-const importSchema = async (schema: string) => {
-   // Shortcut and command palette: the menu item is already disabled
-   const busy = importReason(props.connection.uid);
-   if (busy) {
-      addNotification({ status: 'warning', message: busy });
+/** `schema`: the destination proposed by the dialog, that asks for one anyway */
+const importSchema = async (schema?: string) => {
+   // Command palette: the menu items are already disabled
+   if (importBusy.value) {
+      addNotification({ status: 'warning', message: importBusy.value });
       return;
    }
    const result = await Application.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'SQL', extensions: ['sql'] }] });
@@ -652,7 +675,7 @@ const paletteListeners: [string, () => void][] = [
    ['open-schema-diagram', () => currentSchema() && openSchemaDiagramTab(currentSchema())],
    ['create-table-from-file', () => currentSchema() && createTableFromFile(currentSchema())],
    ['export-schema', () => currentSchema() && showExportModal(currentSchema())],
-   ['import-schema', () => currentSchema() && importSchema(currentSchema())],
+   ['import-schema', () => importSchema(currentSchema())],
    ...CREATABLE_ELEMENTS.map(({ element }): [string, () => void] =>
       [`create-element-${element}`, () => currentSchema() && openCreateElementTab(element, currentSchema())])
 ];

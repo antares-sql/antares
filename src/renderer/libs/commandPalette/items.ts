@@ -72,7 +72,7 @@ export interface PaletteContext {
       /** Schema selected in the explorer (breadcrumbs), null when none is */
       schema: string | null;
       /** It's of an attached database: nothing to do on it but reading */
-      /** Of an attached database: not exported nor imported with the connected one */
+      /** Of an attached database: not exported with the connected one */
       isAttachedSchema: boolean;
       isReadOnlySchema: boolean;
       /** Explorer features the engine has (customizations) */
@@ -188,7 +188,7 @@ const EXPLORER_COMMANDS: { event: string; i18n: string; icon: string; onSchema?:
    { event: 'create-table-from-file', i18n: 'database.newTableFromFile', icon: 'table+down', onSchema: true, available: s => (s.explorer.dataFiles || s.explorer.dataImport) && !s.readonly },
    { event: 'open-schema-diagram', i18n: 'database.schemaDiagram', icon: 'diagram', onSchema: true },
    { event: 'export-schema', i18n: 'database.exportSchema', icon: 'database+up', onSchema: true, available: s => s.explorer.schemaExport && !s.isAttachedSchema },
-   { event: 'import-schema', i18n: 'database.importSchema', icon: 'database+down', onSchema: true, available: s => s.explorer.schemaImport && !s.readonly && !s.isAttachedSchema }
+   { event: 'import-schema', i18n: 'database.importSchema', icon: 'database+down', available: s => s.explorer.schemaImport && !s.readonly }
 ];
 
 /** Elements created from the explorer schema menu, in its order: type of the new tab, label, icon (the explorer tree glyph with the plus badge: one badge per icon, so trigger functions get the function one, as in the tab bar), customization flag */

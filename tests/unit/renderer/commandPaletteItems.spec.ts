@@ -98,6 +98,8 @@ describe('command palette items', () => {
       expect(noSchema).not.toContain('open-schema-diagram');
       expect(noSchema).not.toContain('create-table-from-file');
       expect(noSchema).not.toContain('export-schema');
+      // Its dialog asks for the schema
+      expect(noSchema).toContain('import-schema');
 
       expect(all).toContain('create-table-from-file');
       expect(commandsWith({ readonly: true })).not.toContain('import-schema');
@@ -111,14 +113,14 @@ describe('command palette items', () => {
 
       const attached = commandsWith({ isAttachedSchema: true, isReadOnlySchema: true });
       expect(attached).toContain('refresh-structure');
-      for (const command of ['open-schema-diagram', 'export-schema', 'import-schema', 'create-table-from-file', 'create-element-table'])
+      for (const command of ['open-schema-diagram', 'export-schema', 'create-table-from-file', 'create-element-table'])
          expect(attached).not.toContain(command);
 
       const editable = commandsWith({ isAttachedSchema: true });
       for (const command of ['open-schema-diagram', 'create-element-table'])
          expect(editable).toContain(command);
-      for (const command of ['export-schema', 'import-schema'])
-         expect(editable).not.toContain(command);
+      expect(editable).not.toContain('export-schema');
+      expect(editable).toContain('import-schema');
 
       const diagram = buildItems(ctx()).find(item => item.id === 'command:open-schema-diagram');
       expect(diagram.detail).toBe('public');

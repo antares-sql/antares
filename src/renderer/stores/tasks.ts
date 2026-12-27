@@ -4,19 +4,21 @@ import { defineStore } from 'pinia';
 
 import Tasks from '@/ipc-api/Tasks';
 
+/** An export is always of a schema, an import asks for its destination: `schema` is only the proposed one */
+type TaskDialogTarget =
+   | { type: 'export'; schema: string; table?: string }
+   | { type: 'import-sql'; schema?: string; file: string };
+
+/** Connection, fixed at the opening: the selected workspace may change while the dialog is minimized */
+type NewTaskDialog = TaskDialogTarget & { uid: string };
+
 /** A dialog of a task (export, SQL import): several can be open, minimized ones stay mounted to be opened again */
-export interface TaskDialog {
+export type TaskDialog = NewTaskDialog & {
    key: string;
-   type: 'export' | 'import-sql';
-   /** Connection, fixed at the opening: the selected workspace may change while it's minimized */
-   uid: string;
-   schema: string;
-   table?: string;
-   file?: string;
    /** Set once the task starts */
    taskId?: string;
    minimized: boolean;
-}
+};
 
 /** What runs once the user agreed to stop the tasks (the disconnection) */
 let afterStop: (() => void) | null = null;
@@ -110,7 +112,7 @@ export const useTasksStore = defineStore('tasks', {
             !d.minimized || !d.taskId || this.getTask(d.taskId)?.status === 'running');
          await Tasks.clearFinished();
       },
-      openDialog (dialog: Omit<TaskDialog, 'key' | 'minimized' | 'taskId'>) {
+      openDialog (dialog: NewTaskDialog) {
          const key = uidGen('D');
          this.dialogs.push({ ...dialog, key, minimized: false });
          return key;

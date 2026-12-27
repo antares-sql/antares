@@ -929,7 +929,8 @@ code.sql {
 }
 
 /* Not available now, with the reason in a tooltip (e.g. in use by a background task): unlike :disabled, hover works */
-.btn.is-busy {
+.btn.is-busy,
+.menu .menu-item > a.is-busy {
   opacity: 0.5;
   cursor: not-allowed;
 }

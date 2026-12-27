@@ -323,7 +323,7 @@ window.addEventListener('error', (event) => {
   #window-content {
     display: flex;
     position: relative;
-    overflow: hidden;
+    overflow: clip; // Not hidden: the focus moved inside a modal, taller than this area, would scroll it
   }
 
   #main-content {
