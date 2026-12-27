@@ -1,9 +1,10 @@
 import * as antares from 'common/interfaces/antares';
-import { CopyTaskData } from 'common/interfaces/copy';
+import { CopyTaskData, DataCopyTaskData } from 'common/interfaces/copy';
 import { ImportOptions } from 'common/interfaces/importer';
 import { WorkerIpcMessage } from 'common/interfaces/workers';
 
 import { SchemaCopy } from '../libs/copy/SchemaCopy';
+import { DataCopy } from '../libs/dataCopy/DataCopy';
 import { DatabaseClient } from '../libs/db/core/contracts';
 import { loadEngine } from '../libs/db/EngineRegistry';
 
@@ -222,23 +223,33 @@ export const createImportTask = (host: TransferHost): TransferHandler => {
 
 /** Handles the messages of a copy between two connections: `init`, then `cancel` */
 export const createCopyTask = (host: TransferHost): TransferHandler => {
-   let copy: SchemaCopy | undefined;
+   let copy: SchemaCopy | DataCopy | undefined;
    let isCancelled = false;
 
-   const run = async ({ source, target, ...data }: CopyTaskData) => {
+   const run = async ({ source, target, ...data }: CopyTaskData | DataCopyTaskData) => {
       const [sourceEngine, targetEngine] = await Promise.all([loadEngine(source.client), loadEngine(target.client)]);
       const clients: DatabaseClient[] = [];
       try {
-         const sourceClient = sourceEngine.createClient({ client: source.client, params: source.config, poolSize: 5 });
-         const targetClient = targetEngine.createClient({ client: target.client, params: target.config, poolSize: 1 });
+         // The rows are in the statements of a copy to another engine: they are not logged
+         const isConverted = 'conversion' in data;
+         const silent = isConverted ? { logger: (): null => null } : {};
+         const sourceClient = sourceEngine.createClient({ client: source.client, params: source.config, poolSize: 5, ...silent });
+         const targetClient = targetEngine.createClient({ client: target.client, params: target.config, poolSize: 1, ...silent });
          clients.push(sourceClient, targetClient);
          await sourceClient.connect();
          if (isCancelled) return { cancelled: true };
 
-         copy = new SchemaCopy({
+         const copyClients = {
             source: { client: sourceClient, engine: sourceEngine },
             target: { client: targetClient, engine: targetEngine }
-         }, { source, target, ...data });
+         };
+         if ('conversion' in data) {
+            await targetClient.connect();
+            await targetClient.loadServerVersion();
+            if (isCancelled) return { cancelled: true };
+            copy = new DataCopy(copyClients, data.conversion);
+         }
+         else copy = new SchemaCopy(copyClients, { source, target, ...data });
          copy.on('progress', payload => host.send({ type: 'export-progress', payload }));
          copy.on('warning', payload => host.send({ type: 'warning', payload }));
          return await copy.run();

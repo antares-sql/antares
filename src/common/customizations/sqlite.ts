@@ -62,6 +62,20 @@ export const customizations: Customizations = {
    exportByChunks: true,
    schemaImport: true,
    copyTo: ['sqlite'],
+   conversion: {
+      types: {
+         smallint: 'INTEGER',
+         real: 'REAL',
+         longText: 'TEXT',
+         // Stored as floats when they are not integers
+         decimal: { type: 'NUMERIC', maxPrecision: 15, maxScale: 15 }
+      },
+      fraction: 9,
+      sameNameIgnoringCase: true,
+      inlineForeignKeys: true,
+      autoIncrement: 'primaryKey',
+      comments: false
+   },
    tableSettings: true,
    tableRealCount: true,
    tableDdl: true,

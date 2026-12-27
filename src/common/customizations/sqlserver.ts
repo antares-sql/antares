@@ -48,6 +48,26 @@ export const customizations: Customizations = {
    exportTargetSchema: true,
    schemaImport: true,
    copyTo: ['mssql'],
+   conversion: {
+      types: {
+         smallint: 'SMALLINT',
+         real: 'REAL',
+         char: { type: 'NCHAR', maxLength: 4000 },
+         binary: { type: 'VARBINARY({length})', maxLength: 8000 },
+         longText: 'NVARCHAR(MAX)',
+         decimal: { type: 'DECIMAL', maxPrecision: 38, maxScale: 38 },
+         timestamptz: 'DATETIMEOFFSET'
+      },
+      fraction: 7,
+      indexLength: 450, // 900 bytes of a primary key
+      nameLength: { max: 128 },
+      sameNameIgnoringCase: true,
+      indexNamesByTable: true,
+      singleNullInUnique: true,
+      singleCascadePath: true,
+      autoIncrement: 'one',
+      comments: true
+   },
    // Misc
    elementsWrapper: '"',
    stringsWrapper: '\'',

@@ -60,6 +60,23 @@ export const customizations: Customizations = {
    exportSchemaCreation: true,
    schemaImport: true,
    copyTo: ['duckdb'],
+   conversion: {
+      types: {
+         smallint: 'SMALLINT',
+         real: 'FLOAT',
+         longText: 'VARCHAR',
+         decimal: { type: 'DECIMAL', maxPrecision: 38, maxScale: 38 },
+         json: 'JSON',
+         timestamptz: 'TIMESTAMP WITH TIME ZONE'
+      },
+      fraction: 6,
+      sameNameIgnoringCase: true,
+      inlineForeignKeys: true,
+      orderedForeignKeys: true,
+      autoIncrement: 'any',
+      nonFinite: true,
+      comments: true
+   },
    exportByChunks: true,
    // Misc
    elementsWrapper: '"',

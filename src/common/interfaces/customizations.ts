@@ -21,6 +21,59 @@ export interface ImportTypes {
    json: string | null;
 }
 
+/** How the tables of other engines become tables of this one (common/libs/conversion) */
+export interface ConversionRules {
+   /** Types `importTypes` doesn't have, or that need more here */
+   types: {
+      smallint: string;
+      /** Floats of 4 bytes */
+      real: string;
+      /** Texts with a fixed length. Missing: a variable one */
+      char?: { type: string; maxLength: number };
+      /** Binaries with a length, `{length}` in the type. Missing: the type of files, that has none */
+      binary?: { type: string; maxLength: number };
+      longText: string;
+      /** Exact decimals. A number with more digits becomes a text */
+      decimal: { type: string; maxPrecision: number; maxScale: number };
+      /** Missing: a text */
+      json?: string;
+      /** Missing: the time in UTC, without its zone */
+      timestamptz?: string;
+   };
+   /** Digits kept of the fractions of a second */
+   fraction: number;
+   /** Dates without the digits of their fractions in the type have none (MySQL) */
+   explicitFraction?: boolean;
+   /** Characters of the texts in an index, all together: longer ones can't be indexed */
+   indexLength?: number;
+   /** The limit is on the values, a text without a length can be indexed too */
+   indexesLongTexts?: boolean;
+   /** Bytes of the texts in a row: over them the longest ones become long texts, stored apart */
+   rowLength?: number;
+   /** Longest name of tables, columns, indexes and constraints. In `bytes` instead of characters */
+   nameLength?: { max: number; bytes?: boolean };
+   /** Names that differ only in their case are the same name */
+   sameNameIgnoringCase?: boolean;
+   /** Two tables can have an index with the same name */
+   indexNamesByTable?: boolean;
+   /** Two tables can have a constraint with the same name */
+   constraintNamesByTable?: boolean;
+   /** Foreign keys can't be added to a table: they are part of its creation */
+   inlineForeignKeys?: boolean;
+   /** Rows are checked as they are written: a table comes after the ones it refers to, and a cycle is not possible */
+   orderedForeignKeys?: boolean;
+   /** A unique index accepts only one NULL: it leaves them out with a WHERE */
+   singleNullInUnique?: boolean;
+   /** A table can't be reached by a cascade in two ways */
+   singleCascadePath?: boolean;
+   /** Which columns the database can number: the only one of the primary key, one that is first in a key, one for each table, any */
+   autoIncrement: 'primaryKey' | 'key' | 'one' | 'any';
+   /** NaN and infinity in floats */
+   nonFinite?: boolean;
+   /** Tables and columns have comments */
+   comments: boolean;
+}
+
 export interface Customizations {
    // Defaults
    defaultPort?: number;
@@ -130,8 +183,10 @@ export interface Customizations {
    /** The dump has the name of its schema, that can be another one (option targetSchema): the import can't change it */
    exportTargetSchema?: boolean;
    schemaImport?: boolean;
-   /** Clients a schema can be copied to, on another connection */
+   /** Clients a schema can be copied to as it is, on another connection */
    copyTo?: ClientCode[];
+   /** Schemas of the other engines can be copied to this one, converted. With `importTypes` */
+   conversion?: ConversionRules;
    triggerSettings?: boolean;
    triggerFunctionSettings?: boolean;
    routineSettings?: boolean;

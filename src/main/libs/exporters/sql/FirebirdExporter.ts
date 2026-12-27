@@ -2,6 +2,7 @@ import * as exporter from 'common/interfaces/exporter';
 import * as firebird from 'node-firebird';
 
 import { FirebirdSQLClient } from '../../clients/FirebirdSQLClient';
+import { binaryLiteral, textBlobLiteral } from '../../db/engines/firebird/blobLiterals';
 import { dropReferencedTable } from '../../db/engines/firebird/dropReferencedTable';
 import { DataColumn, NUMERIC_LITERAL, SqlExporter, ValueFormatter } from './SqlExporter';
 
@@ -35,9 +36,6 @@ interface TableInfo {
    comment: string | null;
    columns: ColumnInfo[];
 }
-
-/** Literals longer than this are split and concatenated as BLOB (string literals are limited to 32K bytes) */
-const LITERAL_CHUNK = 8000;
 
 const TYPE_NAMES: Record<number, string> = {
    7: 'SMALLINT',
@@ -520,33 +518,16 @@ END`]);
          if (isNumber && typeof value === 'string' && NUMERIC_LITERAL.test(value)) return value;
 
          if (Buffer.isBuffer(value) && (isBinary || (isBlob && !isTextBlob)))
-            return this._binaryLiteral(value, isBlob);
+            return binaryLiteral(value, isBlob);
 
          if (isTextBlob && Buffer.isBuffer(value))
             value = value.toString('utf8');
 
          if (typeof value === 'string')
-            return isBlob ? this._textBlobLiteral(value) : this.quoteString(value);
+            return isBlob ? textBlobLiteral(value, text => this.quoteString(text)) : this.quoteString(value);
 
-         return this.formatValue(value, v => this.quoteString(v), data => this._binaryLiteral(data, isBlob));
+         return this.formatValue(value, v => this.quoteString(v), data => binaryLiteral(data, isBlob));
       };
-   }
-
-   private _binaryLiteral (data: Buffer, isBlob: boolean) {
-      const hex = data.toString('hex').toUpperCase();
-      if (!isBlob || data.length <= LITERAL_CHUNK) return `X'${hex}'`;
-
-      const chunks = hex.match(new RegExp(`.{1,${LITERAL_CHUNK * 2}}`, 'g'));
-      return `CAST(X'${chunks[0]}' AS BLOB SUB_TYPE BINARY)${chunks.slice(1).map(chunk => ` || X'${chunk}'`).join('')}`;
-   }
-
-   private _textBlobLiteral (text: string) {
-      if (text.length <= LITERAL_CHUNK) return this.quoteString(text);
-
-      const chunks = [];
-      for (let i = 0; i < text.length; i += LITERAL_CHUNK)
-         chunks.push(this.quoteString(text.slice(i, i + LITERAL_CHUNK)));
-      return `CAST(${chunks[0]} AS BLOB SUB_TYPE TEXT)${chunks.slice(1).map(chunk => ` || ${chunk}`).join('')}`;
    }
 
    async * streamRows (tableName: string, columns: DataColumn[]): AsyncIterable<unknown[]> {

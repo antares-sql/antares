@@ -100,6 +100,26 @@ export const customizations: Customizations = {
    exportCompatibility: true,
    schemaImport: true,
    copyTo: ['mysql', 'maria'],
+   conversion: {
+      types: {
+         smallint: 'SMALLINT',
+         real: 'FLOAT',
+         char: { type: 'CHAR', maxLength: 255 },
+         binary: { type: 'VARBINARY({length})', maxLength: 1000 },
+         longText: 'LONGTEXT',
+         decimal: { type: 'DECIMAL', maxPrecision: 65, maxScale: 30 },
+         json: 'JSON'
+      },
+      fraction: 6,
+      explicitFraction: true,
+      indexLength: 768, // 3,072 bytes in utf8mb4
+      rowLength: 60000,
+      nameLength: { max: 64 },
+      sameNameIgnoringCase: true, // Tables on Windows and macOS, columns and indexes everywhere
+      indexNamesByTable: true,
+      autoIncrement: 'key',
+      comments: true
+   },
    tableSettings: true,
    viewSettings: true,
    triggerSettings: true,

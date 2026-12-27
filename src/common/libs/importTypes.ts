@@ -16,12 +16,15 @@ const TEXT_SIZES = [255, 1000, 4000, 8000, 16000];
 
 const NESTED = /^(?:STRUCT|MAP|UNION)\b|\[\d*\]$|^JSON$/;
 
+/** Length for a text whose longest value is known, undefined over the longest one */
+export const textSize = (longest: number) => TEXT_SIZES.find(size => size >= longest);
+
 /** Lists, structs, maps (and JSON): imported as JSON text where the engine has no such type */
 export const isNestedType = (duckType: string) => NESTED.test(duckType.trim().toUpperCase());
 
 function textType ({ text }: ImportTypes, maxLength?: number): Omit<ImportColumn, 'name'> {
    if (text.maxLength === null) return { type: text.type };
-   const size = TEXT_SIZES.find(size => size >= (maxLength ?? 0));
+   const size = textSize(maxLength ?? 0);
    return size && size <= text.maxLength ? { type: text.type, length: size } : { type: text.long };
 }
 

@@ -1,5 +1,5 @@
 import { ClientCode, IpcResponse, SchemaDiagram, ScriptErrorContext, ServerVariablesResult/*, EventInfos, QueryResult, RoutineInfos, TableInfos, TriggerInfos */ } from 'common/interfaces/antares';
-import { CopySchemaParams, CopySchemaResponse } from 'common/interfaces/copy';
+import { CopySchemaParams, CopySchemaResponse, PreviewCopyParams, PreviewCopyProgress, PreviewCopyResponse } from 'common/interfaces/copy';
 import { ExplainParams, QueryPlan } from 'common/interfaces/explain';
 import { ExportOptions } from 'common/interfaces/exporter';
 import { ImportOptions, ScriptFileSchemas } from 'common/interfaces/importer';
@@ -132,6 +132,24 @@ export default class {
    /** Runs as the background task `taskId` (state in the `tasks` store), answers when it ends */
    static import (params: ImportOptions & { taskId: string }): Promise<IpcResponse> {
       return ipcRenderer.invoke('import-sql', unproxify(params));
+   }
+
+   /** What a copy to another engine would do, nothing is written. `onProgress`: while it reads the tables */
+   static async previewCopy (params: PreviewCopyParams, onProgress?: (progress: PreviewCopyProgress) => void): Promise<IpcResponse<PreviewCopyResponse>> {
+      const listener = (_: unknown, progress: PreviewCopyProgress) => {
+         if (progress.taskId === params.taskId) onProgress?.(progress);
+      };
+      ipcRenderer.on('preview-copy-progress', listener);
+      try {
+         return await ipcRenderer.invoke('preview-copy', unproxify(params));
+      }
+      finally {
+         ipcRenderer.off('preview-copy-progress', listener);
+      }
+   }
+
+   static cancelPreviewCopy (taskId: string): Promise<IpcResponse> {
+      return ipcRenderer.invoke('cancel-preview-copy', taskId);
    }
 
    /** Copies a schema to another connection: with `conflicts` in the answer nothing was written */

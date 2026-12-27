@@ -227,7 +227,7 @@ ${footer}
    }
 
    async * streamRows (tableName: string, columns: DataColumn[]): AsyncIterable<unknown[]> {
-      const sql = `SELECT ${columns.map(c => this.quoteName(c.name)).join(', ')} FROM ${this.quoteName(this.schemaName)}.${this.quoteName(tableName)}`;
+      const sql = `SELECT ${columns.map(c => c.select ?? this.quoteName(c.name)).join(', ')} FROM ${this.quoteName(this.schemaName)}.${this.quoteName(tableName)}`;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const stream = (this._connection as any).connection
          .query({ sql, rowsAsArray: true, typeCast })

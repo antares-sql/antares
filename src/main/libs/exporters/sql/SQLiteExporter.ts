@@ -122,7 +122,7 @@ BEGIN TRANSACTION;`;
 
    async * streamRows (tableName: string, columns: DataColumn[]): AsyncIterable<unknown[]> {
       const statement = this._db.prepare(
-         `SELECT ${columns.map(c => this.quoteName(c.name)).join(', ')} FROM ${this.quoteName(this.schemaName)}.${this.quoteName(tableName)}`
+         `SELECT ${columns.map(c => c.select ?? this.quoteName(c.name)).join(', ')} FROM ${this.quoteName(this.schemaName)}.${this.quoteName(tableName)}`
       );
 
       // Read lazily, with integers as BigInt (no rounding beyond 2^53)

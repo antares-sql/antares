@@ -34,7 +34,15 @@
                   />
                </div>
                <div class="modal-body pb-0">
-                  <div class="container">
+                  <ModalExportSchemaDifferences
+                     v-if="preview"
+                     ref="differences"
+                     v-model="choices"
+                     :preview="preview"
+                     :disabled="isExporting || isExported"
+                     @update:unresolved="unresolved = $event"
+                  />
+                  <div v-show="!preview" class="container">
                      <div v-if="canCopy" class="columns mb-1">
                         <div class="col-3">
                            <span id="export-destination" class="form-label">{{ t('database.exportDestination') }}</span>
@@ -82,7 +90,11 @@
                      </div>
                   </div>
 
-                  <div class="columns export-options">
+                  <div
+                     v-show="!preview"
+                     class="columns export-options"
+                     :inert="isChecking"
+                  >
                      <ModalExportSchemaTables
                         :tables="tables"
                         :selected-table="table"
@@ -94,14 +106,19 @@
                         <h5 class="h5">
                            {{ t('general.options') }}
                         </h5>
-                        <span class="h6">{{ t('general.includes') }}:</span>
-                        <label
-                           v-for="(_, key) in options.includes"
-                           :key="key"
-                           class="form-checkbox"
-                        >
-                           <input v-model="options.includes[key]" type="checkbox"><i class="form-icon" /> {{ t(functionTermKey(`database.${String(key).slice(0, -1)}`, clientCustoms), 2) }}
-                        </label>
+                        <template v-if="!isConverted">
+                           <span class="h6">{{ t('general.includes') }}:</span>
+                           <label
+                              v-for="(_, key) in options.includes"
+                              :key="key"
+                              class="form-checkbox"
+                           >
+                              <input v-model="options.includes[key]" type="checkbox"><i class="form-icon" /> {{ t(functionTermKey(`database.${String(key).slice(0, -1)}`, clientCustoms), 2) }}
+                           </label>
+                        </template>
+                        <p v-else class="form-input-hint mt-0">
+                           {{ t('database.onlyTablesConverted', { engine: clientNames.get(targetWorkspace.client) }) }}
+                        </p>
                         <fieldset
                            v-if="isCopy && !copyTarget?.isNewSchema"
                            class="mt-4 mb-0"
@@ -180,7 +197,7 @@
                               </div>
                            </div>
                         </div>
-                        <div v-if="clientCustoms.exportCompatibility" class="mt-4">
+                        <div v-if="clientCustoms.exportCompatibility && !isConverted" class="mt-4">
                            <label class="form-checkbox mb-0">
                               <input
                                  type="checkbox"
@@ -236,7 +253,15 @@
                </div>
                <div class="modal-footer columns">
                   <div class="column col modal-progress-wrapper text-left">
-                     <div v-if="progressPercentage > 0 || (isCopy && task)" class="export-progress">
+                     <div v-if="isChecking" class="export-progress">
+                        <span class="progress-status">{{ checkStatus }}</span>
+                        <progress
+                           class="progress d-block"
+                           :value="checkPercentage"
+                           max="100"
+                        />
+                     </div>
+                     <div v-else-if="progressPercentage > 0 || (isCopy && task)" class="export-progress">
                         <span class="progress-status">
                            {{ [`${progressPercentage}%`, progressStatus].filter(Boolean).join(' - ') }}
                         </span>
@@ -255,18 +280,33 @@
                      >
                         {{ t('general.close') }}
                      </button>
+                     <button
+                        v-if="isChecking"
+                        class="btn btn-link mr-2"
+                        @click.stop="stopCheck"
+                     >
+                        {{ t('general.cancel') }}
+                     </button>
+                     <button
+                        v-if="preview && !isExported"
+                        class="btn btn-link mr-2"
+                        :disabled="isExporting"
+                        @click.stop="backToOptions"
+                     >
+                        {{ t('general.back') }}
+                     </button>
                      <!-- Hidden after a completed export: a second click would overwrite the file -->
                      <button
                         v-if="!isExported"
-                        v-tooltip="{ content: copyBusy, disabled: !copyBusy }"
+                        v-tooltip="{ content: copyObstacle, disabled: !copyObstacle }"
                         class="btn btn-primary mr-2"
-                        :class="{'loading': isExporting, 'is-busy': copyBusy}"
-                        :disabled="isExporting || isRefreshing || (isCopy ? !canStartCopy : !outputFile)"
-                        :aria-disabled="copyBusy ? 'true' : undefined"
+                        :class="{'loading': isExporting || isChecking, 'is-busy': copyObstacle}"
+                        :disabled="isExporting || isChecking || isRefreshing || (isCopy ? !canStartCopy : !outputFile)"
+                        :aria-disabled="copyObstacle ? 'true' : undefined"
                         autofocus
-                        @click.prevent="isCopy ? startCopy() : startExport()"
+                        @click.prevent="isCopy ? isConverted && !preview ? check() : startCopy() : startExport()"
                      >
-                        {{ isCopy ? t('general.copy') : t('database.export') }}
+                        {{ isCopy ? isConverted && !preview ? t('database.differences.check') : t('general.copy') : t('database.export') }}
                      </button>
                   </div>
                </div>
@@ -337,21 +377,25 @@
 
 <script setup lang="ts">
 import { ClientCode, SchemaInfos } from 'common/interfaces/antares';
-import { conflictKey, CopyConflict } from 'common/interfaces/copy';
+import { ConversionChoices, ConversionPreview } from 'common/interfaces/conversion';
+import { conflictKey, CopyConflict, PreviewCopyProgress } from 'common/interfaces/copy';
 import { Customizations } from 'common/interfaces/customizations';
 import { ExportFormat, ExportOptions, TableParams } from 'common/interfaces/exporter';
+import { isConversion } from 'common/libs/conversion/convertSchema';
 import { needsCompatibility } from 'common/libs/copyCompatibility';
 import { formatDateTime } from 'common/libs/dates';
 import { uidGen } from 'common/libs/uidGen';
 import type { FileFilter } from 'electron';
 import * as fs from 'fs';
 import * as path from 'path';
-import { computed, onBeforeUnmount, Ref, ref, toRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, Ref, ref, toRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ConfirmModal from '@/components/BaseConfirmModal.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
+import BasePathInput from '@/components/BasePathInput.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
+import ModalExportSchemaDifferences from '@/components/ModalExportSchemaDifferences.vue';
 import ModalExportSchemaTables from '@/components/ModalExportSchemaTables.vue';
 import ModalExportSchemaTarget from '@/components/ModalExportSchemaTarget.vue';
 import ModalTaskCloseConfirm from '@/components/ModalTaskCloseConfirm.vue';
@@ -360,6 +404,8 @@ import { useFocusTrap } from '@/composables/useFocusTrap';
 import { useTaskDialog } from '@/composables/useTaskDialog';
 import Application from '@/ipc-api/Application';
 import Schema from '@/ipc-api/Schema';
+import { isKeyboardModality } from '@/libs/a11y/inputModality';
+import { clientNames } from '@/libs/clientNames';
 import { CopyTarget, withStructure } from '@/libs/copyTarget';
 import { replaceExportExtension } from '@/libs/exportPath';
 import { functionTermKey } from '@/libs/functionTerm';
@@ -393,7 +439,6 @@ const {
    refreshSchema,
    refreshStructure
 } = workspacesStore;
-import BasePathInput from '@/components/BasePathInput.vue';
 
 const selectedTable = toRef(props, 'table');
 const selectedSchema = toRef(props, 'schema');
@@ -475,7 +520,68 @@ const conflictsToReplace = ref<CopyConflict[] | null>(null);
 const { importReason } = useBusyElements();
 const copyBusy = computed(() => isCopy.value && copyTarget.value && !isExporting.value ? importReason(copyTarget.value.uid) : null);
 const canStartCopy = computed(() => !!copyTarget.value &&
-   (tables.value.some(item => item.includeStructure) || Object.values(options.value.includes).some(Boolean)));
+   (tables.value.some(item => item.includeStructure) || (!isConverted.value && Object.values(options.value.includes).some(Boolean))));
+
+// Another type of database: what changes is shown before the copy
+const isConverted = computed(() => isCopy.value && !!targetWorkspace.value?.client && isConversion(clientCustoms.value, targetWorkspace.value.client));
+const preview = ref<ConversionPreview | null>(null);
+const choices = ref<ConversionChoices>({});
+const unresolved = ref(0);
+const differences = ref<InstanceType<typeof ModalExportSchemaDifferences>>(null);
+/** Task of the check in progress: empty if none */
+const checkId = ref('');
+const isChecking = computed(() => !!checkId.value);
+const checkProgress = ref<PreviewCopyProgress | null>(null);
+const checkPercentage = computed(() => checkProgress.value ? checkProgress.value.done / checkProgress.value.total * 100 : 0);
+const checkStatus = computed(() => checkProgress.value
+   ? t(`database.differences.${checkProgress.value.isReadingRows ? 'checkingRows' : 'checking'}`, { table: checkProgress.value.table })
+   : '');
+const copyObstacle = computed(() => copyBusy.value || (preview.value && unresolved.value ? t('database.differences.solveFirst') : null));
+
+const copiedTables = () => tables.value.map(({ table, includeStructure, includeContent }) => ({ table, includeStructure, includeContent }));
+
+const stopCheck = () => {
+   if (checkId.value) Schema.cancelPreviewCopy(checkId.value);
+   checkId.value = '';
+};
+
+const check = async () => {
+   if (!copyTarget.value || copyBusy.value) return;
+   const id = uidGen('P');
+   const { uid: targetUid, schema: targetSchema, isNewSchema } = copyTarget.value;
+   checkId.value = id;
+   checkProgress.value = null;
+   stoppedNotice.value = null;
+   endStatus.value = '';
+   taskId.value = '';
+
+   const { status, response } = await Schema.previewCopy({
+      taskId: id, uid: props.uid, schema: props.schema, targetUid, targetSchema, isNewSchema, tables: copiedTables()
+   }, progress => {
+      checkProgress.value = progress;
+   }).catch((err): Awaited<ReturnType<typeof Schema.previewCopy>> => ({ status: 'error', response: err.stack }));
+
+   if (checkId.value !== id) return; // Stopped, or another destination
+   checkId.value = '';
+   if (status === 'error') stoppedNotice.value = { text: String(response), isError: true };
+   else if ('model' in response) {
+      const existing = response.existing.map((name): CopyConflict => ({ type: 'table', name }));
+      if (existing.length && !replaceExisting.value) {
+         stoppedNotice.value = { text: `${t('database.copyConflicts')}\n${existing.map(conflictLabel).join(', ')}`, isError: true };
+         return;
+      }
+      preview.value = response;
+      await nextTick();
+      if (isKeyboardModality()) differences.value?.focus();
+   }
+};
+
+const backToOptions = () => {
+   preview.value = null;
+   stoppedNotice.value = null;
+   taskId.value = '';
+   endStatus.value = '';
+};
 /** Another server or an older version: decided by Antares */
 const isCompatibilityNeeded = computed(() => isCopy.value && !!targetWorkspace.value?.version && needsCompatibility(
    { client: currentWorkspace.value.client, version: currentWorkspace.value.version },
@@ -491,6 +597,8 @@ const copyNotice = computed<CopyNotice | null>(() => {
 });
 watch([isCopy, copyTarget, replaceExisting], () => {
    stoppedNotice.value = null;
+   stopCheck();
+   choices.value = {}; // Of the other destination
 });
 watch(isCopy, () => {
    if (!isCopy.value) copyTarget.value = null;
@@ -502,7 +610,7 @@ const conflictLabel = ({ type, name }: CopyConflict) =>
 
 /** `replace`: what the user accepted to lose. Nothing is written if the destination has something else */
 const startCopy = async (replace: string[] = []) => {
-   if (!copyTarget.value || copyBusy.value) return;
+   if (!copyTarget.value || copyObstacle.value) return;
    const { uid: targetUid, schema: targetSchema, isNewSchema } = copyTarget.value;
    isExporting.value = true;
    endStatus.value = '';
@@ -517,8 +625,9 @@ const startCopy = async (replace: string[] = []) => {
       targetUid,
       targetSchema,
       isNewSchema,
-      tables: tables.value.map(({ table, includeStructure, includeContent }) => ({ table, includeStructure, includeContent })),
-      includes: options.value.includes,
+      tables: copiedTables(),
+      includes: isConverted.value ? {} : options.value.includes,
+      ...(preview.value ? { facts: preview.value.facts, choices: choices.value } : {}),
       compatibility: options.value.compatibility,
       replace
    }).catch((err): Awaited<ReturnType<typeof Schema.copy>> => ({ status: 'error', response: err.stack }));
@@ -710,6 +819,7 @@ const defaultDirectory = async () => {
 
 onBeforeUnmount(() => {
    window.removeEventListener('keydown', onKey);
+   stopCheck();
 });
 
 </script>

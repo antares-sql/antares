@@ -176,7 +176,7 @@ export default class DuckDBExporter extends SqlExporter {
 
    async * streamRows (tableName: string, columns: DataColumn[]): AsyncIterable<unknown[]> {
       const result = await this._connection.stream(
-         `SELECT ${columns.map(c => this.quoteName(c.name)).join(', ')} FROM ${this._client.dialect.objectRef(this.schemaName, tableName)}${
+         `SELECT ${columns.map(c => c.select ?? this.quoteName(c.name)).join(', ')} FROM ${this._client.dialect.objectRef(this.schemaName, tableName)}${
             // A row is always after its parent, whatever the settings of the user
             this._singleRowTables.has(tableName) ? ' ORDER BY rowid' : ''}`
       );

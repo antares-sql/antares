@@ -3,6 +3,7 @@ import * as antares from 'common/interfaces/antares';
 import { isTableExcluded } from 'common/libs/aiPolicy';
 
 import { DatabaseClient, hasCapability } from '../../db/core/contracts';
+import { groupRows } from '../../db/core/SchemaReader';
 
 /*
  * Read-only view of a connection's structure for the AI tools.
@@ -33,17 +34,6 @@ export interface StructureReader {
 
 interface StructureRow { name: string; attached?: { name?: string }; tables: { name: string; type: string; comment?: string }[] }
 interface IndexRow { name: string; column: string; type: string }
-
-/** Groups rows by `key`, keeping first-seen order */
-function groupBy<T> (rows: T[], key: (row: T) => string): Map<string, T[]> {
-   const groups = new Map<string, T[]>();
-   for (const row of rows) {
-      const k = key(row);
-      if (!groups.has(k)) groups.set(k, []);
-      groups.get(k).push(row);
-   }
-   return groups;
-}
 
 const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
@@ -130,12 +120,12 @@ export function clientStructureReader (client: DatabaseClient): StructureReader 
                key: c.key || '',
                comment: c.comment || ''
             })),
-            indexes: [...groupBy(indexes || [], i => i.name)].map(([name, rows]) => ({
+            indexes: [...groupRows(indexes || [], i => i.name)].map(([name, rows]) => ({
                name,
                type: rows[0].type,
                columns: rows.map(r => r.column)
             })),
-            foreignKeys: [...groupBy(keys || [], k => String(k.constraintName))].map(([name, rows]) => ({
+            foreignKeys: [...groupRows(keys || [], k => String(k.constraintName))].map(([name, rows]) => ({
                name,
                columns: rows.map(r => r.field),
                refSchema: rows[0].refSchema || schema,

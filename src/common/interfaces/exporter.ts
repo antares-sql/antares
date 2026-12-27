@@ -48,6 +48,8 @@ export interface ExportOptions {
       existingObjects: string[];
       /** Objects of the destination the user accepted to lose (`view customers`) */
       replacedObjects: string[];
+      /** Tables read with the rows of their partitions */
+      mergedTables?: string[];
       /** Something of the source is not in the copy */
       onWarning: (warning: TaskWarning) => void;
    };
@@ -58,4 +60,6 @@ export interface ExportState {
    currentItemIndex?: number;
    currentItem?: string;
    op?: string;
+   /** Rows written, if known */
+   rows?: number;
 }

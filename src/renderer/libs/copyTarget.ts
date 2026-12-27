@@ -13,7 +13,7 @@ export interface CopyTarget {
 }
 
 /** Why a connection can't be the destination */
-export type CopyObstacle = 'otherEngine' | 'readOnly' | 'isSource';
+export type CopyObstacle = 'readOnly' | 'isSource';
 
 export interface CopyConnection {
    value: string;
@@ -26,9 +26,7 @@ export interface CopyConnection {
 type Connection = Pick<ConnectionParams, 'uid' | 'client' | 'readonly'>;
 
 function obstacleOf (connection: Connection, source: Connection): CopyObstacle | undefined {
-   const { copyTo, schemas } = customizations[source.client];
-   if (!copyTo.includes(connection.client)) return 'otherEngine';
-   if (connection.uid === source.uid && !schemas) return 'isSource'; // It has nowhere else to go
+   if (connection.uid === source.uid && !customizations[source.client].schemas) return 'isSource'; // It has nowhere else to go
    return connection.readonly ? 'readOnly' : undefined;
 }
 

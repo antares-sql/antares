@@ -490,7 +490,7 @@ SET row_security = off;\n\n\n`;
    }
 
    async * streamRows (tableName: string, columns: DataColumn[]): AsyncIterable<unknown[]> {
-      const sql = `SELECT ${columns.map(c => c.select).join(', ')} FROM ONLY ${this._source(tableName)}`;
+      const sql = `SELECT ${columns.map(c => c.select).join(', ')} FROM ${this._options.copy?.mergedTables?.includes(tableName) ? '' : 'ONLY '}${this._source(tableName)}`;
       const stream = this._connection.query(new QueryStream(sql, [], { batchSize: 1000, highWaterMark: 1000, rowMode: 'array' }));
 
       yield * stream;

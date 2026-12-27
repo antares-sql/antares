@@ -7,6 +7,7 @@ import { DatabaseClient, hasCapability, tableHasTransactions } from '../db/core/
 import { QueryDialect } from '../db/core/QueryDialect';
 import { DataFileColumn } from '../db/engines/duckdb/DuckDBDataFiles';
 import { generateRowValues, loadForeignSamples, toSqlRow } from '../fakeRows';
+import { insertRows, refusedRow } from './blockInsert';
 import { DataFileReader, FileRow, isBinaryColumn } from './DataFileReader';
 
 export interface FileImportOptions {
@@ -74,10 +75,7 @@ export async function importFile (client: DatabaseClient, params: FileImportPara
    const foreignSamples = await loadForeignSamples(client, otherRow);
    const query = (rows: Record<string, string | number | boolean>[]) => client.schema(params.schema).into(params.table).insert(rows);
    const run = async (rows: Record<string, string | number | boolean>[]) => {
-      if (client.dialect.multiRowInsert) return await query(rows).run({ tabUid, autocommit: false, split: false });
-      // One statement per row, grouped by the engine (EXECUTE BLOCK)
-      for (const sql of client.dialect.statementBlocks(rows.map(row => query([row]).toSQL())))
-         await client.raw(sql, { tabUid, autocommit: false, split: false });
+      await insertRows(client, tabUid, rows, rows => query(rows).toSQL());
    };
 
    /** Empty cells of a CSV as empty text, into the columns that take it: a number or a date would refuse it */
@@ -106,19 +104,6 @@ export async function importFile (client: DatabaseClient, params: FileImportPara
       });
    };
 
-   /** Which row of the block the database refuses, inserted one at a time (then undone): null if none alone */
-   const failingRow = async (rows: Record<string, string | number | boolean>[]) => {
-      for (const [i, row] of rows.entries()) {
-         try {
-            await run([row]);
-         }
-         catch {
-            return i;
-         }
-      }
-      return null;
-   };
-
    try {
       if (hasCapability(client, 'strictWrites')) await client.useStrictWrites(tabUid);
       await reader.read(params.file, {
@@ -143,7 +128,7 @@ export async function importFile (client: DatabaseClient, params: FileImportPara
                await client.rollbackTab(tabUid);
                // Without transactions (MyISAM) what was written stays: no rows inserted again to find the wrong one
                const undoable = await tableHasTransactions(client, params).catch(() => true);
-               const failing = undoable ? await failingRow(rows).catch((): null => null) : null;
+               const failing = undoable ? await refusedRow(rows, run) : null;
                const where = failing === null
                   ? `rows ${written + 1}–${written + block.length} of the file`
                   : `row ${written + failing + 1} of the file`;

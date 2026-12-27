@@ -93,9 +93,10 @@ import { CopyConnection, copyConnections, CopyTarget, proposedSchema } from '@/l
 import { THIN_STROKE } from '@/libs/icons';
 import { isNewSchemaTaken, NEW_SCHEMA, targetSchemas } from '@/libs/importTarget';
 import { useConnectionsStore } from '@/stores/connections';
+import { useTasksStore } from '@/stores/tasks';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
-/** Connection and schema a schema is copied to. A closed connection is opened, as from the left bar */
+/** Connection and schema a schema is copied to. A closed connection is opened, as from the left bar, and closed again if nothing is copied there */
 const props = defineProps({
    /** Source */
    uid: { type: String, required: true },
@@ -108,7 +109,9 @@ const emit = defineEmits(['update:modelValue']);
 const { t } = useI18n();
 
 const connectionsStore = useConnectionsStore();
-const { getWorkspace, connectWorkspace } = useWorkspacesStore();
+const workspacesStore = useWorkspacesStore();
+const { getWorkspace, connectWorkspace, removeConnected } = workspacesStore;
+const tasksStore = useTasksStore();
 
 const selectedUid = ref('');
 const selectedSchema = ref('');
@@ -117,6 +120,17 @@ const isConnecting = ref(false);
 const isAsking = ref(false);
 const connectError = ref('');
 let abort: AbortController | null = null;
+/** Connection opened by this window: the ones that were already open are never closed */
+let openedUid = '';
+
+/** Closes the connection opened here, unless it is used by something else in the meantime */
+const closeOpened = () => {
+   const uid = openedUid;
+   openedUid = '';
+   if (!uid || getWorkspace(uid)?.connectionStatus !== 'connected') return;
+   if (workspacesStore.getSelected === uid || tasksStore.running.some(({ busy }) => busy.some(element => element.uid === uid))) return;
+   removeConnected(uid);
+};
 
 // The saved engine of a connection follows the server (MySQL or MariaDB)
 const options = computed(() => copyConnections(
@@ -126,7 +140,6 @@ const options = computed(() => copyConnections(
 ));
 const optionDetail = ({ value, client, obstacle }: CopyConnection) => {
    const reasons = {
-      otherEngine: t('database.otherEngineReason'),
       readOnly: t('connection.readOnlyMode'),
       isSource: t('database.isSourceReason')
    };
@@ -167,7 +180,10 @@ const connect = async (connection: ConnectionParams) => {
    connectError.value = '';
    try {
       await connectWorkspace(connection, { signal: abort.signal });
-      if (selectedUid.value === uid) propose();
+      if (isConnected.value) {
+         openedUid = uid;
+         propose();
+      }
    }
    catch (err) {
       if (selectedUid.value === uid) connectError.value = String(err.message ?? err);
@@ -176,7 +192,8 @@ const connect = async (connection: ConnectionParams) => {
 };
 
 const selectConnection = (uid: string) => {
-   if (!uid || isConnecting.value) return;
+   if (!uid || isConnecting.value || (uid === selectedUid.value && isConnected.value)) return;
+   closeOpened();
    selectedUid.value = uid;
    connectError.value = '';
    if (isConnected.value) {
@@ -208,12 +225,23 @@ watch(isAsking, asking => {
 
 onBeforeUnmount(() => {
    if (isConnecting.value) abort?.abort();
+   // With a copy in it, or in progress, it's the one to look at next
+   if (!props.disabled) closeOpened();
 });
 </script>
 
 <style lang="scss" scoped>
-// Aligned with the other rows of the window
-.copy-target .form-group {
-  margin: 0 -0.4rem 0.2rem;
+// Aligned with the other rows of the window: the first one is as high as the row of the file, that it replaces
+.copy-target {
+  // The space under it is the one of the row of the file
+  padding: 0 0 0.8rem;
+
+  .form-group {
+    margin: 0 -0.4rem;
+
+    + .form-group {
+      margin-top: 0.2rem;
+    }
+  }
 }
 </style>

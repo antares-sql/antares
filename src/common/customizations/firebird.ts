@@ -1,7 +1,25 @@
 import firebirdTypes from '../data-types/firebird';
-import { Customizations } from '../interfaces/customizations';
+import { ConversionRules, Customizations } from '../interfaces/customizations';
 import { DATA_FILE_TYPES } from '../libs/fileDatabases';
 import { defaults } from './defaults';
+
+/** Firebird 3: names of 31 bytes, decimals of 18 digits and no time zones */
+const firebirdConversion: ConversionRules = {
+   types: {
+      smallint: 'SMALLINT',
+      real: 'FLOAT',
+      char: { type: 'CHAR', maxLength: 255 },
+      binary: { type: 'VARCHAR({length}) CHARACTER SET OCTETS', maxLength: 1000 },
+      longText: 'BLOB SUB_TYPE TEXT',
+      decimal: { type: 'DECIMAL', maxPrecision: 18, maxScale: 18 }
+   },
+   fraction: 4,
+   indexLength: 480, // A quarter of the default page (8 KB), up to 4 bytes for a character
+   rowLength: 60000,
+   nameLength: { max: 31, bytes: true },
+   autoIncrement: 'one',
+   comments: true
+};
 
 export const customizations: Customizations = {
    ...defaults,
@@ -46,6 +64,7 @@ export const customizations: Customizations = {
    schemaExport: true,
    schemaImport: true,
    copyTo: ['firebird'],
+   conversion: firebirdConversion,
    // Settings
    elementsWrapper: '"',
    stringsWrapper: '\'',
@@ -96,6 +115,20 @@ export const customizations: Customizations = {
    generatedColumns: true,
    generatedStorages: ['VIRTUAL'],
    versionOverrides: [
+      {
+         minVersion: '4.0',
+         customizations: {
+            conversion: {
+               ...firebirdConversion,
+               types: {
+                  ...firebirdConversion.types,
+                  decimal: { type: 'DECIMAL', maxPrecision: 38, maxScale: 38 },
+                  timestamptz: 'TIMESTAMP WITH TIME ZONE'
+               },
+               nameLength: { max: 63 }
+            }
+         }
+      },
       // CREATE INDEX ... WHERE
       { minVersion: '5.0', customizations: { partialIndexes: true } }
    ]

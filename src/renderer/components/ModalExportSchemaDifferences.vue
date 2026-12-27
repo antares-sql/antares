@@ -1,0 +1,349 @@
+<template>
+   <div
+      ref="root"
+      class="differences"
+      tabindex="-1"
+   >
+      <p class="differences-target">
+         {{ t('database.differences.copyTo', { from: sourceName, to: targetName }, tablesCount) }}
+         <template v-if="!disabled">
+            {{ t('database.differences.nothingWritten') }}
+         </template>
+      </p>
+
+      <section v-if="pending.length" class="differences-section">
+         <h5 class="h6 differences-title">
+            <BaseIcon
+               :icon-name="unresolvedKeys.length ? 'alert-triangle' : 'check'"
+               :class="unresolvedKeys.length ? 'text-error' : 'text-success'"
+               :size="18"
+            />
+            {{ t('database.differences.toSolve') }}
+         </h5>
+         <fieldset
+            v-for="difference in pending"
+            :key="difference.key"
+            class="differences-question"
+            :disabled="disabled"
+         >
+            <legend>
+               <BaseIcon
+                  v-if="isSolved(difference)"
+                  icon-name="check"
+                  class="text-success"
+                  :size="16"
+               />
+               {{ questionText(difference) }}
+            </legend>
+            <template v-if="difference.code === 'invalidValues'">
+               <label v-if="difference.solutions.includes('nullable')" class="form-radio">
+                  <input
+                     type="radio"
+                     :name="difference.key"
+                     :checked="solutions[difference.key] === 'nullable'"
+                     @change="solve(difference, 'nullable')"
+                  ><i class="form-icon" /> {{ t('database.differences.leaveEmpty') }}
+               </label>
+               <div class="differences-replacement">
+                  <label class="form-radio">
+                     <input
+                        type="radio"
+                        :name="difference.key"
+                        :checked="isReplaced(difference)"
+                        @change="solve(difference, replacements[difference.key] ?? '')"
+                     ><i class="form-icon" /> {{ t('database.differences.replaceWith') }}
+                  </label>
+                  <input
+                     class="form-input input-sm"
+                     :type="difference.solutions.includes('date') ? 'date' : 'number'"
+                     :aria-label="t('database.differences.replaceWith')"
+                     :value="replacements[difference.key]"
+                     @input="replaceWith(difference, ($event.target as HTMLInputElement).value)"
+                  >
+               </div>
+            </template>
+            <div v-else class="differences-replacement">
+               <input
+                  class="form-input input-sm"
+                  type="text"
+                  :aria-label="t('database.differences.newName')"
+                  :placeholder="t('database.differences.newName')"
+                  :value="solutions[difference.key]"
+                  @input="solve(difference, ($event.target as HTMLInputElement).value)"
+               >
+               <button
+                  v-if="difference.proposal && solutions[difference.key] !== difference.proposal"
+                  type="button"
+                  class="btn btn-link btn-sm"
+                  @click="solve(difference, difference.proposal)"
+               >
+                  {{ t('database.differences.useName', { name: difference.proposal }) }}
+               </button>
+            </div>
+         </fieldset>
+      </section>
+
+      <section
+         v-for="{ level, icon, groups } in sections"
+         :key="level"
+         class="differences-section"
+      >
+         <h5 class="h6 differences-title">
+            <BaseIcon
+               :icon-name="icon"
+               :class="level === 'lossy' ? 'text-warning' : 'differences-quiet'"
+               :size="18"
+            />
+            {{ t(`database.differences.${level}`) }}
+         </h5>
+         <details
+            v-for="group in groups"
+            :key="group.key"
+            class="differences-group"
+         >
+            <summary>{{ groupText(group, t) }}</summary>
+            <ul>
+               <li v-for="(item, i) in group.items" :key="i">
+                  {{ itemText(item, t) }}
+               </li>
+            </ul>
+         </details>
+      </section>
+
+      <p v-if="!pending.length && !sections.length" class="differences-none">
+         <BaseIcon
+            icon-name="check"
+            class="text-success"
+            :size="18"
+         />
+         {{ t('database.differences.none') }}
+      </p>
+
+      <details
+         class="differences-types"
+         @toggle="isTypesOpen = ($event.target as HTMLDetailsElement).open"
+      >
+         <summary class="h6">
+            {{ t('database.differences.customizeTypes') }}
+         </summary>
+         <template v-if="isTypesOpen">
+            <BaseSelect
+               v-if="preview.model.tables.length > 1"
+               v-model="typesTable"
+               class="form-select differences-types-table"
+               :options="tableOptions"
+               :max-visible-options="1000"
+               :aria-label="t('database.table')"
+            />
+            <div class="differences-columns">
+               <span class="differences-head">{{ t('database.field') }}</span>
+               <span class="differences-head">{{ sourceName }}</span>
+               <span class="differences-head">{{ targetName }}</span>
+               <template v-for="column in typedColumns" :key="column.name">
+                  <span class="differences-name">{{ column.name }}</span>
+                  <span class="differences-name">{{ column.from }}</span>
+                  <input
+                     class="form-input input-sm"
+                     type="text"
+                     spellcheck="false"
+                     :class="{ 'is-changed': column.isChanged }"
+                     :aria-label="`${column.name}: ${t('database.type')}`"
+                     :placeholder="column.proposed"
+                     :value="column.type"
+                     :disabled="disabled"
+                     @change="setType(column.name, ($event.target as HTMLInputElement).value)"
+                  >
+               </template>
+            </div>
+         </template>
+      </details>
+   </div>
+</template>
+
+<script setup lang="ts">
+import { ConversionChoices, ConversionPreview, Difference } from 'common/interfaces/conversion';
+import { convertSchema } from 'common/libs/conversion/convertSchema';
+import { computed, PropType, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+import BaseIcon from '@/components/BaseIcon.vue';
+import BaseSelect from '@/components/BaseSelect.vue';
+import { clientNames } from '@/libs/clientNames';
+import { DIFFERENCE_LEVELS, groupDifferences, groupText, itemText } from '@/libs/differences';
+
+/** What is not the same in the engine a schema is copied to, with the choices of the user. Nothing was written yet */
+const props = defineProps({
+   preview: { type: Object as PropType<ConversionPreview>, required: true },
+   disabled: { type: Boolean, default: false },
+   modelValue: { type: Object as PropType<ConversionChoices>, required: true }
+});
+const emit = defineEmits(['update:modelValue', 'update:unresolved']);
+const { t } = useI18n();
+
+const ICONS = { lossy: 'alert-triangle', excluded: 'circle-minus', adapted: 'info' };
+
+const root = ref<HTMLElement>(null);
+const convert = (choices: ConversionChoices) => convertSchema(props.preview.model, props.preview.target, props.preview.facts, choices);
+
+const sourceName = computed(() => clientNames.get(props.preview.model.client));
+const targetName = computed(() => clientNames.get(props.preview.target.client));
+const tablesCount = computed(() => props.preview.model.tables.length);
+
+const solutions = computed(() => props.modelValue.solutions ?? {});
+const converted = computed(() => convert(props.modelValue));
+/** All the questions, also the ones already answered: they stay where they are */
+const pending = computed(() => convert({ types: props.modelValue.types }).differences.filter(({ level }) => level === 'unresolved'));
+const unresolvedKeys = computed(() => converted.value.differences.filter(({ level }) => level === 'unresolved').map(({ key }) => key));
+watch(unresolvedKeys, keys => emit('update:unresolved', keys.length), { immediate: true });
+
+const sections = computed(() => DIFFERENCE_LEVELS
+   .map(level => ({ level, icon: ICONS[level], groups: groupDifferences(converted.value.differences, level) }))
+   .filter(({ groups }) => groups.length));
+
+const isSolved = ({ key }: Difference) => !unresolvedKeys.value.includes(key);
+const solve = ({ key }: Difference, solution: string) =>
+   emit('update:modelValue', { ...props.modelValue, solutions: { ...solutions.value, [key]: solution } });
+
+const questionText = ({ code, table, column, name, count }: Difference) => {
+   const place = [table, column].filter(Boolean).join('.');
+   return code === 'invalidValues'
+      ? t('database.differences.invalidValues', { place, n: count, engine: targetName.value }, count)
+      : t('database.differences.nameNotAllowed', { name, place, engine: targetName.value });
+};
+
+/** Values typed, kept if the other answer is chosen */
+const replacements = ref<Record<string, string>>({});
+const isReplaced = ({ key }: Difference) => solutions.value[key] !== undefined && solutions.value[key] !== 'nullable';
+const replaceWith = (difference: Difference, value: string) => {
+   replacements.value[difference.key] = value;
+   solve(difference, value);
+};
+
+// Types
+const isTypesOpen = ref(false);
+const typesTable = ref(props.preview.model.tables[0]?.name);
+const tableOptions = computed(() => props.preview.model.tables.map(({ name }) => ({ value: name, label: name })));
+const proposals = computed(() => convert({ solutions: props.modelValue.solutions }).tables);
+const typedColumns = computed(() => {
+   const model = props.preview.model.tables.find(({ name }) => name === typesTable.value);
+   const proposed = proposals.value.find(({ source }) => source === typesTable.value);
+   const chosen = props.modelValue.types?.[typesTable.value] ?? {};
+   return (model?.columns ?? []).map(({ name, type }) => {
+      const proposal = proposed.columns.find(({ source }) => source === name).type;
+      return { name, from: type, proposed: proposal, type: chosen[name] ?? proposal, isChanged: !!chosen[name] };
+   });
+});
+/** Empty, or the proposed one: back to the proposal */
+const setType = (column: string, value: string) => {
+   const type = value.trim();
+   const table = { ...props.modelValue.types?.[typesTable.value] };
+   if (!type || type === typedColumns.value.find(({ name }) => name === column).proposed) delete table[column];
+   else table[column] = type;
+   emit('update:modelValue', { ...props.modelValue, types: { ...props.modelValue.types, [typesTable.value]: table } });
+};
+
+defineExpose({ focus: () => root.value?.focus() });
+</script>
+
+<style lang="scss" scoped>
+.differences {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 0.4rem 0.4rem;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.differences-target {
+  margin-bottom: 0.8rem;
+}
+
+.differences-section {
+  margin-bottom: 0.8rem;
+}
+
+.differences-title {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-bottom: 0.2rem;
+}
+
+.differences-quiet {
+  color: var(--text-muted);
+}
+
+.differences-group,
+.differences-question {
+  margin: 0 0 0 1.2rem;
+}
+
+.differences-group,
+.differences-types {
+  summary {
+    cursor: pointer;
+    padding: 0.1rem 0;
+  }
+
+  ul {
+    margin: 0 0 0.3rem 1.8rem;
+  }
+
+  li {
+    margin: 0;
+  }
+}
+
+.differences-question {
+  margin-bottom: 0.6rem;
+
+  legend {
+    font-size: inherit;
+    margin-bottom: 0.1rem;
+  }
+}
+
+.differences-replacement {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+
+  .form-input {
+    width: 12rem;
+  }
+}
+
+.differences-none {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.differences-types {
+  // The content of a details element doesn't inherit it
+  > * {
+    box-sizing: border-box;
+  }
+
+  > .h6 {
+    margin-bottom: 0;
+  }
+}
+
+.differences-types-table {
+  max-width: 50%;
+  margin: 0.3rem 0 0.5rem;
+}
+
+.differences-columns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.2rem 0.6rem;
+  align-items: center;
+}
+
+.differences-head {
+  color: var(--text-muted);
+}
+</style>

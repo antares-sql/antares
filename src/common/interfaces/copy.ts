@@ -1,4 +1,5 @@
 import type { ClientParams } from './antares';
+import type { ConversionChoices, ConversionPreview, ConvertedTable, ModelTable, SchemaFacts } from './conversion';
 import type { ExportOptions, TableParams } from './exporter';
 import type { ImportOptions } from './importer';
 
@@ -18,7 +19,16 @@ export interface CopySchemaParams {
    compatibility?: boolean;
    /** Objects of the destination the user accepted to lose (`conflictKey`): with any other one nothing is written */
    replace?: string[];
+   /** To another engine: what the rows told to `preview-copy`, and the choices of the user */
+   facts?: SchemaFacts;
+   choices?: ConversionChoices;
 }
+
+/** What a copy to another engine would do */
+export type PreviewCopyParams = Omit<CopySchemaParams, 'includes' | 'compatibility' | 'replace' | 'facts'>;
+/** `isReadingRows`: of the tables whose structure is not enough, the longest part */
+export interface PreviewCopyProgress { taskId: string; done: number; total: number; table: string; isReadingRows: boolean }
+export type PreviewCopyResponse = ConversionPreview | { cancelled: true };
 
 export type CopyObjectType = 'table' | 'view' | 'function' | 'procedure' | 'trigger' | 'scheduler' | 'sequence';
 
@@ -46,6 +56,29 @@ export interface CopyTaskData {
    missingTables: string[];
    existingObjects: string[];
    replacedObjects: string[];
+}
+
+/** A table of the destination to drop, with the names of its foreign keys and the tables they refer to */
+export interface ReplacedTable { name: string; foreigns: { name: string; refTable: string }[] }
+
+/** What the task of a copy to another engine needs (`SchemaWriter` writes the SQL) */
+export interface DataCopyTaskData {
+   source: CopySide;
+   target: CopySide;
+   conversion: {
+      schema: string;
+      targetSchema: string;
+      /** Tables as they are in the source, and as they will be in the destination, in the order they are written */
+      model: ModelTable[];
+      tables: ConvertedTable[];
+      /** Copied without their rows */
+      emptyTables: string[];
+      replaced: ReplacedTable[];
+      /** Sequences that only number the replaced tables */
+      replacedSequences: string[];
+      /** MySQL: collation of the destination schema, if it can have any character */
+      collation?: string;
+   };
 }
 
 export interface CopySchemaResponse {

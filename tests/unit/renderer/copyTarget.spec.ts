@@ -9,7 +9,7 @@ describe('destination of a copy', () => {
    it('the usable connections first, the others with the reason', () => {
       const source = connection('z', 'mysql');
       const list = copyConnections([connection('pg', 'pg'), connection('ro', 'mysql', true), source, connection('b', 'maria')], source, uid => uid);
-      expect(list.map(({ value, obstacle }) => [value, obstacle])).toEqual([['b', undefined], ['z', undefined], ['pg', 'otherEngine'], ['ro', 'readOnly']]);
+      expect(list.map(({ value, obstacle }) => [value, obstacle])).toEqual([['b', undefined], ['pg', undefined], ['z', undefined], ['ro', 'readOnly']]);
    });
 
    it('a database without schemas can\'t be copied on itself', () => {

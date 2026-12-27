@@ -122,7 +122,8 @@ describe('copy-schema', () => {
 
    it.each([
       ['a read-only destination', { readonly: true }, {}, 'read-only'],
-      ['another engine', { targetClient: 'pg' }, {}, 'same type'],
+      ['a read-only destination of another engine', { targetClient: 'pg', readonly: true }, {}, 'read-only'],
+      ['only views to another engine', { targetClient: 'pg' }, { tables: [], includes: { views: true } }, 'Nothing to copy'],
       ['rows without their table', {}, { tables: [{ table: 'users', includeStructure: false, includeContent: true }] }, 'only with its structure'],
       ['nothing', {}, { tables: [] }, 'Nothing to copy'],
       ['a closed connection', {}, { targetUid: 'closed' }, 'must be open'],

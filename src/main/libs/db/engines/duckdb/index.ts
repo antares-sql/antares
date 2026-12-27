@@ -5,12 +5,16 @@ import DuckDBExporter from '../../../exporters/sql/DuckDBExporter';
 import DuckDBImporter from '../../../importers/sql/DuckDBImporter';
 import type { Engine } from '../../EngineRegistry';
 import { createDatabaseFile } from './DuckDBConnections';
+import { DuckDBSchemaReader } from './DuckDBSchemaReader';
+import { DuckDBSchemaWriter } from './DuckDBSchemaWriter';
 import { usesSequence } from './sequenceUse';
 
 export const engine: Engine = {
    createClient: args => new DuckDBClient(args),
    createExporter: (client, tables, options) => new DuckDBExporter(client as DuckDBClient, tables, options),
    createImporter: async (client, options) => new DuckDBImporter(client as DuckDBClient, options),
+   createSchemaReader: client => new DuckDBSchemaReader(client as DuckDBClient),
+   createSchemaWriter: options => new DuckDBSchemaWriter(options),
    getSharedObjects: async (client, schema) => {
       const { catalog, dialect } = client as DuckDBClient;
       const inSchema = `database_name = ${dialect.quoteString(catalog)} AND schema_name = ${dialect.quoteString(schema)}`;

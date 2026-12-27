@@ -3,6 +3,8 @@ import * as exporter from 'common/interfaces/exporter';
 import * as importer from 'common/interfaces/importer';
 
 import { DatabaseClient } from './core/contracts';
+import type { SchemaReader } from './core/SchemaReader';
+import type { SchemaWriter, SchemaWriterOptions } from './core/SchemaWriter';
 
 /** Implementation of a database engine (engines/<engine>/index.ts) */
 export interface Engine {
@@ -11,6 +13,10 @@ export interface Engine {
    createExporter? (client: DatabaseClient, tables: exporter.TableParams[], options: exporter.ExportOptions): antares.Exporter;
    /** SQL file import (import worker) */
    createImporter? (client: DatabaseClient, options: importer.ImportOptions): Promise<antares.Importer>;
+   /** Tables of a schema for a copy to another engine */
+   createSchemaReader (client: DatabaseClient): SchemaReader;
+   /** SQL of the tables converted from another engine */
+   createSchemaWriter (options: SchemaWriterOptions): SchemaWriter;
    /** Schema of the names without one in a script, where the current schema can't be changed: the user can't choose it */
    getScriptSchema? (client: DatabaseClient): Promise<string>;
    /**

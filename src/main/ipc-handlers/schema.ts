@@ -1,15 +1,18 @@
-import { CopySchemaParams, CopySchemaResponse } from 'common/interfaces/copy';
+import customizations from 'common/customizations';
+import { CopySchemaParams, CopySchemaResponse, PreviewCopyParams, PreviewCopyResponse } from 'common/interfaces/copy';
 import { ExplainParams } from 'common/interfaces/explain';
 import { ExportState, TableParams } from 'common/interfaces/exporter';
 import { ImportOptions, ImportState } from 'common/interfaces/importer';
 import { NewTask, TaskError, TaskWarning } from 'common/interfaces/tasks';
 import * as workers from 'common/interfaces/workers';
+import { isConversion } from 'common/libs/conversion/convertSchema';
 import { app, ipcMain } from 'electron';
 import * as fs from 'fs';
 import { Worker } from 'worker_threads';
 
 import { createTargetSchema, dropEmptySchema, prepareCopy } from '../libs/copy/prepareCopy';
-import { DatabaseClient, requireCapability } from '../libs/db/core/contracts';
+import { prepareDataCopy, previewCopy } from '../libs/dataCopy/prepareDataCopy';
+import { DatabaseClient, hasCapability, requireCapability } from '../libs/db/core/contracts';
 import { getSchemaDiagram } from '../libs/db/core/schemaDiagram';
 import { scriptContextOf } from '../libs/db/core/scriptError';
 import { getEngine } from '../libs/db/EngineRegistry';
@@ -21,6 +24,8 @@ import { TaskRegistry, taskRegistry } from '../libs/tasks/TaskRegistry';
 import { LocalTransfer, TransferWorker } from '../workers/LocalTransfer';
 import { createCopyTask, createExportTask, createImportTask } from '../workers/transferTask';
 import { createHandle, IpcEnvelope, IpcMainLike, UNAUTHORIZED } from './handle';
+
+type StopPreview = () => void;
 
 /** Workers can't load `electron`: what they need from it comes from here */
 const getWorkerData = (): workers.WorkerData => ({ logsPath: app.getPath('logs') });
@@ -179,7 +184,8 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
                tasks.progress(id, {
                   percentage: state.totalItems ? round(state.currentItemIndex / state.totalItems * 100) : undefined,
                   op: state.op,
-                  item: state.currentItem
+                  item: state.currentItem,
+                  ...(state.rows === undefined ? {} : { rows: state.rows })
                });
                break;
             }
@@ -287,6 +293,47 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
       }
    });
 
+   /** Previews in progress, to stop them: by their `taskId` */
+   const previews = new Map<string, StopPreview>();
+
+   /**
+    * What a copy to another engine would do: tables, types and differences. Nothing is written, but the rows of a large
+    * table can take long: its progress goes to the window, and `cancel-preview-copy` stops it.
+    */
+   ipc.handle('preview-copy', async (event, params: PreviewCopyParams): Promise<IpcEnvelope> => {
+      if (!validateSender(event.senderFrame)) return UNAUTHORIZED;
+
+      const { taskId, uid, targetUid } = params;
+      const source = connections[uid];
+      const tabUid = `preview-${taskId}`;
+      const controller = new AbortController();
+      previews.set(taskId, () => {
+         controller.abort();
+         if (hasCapability(source, 'cancelQueries')) Promise.resolve(source.killTabQuery(tabUid)).catch((): null => null);
+      });
+      try {
+         const response: PreviewCopyResponse = await previewCopy(source, connections[targetUid], params, {
+            tabUid,
+            signal: controller.signal,
+            onProgress: progress => event.sender.send('preview-copy-progress', { taskId, ...progress })
+         });
+         return { status: 'success', response };
+      }
+      catch (err) {
+         return controller.signal.aborted
+            ? { status: 'success', response: { cancelled: true } as PreviewCopyResponse }
+            : { status: 'error', response: String(err) };
+      }
+      finally {
+         previews.delete(taskId);
+         await source?.destroyConnectionToCommit(tabUid);
+      }
+   });
+
+   handle('cancel-preview-copy', (taskId: string) => {
+      previews.get(taskId)?.();
+   });
+
    /**
     * Copy of a schema to another connection. With objects of the same name in the destination nothing is written: the
     * answer has them (`conflicts`), and the renderer asks again with the ones the user accepted to replace.
@@ -302,7 +349,8 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
       if (isTargetBusy()) return busy;
 
       try {
-         const prepared = await prepareCopy(source, target, params);
+         const isConverted = source && target && isConversion(customizations[source._client], target._client);
+         const prepared = await (isConverted ? prepareDataCopy : prepareCopy)(source, target, params);
          if ('conflicts' in prepared) return { status: 'success', response: { conflicts: prepared.conflicts } as CopySchemaResponse };
 
          const { data, replaced } = prepared;
@@ -310,9 +358,11 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
             assertNotBusy(tasks, 'drop-table', { uid: targetUid, schema: targetSchema, table: name });
          if (isTargetBusy()) return busy; // Started in the meantime
 
+         const tables = 'conversion' in data ? data.conversion.model.map(({ name }) => name) : data.tables.map(({ table }) => table);
+
          if (isNewSchema) await createTargetSchema(source, target, schema, targetSchema);
 
-         const worker: TransferWorker = getEngine(source._client).transfersInMain
+         const worker: TransferWorker = [source, target].some(({ _client }) => getEngine(_client).transfersInMain)
             ? new LocalTransfer(createCopyTask)
             // eslint-disable-next-line @typescript-eslint/ban-ts-comment
             // @ts-ignore
@@ -325,9 +375,9 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
             schema,
             targetUid,
             targetSchema,
-            tables: data.tables.map(({ table }) => table),
+            tables,
             busy: [
-               ...data.tables.map(({ table }) => ({ uid, schema, table, use: 'export' as const })),
+               ...tables.map(table => ({ uid, schema, table, use: 'export' as const })),
                { uid: targetUid, schema: targetSchema, use: 'import-schema' as const }
             ]
          }, worker, { type: 'init', ...data });

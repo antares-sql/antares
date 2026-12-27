@@ -88,6 +88,25 @@ export const customizations: Customizations = {
    exportByChunks: true,
    schemaImport: true,
    copyTo: ['pg'],
+   conversion: {
+      types: {
+         smallint: 'SMALLINT',
+         real: 'REAL',
+         char: { type: 'CHARACTER', maxLength: 10485760 },
+         longText: 'TEXT',
+         decimal: { type: 'NUMERIC', maxPrecision: 1000, maxScale: 1000 },
+         json: 'JSONB',
+         timestamptz: 'TIMESTAMP WITH TIME ZONE'
+      },
+      fraction: 6,
+      indexLength: 675, // 2,704 bytes, up to 4 for a character
+      indexesLongTexts: true,
+      nameLength: { max: 63, bytes: true },
+      constraintNamesByTable: true,
+      autoIncrement: 'any',
+      nonFinite: true,
+      comments: true
+   },
    databaseEdit: false,
    tableSettings: true,
    viewSettings: true,
