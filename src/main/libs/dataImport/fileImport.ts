@@ -120,6 +120,7 @@ export async function importFile (client: DatabaseClient, params: FileImportPara
    };
 
    try {
+      if (hasCapability(client, 'strictWrites')) await client.useStrictWrites(tabUid);
       await reader.read(params.file, {
          blockSize,
          signal,

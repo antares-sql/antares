@@ -24,6 +24,7 @@ const client = (fail?: (sql: string) => boolean) => {
       if (fail?.(sql)) throw new Error('Data too long for column \'name\' at row 1');
       return { rows: [], report: { affectedRows: 0 } };
    });
+   c.useStrictWrites = vi.fn(async () => undefined);
    c.commitTab = vi.fn(async () => undefined);
    c.rollbackTab = vi.fn(async () => undefined);
    c.destroyConnectionToCommit = vi.fn(async () => undefined);

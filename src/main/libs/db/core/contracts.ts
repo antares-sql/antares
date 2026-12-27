@@ -259,6 +259,14 @@ export interface TableTransactionsCapability {
    hasTransactions (params: { schema: string; table: string }): Promise<boolean>;
 }
 
+export interface StrictWritesCapability {
+   /**
+    * From now on, on the connection of the tab, a value that doesn't fit its column is an error: some servers write it
+    * cut or changed, with just a warning. The engines without it never do.
+    */
+   useStrictWrites (tabUid: string): Promise<void>;
+}
+
 export interface Capabilities {
    schemas: SchemasCapability;
    databases: DatabasesCapability;
@@ -285,6 +293,7 @@ export interface Capabilities {
    explain: ExplainCapability;
    identitySync: IdentitySyncCapability;
    tableTransactions: TableTransactionsCapability;
+   strictWrites: StrictWritesCapability;
 }
 
 export type Capability = keyof Capabilities;
@@ -315,7 +324,8 @@ export const capabilityMethods: { [K in Capability]: (keyof Capabilities[K])[] }
    extensions: ['getExtensions', 'loadExtension'],
    explain: ['explainQuery'],
    identitySync: ['syncIdentities'],
-   tableTransactions: ['hasTransactions']
+   tableTransactions: ['hasTransactions'],
+   strictWrites: ['useStrictWrites']
 };
 
 /** Whether what is written into a table can be undone: true for the engines that don't say otherwise */

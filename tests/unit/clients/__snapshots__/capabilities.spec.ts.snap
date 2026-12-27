@@ -47,6 +47,7 @@ exports[`client capabilities > maria capabilities 1`] = `
   "streamRows",
   "explain",
   "tableTransactions",
+  "strictWrites",
 ]
 `;
 
@@ -82,6 +83,7 @@ exports[`client capabilities > mysql capabilities 1`] = `
   "streamRows",
   "explain",
   "tableTransactions",
+  "strictWrites",
 ]
 `;
 

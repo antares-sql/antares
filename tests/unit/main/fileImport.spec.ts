@@ -30,6 +30,7 @@ const client = (fail?: (sql: string) => boolean) => {
       if (fail?.(sql)) throw new Error('Incorrect integer value: \'x\' for column \'age\' at row 1');
       return { rows: [], report: { affectedRows: 0 } };
    });
+   c.useStrictWrites = vi.fn(async () => undefined);
    c.commitTab = vi.fn(async () => undefined);
    c.rollbackTab = vi.fn(async () => undefined);
    c.destroyConnectionToCommit = vi.fn(async () => undefined);
@@ -67,6 +68,9 @@ describe('importFile', () => {
       expect(sql).toContain('(\'Anna\', 30, \'from csv\')');
       expect(sql).toContain('(\'Bo\', NULL, \'from csv\')');
       expect(args).toMatchObject({ tabUid: 'import-1', autocommit: false });
+      // Before the rows: no value is written cut or changed
+      expect(c.useStrictWrites).toHaveBeenCalledWith('import-1');
+      expect(c.useStrictWrites.mock.invocationCallOrder[0]).toBeLessThan(c.raw.mock.invocationCallOrder[0]);
       expect(c.commitTab).toHaveBeenCalledWith('import-1');
       expect(c.rollbackTab).not.toHaveBeenCalled();
       expect(c.destroyConnectionToCommit).toHaveBeenCalledWith('import-1');

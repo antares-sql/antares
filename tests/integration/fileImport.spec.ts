@@ -289,6 +289,36 @@ for (const engine of getTestEngines()) {
          }
       });
 
+      // By default MySQL cuts it with a warning there, unless it is in the first row of the INSERT
+      it.runIf(['mysql', 'maria'].includes(engine.name))('a value too long is refused, not cut, in a table without transactions too', async () => {
+         const target = `${q(schema)}.${q('it_file_strict')}`;
+         const file = path.join(dir, `strict-${engine.name}.csv`);
+         fs.writeFileSync(file, 'code\nA\nABCDEFGHIJKLMNOP\n');
+         try {
+            for (const [storage, kept] of [['MyISAM', ['A']], ['InnoDB', []]] as [string, string[]][]) {
+               await client.raw(`DROP TABLE IF EXISTS ${target}`);
+               await client.raw(`CREATE TABLE ${target} (${q('code')} VARCHAR(10) NOT NULL) ENGINE=${storage}`);
+               const result = await ipc.invoke('import-table-file', {
+                  uid,
+                  schema,
+                  table: 'it_file_strict',
+                  locale: 'en',
+                  fields: { code: 'VARCHAR' },
+                  row: { code: { group: 'file', method: '', params: { column: 'code' }, value: null as unknown, length: 0 } },
+                  file: { file },
+                  taskId: `strict-${storage}`
+               }) as { status: string; response: string };
+               expect(result.status, storage).toBe('error');
+               expect(result.response).toMatch(/Data too long for column 'code'/);
+               const { rows } = await client.raw(`SELECT ${q('code')} AS code FROM ${target}`);
+               expect(rows.map((row: { code: string }) => row.code), storage).toEqual(kept);
+            }
+         }
+         finally {
+            await client.raw(`DROP TABLE IF EXISTS ${target}`);
+         }
+      });
+
       it('cancelled: no rows', async () => {
          await client.raw(`DELETE FROM ${table()}`, { schema });
          const importing = ipc.invoke('import-table-file', { ...params(bigFile), taskId: 'stop' });
