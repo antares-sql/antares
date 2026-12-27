@@ -12,6 +12,7 @@ export const folderColorSlots = [
    { name: 'rose', hex: '#E3242B' },
    { name: 'fire', hex: '#FDA50F' },
    { name: 'sunflower', hex: '#FFCE54' },
+   { name: 'chestnut', hex: '#96592A' },
    { name: 'moss', hex: '#8A985E' },
    { name: 'grass', hex: '#6DCD05' },
    { name: 'emerald', hex: '#038835' },
@@ -21,7 +22,9 @@ export const folderColorSlots = [
    { name: 'blue-jeans', hex: '#5D9CEC' },
    { name: 'stone', hex: '#59788E' },
    { name: 'lavander', hex: '#AC92EC' },
+   { name: 'amethyst', hex: '#8E2BC4' },
    { name: 'pink-rose', hex: '#EC87C0' },
+   { name: 'fuchsia', hex: '#E522C2' },
    { name: 'smoke', hex: '#BEBDB8' },
    { name: 'slate', hex: '#757C88' }
 ] as const;
