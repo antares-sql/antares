@@ -299,7 +299,7 @@ import { useColumnWidths } from '@/composables/useColumnWidths';
 import { useFillHeight } from '@/composables/useFillHeight';
 import { RowsExportFormat, RowsExportOptions } from '@/composables/useRowsExport';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
-import { autoIncrementColumns } from '@/libs/autoIncrement';
+import { autoIncrementColumns, generatedColumns } from '@/libs/autoIncrement';
 import { cellText } from '@/libs/cellText';
 import { fieldForKey } from '@/libs/charts/chartFields';
 import { canCopyValues, columnValues, ColumnValuesFormat } from '@/libs/columnValues';
@@ -904,7 +904,7 @@ const copyRow = (format: string) => {
       // As the exports: the JSON conversion below would break the binary values
       copyText(formatRows({
          type: format,
-         content: getExportableRows(localResults.value.filter((row: any) => selectedRowsSet.value.has(row._antares_id))),
+         content: getFormatRows(format, localResults.value.filter((row: any) => selectedRowsSet.value.has(row._antares_id))),
          fields: getExportableFields(),
          client: workspaceClient.value,
          table: copiedTable(),
@@ -1212,6 +1212,17 @@ const getExportableRows = (rows: any[] = sortedResults.value) => rows.map((row: 
 /** Columns of the exports, in the order of the result */
 const exportedFields = computed(() => fields.value.filter(field => !hiddenSet.value.has(field.name)));
 
+/** Rows in the given format: a SQL INSERT can't hold the generated columns. `omitted`: positions of other columns left out */
+const getFormatRows = (format: ExportFormat, rows?: any[], omitted: number[] = []) => {
+   const omittedFields = omittedColumns(format, omitted).map(position => exportedFields.value[position]);
+   const keys = new Set(Object.keys(fieldsObj.value).filter(key => omittedFields.includes(fieldsObj.value[key])));
+   return omitColumns(getExportableRows(rows), keys);
+};
+
+const omittedColumns = (format: RowsExportFormat, omitted: number[]) => format === 'sql'
+   ? [...generatedColumns(exportedFields.value), ...omitted]
+   : omitted;
+
 const getExportableFields = () => {
    const exportable = JSON.parse(JSON.stringify(fieldsObj.value)) as {
       [key: string]: { type: string; datePrecision: number };
@@ -1225,7 +1236,7 @@ const copyTable = async (format: ExportFormat) => {
 
    const content = formatRows({
       type: format,
-      content: getExportableRows(),
+      content: getFormatRows(format),
       fields: getExportableFields(),
       client: workspaceClient.value,
       table: copiedTable()
@@ -1262,15 +1273,13 @@ const confirmExport = (choice: ExportChoice, request = exportRequest.value) => {
    const { format, table } = request;
    const omitted = choice.omitAutoIncrement ? request.autoIncrement : [];
    if (format === 'parquet' || choice.all) {
-      emit('export-all', format, { table: choice.sqlOptions?.targetTable || table, csvOptions: choice.csvOptions, sqlOptions: choice.sqlOptions, omitColumns: omitted });
+      emit('export-all', format, { table: choice.sqlOptions?.targetTable || table, csvOptions: choice.csvOptions, sqlOptions: choice.sqlOptions, omitColumns: omittedColumns(format, omitted) });
       return;
    }
 
-   const omittedFields = omitted.map(position => exportedFields.value[position]);
-   const omittedKeys = new Set(Object.keys(fieldsObj.value).filter(key => omittedFields.includes(fieldsObj.value[key])));
    exportRows({
       type: format,
-      content: omitColumns(getExportableRows(), omittedKeys),
+      content: getFormatRows(format, undefined, omitted),
       fields: getExportableFields(),
       client: workspaceClient.value,
       table,

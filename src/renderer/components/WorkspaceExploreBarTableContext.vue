@@ -248,7 +248,7 @@ import { RowsExportFormat, useRowsExport } from '@/composables/useRowsExport';
 import Application from '@/ipc-api/Application';
 import Tables from '@/ipc-api/Tables';
 import { isAiAllowed } from '@/libs/ai/agentSettings';
-import { omittableColumns, readColumns } from '@/libs/autoIncrement';
+import { generatedColumns, omittableColumns, readColumns } from '@/libs/autoIncrement';
 import { copyText } from '@/libs/copyText';
 import { ExportChoice, ExportTotal, isLargeExport, rowsFormats } from '@/libs/exportRows';
 import { isFavorite, toggleFavorite } from '@/libs/favoriteTables';
@@ -433,8 +433,11 @@ const exportRows = async (format: RowsExportFormat) => {
 
 const confirmExport = ({ csvOptions, sqlOptions, omitAutoIncrement }: ExportChoice, format = exportFormat.value) => {
    const { schema, table } = tableTarget.value;
-   const columns = omitAutoIncrement
-      ? exportColumns.value.map(column => column.name).filter(name => !autoIncrement.value.includes(name))
+   const omitted = format === 'sql'
+      ? [...generatedColumns(exportColumns.value), ...(omitAutoIncrement ? omittableColumns(exportColumns.value) : [])]
+      : [];
+   const columns = omitted.length
+      ? exportColumns.value.filter((_, position) => !omitted.includes(position)).map(column => column.name)
       : undefined;
    closeContext();
    exportAll(table, format, { tabUid: uidGen('T'), source: { type: 'table', schema, table, columns } }, { table: sqlOptions?.targetTable || table, csvOptions, sqlOptions });

@@ -1,7 +1,7 @@
 import { TableField } from 'common/interfaces/antares';
 import { describe, expect, it } from 'vitest';
 
-import { autoIncrementColumns, isAutoIncrement, omittableColumns } from '../../../src/renderer/libs/autoIncrement';
+import { autoIncrementColumns, generatedColumns, isAutoIncrement, omittableColumns } from '../../../src/renderer/libs/autoIncrement';
 
 const field = (table: string, name: string, extra: object = {}) => ({ schema: 's', table, name, ...extra }) as TableField;
 
@@ -25,6 +25,14 @@ describe('omittableColumns', () => {
    it('gives none when no other column would be left', () => {
       expect(omittableColumns([{ autoIncrement: true }, {}])).toEqual([0]);
       expect(omittableColumns([{ autoIncrement: true }])).toEqual([]);
+      expect(omittableColumns([{ autoIncrement: true }, { generated: 'id * 2' }])).toEqual([]);
+   });
+});
+
+describe('generatedColumns', () => {
+   it('finds the columns computed by the database', () => {
+      expect(generatedColumns([{}, { generated: 'a * 2' }, { generated: undefined }])).toEqual([1]);
+      expect(generatedColumns([{ generated: 'a * 2' }])).toEqual([]);
    });
 });
 
