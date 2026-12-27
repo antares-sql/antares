@@ -1,4 +1,4 @@
-/** Doubles written and read by a copy keep every bit: some engines round the digits they read in a statement */
+/** Doubles written by a copy, and read by it and by the grids, keep every bit: some engines and drivers round the digits they read */
 import customizations from 'common/customizations';
 import { ConvertedColumn } from 'common/interfaces/conversion';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -52,8 +52,22 @@ describe.each(getTestEngines())('doubles of $name', testEngine => {
          : dialect.statementBlocks(rows.map(row => insert([row])));
       for (const statement of statements) await client.raw(statement, { split: false });
 
-      const read = (await readRows(place, 'doubles')).rows;
-      const wrong = read.filter(({ id, d }) => Number(d) !== values[Number(id)]).map(({ id, d }) => `${values[Number(id)]} -> ${d}`);
-      expect({ rows: read.length, wrong }).toEqual({ rows: 1000, wrong: [] });
+      const check = (read: Record<string, unknown>[]) => {
+         const wrong = read.filter(({ id, d }) => Number(d) !== values[Number(id)]).map(({ id, d }) => `${values[Number(id)]} -> ${d}`);
+         expect({ rows: read.length, wrong }).toEqual({ rows: 1000, wrong: [] });
+      };
+      check((await readRows(place, 'doubles')).rows);
+
+      // Table tabs, query tabs (twice: the drivers can cache how a result is read) and files with the rows
+      const query = `SELECT ${id('id')}, ${id('d')} FROM ${ref}`;
+      check((await client.raw(query, { split: false })).rows);
+      for (let i = 0; i < 2; i++) {
+         const { rows } = await client.raw(query, { split: false, nest: true, details: true, maxRows: 1000 });
+         check(rows.map((row: Record<string, unknown>) => ({ id: Object.values(row)[0], d: Object.values(row)[1] })));
+      }
+      const streamed: Record<string, unknown>[] = [];
+      for await (const { rows } of client.streamRows({ query }))
+         streamed.push(...rows.map((row: unknown[]) => ({ id: row[0], d: row[1] })));
+      check(streamed);
    });
 });

@@ -3,6 +3,7 @@ import * as exporter from 'common/interfaces/exporter';
 import * as mysql from 'mysql2/promise';
 
 import { MySQLClient } from '../../clients/MySQLClient';
+import { MySQLField, readDouble } from '../../db/engines/mysql/MySQLValues';
 import { portableCollations, portableConditionalComments, portableSqlMode, stripDefiner } from './mysqlCompat';
 import { DataColumn, NUMERIC_LITERAL, SqlExporter, ValueFormatter } from './SqlExporter';
 
@@ -15,8 +16,7 @@ const DUMP_SQL_MODE = 'NO_AUTO_VALUE_ON_ZERO';
  * JSON as text (not parsed and serialized again), spatial values in the internal binary format
  * (written as hex, like mysqldump --hex-blob). Dates are strings (dateStrings connection option).
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const typeCast = (field: any, next: () => unknown) => {
+const typeCast = (field: MySQLField, next: () => unknown) => {
    // MariaDB: a text for the server, that the driver would parse, rounding its numbers
    if (field.extendedFormat === 'json') return field.string('utf8');
    switch (field.type) {
@@ -25,10 +25,8 @@ const typeCast = (field: any, next: () => unknown) => {
       case 'DECIMAL':
          return field.string();
       case 'FLOAT':
-      case 'DOUBLE': { // The driver adds up the digits by itself, and the last one can change
-         const text = field.string();
-         return text === null ? null : Number(text);
-      }
+      case 'DOUBLE':
+         return readDouble(field);
       case 'JSON':
          return field.string('utf8');
       case 'GEOMETRY':
