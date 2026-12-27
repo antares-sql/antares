@@ -2,6 +2,66 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.1.0-beta.1](https://github.com/antares-sql/antares/compare/v1.1.0-beta.0...v1.1.0-beta.1) (2026-12-27)
+
+
+### Features
+
+* **core:** connection to MySQL, MariaDB and PostgreSQL through a local socket, closes [#880](https://github.com/antares-sql/antares/issues/880) ([32091ca](https://github.com/antares-sql/antares/commit/32091caceefadf797ca7f68397e0c6eae4b6b891))
+* **SQLite:** attached databases, closes [#1018](https://github.com/antares-sql/antares/issues/1018) ([c3d54af](https://github.com/antares-sql/antares/commit/c3d54af197ca5ccba0bb9e6a02530a3f079a016a))
+* **translation:** complete Traditional Chinese (zh-TW) translation ([c11c68d](https://github.com/antares-sql/antares/commit/c11c68da1a474ef192da0329fc67a0cdf53a6cb1))
+* **UI:** "Edit cell" in the context menu of the data grid ([cca1017](https://github.com/antares-sql/antares/commit/cca101776e9c858b0d592a113934ccbac1fdb513))
+* **UI:** "Edit" instead of "Settings" in the tooltip of the edit tabs ([42c8f0b](https://github.com/antares-sql/antares/commit/42c8f0b52fa6e33a9492f263a8a31d82d7bdfda6))
+* **UI:** clearer temporary tabs, with a dashed underline and "Keep open" ([5a397b1](https://github.com/antares-sql/antares/commit/5a397b12cfada6da241a88468f93dd2595b7bcf1)), closes [#1085](https://github.com/antares-sql/antares/issues/1085)
+* **UI:** column headers shown for results without rows ([67249c2](https://github.com/antares-sql/antares/commit/67249c24f6e75fc7dcb643a52cdac9f1f0ff217c))
+* **UI:** copy the values of a column from the data grid, closes [#593](https://github.com/antares-sql/antares/issues/593) ([7a592a8](https://github.com/antares-sql/antares/commit/7a592a873b554a17ce6a77812bf0457024e0e8d9))
+* **UI:** CSV options remembered for the next exports and copies, closes [#1020](https://github.com/antares-sql/antares/issues/1020) ([83d5455](https://github.com/antares-sql/antares/commit/83d5455e65b3c595807a4365798a6b488bba0087))
+* **UI:** double click between columns to fit their content ([fecbec4](https://github.com/antares-sql/antares/commit/fecbec4f1b04b351ee8dd9ce26db12992cc575cc))
+* **UI:** edit shortcut and consistent icons in the explorer context menus ([2bc64c4](https://github.com/antares-sql/antares/commit/2bc64c41feb22c8ed00d6eab07f3c71c8879281a))
+* **UI:** exact total rows of tables, closes [#1026](https://github.com/antares-sql/antares/issues/1026) ([4c5da11](https://github.com/antares-sql/antares/commit/4c5da1106c2d59b9310b3dee2569812bcc1b6720))
+* **UI:** favorite tables on top of the explorer, closes [#1009](https://github.com/antares-sql/antares/issues/1009) ([4639a0b](https://github.com/antares-sql/antares/commit/4639a0bffd95fea0573dd2d7b0630fed8b62c950))
+* **UI:** format and clear buttons at the bottom right of the SQL editors ([fcb9b5a](https://github.com/antares-sql/antares/commit/fcb9b5a3314184d6b81b79184522dc953dc88ddf))
+* **UI:** notification after every copy ([dcb90f0](https://github.com/antares-sql/antares/commit/dcb90f044407a09bdd913d9c3dfc91f6251a4d6b))
+* **UI:** open a query of the console in a query tab ([21710fc](https://github.com/antares-sql/antares/commit/21710fcf45fafc8d6f0d8feff7e11bd72b65407f))
+* **UI:** open the filtered rows of a table as a query, closes [#826](https://github.com/antares-sql/antares/issues/826) ([a3f6311](https://github.com/antares-sql/antares/commit/a3f631143442057bdf5b8def1dac6eee14ce20dc))
+* **UI:** red button and clear verb in the confirmations that delete something, closes [#391](https://github.com/antares-sql/antares/issues/391) ([e000149](https://github.com/antares-sql/antares/commit/e000149ac28b4732a1a2d834ab2b6c4881cbb060))
+* **UI:** resize columns and fit them to their content in every table ([ba63335](https://github.com/antares-sql/antares/commit/ba63335e806c561dfa6290e48155ba2025a72e43))
+* **UI:** review data changes before saving them, closes [#720](https://github.com/antares-sql/antares/issues/720) ([5ea345a](https://github.com/antares-sql/antares/commit/5ea345a5d6aac593308e2202634727efd5e643fd))
+* **UI:** search the explorer with regular expressions, closes [#980](https://github.com/antares-sql/antares/issues/980) ([594b8a1](https://github.com/antares-sql/antares/commit/594b8a16dfecc1945499df99b3cb0d507a9b4d5c))
+* **UI:** SQL INSERT export without the auto increment columns, closes [#395](https://github.com/antares-sql/antares/issues/395) ([fa8c2fe](https://github.com/antares-sql/antares/commit/fa8c2fe83777f2a075c30dcb66bfd7b23e731f87))
+* **UI:** toolbars of the tabs hide every text before moving actions to a menu ([f39bbb0](https://github.com/antares-sql/antares/commit/f39bbb0038ff453319edfec5162c2ee000b461be))
+
+
+### Bug Fixes
+
+* **core:** escape quotes and write JSON values in CSV exports ([0090028](https://github.com/antares-sql/antares/commit/0090028d85d27bfae3a52e4f797f0a45f32577d9)), closes [#516](https://github.com/antares-sql/antares/issues/516) [#770](https://github.com/antares-sql/antares/issues/770)
+* **core:** late cancel stopping the next query of the tab in MySQL, MariaDB and PostgreSQL ([04a1be8](https://github.com/antares-sql/antares/commit/04a1be892ca85a6795d044d75a6fae749d3364f2))
+* **core:** limited queries with duplicate column names not sortable in MySQL, MariaDB and Firebird ([be18949](https://github.com/antares-sql/antares/commit/be189494a3ccc31c8828e720def75ddc4aacd143))
+* **core:** 转义 CSV 表头中的分隔符、引号和换行符 ([98d6082](https://github.com/antares-sql/antares/commit/98d6082c1052467bc2d42cd755b4e0552a2e0576))
+* **MySQL:** results with computed columns not sortable ([0fb3f85](https://github.com/antares-sql/antares/commit/0fb3f85bf73a35730c45d1aacb1afad203328629))
+* **PostgreSQL:** materialized views not deleted from the context menu ([697c4d8](https://github.com/antares-sql/antares/commit/697c4d82aa85fb665f3409c609ee212a71407fe1))
+* **SQL Server:** limited queries with duplicate column names not sortable ([f308d48](https://github.com/antares-sql/antares/commit/f308d489dceb5c4e1cf8d7867fbb9761b7b012ba))
+* **SQL Server:** results with unnamed columns not sortable ([b3c369d](https://github.com/antares-sql/antares/commit/b3c369d465d6ee4f49e6f5ca9c9225bd06898239))
+* **SQL Server:** rowversion and period columns left out of the SQL INSERT copied or exported ([eb4260a](https://github.com/antares-sql/antares/commit/eb4260aaf89cea075ce0dab6608f969424a51227))
+* **SQLite:** structure of attached tables with the name of a table of the main database ([66e13f6](https://github.com/antares-sql/antares/commit/66e13f6d133eda50d2749ca166b6e2ae8dd2dca3))
+* **UI:** binary values broken when copying a row as SQL or Markdown ([e32a213](https://github.com/antares-sql/antares/commit/e32a21367b6a121f2bbf68347939099063567207))
+* **UI:** binary values written as JSON when copying a row as CSV ([437d875](https://github.com/antares-sql/antares/commit/437d8754fd59de4cbd0d98c38906d1b54b9c2d14))
+* **UI:** clicks on a column header lost while sorting, closes [#617](https://github.com/antares-sql/antares/issues/617) ([ebaf0ca](https://github.com/antares-sql/antares/commit/ebaf0ca5c0f4405505db980d7441e8b80c7864e9))
+* **UI:** column widths changing while scrolling the results ([902995e](https://github.com/antares-sql/antares/commit/902995eccbe211a203c0055f10520c6535761e71))
+* **UI:** context menu shown again after cancelling a deletion ([6ca259b](https://github.com/antares-sql/antares/commit/6ca259bc9d5872a2301fba09ee5f6f149d8ed214))
+* **UI:** generated columns left out of the SQL INSERT copied or exported ([afc143d](https://github.com/antares-sql/antares/commit/afc143da35d3c167ee46f8b89b4c3f3724ede0f0))
+* **UI:** light icon of the copy as Markdown entry in light themes ([77a293f](https://github.com/antares-sql/antares/commit/77a293f20eb28c7f7462106efd5cc07a0c8136ef))
+* **UI:** lone row number header shown in query tabs without results ([8ac55ab](https://github.com/antares-sql/antares/commit/8ac55ab5740986c7ae7b38435611d243ae4fc133))
+* **UI:** rows with computed columns not copied as SQL INSERT ([98ddafd](https://github.com/antares-sql/antares/commit/98ddafdbfa5ab82490fc2b322049803cd1fe0720))
+* **UI:** same shortcut assignable twice with the modifiers in another order ([87c6d3f](https://github.com/antares-sql/antares/commit/87c6d3f0a44ecf17ffa47e1dcf809cd0bd87bb6a))
+* **UI:** text and highlight of a cell moving by 1px when edited ([2e72894](https://github.com/antares-sql/antares/commit/2e728948754106fc850d637e1b36fb5c1744b206))
+
+
+### Improvements
+
+* **core:** load drivers, faker and AI SDKs at first use ([07a5b69](https://github.com/antares-sql/antares/commit/07a5b69c52271d2767326ea182ceb754b52b3744))
+* **UI:** fewer rendered rows in the data grid, updated while scrolling ([27226ec](https://github.com/antares-sql/antares/commit/27226ecfc2d6520a3f23571e1c59308c09f7c797))
+
 ## [1.1.0-beta.0](https://github.com/antares-sql/antares/compare/v1.0.0...v1.1.0-beta.0) (2026-12-24)
 
 
