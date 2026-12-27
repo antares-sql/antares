@@ -43,7 +43,7 @@ const pinia = 'document.querySelector(\'#app\').__vue_app__.config.globalPropert
          continue;
       }
       await sleep(600); // editor reconfiguration and transitions
-      const shot = driver('ss', `theme-${id}`).replace(/^screenshot:\s*/, '');
+      const shot = driver('ss', `theme-${id}`, '--page').replace(/^screenshot:\s*/, '');
       fs.copyFileSync(shot, path.join(themesDir, id, 'preview.png'));
       console.log(`${id}: preview.png`);
    }

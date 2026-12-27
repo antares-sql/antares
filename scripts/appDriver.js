@@ -90,6 +90,29 @@ function withStores (page, fn, arg) {
    }, [fn.toString(), arg]);
 }
 
+/**
+ * PNG of the window with the buttons of the OS, which are drawn over the page and so missing from the
+ * screenshots taken over CDP. Null when the window can't be captured (e.g. no permission on macOS)
+ * or doesn't need it: on Linux the buttons are part of the page.
+ */
+async function captureWindow (page) {
+   const data = await page.evaluate(async () => {
+      if (process.platform === 'linux') return null;
+      // eslint-disable-next-line no-undef
+      const { desktopCapturer, getCurrentWindow } = require('@electron/remote');
+      const windowId = id => id.split(':')[1];
+      const id = windowId(getCurrentWindow().getMediaSourceId());
+      const sources = await desktopCapturer.getSources({
+         types: ['window'],
+         // Size of the page in physical pixels: the bounds of a maximized window include its hidden borders
+         thumbnailSize: { width: Math.round(innerWidth * devicePixelRatio), height: Math.round(innerHeight * devicePixelRatio) }
+      });
+      const source = sources.find(s => windowId(s.id) === id);
+      return source && !source.thumbnail.isEmpty() ? source.thumbnail.toPNG().toString('base64') : null;
+   }).catch(() => null);
+   return data ? Buffer.from(data, 'base64') : null;
+}
+
 const INTERACTIVE_ROLES = new Set([
    'button', 'link', 'textbox', 'searchbox', 'combobox', 'checkbox', 'radio', 'switch', 'tab', 'menuitem',
    'menuitemcheckbox', 'menuitemradio', 'treeitem', 'option', 'slider', 'spinbutton', 'listbox', 'tree', 'tablist',
@@ -228,13 +251,28 @@ const commands = {
       console.log(`${target}: ${await getStatus()}`);
    },
 
-   /** The window, or only the first visible match of `selector` (with a small margin) at `zoom` times the pixels (default 3) */
-   async ss (name, selector, zoom) {
+   /**
+    * The window with the OS buttons (`--page`: without them), or only the first visible match of `selector`
+    * (with a small margin) at `zoom` times the pixels (default 3)
+    */
+   async ss (...params) {
+      const [name, selector, zoom] = params.filter(p => p !== '--page');
       const page = await getPage();
+      // A minimized window draws nothing: every kind of screenshot would wait until the timeout
+      const restored = await page.evaluate(() => {
+         // eslint-disable-next-line no-undef
+         const win = require('@electron/remote').getCurrentWindow();
+         if (!win.isMinimized()) return false;
+         win.restore();
+         return true;
+      });
+      if (restored) await sleep(500);
       fs.mkdirSync(SHOTS, { recursive: true });
       const file = path.join(SHOTS, `${name || `ss-${Date.now()}`}.png`);
       if (!selector) {
-         await page.screenshot({ path: file });
+         const image = params.includes('--page') ? null : await captureWindow(page);
+         if (image) fs.writeFileSync(file, image);
+         else await page.screenshot({ path: file });
          console.log('screenshot:', file);
          return;
       }
