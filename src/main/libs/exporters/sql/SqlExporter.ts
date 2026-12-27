@@ -28,6 +28,11 @@ export abstract class SqlExporter extends BaseExporter {
    protected _commentChar = '--';
    /** SQL to execute after the creation and the data of all tables */
    protected _postTablesSql = '';
+   /** SQL to execute after the creation and the data of all tables */
+   protected getPostTables () {
+      return this._postTablesSql;
+   }
+
    /** Rows of an INSERT ... VALUES statement can be grouped (sqlInsertAfter / sqlInsertDivider options) */
    protected _multiRowInsert = true;
    /** Tables whose rows can't be grouped, when the others can */
@@ -150,8 +155,9 @@ export abstract class SqlExporter extends BaseExporter {
       }
 
       // SQL to execute after tables creation
-      if (this._postTablesSql) {
-         await this.writeString(this._postTablesSql);
+      const postTables = this.getPostTables();
+      if (postTables) {
+         await this.writeString(postTables);
          await this.writeString('\n\n');
       }
 
