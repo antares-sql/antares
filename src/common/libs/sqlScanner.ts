@@ -119,7 +119,9 @@ function tokenizer (terminator: string) {
       return /[A-Za-z_][\w$]*|;|[^A-Za-z_;]+/g;
 
    const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&');
-   return new RegExp(`${escape(terminator)}|[A-Za-z_][\\w$]*|;|[^A-Za-z_;${escape(terminator[0])}]+|[\\s\\S]`, 'g');
+   // "$" is also a character of identifiers: the word before a terminator like $$ ends where it starts (END$$)
+   const wordChar = terminator.startsWith('$') ? `(?!${escape(terminator)})[\\w$]` : '[\\w$]';
+   return new RegExp(`${escape(terminator)}|[A-Za-z_](?:${wordChar})*|;|[^A-Za-z_;${escape(terminator[0])}]+|[\\s\\S]`, 'g');
 }
 
 /**
