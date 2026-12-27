@@ -24,6 +24,11 @@ const typeCast = (field: any, next: () => unknown) => {
       case 'NEWDECIMAL':
       case 'DECIMAL':
          return field.string();
+      case 'FLOAT':
+      case 'DOUBLE': { // The driver adds up the digits by itself, and the last one can change
+         const text = field.string();
+         return text === null ? null : Number(text);
+      }
       case 'JSON':
          return field.string('utf8');
       case 'GEOMETRY':
