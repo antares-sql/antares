@@ -201,6 +201,44 @@ SELECT 2`;
       expect(querySplitter('SELECT 1 AS delimiter; SELECT 2;', 'mysql')).toEqual(['SELECT 1 AS delimiter;', 'SELECT 2;']);
       expect(querySplitter('DELIMITER //\nSELECT 1//\nSELECT 2//', 'pg')).toEqual(['DELIMITER //\nSELECT 1//\nSELECT 2//']);
    });
+
+   it('ends a statement at a terminator that follows a word (END$$ in phpMyAdmin dumps)', () => {
+      const dump = `DELIMITER $$
+--
+-- Procedures
+--
+CREATE DEFINER=\`root\`@\`localhost\` PROCEDURE \`add_user\` (IN \`p_name\` VARCHAR(50))   BEGIN
+   INSERT INTO users (name) VALUES (p_name);
+   SELECT LAST_INSERT_ID() AS my$id;
+END$$
+
+CREATE DEFINER=\`root\`@\`localhost\` FUNCTION \`total\` () RETURNS INT(11)  RETURN @total$$
+
+DELIMITER ;
+CREATE TABLE \`users\` (\`id\` int(11) NOT NULL);
+DELIMITER $
+CREATE TRIGGER trg BEFORE INSERT ON users FOR EACH ROW BEGIN SET NEW.id = 1; END$
+DELIMITER ;
+INSERT INTO \`users\` VALUES (1);`;
+
+      const statements = [
+         '--\n-- Procedures\n--\nCREATE DEFINER=`root`@`localhost` PROCEDURE `add_user` (IN `p_name` VARCHAR(50))   BEGIN\n' +
+            '   INSERT INTO users (name) VALUES (p_name);\n   SELECT LAST_INSERT_ID() AS my$id;\nEND',
+         'CREATE DEFINER=`root`@`localhost` FUNCTION `total` () RETURNS INT(11)  RETURN @total',
+         'CREATE TABLE `users` (`id` int(11) NOT NULL);',
+         'CREATE TRIGGER trg BEFORE INSERT ON users FOR EACH ROW BEGIN SET NEW.id = 1; END',
+         'INSERT INTO `users` VALUES (1);'
+      ];
+
+      expect(querySplitter(dump, 'mysql')).toEqual(statements);
+      expect(querySplitter(dump, 'maria')).toEqual(statements);
+
+      for (const size of [1, 2, 3, 7, 16, 50])
+         expect(splitInChunks(dump, 'mysql', size), `chunks of ${size}`).toEqual(statements);
+
+      expect(querySplitter('SET TERM $$ ;\nCREATE PROCEDURE p AS BEGIN x = GEN_ID(g$1, 1); END$$\nSET TERM ; $$\nSELECT 1 FROM RDB$DATABASE;', 'firebird'))
+         .toEqual(['CREATE PROCEDURE p AS BEGIN x = GEN_ID(g$1, 1); END', 'SELECT 1 FROM RDB$DATABASE;']);
+   });
 });
 
 describe('SQL Server batches', () => {
