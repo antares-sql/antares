@@ -334,9 +334,10 @@ export abstract class SqlExporter extends BaseExporter {
          .join('\n');
    }
 
-   async getSqlHeader () {
+   /** Text at the start of the dump. `notes`: other lines about it */
+   async getTitle (notes: string[] = []) {
       const serverVersion = await this.getServerVersion();
-      const header = `************************************************************
+      return `************************************************************
 Antares - SQL Client
 Version ${process.env.PACKAGE_VERSION}
 
@@ -346,9 +347,11 @@ https://github.com/antares-sql/antares
 Host: ${this.host} (${serverVersion})
 Database: ${this.schemaName}
 Generation time: ${formatDateTime(new Date())}
-************************************************************`;
+${notes.map(note => `${note}\n`).join('')}************************************************************`;
+   }
 
-      return this.buildComment(header);
+   async getSqlHeader () {
+      return this.buildComment(await this.getTitle());
    }
 
    async getFooter () {

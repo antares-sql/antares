@@ -9,6 +9,23 @@ export class PostgreSQLSchemaWriter extends SchemaWriter {
       return ['SET LOCAL statement_timeout = 0', 'SET LOCAL idle_in_transaction_session_timeout = 0', 'SET LOCAL TIME ZONE \'UTC\''];
    }
 
+   scriptStart (createsSchema: boolean) {
+      const schema = this._id(this._options.schema);
+      return this._script([
+         'SET statement_timeout = 0',
+         'SET idle_in_transaction_session_timeout = 0',
+         'SET client_encoding = \'UTF8\'',
+         'SET standard_conforming_strings = on',
+         'SET client_min_messages = warning',
+         'SET TIME ZONE \'UTC\'',
+         ...(createsSchema ? [`CREATE SCHEMA IF NOT EXISTS ${schema}`, `SELECT pg_catalog.set_config('search_path', ${this._str(schema)}, false)`] : [])
+      ]);
+   }
+
+   scriptDrop (tables: ConvertedTable[]) {
+      return this._script(tables.map(({ name }) => `DROP TABLE IF EXISTS ${this._ref(name)} CASCADE`));
+   }
+
    numbering (table: ConvertedTable, last: string | null) {
       const column = table.columns.find(({ autoIncrement }) => autoIncrement);
       return column && last !== null && BigInt(last) > 0n

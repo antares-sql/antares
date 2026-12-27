@@ -1,8 +1,8 @@
 import customizations from 'common/customizations';
 import { ConnectionParams } from 'common/interfaces/antares';
 import { CopyTable } from 'common/interfaces/copy';
+import { clientNames } from 'common/libs/clientNames';
 
-import { clientNames } from './clientNames';
 import { NEW_SCHEMA } from './importTarget';
 
 /** Destination of a copy: a schema of a connection */
@@ -58,8 +58,12 @@ export function proposedSchema (schemas: string[], source: string, isSameConnect
 
 type Selected = CopyTable & { includeDropStatement: boolean };
 
-/** Rows go only in the table created with them: choosing the content chooses the structure, and the opposite */
-export function withStructure (table: Selected, changed: keyof Selected) {
+/**
+ * Rows go only in the table created with them: choosing the content chooses the structure, and the opposite.
+ * `withDrop`: the same for the DROP of a table, where it's not written alone
+ */
+export function withStructure (table: Selected, changed: keyof Selected, withDrop = false) {
    if (changed === 'includeStructure' && !table.includeStructure) table.includeContent = false;
-   else if (table.includeContent) table.includeStructure = true;
+   else if (table.includeContent || (withDrop && changed === 'includeDropStatement' && table.includeDropStatement)) table.includeStructure = true;
+   if (withDrop && !table.includeStructure) table.includeDropStatement = false;
 }

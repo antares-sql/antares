@@ -2,10 +2,42 @@ import { ConvertedIndex, ConvertedTable } from 'common/interfaces/conversion';
 
 import { SchemaWriter } from '../../core/SchemaWriter';
 import { binaryLiteral, textBlobLiteral } from './blobLiterals';
+import { dropReferencedTable } from './dropReferencedTable';
 
 export class FirebirdSchemaWriter extends SchemaWriter {
    protected _ref (name: string) {
       return this._id(name);
+   }
+
+   get scriptNote () {
+      return 'Run it with: isql -ch UTF8 -i <file> <database>';
+   }
+
+   scriptStart () {
+      return '';
+   }
+
+   scriptEnd () {
+      return this._script(['COMMIT']);
+   }
+
+   scriptDrop (tables: ConvertedTable[]) {
+      return `${this._blocks(tables.map(({ name }) => dropReferencedTable(name)))}COMMIT;\n`;
+   }
+
+   /** Statements with others inside, ended by another terminator */
+   private _blocks (statements: string[]) {
+      return `SET TERM ^ ;\n${statements.map(statement => `${statement}^\n`).join('')}SET TERM ; ^\n`;
+   }
+
+   /** One statement per row, but not one at a time: far quicker to run */
+   scriptInsert (table: ConvertedTable, rows: string[]) {
+      return this._blocks(this._options.dialect.statementBlocks(rows.map(row => this.insert(table, [row]))));
+   }
+
+   /** Rows not committed yet would keep the table in use for the changes to its structure */
+   scriptAfterRows () {
+      return this._script(['COMMIT']);
    }
 
    protected _autoIncrement () {

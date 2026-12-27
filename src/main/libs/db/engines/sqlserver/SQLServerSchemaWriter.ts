@@ -8,6 +8,23 @@ export class SQLServerSchemaWriter extends SchemaWriter {
    readonly blockRows = 100;
    private readonly _ddl = new SQLServerDdl();
 
+   readonly terminator = ';\nGO\n';
+
+   scriptStart (createsSchema: boolean) {
+      const { schema } = this._options;
+      const create = `IF SCHEMA_ID(${this._str(schema)}) IS NULL EXEC (${this._str(`CREATE SCHEMA ${this._id(schema)}`)})`;
+      return this._script(['SET ANSI_NULLS ON;\nSET QUOTED_IDENTIFIER ON', ...(createsSchema && schema !== 'dbo' ? [create] : [])]);
+   }
+
+   scriptDrop (tables: ConvertedTable[]) {
+      return this._script(tables.map(({ name }) => this._ddl.dropReferencedTable(this._ref(name))));
+   }
+
+   /** Always with the schema: a session has no current one to choose */
+   protected _ref (name: string) {
+      return `${this._id(this._options.schema)}.${this._id(name)}`;
+   }
+
    protected _autoIncrement () {
       return 'IDENTITY(1,1)';
    }

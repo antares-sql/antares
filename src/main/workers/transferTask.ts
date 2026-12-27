@@ -6,7 +6,8 @@ import { WorkerIpcMessage } from 'common/interfaces/workers';
 import { SchemaCopy } from '../libs/copy/SchemaCopy';
 import { DataCopy } from '../libs/dataCopy/DataCopy';
 import { DatabaseClient } from '../libs/db/core/contracts';
-import { loadEngine } from '../libs/db/EngineRegistry';
+import { loadEngine, loadScriptEngine } from '../libs/db/EngineRegistry';
+import { ConvertedExporter } from '../libs/exporters/sql/ConvertedExporter';
 
 /** What a task needs from where it runs: a worker thread, or the main process (LocalTransfer) */
 export interface TransferHost {
@@ -61,14 +62,17 @@ export const createExportTask = (host: TransferHost): TransferHandler => {
             await connection.connect();
             if (cancelledEarly) return await close(connection, host);
 
-            exporter = engine.createExporter(connection, tables, options);
+            exporter = options.conversion
+               ? new ConvertedExporter({ client: connection, engine }, await loadScriptEngine(options.conversion.client), options)
+               : engine.createExporter(connection, tables, options);
+            if (cancelledEarly) exporter.cancel();
 
+            // An error ends the thread: the one of a file for another engine is told once its incomplete file is deleted
+            let failure: string | undefined;
             exporter.once('error', err => {
                host.logError(err.toString());
-               host.send({
-                  type: 'error',
-                  payload: err.toString()
-               });
+               failure = err.toString();
+               if (!options.conversion) host.send({ type: 'error', payload: failure });
             });
 
             let cancelRequested = false;
@@ -82,6 +86,11 @@ export const createExportTask = (host: TransferHost): TransferHandler => {
                   // The main process terminates the thread on 'cancel': close the connection first
                   await close(connection, host);
                   host.send({ type: 'cancel', payload: undefined });
+                  return;
+               }
+               if (failure !== undefined && options.conversion) {
+                  await close(connection, host);
+                  host.send({ type: 'error', payload: failure });
                   return;
                }
 

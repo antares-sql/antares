@@ -1,7 +1,7 @@
 import { ClientCode, IpcResponse, SchemaDiagram, ScriptErrorContext, ServerVariablesResult/*, EventInfos, QueryResult, RoutineInfos, TableInfos, TriggerInfos */ } from 'common/interfaces/antares';
 import { CopySchemaParams, CopySchemaResponse, PreviewCopyParams, PreviewCopyProgress, PreviewCopyResponse } from 'common/interfaces/copy';
 import { ExplainParams, QueryPlan } from 'common/interfaces/explain';
-import { ExportOptions } from 'common/interfaces/exporter';
+import { ExportConversion, ExportOptions } from 'common/interfaces/exporter';
 import { ImportOptions, ScriptFileSchemas } from 'common/interfaces/importer';
 import { ipcRenderer } from 'electron';
 
@@ -123,9 +123,9 @@ export default class {
 
    /**
     * Runs as the background task `taskId` (state in the `tasks` store), answers when it ends.
-    * `overwrite`: the user confirmed replacing an existing output file
+    * `overwrite`: the user confirmed replacing an existing output file. `convertTo`: a file for another engine
     */
-   static export (params: ExportOptions & {uid: string; type: ClientCode; overwrite?: boolean; taskId: string}): Promise<IpcResponse> {
+   static export (params: ExportOptions & {uid: string; type: ClientCode; overwrite?: boolean; taskId: string; convertTo?: ExportConversion }): Promise<IpcResponse> {
       return ipcRenderer.invoke('export', unproxify(params));
    }
 

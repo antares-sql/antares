@@ -75,17 +75,43 @@
                         :schema="schema"
                         :disabled="isExporting || isExported"
                      />
-                     <div v-else class="columns mb-4">
-                        <div class="col-3">
-                           <label class="form-label">{{ t('general.filePath') }}</label>
+                     <div v-else class="form-horizontal export-file">
+                        <div v-if="canCopy" class="form-group">
+                           <div class="col-3">
+                              <label class="form-label">{{ t('database.targetDatabase') }}</label>
+                           </div>
+                           <div class="col-9">
+                              <BaseSelect
+                                 v-model="fileClient"
+                                 class="form-select"
+                                 :options="fileClients"
+                                 :disabled="isExporting || isExported"
+                              >
+                                 <template #option="{ option }">
+                                    <span class="modal-option">
+                                       <BaseIcon
+                                          :icon-name="option.$data.icon"
+                                          :stroke-width="THIN_STROKE"
+                                          :size="18"
+                                       />
+                                       <span>{{ option.label }}</span>
+                                    </span>
+                                 </template>
+                              </BaseSelect>
+                           </div>
                         </div>
-                        <div class="col-9">
-                           <BasePathInput
-                              :model-value="outputFile"
-                              :label="t('general.filePath')"
-                              :disabled="isExporting || isExported"
-                              @browse="openPathDialog"
-                           />
+                        <div class="form-group">
+                           <div class="col-3">
+                              <label class="form-label">{{ t('general.filePath') }}</label>
+                           </div>
+                           <div class="col-9">
+                              <BasePathInput
+                                 :model-value="outputFile"
+                                 :label="t('general.filePath')"
+                                 :disabled="isExporting || isExported"
+                                 @browse="openPathDialog"
+                              />
+                           </div>
                         </div>
                      </div>
                   </div>
@@ -100,6 +126,7 @@
                         :selected-table="table"
                         :is-refreshing="isRefreshing"
                         :is-copy="isCopy"
+                        :ties-structure="isCopy || isConverted"
                         @refresh="refresh"
                      />
                      <div class="column col-4 right">
@@ -117,7 +144,10 @@
                            </label>
                         </template>
                         <p v-else class="form-input-hint mt-0">
-                           {{ t('database.onlyTablesConverted', { engine: clientNames.get(targetWorkspace.client) }) }}
+                           {{ t('database.onlyTablesConverted', { engine: clientNames.get(targetClient) }) }}
+                           <template v-if="!isCopy && targetCustoms.minSupportedVersion">
+                              {{ t('database.fileForVersion', { version: targetCustoms.minSupportedRelease ?? targetCustoms.minSupportedVersion }) }}
+                           </template>
                         </p>
                         <fieldset
                            v-if="isCopy && !copyTarget?.isNewSchema"
@@ -144,7 +174,7 @@
                               ><i class="form-icon" /> {{ t('database.replaceExisting') }}
                            </label>
                         </fieldset>
-                        <div v-if="!isCopy && clientCustoms.exportSchemaCreation" class="mt-4">
+                        <div v-if="!isCopy && targetCustoms.exportSchemaCreation" class="mt-4">
                            <label class="form-checkbox mb-0">
                               <input
                                  v-model="options.includeSchema"
@@ -153,10 +183,10 @@
                               ><i class="form-icon" /> {{ t('database.createSchemaInDump') }}
                            </label>
                            <p id="export-create-schema-hint" class="form-input-hint mt-0">
-                              {{ t(clientCustoms.exportTargetSchema ? 'database.createSchemaIfMissingHint' : 'database.createSchemaInDumpHint') }}
+                              {{ t(targetCustoms.exportTargetSchema ? 'database.createSchemaIfMissingHint' : 'database.createSchemaInDumpHint') }}
                            </p>
                         </div>
-                        <div v-if="!isCopy && clientCustoms.exportTargetSchema">
+                        <div v-if="hasSchemaName">
                            <label class="h6 mt-4 mb-2 d-block" for="export-target-schema">
                               {{ t('database.schemaNameInDump') }}:
                            </label>
@@ -176,7 +206,7 @@
                               {{ t('database.schemaNameInDumpHint') }}
                            </p>
                         </div>
-                        <div v-if="!isCopy && clientCustoms.exportByChunks">
+                        <div v-if="!isCopy && targetCustoms.exportByChunks">
                            <div class="h6 mt-4 mb-2">
                               {{ t('database.newInsertStmtEvery') }}:
                            </div>
@@ -208,7 +238,7 @@
                               ><i class="form-icon" /> {{ t(isCopy ? 'database.compatibleCopy' : 'database.compatibleExport') }}
                            </label>
                            <p id="export-compatibility-hint" class="form-input-hint mt-0">
-                              {{ t(isCopy ? isCompatibilityNeeded ? 'database.compatibleCopyNeeded' : 'database.compatibleCopyHint' : 'database.compatibleExportHint') }}
+                              {{ t(isCompatibilityNeeded ? 'database.compatibleCopyNeeded' : isCopy ? 'database.compatibleCopyHint' : 'database.compatibleExportHint') }}
                            </p>
                         </div>
 
@@ -301,12 +331,12 @@
                         v-tooltip="{ content: copyObstacle, disabled: !copyObstacle }"
                         class="btn btn-primary mr-2"
                         :class="{'loading': isExporting || isChecking, 'is-busy': copyObstacle}"
-                        :disabled="isExporting || isChecking || isRefreshing || (isCopy ? !canStartCopy : !outputFile)"
+                        :disabled="isExporting || isChecking || isRefreshing || (isCopy ? !canStartCopy : !outputFile || (isConverted && !hasTables))"
                         :aria-disabled="copyObstacle ? 'true' : undefined"
                         autofocus
-                        @click.prevent="isCopy ? isConverted && !preview ? check() : startCopy() : startExport()"
+                        @click.prevent="isConverted && !preview ? check() : isCopy ? startCopy() : startExport()"
                      >
-                        {{ isCopy ? isConverted && !preview ? t('database.differences.check') : t('general.copy') : t('database.export') }}
+                        {{ t(isConverted && !preview ? 'database.differences.check' : isCopy ? 'general.copy' : 'database.export') }}
                      </button>
                   </div>
                </div>
@@ -376,11 +406,13 @@
 </template>
 
 <script setup lang="ts">
+import customizations from 'common/customizations';
 import { ClientCode, SchemaInfos } from 'common/interfaces/antares';
 import { ConversionChoices, ConversionPreview } from 'common/interfaces/conversion';
 import { conflictKey, CopyConflict, PreviewCopyProgress } from 'common/interfaces/copy';
 import { Customizations } from 'common/interfaces/customizations';
-import { ExportFormat, ExportOptions, TableParams } from 'common/interfaces/exporter';
+import { ExportConversion, ExportFormat, ExportOptions, TableParams } from 'common/interfaces/exporter';
+import { clientNames } from 'common/libs/clientNames';
 import { isConversion } from 'common/libs/conversion/convertSchema';
 import { needsCompatibility } from 'common/libs/copyCompatibility';
 import { formatDateTime } from 'common/libs/dates';
@@ -405,10 +437,10 @@ import { useTaskDialog } from '@/composables/useTaskDialog';
 import Application from '@/ipc-api/Application';
 import Schema from '@/ipc-api/Schema';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
-import { clientNames } from '@/libs/clientNames';
 import { CopyTarget, withStructure } from '@/libs/copyTarget';
 import { replaceExportExtension } from '@/libs/exportPath';
 import { functionTermKey } from '@/libs/functionTerm';
+import { THIN_STROKE } from '@/libs/icons';
 import { aimAtTasksIcon, taskLabel, warningText } from '@/libs/tasks';
 import { useConnectionsStore } from '@/stores/connections';
 import { useConsoleStore } from '@/stores/console';
@@ -495,7 +527,7 @@ const schemaItems = computed(() => {
    return [];
 });
 /** Another name goes only in the statements, not in the code of the objects */
-const isCodeUnchanged = computed(() => !!targetSchema.value.trim() && targetSchema.value.trim() !== selectedSchema.value &&
+const isCodeUnchanged = computed(() => !isConverted.value && !!targetSchema.value.trim() && targetSchema.value.trim() !== selectedSchema.value &&
    Object.values(options.value.includes).some(Boolean));
 // Copy to another connection
 const isCopy = ref(false);
@@ -519,11 +551,26 @@ const replaceExisting = ref(false);
 const conflictsToReplace = ref<CopyConflict[] | null>(null);
 const { importReason } = useBusyElements();
 const copyBusy = computed(() => isCopy.value && copyTarget.value && !isExporting.value ? importReason(copyTarget.value.uid) : null);
+const hasTables = computed(() => tables.value.some(item => item.includeStructure));
 const canStartCopy = computed(() => !!copyTarget.value &&
-   (tables.value.some(item => item.includeStructure) || (!isConverted.value && Object.values(options.value.includes).some(Boolean))));
+   (hasTables.value || (!isConverted.value && Object.values(options.value.includes).some(Boolean))));
 
-// Another type of database: what changes is shown before the copy
-const isConverted = computed(() => isCopy.value && !!targetWorkspace.value?.client && isConversion(clientCustoms.value, targetWorkspace.value.client));
+// Another type of database: what changes is shown before the copy, or the export
+/** Database the file is for: the one of the connection, unless the user chooses another */
+const fileClient = ref<ClientCode>(currentWorkspace.value.client);
+const fileClients = computed(() => {
+   const own = currentWorkspace.value.client;
+   return [...clientNames]
+      .filter(([client]) => client === own || clientCustoms.value.copyTo.includes(client) || customizations[client].conversion)
+      .map(([value, label]) => ({ value, label, icon: customizations[value].connectionIcon }));
+});
+const targetClient = computed(() => isCopy.value ? targetWorkspace.value?.client : fileClient.value);
+const isConverted = computed(() => !!targetClient.value && isConversion(clientCustoms.value, targetClient.value));
+/** The options of a file are the ones of the database it's for */
+const targetCustoms = computed<Customizations>(() => isConverted.value ? customizations[targetClient.value] : clientCustoms.value);
+/** The names of the file have their schema, or it creates one: from another database it can have a name that means nothing */
+const hasSchemaName = computed(() => !isCopy.value &&
+   (targetCustoms.value.exportTargetSchema || (isConverted.value && targetCustoms.value.exportSchemaCreation && options.value.includeSchema)));
 const preview = ref<ConversionPreview | null>(null);
 const choices = ref<ConversionChoices>({});
 const unresolved = ref(0);
@@ -546,9 +593,11 @@ const stopCheck = () => {
 };
 
 const check = async () => {
-   if (!copyTarget.value || copyBusy.value) return;
+   if (isCopy.value && (!copyTarget.value || copyBusy.value)) return;
    const id = uidGen('P');
-   const { uid: targetUid, schema: targetSchema, isNewSchema } = copyTarget.value;
+   const target = isCopy.value
+      ? { targetUid: copyTarget.value.uid, targetSchema: copyTarget.value.schema, isNewSchema: copyTarget.value.isNewSchema }
+      : { targetClient: fileClient.value };
    checkId.value = id;
    checkProgress.value = null;
    stoppedNotice.value = null;
@@ -556,7 +605,7 @@ const check = async () => {
    taskId.value = '';
 
    const { status, response } = await Schema.previewCopy({
-      taskId: id, uid: props.uid, schema: props.schema, targetUid, targetSchema, isNewSchema, tables: copiedTables()
+      taskId: id, uid: props.uid, schema: props.schema, ...target, tables: copiedTables()
    }, progress => {
       checkProgress.value = progress;
    }).catch((err): Awaited<ReturnType<typeof Schema.previewCopy>> => ({ status: 'error', response: err.stack }));
@@ -583,10 +632,12 @@ const backToOptions = () => {
    endStatus.value = '';
 };
 /** Another server or an older version: decided by Antares */
-const isCompatibilityNeeded = computed(() => isCopy.value && !!targetWorkspace.value?.version && needsCompatibility(
-   { client: currentWorkspace.value.client, version: currentWorkspace.value.version },
-   { client: targetWorkspace.value.client, version: targetWorkspace.value.version }
-));
+const isCompatibilityNeeded = computed(() => isCopy.value
+   ? !!targetWorkspace.value?.version && needsCompatibility(
+      { client: currentWorkspace.value.client, version: currentWorkspace.value.version },
+      { client: targetWorkspace.value.client, version: targetWorkspace.value.version }
+   )
+   : fileClient.value !== currentWorkspace.value.client && !isConverted.value);
 
 interface CopyNotice { text: string; items?: string[]; isError: boolean }
 const stoppedNotice = ref<CopyNotice | null>(null);
@@ -595,7 +646,7 @@ const copyNotice = computed<CopyNotice | null>(() => {
    const warnings = isExported.value ? task.value?.warnings ?? [] : [];
    return warnings.length ? { text: t('tasks.warningsTitle'), items: warnings.map(warning => warningText(warning, t)), isError: false } : null;
 });
-watch([isCopy, copyTarget, replaceExisting], () => {
+watch([isCopy, copyTarget, replaceExisting, fileClient], () => {
    stoppedNotice.value = null;
    stopCheck();
    choices.value = {}; // Of the other destination
@@ -603,6 +654,12 @@ watch([isCopy, copyTarget, replaceExisting], () => {
 watch(isCopy, () => {
    if (!isCopy.value) copyTarget.value = null;
    else tables.value.forEach(item => withStructure(item, 'includeContent'));
+});
+watch(fileClient, () => {
+   if (isConverted.value) tables.value.forEach(item => withStructure(item, 'includeContent', true));
+   // The names of the dump need their schema: created when missing, unless the user doesn't want it
+   options.value.includeSchema = !!targetCustoms.value.exportTargetSchema;
+   targetSchema.value = (isConverted.value && targetCustoms.value.defaultSchema) || props.schema;
 });
 
 const conflictLabel = ({ type, name }: CopyConflict) =>
@@ -662,6 +719,7 @@ const isConfirmOverwrite = ref(false);
 
 /** An existing file is replaced only once the user confirms it */
 const startExport = () => {
+   if (copyObstacle.value) return;
    if (fs.existsSync(outputFile.value))
       isConfirmOverwrite.value = true;
    else
@@ -688,8 +746,10 @@ const runExport = async (overwrite: boolean) => {
       overwrite,
       tables: [...tables.value],
       ...options.value,
-      targetSchema: (clientCustoms.value.exportTargetSchema && targetSchema.value.trim()) || undefined
-   } as ExportOptions & { uid: string; type: ClientCode; overwrite: boolean; taskId: string };
+      compatibility: options.value.compatibility || isCompatibilityNeeded.value,
+      targetSchema: (hasSchemaName.value && targetSchema.value.trim()) || undefined,
+      ...(preview.value ? { includes: {}, convertTo: { client: fileClient.value, facts: preview.value.facts, choices: choices.value } } : {})
+   } as ExportOptions & { uid: string; type: ClientCode; overwrite: boolean; taskId: string; convertTo?: ExportConversion };
 
    settingsStore.changeExportDirectory(path.dirname(outputFile.value));
 
@@ -827,6 +887,19 @@ onBeforeUnmount(() => {
 <style lang="scss" scoped>
 .export-overwrite-file {
   word-break: break-all;
+}
+
+// The rows of a connection (ModalExportSchemaTarget), that they replace
+.export-file {
+  padding: 0 0 0.8rem;
+
+  .form-group {
+    margin: 0 -0.4rem;
+
+    + .form-group {
+      margin-top: 0.2rem;
+    }
+  }
 }
 
 .export-options {

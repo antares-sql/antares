@@ -11,6 +11,8 @@ export interface SchemaWriterOptions {
    dialect: QueryDialect;
    /** Schema written */
    schema: string;
+   /** For a file: names have no schema, where the one chosen when it's run can be used */
+   isScript?: boolean;
    rules: ConversionRules;
    /** All the tables written: some engines need to know which columns are referenced */
    tables: ConvertedTable[];
@@ -61,7 +63,7 @@ export abstract class SchemaWriter {
    }
 
    protected _ref (name: string) {
-      return `${this._id(this._options.schema)}.${this._id(name)}`;
+      return this._options.isScript ? this._id(name) : `${this._id(this._options.schema)}.${this._id(name)}`;
    }
 
    protected _list (names: string[]) {
@@ -71,6 +73,46 @@ export abstract class SchemaWriter {
    /** Run on each new connection, before anything else */
    session (): string[] {
       return [];
+   }
+
+   // Script: the statements of a file, that run on any connection
+
+   /** End of a statement in a file */
+   readonly terminator: string = ';\n';
+
+   protected _script (statements: string[]) {
+      return statements.map(statement => `${statement}${this.terminator}`).join('');
+   }
+
+   /** How to run the file, if not as any other */
+   get scriptNote (): string {
+      return '';
+   }
+
+   /** Settings of the session, before anything else. `createsSchema`: the file creates its schema and works in it */
+   abstract scriptStart (createsSchema: boolean): string;
+
+   scriptEnd (): string {
+      return '';
+   }
+
+   /** Drops the tables that are there, also if others refer to them. In the order they are created */
+   scriptDrop (tables: ConvertedTable[]): string {
+      return this._script(tables.map(({ name }) => `DROP TABLE IF EXISTS ${this._ref(name)}`));
+   }
+
+   scriptInsert (table: ConvertedTable, rows: string[]): string {
+      return this._script([this.insert(table, rows)]);
+   }
+
+   /** After the rows of a table */
+   scriptAfterRows (): string {
+      return '';
+   }
+
+   /** Its foreign keys to itself are checked at each statement: rows go after the ones they refer to */
+   needsParentsFirst (table: ConvertedTable): boolean {
+      return this.isTableByTable && table.foreigns.some(({ refTable }) => refTable === table.name);
    }
 
    // Tables

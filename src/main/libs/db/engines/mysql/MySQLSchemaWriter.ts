@@ -11,6 +11,24 @@ export class MySQLSchemaWriter extends SchemaWriter {
       ];
    }
 
+   scriptStart (createsSchema: boolean) {
+      const schema = this._id(this._options.schema);
+      return this._script([
+         'SET NAMES utf8mb4',
+         'SET @OLD_SQL_MODE = @@SQL_MODE, @OLD_TIME_ZONE = @@TIME_ZONE',
+         ...this.session(),
+         ...(createsSchema ? [`CREATE DATABASE IF NOT EXISTS ${schema}`, `USE ${schema}`] : [])
+      ]);
+   }
+
+   scriptEnd () {
+      return this._script(['SET SQL_MODE = @OLD_SQL_MODE, TIME_ZONE = @OLD_TIME_ZONE']);
+   }
+
+   scriptDrop (tables: ConvertedTable[]) {
+      return `${this._script(['SET FOREIGN_KEY_CHECKS = 0'])}${super.scriptDrop(tables)}${this._script(['SET FOREIGN_KEY_CHECKS = 1'])}`;
+   }
+
    protected _autoIncrement () {
       return 'AUTO_INCREMENT';
    }

@@ -1,4 +1,4 @@
-import type { ClientParams } from './antares';
+import type { ClientCode, ClientParams } from './antares';
 import type { ConversionChoices, ConversionPreview, ConvertedTable, ModelTable, SchemaFacts } from './conversion';
 import type { ExportOptions, TableParams } from './exporter';
 import type { ImportOptions } from './importer';
@@ -24,8 +24,9 @@ export interface CopySchemaParams {
    choices?: ConversionChoices;
 }
 
-/** What a copy to another engine would do */
-export type PreviewCopyParams = Omit<CopySchemaParams, 'includes' | 'compatibility' | 'replace' | 'facts'>;
+/** What a copy to another engine would do. `targetClient`: for a file, no connection is involved */
+export type PreviewCopyParams = Omit<CopySchemaParams, 'includes' | 'compatibility' | 'replace' | 'facts' | 'targetUid' | 'targetSchema'> &
+   Partial<Pick<CopySchemaParams, 'targetUid' | 'targetSchema'>> & { targetClient?: ClientCode };
 /** `isReadingRows`: of the tables whose structure is not enough, the longest part */
 export interface PreviewCopyProgress { taskId: string; done: number; total: number; table: string; isReadingRows: boolean }
 export type PreviewCopyResponse = ConversionPreview | { cancelled: true };

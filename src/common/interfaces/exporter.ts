@@ -1,5 +1,7 @@
 import type { Writable } from 'stream';
 
+import type { ClientCode } from './antares';
+import type { ConversionChoices, ConvertedTable, ModelTable, SchemaFacts } from './conversion';
 import type { TaskWarning } from './tasks';
 
 export interface TableParams {
@@ -36,6 +38,17 @@ export interface ExportOptions {
    sqlInsertDivider: 'bytes' | 'rows';
    /** Dump for other versions of the server (customization exportCompatibility): no definers, conditional comments... */
    compatibility?: boolean;
+   /** For another engine: only tables, already converted (`ConvertedExporter`) */
+   conversion?: {
+      client: ClientCode;
+      /** Oldest version of the server the file is for */
+      version?: string;
+      /** Tables as they are in the source, and as they will be, in the order they are written */
+      model: ModelTable[];
+      tables: ConvertedTable[];
+      /** Written without their rows */
+      emptyTables: string[];
+   };
    /** Only for a copy to another connection: the dump is run while it's written, and the first error undoes it all */
    copy?: {
       /** Receives the dump, in place of the output file */
@@ -53,6 +66,13 @@ export interface ExportOptions {
       /** Something of the source is not in the copy */
       onWarning: (warning: TaskWarning) => void;
    };
+}
+
+/** What the window asks for a file for another engine: what the rows told to `preview-copy`, and the choices of the user */
+export interface ExportConversion {
+   client: ClientCode;
+   facts?: SchemaFacts;
+   choices?: ConversionChoices;
 }
 
 export interface ExportState {

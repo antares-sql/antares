@@ -2,19 +2,23 @@
  * Copy of the tables of a schema to another engine, with the task of the app: every engine to every other one. The rows
  * are read back with the reader of the destination, and have to be the ones of the source.
  */
-import { ConversionPreview, ModelTable } from 'common/interfaces/conversion';
+import { ConversionPreview } from 'common/interfaces/conversion';
 import { conflictKey, CopySchemaParams } from 'common/interfaces/copy';
-import { ExportState } from 'common/interfaces/exporter';
-import { PassThrough } from 'stream';
+import { ExportOptions, ExportState } from 'common/interfaces/exporter';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { prepareDataCopy, previewCopy } from '../../src/main/libs/dataCopy/prepareDataCopy';
+import { prepareDataCopy, prepareFile, previewCopy, previewFile } from '../../src/main/libs/dataCopy/prepareDataCopy';
 import { CopyValue, isInvalid } from '../../src/main/libs/dataCopy/values';
 import { loadEngine } from '../../src/main/libs/db/EngineRegistry';
-import type { SqlExporter } from '../../src/main/libs/exporters/sql/SqlExporter';
-import { createCopyTask } from '../../src/main/workers/transferTask';
+import { readScriptSchemas } from '../../src/main/libs/importers/readScriptSchemas';
+import { createCopyTask, createExportTask, createImportTask } from '../../src/main/workers/transferTask';
+import { importDestination } from '../../src/renderer/libs/importTarget';
 import { EngineName, getTestEngines } from './helpers/engines';
 import { openPlace, Place } from './helpers/places';
+import { readRows } from './helpers/readRows';
 
 const all = (tables: string[]) => tables.map(table => ({ table, includeStructure: true, includeContent: true }));
 
@@ -49,38 +53,44 @@ async function copy (source: Place, target: Place, params: Partial<CopySchemaPar
    });
 }
 
-/** The rows of a table, as the copy reads them */
-async function readRows ({ client, schema }: Place, table: string): Promise<{ model: ModelTable; rows: Record<string, CopyValue>[] }> {
-   const engine = await loadEngine(client._client);
-   const reader = engine.createSchemaReader(client);
-   const { tables: [model] } = await reader.readSchema(schema, [table]);
-   const session = engine.createExporter(client, [], {
-      schema,
-      tables: [],
-      includes: {},
-      outputFormat: 'sql',
-      sqlInsertAfter: 1,
-      sqlInsertDivider: 'rows',
-      copy: {
-         output: new PassThrough(),
-         excludedTables: [],
-         missingTables: [],
-         existingObjects: [],
-         replacedObjects: [],
-         onWarning: () => null,
-         mergedTables: model.partitions ? [table] : []
-      }
-   }) as unknown as SqlExporter;
-   await session.prepare();
-   const rows: Record<string, CopyValue>[] = [];
-   try {
-      for await (const row of session.streamRows(table, model.columns.map((column, i) => ({ name: `\0${i}`, select: reader.select(column), format: String }))))
-         rows.push(Object.fromEntries(model.columns.map((column, i) => [column.name, reader.value(column, row[i])])));
-   }
-   finally {
-      await session.cleanup();
-   }
-   return { model, rows };
+/** Runs a task to its end, with its messages */
+function runTask (create: typeof createExportTask, init: Record<string, unknown>, onMessage?: (type: string, cancel: () => void) => void) {
+   return new Promise<{ type: string; error?: string; errors: { sql: string; message: string }[] }>(resolve => {
+      const errors: { sql: string; message: string }[] = [];
+      const handler = create({
+         send: ({ type, payload }) => {
+            onMessage?.(type, () => handler({ type: 'cancel' }));
+            if (type === 'query-error') errors.push(payload as never);
+            if (['end', 'cancel', 'error'].includes(type)) resolve({ type, error: type === 'error' ? String(payload) : undefined, errors });
+         },
+         logError: () => null,
+         onClosed: () => null
+      });
+      handler({ type: 'init', ...init });
+   });
+}
+
+/** The file of the export window for another engine: main and the task of the worker */
+async function exportFile (source: Place, client: EngineName, file: string, options: Partial<ExportOptions> = {}, names?: string[], onMessage?: (type: string, cancel: () => void) => void) {
+   const tables = all(names ?? await tablesOf(source)).map(table => ({ ...table, includeDropStatement: true }));
+   const params = { schema: source.schema, tables };
+   const preview = await previewFile(source.client, client, params);
+   const conversion = await prepareFile(source.client, params, { client, facts: preview.facts });
+   const result = await runTask(createExportTask, {
+      client: { name: source.client._client, config: await source.client.getDbConfig() },
+      tables,
+      options: { ...params, includes: {}, outputFormat: 'sql', outputFile: file, sqlInsertAfter: 250, sqlInsertDivider: 'bytes', ...options, conversion }
+   }, onMessage);
+   return { ...result, preview };
+}
+
+/** The import of the app, with the choices of its window for a schema */
+async function importFile (target: Place, file: string) {
+   const { client } = target;
+   const type = client._client;
+   const hasSchemas = !['sqlite', 'firebird'].includes(type);
+   const destination = importDestination(await client.getStructure(new Set()), hasSchemas, target.schema, target.schema, await readScriptSchemas(client, type, file));
+   return await runTask(createImportTask as never, { dbConfig: await client.getDbConfig(), options: { uid: 'dst', type, file, ...destination } });
 }
 
 /** The same text for the values that mean the same: 1 and true, 1.50 and 1.5, bytes and their hexadecimal */
@@ -292,6 +302,50 @@ describe.each(sources)('from %s', name => {
          expect([4, 5]).toContain(Number(last)); // Firebird 3 leaves one out
       });
 
+      it('writes a file that gives the same tables as the copy', async () => {
+         const file = path.join(os.tmpdir(), `antares-converted-${name}-${targetEngine.name}-${process.pid}.${targetEngine.name === 'pg' ? 'sql.gz' : targetEngine.name === 'mssql' ? 'sql.zip' : 'sql'}`);
+         const outputFormat = file.replace(/^.*?\.(sql.*)$/, '$1') as ExportOptions['outputFormat'];
+         const engine = await loadEngine(target.client._client);
+         const structureOf = async (names: string[]) => {
+            const { tables } = await engine.createSchemaReader(target.client).readSchema(target.schema, names);
+            // Names made by the server, and the types and the longest names of a version later than the one of the file
+            const isFirebird = targetEngine.name === 'firebird';
+            return tables.map(table => ({
+               ...table,
+               foreigns: table.foreigns.map(({ name, ...foreign }) => ({ ...foreign, name: isFirebird ? name.slice(0, 28) : name })),
+               columns: table.columns.map(({ type, baseType, kind, length, fraction, precision, scale, ...column }) => ({ // eslint-disable-line @typescript-eslint/no-unused-vars
+                  ...column,
+                  ...(isFirebird ? {} : { type })
+               })),
+               indexes: table.indexes.map(({ name, ...index }) => ({ ...index, name: /^(?:RDB\$|INTEG_|PK__|\w+__\w+__)/.test(name) ? '' : name })).sort((a, b) => JSON.stringify(a) < JSON.stringify(b) ? -1 : 1),
+               checks: table.checks.length
+            }));
+         };
+         try {
+            expect((await copy(source, target)).type).toBe('end');
+            const { preview, ...exported } = await exportFile(source, targetEngine.name, file, { outputFormat, targetSchema: target.schema, includeSchema: targetEngine.name === 'mssql' });
+            expect(exported).toEqual({ type: 'end', error: undefined, errors: [] });
+            const names = preview.tables.map(({ name }) => name);
+            const copied = await structureOf(names);
+
+            // Over the ones of the copy, that it drops
+            expect(await importFile(target, file)).toEqual({ type: 'end', error: undefined, errors: [] });
+            for (const { source: table } of preview.tables) await expectSameRows(source, target, table, targetEngine.name, preview);
+            expect(await structureOf(names)).toEqual(copied);
+
+            // The next number of the numbered column
+            const parent = preview.tables.find(({ name }) => /^parent$/i.test(name));
+            const id = (text: string) => target.client.dialect.quoteIdentifier(parent.columns.find(({ name }) => name.toLowerCase() === text).name);
+            const ref = `${quoted(target)}${target.client.dialect.quoteIdentifier(parent.name)}`;
+            await target.client.raw(`INSERT INTO ${ref} (${id('code')}, ${id('name')}) VALUES (9, 'new')`, { split: false });
+            const { rows: [{ last }] } = await target.client.raw(`SELECT MAX(${id('id')}) AS ${target.client.dialect.quoteIdentifier('last')} FROM ${ref}`);
+            expect([4, 5]).toContain(Number(last));
+         }
+         finally {
+            fs.rmSync(file, { force: true });
+         }
+      });
+
       it('asks before replacing tables, then replaces them', async () => {
          expect((await copy(source, target)).type).toBe('end');
          const { type, conflicts } = await copy(source, target);
@@ -410,6 +464,87 @@ describe.each(pairs)('rules, %s to %s', (from, to) => {
          expect(await tablesOf(target)).toEqual([]);
       }
       else expect({ type, error }).toEqual({ type: 'end', error: undefined });
+   });
+});
+
+describe.runIf(!process.env.ANTARES_TEST_COPY_SOURCE && engines.some(({ name }) => name === 'pg'))('files for another engine', () => {
+   const file = path.join(os.tmpdir(), `antares-converted-${process.pid}.sql`);
+   let source: Place;
+   beforeAll(async () => {
+      source = await openPlace(engines.find(({ name }) => name === 'pg'), 'it_files');
+   });
+   beforeEach(async () => {
+      fs.rmSync(file, { force: true });
+      await source.reset();
+   });
+   afterAll(async () => {
+      fs.rmSync(file, { force: true });
+      await source?.close();
+   });
+
+   it.runIf(engines.some(({ name }) => name === 'duckdb'))('writes the rows after the ones they refer to, where they are checked at once', async () => {
+      const target = await openPlace(engines.find(({ name }) => name === 'duckdb'), 'it_files_to');
+      try {
+         await target.reset();
+         await run(source, 'CREATE TABLE $tree (id INT PRIMARY KEY, parent_id INT REFERENCES $tree (id), v TEXT)');
+         // From the leaves to the root, and three rows on their own
+         await run(source, 'INSERT INTO $tree SELECT i, CASE WHEN i % 100 <> 0 THEN i + 1 END, \'x\' FROM generate_series(1, 1000) AS i');
+         expect((await exportFile(source, 'duckdb', file)).error).toBeUndefined();
+         expect(await importFile(target, file)).toEqual({ type: 'end', error: undefined, errors: [] });
+         const { rows } = await target.client.raw('SELECT COUNT(*)::INT AS n, COUNT(parent_id)::INT AS children, SUM(id - parent_id)::INT AS total FROM it_files_to.tree');
+         expect(rows).toEqual([{ n: 1000, children: 990, total: -990 }]);
+
+         await run(source, 'UPDATE $tree SET parent_id = 500 WHERE id = 500');
+         const { type, error } = await exportFile(source, 'duckdb', file);
+         expect(type).toBe('error');
+         expect(error).toContain('Table "tree": 100 rows refer to themselves');
+         expect(fs.existsSync(file)).toBe(false);
+      }
+      finally {
+         await target.close();
+      }
+   });
+
+   it.each(engines.filter(({ name }) => ['mysql', 'maria', 'duckdb', 'mssql'].includes(name)))('creates its schema in $name', async engine => {
+      await (await openPlace(engine, 'it_files_schema')).close(); // Not there yet
+      const target = await openPlace(engine, 'it_files_schema');
+      try {
+         await run(source, 'CREATE TABLE $a (id INT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, v TEXT)');
+         // A line with the separator of the batches, and what ends a statement
+         await run(source, 'INSERT INTO $a (v) VALUES (E\'one\nGO\ntwo; -- three\')');
+         await exportFile(source, engine.name, file, { includeSchema: true, targetSchema: 'it_files_schema' });
+         const { schemas } = await readScriptSchemas(target.client, engine.name, file);
+         expect(schemas).toEqual(['it_files_schema']);
+         const result = await runTask(createImportTask as never, {
+            dbConfig: await target.client.getDbConfig(),
+            options: { uid: 'dst', type: engine.name, file, destination: 'file', schema: '', skipSchemas: [], writtenSchemas: schemas }
+         });
+         expect(result).toEqual({ type: 'end', error: undefined, errors: [] });
+         expect((await readRows(target, 'a')).rows).toEqual([{ id: '1', v: 'one\nGO\ntwo; -- three' }]);
+      }
+      finally {
+         await target.close();
+      }
+   });
+
+   it('leaves no file when it stops', async () => {
+      await run(source, 'CREATE TABLE $big (id INT PRIMARY KEY, v TEXT)');
+      await run(source, 'INSERT INTO $big SELECT i, repeat(\'x\', 100) FROM generate_series(1, 200000) AS i');
+      let messages = 0;
+      const { type } = await exportFile(source, 'mysql', file, {}, undefined, (type, cancel) => {
+         if (type === 'export-progress' && ++messages === 3) cancel();
+      });
+      expect(type).toBe('cancel');
+      expect(fs.existsSync(file)).toBe(false);
+   });
+
+   it('refuses the rows without their table, and what is still to solve', async () => {
+      await run(source, 'CREATE TABLE $a (id INT PRIMARY KEY, day DATE NOT NULL)');
+      await run(source, 'INSERT INTO $a VALUES (1, \'infinity\')');
+      const tables = [{ table: 'a', includeStructure: false, includeContent: true }];
+      await expect(previewFile(source.client, 'mysql', { schema: source.schema, tables })).rejects.toThrow('only with its structure');
+      await expect(exportFile(source, 'mysql', file)).rejects.toThrow('has to be solved');
+      expect(fs.existsSync(file)).toBe(false);
    });
 });
 

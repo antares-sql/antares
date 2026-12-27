@@ -31,4 +31,13 @@ describe('destination of a copy', () => {
       withStructure(item, 'includeStructure');
       expect(item).toMatchObject({ includeStructure: false, includeContent: false });
    });
+
+   it('in a converted file a table is dropped only to be created again', () => {
+      const item = { table: 't', includeStructure: false, includeContent: false, includeDropStatement: true };
+      withStructure(item, 'includeDropStatement', true);
+      expect(item).toMatchObject({ includeStructure: true, includeContent: false, includeDropStatement: true });
+      item.includeStructure = false;
+      withStructure(item, 'includeStructure', true);
+      expect(item).toMatchObject({ includeStructure: false, includeDropStatement: false });
+   });
 });

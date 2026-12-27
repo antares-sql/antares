@@ -28,8 +28,9 @@ const requiredBy = (file: string) => {
    ].map(match => match[1]);
 };
 
-it('main starts without loading drivers, faker and the AI SDKs', () => {
-   const from = new Map<string, string>([[path.join(root, 'src/main/main.ts'), '']]);
+/** What the static imports of some files reach: how many modules, and the ones that take too much */
+function reachedBy (files: string[]) {
+   const from = new Map<string, string>(files.map(file => [path.join(root, file), '']));
    const heavy: string[] = [];
    for (const [file] of from) {
       for (const specifier of requiredBy(file)) {
@@ -38,6 +39,18 @@ it('main starts without loading drivers, faker and the AI SDKs', () => {
          if (next && !from.has(next)) from.set(next, file);
       }
    }
-   expect(from.size).toBeGreaterThan(50);
+   return { size: from.size, heavy };
+}
+
+it('main starts without loading drivers, faker and the AI SDKs', () => {
+   const { size, heavy } = reachedBy(['src/main/main.ts']);
+   expect(size).toBeGreaterThan(50);
    expect(heavy).toEqual([]);
+});
+
+it('a file for another engine is written without its driver', () => {
+   const engines = path.join(root, 'src/main/libs/db/engines');
+   const scripts = fs.readdirSync(engines).map(engine => `src/main/libs/db/engines/${engine}/script.ts`);
+   expect(scripts).toHaveLength(6);
+   expect(reachedBy([...scripts, 'src/main/libs/exporters/sql/ConvertedExporter.ts']).heavy).toEqual([]);
 });

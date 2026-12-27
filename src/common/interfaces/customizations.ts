@@ -87,6 +87,8 @@ export interface Customizations {
    connectionIcon?: string;
    /** Oldest supported server version: connecting to an older one shows a warning */
    minSupportedVersion?: string;
+   /** Name users know it by, where it's not the number */
+   minSupportedRelease?: string;
    // Core
    database?: boolean;
    collations?: boolean;
@@ -182,6 +184,8 @@ export interface Customizations {
    exportSchemaCreation?: boolean;
    /** The dump has the name of its schema, that can be another one (option targetSchema): the import can't change it */
    exportTargetSchema?: boolean;
+   /** Schema proposed for the tables of another engine, where every database has one */
+   defaultSchema?: string;
    schemaImport?: boolean;
    /** Clients a schema can be copied to as it is, on another connection */
    copyTo?: ClientCode[];

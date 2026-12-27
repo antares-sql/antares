@@ -1,7 +1,7 @@
 import customizations from 'common/customizations';
 import { CopySchemaParams, CopySchemaResponse, PreviewCopyParams, PreviewCopyResponse } from 'common/interfaces/copy';
 import { ExplainParams } from 'common/interfaces/explain';
-import { ExportState, TableParams } from 'common/interfaces/exporter';
+import { ExportConversion, ExportState, TableParams } from 'common/interfaces/exporter';
 import { ImportOptions, ImportState } from 'common/interfaces/importer';
 import { NewTask, TaskError, TaskWarning } from 'common/interfaces/tasks';
 import * as workers from 'common/interfaces/workers';
@@ -11,7 +11,7 @@ import * as fs from 'fs';
 import { Worker } from 'worker_threads';
 
 import { createTargetSchema, dropEmptySchema, prepareCopy } from '../libs/copy/prepareCopy';
-import { prepareDataCopy, previewCopy } from '../libs/dataCopy/prepareDataCopy';
+import { prepareDataCopy, prepareFile, previewCopy, previewFile, PreviewOptions } from '../libs/dataCopy/prepareDataCopy';
 import { DatabaseClient, hasCapability, requireCapability } from '../libs/db/core/contracts';
 import { getSchemaDiagram } from '../libs/db/core/schemaDiagram';
 import { scriptContextOf } from '../libs/db/core/scriptError';
@@ -221,7 +221,7 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
       worker.on('exit', code => end('error', { status: 'error', response: `Operation ended with code: ${code}` }));
    });
 
-   ipc.handle('export', async (event, { uid, type, tables: exported, overwrite, taskId, ...rest }) => {
+   ipc.handle('export', async (event, { uid, type, tables: exported, overwrite, taskId, convertTo, ...rest }) => {
       if (!validateSender(event.senderFrame)) return UNAUTHORIZED;
 
       try {
@@ -232,6 +232,9 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
          // confirmation an existing file is never overwritten, the export ends as cancelled
          if (overwrite !== true && fs.existsSync(rest.outputFile))
             return { status: 'success', response: { cancelled: true } };
+
+         // For another engine: its tables are converted before the task, that only writes them
+         const conversion = convertTo ? await prepareFile(connections[uid], { schema: rest.schema, tables: exported }, convertTo as ExportConversion) : undefined;
 
          const worker: TransferWorker = getEngine(type).transfersInMain
             ? new LocalTransfer(createExportTask)
@@ -252,7 +255,7 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
             type: 'init',
             client: { name: type, config },
             tables: exported,
-            options: rest
+            options: { ...rest, ...(conversion ? { conversion, tables: exported } : {}) }
          });
       }
       catch (err) {
@@ -303,7 +306,7 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
    ipc.handle('preview-copy', async (event, params: PreviewCopyParams): Promise<IpcEnvelope> => {
       if (!validateSender(event.senderFrame)) return UNAUTHORIZED;
 
-      const { taskId, uid, targetUid } = params;
+      const { taskId, uid } = params;
       const source = connections[uid];
       const tabUid = `preview-${taskId}`;
       const controller = new AbortController();
@@ -312,11 +315,14 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
          if (hasCapability(source, 'cancelQueries')) Promise.resolve(source.killTabQuery(tabUid)).catch((): null => null);
       });
       try {
-         const response: PreviewCopyResponse = await previewCopy(source, connections[targetUid], params, {
+         const options: PreviewOptions = {
             tabUid,
             signal: controller.signal,
             onProgress: progress => event.sender.send('preview-copy-progress', { taskId, ...progress })
-         });
+         };
+         const response: PreviewCopyResponse = params.targetClient
+            ? await previewFile(source, params.targetClient, params, options)
+            : await previewCopy(source, connections[params.targetUid], { ...params, targetSchema: params.targetSchema }, options);
          return { status: 'success', response };
       }
       catch (err) {

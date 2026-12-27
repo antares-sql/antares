@@ -10,6 +10,14 @@ export class SQLiteSchemaWriter extends SchemaWriter {
       return ['COMMIT', 'PRAGMA foreign_keys = OFF', 'BEGIN IMMEDIATE'];
    }
 
+   scriptStart () {
+      return this._script(['PRAGMA foreign_keys = OFF', 'BEGIN TRANSACTION']);
+   }
+
+   scriptEnd () {
+      return this._script(['COMMIT']);
+   }
+
    checkForeigns ({ name, foreigns }: ConvertedTable) {
       return foreigns.length ? `PRAGMA ${this._id(this._options.schema)}.foreign_key_check(${this._id(name)})` : null;
    }

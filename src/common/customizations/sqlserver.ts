@@ -16,6 +16,7 @@ export const customizations: Customizations = {
    defaultDatabase: 'master',
    // 2017: STRING_AGG, CREATE OR ALTER; also the oldest SQL Server with a Linux (docker) image
    minSupportedVersion: '14.0',
+   minSupportedRelease: '2017',
    dataTypes: sqlserverTypes,
    indexTypes: [
       'PRIMARY',
@@ -46,6 +47,7 @@ export const customizations: Customizations = {
    schemaExport: true,
    exportSchemaCreation: true,
    exportTargetSchema: true,
+   defaultSchema: 'dbo',
    schemaImport: true,
    copyTo: ['mssql'],
    conversion: {

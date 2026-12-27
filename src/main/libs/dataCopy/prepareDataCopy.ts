@@ -1,10 +1,11 @@
 import customizations from 'common/customizations';
-import { ClientParams, SchemaInfos, TableForeign } from 'common/interfaces/antares';
+import { ClientCode, ClientParams, SchemaInfos, TableForeign } from 'common/interfaces/antares';
 import { ColumnCheck, ConversionPreview, ConversionTarget, SchemaFacts } from 'common/interfaces/conversion';
-import { conflictKey, CopyConflict, CopySchemaParams, DataCopyTaskData, PreviewCopyParams, ReplacedTable } from 'common/interfaces/copy';
+import { conflictKey, CopyConflict, CopySchemaParams, CopyTable, DataCopyTaskData, ReplacedTable } from 'common/interfaces/copy';
+import { ExportConversion, ExportOptions } from 'common/interfaces/exporter';
 import { convertSchema, neededChecks } from 'common/libs/conversion/convertSchema';
 
-import { checkCopy } from '../copy/checkCopy';
+import { checkCopy, checkSource } from '../copy/checkCopy';
 import { DatabaseClient, hasCapability, requireCapability } from '../db/core/contracts';
 import { groupForeignKeys } from '../db/core/SchemaReader';
 import { loadEngine } from '../db/EngineRegistry';
@@ -17,9 +18,37 @@ export interface PreviewOptions {
    onProgress?: (progress: { done: number; total: number; table: string; isReadingRows: boolean }) => void;
 }
 
-/** The tables to copy, and what the destination knows of them */
-async function readTables (source: DatabaseClient, target: DatabaseClient, params: PreviewCopyParams, options: PreviewOptions = {}) {
+type SourceParams = Pick<CopySchemaParams, 'schema' | 'tables'>;
+type TargetParams = SourceParams & Pick<CopySchemaParams, 'targetSchema' | 'isNewSchema'>;
+
+/** Where the tables go: the schema of a connection, with what is already there, or a file */
+interface Destination { tables: CopyTable[]; conversionTarget: ConversionTarget; to?: SchemaInfos }
+
+async function connectionDestination (source: DatabaseClient, target: DatabaseClient, params: TargetParams): Promise<Destination> {
    const { to, tables } = await checkCopy(source, target, params);
+   if (!target.serverVersion) await target.loadServerVersion();
+   return {
+      tables,
+      to,
+      conversionTarget: {
+         client: target._client,
+         version: target.serverVersion,
+         takenNames: to ? await (await loadEngine(target._client)).createSchemaReader(target).getTakenNames(params.targetSchema) : []
+      }
+   };
+}
+
+/** A file is for the oldest supported version: the later ones can run it too */
+async function fileDestination (source: DatabaseClient, client: ClientCode, params: SourceParams): Promise<Destination> {
+   if (!source) throw new Error('The connection must be open');
+   if (!customizations[client]?.conversion) throw new Error(`Unknown database client: ${client}`);
+   const { tables } = await checkSource(source, params, true);
+   const { minSupportedVersion } = customizations[client];
+   return { tables, conversionTarget: { client, ...(minSupportedVersion ? { version: { number: minSupportedVersion } } : {}) } };
+}
+
+/** The structure of the tables to convert */
+async function readTables (source: DatabaseClient, { tables, conversionTarget }: Destination, params: SourceParams, options: PreviewOptions = {}) {
    const names = tables.map(({ table }) => table);
    const reader = (await loadEngine(source._client)).createSchemaReader(source);
    let done = 0;
@@ -27,22 +56,25 @@ async function readTables (source: DatabaseClient, target: DatabaseClient, param
       options.signal?.throwIfAborted();
       options.onProgress?.({ done: done++, total: names.length, table, isReadingRows: false });
    });
-
-   if (!target.serverVersion) await target.loadServerVersion();
-   const conversionTarget: ConversionTarget = {
-      client: target._client,
-      version: target.serverVersion,
-      takenNames: to ? await (await loadEngine(target._client)).createSchemaReader(target).getTakenNames(params.targetSchema) : []
-   };
-   return { reader, model, to, conversionTarget, checks: neededChecks(model, conversionTarget) };
+   return { reader, model, checks: neededChecks(model, conversionTarget) };
 }
 
-const isSameName = (a: string, b: string, target: DatabaseClient) =>
-   customizations[target._client].conversion.sameNameIgnoringCase ? a.toLowerCase() === b.toLowerCase() : a === b;
+const isSameName = (a: string, b: string, client: ClientCode) =>
+   customizations[client].conversion.sameNameIgnoringCase ? a.toLowerCase() === b.toLowerCase() : a === b;
 
 /** What a copy to another engine would do. Nothing is written: the rows are read only where the structure is not enough */
-export async function previewCopy (source: DatabaseClient, target: DatabaseClient, params: PreviewCopyParams & Pick<CopySchemaParams, 'choices'>, options: PreviewOptions = {}): Promise<ConversionPreview> {
-   const { reader, model, to, conversionTarget, checks } = await readTables(source, target, params, options);
+export async function previewCopy (source: DatabaseClient, target: DatabaseClient, params: TargetParams & Pick<CopySchemaParams, 'choices'>, options: PreviewOptions = {}) {
+   return preview(source, await connectionDestination(source, target, params), params, options);
+}
+
+/** The same for a file for another engine */
+export async function previewFile (source: DatabaseClient, client: ClientCode, params: SourceParams & Pick<CopySchemaParams, 'choices'>, options: PreviewOptions = {}) {
+   return preview(source, await fileDestination(source, client, params), params, options);
+}
+
+async function preview (source: DatabaseClient, destination: Destination, params: SourceParams & Pick<CopySchemaParams, 'choices'>, options: PreviewOptions): Promise<ConversionPreview> {
+   const { to, conversionTarget } = destination;
+   const { reader, model, checks } = await readTables(source, destination, params, options);
    const withRows = params.tables.filter(({ includeContent }) => includeContent).map(({ table }) => table);
    const measured = model.tables.filter(({ name }) => checks[name] && withRows.includes(name));
    // Without rows there is nothing to know of them
@@ -56,11 +88,11 @@ export async function previewCopy (source: DatabaseClient, target: DatabaseClien
    options.signal?.throwIfAborted();
 
    const converted = convertSchema(model, conversionTarget, facts, params.choices);
-   return { ...converted, model, target: conversionTarget, facts, existing: existingTables(converted.tables, to, target) };
+   return { ...converted, model, target: conversionTarget, facts, existing: existingTables(converted.tables, to, conversionTarget.client) };
 }
 
-const existingTables = (tables: { name: string }[], to: SchemaInfos | undefined, target: DatabaseClient) => (to?.tables ?? [])
-   .filter(({ name }) => tables.some(table => isSameName(table.name, name, target)))
+const existingTables = (tables: { name: string }[], to: SchemaInfos | undefined, client: ClientCode) => (to?.tables ?? [])
+   .filter(({ name }) => tables.some(table => isSameName(table.name, name, client)))
    .map(({ name }) => name);
 
 /** The rows were read before the structure changed */
@@ -83,20 +115,39 @@ async function replacedTables (target: DatabaseClient, schema: string, to: Schem
    return replaced;
 }
 
+/** The tables with the choices of the user, if nothing changed since the preview and nothing is left to solve */
+async function convertTables (source: DatabaseClient, destination: Destination, params: SourceParams & Pick<CopySchemaParams, 'facts' | 'choices'>) {
+   const { facts = {}, choices } = params;
+   const { model, checks } = await readTables(source, destination, params);
+   if (isMissing(checks, facts)) throw new Error('The structure of the source changed: check the differences again');
+
+   const { tables, differences } = convertSchema(model, destination.conversionTarget, facts, choices);
+   const unresolved = differences.find(({ level }) => level === 'unresolved');
+   if (unresolved) throw new Error(`A difference of the table "${unresolved.table}" has to be solved first`);
+   return {
+      model: model.tables,
+      tables,
+      emptyTables: params.tables.filter(({ includeContent }) => !includeContent).map(({ table }) => table)
+   };
+}
+
+/** Checks a file for another engine, and converts its tables with the choices of the user */
+export async function prepareFile (source: DatabaseClient, params: SourceParams, { client, facts, choices }: ExportConversion): Promise<ExportOptions['conversion']> {
+   const destination = await fileDestination(source, client, params);
+   return { client, version: destination.conversionTarget.version?.number, ...await convertTables(source, destination, { ...params, facts, choices }) };
+}
+
 /**
  * Checks a copy to another engine, and converts its tables with the choices of the user. Before anything is written.
  * `conflicts`: tables of the destination the user didn't accept to lose.
  */
 export async function prepareDataCopy (source: DatabaseClient, target: DatabaseClient, params: CopySchemaParams): Promise<{ conflicts: CopyConflict[] } | { data: DataCopyTaskData; replaced: CopyConflict[] }> {
-   const { schema, targetSchema, facts = {}, choices } = params;
-   const { model, to, conversionTarget, checks } = await readTables(source, target, params);
-   if (isMissing(checks, facts)) throw new Error('The structure of the source changed: check the differences again');
+   const { schema, targetSchema } = params;
+   const destination = await connectionDestination(source, target, params);
+   const { to } = destination;
+   const converted = await convertTables(source, destination, params);
 
-   const { tables, differences } = convertSchema(model, conversionTarget, facts, choices);
-   const unresolved = differences.find(({ level }) => level === 'unresolved');
-   if (unresolved) throw new Error(`A difference of the table "${unresolved.table}" has to be solved first`);
-
-   const existing = existingTables(tables, to, target);
+   const existing = existingTables(converted.tables, to, target._client);
    const view = to?.tables.find(({ name, type }) => type !== 'table' && existing.includes(name));
    if (view) throw new Error(`"${view.name}" is a view in the destination: a table with its name can't be created`);
 
@@ -118,9 +169,7 @@ export async function prepareDataCopy (source: DatabaseClient, target: DatabaseC
          conversion: {
             schema,
             targetSchema,
-            model: model.tables,
-            tables,
-            emptyTables: params.tables.filter(({ includeContent }) => !includeContent).map(({ table }) => table),
+            ...converted,
             replaced,
             replacedSequences,
             collation: to ? await fullCollation(target, targetSchema) : undefined

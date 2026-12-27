@@ -196,6 +196,7 @@
 
 <script setup lang="ts">
 import { ConversionChoices, ConversionPreview, Difference } from 'common/interfaces/conversion';
+import { clientNames } from 'common/libs/clientNames';
 import { convertSchema } from 'common/libs/conversion/convertSchema';
 import { isTypeSize, TypeChooser } from 'common/libs/conversion/typeChoice';
 import { computed, nextTick, PropType, ref, watch } from 'vue';
@@ -204,7 +205,6 @@ import { useI18n } from 'vue-i18n';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
-import { clientNames } from '@/libs/clientNames';
 import { columnTypeClass } from '@/libs/columnType';
 import { DIFFERENCE_LEVELS, groupDifferences, groupText, itemText } from '@/libs/differences';
 

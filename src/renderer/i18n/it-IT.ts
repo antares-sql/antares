@@ -493,6 +493,8 @@ export const itIT = {
       copySchema: 'Copia schema',
       exportDestination: 'Destinazione',
       destinationFile: 'File',
+      targetDatabase: 'Database di destinazione',
+      fileForVersion: 'Il file funziona dalla versione {version} in poi.',
       destinationConnection: 'Connessione',
       isSourceReason: 'è l\'origine',
       thisConnection: 'questa connessione',

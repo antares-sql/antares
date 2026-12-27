@@ -2,6 +2,7 @@ import customizations from 'common/customizations';
 import { applyVersion } from 'common/customizations/resolve';
 import { ClientCode } from 'common/interfaces/antares';
 import { Customizations } from 'common/interfaces/customizations';
+import { clientNames } from 'common/libs/clientNames';
 import { shortcutEvents, ShortcutRecord, shortcuts as defaultShortcuts } from 'common/shortcuts';
 
 import { enUS } from '../../../../renderer/i18n/en-US';
@@ -149,7 +150,7 @@ const FEATURES: [keyof Customizations, string][] = [
    ['tableDuplicate', 'Duplicate a table'],
    ['tableCheck', 'Check constraints'],
    ['tableDdl', 'Show the DDL of tables'],
-   ['schemaExport', 'Export a schema or a table to an SQL dump (right-click it > Export to SQL… / Export table to SQL…), plain or compressed (.sql.gz, .sql.zip); Create the schema writes it in the file, that otherwise can be imported into any schema (in SQL Server the name of the schema in the file can be changed). With Destination: Connection in the same window the schema, or some of its tables, is copied straight to another schema or to another connection, without a file: objects already there stop the copy unless Replace is chosen, and a copy that fails or is cancelled removes what it created. To another engine only the tables go, with their rows, keys and indexes: before writing, Continue shows what changes (what loses something, what is not included, what is adapted), asks what to do with the values and the names the destination can\'t have, and lets the type of every column be changed; views, triggers and routines are not converted'],
+   ['schemaExport', 'Export a schema or a table to an SQL dump (right-click it > Export to SQL… / Export table to SQL…), plain or compressed (.sql.gz, .sql.zip); Create the schema writes it in the file, that otherwise can be imported into any schema (in SQL Server the name of the schema in the file can be changed). With Destination: Connection in the same window the schema, or some of its tables, is copied straight to another schema or to another connection, without a file: objects already there stop the copy unless Replace is chosen, and a copy that fails or is cancelled removes what it created. To another engine only the tables go, with their rows, keys and indexes: before writing, Continue shows what changes (what loses something, what is not included, what is adapted), asks what to do with the values and the names the destination can\'t have, and lets the type of every column be changed; views, triggers and routines are not converted. With Destination: File, Target database writes the file for another engine: the same conversion, with no connection to it needed; the file also runs outside Antares, with the client of that engine'],
    ['schemaImport', 'Import (run) an SQL file, also .sql.gz or .zip, into a schema: right-click it > Import SQL file…, or the tools menu above the explorer; a dialog asks for the destination, also a new schema, before running it. A file that sets its schema (USE, search_path) can go in that one or in another; one with schema-qualified names only in its own'],
    ['processesList', 'Processes list'],
    ['usersManagement', 'Users management'],
@@ -172,16 +173,6 @@ const FEATURES: [keyof Customizations, string][] = [
    ['extensions', 'Load extensions of the engine (functions, types, file formats) every time the connection connects, also the ones of the community: "Extensions" in the tools menu above the database explorer']
 ];
 
-const ENGINE_NAMES: Record<ClientCode, string> = {
-   mysql: 'MySQL',
-   maria: 'MariaDB',
-   pg: 'PostgreSQL',
-   sqlite: 'SQLite',
-   firebird: 'Firebird SQL',
-   mssql: 'SQL Server',
-   duckdb: 'DuckDB'
-} as Record<ClientCode, string>;
-
 function featuresHelp (engine: { client: ClientCode; version: string } | null) {
    const base = engine ? (customizations as Record<string, Customizations>)[engine.client] : null;
    if (!engine || !base) return { note: 'Engine of this connection unknown: features vary by engine.' };
@@ -190,7 +181,7 @@ function featuresHelp (engine: { client: ClientCode; version: string } | null) {
    const has = (flag: keyof Customizations) => resolved[flag] === true || Array.isArray(resolved[flag]);
 
    return {
-      engine: ENGINE_NAMES[engine.client] ?? engine.client,
+      engine: clientNames.get(engine.client) ?? engine.client,
       serverVersion: engine.version || null,
       note: 'What Antares supports on the engine of this connection. Unsupported is about Antares, not the database server: the user can still run the SQL in a query tab.',
       supported: FEATURES.filter(([flag]) => has(flag)).map(([, label]) => label),

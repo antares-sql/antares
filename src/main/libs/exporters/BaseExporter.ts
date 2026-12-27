@@ -15,6 +15,9 @@ export class BaseExporter extends EventEmitter {
    protected _isCancelled;
    /** Cancelled by the user (not by an error): the partial file is deleted */
    private _cancelRequested = false;
+   /** An incomplete file is deleted after an error too */
+   protected readonly _isWhole: boolean = false;
+   private _isOpened = false;
    protected _outputFileStream: fs.WriteStream;
    protected _processedStream: Writable;
    protected _state;
@@ -27,6 +30,9 @@ export class BaseExporter extends EventEmitter {
       this._options = options;
       this._isCancelled = false;
       this._outputFileStream = options.copy ? null : fs.createWriteStream(this._options.outputFile, { flags: 'w' });
+      this._outputFileStream?.once('open', () => {
+         this._isOpened = true;
+      });
       this._processedStream = null;
       this._state = {};
 
@@ -104,7 +110,8 @@ export class BaseExporter extends EventEmitter {
             this._processedStream.end();
          });
 
-         if (this._cancelRequested && this._outputFileStream)
+         // Never a file that could not be opened: it's not the one of this export
+         if (this._outputFileStream && (this._cancelRequested || (error && this._isWhole && this._isOpened)))
             fs.rmSync(this._options.outputFile, { force: true });
 
          this.emit('end');

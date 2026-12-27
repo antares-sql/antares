@@ -511,6 +511,8 @@ export const enUS = {
       copySchema: 'Copy schema',
       exportDestination: 'Destination',
       destinationFile: 'File',
+      targetDatabase: 'Target database',
+      fileForVersion: 'The file works with version {version} and later.',
       destinationConnection: 'Connection',
       isSourceReason: 'it is the source',
       thisConnection: 'this connection',

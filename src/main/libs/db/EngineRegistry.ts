@@ -3,6 +3,7 @@ import * as exporter from 'common/interfaces/exporter';
 import * as importer from 'common/interfaces/importer';
 
 import { DatabaseClient } from './core/contracts';
+import type { QueryDialect } from './core/QueryDialect';
 import type { SchemaReader } from './core/SchemaReader';
 import type { SchemaWriter, SchemaWriterOptions } from './core/SchemaWriter';
 
@@ -30,6 +31,12 @@ export interface Engine {
    createDatabaseFile? (databasePath: string): Promise<void>;
 }
 
+/** What writes a script for an engine, without connecting to it: its driver is not loaded (engines/<engine>/script.ts) */
+export interface ScriptEngine {
+   createDialect (client: antares.ClientCode): QueryDialect;
+   createSchemaWriter (options: SchemaWriterOptions): SchemaWriter;
+}
+
 /**
  * What the app knows about an engine before using it.
  * Adding an engine = implementing its client (+ optional exporter/importer) and registering it here.
@@ -41,15 +48,16 @@ export interface EngineDefinition {
    transfersInMain?: boolean;
    /** Drivers take tens of MB: an engine is loaded at its first use, never import one statically outside its folder */
    load (): Promise<{ engine: Engine }>;
+   loadScript (): Promise<{ script: ScriptEngine }>;
 }
 
 const engines: EngineDefinition[] = [
-   { codes: ['mysql', 'maria'], load: () => import('./engines/mysql') },
-   { codes: ['pg'], load: () => import('./engines/postgresql') },
-   { codes: ['sqlite'], load: () => import('./engines/sqlite') },
-   { codes: ['firebird'], load: () => import('./engines/firebird') },
-   { codes: ['mssql'], load: () => import('./engines/sqlserver') },
-   { codes: ['duckdb'], load: () => import('./engines/duckdb'), transfersInMain: true }
+   { codes: ['mysql', 'maria'], load: () => import('./engines/mysql'), loadScript: () => import('./engines/mysql/script') },
+   { codes: ['pg'], load: () => import('./engines/postgresql'), loadScript: () => import('./engines/postgresql/script') },
+   { codes: ['sqlite'], load: () => import('./engines/sqlite'), loadScript: () => import('./engines/sqlite/script') },
+   { codes: ['firebird'], load: () => import('./engines/firebird'), loadScript: () => import('./engines/firebird/script') },
+   { codes: ['mssql'], load: () => import('./engines/sqlserver'), loadScript: () => import('./engines/sqlserver/script') },
+   { codes: ['duckdb'], load: () => import('./engines/duckdb'), loadScript: () => import('./engines/duckdb/script'), transfersInMain: true }
 ];
 
 export function getEngine (code: antares.ClientCode): EngineDefinition {
@@ -62,6 +70,10 @@ export function getEngine (code: antares.ClientCode): EngineDefinition {
 /** The implementation of an engine, with its driver */
 export async function loadEngine (code: antares.ClientCode): Promise<Engine> {
    return (await getEngine(code).load()).engine;
+}
+
+export async function loadScriptEngine (code: antares.ClientCode): Promise<ScriptEngine> {
+   return (await getEngine(code).loadScript()).script;
 }
 
 export async function createClient (args: antares.ClientParams): Promise<DatabaseClient> {

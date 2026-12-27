@@ -112,7 +112,7 @@
                            v-model="item[option]"
                            type="checkbox"
                            :aria-label="`${item.table}: ${label}`"
-                           @change="isCopy && withStructure(item, option)"
+                           @change="tiesStructure && withStructure(item, option, !isCopy)"
                         ><i class="form-icon" />
                      </label>
                   </div>
@@ -143,8 +143,10 @@ const props = defineProps({
    tables: { type: Array as PropType<TableParams[]>, required: true },
    selectedTable: { type: String, default: undefined },
    isRefreshing: { type: Boolean, default: false },
-   /** To another connection: no DROP, and no rows without their table */
-   isCopy: { type: Boolean, default: false }
+   /** To another connection: no DROP */
+   isCopy: { type: Boolean, default: false },
+   /** No rows without their table */
+   tiesStructure: { type: Boolean, default: false }
 });
 const emit = defineEmits(['refresh']);
 const { t } = useI18n();
@@ -182,7 +184,7 @@ const toggleAll = (option: TableOption) => {
    const value = optionStatus(option) !== 1;
    for (const item of filteredTables.value) {
       item[option] = value;
-      if (props.isCopy) withStructure(item, option);
+      if (props.tiesStructure) withStructure(item, option, !props.isCopy);
    }
 };
 </script>

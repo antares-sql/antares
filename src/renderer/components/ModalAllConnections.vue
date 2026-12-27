@@ -177,6 +177,7 @@
 <script setup lang="ts">
 import customizations from 'common/customizations';
 import { ConnectionParams } from 'common/interfaces/antares';
+import { clientNames } from 'common/libs/clientNames';
 import { storeToRefs } from 'pinia';
 import { computed, nextTick, onBeforeUnmount, Ref, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -184,7 +185,6 @@ import { useI18n } from 'vue-i18n';
 import ConfirmModal from '@/components/BaseConfirmModal.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import { useFocusTrap } from '@/composables/useFocusTrap';
-import { clientNames } from '@/libs/clientNames';
 import { serverAddress } from '@/libs/connectionAddress';
 import { THIN_STROKE } from '@/libs/icons';
 import { useConnectionsStore } from '@/stores/connections';

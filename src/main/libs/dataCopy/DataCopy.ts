@@ -1,20 +1,18 @@
 import { resolveCustomizations } from 'common/customizations/resolve';
 import { AlterTableParams, SchemaInfos, TableForeign } from 'common/interfaces/antares';
-import { ConvertedForeign, ConvertedTable, ModelTable } from 'common/interfaces/conversion';
+import { ConvertedForeign, ConvertedTable } from 'common/interfaces/conversion';
 import { DataCopyTaskData } from 'common/interfaces/copy';
 import { sortByReferences } from 'common/libs/conversion/foreignKeys';
-import { maskErrorValues } from 'common/libs/maskErrorValues';
 import { randomUUID } from 'crypto';
 import { EventEmitter } from 'events';
-import { PassThrough } from 'stream';
 
 import type { CopyClients } from '../copy/SchemaCopy';
 import { insertRows, refusedRow } from '../dataImport/blockInsert';
 import { DatabaseClient, hasCapability } from '../db/core/contracts';
-import type { IndexRow, SchemaReader } from '../db/core/SchemaReader';
+import type { IndexRow } from '../db/core/SchemaReader';
 import type { SchemaWriter } from '../db/core/SchemaWriter';
-import type { SqlExporter } from '../exporters/sql/SqlExporter';
 import { UndoError } from '../importers/sql/ScriptImporter';
+import { ConvertedRows, describedError, messageOf } from './ConvertedRows';
 
 /** An INSERT has at most this length, or the rows of `SchemaWriter.blockRows` */
 const BLOCK_LENGTH = 1024 * 1024;
@@ -22,21 +20,10 @@ const BLOCK_LENGTH = 1024 * 1024;
 const COMMIT_BLOCKS = 100;
 
 const BLOCK_SAVEPOINT = 'antares_block';
-const DUPLICATE = /duplicate|unique/i;
 
 class CancelledError extends Error {}
 
-const messageOf = (error: unknown) => maskErrorValues(error instanceof Error ? error.message : String(error));
-
-const described = (error: unknown, what: string) => {
-   if (error instanceof CancelledError) return error;
-   const message = messageOf(error);
-   // The most common reason why the rows of a key are not unique anymore
-   const hint = DUPLICATE.test(message)
-      ? '. Two texts that differ in the source can be the same here, where capital letters, accents or final spaces don\'t count: it depends on the collation'
-      : '';
-   return new Error(`${what}: ${message}${hint}`);
-};
+const described = (error: unknown, what: string) => error instanceof CancelledError ? error : describedError(error, what);
 
 /**
  * Copy of the tables of a schema to another engine, once converted (common/libs/conversion): tables, rows, indexes and
@@ -47,9 +34,8 @@ const described = (error: unknown, what: string) => {
 export class DataCopy extends EventEmitter {
    private readonly _tabUid = `copy-${randomUUID()}`;
    private readonly _target: DatabaseClient;
-   private readonly _reader: SchemaReader;
+   private readonly _rows: ConvertedRows;
    private readonly _writer: SchemaWriter;
-   private _session?: SqlExporter;
    private _isCancelled = false;
    private _isReady = false;
    private readonly _created = { tables: [] as string[], foreigns: [] as { table: string; name: string }[], sequences: [] as string[] };
@@ -59,7 +45,6 @@ export class DataCopy extends EventEmitter {
       const { source, target } = _clients;
       const { conversion } = resolveCustomizations(target.client._client, target.client.serverVersion?.number);
       this._target = target.client;
-      this._reader = source.engine.createSchemaReader(source.client);
       this._writer = target.engine.createSchemaWriter({
          client: target.client._client,
          dialect: target.client.dialect,
@@ -68,6 +53,7 @@ export class DataCopy extends EventEmitter {
          tables: _data.tables,
          collation: _data.collation
       });
+      this._rows = new ConvertedRows(source.client, source.engine, this._writer, _data);
    }
 
    // Statements: all on one connection of its own
@@ -182,27 +168,6 @@ export class DataCopy extends EventEmitter {
 
    // Rows
 
-   private async _openSession () {
-      const { source } = this._clients;
-      const empty = { excludedTables: [] as string[], missingTables: [] as string[], existingObjects: [] as string[], replacedObjects: [] as string[] };
-      this._session = source.engine.createExporter(source.client, [], {
-         schema: this._data.schema,
-         tables: [],
-         includes: {},
-         outputFormat: 'sql',
-         sqlInsertAfter: 1,
-         sqlInsertDivider: 'rows',
-         copy: {
-            ...empty,
-            output: new PassThrough(),
-            mergedTables: this._data.model.filter(({ partitions }) => partitions?.length).map(({ name }) => name),
-            onWarning: () => null
-         }
-      }) as unknown as SqlExporter;
-      if (!source.client.serverVersion) await source.client.loadServerVersion();
-      await this._session.prepare();
-   }
-
    private async _writeBlock (table: ConvertedTable, rows: string[], written: number) {
       const insert = (rows: string[]) => {
          this._stopIfCancelled();
@@ -231,12 +196,7 @@ export class DataCopy extends EventEmitter {
       }
    }
 
-   private async _copyRows (model: ModelTable, table: ConvertedTable, onWritten: (rows: number) => void) {
-      const columns = table.columns.map(({ source }) => model.columns.find(({ name }) => name === source));
-      const writers = table.columns.map(column => this._writer.valueWriter(column));
-      // Names no column has: the exporter must not convert the values by itself
-      const selected = columns.map((column, i) => ({ name: `\0${i}`, select: this._reader.select(column), format: String }));
-
+   private async _copyRows (table: ConvertedTable, onWritten: (rows: number) => void) {
       let block: string[] = [];
       let length = 0;
       let written = 0;
@@ -251,16 +211,8 @@ export class DataCopy extends EventEmitter {
          if (++blocks % COMMIT_BLOCKS === 0) await this._commit();
       };
 
-      for await (const row of this._session.streamRows(model.name, selected)) {
+      for await (const values of this._rows.read(table)) {
          this._stopIfCancelled();
-         const values = writers.map((write, i) => {
-            try {
-               return write(this._reader.value(columns[i], row[i]));
-            }
-            catch (err) {
-               throw described(err, `Table "${table.source}", row ${written + block.length + 1}, column "${table.columns[i].source}"`);
-            }
-         });
          const sql = `(${values.join(', ')})`;
          if (length && length + sql.length > BLOCK_LENGTH) await flush();
          block.push(sql);
@@ -273,32 +225,20 @@ export class DataCopy extends EventEmitter {
       if (Number(total) !== written) throw new Error(`Table "${table.source}": ${written} rows read, ${total} written`);
    }
 
-   /** Rows to copy, for the progress: far quicker than reading them */
-   private async _countRows () {
-      const { model, tables, emptyTables, schema } = this._data;
-      let total = 0;
-      for (const { source } of tables) {
-         this._stopIfCancelled();
-         const { partitions } = model.find(({ name }) => name === source);
-         if (!emptyTables.includes(source)) total += await this._reader.countRows({ schema, table: source, isPartitioned: !!partitions?.length });
-      }
-      return total;
-   }
-
    // Run
 
    private async _copy () {
-      const { model, tables, targetSchema } = this._data;
+      const { tables, targetSchema } = this._data;
       const { isTableByTable } = this._writer;
       this.emit('progress', { totalItems: tables.length, currentItemIndex: 0, op: 'FETCH', currentItem: tables[0]?.source });
-      const totalRows = await this._countRows();
+      const totalRows = await this._rows.count(() => this._stopIfCancelled());
       // A table counts as a row more: the ones without rows move on too
       const totalItems = totalRows + tables.length;
       let rows = 0;
       const progress = (done: number, op: string, currentItem?: string) =>
          this.emit('progress', { totalItems, currentItemIndex: Math.min(done, totalItems), currentItem, op, rows });
 
-      await this._openSession();
+      await this._rows.open();
       await this._dropReplaced();
       const taken = await this._clients.target.engine.createSchemaReader(this._target).getTakenNames(targetSchema);
       const takenNames = new Set([...taken.map(({ name }) => name), ...tables.map(({ name }) => name)].map(name => name.toLowerCase()));
@@ -314,9 +254,9 @@ export class DataCopy extends EventEmitter {
             await this._createTable(table);
             await this._commit();
          }
-         if (!this._data.emptyTables.includes(table.source)) {
+         if (this._rows.hasRows(table)) {
             const before = rows;
-            await this._copyRows(model.find(({ name }) => name === table.source), table, written => {
+            await this._copyRows(table, written => {
                rows = before + written;
                progress(rows + i, 'WRITE', table.source);
             });
@@ -392,7 +332,7 @@ export class DataCopy extends EventEmitter {
       }
 
       try {
-         await this._session?.cleanup().catch((): null => null);
+         await this._rows.close();
          if (!failure) return { cancelled: false };
          const left = await this._undo();
          const reason = this._isCancelled ? undefined : new Error(messageOf(failure));
