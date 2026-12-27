@@ -1,5 +1,6 @@
 import { ConvertedIndex, ConvertedTable } from 'common/interfaces/conversion';
 
+import { exactDouble } from '../../core/exactDouble';
 import { SchemaWriter } from '../../core/SchemaWriter';
 import { binaryLiteral, textBlobLiteral } from './blobLiterals';
 import { dropReferencedTable } from './dropReferencedTable';
@@ -64,6 +65,10 @@ export class FirebirdSchemaWriter extends SchemaWriter {
 
    protected _binary (value: Buffer, isLong: boolean) {
       return binaryLiteral(value, isLong);
+   }
+
+   protected _double (value: string) {
+      return exactDouble(value);
    }
 
    protected _instant (value: string) {

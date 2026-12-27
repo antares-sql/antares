@@ -278,6 +278,11 @@ export abstract class SchemaWriter {
       return this._str(value);
    }
 
+   /** Digits of a double. Overridden with `exactDouble` where the engine rounds the ones it reads */
+   protected _double (value: string): string {
+      return /e/i.test(value) ? value : `${value}e0`;
+   }
+
    protected _instant (value: string): string {
       return this._str(`${value}+00:00`);
    }
@@ -318,7 +323,7 @@ export abstract class SchemaWriter {
                return this._decimal(withoutExponent(text));
             case 'float':
                if (isInvalid('float', text)) return this._str(text);
-               return /^[+-]?[\d.]+$/.test(text) ? `${text}e0` : /^[+-]?[\d.]+e[+-]?\d+$/i.test(text) ? text : refuse();
+               return /^[+-]?[\d.]+(?:e[+-]?\d+)?$/i.test(text) ? this._double(text) : refuse();
             case 'binary':
                return this._binary(Buffer.from(text, 'utf8'), isLong);
             case 'date':
