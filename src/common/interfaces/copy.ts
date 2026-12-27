@@ -5,6 +5,9 @@ import type { ImportOptions } from './importer';
 
 export type CopyTable = Pick<TableParams, 'table' | 'includeStructure' | 'includeContent'>;
 
+/** Database file a copy creates, as its destination */
+export interface NewDatabaseFile { client: ClientCode; databasePath: string }
+
 /** Copy of a schema to another connection */
 export interface CopySchemaParams {
    taskId: string;
@@ -12,6 +15,8 @@ export interface CopySchemaParams {
    schema: string;
    targetUid: string;
    targetSchema: string;
+   /** Instead of a connection that is open: `targetUid` is the one it could be saved with, the schemas are chosen by the copy */
+   newFile?: NewDatabaseFile;
    /** The destination schema doesn't exist yet: created by the copy */
    isNewSchema?: boolean;
    tables: CopyTable[];
@@ -24,8 +29,8 @@ export interface CopySchemaParams {
    choices?: ConversionChoices;
 }
 
-/** What a copy to another engine would do. `targetClient`: for a file, no connection is involved */
-export type PreviewCopyParams = Omit<CopySchemaParams, 'includes' | 'compatibility' | 'replace' | 'facts' | 'targetUid' | 'targetSchema'> &
+/** What a copy to another engine would do. `targetClient`: for an SQL or a database file, no connection is involved */
+export type PreviewCopyParams = Omit<CopySchemaParams, 'includes' | 'compatibility' | 'replace' | 'facts' | 'targetUid' | 'targetSchema' | 'newFile'> &
    Partial<Pick<CopySchemaParams, 'targetUid' | 'targetSchema'>> & { targetClient?: ClientCode };
 /** `isReadingRows`: of the tables whose structure is not enough, the longest part */
 export interface PreviewCopyProgress { taskId: string; done: number; total: number; table: string; isReadingRows: boolean }

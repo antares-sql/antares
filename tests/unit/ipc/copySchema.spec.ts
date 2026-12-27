@@ -1,4 +1,5 @@
 /** `copy-schema`: what is checked before anything is written, and the task it starts */
+import { existsSync } from 'fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import schema from '../../../src/main/ipc-handlers/schema';
@@ -162,6 +163,14 @@ describe('copy-schema', () => {
       await expect(copy({ isNewSchema: true })).resolves.toEqual({ status: 'success', response: { cancelled: true } });
       expect(threads.list).toHaveLength(0);
       expect(created).toEqual([]);
+   });
+
+   it('a new file only for the engines that have one, and never without a source', async () => {
+      const { copy } = setup();
+      const newFile = { client: 'pg', databasePath: 'x' };
+      await expect(copy({ newFile })).resolves.toEqual({ status: 'error', response: expect.stringContaining('can\'t create a database') });
+      await expect(copy({ uid: 'closed', newFile: { client: 'sqlite', databasePath: 'x' } })).resolves.toEqual({ status: 'error', response: expect.stringContaining('must be open') });
+      expect(existsSync('x')).toBe(false);
    });
 
    it('the schema created for a copy that failed is removed only if empty', async () => {

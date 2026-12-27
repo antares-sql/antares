@@ -10,6 +10,7 @@ import { app, ipcMain } from 'electron';
 import * as fs from 'fs';
 import { Worker } from 'worker_threads';
 
+import { createTargetFile } from '../libs/copy/newDatabaseFile';
 import { createTargetSchema, dropEmptySchema, prepareCopy } from '../libs/copy/prepareCopy';
 import { prepareDataCopy, prepareFile, previewCopy, previewFile, PreviewOptions } from '../libs/dataCopy/prepareDataCopy';
 import { DatabaseClient, hasCapability, requireCapability } from '../libs/db/core/contracts';
@@ -350,17 +351,12 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
     * Copy of a schema to another connection. With objects of the same name in the destination nothing is written: the
     * answer has them (`conflicts`), and the renderer asks again with the ones the user accepted to replace.
     */
-   ipc.handle('copy-schema', async (event, params: CopySchemaParams): Promise<IpcEnvelope> => {
-      if (!validateSender(event.senderFrame)) return UNAUTHORIZED;
-
-      const { uid, schema, targetUid, targetSchema, isNewSchema } = params;
-      const source = connections[uid];
-      const target = connections[targetUid];
+   const copySchema = async (source: DatabaseClient, target: DatabaseClient, params: CopySchemaParams, preparing: { isCancelled: boolean }): Promise<IpcEnvelope> => {
+      const { uid, schema, targetUid, targetSchema, isNewSchema, newFile } = params;
       const isTargetBusy = () => tasks.runningImport(targetUid);
       const busy: IpcEnvelope = { status: 'error', response: 'An import or a copy is already running on the connection of the destination' };
       if (isTargetBusy()) return busy;
 
-      const preparing = tasks.prepare(params.taskId);
       try {
          const isConverted = source && target && isConversion(customizations[source._client], target._client);
          const prepared = await (isConverted ? prepareDataCopy : prepareCopy)(source, target, params);
@@ -391,6 +387,7 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
                uid,
                schema,
                targetUid,
+               targetFile: newFile?.databasePath,
                targetSchema,
                tables,
                busy: [
@@ -400,9 +397,36 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
             }, createWorker(), { type: 'init', ...data });
 
          const isCompleted = result.status === 'success' && !(result.response as CopySchemaResponse)?.cancelled;
-         if (isNewSchema && !isCompleted) {
+         if (isNewSchema && !isCompleted && !newFile) {
             await dropEmptySchema(target, targetSchema)
                .catch(err => ipcLogger({ content: `The schema of the stopped copy was not removed: ${err}`, cUid: targetUid, level: 'error' }));
+         }
+         return result;
+      }
+      catch (err) {
+         return { status: 'error', response: String(err) };
+      }
+   };
+
+   ipc.handle('copy-schema', async (event, params: CopySchemaParams): Promise<IpcEnvelope> => {
+      if (!validateSender(event.senderFrame)) return UNAUTHORIZED;
+
+      const { uid, schema, targetUid, newFile } = params;
+      const source = connections[uid];
+      const preparing = tasks.prepare(params.taskId);
+      try {
+         if (!newFile) return await copySchema(source, connections[targetUid], params, preparing);
+
+         const file = await createTargetFile(source, targetUid, newFile, schema);
+         const { schema: targetSchema, isNewSchema } = file;
+         const result = await copySchema(source, file.client, { ...params, targetSchema, isNewSchema }, preparing);
+         const { cancelled, conflicts } = (result.response ?? {}) as CopySchemaResponse;
+         try {
+            await file.close(result.status === 'success' && !cancelled && !conflicts);
+         }
+         catch (err) {
+            const reason = result.status === 'error' ? `${result.response}\n` : '';
+            return { status: 'error', response: `${reason}The incomplete database file could not be removed: ${err}` };
          }
          return result;
       }

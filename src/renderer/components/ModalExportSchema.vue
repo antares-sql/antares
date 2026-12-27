@@ -150,7 +150,7 @@
                            </template>
                         </p>
                         <fieldset
-                           v-if="isCopy && !copyTarget?.isNewSchema"
+                           v-if="isCopy && !copyTarget?.isNewSchema && !copyTarget?.newFile"
                            class="mt-4 mb-0"
                            :disabled="isExporting || isExported"
                         >
@@ -305,10 +305,17 @@
                   <div class="column col-auto px-0">
                      <button
                         class="btn mr-2"
-                        :class="isExported ? 'btn-primary' : 'btn-link'"
+                        :class="isExported && !newConnection ? 'btn-primary' : 'btn-link'"
                         @click.stop="requestClose"
                      >
                         {{ t('general.close') }}
+                     </button>
+                     <button
+                        v-if="newConnection"
+                        class="btn btn-primary mr-2"
+                        @click.stop="saveNewConnection"
+                     >
+                        {{ t('database.saveAsConnection') }}
                      </button>
                      <button
                         v-if="isChecking"
@@ -407,7 +414,7 @@
 
 <script setup lang="ts">
 import customizations from 'common/customizations';
-import { ClientCode, SchemaInfos } from 'common/interfaces/antares';
+import { ClientCode, ConnectionParams, SchemaInfos } from 'common/interfaces/antares';
 import { ConversionChoices, ConversionPreview } from 'common/interfaces/conversion';
 import { conflictKey, CopyConflict, PreviewCopyProgress } from 'common/interfaces/copy';
 import { Customizations } from 'common/interfaces/customizations';
@@ -438,6 +445,7 @@ import Application from '@/ipc-api/Application';
 import Schema from '@/ipc-api/Schema';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { CopyTarget, withStructure } from '@/libs/copyTarget';
+import { defaultExportDirectory } from '@/libs/exportDirectory';
 import { replaceExportExtension } from '@/libs/exportPath';
 import { functionTermKey } from '@/libs/functionTerm';
 import { THIN_STROKE } from '@/libs/icons';
@@ -541,9 +549,9 @@ const title = computed(() => t(isCopy.value ? 'database.copySchema' : 'database.
 const targetForm = ref<InstanceType<typeof ModalExportSchemaTarget>>(null);
 const copyTarget = ref<CopyTarget | null>(null);
 const targetWorkspace = computed(() => copyTarget.value ? getWorkspace(copyTarget.value.uid) : undefined);
-const { getConnectionName } = useConnectionsStore();
+const { getConnectionName, getConnectionByUid, addConnection } = useConnectionsStore();
 const targetName = computed(() => {
-   if (!copyTarget.value) return '';
+   if (!copyTarget.value || copyTarget.value.newFile) return ''; // Nothing to replace in a new file
    const connection = getConnectionName(copyTarget.value.uid);
    return clientCustoms.value.schemas ? `${connection} › ${copyTarget.value.schema}` : connection;
 });
@@ -565,7 +573,7 @@ const fileClients = computed(() => {
       .filter(([client]) => client === own || clientCustoms.value.copyTo.includes(client) || customizations[client].conversion)
       .map(([value, label]) => ({ value, label, icon: customizations[value].connectionIcon }));
 });
-const targetClient = computed(() => isCopy.value ? targetWorkspace.value?.client : fileClient.value);
+const targetClient = computed(() => isCopy.value ? copyTarget.value?.newFile?.client ?? targetWorkspace.value?.client : fileClient.value);
 const isConverted = computed(() => !!targetClient.value && isConversion(clientCustoms.value, targetClient.value));
 /** The options of a file are the ones of the database it's for */
 const targetCustoms = computed<Customizations>(() => isConverted.value ? customizations[targetClient.value] : clientCustoms.value);
@@ -596,9 +604,10 @@ const stopCheck = () => {
 const check = async () => {
    if (isCopy.value && (!copyTarget.value || copyBusy.value)) return;
    const id = uidGen('P');
-   const target = isCopy.value
+   const newFile = copyTarget.value?.newFile;
+   const target = isCopy.value && !newFile
       ? { targetUid: copyTarget.value.uid, targetSchema: copyTarget.value.schema, isNewSchema: copyTarget.value.isNewSchema }
-      : { targetClient: fileClient.value };
+      : { targetClient: targetClient.value };
    checkId.value = id;
    checkProgress.value = null;
    stoppedNotice.value = null;
@@ -669,7 +678,8 @@ const conflictLabel = ({ type, name }: CopyConflict) =>
 /** `replace`: what the user accepted to lose. Nothing is written if the destination has something else */
 const startCopy = async (replace: string[] = []) => {
    if (!copyTarget.value || copyObstacle.value) return;
-   const { uid: targetUid, schema: targetSchema, isNewSchema } = copyTarget.value;
+   const { uid: targetUid, schema: targetSchema, isNewSchema, newFile } = copyTarget.value;
+   if (newFile) settingsStore.changeExportDirectory(path.dirname(newFile.databasePath));
    isExporting.value = true;
    endStatus.value = '';
    stoppedNotice.value = null;
@@ -683,6 +693,7 @@ const startCopy = async (replace: string[] = []) => {
       targetUid,
       targetSchema,
       isNewSchema,
+      newFile,
       tables: copiedTables(),
       includes: isConverted.value ? {} : options.value.includes,
       ...(preview.value ? { facts: preview.value.facts, choices: choices.value } : {}),
@@ -705,9 +716,32 @@ const startCopy = async (replace: string[] = []) => {
          useConsoleStore().putLog('debug', { level: 'error', process: 'worker', message: response, date: new Date() });
       }
       if (isNewSchema) refreshStructure(targetUid);
-      else refreshSchema({ uid: targetUid, schema: targetSchema });
+      else if (!newFile) refreshSchema({ uid: targetUid, schema: targetSchema });
    }
    isExporting.value = false;
+};
+
+/** The database just created, not among the connections yet */
+const newConnection = computed(() => isExported.value && copyTarget.value?.newFile && !getConnectionByUid(copyTarget.value.uid) ? copyTarget.value : null);
+
+const saveNewConnection = async () => {
+   const { uid, newFile: { client, databasePath } } = newConnection.value;
+   const { extensions } = getConnectionByUid(props.uid);
+   const connection = {
+      uid,
+      name: '',
+      client,
+      databasePath,
+      ask: false,
+      readonly: false,
+      // What the copied objects need
+      ...(extensions && !isConverted.value ? { extensions } : {})
+   } as ConnectionParams;
+   addConnection(connection);
+   close();
+   workspacesStore.selectWorkspace(uid);
+   await nextTick(); // Its workspace is there
+   workspacesStore.connectWorkspace(connection);
 };
 
 const confirmReplace = () => {
@@ -826,12 +860,6 @@ watch(() => options.value.outputFormat, format => {
    if (outputFile.value) outputFile.value = replaceExportExtension(outputFile.value, format);
 });
 
-/** Folder of the last export if it still exists, otherwise Downloads */
-const defaultDirectory = async () => {
-   const dir = settingsStore.exportDirectory;
-   return dir && fs.existsSync(dir) ? dir : await Application.getDownloadPathDirectory();
-};
-
 (async () => {
    if (!schemaItems.value.length) await refresh();
 
@@ -858,7 +886,7 @@ const defaultDirectory = async () => {
 
    const date = formatDateTime(new Date(), 'YYYY-MM-DD_HH-mm-ss');
    const fileName = `${selectedTable.value || selectedSchema.value}_${date}.${options.value.outputFormat}`;
-   outputFile.value = path.join(await defaultDirectory(), fileName);
+   outputFile.value = path.join(await defaultExportDirectory(), fileName);
    tables.value = schemaItems.value.map(item => ({
       table: item.name,
       includeStructure: !selectedTable.value ? true : selectedTable.value === item.name,

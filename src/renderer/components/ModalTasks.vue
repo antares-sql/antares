@@ -145,6 +145,7 @@
 <script setup lang="ts">
 import { TaskInfo } from 'common/interfaces/tasks';
 import { formatDateTime } from 'common/libs/dates';
+import { fileName } from 'common/libs/fileDatabases';
 import * as fs from 'fs';
 import { storeToRefs } from 'pinia';
 import { computed, onBeforeUnmount, reactive, ref } from 'vue';
@@ -182,9 +183,13 @@ const groups = computed(() => [
 
 const connectionName = (uid: string) => getConnectionName(uid) || uid;
 /** With the destination of a copy: the arrow follows the direction of the text */
-const connectionsOf = ({ uid, targetUid, targetSchema }: TaskInfo) => targetUid
-   ? `${connectionName(uid)} ${document.documentElement.dir === 'rtl' ? '←' : '→'} ${connectionName(targetUid)}${getWorkspace(targetUid)?.customizations?.schemas === false ? '' : `, ${targetSchema}`}`
-   : connectionName(uid);
+const connectionsOf = ({ uid, targetUid, targetFile, targetSchema }: TaskInfo) => {
+   if (!targetUid) return connectionName(uid);
+   const target = targetFile
+      ? getConnectionName(targetUid) || fileName(targetFile)
+      : `${connectionName(targetUid)}${getWorkspace(targetUid)?.customizations?.schemas === false ? '' : `, ${targetSchema}`}`;
+   return `${connectionName(uid)} ${document.documentElement.dir === 'rtl' ? '←' : '→'} ${target}`;
+};
 const warningsOf = (task: TaskInfo) => (task.warnings ?? []).map(warning => warningText(warning, t));
 
 const statusIcon = (task: TaskInfo) => {

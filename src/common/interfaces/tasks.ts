@@ -57,6 +57,8 @@ export interface TaskInfo {
    uid: string;
    /** Connection written by a copy, `uid` is the one it reads */
    targetUid?: string;
+   /** Database file created by a copy: `targetUid` is not a saved connection yet */
+   targetFile?: string;
    /** Schema written by a copy */
    targetSchema?: string;
    schema?: string;
@@ -78,4 +80,4 @@ export interface TaskInfo {
    busy: BusyElement[];
 }
 
-export type NewTask = Pick<TaskInfo, 'kind' | 'uid' | 'targetUid' | 'targetSchema' | 'schema' | 'tables' | 'file' | 'tabTransaction' | 'busy'> & { id?: string };
+export type NewTask = Pick<TaskInfo, 'kind' | 'uid' | 'targetUid' | 'targetFile' | 'targetSchema' | 'schema' | 'tables' | 'file' | 'tabTransaction' | 'busy'> & { id?: string };

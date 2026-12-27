@@ -64,6 +64,7 @@ export class TaskRegistry {
          uid: info.uid,
          schema: info.schema,
          targetUid: info.targetUid,
+         targetFile: info.targetFile,
          targetSchema: info.targetSchema,
          tables: info.tables,
          file: info.file,

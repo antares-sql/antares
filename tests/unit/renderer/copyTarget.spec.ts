@@ -1,6 +1,7 @@
+import customizations from 'common/customizations';
 import { describe, expect, it } from 'vitest';
 
-import { copyConnections, proposedSchema, withStructure } from '../../../src/renderer/libs/copyTarget';
+import { copyConnections, isNameOfSchema, newFileName, newFileOptions, proposedSchema, withStructure } from '../../../src/renderer/libs/copyTarget';
 import { NEW_SCHEMA } from '../../../src/renderer/libs/importTarget';
 
 const connection = (uid: string, client: string, readonly = false) => ({ uid, client, readonly }) as Parameters<typeof copyConnections>[1];
@@ -21,6 +22,35 @@ describe('destination of a copy', () => {
       expect(proposedSchema(['shop', 'x'], 'shop', false)).toEqual({ selected: 'shop', name: 'shop_copy' });
       expect(proposedSchema(['x'], 'shop', false)).toEqual({ selected: NEW_SCHEMA, name: 'shop' });
       expect(proposedSchema(['shop', 'shop_copy'], 'shop', true)).toEqual({ selected: NEW_SCHEMA, name: 'shop_copy_2' });
+   });
+
+   it('a new database file can be the destination of any engine', () => {
+      for (const source of Object.values(customizations).filter(({ copyTo }) => copyTo?.length))
+         expect(newFileOptions(source, engine => `New ${engine}`).map(({ label, newFile }) => [label, newFile])).toEqual([['New SQLite', 'sqlite'], ['New DuckDB', 'duckdb']]);
+   });
+
+   it('proposes a file that is not there, with a name every system accepts', () => {
+      const none = () => false;
+      const from = { customizations: customizations.pg, schema: 'shop', connection: 'Local' };
+      expect(newFileName('sqlite', { ...from, schema: 'shop' }, none)).toBe('shop.db');
+      expect(newFileName('sqlite', { ...from, schema: 'main', connection: 'chinook.db' }, none)).toBe('chinook.db');
+      expect(newFileName('duckdb', { ...from, schema: 'public', connection: 'Production' }, none)).toBe('Production.duckdb');
+      expect(newFileName('duckdb', { ...from, schema: 'samples.fdb' }, none)).toBe('samples.duckdb');
+      expect(newFileName('sqlite', { ...from, schema: 'a/b: "c"?.' }, none)).toBe('a_b_ _c_.db');
+      expect(newFileName('sqlite', { ...from, schema: ':' }, none)).toBe('_.db');
+      expect(newFileName('sqlite', { ...from, schema: '' }, none)).toBe('database.db');
+      expect(newFileName('sqlite', { ...from, schema: 'shop' }, name => ['shop.db', 'shop_2.db'].includes(name))).toBe('shop_3.db');
+   });
+
+   it('a DuckDB file never has the name of its schema', () => {
+      const none = () => false;
+      const from = { customizations: customizations.duckdb, schema: 'Shop', connection: 'Local' };
+      expect(newFileName('duckdb', from, none)).toBe('Local.duckdb');
+      expect(newFileName('duckdb', { ...from, connection: 'shop.duckdb' }, none)).toBe('shop_2.duckdb');
+      expect(newFileName('duckdb', { customizations: customizations.mysql, schema: 'main', connection: 'main' }, none)).toBe('main_2.duckdb');
+      expect(newFileName('sqlite', from, none)).toBe('Shop.db');
+      expect(isNameOfSchema(customizations.mysql, 'duckdb', 'shop', 'shop.duckdb')).toBe(false);
+      expect(isNameOfSchema(customizations.duckdb, 'duckdb', 'shop', 'SHOP.db')).toBe(true);
    });
 
    it('rows are never copied without their table', () => {

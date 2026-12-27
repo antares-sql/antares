@@ -11,7 +11,7 @@
                :options="options"
                :option-disabled="(option: CopyConnection) => !!option.obstacle"
                :max-visible-options="1000"
-               :placeholder="t('database.chooseConnection')"
+               :placeholder="t('database.chooseDestination')"
                :loading="isConnecting"
                :disabled="disabled"
                @update:model-value="selectConnection"
@@ -24,7 +24,7 @@
                         :size="18"
                      />
                      <span>{{ option.label }}</span>
-                     <small>{{ optionDetail(option.$data) }}</small>
+                     <small v-if="!option.$data.newFile">{{ optionDetail(option.$data) }}</small>
                   </span>
                </template>
             </BaseSelect>
@@ -35,7 +35,25 @@
             >{{ connectError }}</small>
          </div>
       </div>
-      <template v-if="isConnected && hasSchemas">
+      <div v-if="newFile" class="form-group">
+         <div class="col-3">
+            <label class="form-label">{{ t('general.filePath') }}</label>
+         </div>
+         <div class="col-9">
+            <BasePathInput
+               :model-value="newFile.databasePath"
+               :label="t('general.filePath')"
+               :disabled="disabled"
+               @browse="chooseFile"
+            />
+            <small
+               v-if="fileError"
+               class="text-error"
+               role="alert"
+            >{{ fileError }}</small>
+         </div>
+      </div>
+      <template v-else-if="isConnected && hasSchemas">
          <div class="form-group">
             <div class="col-3">
                <label class="form-label">{{ t('database.destinationSchema') }}</label>
@@ -82,14 +100,24 @@
 </template>
 
 <script setup lang="ts">
-import { ConnectionParams } from 'common/interfaces/antares';
+import customizations from 'common/customizations';
+import { ClientCode, ConnectionParams } from 'common/interfaces/antares';
+import { NewDatabaseFile } from 'common/interfaces/copy';
+import { clientNames } from 'common/libs/clientNames';
+import { fileName } from 'common/libs/fileDatabases';
+import { uidGen } from 'common/libs/uidGen';
+import * as fs from 'fs';
+import * as path from 'path';
 import { computed, onBeforeUnmount, PropType, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
+import BasePathInput from '@/components/BasePathInput.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import ModalAskCredentials from '@/components/ModalAskCredentials.vue';
-import { CopyConnection, copyConnections, CopyTarget, proposedSchema } from '@/libs/copyTarget';
+import Application from '@/ipc-api/Application';
+import { CopyConnection, copyConnections, CopyTarget, isNameOfSchema, newFileName, newFileOptions, newFileValue, proposedSchema } from '@/libs/copyTarget';
+import { defaultExportDirectory } from '@/libs/exportDirectory';
 import { THIN_STROKE } from '@/libs/icons';
 import { isNewSchemaTaken, NEW_SCHEMA, targetSchemas } from '@/libs/importTarget';
 import { useConnectionsStore } from '@/stores/connections';
@@ -115,7 +143,7 @@ const tasksStore = useTasksStore();
 
 // Minimized, the window loses this form: opened again, it starts from what was chosen
 const chosen = props.modelValue; // eslint-disable-line vue/no-setup-props-destructure
-const selectedUid = ref(chosen?.uid ?? '');
+const selectedUid = ref(chosen?.newFile ? newFileValue(chosen.newFile.client) : chosen?.uid ?? '');
 const selectedSchema = ref((chosen?.isNewSchema ? NEW_SCHEMA : chosen?.schema) ?? '');
 const newName = ref(chosen?.isNewSchema ? chosen.schema : '');
 const isConnecting = ref(false);
@@ -135,11 +163,14 @@ const closeOpened = () => {
 };
 
 // The saved engine of a connection follows the server (MySQL or MariaDB)
-const options = computed(() => copyConnections(
-   connectionsStore.connections,
-   connectionsStore.getConnectionByUid(props.uid),
-   connectionsStore.getConnectionName
-));
+const options = computed(() => [
+   ...newFileOptions(sourceCustoms.value, engine => t('database.newFile', { engine })),
+   ...copyConnections(
+      connectionsStore.connections,
+      connectionsStore.getConnectionByUid(props.uid),
+      connectionsStore.getConnectionName
+   )
+]);
 const optionDetail = ({ value, client, obstacle }: CopyConnection) => {
    const reasons = {
       readOnly: t('connection.readOnlyMode'),
@@ -160,7 +191,44 @@ const schemaOptions = computed(() => [
 const isNewSchema = computed(() => selectedSchema.value === NEW_SCHEMA);
 const isNameTaken = computed(() => !props.disabled && isNewSchema.value && isNewSchemaTaken(workspace.value?.structure ?? [], newName.value));
 
+// A database that doesn't exist yet: its file is created when the copy starts
+const newFile = ref<NewDatabaseFile | null>(chosen?.newFile ?? null);
+/** Uid of its connection, if the user saves it */
+let newUid = chosen?.newFile ? chosen.uid : '';
+/** Why the last file chosen can't be used */
+const fileError = ref('');
+const sourceCustoms = computed(() => customizations[connectionsStore.getConnectionByUid(props.uid).client]);
+
+const proposeFile = async (client: ClientCode) => {
+   fileError.value = '';
+   const directory = await defaultExportDirectory();
+   if (selectedOption.value?.newFile !== client) return; // Another choice in the meantime
+   const source = { customizations: sourceCustoms.value, schema: props.schema, connection: connectionsStore.getConnectionName(props.uid) };
+   newUid = uidGen('C');
+   newFile.value = { client, databasePath: path.join(directory, newFileName(client, source, name => fs.existsSync(path.join(directory, name)))) };
+};
+
+const chooseFile = async () => {
+   const { client, databasePath } = newFile.value;
+   const extensions = [...customizations[client].newDatabaseFile];
+   const { canceled, filePath } = await Application.showSaveDialog({
+      defaultPath: databasePath,
+      filters: [{ name: clientNames.get(client), extensions }]
+   });
+   if (canceled || !filePath || newFile.value?.client !== client) return;
+   // Not every system adds the extension
+   const chosen = path.extname(filePath) ? filePath : `${filePath}.${extensions[0]}`;
+   const file = fileName(chosen);
+   fileError.value = fs.existsSync(chosen)
+      ? t('database.newFileExists', { file })
+      : isNameOfSchema(sourceCustoms.value, client, props.schema, file) ? t('database.newFileIsSchema', { file }) : '';
+   if (!fileError.value) newFile.value = { client, databasePath: chosen };
+};
+
+const selectedOption = computed(() => options.value.find(({ value }) => value === selectedUid.value));
+
 const target = computed<CopyTarget | null>(() => {
+   if (newFile.value) return { uid: newUid, schema: '', isNewSchema: false, newFile: newFile.value };
    if (!isConnected.value || isConnecting.value) return null;
    const uid = selectedUid.value;
    if (!hasSchemas.value) return schemas.value.length ? { uid, schema: schemas.value[0], isNewSchema: false } : null;
@@ -198,6 +266,11 @@ const selectConnection = (uid: string) => {
    closeOpened();
    selectedUid.value = uid;
    connectError.value = '';
+   newFile.value = null;
+   if (selectedOption.value?.newFile) {
+      proposeFile(selectedOption.value.newFile);
+      return;
+   }
    if (isConnected.value) {
       propose();
       return;

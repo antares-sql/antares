@@ -22,6 +22,8 @@ export function useTaskNotifications () {
       const failed = task.status === 'error';
       const withErrors = !failed && task.errors.length > 0;
       const withWarnings = !failed && !!task.warnings?.length;
+      // The window offers to save the new database as a connection
+      const isNewDatabase = !failed && !!task.targetFile;
       const details = { label: t('tasks.details'), run: () => tasksStore.restoreTaskDialog(task.id) };
 
       addNotification({
@@ -29,7 +31,7 @@ export function useTaskNotifications () {
          message: failed
             ? `${t('tasks.taskFailed', { task: name })}${task.error ? `: ${task.error}` : ''}`
             : withErrors ? t('tasks.taskCompletedWithErrors', { task: name }) : t(withWarnings ? 'tasks.taskCompletedWithWarnings' : 'tasks.taskCompleted', { task: name }),
-         action: failed || withErrors || withWarnings ? details : undefined
+         action: failed || withErrors || withWarnings ? details : isNewDatabase ? { ...details, label: t('tasks.open') } : undefined
       });
    });
 
