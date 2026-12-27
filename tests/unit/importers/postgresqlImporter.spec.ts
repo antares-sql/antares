@@ -65,10 +65,9 @@ async function importScript (script: string, chunkSize?: number, setup?: (import
    if (chunkSize) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const internal = importer as any;
-      internal._fileHandler.destroy();
       const chunks: Buffer[] = [];
       for (let i = 0; i < buffer.length; i += chunkSize) chunks.push(buffer.subarray(i, i + chunkSize));
-      internal._fileHandler = Object.assign(Readable.from(chunks), { close: (): null => null });
+      internal.openFile = async () => ({ stream: Readable.from(chunks), size: buffer.length });
    }
 
    const errors: string[] = [];

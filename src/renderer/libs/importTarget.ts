@@ -2,6 +2,9 @@ import type { ImportOptions, ScriptSchemas } from 'common/interfaces/importer';
 
 import type { WorkspaceStructure } from '@/stores/workspaces';
 
+/** SQL files the import reads, also compressed */
+export const SQL_FILES = [{ name: 'SQL', extensions: ['sql', 'gz', 'zip'] }];
+
 type Structure = Pick<WorkspaceStructure, 'name' | 'tables' | 'attached'>[];
 
 /** Schemas an SQL file can be imported into: not the ones of attached databases, the import works on the connected one */

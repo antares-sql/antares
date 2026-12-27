@@ -220,6 +220,8 @@
     "vue-i18n": "~11.4.22",
     "vue-loader": "~17.4.2",
     "vuedraggable": "~4.1.0",
+    "yauzl": "~3.4.0",
+    "yazl": "~3.3.1",
     "zod": "~4.6.7"
   },
   "devDependencies": {
@@ -239,6 +241,8 @@
     "@types/pg": "~8.23.1",
     "@types/pg-copy-streams": "~1.2.5",
     "@types/ssh2": "~1.11.6",
+    "@types/yauzl": "~3.4.0",
+    "@types/yazl": "~3.3.1",
     "@typescript-eslint/eslint-plugin": "~5.18.0",
     "@typescript-eslint/parser": "~5.18.0",
     "all-contributors-cli": "~6.20.0",

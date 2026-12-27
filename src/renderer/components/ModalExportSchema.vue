@@ -242,6 +242,38 @@
                         >
                            <input v-model="options.includes[key]" type="checkbox"><i class="form-icon" /> {{ t(functionTermKey(`database.${String(key).slice(0, -1)}`, clientCustoms), 2) }}
                         </label>
+                        <div v-if="clientCustoms.exportSchemaCreation" class="mt-4">
+                           <label class="form-checkbox mb-0">
+                              <input
+                                 v-model="options.includeSchema"
+                                 type="checkbox"
+                                 aria-describedby="export-create-schema-hint"
+                              ><i class="form-icon" /> {{ t('database.createSchemaInDump') }}
+                           </label>
+                           <p id="export-create-schema-hint" class="form-input-hint mt-0">
+                              {{ t(clientCustoms.exportTargetSchema ? 'database.createSchemaIfMissingHint' : 'database.createSchemaInDumpHint') }}
+                           </p>
+                        </div>
+                        <div v-if="clientCustoms.exportTargetSchema">
+                           <label class="h6 mt-4 mb-2 d-block" for="export-target-schema">
+                              {{ t('database.schemaNameInDump') }}:
+                           </label>
+                           <input
+                              id="export-target-schema"
+                              v-model="targetSchema"
+                              type="text"
+                              class="form-input"
+                              :placeholder="schema"
+                              :aria-describedby="isCodeUnchanged ? 'export-target-schema-hint' : undefined"
+                           >
+                           <p
+                              v-if="isCodeUnchanged"
+                              id="export-target-schema-hint"
+                              class="form-input-hint mt-0"
+                           >
+                              {{ t('database.schemaNameInDumpHint') }}
+                           </p>
+                        </div>
                         <div v-if="clientCustoms.exportByChunks">
                            <div class="h6 mt-4 mb-2">
                               {{ t('database.newInsertStmtEvery') }}:
@@ -284,7 +316,11 @@
                               <BaseSelect
                                  v-model="options.outputFormat"
                                  class="form-select"
-                                 :options="[{value: 'sql', label: t('general.singleFile', {ext: '.sql'})}, {value: 'sql.zip', label: t('general.zipCompressedFile', {ext: '.sql'})}]"
+                                 :options="[
+                                    {value: 'sql', label: t('general.singleFile', {ext: '.sql'})},
+                                    {value: 'sql.gz', label: t('general.gzipCompressedFile', {ext: '.sql'})},
+                                    {value: 'sql.zip', label: t('general.zipCompressedFile', {ext: '.sql'})}
+                                 ]"
                               />
                            </div>
                         </div>
@@ -363,9 +399,10 @@
 <script setup lang="ts">
 import { ClientCode, SchemaInfos } from 'common/interfaces/antares';
 import { Customizations } from 'common/interfaces/customizations';
-import { ExportOptions } from 'common/interfaces/exporter';
+import { ExportFormat, ExportOptions } from 'common/interfaces/exporter';
 import { formatDateTime } from 'common/libs/dates';
 import { uidGen } from 'common/libs/uidGen';
+import type { FileFilter } from 'electron';
 import * as fs from 'fs';
 import * as path from 'path';
 import { computed, onBeforeUnmount, Ref, ref, toRef, watch } from 'vue';
@@ -446,12 +483,15 @@ const tables: Ref<{
 const options: Ref<Partial<ExportOptions>> = ref({
    schema: selectedSchema.value,
    includes: {} as Record<string, boolean>,
-   outputFormat: 'sql' as 'sql' | 'sql.zip',
+   outputFormat: 'sql',
    sqlInsertAfter: 250,
    sqlInsertDivider: 'bytes' as 'bytes' | 'rows',
    // Off at every opening: a faithful dump is the default
-   compatibility: false
+   compatibility: false,
+   includeSchema: false
 });
+/** Name of the schema written in the dump: the source one if empty */
+const targetSchema = ref(props.schema);
 /** Full path of the dump, with the extension of the output format */
 const outputFile = ref('');
 
@@ -464,6 +504,9 @@ const schemaItems = computed(() => {
 
    return [];
 });
+/** Another name goes only in the statements, not in the code of the objects */
+const isCodeUnchanged = computed(() => !!targetSchema.value.trim() && targetSchema.value.trim() !== selectedSchema.value &&
+   Object.values(options.value.includes).some(Boolean));
 type TableOption = 'includeStructure' | 'includeContent' | 'includeDropStatement';
 
 const searchTerm = ref('');
@@ -513,7 +556,8 @@ const runExport = async (overwrite: boolean) => {
       outputFile: outputFile.value,
       overwrite,
       tables: [...tables.value],
-      ...options.value
+      ...options.value,
+      targetSchema: (clientCustoms.value.exportTargetSchema && targetSchema.value.trim()) || undefined
    } as ExportOptions & { uid: string; type: ClientCode; overwrite: boolean; taskId: string };
 
    settingsStore.changeExportDirectory(path.dirname(outputFile.value));
@@ -588,11 +632,17 @@ const refresh = async () => {
    isRefreshing.value = false;
 };
 
+const FORMAT_FILTERS: Record<ExportFormat, FileFilter> = {
+   sql: { name: 'SQL', extensions: ['sql'] },
+   'sql.gz': { name: 'GZIP', extensions: ['gz'] },
+   'sql.zip': { name: 'ZIP', extensions: ['zip'] }
+};
+
 const openPathDialog = async () => {
    const format = options.value.outputFormat;
    const result = await Application.showSaveDialog({
       defaultPath: outputFile.value,
-      filters: [{ name: format === 'sql.zip' ? 'ZIP' : 'SQL', extensions: [format === 'sql.zip' ? 'zip' : 'sql'] }]
+      filters: [FORMAT_FILTERS[format]]
    });
    if (result && !result.canceled && result.filePath)
       outputFile.value = replaceExportExtension(result.filePath, format);
@@ -642,6 +692,9 @@ const defaultDirectory = async () => {
       includeDropStatement: !selectedTable.value ? true : selectedTable.value === item.name
    }));
 
+   // The names of the dump need their schema: created when missing, unless the user doesn't want it
+   options.value.includeSchema = !!clientCustoms.value.exportTargetSchema;
+
    const structure = ['functions', 'views', 'triggers', 'routines', 'schedulers'];
 
    structure.forEach((feat: keyof Customizations) => {
@@ -679,6 +732,10 @@ onBeforeUnmount(() => {
     min-height: 0;
     overflow-y: auto;
   }
+
+  .form-input-hint {
+    color: var(--text-muted);
+  }
 }
 
 .workspace-query-results {
@@ -701,10 +758,11 @@ onBeforeUnmount(() => {
 .modal {
   .modal-container {
     max-width: 800px;
+    max-height: 80vh;
   }
 
   .modal-body {
-    max-height: 60vh;
+    max-height: 70vh;
     display: flex;
     flex-direction: column;
   }

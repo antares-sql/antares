@@ -368,6 +368,7 @@ import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { CREATABLE_ELEMENTS } from '@/libs/commandPalette/items';
 import { isSchemaVisible, isValidExplorebarSearch, schemaNameMatches } from '@/libs/explorebarSearch';
 import { shownFavorites } from '@/libs/favoriteTables';
+import { SQL_FILES } from '@/libs/importTarget';
 import { getExplorebarWidth } from '@/libs/resizePanels';
 import { useConnectionsStore } from '@/stores/connections';
 import { useConsoleStore } from '@/stores/console';
@@ -638,7 +639,7 @@ const importSchema = async (schema?: string) => {
       addNotification({ status: 'warning', message: importBusy.value });
       return;
    }
-   const result = await Application.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'SQL', extensions: ['sql'] }] });
+   const result = await Application.showOpenDialog({ properties: ['openFile'], filters: SQL_FILES });
    // A dialog of the background tasks: it can be minimized while the import goes on
    if (result && !result.canceled)
       useTasksStore().openDialog({ type: 'import-sql', uid: props.connection.uid, schema, file: result.filePaths[0] });

@@ -249,7 +249,7 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
    });
 
    /** Schemas an SQL file names, to choose where to import it */
-   handle('read-script-schemas', ({ uid, type, file }: Pick<ImportOptions, 'uid' | 'type' | 'file'>) => readScriptSchemas(connections[uid], type, file));
+   handle('read-script-schemas', ({ uid, type, file, entry }: Pick<ImportOptions, 'uid' | 'type' | 'file' | 'entry'>) => readScriptSchemas(connections[uid], type, file, entry));
 
    ipc.handle('import-sql', async (event, { taskId, ...options }: ImportOptions & { taskId: string }) => {
       if (!validateSender(event.senderFrame)) return UNAUTHORIZED;

@@ -5,6 +5,9 @@ export interface TableParams {
    includeDropStatement: boolean;
 }
 
+/** `sql.zip`: an archive with the SQL file in it */
+export type ExportFormat = 'sql' | 'sql.gz' | 'sql.zip';
+
 export interface ExportOptions {
    /** Schema the objects are read from */
    schema: string;
@@ -22,7 +25,7 @@ export interface ExportOptions {
       includeDropStatement: boolean;
    }[];
    includes: Record<string, boolean>;
-   outputFormat: 'sql' | 'sql.zip';
+   outputFormat: ExportFormat;
    outputFile: string;
    sqlInsertAfter: number;
    sqlInsertDivider: 'bytes' | 'rows';

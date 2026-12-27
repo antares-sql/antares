@@ -125,6 +125,10 @@ export interface Customizations {
    exportByChunks?: boolean;
    /** Schema export can write a dump for other server versions (option compatibility) */
    exportCompatibility?: boolean;
+   /** The dump can create its schema (option includeSchema) */
+   exportSchemaCreation?: boolean;
+   /** The dump has the name of its schema, that can be another one (option targetSchema): the import can't change it */
+   exportTargetSchema?: boolean;
    schemaImport?: boolean;
    triggerSettings?: boolean;
    triggerFunctionSettings?: boolean;

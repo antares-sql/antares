@@ -1,7 +1,7 @@
-export type ExportFormat = 'sql' | 'sql.zip';
+import type { ExportFormat } from 'common/interfaces/exporter';
 
-/** Longest first: `x.sql.zip` must lose `.sql.zip`; `.zip` alone is added by the save dialogs of Windows and macOS (filter of the ZIP format) */
-const KNOWN_EXTENSIONS = ['sql.zip', 'sql', 'zip'];
+/** Longest first: `x.sql.zip` must lose `.sql.zip`; `.gz` and `.zip` alone are added by the save dialogs of Windows and macOS (filter of the format) */
+const KNOWN_EXTENSIONS = ['sql.gz', 'sql.zip', 'sql', 'gz', 'zip'];
 
 /**
  * Path of the dump with the extension of the format: a known extension (any case) is replaced,

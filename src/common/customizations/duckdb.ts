@@ -57,6 +57,7 @@ export const customizations: Customizations = {
    functions: true,
    sequences: true,
    schemaExport: true,
+   exportSchemaCreation: true,
    schemaImport: true,
    exportByChunks: true,
    // Misc

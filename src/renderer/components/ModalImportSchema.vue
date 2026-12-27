@@ -59,6 +59,21 @@
                            </fieldset>
                         </div>
                      </div>
+                     <div v-if="entries.length > 1" class="form-group">
+                        <div class="col-3">
+                           <label class="form-label">{{ t('database.fileInArchive') }}</label>
+                        </div>
+                        <div class="col-9">
+                           <BaseSelect
+                              v-model="entry"
+                              class="form-select"
+                              :options="entries"
+                              :max-visible-options="1000"
+                              :placeholder="t('database.chooseFileInArchive', { n: entries.length })"
+                              :disabled="isStarted"
+                           />
+                        </div>
+                     </div>
                      <div v-if="hasSchemas" class="form-group">
                         <div class="col-3">
                            <label class="form-label">{{ t('database.destinationSchema') }}</label>
@@ -222,7 +237,7 @@ import { useFocusTrap } from '@/composables/useFocusTrap';
 import { useTaskDialog } from '@/composables/useTaskDialog';
 import Application from '@/ipc-api/Application';
 import Schema from '@/ipc-api/Schema';
-import { FILE_SCHEMAS, importDestination, initialImportSchema, isNewSchemaTaken, NEW_SCHEMA, proposedTarget, schemaTablesCount, targetSchemas } from '@/libs/importTarget';
+import { FILE_SCHEMAS, importDestination, initialImportSchema, isNewSchemaTaken, NEW_SCHEMA, proposedTarget, schemaTablesCount, SQL_FILES, targetSchemas } from '@/libs/importTarget';
 import { aimAtTasksIcon, taskLabel } from '@/libs/tasks';
 import { useConnectionsStore } from '@/stores/connections';
 import { useConsoleStore } from '@/stores/console';
@@ -259,6 +274,9 @@ const fileInput = ref<HTMLInputElement>(null);
 const isChecking = ref(false);
 /** Schemas the file names, null until it's read */
 const fileSchemas = ref<ScriptSchemas | null>(null);
+/** SQL files of a zip archive, and the one to import when they are more */
+const entries = ref<string[]>([]);
+const entry = ref('');
 /** The file can't be read, or the new schema created, or the import stopped */
 const createError = ref('');
 
@@ -343,7 +361,7 @@ watch(formattedQueryErrors, () => {
 watch(errorsArea, scrollToLastError, { flush: 'post' });
 
 const chooseFile = async () => {
-   const { canceled, filePaths } = await Application.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'SQL', extensions: ['sql'] }] });
+   const { canceled, filePaths } = await Application.showOpenDialog({ properties: ['openFile'], filters: SQL_FILES });
    if (!canceled && filePaths?.length) filePath.value = filePaths[0];
 };
 
@@ -353,18 +371,28 @@ watch([filePath, fileInput], () => {
 }, { flush: 'post' });
 
 /** Where the file can go is known only by reading it */
-watch(filePath, async file => {
+watch([filePath, entry], async ([file, name], [previousFile]) => {
    fileSchemas.value = null;
    createError.value = '';
-   if (!hasSchemas) {
-      fileSchemas.value = { schemas: [], choice: 'any', databases: [] };
+   if (file !== previousFile) {
+      entries.value = [];
+      if (name) {
+         entry.value = ''; // Of the previous archive: this runs again
+         return;
+      }
+   }
+
+   const { status, response } = await Schema.readScriptSchemas({ uid: props.uid, type: workspace.value.client, file, entry: name || undefined });
+   if (filePath.value !== file || entry.value !== name) return;
+   if (status === 'error') {
+      createError.value = String(response);
       return;
    }
 
-   const { status, response } = await Schema.readScriptSchemas({ uid: props.uid, type: workspace.value.client, file });
-   if (filePath.value !== file) return;
-   if (status === 'error') {
-      createError.value = String(response);
+   entries.value = response.entries;
+   if (entries.value.length > 1 && !name) return;
+   if (!hasSchemas) {
+      fileSchemas.value = { schemas: [], choice: 'any', databases: [] };
       return;
    }
 
@@ -402,6 +430,7 @@ const startImport = async () => {
 
    const { uid } = props;
    const file = filePath.value;
+   const fileEntry = entry.value || undefined;
    const { client } = workspace.value;
    const target = destination.value;
    const isNew = isNewSchema.value;
@@ -421,6 +450,7 @@ const startImport = async () => {
          uid,
          type: client,
          file,
+         entry: fileEntry,
          ...target
       });
 

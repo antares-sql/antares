@@ -14,7 +14,10 @@ export interface ImportOptions {
    /** Schemas the file writes in with qualified names, known by the user */
    writtenSchemas?: string[];
    type: antares.ClientCode;
+   /** SQL file, also compressed (gzip or zip) */
    file: string;
+   /** The file to import of a zip archive with more than one */
+   entry?: string;
 }
 
 export interface ImportState {
@@ -38,4 +41,9 @@ export interface ScriptSchemas {
    choice: 'any' | 'replaceable' | 'fixed' | 'partial';
    /** Databases it works in, where a connection can reach several (SQL Server, DuckDB) */
    databases: string[];
+}
+
+export interface ScriptFileSchemas extends ScriptSchemas {
+   /** SQL files of a zip archive: with more than one the user chooses, before that nothing is known of the schemas */
+   entries: string[];
 }

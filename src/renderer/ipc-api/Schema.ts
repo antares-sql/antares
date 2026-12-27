@@ -1,7 +1,7 @@
 import { ClientCode, IpcResponse, SchemaDiagram, ScriptErrorContext, ServerVariablesResult/*, EventInfos, QueryResult, RoutineInfos, TableInfos, TriggerInfos */ } from 'common/interfaces/antares';
 import { ExplainParams, QueryPlan } from 'common/interfaces/explain';
 import { ExportOptions } from 'common/interfaces/exporter';
-import { ImportOptions, ScriptSchemas } from 'common/interfaces/importer';
+import { ImportOptions, ScriptFileSchemas } from 'common/interfaces/importer';
 import { ipcRenderer } from 'electron';
 
 import { unproxify } from '../libs/unproxify';
@@ -134,7 +134,7 @@ export default class {
    }
 
    /** Schemas an SQL file names, to choose where to import it */
-   static readScriptSchemas (params: { uid: string; type: ClientCode; file: string }): Promise<IpcResponse<ScriptSchemas>> {
+   static readScriptSchemas (params: { uid: string; type: ClientCode; file: string; entry?: string }): Promise<IpcResponse<ScriptFileSchemas>> {
       return ipcRenderer.invoke('read-script-schemas', unproxify(params));
    }
 

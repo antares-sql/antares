@@ -2,7 +2,9 @@ import * as exporter from 'common/interfaces/exporter';
 import { EventEmitter } from 'events';
 import * as fs from 'fs';
 import * as path from 'path';
-import { createGzip, Gzip } from 'zlib';
+import { PassThrough, Writable } from 'stream';
+import { ZipFile } from 'yazl';
+import { createGzip } from 'zlib';
 
 /** Output is collected in chunks of this size: one stream write per row would make gzip and fs much slower */
 const WRITE_CHUNK_SIZE = 64 * 1024;
@@ -14,7 +16,7 @@ export class BaseExporter extends EventEmitter {
    /** Cancelled by the user (not by an error): the partial file is deleted */
    private _cancelRequested = false;
    protected _outputFileStream: fs.WriteStream;
-   protected _processedStream: fs.WriteStream | Gzip;
+   protected _processedStream: Writable;
    protected _state;
    private _lastAccessCheck = 0;
    private _buffer = '';
@@ -28,18 +30,40 @@ export class BaseExporter extends EventEmitter {
       this._processedStream = null;
       this._state = {};
 
-      if (this._options.outputFormat === 'sql.zip') {
-         const outputZipStream = createGzip();
-         outputZipStream.pipe(this._outputFileStream);
-         this._processedStream = outputZipStream;
-      }
-      else
-         this._processedStream = this._outputFileStream;
+      this._processedStream = this._createOutput();
 
-      this._processedStream.once('error', (err: Error) => {
+      let hasFailed = false;
+      const onError = (err: Error) => {
+         if (hasFailed) return;
+         hasFailed = true;
          this._isCancelled = true;
+         // Compressed: nothing reads its output anymore, who waits for it to drain must go on
+         this._processedStream.destroy();
          this.emit('error', err);
-      });
+      };
+      this._processedStream.on('error', onError);
+      this._outputFileStream.on('error', onError);
+   }
+
+   /** Stream the SQL is written to, that ends in the output file */
+   private _createOutput (): Writable {
+      if (this._options.outputFormat === 'sql.gz') {
+         const gzip = createGzip();
+         gzip.pipe(this._outputFileStream);
+         return gzip;
+      }
+
+      if (this._options.outputFormat === 'sql.zip') {
+         const content = new PassThrough();
+         const zip = new ZipFile();
+         zip.on('error', (err: Error) => content.destroy(err));
+         zip.addReadStream(content, path.basename(this._options.outputFile).replace(/\.zip$/i, ''));
+         zip.end();
+         zip.outputStream.pipe(this._outputFileStream);
+         return content;
+      }
+
+      return this._outputFileStream;
    }
 
    async run () {
@@ -60,7 +84,9 @@ export class BaseExporter extends EventEmitter {
 
          // Emit 'end' only once the file is fully written (otherwise it may be read truncated)
          await new Promise<void>(resolve => {
+            if (this._outputFileStream.destroyed) return resolve();
             this._outputFileStream.once('finish', resolve);
+            this._outputFileStream.once('close', resolve);
             this._outputFileStream.once('error', () => resolve());
             this._processedStream.end();
          });

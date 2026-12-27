@@ -95,6 +95,7 @@ export const customizations: Customizations = {
    schemaEdit: true,
    schemaDrop: true,
    schemaExport: true,
+   exportSchemaCreation: true,
    exportByChunks: true,
    exportCompatibility: true,
    schemaImport: true,

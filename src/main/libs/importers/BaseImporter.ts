@@ -1,30 +1,16 @@
 import * as importer from 'common/interfaces/importer';
 import { EventEmitter } from 'events';
-import * as fs from 'fs';
 
 export class BaseImporter extends EventEmitter {
    protected _options: importer.ImportOptions;
    protected _isCancelled;
-   /** The import stopped by itself with an error: the one of the interrupted reading would hide it */
-   protected _isStopped = false;
-   protected _fileHandler;
    protected _state;
 
    constructor (options: importer.ImportOptions) {
       super();
       this._options = options;
       this._isCancelled = false;
-      this._fileHandler = fs.createReadStream(this._options.file, {
-         flags: 'r',
-         highWaterMark: 4 * 1024
-      });
       this._state = {};
-
-      this._fileHandler.once('error', err => {
-         if (this._isStopped) return;
-         this._isCancelled = true;
-         this.emit('error', err);
-      });
    }
 
    async run () {
@@ -37,7 +23,6 @@ export class BaseImporter extends EventEmitter {
          throw err;
       }
       finally {
-         this._fileHandler.close();
          this.emit('end');
       }
    }

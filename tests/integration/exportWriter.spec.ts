@@ -27,7 +27,7 @@ describe('export writer', () => {
    afterAll(() => files.forEach(file => fs.rmSync(file, { force: true })));
 
    // #970: the whole table was buffered in memory and the export froze on big tables
-   it.each(['sql', 'sql.zip'])('waits for the %s output to drain', async outputFormat => {
+   it.each(['sql', 'sql.gz', 'sql.zip'])('waits for the %s output to drain', async outputFormat => {
       const outputFile = path.join(os.tmpdir(), `antares-export-${process.pid}.${outputFormat}`);
       files.push(outputFile);
       const exporter = new FastProducer([], { outputFile, outputFormat } as never);

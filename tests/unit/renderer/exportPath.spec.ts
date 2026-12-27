@@ -6,6 +6,8 @@ describe('export path', () => {
    it('replaces a known extension', () => {
       expect(replaceExportExtension('/d/x.sql.zip', 'sql')).toBe('/d/x.sql');
       expect(replaceExportExtension('/d/x.sql', 'sql.zip')).toBe('/d/x.sql.zip');
+      expect(replaceExportExtension('/d/x.sql.zip', 'sql.gz')).toBe('/d/x.sql.gz');
+      expect(replaceExportExtension('/d/x.sql.gz', 'sql')).toBe('/d/x.sql');
       expect(replaceExportExtension('/d/x.sql', 'sql')).toBe('/d/x.sql');
       expect(replaceExportExtension('/d/x.sql.zip', 'sql.zip')).toBe('/d/x.sql.zip');
    });
@@ -21,6 +23,7 @@ describe('export path', () => {
    // Windows and macOS dialogs add the extension of the filter (zip) to a name typed without one
    it('turns a bare .zip into .sql.zip', () => {
       expect(replaceExportExtension('/d/dump.zip', 'sql.zip')).toBe('/d/dump.sql.zip');
+      expect(replaceExportExtension('/d/dump.gz', 'sql.gz')).toBe('/d/dump.sql.gz');
       expect(replaceExportExtension('/d/dump.ZIP', 'sql')).toBe('/d/dump.sql');
    });
 });

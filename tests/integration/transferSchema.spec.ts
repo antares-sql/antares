@@ -135,7 +135,7 @@ for (const engine of getTestEngines().filter(e => ['mysql', 'maria', 'pg', 'duck
       }, 60000);
 
       it.runIf(isMssql)('is written with the name chosen at export', async () => {
-         await dump(client, engine.name, SRC, { includeSchema: true, targetSchema: DST });
+         await dump(client, engine.name, SRC, { includeSchema: true, targetSchema: DST, outputFormat: 'sql.gz' });
          // Twice: the DROP statements are for the destination too
          expect(await readScriptSchemas(client, engine.name, file)).toMatchObject({ choice: 'fixed', schemas: [DST] });
          for (let i = 0; i < 2; i++) expect(await load(client, engine.name, FILE_SCHEMAS)).toEqual([]);
@@ -164,8 +164,8 @@ for (const engine of getTestEngines().filter(e => ['mysql', 'maria', 'pg', 'duck
       }, 60000);
 
       it.skipIf(isMssql)('goes in another schema also when it has its own', async () => {
-         await dump(client, engine.name, SRC, { includeSchema: true });
-         expect(await readScriptSchemas(client, engine.name, file)).toMatchObject({ choice: 'replaceable', schemas: [SRC] });
+         await dump(client, engine.name, SRC, { includeSchema: true, outputFormat: 'sql.zip' });
+         expect(await readScriptSchemas(client, engine.name, file)).toMatchObject({ choice: 'replaceable', schemas: [SRC], entries: [path.basename(file)] });
          // A row only in the source: replaced by the import if it went there
          await client.raw(`INSERT INTO ${q(SRC)}.${q('orders')} VALUES (3, 7)`);
          await dropSchema(DST);

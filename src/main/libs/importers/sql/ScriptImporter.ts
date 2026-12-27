@@ -1,10 +1,10 @@
 import { ClientCode } from 'common/interfaces/antares';
 import { guardStatement } from 'common/libs/scriptSchemas';
 import { removeComments, splitStatements } from 'common/libs/sqlScanner';
-import * as fs from 'fs';
 import { StringDecoder } from 'string_decoder';
 
 import { BaseImporter } from '../BaseImporter';
+import { openScript, ScriptFile } from '../scriptFile';
 
 /** The pending text is split again only once it grew by this size (or got a terminator) */
 const MIN_SCAN_SIZE = 64 * 1024;
@@ -74,10 +74,8 @@ export abstract class ScriptImporter extends BaseImporter {
       if (destination !== 'schema' || !schema) return true;
 
       const result = guardStatement(sql, this._dialect, { target: schema, skip, write });
-      if (typeof result === 'object') {
-         this._isStopped = true;
+      if (typeof result === 'object')
          throw new Error(`Import stopped before a statement for the schema "${result.schema}", not the chosen one "${schema}": ${removeComments(sql, this._dialect).trim().slice(0, 200)}`);
-      }
       return result === 'run';
    }
 
@@ -93,8 +91,14 @@ export abstract class ScriptImporter extends BaseImporter {
       return Promise.reject(new Error('Inline data is not supported'));
    }
 
+   protected openFile (): Promise<ScriptFile> {
+      return openScript(this._options.file, this._options.entry);
+   }
+
    async import (): Promise<void> {
-      const { size: fileSize } = await fs.promises.stat(this._options.file);
+      const { stream, size: fileSize, position } = await this.openFile();
+      // Thrown by the loop that reads it, also when it fails before the loop starts (e.g. a damaged archive)
+      stream.on('error', (): null => null);
       const decoder = new StringDecoder('utf8');
       let readPosition = 0;
       let queryCount = 0;
@@ -240,14 +244,14 @@ export abstract class ScriptImporter extends BaseImporter {
       };
 
       emitProgress(true);
-      await this.open();
       let completed = false;
 
       try {
-         for await (const chunk of this._fileHandler as AsyncIterable<Buffer>) {
+         await this.open();
+         for await (const chunk of stream as AsyncIterable<Buffer>) {
             if (this._isCancelled) break;
 
-            readPosition += chunk.length;
+            readPosition = position?.() ?? readPosition + chunk.length;
             const text = decoder.write(chunk);
             pending += text;
 
@@ -267,6 +271,7 @@ export abstract class ScriptImporter extends BaseImporter {
       }
       finally {
          data?.sink?.abort();
+         stream.destroy();
          await this.close(completed);
          emitProgress(true);
       }

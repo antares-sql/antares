@@ -84,6 +84,7 @@ export const customizations: Customizations = {
    userTypeAdd: true,
    schemaDrop: true,
    schemaExport: true,
+   exportSchemaCreation: true,
    exportByChunks: true,
    schemaImport: true,
    databaseEdit: false,
