@@ -3,6 +3,7 @@
  * on the same table: the database numbers the new rows. The same for the generated columns, always left out
  */
 import { TableField } from 'common/interfaces/antares';
+import { formatRows } from 'common/libs/exportRows';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -108,6 +109,28 @@ for (const engine of getTestEngines()) {
             const { rows } = await client.raw(`SELECT ${q('a')}, ${q('g')} FROM ${table()}`);
             expect(rows.map((row: { a: number; g: number }) => [Number(row.a), Number(row.g)]), type).toEqual([[1, 2], [1, 2]]);
          }
+      });
+
+      it('SQL Server rowversion and period columns, left out of the INSERT', async ({ skip }) => {
+         if (engine.name !== 'mssql') skip();
+         const columns = 'f DATETIME2 GENERATED ALWAYS AS ROW START NOT NULL, t DATETIME2 GENERATED ALWAYS AS ROW END NOT NULL, PERIOD FOR SYSTEM_TIME (f, t)';
+         await client.raw(`DROP TABLE ${table()}`).catch((): null => null);
+         await client.raw(`CREATE TABLE ${table()} (a INT, v ROWVERSION, ${columns})`);
+         await client.raw(`INSERT INTO ${table()} (a) VALUES (1)`);
+
+         // As the copy of the grid
+         const { rows, fields } = await client.raw(`SELECT * FROM ${table()}`, { schema, details: true });
+         const omitted = generatedColumns(fields).map(position => fields[position].name);
+         expect(omitted).toEqual(['v', 'f', 't']);
+         const content = rows.map((row: object) => Object.fromEntries(Object.entries(row).filter(([name]) => !omitted.includes(name))));
+         await client.raw(formatRows({ type: 'sql', content, table: TABLE, client: 'mssql', fields: Object.fromEntries(fields.map((field: TableField) => [field.name, field])) }), { schema });
+
+         const omitColumns = generatedColumns(await client.getTableColumns({ schema, table: TABLE }));
+         const file = path.join(dir, 'system-values.sql');
+         const source = { type: 'table', schema, table: TABLE };
+         await ipc.invoke('export-rows', { uid: 'conn', file, overwrite: true, schema, tabUid: 'it-sys', source, format: 'sql', table: TABLE, omitColumns });
+         await client.raw(fs.readFileSync(file, 'utf8'), { schema });
+         expect((await client.raw(`SELECT a FROM ${table()}`)).rows).toEqual([{ a: 1 }, { a: 1 }, { a: 1 }, { a: 1 }]);
       });
    });
 }

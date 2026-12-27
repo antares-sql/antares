@@ -283,6 +283,8 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
          is_nullable: boolean;
          is_identity: boolean;
          is_computed: boolean;
+         /** Period columns of temporal tables: 1 row start, 2 row end */
+         generated_always_type: number;
          collation_name: string | null;
          default_definition: string | null;
          default_name: string | null;
@@ -296,7 +298,7 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
 
       const { rows } = await this.raw<antares.QueryResult<ColumnRow>>(`
          SELECT c.name, c.column_id, TYPE_NAME(c.user_type_id) AS type_name, COALESCE(TYPE_NAME(c.system_type_id), TYPE_NAME(c.user_type_id)) AS system_type,
-            c.max_length, c.precision, c.scale, c.is_nullable, c.is_identity, c.is_computed, c.collation_name,
+            c.max_length, c.precision, c.scale, c.is_nullable, c.is_identity, c.is_computed, c.generated_always_type, c.collation_name,
             dc.definition AS default_definition, CASE WHEN dc.is_system_named = 0 THEN dc.name END AS default_name, cc.definition AS computed_definition, cc.is_persisted,
             CAST(ic.seed_value AS varchar(40)) AS identity_seed, CAST(ic.increment_value AS varchar(40)) AS identity_increment,
             CAST(ep.value AS nvarchar(max)) AS comment
@@ -349,7 +351,8 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
             onUpdate: null as null,
             comment: column.comment ?? '',
             generated: column.is_computed ? unwrapDefault(column.computed_definition) : undefined,
-            generatedStorage: column.is_computed ? column.is_persisted ? 'STORED' as const : 'VIRTUAL' as const : undefined
+            generatedStorage: column.is_computed ? column.is_persisted ? 'STORED' as const : 'VIRTUAL' as const : undefined,
+            ...column.generated_always_type || base === 'timestamp' ? { isSystemValue: true } : {}
          };
       });
    }

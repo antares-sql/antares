@@ -32,6 +32,7 @@ describe('omittableColumns', () => {
 describe('generatedColumns', () => {
    it('finds the columns computed by the database', () => {
       expect(generatedColumns([{}, { generated: 'a * 2' }, { generated: undefined }])).toEqual([1]);
+      expect(generatedColumns([{ isSystemValue: true }, {}])).toEqual([0]);
       expect(generatedColumns([{ generated: 'a * 2' }])).toEqual([]);
    });
 });

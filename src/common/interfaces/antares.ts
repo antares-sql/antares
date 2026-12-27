@@ -195,6 +195,8 @@ export interface TableField {
    generated?: string;
    /** Storage of a generated column */
    generatedStorage?: 'VIRTUAL' | 'STORED';
+   /** Filled only by the database without an expression: rowversion and period columns of temporal tables (SQL Server) */
+   isSystemValue?: boolean;
    /** Column to place this column after, `false` for FIRST, `undefined` to keep the current position */
    after?: string | false;
    orgName?: string;

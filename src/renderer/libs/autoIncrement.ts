@@ -6,18 +6,20 @@ import Tables from '@/ipc-api/Tables';
 export const isAutoIncrement = (column: Pick<TableField, 'autoIncrement' | 'isIdentity' | 'default'>) =>
    !!column.autoIncrement || !!column.isIdentity || /\bnextval\s*\(/i.test(column.default ?? '');
 
-type InsertColumn = Pick<TableField, 'autoIncrement' | 'isIdentity' | 'default' | 'generated'>;
+type InsertColumn = Pick<TableField, 'autoIncrement' | 'isIdentity' | 'default' | 'generated' | 'isSystemValue'>;
+
+const isGenerated = (column: Pick<TableField, 'generated' | 'isSystemValue'>) => !!column.generated || !!column.isSystemValue;
 
 /** Positions of the generated columns: an INSERT with a value for them fails. None when there would be no column left */
-export const generatedColumns = (columns: Pick<TableField, 'generated'>[]) => {
-   const positions = columns.flatMap((column, i) => column.generated ? [i] : []);
+export const generatedColumns = (columns: Pick<TableField, 'generated' | 'isSystemValue'>[]) => {
+   const positions = columns.flatMap((column, i) => isGenerated(column) ? [i] : []);
    return positions.length < columns.length ? positions : [];
 };
 
 /** Positions of the auto increment columns, none when there would be no column left (the generated ones are never inserted) */
 export const omittableColumns = (columns: InsertColumn[]) => {
    const positions = columns.flatMap((column, i) => isAutoIncrement(column) ? [i] : []);
-   return columns.some(column => !isAutoIncrement(column) && !column.generated) ? positions : [];
+   return columns.some(column => !isAutoIncrement(column) && !isGenerated(column)) ? positions : [];
 };
 
 /** Columns of a table, none when they can't be read */
