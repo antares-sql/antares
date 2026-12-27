@@ -26,7 +26,7 @@ export class BaseExporter extends EventEmitter {
       this._tables = tables;
       this._options = options;
       this._isCancelled = false;
-      this._outputFileStream = fs.createWriteStream(this._options.outputFile, { flags: 'w' });
+      this._outputFileStream = options.copy ? null : fs.createWriteStream(this._options.outputFile, { flags: 'w' });
       this._processedStream = null;
       this._state = {};
 
@@ -42,11 +42,17 @@ export class BaseExporter extends EventEmitter {
          this.emit('error', err);
       };
       this._processedStream.on('error', onError);
-      this._outputFileStream.on('error', onError);
+      this._outputFileStream?.on('error', onError);
+      // Nobody reads the copy anymore: the importer stopped, and tells why
+      options.copy?.output.on('close', () => {
+         if (!this._processedStream.writableFinished) this._isCancelled = true;
+      });
    }
 
    /** Stream the SQL is written to, that ends in the output file */
    private _createOutput (): Writable {
+      if (this._options.copy) return this._options.copy.output;
+
       if (this._options.outputFormat === 'sql.gz') {
          const gzip = createGzip();
          gzip.pipe(this._outputFileStream);
@@ -67,12 +73,14 @@ export class BaseExporter extends EventEmitter {
    }
 
    async run () {
+      let error: Error | undefined;
       try {
          this.emit('start', this);
          await this.dump();
          await this.flush();
       }
       catch (err) {
+         error = err;
          this.emit('error', err);
          throw err;
       }
@@ -83,15 +91,20 @@ export class BaseExporter extends EventEmitter {
          catch (_) {} // Closing database resources must not hide the export result
 
          // Emit 'end' only once the file is fully written (otherwise it may be read truncated)
+         const output = this._outputFileStream ?? this._processedStream;
+         // An incomplete copy must not look like a script that ended: its last statements would be run and committed
+         if (this._options.copy && (error || this._isCancelled))
+            output.destroy(error ?? new Error('Copy stopped'));
+
          await new Promise<void>(resolve => {
-            if (this._outputFileStream.destroyed) return resolve();
-            this._outputFileStream.once('finish', resolve);
-            this._outputFileStream.once('close', resolve);
-            this._outputFileStream.once('error', () => resolve());
+            if (output.destroyed) return resolve();
+            output.once('finish', resolve);
+            output.once('close', resolve);
+            output.once('error', () => resolve());
             this._processedStream.end();
          });
 
-         if (this._cancelRequested)
+         if (this._cancelRequested && this._outputFileStream)
             fs.rmSync(this._options.outputFile, { force: true });
 
          this.emit('end');
@@ -144,7 +157,7 @@ export class BaseExporter extends EventEmitter {
       // The output file was deleted or moved: checked at most once per second (it is a syscall per write),
       // and only once the stream has created it (it is opened asynchronously)
       const now = Date.now();
-      if (!this._outputFileStream.pending && now - this._lastAccessCheck > 1000) {
+      if (this._outputFileStream && !this._outputFileStream.pending && now - this._lastAccessCheck > 1000) {
          this._lastAccessCheck = now;
          try {
             fs.accessSync(this._options.outputFile);
@@ -156,6 +169,12 @@ export class BaseExporter extends EventEmitter {
             this.emit('error', `The file ${fileName} is not accessible`);
             return;
          }
+      }
+
+      // The importer of a copy stopped: nothing will ever be read, nor 'drain' emitted
+      if (this._processedStream.destroyed) {
+         this._isCancelled = true;
+         return;
       }
 
       if (!this._processedStream.write(data)) {

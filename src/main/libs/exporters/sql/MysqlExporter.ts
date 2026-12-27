@@ -180,8 +180,17 @@ ${footer}
 
       const col = 'Create View' in rows[0] ? 'Create View' : 'Create Table';
 
-      const sql = rows[0][col] + ';';
+      const sql = this._withoutMissingKeys(tableName, rows[0][col]) + ';';
       return this._compat ? portableConditionalComments(portableCollations(sql)) : sql;
+   }
+
+   /** The server writes each constraint on its line */
+   private _withoutMissingKeys (tableName: string, sql: string) {
+      if (!this._options.copy) return sql;
+      return sql.split('\n').filter(line => {
+         const reference = /^\s*CONSTRAINT `(?:[^`]|``)*` FOREIGN KEY \(.*?\) REFERENCES `((?:[^`]|``)*)` \(/.exec(line);
+         return !reference || this._canReference(tableName, reference[1].replaceAll('``', '`'));
+      }).join('\n').replace(/,(\n\))/, '$1');
    }
 
    getDropTable (tableName: string) {
@@ -304,6 +313,7 @@ ${footer}
             Statement: statement,
             sql_mode: sqlMode
          } = trigger;
+         if (this._isExcluded(table)) continue;
 
          if (this._compat) {
             sqlString += this._compatObject(

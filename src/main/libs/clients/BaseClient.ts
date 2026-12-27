@@ -37,6 +37,10 @@ export abstract class BaseClient {
       return 'host' in this._params ? this._params.host as string : undefined;
    }
 
+   get isReadOnly (): boolean {
+      return 'readonly' in this._params && !!this._params.readonly;
+   }
+
    get dialect () {
       return this._dialect;
    }

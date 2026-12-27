@@ -1,5 +1,5 @@
 import { Customizations } from 'common/interfaces/customizations';
-import { TaskInfo } from 'common/interfaces/tasks';
+import { TaskInfo, TaskWarning } from 'common/interfaces/tasks';
 
 type Translate = (key: string, params?: Record<string, unknown>) => string;
 
@@ -23,8 +23,28 @@ export function taskLabel (task: TaskInfo, t: Translate): string {
          return t('tasks.parquetExportOf', { name: baseName(task.file) || subject(task) });
       case 'export-rows':
          return t('tasks.rowsExportOf', { name: baseName(task.file) || subject(task) });
+      case 'copy':
+         return t('tasks.copyOf', { name: subject(task) });
       case 'import-file':
          return t('tasks.fileImportOf', { name: subject(task) });
+   }
+}
+
+/** What a copy left out or didn't adapt */
+export function warningText (warning: TaskWarning, t: Translate): string {
+   switch (warning.code) {
+      case 'foreignKeySkipped':
+         return t('tasks.foreignKeySkipped', { table: warning.table, refTable: warning.refTable });
+      case 'foreignKeyToMissing':
+         return t('tasks.foreignKeyToMissing', { table: warning.table, refTable: warning.refTable });
+      case 'schemaInCode':
+         return t('tasks.schemaInCode', { name: warning.name, schema: warning.schema });
+      case 'partitionDetached':
+         return t('tasks.partitionDetached', { table: warning.table, partition: warning.partition });
+      case 'partitionMissing':
+         return t('tasks.partitionMissing', { table: warning.table, partition: warning.partition });
+      case 'indexSkipped':
+         return t('tasks.indexSkipped', { table: warning.table, index: warning.index, type: warning.type });
    }
 }
 

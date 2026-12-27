@@ -80,6 +80,14 @@ BEGIN TRANSACTION;`;
       const [table] = this._all<{ sql: string }>(`SELECT sql FROM ${this._master} WHERE type = 'table' AND name = ?`, tableName);
       if (!table?.sql) return '';
 
+      // They are in the SQL written by the user: kept, as SQLite allows them
+      const { missingTables = [], onWarning } = this._options.copy ?? {};
+      const references = missingTables.length
+         ? this._all<{ table: string }>(`SELECT DISTINCT "table" FROM ${this.quoteName(this.schemaName)}.pragma_foreign_key_list(?)`, tableName)
+         : [];
+      for (const { table: refTable } of references)
+         if (missingTables.some(name => name.toLowerCase() === refTable.toLowerCase())) onWarning({ code: 'foreignKeyToMissing', table: tableName, refTable });
+
       // Indexes are created after the data of all tables (faster import)
       const indexes = this._all<{ sql: string }>(`SELECT sql FROM ${this._master} WHERE type = 'index' AND tbl_name = ? AND sql IS NOT NULL ORDER BY rowid`, tableName);
       for (const index of indexes)
@@ -137,7 +145,7 @@ BEGIN TRANSACTION;`;
    }
 
    private _objects (type: 'view' | 'trigger') {
-      return this._all<{ name: string; sql: string }>(`SELECT name, sql FROM ${this._master} WHERE type = ? AND sql IS NOT NULL ORDER BY rowid`, type);
+      return this._all<{ name: string; sql: string; table: string }>(`SELECT name, sql, tbl_name AS "table" FROM ${this._master} WHERE type = ? AND sql IS NOT NULL ORDER BY rowid`, type);
    }
 
    async getViews () {
@@ -148,6 +156,7 @@ BEGIN TRANSACTION;`;
 
    async getTriggers () {
       return this._objects('trigger')
+         .filter(({ table }) => !this._isExcluded(table))
          .map(trigger => `DROP TRIGGER IF EXISTS ${this.quoteName(trigger.name)};\n${trigger.sql};\n`)
          .join('\n');
    }

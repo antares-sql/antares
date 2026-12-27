@@ -1,7 +1,10 @@
 import * as antares from 'common/interfaces/antares';
+import { CopyTaskData } from 'common/interfaces/copy';
 import { ImportOptions } from 'common/interfaces/importer';
 import { WorkerIpcMessage } from 'common/interfaces/workers';
 
+import { SchemaCopy } from '../libs/copy/SchemaCopy';
+import { DatabaseClient } from '../libs/db/core/contracts';
 import { loadEngine } from '../libs/db/EngineRegistry';
 
 /** What a task needs from where it runs: a worker thread, or the main process (LocalTransfer) */
@@ -214,5 +217,61 @@ export const createImportTask = (host: TransferHost): TransferHandler => {
             host.send({ type: 'cancel', payload: undefined });
          }
       }
+   };
+};
+
+/** Handles the messages of a copy between two connections: `init`, then `cancel` */
+export const createCopyTask = (host: TransferHost): TransferHandler => {
+   let copy: SchemaCopy | undefined;
+   let isCancelled = false;
+
+   const run = async ({ source, target, ...data }: CopyTaskData) => {
+      const [sourceEngine, targetEngine] = await Promise.all([loadEngine(source.client), loadEngine(target.client)]);
+      const clients: DatabaseClient[] = [];
+      try {
+         const sourceClient = sourceEngine.createClient({ client: source.client, params: source.config, poolSize: 5 });
+         const targetClient = targetEngine.createClient({ client: target.client, params: target.config, poolSize: 1 });
+         clients.push(sourceClient, targetClient);
+         await sourceClient.connect();
+         if (isCancelled) return { cancelled: true };
+
+         copy = new SchemaCopy({
+            source: { client: sourceClient, engine: sourceEngine },
+            target: { client: targetClient, engine: targetEngine }
+         }, { source, target, ...data });
+         copy.on('progress', payload => host.send({ type: 'export-progress', payload }));
+         copy.on('warning', payload => host.send({ type: 'warning', payload }));
+         return await copy.run();
+      }
+      finally {
+         // Before telling the end: main can then remove the schema it created
+         for (const client of clients) {
+            try {
+               await client.destroy();
+            }
+            catch (err) {
+               host.logError(String(err));
+            }
+         }
+      }
+   };
+
+   return async ({ type, ...data }) => {
+      if (type === 'cancel') {
+         isCancelled = true;
+         copy?.cancel();
+         return;
+      }
+      if (type !== 'init') return;
+
+      try {
+         const { cancelled } = await run(data);
+         host.send(cancelled ? { type: 'cancel', payload: undefined } : { type: 'end', payload: { cancelled: false } });
+      }
+      catch (err) {
+         host.logError(String(err));
+         host.send({ type: 'error', payload: String(err) });
+      }
+      host.onClosed();
    };
 };

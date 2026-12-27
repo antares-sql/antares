@@ -313,6 +313,15 @@ export class SQLServerDdl extends DdlGenerator {
       return `DROP TABLE ${this._ref(params.schema, params.table)}`;
    }
 
+   /** Also with foreign keys to it, dropped first: SQL Server has no DROP TABLE ... CASCADE. `table`: its quoted name */
+   dropReferencedTable (table: string): string {
+      return 'DECLARE @drop nvarchar(max) = N\'\';\n' +
+         'SELECT @drop += N\'ALTER TABLE \' + QUOTENAME(OBJECT_SCHEMA_NAME(parent_object_id)) + N\'.\' + QUOTENAME(OBJECT_NAME(parent_object_id)) + N\' DROP CONSTRAINT \' + QUOTENAME(name) + N\';\' ' +
+         `FROM sys.foreign_keys WHERE referenced_object_id = OBJECT_ID(${this._str(table)});\n` +
+         'EXEC (@drop);\n' +
+         `DROP TABLE IF EXISTS ${table}`;
+   }
+
    createView (params: antares.CreateViewParams, orAlter = false): string {
       return `CREATE ${orAlter ? 'OR ALTER ' : ''}VIEW ${this._ref(params.schema, params.name)} AS\n${params.sql}`;
    }

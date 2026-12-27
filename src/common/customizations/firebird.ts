@@ -45,6 +45,7 @@ export const customizations: Customizations = {
    functions: false,
    schemaExport: true,
    schemaImport: true,
+   copyTo: ['firebird'],
    // Settings
    elementsWrapper: '"',
    stringsWrapper: '\'',

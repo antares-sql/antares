@@ -8,7 +8,7 @@ import * as mysql from 'mysql2/promise';
 
 import EncodingToCharset = require('../../../../node_modules/mysql2/lib/constants/encoding_charset.js');
 import { batchRows, STREAM_BATCH_SIZE } from '../db/core/batchRows';
-import { CancelQueriesCapability, DatabaseClient, DatabaseCollationCapability, DbConfigCapability, ExplainCapability, FunctionsCapability, RoutinesCapability, RowsBatch, SchedulersCapability, SchemasCapability, StreamRowsCapability, StrictWritesCapability, TableCheckCapability, TableDdlCapability, TableTransactionsCapability, UsersCapability } from '../db/core/contracts';
+import { CancelQueriesCapability, DatabaseClient, DatabaseCollationCapability, DbConfigCapability, ExplainCapability, FunctionsCapability, RoutinesCapability, RowsBatch, SchedulersCapability, SchemaIdentityCapability, SchemasCapability, StreamRowsCapability, StrictWritesCapability, TableCheckCapability, TableDdlCapability, TableTransactionsCapability, UsersCapability } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
 import { maskSecrets } from '../db/core/users';
@@ -20,7 +20,7 @@ import { MySQLUsers } from '../db/engines/mysql/MySQLUsers';
 import { BaseClient } from './BaseClient';
 EncodingToCharset.utf8mb3 = 192; // To fix https://github.com/sidorares/node-mysql2/issues/1398 until not included in mysql2
 
-export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCapability, DatabaseCollationCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, RoutinesCapability, FunctionsCapability, SchedulersCapability, UsersCapability, ExplainCapability, StreamRowsCapability, TableTransactionsCapability, StrictWritesCapability {
+export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCapability, DatabaseCollationCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, RoutinesCapability, FunctionsCapability, SchedulersCapability, UsersCapability, ExplainCapability, StreamRowsCapability, TableTransactionsCapability, StrictWritesCapability, SchemaIdentityCapability {
    protected readonly _ddl = new MySQLDdl();
    // Not readonly: they follow the server when it turns out to be the other engine (_onServerVersion)
    protected _dialect = this._client === 'maria' ? new MariaDBDialect() : new MySQLDialect();
@@ -798,6 +798,16 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
 
    async dropSchema (params: { database: string }) {
       return await this.raw(this._ddl.dropSchema(params));
+   }
+
+   async getSchemaIdentity ({ schema }: { schema: string }) {
+      // MariaDB has no server_uuid before 10.10 (server_uid): host, port and folder together tell a server from another
+      const { rows } = await this.raw<antares.QueryResult<Record<string, string>>>(
+         'SHOW GLOBAL VARIABLES WHERE Variable_name IN (\'server_uuid\', \'server_uid\', \'hostname\', \'port\', \'datadir\', \'lower_case_table_names\')'
+      );
+      const variables = rows.map(row => Object.values(row).map(String)).sort(([a], [b]) => a.localeCompare(b));
+      const isCaseSensitive = variables.some(([name, value]) => name === 'lower_case_table_names' && value === '0');
+      return JSON.stringify([variables, isCaseSensitive ? schema : schema.toLowerCase()]);
    }
 
    async getDatabaseCollation (params: { database: string }) {

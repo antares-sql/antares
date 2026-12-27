@@ -1,5 +1,6 @@
 import * as antares from 'common/interfaces/antares';
 import * as exporter from 'common/interfaces/exporter';
+import { removeComments } from 'common/libs/sqlScanner';
 import sql = require('mssql');
 
 import { SQLServerClient } from '../../clients/SQLServerClient';
@@ -93,14 +94,7 @@ export default class SQLServerExporter extends SqlExporter {
 
    /** The foreign keys referencing the table are dropped first: SQL Server has no DROP TABLE ... CASCADE */
    getDropTable (tableName: string) {
-      const table = this.qualified(tableName);
-      const objectId = `OBJECT_ID(${this.quoteString(table)})`;
-
-      return 'DECLARE @drop nvarchar(max) = N\'\';\n' +
-         'SELECT @drop += N\'ALTER TABLE \' + QUOTENAME(OBJECT_SCHEMA_NAME(parent_object_id)) + N\'.\' + QUOTENAME(OBJECT_NAME(parent_object_id)) + N\' DROP CONSTRAINT \' + QUOTENAME(name) + N\';\' ' +
-         `FROM sys.foreign_keys WHERE referenced_object_id = ${objectId};\n` +
-         'EXEC (@drop);\n' +
-         `DROP TABLE IF EXISTS ${table};\nGO`;
+      return `${this._ddl.dropReferencedTable(this.qualified(tableName))};\nGO`;
    }
 
    async getCreateTable (tableName: string) {
@@ -119,6 +113,7 @@ export default class SQLServerExporter extends SqlExporter {
       // Foreign keys: after all the tables, whose order doesn't follow the references
       const keys = await this._client.getKeyUsage(ref);
       for (const key of keys) {
+         if (key.refSchema === this.schemaName && !this._canReference(tableName, key.refTable)) continue;
          const foreign = { ...key, table: tableName, refSchema: key.refSchema === this.schemaName ? this.targetSchema : key.refSchema };
          this._postTablesSql += `${this._ddl.addForeignKey(this.targetSchema, tableName, foreign as antares.TableForeign)};\nGO\n`;
       }
@@ -132,7 +127,7 @@ export default class SQLServerExporter extends SqlExporter {
          options: { name: tableName, comment: options.comment }
       });
 
-      // One batch each: an index that fails doesn't stop the others
+      // One batch each: a copy knows that the table was created also when one of its indexes fails
       return [...statements, ...await this._otherIndexes(tableName)].map(statement => `${statement};\nGO`).join('\n');
    }
 
@@ -164,6 +159,7 @@ export default class SQLServerExporter extends SqlExporter {
    }
 
    private _skipIndex (table: string, index: string, type: string) {
+      this._options.copy?.onWarning({ code: 'indexSkipped', table, index, type });
       this._postTablesSql += `${this.buildComment(`The index ${index} (${type}) of the table ${table} is not in this dump`)}\n`;
    }
 
@@ -292,8 +288,8 @@ export default class SQLServerExporter extends SqlExporter {
     * only its header changes, not the names in the body
     */
    private async _modules (types: string[], drop: string) {
-      const { rows } = await this._client.raw<antares.QueryResult<{ name: string; definition: string }>>(`
-         SELECT o.name, OBJECT_DEFINITION(o.object_id) AS definition
+      const { rows } = await this._client.raw<antares.QueryResult<{ name: string; definition: string; parent: string | null }>>(`
+         SELECT o.name, OBJECT_NAME(NULLIF(o.parent_object_id, 0)) AS parent, OBJECT_DEFINITION(o.object_id) AS definition
          FROM sys.objects o
          WHERE o.schema_id = SCHEMA_ID(${this.quoteString(this.schemaName)}) AND o.type IN (${types.map(t => `'${t}'`).join(', ')})
          AND o.is_ms_shipped = 0
@@ -303,10 +299,20 @@ export default class SQLServerExporter extends SqlExporter {
       const isMoved = this.targetSchema !== this.schemaName;
 
       return rows
-         .filter(row => row.definition)
+         .filter(row => row.definition && !this._isExcluded(row.parent))
          .map(row => ({ name: row.name, definition: isMoved ? moveModule(row.definition, this.quoteName(this.targetSchema)) : row.definition }))
+         .map(row => {
+            if (isMoved && this._namesSource(row.definition)) this._options.copy?.onWarning({ code: 'schemaInCode', name: row.name, schema: this.schemaName });
+            return row;
+         })
          .map(row => `DROP ${drop} IF EXISTS ${this.qualified(row.name)};\nGO\n${row.definition.trim()}\nGO\n`)
          .join('\n');
+   }
+
+   /** The code has names in the source schema: they still go there */
+   private _namesSource (definition: string) {
+      const names = [this.schemaName, this.quoteName(this.schemaName)].map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+      return new RegExp(`(?<![\\w\\].])(?:${names.join('|')})\\s*\\.`, 'i').test(removeComments(definition, 'mssql'));
    }
 
    async getFunctions () {

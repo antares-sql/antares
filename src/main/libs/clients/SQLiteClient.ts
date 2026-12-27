@@ -8,16 +8,17 @@ import { removeComments } from 'common/libs/sqlUtils';
 import * as fs from 'fs';
 
 import { batchRows } from '../db/core/batchRows';
-import { AttachDatabasesCapability, DatabaseClient, DbConfigCapability, ExplainCapability, RowsBatch, StreamRowsCapability, TableDdlCapability } from '../db/core/contracts';
+import { AttachDatabasesCapability, DatabaseClient, DbConfigCapability, ExplainCapability, RowsBatch, SchemaIdentityCapability, StreamRowsCapability, TableDdlCapability } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
 import { SQLiteConnections, SQLiteParams } from '../db/engines/sqlite/SQLiteConnections';
 import { SQLiteDdl } from '../db/engines/sqlite/SQLiteDdl';
 import { SQLiteDialect } from '../db/engines/sqlite/SQLiteDialect';
 import { findAutoIncrementColumn, findRowidColumn, mapSQLitePragmas, normalizeIntegers, parseDeclaredType, parseGeneratedColumns, parseIndexWhere, parseTrigger, parseViewSelect, sqliteErrorHints, VARIABLE_PRAGMAS } from '../db/engines/sqlite/SQLiteParsers';
+import { fileIdentity } from '../misc/fileIdentity';
 import { BaseClient } from './BaseClient';
 
-export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfigCapability, TableDdlCapability, StreamRowsCapability, ExplainCapability, AttachDatabasesCapability {
+export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfigCapability, TableDdlCapability, StreamRowsCapability, ExplainCapability, AttachDatabasesCapability, SchemaIdentityCapability {
    protected readonly _ddl = new SQLiteDdl();
    protected readonly _dialect = new SQLiteDialect();
    private _schema?: string;
@@ -56,6 +57,11 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
 
    async getDbConfig () {
       return { ...this._params };
+   }
+
+   async getSchemaIdentity ({ schema }: { schema: string }) {
+      const { rows } = await this.raw<antares.QueryResult<{ file: string }>>(`SELECT file FROM pragma_database_list WHERE name = ${this._dialect.quoteString(schema)}`);
+      return JSON.stringify([rows[0]?.file ? fileIdentity(rows[0].file) : this._cUid]);
    }
 
    ping () {

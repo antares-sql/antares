@@ -1,3 +1,5 @@
+import type { Readable } from 'stream';
+
 import * as antares from './antares';
 
 export interface ImportOptions {
@@ -15,9 +17,16 @@ export interface ImportOptions {
    writtenSchemas?: string[];
    type: antares.ClientCode;
    /** SQL file, also compressed (gzip or zip) */
-   file: string;
+   file?: string;
    /** The file to import of a zip archive with more than one */
    entry?: string;
+   /** Only for a copy from another connection: the first error stops the script, and what it created is removed */
+   copy?: {
+      /** The script, in place of the file */
+      input: Readable;
+      /** Types, sequences... already there before the copy, by type and name (`sequence orders_seq`): never removed */
+      existingObjects: string[];
+   };
 }
 
 export interface ImportState {

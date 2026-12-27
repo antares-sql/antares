@@ -11,7 +11,7 @@ import { uidGen } from 'common/libs/uidGen';
 import { existsSync } from 'fs';
 
 import { STREAM_BATCH_SIZE } from '../db/core/batchRows';
-import { AttachDatabasesCapability, CancelQueriesCapability, DatabaseClient, DataFilesCapability, DataSummaryCapability, DbConfigCapability, ExplainCapability, ExtensionsCapability, FunctionsCapability, IdentitySyncCapability, ParquetExportCapability, RowsBatch, SchemasCapability, SequencesCapability, StreamRowsCapability, TableCheckCapability, TableDdlCapability, TableRef } from '../db/core/contracts';
+import { AttachDatabasesCapability, CancelQueriesCapability, DatabaseClient, DataFilesCapability, DataSummaryCapability, DbConfigCapability, ExplainCapability, ExtensionsCapability, FunctionsCapability, IdentitySyncCapability, ParquetExportCapability, RowsBatch, SchemaIdentityCapability, SchemasCapability, SequencesCapability, StreamRowsCapability, TableCheckCapability, TableDdlCapability, TableRef } from '../db/core/contracts';
 import { errorMessage } from '../db/core/errorLocation';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
@@ -23,6 +23,7 @@ import { DuckDBDialect, SchemaRef } from '../db/engines/duckdb/DuckDBDialect';
 import { DuckDBFileInspector } from '../db/engines/duckdb/DuckDBFileInspector';
 import { duckdbErrorHints, isTableMacro, MacroParam, macroSql, mapDuckDBSettings, outsideRead, parseCollations, parseColumnType, parseGeneratedExpression, parseIndexExpression, parseMacroDefaults, parseOrigin, parseTriggerBody, parseViewSelect, replaceSequences, resolveColumns, SettingRow, uniqueConstraintNames, unwrapParentheses, usesSequence, withoutCascadeHint } from '../db/engines/duckdb/DuckDBParsers';
 import { convertValue, hasTime, resultType } from '../db/engines/duckdb/DuckDBValues';
+import { fileIdentity } from '../misc/fileIdentity';
 import { BaseClient } from './BaseClient';
 
 /** ResultReturnType of the driver (not imported: see TypeId) */
@@ -59,7 +60,7 @@ export interface Macro {
 /** A scalar and a table macro can have the same name: in the structure the second one has this suffix */
 const TABLE_MACRO_SUFFIX = ' (table)';
 
-export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, FunctionsCapability, SequencesCapability, DataFilesCapability, ParquetExportCapability, DataSummaryCapability, AttachDatabasesCapability, ExtensionsCapability, StreamRowsCapability, IdentitySyncCapability, ExplainCapability {
+export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, FunctionsCapability, SequencesCapability, DataFilesCapability, ParquetExportCapability, DataSummaryCapability, AttachDatabasesCapability, ExtensionsCapability, StreamRowsCapability, IdentitySyncCapability, ExplainCapability, SchemaIdentityCapability {
    protected readonly _dialect = new DuckDBDialect();
    protected readonly _ddl = new DuckDBDdl(this._dialect);
    private readonly _connections: DuckDBConnections;
@@ -134,6 +135,11 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
    async getDbConfig () {
       const { databasePath, readonly, memoryId } = this._params;
       return { databasePath, readonly, memoryId };
+   }
+
+   async getSchemaIdentity ({ schema }: { schema: string }) {
+      const { databasePath, memoryId } = this._params;
+      return JSON.stringify([databasePath && databasePath !== ':memory:' ? fileIdentity(databasePath) : memoryId, schema.toLowerCase()]);
    }
 
    ping () {

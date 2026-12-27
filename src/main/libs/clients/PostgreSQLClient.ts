@@ -9,7 +9,7 @@ import QueryStream = require('pg-query-stream');
 import * as pgAst from 'pgsql-ast-parser';
 
 import { batchRows, STREAM_BATCH_SIZE } from '../db/core/batchRows';
-import { CancelQueriesCapability, DatabaseClient, DatabasesCapability, DbConfigCapability, ExplainCapability, FunctionsCapability, IdentitySyncCapability, MaterializedViewsCapability, RoutinesCapability, RowsBatch, SchemasCapability, StreamRowsCapability, TableDdlCapability, TriggerFunctionsCapability, TriggerToggleCapability, UsersCapability, UserTypesCapability } from '../db/core/contracts';
+import { CancelQueriesCapability, DatabaseClient, DatabasesCapability, DbConfigCapability, ExplainCapability, FunctionsCapability, IdentitySyncCapability, MaterializedViewsCapability, RoutinesCapability, RowsBatch, SchemaIdentityCapability, SchemasCapability, StreamRowsCapability, TableDdlCapability, TriggerFunctionsCapability, TriggerToggleCapability, UsersCapability, UserTypesCapability } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
 import { maskSecrets } from '../db/core/users';
@@ -97,7 +97,7 @@ type builtinsTypes =
 /** Statements returning rows, read through a cursor when their rows are limited (other commands run as usual) */
 const READS_ROWS = /^\s*(?:\(\s*)*(?:SELECT|WITH|VALUES|TABLE|SHOW|EXPLAIN)\b/i;
 
-export class PostgreSQLClient extends BaseClient implements DatabaseClient, SchemasCapability, DatabasesCapability, DbConfigCapability, CancelQueriesCapability, TableDdlCapability, MaterializedViewsCapability, TriggerToggleCapability, RoutinesCapability, FunctionsCapability, TriggerFunctionsCapability, UsersCapability, UserTypesCapability, ExplainCapability, StreamRowsCapability, IdentitySyncCapability {
+export class PostgreSQLClient extends BaseClient implements DatabaseClient, SchemasCapability, DatabasesCapability, DbConfigCapability, CancelQueriesCapability, TableDdlCapability, MaterializedViewsCapability, TriggerToggleCapability, RoutinesCapability, FunctionsCapability, TriggerFunctionsCapability, UsersCapability, UserTypesCapability, ExplainCapability, StreamRowsCapability, IdentitySyncCapability, SchemaIdentityCapability {
    protected readonly _ddl = new PostgreSQLDdl();
    protected readonly _dialect = new PostgreSQLDialect();
    private readonly _users = new PostgreSQLUsers();
@@ -1044,6 +1044,13 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
    async dropUserType ({ schema, userType }: { schema: string; userType: string }) {
       const row = await this._getUserTypeRow(schema, userType);
       await this._runStatements([this._types.dropType({ schema, name: row.typname, kind: typeKinds[row.typtype] })]);
+   }
+
+   async getSchemaIdentity ({ schema }: { schema: string }) {
+      const { rows } = await this.raw<antares.QueryResult<{ started: string; database: string }>>(
+         'SELECT extract(epoch FROM pg_postmaster_start_time())::text AS started, current_database()::text AS database'
+      );
+      return JSON.stringify([rows[0].started, rows[0].database, schema]);
    }
 
    async createSchema (params: {name: string}) {

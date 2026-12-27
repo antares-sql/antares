@@ -1,4 +1,5 @@
-import { NewTask, TaskError, TaskInfo, TaskProgress, TaskStatus } from 'common/interfaces/tasks';
+import { NewTask, TaskError, TaskInfo, TaskProgress, TaskStatus, TaskWarning } from 'common/interfaces/tasks';
+import { isWritingInto } from 'common/libs/taskConnections';
 import { randomUUID } from 'crypto';
 
 export interface TaskControls {
@@ -14,6 +15,7 @@ const copy = (task: TaskInfo): TaskInfo => ({
    tables: task.tables ? [...task.tables] : undefined,
    progress: { ...task.progress },
    errors: task.errors.map(e => ({ ...e })),
+   warnings: task.warnings?.map(w => ({ ...w })),
    busy: task.busy.map(b => ({ ...b }))
 });
 
@@ -45,6 +47,8 @@ export class TaskRegistry {
          kind: info.kind,
          uid: info.uid,
          schema: info.schema,
+         targetUid: info.targetUid,
+         targetSchema: info.targetSchema,
          tables: info.tables,
          file: info.file,
          tabTransaction: info.tabTransaction,
@@ -73,9 +77,9 @@ export class TaskRegistry {
       return this.list().filter(task => task.status === 'running');
    }
 
-   /** The SQL or file import running on a connection: only one at a time per connection */
+   /** The import running on a connection, or the copy writing in it: only one at a time per connection */
    runningImport (uid: string): TaskInfo | undefined {
-      return this.running().find(task => task.uid === uid && task.kind.startsWith('import'));
+      return this.running().find(task => isWritingInto(task, uid));
    }
 
    progress (id: string, progress: TaskProgress) {
@@ -89,6 +93,13 @@ export class TaskRegistry {
       const task = this._running(id);
       if (!task) return;
       task.errors.push({ ...error });
+      this._emit(task);
+   }
+
+   addWarning (id: string, warning: TaskWarning) {
+      const task = this._running(id);
+      if (!task) return;
+      (task.warnings ??= []).push({ ...warning });
       this._emit(task);
    }
 

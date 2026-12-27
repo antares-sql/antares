@@ -1,4 +1,5 @@
 import { ClientCode, IpcResponse, SchemaDiagram, ScriptErrorContext, ServerVariablesResult/*, EventInfos, QueryResult, RoutineInfos, TableInfos, TriggerInfos */ } from 'common/interfaces/antares';
+import { CopySchemaParams, CopySchemaResponse } from 'common/interfaces/copy';
 import { ExplainParams, QueryPlan } from 'common/interfaces/explain';
 import { ExportOptions } from 'common/interfaces/exporter';
 import { ImportOptions, ScriptFileSchemas } from 'common/interfaces/importer';
@@ -131,6 +132,11 @@ export default class {
    /** Runs as the background task `taskId` (state in the `tasks` store), answers when it ends */
    static import (params: ImportOptions & { taskId: string }): Promise<IpcResponse> {
       return ipcRenderer.invoke('import-sql', unproxify(params));
+   }
+
+   /** Copies a schema to another connection: with `conflicts` in the answer nothing was written */
+   static copy (params: CopySchemaParams): Promise<IpcResponse<CopySchemaResponse>> {
+      return ipcRenderer.invoke('copy-schema', unproxify(params));
    }
 
    /** Schemas an SQL file names, to choose where to import it */

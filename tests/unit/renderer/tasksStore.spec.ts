@@ -56,6 +56,20 @@ describe('tasks store', () => {
       expect(store.tasks.map(t => t.id)).toEqual(['a']);
    });
 
+   it('disconnecting the destination of a copy asks first too, and stops it', async () => {
+      const store = useTasksStore();
+      store.tasks = [task('copy', { kind: 'copy', uid: 'c1', targetUid: 'c2' })];
+      const disconnect = vi.fn();
+      store.confirmDisconnect('c2', disconnect);
+      expect(disconnect).not.toHaveBeenCalled();
+      expect(store.tasksToStop.map(t => t.id)).toEqual(['copy']);
+      await store.stopTasksAndGo();
+      expect(ipc.cancel).toHaveBeenCalledWith({ id: 'copy', confirm: false });
+      expect(disconnect).toHaveBeenCalled();
+      store.confirmDisconnect('c3', disconnect);
+      expect(disconnect).toHaveBeenCalledTimes(2);
+   });
+
    it('mirrors updates and removals', async () => {
       const store = useTasksStore();
       await store.init();

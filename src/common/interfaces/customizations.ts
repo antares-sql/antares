@@ -130,6 +130,8 @@ export interface Customizations {
    /** The dump has the name of its schema, that can be another one (option targetSchema): the import can't change it */
    exportTargetSchema?: boolean;
    schemaImport?: boolean;
+   /** Clients a schema can be copied to, on another connection */
+   copyTo?: ClientCode[];
    triggerSettings?: boolean;
    triggerFunctionSettings?: boolean;
    routineSettings?: boolean;

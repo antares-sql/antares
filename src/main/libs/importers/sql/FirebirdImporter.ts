@@ -1,8 +1,10 @@
 import * as importer from 'common/interfaces/importer';
+import { ScriptObject } from 'common/libs/scriptSchemas';
 import { removeComments } from 'common/libs/sqlScanner';
 import * as firebird from 'node-firebird';
 
 import { FirebirdSQLClient } from '../../clients/FirebirdSQLClient';
+import { dropReferencedTable } from '../../db/engines/firebird/dropReferencedTable';
 import { ScriptImporter } from './ScriptImporter';
 
 const COMMIT = /^COMMIT(\s+WORK)?\s*;?$/i;
@@ -66,6 +68,14 @@ export default class FirebirdImporter extends ScriptImporter {
       // Metadata: the pending data is committed first (like isql with AUTODDL ON)
       await this._settle('commit');
       await this._query(this._db, sql);
+   }
+
+   protected prepareUndo () {
+      return this._settle('rollback');
+   }
+
+   protected undoStatements ({ type, name, plainName }: ScriptObject) {
+      return [type === 'TABLE' ? dropReferencedTable(plainName) : `DROP ${type} ${name}`];
    }
 
    protected async close (completed: boolean) {

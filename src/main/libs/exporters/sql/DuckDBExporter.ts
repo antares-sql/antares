@@ -6,10 +6,8 @@ import * as path from 'path';
 import { DuckDBClient } from '../../clients/DuckDBClient';
 import { isSelfReference, TableDefinition } from '../../db/engines/duckdb/DuckDBDdl';
 import { valueLiteral } from '../../db/engines/duckdb/DuckDBValues';
+import { usesSequence } from '../../db/engines/duckdb/sequenceUse';
 import { DataColumn, SqlExporter } from './SqlExporter';
-
-/** Names in the nextval() calls of a default */
-const sequenceNames = (value: string) => [...value.matchAll(/nextval\('((?:[^']|'')+)'\)/gi)].map(match => match[1].replaceAll('\'\'', '\''));
 
 interface DumpObject {
    type: 'macro' | 'view';
@@ -81,7 +79,9 @@ export default class DuckDBExporter extends SqlExporter {
             ...definition,
             schema: undefined,
             fields: definition.fields.map(field => ({ ...field, default: this._withoutSchema(field.default) })),
-            foreigns: definition.foreigns.map(foreign => ({ ...foreign, refSchema: foreign.refSchema === this.schemaName ? undefined : foreign.refSchema }))
+            foreigns: definition.foreigns
+               .map(foreign => ({ ...foreign, refSchema: foreign.refSchema === this.schemaName ? undefined : foreign.refSchema }))
+               .filter(foreign => foreign.refSchema || this._canReference(table, foreign.refTable))
          });
       }
 
@@ -134,11 +134,12 @@ export default class DuckDBExporter extends SqlExporter {
             `SELECT sequence_name AS name, sql, comment FROM duckdb_sequences() WHERE ${this._inSchema} AND NOT temporary ORDER BY sequence_oid`
          );
          for (const { name, sql, comment } of sequences) {
-            const users = defaults.filter(({ value }) => sequenceNames(value).some(used => used === name || used.endsWith(`.${name}`) || used.endsWith(this.quoteName(name))));
+            const users = defaults.filter(({ value }) => usesSequence(value, name, this.quoteName(name)));
             const isShared = users.some(({ table }) => !this._definitions.has(table));
             if (isShared && users.every(({ table }) => !this._definitions.has(table))) continue;
 
-            if (!isShared && statements.some(statement => statement.startsWith('DROP TABLE')))
+            // In a copy the user accepted to replace the ones of the destination
+            if (this._options.copy || (!isShared && statements.some(statement => statement.startsWith('DROP TABLE'))))
                statements.push(`DROP SEQUENCE IF EXISTS ${this.quoteName(name)};`);
             const options = /\bINCREMENT BY\b.*$/is.exec(sql)?.[0].replace(/[;\s]+$/, '') ?? '';
             statements.push(`CREATE SEQUENCE IF NOT EXISTS ${this.quoteName(name)} ${options};`);

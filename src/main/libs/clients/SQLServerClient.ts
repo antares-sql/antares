@@ -5,7 +5,7 @@ import { removeComments } from 'common/libs/sqlUtils';
 import sql = require('mssql');
 
 import { STREAM_BATCH_SIZE } from '../db/core/batchRows';
-import { CancelQueriesCapability, DatabaseClient, DatabasesCapability, DbConfigCapability, ExplainCapability, FunctionsCapability, RoutinesCapability, RowsBatch, SchemasCapability, StreamRowsCapability, TableCheckCapability, TableDdlCapability, TriggerToggleCapability, UsersCapability } from '../db/core/contracts';
+import { CancelQueriesCapability, DatabaseClient, DatabasesCapability, DbConfigCapability, ExplainCapability, FunctionsCapability, RoutinesCapability, RowsBatch, SchemaIdentityCapability, SchemasCapability, StreamRowsCapability, TableCheckCapability, TableDdlCapability, TriggerToggleCapability, UsersCapability } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
 import { maskSecrets } from '../db/core/users';
@@ -53,7 +53,7 @@ const AZURE_EDITIONS = [5, 8];
 /** Newer than any SQL Server version: every versioned feature applies */
 const LATEST_VERSION = '999';
 
-export class SQLServerClient extends BaseClient implements DatabaseClient, SchemasCapability, DatabasesCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, TriggerToggleCapability, RoutinesCapability, FunctionsCapability, UsersCapability, StreamRowsCapability, ExplainCapability {
+export class SQLServerClient extends BaseClient implements DatabaseClient, SchemasCapability, DatabasesCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, TriggerToggleCapability, RoutinesCapability, FunctionsCapability, UsersCapability, StreamRowsCapability, ExplainCapability, SchemaIdentityCapability {
    protected readonly _ddl = new SQLServerDdl();
    protected readonly _dialect = new SQLServerDialect();
    private readonly _users = new SQLServerUsers();
@@ -610,6 +610,13 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
 
    async dropUser (user: antares.UserIdentity) {
       await this._runUserStatements(this._users.dropUser(user, await this._databaseUsers(user.name)));
+   }
+
+   async getSchemaIdentity ({ schema }: { schema: string }) {
+      const { rows } = await this.raw<antares.QueryResult<{ server: string; name: string; created: string }>>(
+         'SELECT CONVERT(nvarchar(256), @@SERVERNAME) AS server, name, CONVERT(nvarchar(40), create_date, 126) AS created FROM sys.databases WHERE database_id = DB_ID()'
+      );
+      return JSON.stringify([rows[0], schema.toLowerCase()]);
    }
 
    async createSchema (params: { name: string }) {

@@ -99,6 +99,7 @@ export const customizations: Customizations = {
    exportByChunks: true,
    exportCompatibility: true,
    schemaImport: true,
+   copyTo: ['mysql', 'maria'],
    tableSettings: true,
    viewSettings: true,
    triggerSettings: true,

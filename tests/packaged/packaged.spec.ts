@@ -80,7 +80,7 @@ test('external modules of the bundles resolve', async () => {
       }
 
       // Worker bundles: resolved from a worker thread, as at runtime
-      for (const bundle of ['exporter.js', 'importer.js']) {
+      for (const bundle of ['exporter.js', 'importer.js', 'copier.js']) {
          const file = path.join(dist, bundle);
          const result: string[] = await new Promise((resolve, reject) => {
             const worker = new Worker(`

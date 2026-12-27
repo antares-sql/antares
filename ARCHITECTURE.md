@@ -21,16 +21,17 @@ flowchart LR
    subgraph Workers["Worker threads"]
       E[exporter.js]
       I[importer.js]
+      K[copier.js]
    end
    A -- "ipcRenderer.invoke" --> H
    H -- "events (query-log, exceptions, shortcuts)" --> C
-   H -- "new Worker()" --> E & I
-   E & I -- "own client connection" --> D
+   H -- "new Worker()" --> E & I & K
+   E & I & K -- "own client connection" --> D
 ```
 
 - **Main process** ([src/main/](src/main/)): owns every database connection, the native menu and shortcuts, file dialogs and the auto-updater. It knows nothing about the UI.
 - **Renderer process** ([src/renderer/](src/renderer/)): a single Vue app in one window. It never talks to a database directly: everything goes through IPC.
-- **Worker threads** ([src/main/workers/](src/main/workers/)): SQL dumps and imports, which can run for minutes and must not block the main process. Each worker opens its own client connection. DuckDB opens a file only once per process, so its transfers run in main ([LocalTransfer.ts](src/main/workers/LocalTransfer.ts)): the queries still run on threads of the driver.
+- **Worker threads** ([src/main/workers/](src/main/workers/)): SQL dumps, imports and copies between connections, which can run for minutes and must not block the main process. Each worker opens its own client connection. DuckDB opens a file only once per process, so its transfers run in main ([LocalTransfer.ts](src/main/workers/LocalTransfer.ts)): the queries still run on threads of the driver.
 - **Common code** ([src/common/](src/common/)): types, engine customizations, data type catalogs and pure helpers shared by all three.
 
 The renderer runs with `nodeIntegration: true` and `contextIsolation: false`, so it can `require('electron')` and Node modules (it uses `electron-store` directly for persistence). The trust boundary is therefore the window itself: the main process checks that IPC calls come from the app frame (`validateSender`).
@@ -81,6 +82,8 @@ The clients are being moved piece by piece from the monolithic `clients/*Client.
 ### Export and import
 
 `export` / `import-sql` start a `Worker` on `dist/exporter.js` / `dist/importer.js`. The worker gets connection params and options through `workerData`, creates its own client with the engine's exporter or importer, and posts progress messages that the handler forwards to the renderer. Workers can't load `electron`: they log with [workerLog.ts](src/main/workers/workerLog.ts).
+
+`copy-schema` copies a schema to another connection of the same engine: the exporter of the source writes into the importer of the destination ([SchemaCopy.ts](src/main/libs/copy/SchemaCopy.ts), in `dist/copier.js`), through a stream that keeps the reading at the pace of the writing, so memory doesn't grow with the rows. Before anything is written, [prepareCopy.ts](src/main/libs/copy/prepareCopy.ts) compares the two schemas in main: objects already in the destination are returned as conflicts, and only the ones the user accepted are replaced. The first error or a cancel stops both sides and removes what the copy created (a rollback in PostgreSQL and SQLite, one `DROP` per object elsewhere).
 
 ### AI agents
 

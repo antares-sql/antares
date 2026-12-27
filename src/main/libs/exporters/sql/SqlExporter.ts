@@ -76,6 +76,23 @@ export abstract class SqlExporter extends BaseExporter {
       return this._client.isServerVersionInRange({ minVersion });
    }
 
+   /** A trigger of a table left out of a copy */
+   protected _isExcluded (table: string) {
+      return !!this._options.copy?.excludedTables.includes(table);
+   }
+
+   /** False, with a warning, for a foreign key of a copy to a table the destination won't have */
+   protected _canReference (table: string, refTable: string) {
+      if (!this._options.copy?.missingTables.includes(refTable)) return true;
+      this._options.copy.onWarning({ code: 'foreignKeySkipped', table, refTable });
+      return false;
+   }
+
+   /** A type, domain, sequence... the destination of a copy already has */
+   protected _isInDestination (type: string, name: string) {
+      return !!this._options.copy?.existingObjects.includes(`${type} ${name}`);
+   }
+
    /** Identifier quoting */
    abstract quoteName (name: string): string;
 

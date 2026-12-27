@@ -23,8 +23,8 @@ export class MySQLDdl extends DdlGenerator {
       return this._dialect.quoteString(value);
    }
 
-   createSchema (params: { name: string; collation: string }): string {
-      return `CREATE DATABASE ${this._q(params.name)} COLLATE ${params.collation}`;
+   createSchema (params: { name: string; collation?: string }): string {
+      return `CREATE DATABASE ${this._q(params.name)}${params.collation ? ` COLLATE ${params.collation}` : ''}`;
    }
 
    alterSchema (params: { name: string; collation: string }): string {

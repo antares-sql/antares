@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { TaskInfo } from '../../../src/common/interfaces/tasks';
-import { cancelUndoesChanges, formatTaskDuration, minimizeOffset, taskLabel } from '../../../src/renderer/libs/tasks';
+import { TaskInfo, TaskWarning } from '../../../src/common/interfaces/tasks';
+import { enUS } from '../../../src/renderer/i18n/en-US';
+import { cancelUndoesChanges, formatTaskDuration, minimizeOffset, taskLabel, warningText } from '../../../src/renderer/libs/tasks';
 
 const t = (key: string, params?: Record<string, unknown>) => `${key}${params ? JSON.stringify(params) : ''}`;
 
@@ -17,6 +18,24 @@ describe('task labels', () => {
       expect(taskLabel(task({ kind: 'import-sql', schema: 'shop', file: 'C:\\dumps\\dump.sql' }), t)).toBe('tasks.importOf{"name":"dump.sql"}');
       expect(taskLabel(task({ kind: 'parquet-export', file: '/x/out.parquet' }), t)).toBe('tasks.parquetExportOf{"name":"out.parquet"}');
       expect(taskLabel(task({ kind: 'import-file', schema: 's', tables: ['t'] }), t)).toBe('tasks.fileImportOf{"name":"s.t"}');
+      expect(taskLabel(task({ kind: 'copy', schema: 'shop', tables: ['a', 'b'] }), t)).toBe('tasks.copyOf{"name":"shop"}');
+   });
+
+   it('what a copy left out: every warning has a text with its names', () => {
+      const warnings: TaskWarning[] = [
+         { code: 'foreignKeySkipped', table: 'a', refTable: 'b' },
+         { code: 'foreignKeyToMissing', table: 'a', refTable: 'b' },
+         { code: 'schemaInCode', name: 'a', schema: 'b' },
+         { code: 'partitionDetached', table: 'a', partition: 'b' },
+         { code: 'partitionMissing', table: 'a', partition: 'b' },
+         { code: 'indexSkipped', table: 'a', index: 'b', type: 'c' }
+      ];
+      for (const warning of warnings) {
+         const { code, ...names } = warning;
+         expect(warningText(warning, t)).toBe(`tasks.${code}${JSON.stringify(names)}`);
+         const text = enUS.tasks[code];
+         for (const name of Object.keys(names)) expect(text).toContain(`{${name}}`);
+      }
    });
 
    it('durations', () => {

@@ -16,11 +16,11 @@
                            class="mr-1"
                            :size="24"
                         />
-                        <span class="cut-text">{{ t('database.exportSchema') }}</span>
+                        <span class="cut-text">{{ title }}</span>
                      </div>
                   </div>
                   <a
-                     v-if="isExporting"
+                     v-if="isExporting && task"
                      v-button="t('tasks.minimize')"
                      class="btn btn-clear c-hand task-minimize-btn"
                      @click.stop="minimize"
@@ -35,7 +35,39 @@
                </div>
                <div class="modal-body pb-0">
                   <div class="container">
-                     <div class="columns">
+                     <div v-if="canCopy" class="columns mb-1">
+                        <div class="col-3">
+                           <span id="export-destination" class="form-label">{{ t('database.exportDestination') }}</span>
+                        </div>
+                        <div
+                           class="col-9"
+                           role="radiogroup"
+                           aria-labelledby="export-destination"
+                        >
+                           <label
+                              v-for="choice in destinations"
+                              :key="choice.label"
+                              class="form-radio form-inline"
+                           >
+                              <input
+                                 v-model="isCopy"
+                                 type="radio"
+                                 name="export-destination"
+                                 :value="choice.isCopy"
+                                 :disabled="isExporting || isExported"
+                              ><i class="form-icon" /> {{ choice.label }}
+                           </label>
+                        </div>
+                     </div>
+                     <ModalExportSchemaTarget
+                        v-if="isCopy"
+                        ref="targetForm"
+                        v-model="copyTarget"
+                        :uid="uid"
+                        :schema="schema"
+                        :disabled="isExporting || isExported"
+                     />
+                     <div v-else class="columns">
                         <div class="col-3">
                            <label class="form-label">{{ t('general.filePath') }}</label>
                         </div>
@@ -64,172 +96,13 @@
                   </div>
 
                   <div class="columns export-options">
-                     <div class="column col-8 left">
-                        <div class="columns mb-2 mt-1 p-vcentered">
-                           <div class="column has-icon-right">
-                              <input
-                                 v-model="searchTerm"
-                                 class="form-input input-sm"
-                                 type="text"
-                                 :aria-label="t('database.searchTables')"
-                                 :placeholder="t('database.searchTables')"
-                              >
-                              <BaseIcon
-                                 v-if="!searchTerm"
-                                 icon-name="search"
-                                 class="form-icon pr-2"
-                                 :size="18"
-                              />
-                              <BaseIcon
-                                 v-else
-                                 v-button="t('general.clear')"
-                                 icon-name="backspace"
-                                 class="form-icon c-hand pr-2"
-                                 :size="18"
-                                 @click="searchTerm = ''"
-                              />
-                           </div>
-                           <div class="column col-auto col-ml-auto">
-                              <button
-                                 class="btn btn-dark btn-sm pt-1"
-                                 :title="t('general.refresh')"
-                                 @click="refresh"
-                              >
-                                 <BaseIcon icon-name="refresh" :size="15" />
-                              </button>
-                              <button
-                                 class="btn btn-dark btn-sm mx-1 pt-1"
-                                 :title="t('database.uncheckAllTables')"
-                                 :disabled="isRefreshing"
-                                 @click="uncheckAllTables"
-                              >
-                                 <BaseIcon icon-name="checkbox" :size="15" />
-                              </button>
-                              <button
-                                 class="btn btn-dark btn-sm pt-1"
-                                 :title="t('database.checkAllTables')"
-                                 :disabled="isRefreshing"
-                                 @click="checkAllTables"
-                              >
-                                 <BaseIcon icon-name="checkbox-checked" :size="15" />
-                              </button>
-                           </div>
-                        </div>
-                        <div class="workspace-query-results">
-                           <div ref="table" class="table table-hover">
-                              <div class="thead">
-                                 <div class="tr text-center">
-                                    <div class="th no-border" :style="'width: 50%;'" />
-                                    <div class="th no-border">
-                                       <label
-                                          class="form-checkbox m-0 px-2 form-inline"
-                                          @click.prevent="toggleAllTablesOption('includeStructure')"
-                                       >
-                                          <input
-                                             type="checkbox"
-                                             :indeterminate="includeStructureStatus === 2"
-                                             :checked="!!includeStructureStatus"
-                                          >
-                                          <i class="form-icon" />
-                                       </label>
-                                    </div>
-                                    <div class="th no-border">
-                                       <label
-                                          class="form-checkbox m-0 px-2 form-inline"
-                                          @click.prevent="toggleAllTablesOption('includeContent')"
-                                       >
-                                          <input
-                                             type="checkbox"
-                                             :indeterminate="includeContentStatus === 2"
-                                             :checked="!!includeContentStatus"
-                                          >
-                                          <i class="form-icon" />
-                                       </label>
-                                    </div>
-                                    <div class="th no-border">
-                                       <label
-                                          class="form-checkbox m-0 px-2 form-inline"
-                                          @click.prevent="toggleAllTablesOption('includeDropStatement')"
-                                       >
-                                          <input
-                                             type="checkbox"
-                                             :indeterminate="includeDropStatementStatus === 2"
-                                             :checked="!!includeDropStatementStatus"
-                                          >
-                                          <i class="form-icon" />
-                                       </label>
-                                    </div>
-                                 </div>
-                                 <div class="tr">
-                                    <div class="th" :style="'width: 50%;'">
-                                       <div class="table-column-title">
-                                          <span>{{ t('database.table') }}</span>
-                                       </div>
-                                    </div>
-                                    <div class="th text-center">
-                                       <div class="table-column-title">
-                                          <span>{{ t('database.structure') }}</span>
-                                       </div>
-                                    </div>
-                                    <div class="th text-center">
-                                       <div class="table-column-title">
-                                          <span>{{ t('general.content') }}</span>
-                                       </div>
-                                    </div>
-                                    <div class="th text-center">
-                                       <div class="table-column-title">
-                                          <span>{{ t('database.drop') }}</span>
-                                       </div>
-                                    </div>
-                                 </div>
-                              </div>
-
-                              <div class="tbody">
-                                 <div
-                                    v-for="item in filteredTables"
-                                    :key="item.table"
-                                    class="tr"
-                                    :class="{'selected': item.table === selectedTable}"
-                                 >
-                                    <div class="td">
-                                       {{ item.table }}
-                                    </div>
-                                    <div class="td text-center">
-                                       <label class="form-checkbox m-0 px-2 form-inline">
-                                          <input
-                                             v-model="item.includeStructure"
-                                             type="checkbox"
-                                          ><i class="form-icon" />
-                                       </label>
-                                    </div>
-                                    <div class="td text-center">
-                                       <label class="form-checkbox m-0 px-2 form-inline">
-                                          <input
-                                             v-model="item.includeContent"
-                                             type="checkbox"
-                                          ><i class="form-icon" />
-                                       </label>
-                                    </div>
-                                    <div class="td text-center">
-                                       <label class="form-checkbox m-0 px-2 form-inline">
-                                          <input
-                                             v-model="item.includeDropStatement"
-                                             type="checkbox"
-                                          ><i class="form-icon" />
-                                       </label>
-                                    </div>
-                                 </div>
-                              </div>
-                           </div>
-                           <p
-                              v-if="searchTerm && !filteredTables.length"
-                              class="text-center text-gray mt-2"
-                              role="status"
-                           >
-                              {{ t('database.noMatchingTables') }}
-                           </p>
-                        </div>
-                     </div>
+                     <ModalExportSchemaTables
+                        :tables="tables"
+                        :selected-table="table"
+                        :is-refreshing="isRefreshing"
+                        :is-copy="isCopy"
+                        @refresh="refresh"
+                     />
                      <div class="column col-4 right">
                         <h5 class="h5">
                            {{ t('general.options') }}
@@ -242,7 +115,32 @@
                         >
                            <input v-model="options.includes[key]" type="checkbox"><i class="form-icon" /> {{ t(functionTermKey(`database.${String(key).slice(0, -1)}`, clientCustoms), 2) }}
                         </label>
-                        <div v-if="clientCustoms.exportSchemaCreation" class="mt-4">
+                        <fieldset
+                           v-if="isCopy && !copyTarget?.isNewSchema"
+                           class="mt-4 mb-0"
+                           :disabled="isExporting || isExported"
+                        >
+                           <legend class="h6 mb-1">
+                              {{ t('database.existingObjects') }}:
+                           </legend>
+                           <label class="form-radio">
+                              <input
+                                 v-model="replaceExisting"
+                                 type="radio"
+                                 name="copy-existing"
+                                 :value="false"
+                              ><i class="form-icon" /> {{ t('database.stopIfExisting') }}
+                           </label>
+                           <label class="form-radio">
+                              <input
+                                 v-model="replaceExisting"
+                                 type="radio"
+                                 name="copy-existing"
+                                 :value="true"
+                              ><i class="form-icon" /> {{ t('database.replaceExisting') }}
+                           </label>
+                        </fieldset>
+                        <div v-if="!isCopy && clientCustoms.exportSchemaCreation" class="mt-4">
                            <label class="form-checkbox mb-0">
                               <input
                                  v-model="options.includeSchema"
@@ -254,7 +152,7 @@
                               {{ t(clientCustoms.exportTargetSchema ? 'database.createSchemaIfMissingHint' : 'database.createSchemaInDumpHint') }}
                            </p>
                         </div>
-                        <div v-if="clientCustoms.exportTargetSchema">
+                        <div v-if="!isCopy && clientCustoms.exportTargetSchema">
                            <label class="h6 mt-4 mb-2 d-block" for="export-target-schema">
                               {{ t('database.schemaNameInDump') }}:
                            </label>
@@ -274,7 +172,7 @@
                               {{ t('database.schemaNameInDumpHint') }}
                            </p>
                         </div>
-                        <div v-if="clientCustoms.exportByChunks">
+                        <div v-if="!isCopy && clientCustoms.exportByChunks">
                            <div class="h6 mt-4 mb-2">
                               {{ t('database.newInsertStmtEvery') }}:
                            </div>
@@ -298,20 +196,22 @@
                         <div v-if="clientCustoms.exportCompatibility" class="mt-4">
                            <label class="form-checkbox mb-0">
                               <input
-                                 v-model="options.compatibility"
                                  type="checkbox"
                                  aria-describedby="export-compatibility-hint"
-                              ><i class="form-icon" /> {{ t('database.compatibleExport') }}
+                                 :checked="options.compatibility || isCompatibilityNeeded"
+                                 :disabled="isCompatibilityNeeded"
+                                 @change="options.compatibility = !options.compatibility"
+                              ><i class="form-icon" /> {{ t(isCopy ? 'database.compatibleCopy' : 'database.compatibleExport') }}
                            </label>
                            <p id="export-compatibility-hint" class="form-input-hint mt-0">
-                              {{ t('database.compatibleExportHint') }}
+                              {{ t(isCopy ? isCompatibilityNeeded ? 'database.compatibleCopyNeeded' : 'database.compatibleCopyHint' : 'database.compatibleExportHint') }}
                            </p>
                         </div>
 
-                        <div class="h6 mb-2 mt-4">
+                        <div v-if="!isCopy" class="h6 mb-2 mt-4">
                            {{ t('general.outputFormat') }}:
                         </div>
-                        <div class="columns">
+                        <div v-if="!isCopy" class="columns">
                            <div class="column h5 mb-4">
                               <BaseSelect
                                  v-model="options.outputFormat"
@@ -327,11 +227,31 @@
                      </div>
                   </div>
                </div>
+               <div
+                  v-if="copyNotice"
+                  class="copy-notice"
+                  :role="copyNotice.isError ? 'alert' : 'status'"
+               >
+                  <BaseIcon
+                     icon-name="alert-triangle"
+                     class="mr-1"
+                     :class="copyNotice.isError ? 'text-error' : 'text-warning'"
+                     :size="18"
+                  />
+                  <div>
+                     <p>{{ copyNotice.text }}</p>
+                     <ul v-if="copyNotice.items?.length">
+                        <li v-for="item in copyNotice.items" :key="item">
+                           {{ item }}
+                        </li>
+                     </ul>
+                  </div>
+               </div>
                <div class="modal-footer columns">
                   <div class="column col modal-progress-wrapper text-left">
-                     <div v-if="progressPercentage > 0" class="export-progress">
+                     <div v-if="progressPercentage > 0 || (isCopy && task)" class="export-progress">
                         <span class="progress-status">
-                           {{ progressPercentage }}% - {{ progressStatus }}
+                           {{ [`${progressPercentage}%`, progressStatus].filter(Boolean).join(' - ') }}
                         </span>
                         <progress
                            class="progress d-block"
@@ -351,13 +271,15 @@
                      <!-- Hidden after a completed export: a second click would overwrite the file -->
                      <button
                         v-if="!isExported"
+                        v-tooltip="{ content: copyBusy, disabled: !copyBusy }"
                         class="btn btn-primary mr-2"
-                        :class="{'loading': isExporting}"
-                        :disabled="isExporting || isRefreshing || !outputFile"
+                        :class="{'loading': isExporting, 'is-busy': copyBusy}"
+                        :disabled="isExporting || isRefreshing || (isCopy ? !canStartCopy : !outputFile)"
+                        :aria-disabled="copyBusy ? 'true' : undefined"
                         autofocus
-                        @click.prevent="startExport"
+                        @click.prevent="isCopy ? startCopy() : startExport()"
                      >
-                        {{ t('database.export') }}
+                        {{ isCopy ? t('general.copy') : t('database.export') }}
                      </button>
                   </div>
                </div>
@@ -393,13 +315,45 @@
             </p>
          </template>
       </ConfirmModal>
+      <ConfirmModal
+         v-if="conflictsToReplace"
+         :confirm-text="t('database.replaceAndCopy')"
+         :disable-autofocus="true"
+         @confirm="confirmReplace"
+         @hide="conflictsToReplace = null"
+      >
+         <template #header>
+            <div class="d-flex">
+               <BaseIcon
+                  icon-name="alert-triangle"
+                  class="mr-1 text-warning"
+                  :size="24"
+               /> {{ t('database.replaceExistingTitle') }}
+            </div>
+         </template>
+         <template #body>
+            <p class="mb-2">
+               {{ t('database.replaceExistingWarning', { destination: targetName }) }}
+            </p>
+            <ul class="copy-conflicts">
+               <li v-for="conflict in conflictsToReplace" :key="conflictKey(conflict)">
+                  {{ conflictLabel(conflict) }}
+               </li>
+            </ul>
+            <p class="mb-0">
+               {{ t('database.replaceExistingLoss') }}
+            </p>
+         </template>
+      </ConfirmModal>
    </Teleport>
 </template>
 
 <script setup lang="ts">
 import { ClientCode, SchemaInfos } from 'common/interfaces/antares';
+import { conflictKey, CopyConflict } from 'common/interfaces/copy';
 import { Customizations } from 'common/interfaces/customizations';
-import { ExportFormat, ExportOptions } from 'common/interfaces/exporter';
+import { ExportFormat, ExportOptions, TableParams } from 'common/interfaces/exporter';
+import { needsCompatibility } from 'common/libs/copyCompatibility';
 import { formatDateTime } from 'common/libs/dates';
 import { uidGen } from 'common/libs/uidGen';
 import type { FileFilter } from 'electron';
@@ -411,14 +365,19 @@ import { useI18n } from 'vue-i18n';
 import ConfirmModal from '@/components/BaseConfirmModal.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
+import ModalExportSchemaTables from '@/components/ModalExportSchemaTables.vue';
+import ModalExportSchemaTarget from '@/components/ModalExportSchemaTarget.vue';
 import ModalTaskCloseConfirm from '@/components/ModalTaskCloseConfirm.vue';
+import { useBusyElements } from '@/composables/useBusyElements';
 import { useFocusTrap } from '@/composables/useFocusTrap';
 import { useTaskDialog } from '@/composables/useTaskDialog';
 import Application from '@/ipc-api/Application';
 import Schema from '@/ipc-api/Schema';
+import { CopyTarget, withStructure } from '@/libs/copyTarget';
 import { replaceExportExtension } from '@/libs/exportPath';
 import { functionTermKey } from '@/libs/functionTerm';
-import { aimAtTasksIcon, taskLabel } from '@/libs/tasks';
+import { aimAtTasksIcon, taskLabel, warningText } from '@/libs/tasks';
+import { useConnectionsStore } from '@/stores/connections';
 import { useConsoleStore } from '@/stores/console';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useSettingsStore } from '@/stores/settings';
@@ -444,7 +403,8 @@ const { trapRef } = useFocusTrap({ disableAutofocus: true });
 
 const {
    getWorkspace,
-   refreshSchema
+   refreshSchema,
+   refreshStructure
 } = workspacesStore;
 
 const selectedTable = toRef(props, 'table');
@@ -470,16 +430,13 @@ const progressStatus = computed(() => {
          return t('database.fetchingTableExport', { table: item });
       case 'WRITE':
          return t('database.writingTableExport', { table: item });
+      case 'FINISHING':
+         return t('database.finishingCopy');
       default:
          return '';
    }
 });
-const tables: Ref<{
-   table: string;
-   includeStructure: boolean;
-   includeContent: boolean;
-   includeDropStatement: boolean;
-}[]> = ref([]);
+const tables: Ref<TableParams[]> = ref([]);
 const options: Ref<Partial<ExportOptions>> = ref({
    schema: selectedSchema.value,
    includes: {} as Record<string, boolean>,
@@ -507,25 +464,102 @@ const schemaItems = computed(() => {
 /** Another name goes only in the statements, not in the code of the objects */
 const isCodeUnchanged = computed(() => !!targetSchema.value.trim() && targetSchema.value.trim() !== selectedSchema.value &&
    Object.values(options.value.includes).some(Boolean));
-type TableOption = 'includeStructure' | 'includeContent' | 'includeDropStatement';
-
-const searchTerm = ref('');
-/** Tables whose name contains the search term (case insensitive): the header and the check buttons act on these */
-const filteredTables = computed(() => {
-   const term = searchTerm.value.trim().toLowerCase();
-   if (!term) return tables.value;
-   return tables.value.filter(item => item.table.toLowerCase().includes(term));
+// Copy to another connection
+const isCopy = ref(false);
+const canCopy = computed(() => !!clientCustoms.value.copyTo?.length);
+const destinations = computed(() => [
+   { isCopy: false, label: t('database.destinationFile') },
+   { isCopy: true, label: t('connection.connection') }
+]);
+const title = computed(() => t(isCopy.value ? 'database.copySchema' : 'database.exportSchema'));
+const targetForm = ref<InstanceType<typeof ModalExportSchemaTarget>>(null);
+const copyTarget = ref<CopyTarget | null>(null);
+const targetWorkspace = computed(() => copyTarget.value ? getWorkspace(copyTarget.value.uid) : undefined);
+const { getConnectionName } = useConnectionsStore();
+const targetName = computed(() => {
+   if (!copyTarget.value) return '';
+   const connection = getConnectionName(copyTarget.value.uid);
+   return clientCustoms.value.schemas ? `${connection} › ${copyTarget.value.schema}` : connection;
 });
-/** 1 = all the listed tables have the option, 2 = some, 0 = none */
-const optionStatus = (option: TableOption) => {
-   const listed = filteredTables.value;
-   if (listed.length && listed.every(item => item[option])) return 1;
-   else if (listed.some(item => item[option])) return 2;
-   else return 0;
+/** Chosen at every opening: replacing is never the default */
+const replaceExisting = ref(false);
+const conflictsToReplace = ref<CopyConflict[] | null>(null);
+const { importReason } = useBusyElements();
+const copyBusy = computed(() => isCopy.value && copyTarget.value && !isExporting.value ? importReason(copyTarget.value.uid) : null);
+const canStartCopy = computed(() => !!copyTarget.value &&
+   (tables.value.some(item => item.includeStructure) || Object.values(options.value.includes).some(Boolean)));
+/** Another server or an older version: decided by Antares */
+const isCompatibilityNeeded = computed(() => isCopy.value && !!targetWorkspace.value?.version && needsCompatibility(
+   { client: currentWorkspace.value.client, version: currentWorkspace.value.version },
+   { client: targetWorkspace.value.client, version: targetWorkspace.value.version }
+));
+
+interface CopyNotice { text: string; items?: string[]; isError: boolean }
+const stoppedNotice = ref<CopyNotice | null>(null);
+const copyNotice = computed<CopyNotice | null>(() => {
+   if (stoppedNotice.value) return stoppedNotice.value;
+   const warnings = isExported.value ? task.value?.warnings ?? [] : [];
+   return warnings.length ? { text: t('tasks.warningsTitle'), items: warnings.map(warning => warningText(warning, t)), isError: false } : null;
+});
+watch([isCopy, copyTarget, replaceExisting], () => {
+   stoppedNotice.value = null;
+});
+watch(isCopy, () => {
+   if (!isCopy.value) copyTarget.value = null;
+   else tables.value.forEach(item => withStructure(item, 'includeContent'));
+});
+
+const conflictLabel = ({ type, name }: CopyConflict) =>
+   `${name} (${t(type === 'function' ? functionTermKey('database.function', clientCustoms.value) : `database.${type === 'procedure' ? 'storedRoutine' : type}`, 1)})`;
+
+/** `replace`: what the user accepted to lose. Nothing is written if the destination has something else */
+const startCopy = async (replace: string[] = []) => {
+   if (!copyTarget.value || copyBusy.value) return;
+   const { uid: targetUid, schema: targetSchema, isNewSchema } = copyTarget.value;
+   isExporting.value = true;
+   endStatus.value = '';
+   stoppedNotice.value = null;
+   taskId.value = uidGen('T');
+   tasksStore.setDialogTask(props.dialogKey, taskId.value);
+
+   const { status, response } = await Schema.copy({
+      taskId: taskId.value,
+      uid: props.uid,
+      schema: props.schema,
+      targetUid,
+      targetSchema,
+      isNewSchema,
+      tables: tables.value.map(({ table, includeStructure, includeContent }) => ({ table, includeStructure, includeContent })),
+      includes: options.value.includes,
+      compatibility: options.value.compatibility,
+      replace
+   }).catch((err): Awaited<ReturnType<typeof Schema.copy>> => ({ status: 'error', response: err.stack }));
+
+   if (status === 'success' && response.conflicts) {
+      if (replaceExisting.value) conflictsToReplace.value = response.conflicts;
+      else stoppedNotice.value = { text: `${t('database.copyConflicts')}\n${response.conflicts.map(conflictLabel).join(', ')}`, isError: true };
+   }
+   else {
+      if (status === 'success') {
+         endStatus.value = response.cancelled ? t('general.aborted') : t('general.completed');
+         isExported.value = !response.cancelled;
+      }
+      else {
+         endStatus.value = t('tasks.failed');
+         stoppedNotice.value = { text: String(response), isError: true };
+         useConsoleStore().putLog('debug', { level: 'error', process: 'worker', message: response, date: new Date() });
+      }
+      if (isNewSchema) refreshStructure(targetUid);
+      else refreshSchema({ uid: targetUid, schema: targetSchema });
+   }
+   isExporting.value = false;
 };
-const includeStructureStatus = computed(() => optionStatus('includeStructure'));
-const includeContentStatus = computed(() => optionStatus('includeContent'));
-const includeDropStatementStatus = computed(() => optionStatus('includeDropStatement'));
+
+const confirmReplace = () => {
+   const accepted = conflictsToReplace.value.map(conflictKey);
+   conflictsToReplace.value = null;
+   startCopy(accepted);
+};
 
 const isConfirmOverwrite = ref(false);
 
@@ -597,33 +631,15 @@ const runExport = async (overwrite: boolean) => {
 const close = () => tasksStore.closeDialog(props.dialogKey);
 const { minimized, minimize, requestClose, onOverlayClick, stopTask, isCloseConfirm } =
    useTaskDialog(toRef(props, 'dialogKey'), taskId, isExporting, close);
-const taskName = computed(() => task.value ? taskLabel(task.value, t) : t('database.exportSchema'));
+const taskName = computed(() => task.value ? taskLabel(task.value, t) : title.value);
 
 const onKey = (e: KeyboardEvent) => {
    // Minimized, or under the close confirmation (which handles its own Esc): the keys aren't for this dialog
    if (minimized.value || isCloseConfirm.value) return;
    e.stopPropagation();
-   // Escape over the replace confirmation closes only that one
-   if (e.key === 'Escape' && !isConfirmOverwrite.value)
+   // Escape over a confirmation closes only that one
+   if (e.key === 'Escape' && !isConfirmOverwrite.value && !conflictsToReplace.value && !targetForm.value?.cancelAsking())
       requestClose();
-};
-
-/** Sets options of the listed tables only (the search filter hides the others) */
-const setListedTables = (values: Partial<Record<TableOption, boolean>>) => {
-   for (const item of filteredTables.value)
-      Object.assign(item, values);
-};
-
-const checkAllTables = () => {
-   setListedTables({ includeStructure: true, includeContent: true, includeDropStatement: true });
-};
-
-const uncheckAllTables = () => {
-   setListedTables({ includeStructure: false, includeContent: false, includeDropStatement: false });
-};
-
-const toggleAllTablesOption = (option: TableOption) => {
-   setListedTables({ [option]: optionStatus(option) !== 1 });
 };
 
 const refresh = async () => {
@@ -721,12 +737,6 @@ onBeforeUnmount(() => {
   // One line: the columns take the height of the body, not of their content
   flex-wrap: nowrap;
 
-  .left {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-  }
-
   // Options taller than the table list scroll instead of being cut
   .right {
     min-height: 0;
@@ -738,21 +748,35 @@ onBeforeUnmount(() => {
   }
 }
 
-.workspace-query-results {
-  flex: 1 0 1px;
+.copy-notice {
+  display: flex;
+  flex-shrink: 0;
+  margin: 0.4rem 0.8rem 0;
+  // The options it asks to change stay in sight
+  max-height: 14vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  user-select: text;
 
-  .table {
-    width: 100% !important;
+  p {
+    margin: 0;
+    white-space: pre-wrap;
   }
 
-  .form-checkbox {
-    min-height: 0.8rem;
-    padding: 0;
-
-    .form-icon {
-      top: 0.1rem;
-    }
+  ul {
+    margin: 0 0 0 1rem;
   }
+
+  li {
+    margin-top: 0.1rem;
+  }
+}
+
+.copy-conflicts {
+  margin: 0 0 0.4rem 1rem;
+  max-height: 30vh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
 }
 
 .modal {
@@ -762,7 +786,9 @@ onBeforeUnmount(() => {
   }
 
   .modal-body {
-    max-height: 70vh;
+    // The same for a file and a connection: the choice doesn't move under the pointer. Only a notice takes from it
+    height: 64vh;
+    min-height: 0;
     display: flex;
     flex-direction: column;
   }

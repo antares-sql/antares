@@ -343,8 +343,10 @@ SET row_security = off;\n\n\n`;
          return definition;
       });
 
-      const constraints = await this._query<{ name: string; type: string; definition: string; isLocal: boolean }>(`
-         SELECT conname AS name, conislocal AS "isLocal", contype AS type, pg_catalog.pg_get_constraintdef(oid) AS definition
+      const constraints = await this._query<{ name: string; type: string; definition: string; refTable: string | null; isLocal: boolean }>(`
+         SELECT conname AS name, conislocal AS "isLocal", contype AS type, pg_catalog.pg_get_constraintdef(oid) AS definition,
+            (SELECT c.relname FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+               WHERE c.oid = confrelid AND n.nspname = $2) AS "refTable"
          FROM pg_catalog.pg_constraint
          WHERE conrelid = $1 AND contype IN ('p', 'u', 'c', 'x', 'f')
          ${this._serverSince('11')
@@ -352,7 +354,7 @@ SET row_security = off;\n\n\n`;
       ? 'AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint p WHERE p.oid = pg_constraint.conparentid AND p.conrelid = pg_constraint.conrelid)'
       : ''}
          ORDER BY CASE contype WHEN 'p' THEN 0 ELSE 1 END, conname
-      `, [oid]);
+      `, [oid, this.schemaName]);
 
       for (const constraint of constraints.filter(c => c.type !== 'f'))
          definitions.push(`CONSTRAINT ${this.quoteName(constraint.name)} ${constraint.definition}`);
@@ -373,6 +375,7 @@ SET row_security = off;\n\n\n`;
             ? `ALTER TABLE ONLY ${this.quoteName(name)} ATTACH PARTITION ${table} ${bound};\n`
             : `ALTER TABLE ONLY ${table} INHERIT ${this.quoteName(name)};\n`;
       }
+      await this._warnPartitions(tableName, oid, parents, !!partitionKey);
 
       // Indexes and foreign keys are created after the data of all tables: faster import, any table order
       if (partitionKey) {
@@ -386,10 +389,32 @@ SET row_security = off;\n\n\n`;
       }
 
       // The inherited ones come with the partitioned table
-      for (const constraint of constraints.filter(c => c.type === 'f' && (c.isLocal || !attached.length)))
+      const foreigns = constraints.filter(c => c.type === 'f' && (c.isLocal || !attached.length));
+      for (const constraint of foreigns.filter(c => this._canReference(tableName, c.refTable)))
          this._postTables.foreignKeys += `ALTER TABLE ${partitionKey ? '' : 'ONLY '}${table}\n   ADD CONSTRAINT ${this.quoteName(constraint.name)} ${constraint.definition};\n`;
 
       return sql;
+   }
+
+   /** A partition copied without its table is an ordinary table; the rows of a partition not copied are missing */
+   private async _warnPartitions (tableName: string, oid: number, parents: ParentTable[], isPartitioned: boolean) {
+      const { copy } = this._options;
+      if (!copy) return;
+
+      for (const { name, bound } of parents)
+         if (bound && !this._isCreated(name)) copy.onWarning({ code: 'partitionDetached', table: name, partition: tableName });
+
+      if (!isPartitioned) return;
+      const partitions = await this._query<{ schema: string; name: string }>(`
+         SELECT n.nspname AS schema, c.relname AS name
+         FROM pg_catalog.pg_inherits i
+         JOIN pg_catalog.pg_class c ON c.oid = i.inhrelid
+         JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+         WHERE i.inhparent = $1
+         ORDER BY c.relname
+      `, [oid]);
+      for (const { schema, name } of partitions)
+         if (schema !== this.schemaName || !this._isCreated(name)) copy.onWarning({ code: 'partitionMissing', table: tableName, partition: name });
    }
 
    /** CREATE INDEX statements of the indexes not created by constraints (only the "pretty" ones don't qualify the table) */
@@ -455,7 +480,11 @@ SET row_security = off;\n\n\n`;
          const target = sequence.owner && sequence.deptype
             ? `pg_catalog.pg_get_serial_sequence(${this.quoteString(this.quoteName(tableName))}, ${this.quoteString(sequence.owner)})`
             : this.quoteString(sequence.name);
-         sql += `SELECT pg_catalog.setval(${target}, ${sequence.lastValue}, ${sequence.isCalled});\n`;
+         // In a copy it could be a sequence of the destination, used by other tables: it only goes forward
+         const isForward = this._options.copy && sequence.deptype !== 'i'
+            ? ` FROM ${sequence.name} WHERE last_value ${BigInt(sequence.increment) < 0n ? '>' : '<'} ${sequence.lastValue} OR (last_value = ${sequence.lastValue} AND NOT is_called)`
+            : '';
+         sql += `SELECT pg_catalog.setval(${target}, ${sequence.lastValue}, ${sequence.isCalled})${isForward};\n`;
       }
       if (sql) await this.writeString(`\n${sql}`);
    }
@@ -485,6 +514,7 @@ SET row_security = off;\n\n\n`;
          let statements = '';
 
          for (const { typname } of types) {
+            if (this._isInDestination('type', typname)) continue;
             const details = await this._client.getUserTypeInformations({ schema: this.schemaName, userType: typname });
             if (details.kind === 'domain') await this._readDomain(details);
             statements += this._types.createType({ ...details, schema: '' }).map(statement => `${statement};\n`).join('');
@@ -547,8 +577,8 @@ SET row_security = off;\n\n\n`;
       let sqlString = '';
 
       for (const { oid } of await this._routines('p.prokind = \'a\'')) {
-         const [aggregate] = await this._query<{ definition: string }>(`
-            SELECT pg_catalog.format(
+         const [aggregate] = await this._query<{ definition: string; name: string }>(`
+            SELECT agg.proname || '(' || pg_catalog.pg_get_function_identity_arguments(agg.oid) || ')' AS name, pg_catalog.format(
                E'CREATE AGGREGATE %s (\n%s\n);',
                pg_catalog.quote_ident(agg.proname) || '(' ||
                   CASE WHEN agg.pronargs = 0 THEN '*' ELSE pg_catalog.pg_get_function_identity_arguments(agg.oid) END || ')',
@@ -574,7 +604,7 @@ SET row_security = off;\n\n\n`;
             WHERE aggfnoid = $1
          `, [oid, this.schemaName]);
 
-         if (aggregate)
+         if (aggregate && !this._isInDestination('aggregate', aggregate.name))
             sqlString += `\n${aggregate.definition}\n`;
       }
 
@@ -663,7 +693,7 @@ SET row_security = off;\n\n\n`;
       // The triggers of a partitioned table are created on its partitions too
       const isInherited = ({ table, parent }: typeof triggers[number]) => parent !== null && (this._isCreated(parent) || !this._isCreated(table));
 
-      for (const trigger of triggers.filter(trigger => !isInherited(trigger))) {
+      for (const trigger of triggers.filter(trigger => !this._isExcluded(trigger.table) && !isInherited(trigger))) {
          const table = this.quoteName(trigger.table);
          sqlString += `\nDROP TRIGGER IF EXISTS ${this.quoteName(trigger.name)} ON ${table};\n`;
          sqlString += this._withExtensions(`${trigger.definition};\n`);

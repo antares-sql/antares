@@ -1,7 +1,9 @@
 import * as importer from 'common/interfaces/importer';
+import { ScriptObject } from 'common/libs/scriptSchemas';
 import sql = require('mssql');
 
 import { SQLServerClient } from '../../clients/SQLServerClient';
+import { SQLServerDdl } from '../../db/engines/sqlserver/SQLServerDdl';
 import { ScriptImporter } from './ScriptImporter';
 
 /** sqlcmd commands (:setvar, :r, :on error...): not T-SQL, the server would refuse them */
@@ -33,6 +35,10 @@ export default class SQLServerImporter extends ScriptImporter {
 
    protected async execute (batch: string) {
       await this._pool.request().batch(batch);
+   }
+
+   protected undoStatements (object: ScriptObject) {
+      return object.type === 'TABLE' ? [new SQLServerDdl().dropReferencedTable(object.name)] : super.undoStatements(object);
    }
 
    protected async close () {

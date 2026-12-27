@@ -1,9 +1,9 @@
 /*
- * Background tasks (exports, imports): one registry in the main process, mirrored by the renderer store `tasks`.
+ * Background tasks (exports, imports, copies): one registry in the main process, mirrored by the renderer store `tasks`.
  * Dialogs, the side bar, the explorer and the menus all read from it.
  */
 
-export type TaskKind = 'export' | 'import-sql' | 'import-file' | 'parquet-export' | 'export-rows';
+export type TaskKind = 'export' | 'import-sql' | 'import-file' | 'parquet-export' | 'export-rows' | 'copy';
 
 export type TaskStatus = 'running' | 'completed' | 'cancelled' | 'error';
 
@@ -41,11 +41,24 @@ export interface TaskError {
    message: string;
 }
 
+/** What a copy left out or could not adapt: texts in `tasks.warnings` */
+export type TaskWarning =
+   | { code: 'foreignKeySkipped'; table: string; refTable: string }
+   | { code: 'foreignKeyToMissing'; table: string; refTable: string }
+   | { code: 'schemaInCode'; name: string; schema: string }
+   | { code: 'partitionDetached'; table: string; partition: string }
+   | { code: 'partitionMissing'; table: string; partition: string }
+   | { code: 'indexSkipped'; table: string; index: string; type: string };
+
 export interface TaskInfo {
    id: string;
    kind: TaskKind;
    /** Connection */
    uid: string;
+   /** Connection written by a copy, `uid` is the one it reads */
+   targetUid?: string;
+   /** Schema written by a copy */
+   targetSchema?: string;
    schema?: string;
    /** Tables involved, for the label */
    tables?: string[];
@@ -57,6 +70,7 @@ export interface TaskInfo {
    progress: TaskProgress;
    /** Errors collected while running (e.g. failed statements of a SQL import) */
    errors: TaskError[];
+   warnings?: TaskWarning[];
    /** Why it failed */
    error?: string;
    startedAt: number;
@@ -64,4 +78,4 @@ export interface TaskInfo {
    busy: BusyElement[];
 }
 
-export type NewTask = Pick<TaskInfo, 'kind' | 'uid' | 'schema' | 'tables' | 'file' | 'tabTransaction' | 'busy'> & { id?: string };
+export type NewTask = Pick<TaskInfo, 'kind' | 'uid' | 'targetUid' | 'targetSchema' | 'schema' | 'tables' | 'file' | 'tabTransaction' | 'busy'> & { id?: string };

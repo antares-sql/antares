@@ -2,6 +2,7 @@ import * as exporter from 'common/interfaces/exporter';
 import * as firebird from 'node-firebird';
 
 import { FirebirdSQLClient } from '../../clients/FirebirdSQLClient';
+import { dropReferencedTable } from '../../db/engines/firebird/dropReferencedTable';
 import { DataColumn, NUMERIC_LITERAL, SqlExporter, ValueFormatter } from './SqlExporter';
 
 /** Type of a column, parameter or domain (RDB$FIELDS) */
@@ -174,12 +175,24 @@ export default class FirebirdExporter extends SqlExporter {
       let dump = await super.getSqlHeader();
       dump += `\n${this.buildComment('Run it with: isql -ch UTF8 -i <file> <database>')}\n\n\n`;
 
+      dump += this._dropReplaced();
+
       // Objects used by the tables
       dump += await this._domains();
       dump += await this._sequences();
       dump += await this._exceptions();
 
       return dump;
+   }
+
+   /** What uses the tables a copy replaces, that could not be dropped. All together: they can use each other */
+   private _dropReplaced () {
+      const statements = (this._options.copy?.replacedObjects ?? [])
+         .map(key => /^(view|procedure|trigger) ([\s\S]*)$/.exec(key))
+         .filter(Boolean)
+         .map(([, type, name]) => `   EXECUTE STATEMENT ${this.quoteString(`DROP ${type.toUpperCase()} ${this.quoteName(name)}`)};`);
+      if (!statements.length) return '';
+      return this._psql([`EXECUTE BLOCK AS\nBEGIN\n${statements.join('\n')}\nEND`]) + 'COMMIT;\n';
    }
 
    private async _domains () {
@@ -199,6 +212,7 @@ export default class FirebirdExporter extends SqlExporter {
 
       let sql = this.buildComment('Dump of domains\n------------------------------------------------------------') + '\n\n';
       for (const domain of domains) {
+         if (this._isInDestination('domain', domain.name)) continue;
          sql += `CREATE DOMAIN ${this.quoteName(domain.name)} AS ${this._typeSql(domain)}`;
          if (domain.default) sql += ` ${domain.default.trim()}`;
          if (domain.notnull) sql += ' NOT NULL';
@@ -222,6 +236,17 @@ export default class FirebirdExporter extends SqlExporter {
       let sql = this.buildComment('Dump of sequences\n------------------------------------------------------------') + '\n\n';
       for (const sequence of sequences) {
          const name = this.quoteName(sequence.name);
+         if (this._isInDestination('sequence', sequence.name)) {
+            // Used by other tables too: it only goes forward
+            const value = await this._generatorValue(sequence.name);
+            this._postTablesSql += this._psql([`EXECUTE BLOCK AS
+   DECLARE n BIGINT;
+BEGIN
+   n = GEN_ID(${name}, 0);
+   IF (n < ${value}) THEN n = GEN_ID(${name}, ${value} - n);
+END`]);
+            continue;
+         }
          sql += this._serverSince('3.0')
             ? `CREATE OR ALTER SEQUENCE ${name} START WITH ${sequence.start} INCREMENT BY ${sequence.increment};\n`
             : `CREATE SEQUENCE ${name};\n`;
@@ -253,7 +278,7 @@ export default class FirebirdExporter extends SqlExporter {
       if (!exceptions.length) return '';
 
       let sql = this.buildComment('Dump of exceptions\n------------------------------------------------------------') + '\n\n';
-      for (const exception of exceptions)
+      for (const exception of exceptions.filter(({ name }) => !this._isInDestination('exception', name)))
          sql += `CREATE OR ALTER EXCEPTION ${this.quoteName(exception.name)} ${this.quoteString(exception.message ?? '')};\n`;
       return `${sql}\n`;
    }
@@ -422,7 +447,7 @@ export default class FirebirdExporter extends SqlExporter {
       // Indexes and foreign keys after the data of all tables
       await this._indexes(tableName);
 
-      for (const fk of constraints.filter(c => c.type === 'FOREIGN KEY')) {
+      for (const fk of constraints.filter(c => c.type === 'FOREIGN KEY' && this._canReference(tableName, c.refTable))) {
          let fkSql = `ALTER TABLE ${table} ADD ${constraintName(fk.name)}FOREIGN KEY (${await this._indexColumns(fk.index)}) REFERENCES ${this.quoteName(fk.refTable)} (${await this._indexColumns(fk.refIndex)})`;
          if (fk.onUpdate && fk.onUpdate !== 'RESTRICT') fkSql += ` ON UPDATE ${fk.onUpdate}`;
          if (fk.onDelete && fk.onDelete !== 'RESTRICT') fkSql += ` ON DELETE ${fk.onDelete}`;
@@ -460,25 +485,7 @@ export default class FirebirdExporter extends SqlExporter {
 
    /** No DROP TABLE IF EXISTS: the table and the foreign keys referencing it are dropped if they exist */
    getDropTable (tableName: string) {
-      const name = this.quoteString(tableName);
-      const statement = this.quoteString(`DROP TABLE ${this.quoteName(tableName)}`);
-
-      return this._psql([`EXECUTE BLOCK AS
-   DECLARE fk VARCHAR(255) CHARACTER SET UTF8;
-   DECLARE tbl VARCHAR(255) CHARACTER SET UTF8;
-BEGIN
-   FOR SELECT TRIM(rc.RDB$CONSTRAINT_NAME), TRIM(rc.RDB$RELATION_NAME)
-      FROM RDB$RELATION_CONSTRAINTS rc
-      JOIN RDB$REF_CONSTRAINTS ref ON ref.RDB$CONSTRAINT_NAME = rc.RDB$CONSTRAINT_NAME
-      JOIN RDB$RELATION_CONSTRAINTS uq ON uq.RDB$CONSTRAINT_NAME = ref.RDB$CONST_NAME_UQ
-      WHERE uq.RDB$RELATION_NAME = ${name}
-      INTO :fk, :tbl
-   DO
-      EXECUTE STATEMENT 'ALTER TABLE "' || REPLACE(tbl, '"', '""') || '" DROP CONSTRAINT "' || REPLACE(fk, '"', '""') || '"';
-
-   IF (EXISTS (SELECT 1 FROM RDB$RELATIONS WHERE RDB$RELATION_NAME = ${name})) THEN
-      EXECUTE STATEMENT ${statement};
-END`]) + 'COMMIT;\n';
+      return this._psql([dropReferencedTable(tableName)]) + 'COMMIT;\n';
    }
 
    async getDataColumns (tableName: string): Promise<DataColumn[]> {
@@ -640,6 +647,7 @@ END`]) + 'COMMIT;\n';
       let skipped = '';
 
       for (const trigger of triggers) {
+         if (trigger.table && this._isExcluded(trigger.table)) continue;
          const event = this._triggerEvent(Number(trigger.type));
          if (!event || !trigger.source) {
             skipped += `${this.buildComment(`Trigger ${trigger.name} not exported (DDL triggers are not supported)`)}\n`;

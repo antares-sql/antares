@@ -25,6 +25,8 @@ export interface DatabaseClient extends QueryExecutor {
    /** Engine code */
    readonly _client: antares.ClientCode;
    readonly dialect: QueryDialect;
+   /** The user opened the connection to read only: the app writes nothing with it */
+   readonly isReadOnly: boolean;
 
    // Connection
    connect (): Promise<void>;
@@ -259,6 +261,14 @@ export interface TableTransactionsCapability {
    hasTransactions (params: { schema: string; table: string }): Promise<boolean>;
 }
 
+export interface SchemaIdentityCapability {
+   /**
+    * Where a schema really is: the same text for two connections that reach the same one, even with other hosts, users
+    * or paths. To never copy a schema on itself.
+    */
+   getSchemaIdentity (params: { schema: string }): Promise<string>;
+}
+
 export interface StrictWritesCapability {
    /**
     * From now on, on the connection of the tab, a value that doesn't fit its column is an error: some servers write it
@@ -294,6 +304,7 @@ export interface Capabilities {
    identitySync: IdentitySyncCapability;
    tableTransactions: TableTransactionsCapability;
    strictWrites: StrictWritesCapability;
+   schemaIdentity: SchemaIdentityCapability;
 }
 
 export type Capability = keyof Capabilities;
@@ -325,7 +336,8 @@ export const capabilityMethods: { [K in Capability]: (keyof Capabilities[K])[] }
    explain: ['explainQuery'],
    identitySync: ['syncIdentities'],
    tableTransactions: ['hasTransactions'],
-   strictWrites: ['useStrictWrites']
+   strictWrites: ['useStrictWrites'],
+   schemaIdentity: ['getSchemaIdentity']
 };
 
 /** Whether what is written into a table can be undone: true for the engines that don't say otherwise */

@@ -26,6 +26,11 @@ export default class SQLiteImporter extends ScriptImporter {
       this._client = client;
    }
 
+   /** The dump is a transaction */
+   protected get isAtomic () {
+      return true;
+   }
+
    protected async open () {
       this._db = this._client.getConnection();
    }

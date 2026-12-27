@@ -21,14 +21,15 @@ export function useTaskNotifications () {
       const name = taskLabel(task, t);
       const failed = task.status === 'error';
       const withErrors = !failed && task.errors.length > 0;
+      const withWarnings = !failed && !!task.warnings?.length;
       const details = { label: t('tasks.details'), run: () => tasksStore.restoreTaskDialog(task.id) };
 
       addNotification({
-         status: failed ? 'error' : withErrors ? 'warning' : 'success',
+         status: failed ? 'error' : withErrors || withWarnings ? 'warning' : 'success',
          message: failed
             ? `${t('tasks.taskFailed', { task: name })}${task.error ? `: ${task.error}` : ''}`
-            : withErrors ? t('tasks.taskCompletedWithErrors', { task: name }) : t('tasks.taskCompleted', { task: name }),
-         action: failed || withErrors ? details : undefined
+            : withErrors ? t('tasks.taskCompletedWithErrors', { task: name }) : t(withWarnings ? 'tasks.taskCompletedWithWarnings' : 'tasks.taskCompleted', { task: name }),
+         action: failed || withErrors || withWarnings ? details : undefined
       });
    });
 

@@ -1,3 +1,7 @@
+import type { Writable } from 'stream';
+
+import type { TaskWarning } from './tasks';
+
 export interface TableParams {
    table: string;
    includeStructure: boolean;
@@ -26,11 +30,27 @@ export interface ExportOptions {
    }[];
    includes: Record<string, boolean>;
    outputFormat: ExportFormat;
-   outputFile: string;
+   /** Missing in a copy */
+   outputFile?: string;
    sqlInsertAfter: number;
    sqlInsertDivider: 'bytes' | 'rows';
    /** Dump for other versions of the server (customization exportCompatibility): no definers, conditional comments... */
    compatibility?: boolean;
+   /** Only for a copy to another connection: the dump is run while it's written, and the first error undoes it all */
+   copy?: {
+      /** Receives the dump, in place of the output file */
+      output: Writable;
+      /** Tables of the schema the user left out: their triggers are not copied */
+      excludedTables: string[];
+      /** The ones the destination doesn't have either: no foreign keys to them */
+      missingTables: string[];
+      /** Types, domains, sequences... the destination already has (`sequence orders_seq`): used, not created again */
+      existingObjects: string[];
+      /** Objects of the destination the user accepted to lose (`view customers`) */
+      replacedObjects: string[];
+      /** Something of the source is not in the copy */
+      onWarning: (warning: TaskWarning) => void;
+   };
 }
 
 export interface ExportState {

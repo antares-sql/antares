@@ -111,7 +111,7 @@
                                  </span>
                               </span>
                               <span class="all-connections-details">
-                                 <span class="all-connections-engine">{{ clients.get(connection.client) || connection.client }}</span>
+                                 <span class="all-connections-engine">{{ clientNames.get(connection.client) || connection.client }}</span>
                                  <span
                                     v-for="detail in connection.details"
                                     :key="detail.icon + detail.text"
@@ -184,6 +184,7 @@ import { useI18n } from 'vue-i18n';
 import ConfirmModal from '@/components/BaseConfirmModal.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import { useFocusTrap } from '@/composables/useFocusTrap';
+import { clientNames } from '@/libs/clientNames';
 import { serverAddress } from '@/libs/connectionAddress';
 import { THIN_STROKE } from '@/libs/icons';
 import { useConnectionsStore } from '@/stores/connections';
@@ -229,16 +230,6 @@ const { trapRef } = useFocusTrap();
 
 const emit = defineEmits(['close']);
 
-const clients = new Map([
-   ['mysql', 'MySQL'],
-   ['maria', 'MariaDB'],
-   ['pg', 'PostgreSQL'],
-   ['sqlite', 'SQLite'],
-   ['firebird', 'Firebird SQL'],
-   ['mssql', 'SQL Server'],
-   ['duckdb', 'DuckDB']
-]);
-
 const searchTerm = ref('');
 const searchInput: Ref<HTMLInputElement> = ref(null);
 const listBody: Ref<HTMLElement> = ref(null);
@@ -273,7 +264,7 @@ const listedConnections = computed<ListedConnection[]>(() => {
 const matchesSearch = (c: ListedConnection) => {
    const term = searchTerm.value.toLocaleLowerCase();
    if (!term) return true;
-   return [c.displayName, c.host, c.database, c.databasePath, c.schema, c.user, clients.get(c.client), String(c.port)]
+   return [c.displayName, c.host, c.database, c.databasePath, c.schema, c.user, clientNames.get(c.client), String(c.port)]
       .some(value => value?.toLocaleLowerCase().includes(term));
 };
 

@@ -7,7 +7,7 @@ import * as firebird from 'node-firebird';
 import * as path from 'path';
 
 import { batchRows, STREAM_BATCH_SIZE } from '../db/core/batchRows';
-import { DatabaseClient, DatabasesCapability, DbConfigCapability, ExplainCapability, IdentitySyncCapability, RoutinesCapability, RowsBatch, StreamedField, StreamRowsCapability, UsersCapability } from '../db/core/contracts';
+import { DatabaseClient, DatabasesCapability, DbConfigCapability, ExplainCapability, IdentitySyncCapability, RoutinesCapability, RowsBatch, SchemaIdentityCapability, StreamedField, StreamRowsCapability, UsersCapability } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
 import { maskSecrets, trimmed } from '../db/core/users';
@@ -58,7 +58,7 @@ const unwrapParentheses = (source: string) => {
    return trimmed.startsWith('(') && trimmed.endsWith(')') ? trimmed.slice(1, -1).trim() : trimmed;
 };
 
-export class FirebirdSQLClient extends BaseClient implements DatabaseClient, DatabasesCapability, DbConfigCapability, RoutinesCapability, UsersCapability, StreamRowsCapability, IdentitySyncCapability, ExplainCapability {
+export class FirebirdSQLClient extends BaseClient implements DatabaseClient, DatabasesCapability, DbConfigCapability, RoutinesCapability, UsersCapability, StreamRowsCapability, IdentitySyncCapability, ExplainCapability, SchemaIdentityCapability {
    protected readonly _ddl = new FirebirdDdl();
    protected readonly _dialect = new FirebirdDialect();
    private readonly _users = new FirebirdUsers();
@@ -163,6 +163,14 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
 
    use (): void {
       return null;
+   }
+
+   /** A database has one schema */
+   async getSchemaIdentity () {
+      const { rows } = await this.raw<antares.QueryResult<{ NAME: string; CREATED: string }>>(
+         'SELECT MON$DATABASE_NAME AS NAME, CAST(MON$CREATION_DATE AS VARCHAR(50)) AS CREATED FROM MON$DATABASE'
+      );
+      return JSON.stringify([rows[0].NAME.trim(), rows[0].CREATED]);
    }
 
    getDatabases (): null[] {

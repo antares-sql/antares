@@ -47,6 +47,7 @@ export const customizations: Customizations = {
    exportSchemaCreation: true,
    exportTargetSchema: true,
    schemaImport: true,
+   copyTo: ['mssql'],
    // Misc
    elementsWrapper: '"',
    stringsWrapper: '\'',

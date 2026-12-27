@@ -52,7 +52,7 @@
                                  :aria-hidden="true"
                               />
                               <span class="task-name">{{ taskLabel(task, t) }}</span>
-                              <span class="task-connection">{{ connectionName(task.uid) }}</span>
+                              <span class="task-connection">{{ connectionsOf(task) }}</span>
                            </div>
                            <div v-if="task.status === 'running'" class="task-progress">
                               <progress
@@ -71,6 +71,13 @@
                                  {{ task.error }}
                               </p>
                               <pre v-if="task.errors.length">{{ formattedErrors(task) }}</pre>
+                              <p
+                                 v-for="warning in warningsOf(task)"
+                                 :key="warning"
+                                 class="mb-1"
+                              >
+                                 {{ warning }}
+                              </p>
                            </div>
                         </div>
                         <div class="task-actions">
@@ -148,7 +155,7 @@ import BaseIcon from '@/components/BaseIcon.vue';
 import { useFilters } from '@/composables/useFilters';
 import { useFocusTrap } from '@/composables/useFocusTrap';
 import Application from '@/ipc-api/Application';
-import { cancelUndoesChanges, formatTaskDuration, taskLabel } from '@/libs/tasks';
+import { cancelUndoesChanges, formatTaskDuration, taskLabel, warningText } from '@/libs/tasks';
 import { useConnectionsStore } from '@/stores/connections';
 import { useTasksStore } from '@/stores/tasks';
 import { useWorkspacesStore } from '@/stores/workspaces';
@@ -174,11 +181,16 @@ const groups = computed(() => [
 ]);
 
 const connectionName = (uid: string) => getConnectionName(uid) || uid;
+/** With the destination of a copy: the arrow follows the direction of the text */
+const connectionsOf = ({ uid, targetUid, targetSchema }: TaskInfo) => targetUid
+   ? `${connectionName(uid)} ${document.documentElement.dir === 'rtl' ? '←' : '→'} ${connectionName(targetUid)}${getWorkspace(targetUid)?.customizations?.schemas === false ? '' : `, ${targetSchema}`}`
+   : connectionName(uid);
+const warningsOf = (task: TaskInfo) => (task.warnings ?? []).map(warning => warningText(warning, t));
 
 const statusIcon = (task: TaskInfo) => {
    switch (task.status) {
       case 'running': return 'hourglass';
-      case 'completed': return task.errors.length ? 'alert-triangle' : 'circle-check';
+      case 'completed': return task.errors.length || task.warnings?.length ? 'alert-triangle' : 'circle-check';
       case 'cancelled': return 'circle-minus';
       case 'error': return 'circle-x';
    }
@@ -199,6 +211,7 @@ const outcomeText = (task: TaskInfo) => {
    const status = { completed: t('tasks.completed'), cancelled: t('tasks.cancelled'), error: t('tasks.failed'), running: '' }[task.status];
    const parts = [status];
    if (task.errors.length) parts.push(t('tasks.errorsCount', { count: task.errors.length }, task.errors.length));
+   if (task.warnings?.length) parts.push(t('tasks.warningsCount', { count: task.warnings.length }, task.warnings.length));
    if (task.endedAt) parts.push(t('tasks.duration', { duration: formatTaskDuration(task.startedAt, task.endedAt) }));
    return parts.join(' · ');
 };
@@ -208,7 +221,7 @@ const formattedErrors = (task: TaskInfo) => task.errors
    .join('\n');
 
 /** The dialog of the task is still there, or there is something to show here */
-const hasDetails = (task: TaskInfo) => !!dialogOfTask(task.id) || !!task.error || task.errors.length > 0;
+const hasDetails = (task: TaskInfo) => !!dialogOfTask(task.id) || !!task.error || task.errors.length > 0 || !!task.warnings?.length;
 
 const open = (task: TaskInfo) => {
    if (tasksStore.restoreTaskDialog(task.id)) {

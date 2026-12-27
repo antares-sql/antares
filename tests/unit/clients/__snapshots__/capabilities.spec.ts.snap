@@ -17,6 +17,7 @@ exports[`client capabilities > duckdb capabilities 1`] = `
   "extensions",
   "explain",
   "identitySync",
+  "schemaIdentity",
 ]
 `;
 
@@ -29,6 +30,7 @@ exports[`client capabilities > firebird capabilities 1`] = `
   "streamRows",
   "explain",
   "identitySync",
+  "schemaIdentity",
 ]
 `;
 
@@ -48,6 +50,7 @@ exports[`client capabilities > maria capabilities 1`] = `
   "explain",
   "tableTransactions",
   "strictWrites",
+  "schemaIdentity",
 ]
 `;
 
@@ -65,6 +68,7 @@ exports[`client capabilities > mssql capabilities 1`] = `
   "users",
   "streamRows",
   "explain",
+  "schemaIdentity",
 ]
 `;
 
@@ -84,6 +88,7 @@ exports[`client capabilities > mysql capabilities 1`] = `
   "explain",
   "tableTransactions",
   "strictWrites",
+  "schemaIdentity",
 ]
 `;
 
@@ -104,6 +109,7 @@ exports[`client capabilities > pg capabilities 1`] = `
   "streamRows",
   "explain",
   "identitySync",
+  "schemaIdentity",
 ]
 `;
 
@@ -114,5 +120,6 @@ exports[`client capabilities > sqlite capabilities 1`] = `
   "streamRows",
   "attachDatabases",
   "explain",
+  "schemaIdentity",
 ]
 `;

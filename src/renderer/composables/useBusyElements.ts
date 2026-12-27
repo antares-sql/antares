@@ -1,4 +1,5 @@
 import { blockingTask, BusyAction, BusyTarget } from 'common/libs/busyElements';
+import { isWritingInto } from 'common/libs/taskConnections';
 
 import { i18n } from '@/i18n';
 import { taskLabel } from '@/libs/tasks';
@@ -32,9 +33,9 @@ export function useBusyElements () {
       (target.table === undefined || element.table === undefined || element.table === target.table)
    ));
 
-   /** One import at a time per connection: why another one can't start, null if it can */
+   /** One import, or copy into it, at a time per connection: why another one can't start, null if it can */
    const importReason = (uid: string): string | null => {
-      const running = tasksStore.running.find(task => task.uid === uid && task.kind.startsWith('import'));
+      const running = tasksStore.running.find(task => isWritingInto(task, uid));
       return running ? t('tasks.inUseBy', { task: taskLabel(running, t) }) : null;
    };
 

@@ -13,6 +13,13 @@ export interface Engine {
    createImporter? (client: DatabaseClient, options: importer.ImportOptions): Promise<antares.Importer>;
    /** Schema of the names without one in a script, where the current schema can't be changed: the user can't choose it */
    getScriptSchema? (client: DatabaseClient): Promise<string>;
+   /**
+    * What a dump creates besides the objects of the structure (types, domains, sequences), as `type name` and definition,
+    * empty if it doesn't matter: a copy uses the ones already in the destination, if they are the same
+    */
+   getSharedObjects? (client: DatabaseClient, schema: string): Promise<Record<string, string>>;
+   /** Sequences of the structure of a schema, with the tables that number their rows with them */
+   getSequenceUsers? (client: DatabaseClient, schema: string): Promise<Record<string, string[]>>;
    /** Creates an empty database file, where there is none yet */
    createDatabaseFile? (databasePath: string): Promise<void>;
 }

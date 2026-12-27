@@ -87,6 +87,7 @@ export const customizations: Customizations = {
    exportSchemaCreation: true,
    exportByChunks: true,
    schemaImport: true,
+   copyTo: ['pg'],
    databaseEdit: false,
    tableSettings: true,
    viewSettings: true,

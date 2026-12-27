@@ -27,6 +27,12 @@ export default class MySQLImporter extends ScriptImporter {
       await this._connection.query(sql);
    }
 
+   /** The rows of a table are written with its lock, and the statements of the dump leave the foreign keys on when it ends */
+   protected async prepareUndo () {
+      await this._connection.query('UNLOCK TABLES');
+      await this._connection.query('SET FOREIGN_KEY_CHECKS = 0');
+   }
+
    protected async close () {
       const connection = this._connection;
       this._connection = undefined;

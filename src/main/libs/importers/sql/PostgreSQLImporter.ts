@@ -1,4 +1,5 @@
 import * as importer from 'common/interfaces/importer';
+import { maskErrorValues } from 'common/libs/maskErrorValues';
 import { removeComments, scanSql } from 'common/libs/sqlScanner';
 import * as pg from 'pg';
 import { from as copyFrom } from 'pg-copy-streams';
@@ -46,6 +47,11 @@ export default class PostgreSQLImporter extends ScriptImporter {
       this._client = client;
    }
 
+   /** Unlike a file, that has its own transactions, a copy is all in one */
+   protected get isAtomic () {
+      return true;
+   }
+
    protected async open () {
       const connection = await this._client.getConnection() as pg.Client;
       // Errors of the server or the network are reported by the running query
@@ -53,6 +59,7 @@ export default class PostgreSQLImporter extends ScriptImporter {
       this._connection = connection;
       if (this._options.schema)
          await this._client.use(this._options.schema, connection);
+      if (this._options.copy) await connection.query('BEGIN');
    }
 
    protected async execute (sql: string) {
@@ -101,9 +108,22 @@ export default class PostgreSQLImporter extends ScriptImporter {
       };
    }
 
-   protected async close () {
+   protected async close (completed: boolean) {
       const connection = this._connection;
       this._connection = undefined;
+      try {
+         // Constraints checked at the end can still refuse it
+         if (this._options.copy && completed) await connection.query('COMMIT');
+      }
+      catch (error) {
+         throw new Error(maskErrorValues(error.message));
+      }
+      finally {
+         await this._end(connection);
+      }
+   }
+
+   private async _end (connection?: pg.Client) {
       // A transaction left open by the script is rolled back, like psql does
       await connection?.end().catch((): null => null);
    }

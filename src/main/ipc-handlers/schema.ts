@@ -1,22 +1,25 @@
+import { CopySchemaParams, CopySchemaResponse } from 'common/interfaces/copy';
 import { ExplainParams } from 'common/interfaces/explain';
 import { ExportState, TableParams } from 'common/interfaces/exporter';
 import { ImportOptions, ImportState } from 'common/interfaces/importer';
-import { NewTask, TaskError } from 'common/interfaces/tasks';
+import { NewTask, TaskError, TaskWarning } from 'common/interfaces/tasks';
 import * as workers from 'common/interfaces/workers';
 import { app, ipcMain } from 'electron';
 import * as fs from 'fs';
 import { Worker } from 'worker_threads';
 
+import { createTargetSchema, dropEmptySchema, prepareCopy } from '../libs/copy/prepareCopy';
 import { DatabaseClient, requireCapability } from '../libs/db/core/contracts';
 import { getSchemaDiagram } from '../libs/db/core/schemaDiagram';
 import { scriptContextOf } from '../libs/db/core/scriptError';
 import { getEngine } from '../libs/db/EngineRegistry';
 import { readScriptSchemas } from '../libs/importers/readScriptSchemas';
+import { ipcLogger } from '../libs/misc/ipcLogger';
 import { validateSender } from '../libs/misc/validateSender';
 import { assertNotBusy } from '../libs/tasks/busyGuard';
 import { TaskRegistry, taskRegistry } from '../libs/tasks/TaskRegistry';
 import { LocalTransfer, TransferWorker } from '../workers/LocalTransfer';
-import { createExportTask, createImportTask } from '../workers/transferTask';
+import { createCopyTask, createExportTask, createImportTask } from '../workers/transferTask';
 import { createHandle, IpcEnvelope, IpcMainLike, UNAUTHORIZED } from './handle';
 
 /** Workers can't load `electron`: what they need from it comes from here */
@@ -188,6 +191,9 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
             case 'query-error':
                tasks.addError(id, payload as TaskError);
                break;
+            case 'warning':
+               tasks.addWarning(id, payload as TaskWarning);
+               break;
             case 'end':
                // The worker closes its connection and exits: terminate it only if it hangs
                setTimeout(() => worker.terminate(), 10000).unref();
@@ -275,6 +281,63 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
             file: options.file,
             busy: [...used].map(schema => ({ uid: options.uid, schema, use: 'import-schema' as const }))
          }, worker, { type: 'init', dbConfig, options });
+      }
+      catch (err) {
+         return { status: 'error', response: String(err) };
+      }
+   });
+
+   /**
+    * Copy of a schema to another connection. With objects of the same name in the destination nothing is written: the
+    * answer has them (`conflicts`), and the renderer asks again with the ones the user accepted to replace.
+    */
+   ipc.handle('copy-schema', async (event, params: CopySchemaParams): Promise<IpcEnvelope> => {
+      if (!validateSender(event.senderFrame)) return UNAUTHORIZED;
+
+      const { uid, schema, targetUid, targetSchema, isNewSchema } = params;
+      const source = connections[uid];
+      const target = connections[targetUid];
+      const isTargetBusy = () => tasks.runningImport(targetUid);
+      const busy: IpcEnvelope = { status: 'error', response: 'An import or a copy is already running on the connection of the destination' };
+      if (isTargetBusy()) return busy;
+
+      try {
+         const prepared = await prepareCopy(source, target, params);
+         if ('conflicts' in prepared) return { status: 'success', response: { conflicts: prepared.conflicts } as CopySchemaResponse };
+
+         const { data, replaced } = prepared;
+         for (const { name } of replaced.filter(({ type }) => type === 'table'))
+            assertNotBusy(tasks, 'drop-table', { uid: targetUid, schema: targetSchema, table: name });
+         if (isTargetBusy()) return busy; // Started in the meantime
+
+         if (isNewSchema) await createTargetSchema(source, target, schema, targetSchema);
+
+         const worker: TransferWorker = getEngine(source._client).transfersInMain
+            ? new LocalTransfer(createCopyTask)
+            // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+            // @ts-ignore
+            : new Worker(new URL('../workers/copier', import.meta.url), { workerData: getWorkerData() });
+
+         const result = await runTransfer({
+            id: params.taskId,
+            kind: 'copy',
+            uid,
+            schema,
+            targetUid,
+            targetSchema,
+            tables: data.tables.map(({ table }) => table),
+            busy: [
+               ...data.tables.map(({ table }) => ({ uid, schema, table, use: 'export' as const })),
+               { uid: targetUid, schema: targetSchema, use: 'import-schema' as const }
+            ]
+         }, worker, { type: 'init', ...data });
+
+         const isCompleted = result.status === 'success' && !(result.response as CopySchemaResponse)?.cancelled;
+         if (isNewSchema && !isCompleted) {
+            await dropEmptySchema(target, targetSchema)
+               .catch(err => ipcLogger({ content: `The schema of the stopped copy was not removed: ${err}`, cUid: targetUid, level: 'error' }));
+         }
+         return result;
       }
       catch (err) {
          return { status: 'error', response: String(err) };

@@ -59,6 +59,7 @@ export const customizations: Customizations = {
    schemaExport: true,
    exportSchemaCreation: true,
    schemaImport: true,
+   copyTo: ['duckdb'],
    exportByChunks: true,
    // Misc
    elementsWrapper: '"',

@@ -1,4 +1,5 @@
 import { TaskInfo } from 'common/interfaces/tasks';
+import { usesConnection } from 'common/libs/taskConnections';
 import { uidGen } from 'common/libs/uidGen';
 import { defineStore } from 'pinia';
 
@@ -68,7 +69,7 @@ export const useTasksStore = defineStore('tasks', {
       tasksToStop (): TaskInfo[] {
          if (!this.stopConfirm) return [];
          const uid = this.stopConfirm.uid;
-         return (this.running as TaskInfo[]).filter(task => uid === null || task.uid === uid);
+         return (this.running as TaskInfo[]).filter(task => uid === null || usesConnection(task, uid));
       }
    },
    actions: {
@@ -137,7 +138,7 @@ export const useTasksStore = defineStore('tasks', {
       },
       /** Disconnecting would stop the tasks of the connection without warning: asks first, if there are any */
       confirmDisconnect (uid: string, disconnect: () => void) {
-         if (!(this.running as TaskInfo[]).some(task => task.uid === uid)) {
+         if (!(this.running as TaskInfo[]).some(task => usesConnection(task, uid))) {
             disconnect();
             return;
          }
@@ -160,7 +161,7 @@ export const useTasksStore = defineStore('tasks', {
             Tasks.closeAnyway();
             return;
          }
-         const toStop = (this.running as TaskInfo[]).filter(task => task.uid === request.uid);
+         const toStop = (this.running as TaskInfo[]).filter(task => usesConnection(task, request.uid));
          await Promise.all(toStop.map(task => this.cancel(task.id, false)));
          then?.();
       },

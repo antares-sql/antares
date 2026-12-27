@@ -1,5 +1,6 @@
 import { ClientCode } from 'common/interfaces/antares';
-import { guardStatement } from 'common/libs/scriptSchemas';
+import { maskErrorValues } from 'common/libs/maskErrorValues';
+import { createdObject, guardStatement, ScriptObject, statementObject } from 'common/libs/scriptSchemas';
 import { removeComments, splitStatements } from 'common/libs/sqlScanner';
 import { StringDecoder } from 'string_decoder';
 
@@ -29,6 +30,14 @@ interface InlineData {
    lineStart: boolean;
 }
 
+/** A copy stopped, and some of the objects it created are still there */
+export class UndoError extends Error {
+   constructor (readonly reason: Error | undefined, readonly left: string[]) {
+      super(`${reason ? `${reason.message}. ` : ''}These objects of the copy could not be removed: ${left.join(', ')}`);
+      this.name = 'UndoError';
+   }
+}
+
 /**
  * Import of an SQL script, read in chunks and split with the query splitter of the editor (strings,
  * comments, routine bodies, Firebird SET TERM). Statements failing are reported and skipped.
@@ -36,6 +45,8 @@ interface InlineData {
  */
 export abstract class ScriptImporter extends BaseImporter {
    protected abstract readonly _dialect: ClientCode;
+   /** Objects created by a copy, in order, to remove them if it doesn't end */
+   private readonly _created = new Map<string, ScriptObject>();
 
    /** The worker waits for the end of the import (resources released) instead of killing the thread */
    get stopsOnCancel () {
@@ -51,8 +62,66 @@ export abstract class ScriptImporter extends BaseImporter {
    /** Ends the import: commits what is pending if completed, closes the connection */
    protected abstract close (completed: boolean): Promise<void>;
 
-   /** A statement failed: it is reported and the import goes on */
+   /** The whole copy is one transaction: undone by its rollback, nothing to remove */
+   protected get isAtomic () {
+      return false;
+   }
+
+   /** Before removing the objects of a copy that stopped */
+   protected async prepareUndo (): Promise<void> {
+      return undefined;
+   }
+
+   /** Removes an object created by a copy: one statement after the other */
+   protected undoStatements ({ type, name }: ScriptObject): string[] {
+      return [`DROP ${type} IF EXISTS ${name}`];
+   }
+
+   private _trackCreated (sql: string) {
+      if (!this._options.copy || this.isAtomic) return;
+      const object = createdObject(sql, this._dialect);
+      if (!object || this._options.copy.existingObjects.includes(`${object.type.toLowerCase()} ${object.plainName}`)) return;
+      const key = `${object.type} ${object.name}`;
+      this._created.delete(key); // Created again: after what it uses
+      this._created.set(key, object);
+   }
+
+   /**
+    * Removes what a copy created, the last object first; the ones still used by others are tried again after them.
+    * Returns the names of what is left.
+    */
+   private async _undoCreated (): Promise<string[]> {
+      if (!this._created.size) return [];
+      let left = [...this._created.values()].reverse();
+      try {
+         await this.prepareUndo();
+      }
+      catch (_) {} // Without a connection every statement fails, and the objects are reported
+
+      for (let count = Infinity; left.length && left.length < count;) {
+         count = left.length;
+         const failed: ScriptObject[] = [];
+         for (const object of left) {
+            try {
+               for (const sql of this.undoStatements(object)) await this.execute(sql);
+            }
+            catch (_) {
+               failed.push(object);
+            }
+         }
+         left = failed;
+      }
+      return left.map(({ name }) => name);
+   }
+
+   /** A statement failed: it is reported and the import goes on, a copy stops */
    protected reportError (sql: string, error: Error) {
+      if (this._options.copy) {
+         const object = statementObject(sql, this._dialect);
+         // Neither the values of the rows nor the statement: the message is shown and logged
+         throw new Error(`${object ? `${object}: ` : ''}${maskErrorValues(error.message ?? String(error))}`);
+      }
+
       this.emit('query-error', {
          sql,
          message: error.message ?? String(error),
@@ -91,7 +160,8 @@ export abstract class ScriptImporter extends BaseImporter {
       return Promise.reject(new Error('Inline data is not supported'));
    }
 
-   protected openFile (): Promise<ScriptFile> {
+   protected async openFile (): Promise<ScriptFile> {
+      if (this._options.copy) return { stream: this._options.copy.input, size: 0 };
       return openScript(this._options.file, this._options.entry);
    }
 
@@ -135,6 +205,7 @@ export abstract class ScriptImporter extends BaseImporter {
 
          try {
             await this.execute(sql);
+            this._trackCreated(sql);
          }
          catch (error) {
             reportError(sql, error);
@@ -245,6 +316,7 @@ export abstract class ScriptImporter extends BaseImporter {
 
       emitProgress(true);
       let completed = false;
+      let failure: Error | undefined;
 
       try {
          await this.open();
@@ -269,11 +341,18 @@ export abstract class ScriptImporter extends BaseImporter {
             completed = !this._isCancelled;
          }
       }
+      catch (error) {
+         failure = error;
+         throw error;
+      }
       finally {
          data?.sink?.abort();
          stream.destroy();
+         const left = completed ? [] : await this._undoCreated();
          await this.close(completed);
          emitProgress(true);
+         if (left.length) // eslint-disable-next-line no-unsafe-finally
+            throw new UndoError(failure, left);
       }
    }
 }
