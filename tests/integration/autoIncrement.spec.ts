@@ -2,8 +2,10 @@
  * The auto increment column of a table of every engine is recognized, and the SQL INSERT exported without it can be run
  * on the same table: the database numbers the new rows. The same for the generated columns, always left out
  */
+import { resolveCustomizations } from 'common/customizations/resolve';
 import { TableField } from 'common/interfaces/antares';
 import { formatRows } from 'common/libs/exportRows';
+import { featuresVersion } from 'common/libs/versionUtils';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -88,7 +90,9 @@ for (const engine of getTestEngines()) {
          expect(rows.map((row: { id: number; name: string }) => [Number(row.id), row.name])).toEqual([[1, 'a'], [2, 'b'], [3, 'a'], [4, 'b']]);
       });
 
-      it('generated columns, left out of the INSERT', async () => {
+      it('generated columns, left out of the INSERT', async ({ skip }) => {
+         const version = featuresVersion(await client.loadServerVersion());
+         if (!resolveCustomizations(engine.name, version).generatedColumns) skip(); // PostgreSQL 11
          for (const type of generated[engine.name](q('a'))) {
             await client.raw(`DROP TABLE ${table()}`).catch((): null => null);
             await client.raw(`CREATE TABLE ${table()} (${q('a')} INTEGER, ${q('g')} ${type})`);

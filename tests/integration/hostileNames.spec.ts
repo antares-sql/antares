@@ -21,6 +21,8 @@ interface EngineSetup {
    /** Statements run once before the objects are created */
    prepare?: string[];
    pwned: (schema: string) => string;
+   /** What the names create, when not the table `pwned` */
+   canary?: string;
    textType: string;
    /** No DROP ... IF EXISTS: errors of missing objects are ignored */
    noIfExists?: boolean;
@@ -63,13 +65,15 @@ const setups: Partial<Record<EngineName, EngineSetup>> = {
       textType: 'VARCHAR'
    },
    firebird: {
-      lit: 'lit\'; CREATE TABLE pwned (a INT); --',
-      ident: 'ident"; CREATE TABLE pwned (a INT); --',
+      // At most 31 bytes with the suffixes (_child): the limit of Firebird 3
+      lit: 'l\';CREATE SEQUENCE PWN;--',
+      ident: 'i";CREATE SEQUENCE PWN;--',
       q: name => `"${name.replaceAll('"', '""')}"`,
       createTable: table => `CREATE TABLE ${table} ("id" INTEGER NOT NULL PRIMARY KEY, "v" VARCHAR(10))`,
       createChild: (child, parent) => `CREATE TABLE ${child} ("pid" INTEGER REFERENCES ${parent})`,
       createTrigger: (trigger, table) => `CREATE TRIGGER "${trigger.replaceAll('"', '""')}" FOR ${table} AFTER INSERT AS BEGIN END`,
-      pwned: () => 'SELECT RDB$RELATION_NAME AS name FROM RDB$RELATIONS WHERE RDB$RELATION_NAME IN (\'PWNED\', \'pwned\')',
+      pwned: () => 'SELECT RDB$GENERATOR_NAME AS name FROM RDB$GENERATORS WHERE RDB$GENERATOR_NAME = \'PWN\'',
+      canary: 'SEQUENCE PWN',
       textType: 'VARCHAR',
       noIfExists: true,
       noSchemaRef: true
@@ -111,7 +115,7 @@ for (const engine of getTestEngines().filter(e => setups[e.name])) {
       };
 
       const dropPwned = async () => {
-         if (setup.noIfExists) await run('DROP TABLE pwned').catch((): null => null);
+         if (setup.noIfExists) await run(`DROP ${setup.canary ?? 'TABLE pwned'}`).catch((): null => null);
          else await run(`DROP TABLE IF EXISTS ${ref('pwned')}`);
       };
 
