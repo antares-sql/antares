@@ -40,23 +40,12 @@
                            <label class="form-label">{{ t('general.filePath') }}</label>
                         </div>
                         <div class="col-9">
-                           <fieldset class="input-group" :disabled="isStarted">
-                              <input
-                                 ref="fileInput"
-                                 class="form-input"
-                                 type="text"
-                                 readonly
-                                 :value="filePath"
-                                 :title="filePath"
-                              >
-                              <button
-                                 type="button"
-                                 class="btn btn-primary input-group-btn"
-                                 @click.prevent="chooseFile"
-                              >
-                                 {{ t('general.change') }}
-                              </button>
-                           </fieldset>
+                           <BasePathInput
+                              :model-value="filePath"
+                              :label="t('general.filePath')"
+                              :disabled="isStarted"
+                              @browse="chooseFile"
+                           />
                         </div>
                      </div>
                      <div v-if="entries.length > 1" class="form-group">
@@ -230,6 +219,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, toRef, w
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
+import BasePathInput from '@/components/BasePathInput.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import ModalTaskCloseConfirm from '@/components/ModalTaskCloseConfirm.vue';
 import { useBusyElements } from '@/composables/useBusyElements';
@@ -269,7 +259,6 @@ const filePath = ref(props.file);
 const selectedTarget = ref(initialImportSchema(workspace.value.structure, hasSchemas, props.schema));
 const newSchema = reactive({ name: '', collation: workspace.value.defaultCollation || '' });
 const nameInput = ref<HTMLInputElement>(null);
-const fileInput = ref<HTMLInputElement>(null);
 /** The tables of the chosen schema are being read */
 const isChecking = ref(false);
 /** Schemas the file names, null until it's read */
@@ -364,11 +353,6 @@ const chooseFile = async () => {
    const { canceled, filePaths } = await Application.showOpenDialog({ properties: ['openFile'], filters: SQL_FILES });
    if (!canceled && filePaths?.length) filePath.value = filePaths[0];
 };
-
-/** A long path is cut at its start: the name of the file is what matters */
-watch([filePath, fileInput], () => {
-   if (fileInput.value) fileInput.value.scrollLeft = fileInput.value.scrollWidth;
-}, { flush: 'post' });
 
 /** Where the file can go is known only by reading it */
 watch([filePath, entry], async ([file, name], [previousFile]) => {

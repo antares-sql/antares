@@ -67,30 +67,17 @@
                         :schema="schema"
                         :disabled="isExporting || isExported"
                      />
-                     <div v-else class="columns">
+                     <div v-else class="columns mb-4">
                         <div class="col-3">
                            <label class="form-label">{{ t('general.filePath') }}</label>
                         </div>
                         <div class="col-9">
-                           <fieldset class="input-group">
-                              <input
-                                 v-model="outputFile"
-                                 class="form-input"
-                                 type="text"
-                                 required
-                                 readonly
-                                 :title="outputFile"
-                                 :aria-label="t('general.filePath')"
-                                 @click.prevent="openPathDialog"
-                              >
-                              <button
-                                 type="button"
-                                 class="btn btn-primary input-group-btn"
-                                 @click.prevent="openPathDialog"
-                              >
-                                 {{ t('general.change') }}
-                              </button>
-                           </fieldset>
+                           <BasePathInput
+                              :model-value="outputFile"
+                              :label="t('general.filePath')"
+                              :disabled="isExporting || isExported"
+                              @browse="openPathDialog"
+                           />
                         </div>
                      </div>
                   </div>
@@ -406,6 +393,7 @@ const {
    refreshSchema,
    refreshStructure
 } = workspacesStore;
+import BasePathInput from '@/components/BasePathInput.vue';
 
 const selectedTable = toRef(props, 'table');
 const selectedSchema = toRef(props, 'schema');

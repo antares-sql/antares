@@ -396,6 +396,7 @@
   .file-uploader {
     border: var(--border-width) solid var(--border);
     background-color: var(--input-bg);
+    color: var(--text);
 
     .file-uploader-message {
       border-right: var(--border-width) solid var(--border);
@@ -403,10 +404,9 @@
     }
   }
 
-  :disabled {
-    .file-uploader {
-      background-color: var(--input-bg-disabled);
-    }
+  :disabled .file-uploader,
+  .file-uploader:disabled {
+    background-color: var(--input-bg-disabled);
   }
 
   .console {

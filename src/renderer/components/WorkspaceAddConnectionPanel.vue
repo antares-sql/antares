@@ -629,7 +629,8 @@ setTimeout(() => {
 </script>
 
 <style lang="scss" scoped>
-.tab-link-icon {
+// More specific than the links of the tabs of Spectre, or the order of the styles decides
+.tab-item .tab-link-icon {
   display: flex;
   align-items: center;
   justify-content: center;
