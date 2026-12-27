@@ -183,8 +183,11 @@ export default class SQLServerExporter extends SqlExporter {
       return columns.map(column => {
          const quoted = this.quoteName(column.name);
          let select = quoted;
-         if (EXACT_NUMBERS.includes(column.type))
-            select = column.type === 'float' || column.type === 'real' ? `CONVERT(varchar(64), ${quoted}, 3)` : `CONVERT(varchar(64), ${quoted})`;
+         if (EXACT_NUMBERS.includes(column.type)) {
+            // All the digits of the floats, and the 4 decimals of the money: only 2 otherwise
+            const style = ['float', 'real'].includes(column.type) ? ', 3' : ['money', 'smallmoney'].includes(column.type) ? ', 2' : '';
+            select = `CONVERT(varchar(64), ${quoted}${style})`;
+         }
          else if (AS_BINARY.includes(column.type))
             select = `CAST(${quoted} AS varbinary(max))`;
          else if (column.type === 'sql_variant')

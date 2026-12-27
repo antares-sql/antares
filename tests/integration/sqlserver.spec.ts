@@ -471,7 +471,7 @@ for (const engine of getTestEngines().filter(e => e.name === 'mssql')) {
          };
 
          const checks = [
-            `SELECT id, label, amount, big, money_value, ratio, happened, offset_value, day, guid, bin, CAST(place AS nvarchar(100)) AS place, doubled, flag FROM ${SRC}.items ORDER BY id`,
+            `SELECT id, label, amount, big, CONVERT(varchar(64), money_value, 2) AS money_value, ratio, happened, offset_value, day, guid, bin, CAST(place AS nvarchar(100)) AS place, doubled, flag FROM ${SRC}.items ORDER BY id`,
             `SELECT * FROM ${SRC}.parts ORDER BY item_id, part_no`,
             `SELECT * FROM ${SRC}.cheap ORDER BY id`,
             `SELECT ${SRC}.twice(21) AS twice`,
