@@ -176,6 +176,21 @@ for (const appearance of ['dark', 'light']) {
 // ---------------------------------------------------------------- Ace editor themes → full themes
 
 if (flags.includes('--ace')) {
+   /** Accent of the themes with a color of their own: the others keep the one of the app */
+   const accents = {
+      chaos: '#00aeef',
+      cobalt: '#ff9d00',
+      dracula: '#bd93f9',
+      gob: '#00c800',
+      gruvbox: '#d79921',
+      katzenmilch: '#674aa8',
+      monokai: '#f92672',
+      'nord-dark': '#88c0d0',
+      'pastel-on-dark': '#757ad8',
+      'solarized-dark': '#268bd2',
+      'solarized-light': '#268bd2',
+      'tomorrow-night-blue': '#bbdaff'
+   };
    const named = {
       black: '#000000',
       white: '#ffffff',
@@ -341,6 +356,7 @@ if (flags.includes('--ace')) {
          license: 'BSD-3-Clause',
          tags: ['ace'],
          colors: deriveColors(editor, appearance),
+         ...(accents[id] ? { accent: { default: accents[id] } } : {}),
          editor: editorSection(editor)
       };
       const { theme: valid, warnings, errors } = validateTheme(theme);
