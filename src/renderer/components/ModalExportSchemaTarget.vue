@@ -113,9 +113,11 @@ const workspacesStore = useWorkspacesStore();
 const { getWorkspace, connectWorkspace, removeConnected } = workspacesStore;
 const tasksStore = useTasksStore();
 
-const selectedUid = ref('');
-const selectedSchema = ref('');
-const newName = ref('');
+// Minimized, the window loses this form: opened again, it starts from what was chosen
+const chosen = props.modelValue; // eslint-disable-line vue/no-setup-props-destructure
+const selectedUid = ref(chosen?.uid ?? '');
+const selectedSchema = ref((chosen?.isNewSchema ? NEW_SCHEMA : chosen?.schema) ?? '');
+const newName = ref(chosen?.isNewSchema ? chosen.schema : '');
 const isConnecting = ref(false);
 const isAsking = ref(false);
 const connectError = ref('');

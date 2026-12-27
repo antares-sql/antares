@@ -482,7 +482,8 @@ const isRefreshing = ref(false);
 /** The export is a background task: its progress is in the tasks store */
 const taskId = ref('');
 const task = computed(() => tasksStore.getTask(taskId.value));
-const progressPercentage = computed(() => task.value?.progress.percentage ?? 0);
+/** The objects after the tables are not always counted: once completed, it's all done */
+const progressPercentage = computed(() => isExported.value ? 100 : task.value?.progress.percentage ?? 0);
 /** Outcome shown once it ended (aborted, completed, the error) */
 const endStatus = ref('');
 const progressStatus = computed(() => {
