@@ -57,11 +57,7 @@
                class="schema-size tooltip tooltip-left mr-1"
                :data-tooltip="formatBytes(database.size)"
             >
-               <BaseIcon
-                  class="mr-2"
-                  icon-name="info"
-                  :size="18"
-               />
+               <BaseIcon icon-name="info" :size="18" />
             </div>
          </div>
       </summary>
@@ -978,7 +974,13 @@ defineExpose({ selectSchema, schemaAccordion });
 
     .schema-size {
       visibility: hidden;
-      width: 22.5px;
+      // As wide as the pie of the tables, for the icon to be centered on their column
+      width: 14px;
+      justify-content: center;
+
+      > svg {
+        flex-shrink: 0;
+      }
     }
 
     &.search-pending {
