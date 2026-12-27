@@ -23,7 +23,8 @@ const GENERATED_NAME = /^(?:\d+|PRIMARY|INTEG_\d+|RDB\$.*|sqlite_autoindex_.*)$/
 /** Whether a schema has to be converted to go there, or its script can be run as it is */
 export const isConversion = (source: Customizations, target: ConversionTarget['client']) => !source.copyTo.includes(target);
 
-const rulesOf = ({ client, version }: ConversionTarget) => {
+/** Rules of a destination, for the version of its server */
+export const rulesOf = ({ client, version }: ConversionTarget) => {
    const customizations = resolveCustomizations(client, version?.number);
    if (!customizations.conversion || !customizations.importTypes) throw new Error(`Schemas can't be converted for ${client}`);
    return customizations;

@@ -121,7 +121,7 @@
 
       <details
          class="differences-types"
-         @toggle="isTypesOpen = ($event.target as HTMLDetailsElement).open"
+         @toggle="toggleTypes($event.target as HTMLDetailsElement)"
       >
          <summary class="h6">
             {{ t('database.differences.customizeTypes') }}
@@ -135,26 +135,60 @@
                :max-visible-options="1000"
                :aria-label="t('database.table')"
             />
-            <div class="differences-columns">
+            <fieldset class="differences-columns" :disabled="disabled">
                <span class="differences-head">{{ t('database.field') }}</span>
                <span class="differences-head">{{ sourceName }}</span>
                <span class="differences-head">{{ targetName }}</span>
-               <template v-for="column in typedColumns" :key="column.name">
-                  <span class="differences-name">{{ column.name }}</span>
-                  <span class="differences-name">{{ column.from }}</span>
+               <span class="differences-head">{{ t('database.length') }}</span>
+               <span />
+               <template v-for="column in typedColumns" :key="`${typesTable}.${column.name}`">
+                  <span class="cut-text" :title="column.name">{{ column.name }}</span>
+                  <span
+                     class="cut-text"
+                     :class="columnTypeClass(column.from)"
+                     :title="column.from"
+                  >{{ column.from }}</span>
+                  <BaseSelect
+                     class="form-select select-sm"
+                     :model-value="column.choice.name"
+                     :options="column.options"
+                     group-label="group"
+                     group-values="types"
+                     option-label="name"
+                     option-track-by="name"
+                     :max-visible-options="1000"
+                     :disabled="disabled"
+                     :title="column.choice.name"
+                     :aria-label="t('database.columnTypeOf', { column: column.name })"
+                     @update:model-value="changeType(column, $event)"
+                  >
+                     <template #value="{ option }">
+                        <span :class="columnTypeClass(option.label)">{{ option.label }}</span>
+                     </template>
+                  </BaseSelect>
                   <input
+                     v-if="column.takesSize"
                      class="form-input input-sm"
                      type="text"
                      spellcheck="false"
-                     :class="{ 'is-changed': column.isChanged }"
-                     :aria-label="`${column.name}: ${t('database.type')}`"
-                     :placeholder="column.proposed"
-                     :value="column.type"
-                     :disabled="disabled"
-                     @change="setType(column.name, ($event.target as HTMLInputElement).value)"
+                     :aria-label="t('database.columnLengthOf', { column: column.name })"
+                     :value="column.choice.size"
+                     @change="changeSize(column, $event.target as HTMLInputElement)"
                   >
+                  <span v-else class="differences-quiet">—</span>
+                  <button
+                     v-if="column.isChanged"
+                     type="button"
+                     class="btn btn-link btn-sm differences-undo"
+                     :title="t('database.differences.useName', { name: column.proposed })"
+                     :aria-label="`${column.name}: ${t('database.differences.useName', { name: column.proposed })}`"
+                     @click="undoType(column, $event.currentTarget as HTMLElement)"
+                  >
+                     <BaseIcon icon-name="undo" :size="16" />
+                  </button>
+                  <span v-else />
                </template>
-            </div>
+            </fieldset>
          </template>
       </details>
    </div>
@@ -163,12 +197,15 @@
 <script setup lang="ts">
 import { ConversionChoices, ConversionPreview, Difference } from 'common/interfaces/conversion';
 import { convertSchema } from 'common/libs/conversion/convertSchema';
-import { computed, PropType, ref, watch } from 'vue';
+import { isTypeSize, TypeChooser } from 'common/libs/conversion/typeChoice';
+import { computed, nextTick, PropType, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
+import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { clientNames } from '@/libs/clientNames';
+import { columnTypeClass } from '@/libs/columnType';
 import { DIFFERENCE_LEVELS, groupDifferences, groupText, itemText } from '@/libs/differences';
 
 /** What is not the same in the engine a schema is copied to, with the choices of the user. Nothing was written yet */
@@ -221,25 +258,71 @@ const replaceWith = (difference: Difference, value: string) => {
 
 // Types
 const isTypesOpen = ref(false);
+/** It's the last section: what it opens would be out of sight */
+const toggleTypes = async (section: HTMLDetailsElement) => {
+   isTypesOpen.value = section.open;
+   await nextTick();
+   if (section.open) section.scrollIntoView();
+};
 const typesTable = ref(props.preview.model.tables[0]?.name);
 const tableOptions = computed(() => props.preview.model.tables.map(({ name }) => ({ value: name, label: name })));
 const proposals = computed(() => convert({ solutions: props.modelValue.solutions }).tables);
+const types = computed(() => new TypeChooser(props.preview.target));
 const typedColumns = computed(() => {
    const model = props.preview.model.tables.find(({ name }) => name === typesTable.value);
    const proposed = proposals.value.find(({ source }) => source === typesTable.value);
    const chosen = props.modelValue.types?.[typesTable.value] ?? {};
-   return (model?.columns ?? []).map(({ name, type }) => {
+   return (model?.columns ?? []).map(column => {
+      const { name, type } = column;
       const proposal = proposed.columns.find(({ source }) => source === name).type;
-      return { name, from: type, proposed: proposal, type: chosen[name] ?? proposal, isChanged: !!chosen[name] };
+      const choice = types.value.split(chosen[name] ?? proposal);
+      return {
+         name,
+         column,
+         from: type,
+         proposed: proposal,
+         type: chosen[name] ?? proposal,
+         choice,
+         takesSize: !!choice.size || types.value.takesSize(choice.name),
+         options: types.value.isKnown(choice.name) ? types.value.groups : [{ name: choice.name }, ...types.value.groups],
+         isChanged: !!chosen[name]
+      };
    });
 });
-/** Empty, or the proposed one: back to the proposal */
-const setType = (column: string, value: string) => {
-   const type = value.trim();
+type TypedColumn = (typeof typedColumns.value)[number];
+
+/** The proposed one is not a choice: it follows the other answers */
+const setType = ({ name, proposed }: TypedColumn, type: string) => {
    const table = { ...props.modelValue.types?.[typesTable.value] };
-   if (!type || type === typedColumns.value.find(({ name }) => name === column).proposed) delete table[column];
-   else table[column] = type;
+   if (type === proposed) delete table[name];
+   else table[name] = type;
    emit('update:modelValue', { ...props.modelValue, types: { ...props.modelValue.types, [typesTable.value]: table } });
+};
+const undoType = (typed: TypedColumn, button: HTMLElement) => {
+   // The button goes away: who uses the keyboard goes on from the type
+   const cells = [...button.parentElement.children];
+   const select = cells[cells.indexOf(button) - 2];
+   setType(typed, typed.proposed);
+   if (isKeyboardModality()) select.querySelector('input').focus();
+};
+const changeType = (typed: TypedColumn, name: string) => {
+   if (name === typed.choice.name) return;
+   const isProposed = name === types.value.split(typed.proposed).name;
+   setType(typed, isProposed ? typed.proposed : types.value.change(typed.type, name, typed.column, props.preview.facts[typesTable.value]?.[typed.name]));
+};
+/** Empty: back to the size of the type */
+const changeSize = (typed: TypedColumn, input: HTMLInputElement) => {
+   const { name } = typed.choice;
+   const proposed = types.value.split(typed.proposed);
+   const size = isTypeSize(input.value)
+      ? input.value
+      : input.value.trim()
+         ? typed.choice.size
+         : name === proposed.name ? proposed.size : types.value.suggestSize(name, typed.column, props.preview.facts[typesTable.value]?.[typed.name]);
+   const type = types.value.join({ name, size });
+   // Also when it doesn't change: what was typed is not there anymore
+   input.value = types.value.split(type).size;
+   setType(typed, type);
 };
 
 defineExpose({ focus: () => root.value?.focus() });
@@ -338,9 +421,15 @@ defineExpose({ focus: () => root.value?.focus() });
 
 .differences-columns {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr) 4rem 1.2rem;
   gap: 0.2rem 0.6rem;
   align-items: center;
+}
+
+.differences-undo {
+  display: flex;
+  align-items: center;
+  padding: 0;
 }
 
 .differences-head {
