@@ -31,6 +31,7 @@
 </template>
 
 <script setup lang="ts">
+import { DEFAULT_ACCENT } from 'common/themes/folderColors';
 import { AntaresTheme, themeCssVariables } from 'common/themes/theme';
 import { computed, PropType } from 'vue';
 
@@ -47,7 +48,8 @@ const variables = computed(() => {
    const syntax = (key: keyof typeof editor.tokens, fallback: string) => editor.tokens[key]?.color ?? fallback;
    return {
       ...themeCssVariables(props.theme),
-      ...(props.theme.accent?.default ? { '--primary-color': props.theme.accent.default } : {}),
+      // Always set: otherwise the preview inherits the accent of the active theme or folder
+      '--primary-color': props.theme.accent?.default ?? DEFAULT_ACCENT,
       '--tp-editor-bg': editor.editor.background,
       '--tp-editor-fg': editor.editor.foreground,
       '--tp-keyword': syntax('keyword', editor.editor.foreground),
