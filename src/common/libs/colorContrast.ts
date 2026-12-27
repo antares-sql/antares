@@ -34,9 +34,10 @@ export const DARK_TEXT = '#303742';
 
 /**
  * Text color to use on a colored background (e.g. the connection folder accent):
- * white while it keeps at least `minContrast` (WCAG 3:1 for large/UI text), dark text otherwise.
+ * white while it keeps at least `minContrast`, dark text otherwise. The WCAG 2 ratio overrates dark text on
+ * saturated mid tones: 2.3 is where dark text becomes the more readable one for APCA, a perceptual model.
  */
-export const readableTextOn = (background: string, minContrast = 3): string => {
+export const readableTextOn = (background: string, minContrast = 2.3): string => {
    const bg = parseHexColor(background);
    if (!bg) return LIGHT_TEXT;
    return contrastRatio(bg, parseHexColor(LIGHT_TEXT)) >= minContrast ? LIGHT_TEXT : DARK_TEXT;

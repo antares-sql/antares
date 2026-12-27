@@ -19,9 +19,14 @@ describe('colorContrast', () => {
          expect(readableTextOn(color), color).toBe(LIGHT_TEXT);
    });
 
+   it('keeps light text on saturated mid tones, where the WCAG ratio overrates dark text', () => {
+      for (const color of ['#5D9CEC', '#AC92EC', '#EC87C0', '#00AEEF', '#3FB68B', '#BD93F9'])
+         expect(readableTextOn(color), color).toBe(LIGHT_TEXT);
+   });
+
    it('switches to dark text on light folder colors', () => {
       // the colors of the old hard-coded list in TheFooter
-      for (const color of ['#FFCE54', '#FDA50F', '#BEBDB8', '#48CFAD'])
+      for (const color of ['#FFCE54', '#FDA50F', '#BEBDB8', '#48CFAD', '#4FC1E9', '#6DCD05'])
          expect(readableTextOn(color), color).toBe(DARK_TEXT);
    });
 
