@@ -128,6 +128,7 @@
             :value="comparison[side]"
             :other="comparison[side === 'source' ? 'target' : 'source']"
             :connections="connectionOptions[side]"
+            :schema-names="schemaNames(comparison[side].uid)"
             :disabled="isReading || !!connectingUid"
             :is-connecting="!!connectingUid && connectingUid === comparison[side].uid"
             :error="error?.uid === comparison[side].uid ? error.message : ''"
@@ -306,8 +307,9 @@ const SIDES: ComparisonSide[] = ['source', 'target'];
 
 const connectionsStore = useConnectionsStore();
 const { addNotification } = useNotificationsStore();
-const { getWorkspace, changeBreadcrumbs, updateTabComparison, newTab, selectWorkspace } = useWorkspacesStore();
-const { connectingUid, askingUid, error, open, closeOpened, abort, connectWith, cancelAsking } = useConnectionOpener();
+const { changeBreadcrumbs, updateTabComparison, newTab, selectWorkspace } = useWorkspacesStore();
+// Comparing doesn't open the other connections in the window: only what the user goes to look at does
+const { connectingUid, askingUid, error, isOpen, sessionUid, structureOf, open, openWorkspace, closeOpened, abort, connectWith, cancelAsking } = useConnectionOpener({ isHidden: true });
 
 /* What is compared */
 
@@ -335,6 +337,8 @@ const sideName = (side: ComparisonSide) => {
    return [customs.value.schemas ? schema : '', connectionsStore.getConnectionName(uid)].filter(Boolean).join(' · ');
 };
 
+const schemaNames = (uid: string) => isOpen(uid) ? targetSchemas(structureOf(uid)) : null;
+
 const chooseSide = async (side: ComparisonSide, value: ComparedSchema) => {
    const previous = comparison.value[side];
    snapshots.value = null;
@@ -346,7 +350,7 @@ const chooseSide = async (side: ComparisonSide, value: ComparedSchema) => {
    error.value = null;
    closeOpened(SIDES.map(name => comparison.value[name].uid));
    if (!await open(value.uid) || comparison.value[side].uid !== value.uid) return;
-   const schemas = targetSchemas(getWorkspace(value.uid).structure);
+   const schemas = schemaNames(value.uid);
    const schema = previous.uid === value.uid && schemas.includes(previous.schema)
       ? previous.schema
       : proposedComparedSchema(schemas, value.uid, comparison.value[side === 'source' ? 'target' : 'source']);
@@ -388,7 +392,7 @@ const compare = async () => {
    readError.value = '';
    try {
       const { status, response } = await Schema.compareSchemas(
-         { taskId: id, uid: source.uid, schema: source.schema, targetUid: target.uid, targetSchema: target.schema },
+         { taskId: id, uid: sessionUid(source.uid), schema: source.schema, targetUid: sessionUid(target.uid), targetSchema: target.schema },
          update => {
             progress.value = { ...progress.value, [update.side]: update };
          }
@@ -456,7 +460,7 @@ const writeScript = async (): Promise<string | undefined> => {
    const { target } = comparison.value;
    if (!canWrite.value || !await open(target.uid)) return;
    try {
-      const response = await migration.write(target.uid, { source: sideName('source'), target: sideName('target') });
+      const response = await migration.write(sessionUid(target.uid), { source: sideName('source'), target: sideName('target') });
       if ('script' in response) return response.script;
       if ('changed' in response) changedNames.value = response.changed;
    }
@@ -469,6 +473,7 @@ const openScript = async () => {
    const script = await writeScript();
    if (!script) return;
    const { uid, schema } = comparison.value.target;
+   if (!await openWorkspace(uid)) return;
    newTab({ uid, type: 'query', content: script, schema, autorun: false });
    if (uid !== props.connection.uid) selectWorkspace(uid);
 };
@@ -493,7 +498,7 @@ const checkRows = async () => {
    const { uid } = comparison.value.target;
    if (isChecking.value || isReading.value || !await open(uid)) return;
    try {
-      if (!await rowChecks.run(uid)) return;
+      if (!await rowChecks.run(sessionUid(uid))) return;
       const stopped = rowChecks.problems.value.filter(({ state }) => state === 'willFail').length;
       const message = stopped ? t('database.comparison.rowsStop', { n: stopped }, stopped) : t('database.comparison.rowsFine');
       // The summary has the results
@@ -508,7 +513,7 @@ const checkRows = async () => {
 /** Of the destination, to do by hand what the script can't */
 const openTable = async (name: string) => {
    const { uid, schema } = comparison.value.target;
-   if (!await open(uid)) return;
+   if (!await openWorkspace(uid)) return;
    newTab({ uid, schema, elementName: name, type: 'table-props', elementType: 'table' });
    if (uid !== props.connection.uid) selectWorkspace(uid);
 };

@@ -61,10 +61,8 @@ import { useI18n } from 'vue-i18n';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import { THIN_STROKE } from '@/libs/icons';
-import { targetSchemas } from '@/libs/importTarget';
 import { ComparableConnection, ComparedSchema } from '@/libs/schemaComparison';
 import { useConnectionsStore } from '@/stores/connections';
-import { useWorkspacesStore } from '@/stores/workspaces';
 
 /** One of the two schemas of a comparison */
 const props = defineProps({
@@ -73,22 +71,22 @@ const props = defineProps({
    other: { type: Object as PropType<ComparedSchema>, required: true },
    connections: { type: Array as PropType<ComparableConnection[]>, required: true },
    disabled: { type: Boolean, default: false },
+   /** Of its connection, null if it's closed */
+   schemaNames: { type: Array as PropType<string[] | null>, default: null },
    isConnecting: { type: Boolean, default: false },
    error: { type: String, default: '' }
 });
 const emit = defineEmits(['change']);
 const { t } = useI18n();
 const connectionsStore = useConnectionsStore();
-const { getWorkspace } = useWorkspacesStore();
 
-const workspace = computed(() => props.value.uid ? getWorkspace(props.value.uid) : undefined);
-const isConnected = computed(() => workspace.value?.connectionStatus === 'connected');
+const isConnected = computed(() => !!props.schemaNames);
 const hasSchemas = computed(() => {
    const client = props.value.uid && connectionsStore.getConnectionByUid(props.value.uid)?.client;
    return !!client && customizations[client].schemas;
 });
 /** Of a saved tab whose connection is closed only the chosen one is known */
-const schemas = computed(() => (isConnected.value ? targetSchemas(workspace.value.structure) : [props.value.schema].filter(Boolean))
+const schemas = computed(() => (props.schemaNames ?? [props.value.schema].filter(Boolean))
    .map(name => ({ value: name, label: name })));
 const isOtherSide = (option: { value: string }) => props.other.uid === props.value.uid && props.other.schema === option.value;
 

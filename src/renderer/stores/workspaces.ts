@@ -126,6 +126,8 @@ export interface Workspace {
    client?: ClientCode;
    database?: string;
    connectionStatus: 'connected' | 'connecting' | 'disconnected' | 'failed';
+   /** Opened for something that needed it, not by the user, who has not been there yet */
+   isOpenedByApp?: boolean;
    /** The active tab: with split groups the one of the active group */
    selectedTab: string;
    /** Split editor: the tab the other group was showing */
@@ -264,8 +266,15 @@ export const useWorkspacesStore = defineStore('workspaces', {
             this.selectedWorkspace = this.workspaces.length ? this.workspaces[0].uid : 'NEW';
          else
             this.selectedWorkspace = uid;
+
+         const workspace = this.getWorkspace(uid);
+         if (workspace?.isOpenedByApp) {
+            workspace.isOpenedByApp = false;
+            useConnectionsStore().updateLastConnection(uid);
+         }
       },
-      async connectWorkspace (connection: ConnectionParams & { connString?: string }, args?: {mode?: string; signal?: AbortSignal}) {
+      /** `isAutomatic`: not opened by the user, so it's not the last one used until they go to it */
+      async connectWorkspace (connection: ConnectionParams & { connString?: string }, args?: {mode?: string; signal?: AbortSignal; isAutomatic?: boolean}) {
          this.workspaces = (this.workspaces as Workspace[]).map(workspace => workspace.uid === connection.uid
             ? {
                ...workspace,
@@ -324,7 +333,10 @@ export const useWorkspacesStore = defineStore('workspaces', {
                      return resolve(false);
                   }
                   else {
-                     connectionsStore.updateLastConnection(connection.uid);
+                     // The last one is also the one selected when none was chosen
+                     const isOpenedByApp = !!args?.isAutomatic && this.getSelected !== connection.uid;
+                     this.getWorkspace(connection.uid).isOpenedByApp = isOpenedByApp;
+                     if (!isOpenedByApp) connectionsStore.updateLastConnection(connection.uid);
 
                      const { status: versionStatus, response: versionResponse } = await Schema.getVersion(connection.uid);
                      let version: Workspace['version'] = null;
@@ -415,14 +427,15 @@ export const useWorkspacesStore = defineStore('workspaces', {
             })();
          });
       },
-      async loadSavedExtensions (uid: string) {
+      /** `sessionUid`: the open connection to load them in, if it's not the one of the workspace */
+      async loadSavedExtensions (uid: string, sessionUid = uid) {
          const saved: SavedExtension[] = useConnectionsStore().getConnectionByUid(uid)?.extensions ?? [];
          if (!saved.length) return;
 
          // The code of third parties is downloaded only when the user asks for it
          const loading = Promise.all(saved.map(async ({ name, isCommunity }) => {
-            const { status, response } = await Databases.loadExtension({ uid, name, isCommunity, canDownload: !isCommunity });
-            if (status !== 'error' || this.getWorkspace(uid)?.connectionStatus === 'disconnected') return;
+            const { status, response } = await Databases.loadExtension({ uid: sessionUid, name, isCommunity, canDownload: !isCommunity });
+            if (status !== 'error' || this.getWorkspace(sessionUid)?.connectionStatus === 'disconnected') return;
             useNotificationsStore().addNotification({
                status: 'warning',
                message: `${i18n.global.t('database.extensionFailed', { name })} ${response}`
@@ -711,6 +724,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
                breadcrumbs: {},
                loadedSchemas: new Set(),
                searchTerm: '',
+               isOpenedByApp: false,
                connectionStatus: 'disconnected'
             }
             : workspace);
