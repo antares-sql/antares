@@ -36,7 +36,7 @@ export default defineConfig({
                hookTimeout: 120_000,
                // One file at a time: DDL on the same server from parallel files deadlocks (e.g. Firebird)
                fileParallelism: false,
-               poolOptions: { forks: { singleFork: true } }
+               maxWorkers: 1
             }
          }
       ]

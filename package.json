@@ -287,7 +287,7 @@
     "ts-node": "~10.9.1",
     "typescript": "~5.8.3",
     "unzip-crx-3": "~0.2.0",
-    "vitest": "~3.2.7",
+    "vitest": "~4.1.12",
     "vue-eslint-parser": "~8.3.0",
     "webpack": "^5.101.0",
     "webpack-cli": "~4.9.1",
