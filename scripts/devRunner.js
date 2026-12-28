@@ -114,13 +114,16 @@ function startMain () {
    });
 }
 
+// Only this computer can reach the dev server, not the others of the network
+const DEV_SERVER_HOST = 'localhost';
+
 // Windows (WinNAT: Hyper-V, WSL, Docker) reserves random port ranges that can include 9080:
 // fall back to a free port assigned by the OS, which never hands out reserved ones
 function findDevServerPort (preferred = 9080) {
    const tryListen = port => new Promise((resolve, reject) => {
       const probe = net.createServer();
       probe.once('error', reject);
-      probe.listen(port, () => {
+      probe.listen(port, DEV_SERVER_HOST, () => {
          const { port: assigned } = probe.address();
          probe.close(() => resolve(assigned));
       });
@@ -142,14 +145,15 @@ async function startRenderer (callback) {
       console.log(chalk.gray(`\nWatching file changes for ${name} script...`));
    });
 
-   const server = new WebpackDevServer(compiler, {
+   const server = new WebpackDevServer({
+      host: DEV_SERVER_HOST,
       port,
       hot: true,
       client: {
          overlay: true,
          logging: 'warn'
       }
-   });
+   }, compiler);
 
    server.startCallback(err => {
       if (err) console.error(chalk.red(err));

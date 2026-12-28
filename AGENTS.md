@@ -130,7 +130,7 @@ VS Code debugging: run `npm run debug`, then the **Electron: All** compound in [
 
 ## Environment gotchas
 
-- **Node** 22.12+ (Electron 45, better-sqlite3 13, VueUse 15); `.nvmrc` and CI use 22.
+- **Node** 22.15+ (webpack-dev-server 6; Electron 45, better-sqlite3 13 and VueUse 15 need 22.12); `.nvmrc` and CI use 22.
 - **Native modules**: `better-sqlite3` is N-API with prebuilds for win/mac/linux x64+arm64, so no rebuild: no `postinstall`, `build.npmRebuild: false` (`install-app-deps` would compile it with node-gyp). No Linux `armv7l` (Electron 45 dropped it).
   - `cpu-features` (optional ssh2 dep) is aliased to `false` in main/workers webpack; if it fails to compile, delete `node_modules/cpu-features`.
   - ESM-only deps (electron-store 12, conf, pinia 4, VueUse 15, `@agentclientprotocol/sdk`) stay `externals` in main, loaded with `require()` (Node 24 supports `require(esm)`). TS uses `moduleResolution: node10` (ignores `exports`): map types exposed only there in `tsconfig.json` `paths` (like `conf`).

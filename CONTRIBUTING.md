@@ -19,7 +19,7 @@ For any other question, open a [discussion](https://github.com/antares-sql/antar
 
 ## Getting started
 
-Requirements: **Node.js 22.12+** (see `.nvmrc`) and, for integration tests, **Docker**.
+Requirements: **Node.js 22.15+** (see `.nvmrc`) and, for integration tests, **Docker**.
 
 ```console
 git clone https://github.com/antares-sql/antares.git
