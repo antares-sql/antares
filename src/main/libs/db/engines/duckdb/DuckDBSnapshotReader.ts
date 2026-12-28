@@ -55,6 +55,12 @@ export class DuckDBSnapshotReader extends SnapshotReader<DuckDBClient> {
          `
       });
       this._throwIfStopped();
+      // The catalog has the content only of the ENUM ones
+      const others = rows.types.filter(({ kind }) => kind !== 'ENUM');
+      const [texts = {}] = others.length
+         ? await this._query<Record<string, string>>(`SELECT ${others.map(({ name }, i) => `typeof(NULL::${this._client.dialect.objectRef(schema, name)}) AS t${i}`).join(', ')}`)
+         : [];
+      const typeTexts = new Map(others.map(({ name }, i) => [name, texts[`t${i}`]]));
       const macros = await this._client.getMacros(schema);
 
       const tables = new TableSet(rows.tables.map(({ name, comment }) => ({ name, comment: comment ?? undefined })));
@@ -66,7 +72,7 @@ export class DuckDBSnapshotReader extends SnapshotReader<DuckDBClient> {
          tables: tables.list,
          objects: [
             ...rows.types.map((type): SnapshotObject => filled({
-               type: 'type', name: type.name, comment: comment(type), definition: type.kind === 'ENUM' ? `ENUM (${listOf(type.labels).map(label => this._str(label)).join(', ')})` : type.kind
+               type: 'type', name: type.name, comment: comment(type), definition: type.kind === 'ENUM' ? `ENUM (${listOf(type.labels).map(label => this._str(label)).join(', ')})` : typeTexts.get(type.name) ?? type.kind
             })),
             // Not the value it starts from: the catalog has only the next one
             ...rows.sequences.map((sequence): SnapshotObject => filled({

@@ -1,19 +1,26 @@
 import { ClientCode } from 'common/interfaces/antares';
 import { DiffRename, SchemaDiff, SchemaSnapshot, SnapshotColumn, SnapshotTable } from 'common/interfaces/schemaDiff';
 
-import { isMySQL, plainName, tokenize } from './tokens';
+import { isMySQL, plainName, Token, tokenize } from './tokens';
 import { typeRisk } from './typeRisk';
 
 /** Changes some names of a text. `to` is written as it is where the old name had no quotes and the new one doesn't need them */
 export function renameNames (sql: string, client: ClientCode, names: Map<string, string>): string {
    if (!names.size) return sql;
+   const isFirebird = client === 'firebird';
+   const isAnyCase = ['mssql', 'sqlite', 'duckdb'].includes(client);
+   const all = isAnyCase ? new Map([...names].map(([from, to]) => [from.toLowerCase(), to])) : names;
+   const find = (token: Token) => {
+      const name = plainName(token);
+      return all.get(isAnyCase ? name.toLowerCase() : isFirebird && token.type === 'word' ? name.toUpperCase() : name);
+   };
    let result = '';
    let last = 0;
    for (const token of tokenize(sql, client)) {
-      const name = token.type === 'word' || token.type === 'identifier' ? names.get(plainName(token)) : undefined;
+      const name = token.type === 'word' || token.type === 'identifier' ? find(token) : undefined;
       if (name === undefined) continue;
       const [open, close] = client === 'mssql' ? ['[', ']'] : isMySQL(client) ? ['`', '`'] : ['"', '"'];
-      const isPlain = token.type === 'word' && /^[a-z_][a-z\d_]*$/.test(name);
+      const isPlain = token.type === 'word' && (isFirebird ? /^[A-Z][A-Z\d_$]*$/ : /^[a-z_][a-z\d_]*$/).test(name);
       result += sql.slice(last, token.start) + (isPlain ? name : `${open}${name.replaceAll(close, close + close)}${close}`);
       last = token.end;
    }
@@ -29,6 +36,9 @@ export interface RenamedSnapshot {
    columns: Map<string, Map<string, string>>;
 }
 
+/** Firebird has no statement for it */
+const canRenameTables = (client: ClientCode) => client !== 'firebird';
+
 /** Gives the things of the destination the names they have in the source. The changes that can't be done anymore are left out */
 export function applyRenames (target: SchemaSnapshot, source: SchemaSnapshot, renames: DiffRename[]): RenamedSnapshot {
    const result: RenamedSnapshot = { snapshot: target, tables: new Map(), columns: new Map() };
@@ -36,7 +46,7 @@ export function applyRenames (target: SchemaSnapshot, source: SchemaSnapshot, re
 
    const find = <T extends { name: string }>(list: T[], name: string) => list.find(item => item.name === name);
    const newTables = new Map<string, string>(); // By the old ones
-   for (const { from, to } of renames.filter(({ kind }) => kind === 'table')) {
+   for (const { from, to } of renames.filter(({ kind }) => kind === 'table' && canRenameTables(target.client))) {
       if (!find(target.tables, from) || find(source.tables, from) || find(target.tables, to) || !find(source.tables, to) || result.tables.has(to) || newTables.has(from)) continue;
       newTables.set(from, to);
       result.tables.set(to, from);
@@ -122,6 +132,7 @@ export function proposeRenames ({ target: { client }, objects }: Pick<SchemaDiff
       }
    }
 
+   if (!canRenameTables(client)) return proposals;
    const dropped = tables.filter(({ status }) => status === 'drop').map(({ target }) => target as SnapshotTable);
    for (const { name, source } of tables.filter(({ status }) => status === 'create')) {
       const { columns } = source as SnapshotTable;

@@ -156,7 +156,7 @@ export class PostgreSQLMigrationWriter extends MigrationWriter {
    }
 
    protected _dropForeign (table: string, { name }: SnapshotForeign) {
-      return this._alter(table, `DROP CONSTRAINT ${this._id(name)}`);
+      return [this._alter(table, `DROP CONSTRAINT ${this._id(name)}`)];
    }
 
    protected _addForeign (table: string, { name, columns, refSchema, refTable, refColumns, onUpdate, onDelete, extra = '' }: SnapshotForeign) {

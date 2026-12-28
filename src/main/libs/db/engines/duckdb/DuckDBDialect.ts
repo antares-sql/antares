@@ -29,12 +29,14 @@ export class DuckDBDialect extends QueryDialect {
     * (sales.duckdb with a schema "sales") the name of its database is needed too, as for the attached ones.
     */
    objectRef (schema: string | null | undefined, name: string) {
-      const parts = schema ? [schema, name] : [name];
-      if (schema && (this.attachedSchemas.has(schema) || this._isCatalog(schema))) {
-         const ref = this.schemaRef(schema);
-         parts.splice(0, 1, ref.catalog, ref.schema);
-      }
-      return parts.map(part => this.quoteIdentifier(part)).join('.');
+      return `${schema ? `${this.schemaName(schema)}.` : ''}${this.quoteIdentifier(name)}`;
+   }
+
+   /** Quoted, with the one of its database where it's needed */
+   schemaName (schema: string) {
+      const isAmbiguous = this.attachedSchemas.has(schema) || this._isCatalog(schema);
+      const ref = this.schemaRef(schema);
+      return (isAmbiguous ? [ref.catalog, ref.schema] : [schema]).map(part => this.quoteIdentifier(part)).join('.');
    }
 
    protected tableRef (query: antares.QueryBuilderObject) {

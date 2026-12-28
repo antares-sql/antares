@@ -88,7 +88,7 @@ export class MySQLMigrationWriter extends MigrationWriter {
    }
 
    protected _dropForeign (table: string, { name }: SnapshotForeign) {
-      return this._alter(table, [`DROP FOREIGN KEY ${this._id(name)}`]);
+      return [this._alter(table, [`DROP FOREIGN KEY ${this._id(name)}`])];
    }
 
    protected _addForeign (table: string, { name, columns, refSchema, refTable, refColumns, onUpdate, onDelete }: SnapshotForeign) {

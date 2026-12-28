@@ -18,6 +18,8 @@ export interface MigrationInput {
    /** Of the two, with the changes of name */
    diff: SchemaDiff;
    choices: MigrationChoices;
+   /** Of the connection of the destination, if there is one: it can know more names than the ones of the snapshot */
+   dialect?: QueryDialect;
 }
 
 export interface StatementRisk {
@@ -56,6 +58,8 @@ export interface TableWork {
    oldName: string;
    before: SnapshotTable;
    source: SnapshotTable;
+   /** All the chosen ones */
+   changes: DiffChange[];
    added: { column: SnapshotColumn; fill?: ColumnFill; change: DiffChange }[];
    changed: ColumnChange[];
    removed: { column: SnapshotColumn; change?: DiffChange }[];
@@ -144,9 +148,9 @@ export abstract class MigrationWriter {
    /** Told at the top of the script */
    readonly notes: string[] = [];
    private readonly _relocate: (sql: string) => string;
-   private readonly _isChosen: (key: string) => boolean;
+   protected readonly _isChosen: (key: string) => boolean;
    private readonly _fills: MigrationChoices['fills'];
-   private readonly _diff: SchemaDiff;
+   protected readonly _diff: SchemaDiff;
 
    constructor ({ source, target, diff, choices }: MigrationInput, dialect: QueryDialect) {
       this._dialect = dialect;
@@ -207,8 +211,29 @@ export abstract class MigrationWriter {
    /** A foreign key that has to step aside for something else than its columns and the key it refers to */
    protected abstract _foreignStepsAside (foreign: SnapshotForeign, work: TableWork): boolean;
 
+   /** The table is created again with its rows: its triggers go away with the old one */
+   // eslint-disable-next-line @typescript-eslint/no-unused-vars
+   protected _isRebuilt (work: TableWork): boolean {
+      return false;
+   }
+
+   /** The foreign keys of a table can only be written with it: it's created after the tables it refers to, and dropped before them (by the engine) */
+   protected readonly _hasInlineForeigns: boolean = false;
+
    /** Nothing it uses can change under it */
    protected abstract _holdsWhatItUses (object: SnapshotObject): boolean;
+
+   /** Whether an object that holds what it uses has to step aside for a change of a column */
+   // eslint-disable-next-line @typescript-eslint/no-unused-vars
+   protected _isInTheWay (object: SnapshotObject, change: ColumnChange): boolean {
+      return true;
+   }
+
+   /** Tables that nothing that holds them can use while they change */
+   protected _goneTables (): string[] {
+      return this._droppedTables.map(({ table }) => table.name);
+   }
+
    /** What an object uses, of what can go away or change */
    protected _namesOfUsed ({ definition }: SnapshotObject): TextNames {
       return this._names(definition, this._target.client === 'pg');
@@ -237,7 +262,7 @@ export abstract class MigrationWriter {
    protected abstract _dropObject (work: ObjectWork): string[];
    /** Created, replaced, or changed as it is */
    protected abstract _writeObject (work: ObjectWork): MigrationStatement[];
-   protected abstract _dropForeign (table: string, foreign: SnapshotForeign): string;
+   protected abstract _dropForeign (table: string, foreign: SnapshotForeign): string[];
    protected abstract _addForeign (table: string, foreign: SnapshotForeign): string[];
    protected abstract _dropChecks (table: string, checks: SnapshotCheck[], work: TableWork): string[];
    protected abstract _dropIndexes (table: string, indexes: SnapshotIndex[], work: TableWork): string[];
@@ -373,6 +398,7 @@ export abstract class MigrationWriter {
          oldName: isRenamed ? object.targetName : before.name,
          before,
          source: object.source ? withJsonType(object.source as SnapshotTable, this._source.client) : before,
+         changes: chosen,
          added: [],
          changed: [],
          removed: [],
@@ -449,7 +475,7 @@ export abstract class MigrationWriter {
       if (types.size) {
          for (const work of this._tables) {
             for (const column of work.before.columns) {
-               if (work.removed.some(removed => removed.column.name === column.name) || ![...this._names(column.type, true).objects].some(name => types.has(name))) continue;
+               if (work.removed.some(removed => removed.column.name === column.name) || ![...this._names(column.type, this._target.client !== 'firebird').objects].some(name => types.has(name))) continue;
                const existing = work.changed.find(({ before }) => before.name === column.name);
                if (existing) existing.isRetyped = true;
                else work.changed.push({ before: column, after: column, oldName: column.name, isReplaced: false, isRetyped: true });
@@ -467,7 +493,8 @@ export abstract class MigrationWriter {
                for (const column of work.before.columns) {
                   const name = this._fold(column.name);
                   const existing = work.changed.find(({ before }) => before.name === column.name);
-                  if (!column.generated || existing?.isReplaced || work.removed.some(removed => removed.column.name === column.name) || !this._uses(column.generated.expression, blocking)) continue;
+                  // The values of the ones that are not computed anymore have to stay: the server refuses what it can't do
+                  if (!column.generated || existing?.isReplaced || (existing && !existing.after.generated) || work.removed.some(removed => removed.column.name === column.name) || !this._uses(column.generated.expression, blocking)) continue;
                   if (existing) existing.isReplaced = true;
                   else work.changed.push({ before: column, after: column, oldName: column.name, isReplaced: true });
                   work.disturbed.add(name);
@@ -512,30 +539,76 @@ export abstract class MigrationWriter {
    private _objectsStepAside () {
       const gone = new Set([
          ...this._replacedTypes().map(name => this._fold(name)),
-         ...this._droppedTables.map(({ table }) => this._fold(table.name)),
+         ...this._goneTables().map(name => this._fold(name)),
          ...this._objects.filter(({ isReplaced, before, after }) => isReplaced || (before && !after)).map(({ before }) => this._fold(before.name))
       ]);
       const disturbed = this._tables.map(work => ({
          table: [work.name, work.oldName].map(name => this._fold(name)),
-         columns: [...work.disturbed, ...work.removed.map(({ column }) => this._fold(column.name)), ...work.changed.filter(({ after }) => work.disturbed.has(this._fold(after.name))).map(({ oldName }) => this._fold(oldName))]
-      })).filter(({ columns }) => columns.length);
-      const candidates = this._objects.filter(({ before, after, isReplaced }) => before && after && !isReplaced && this._holdsWhatItUses(before))
+         isRebuilt: this._isRebuilt(work),
+         removed: work.removed.map(({ column }) => this._fold(column.name)),
+         changed: work.changed.filter(({ after }) => work.disturbed.has(this._fold(after.name)))
+      })).filter(({ isRebuilt, removed, changed }) => isRebuilt || removed.length || changed.length);
+      const columnsOf = ({ removed, changed }: typeof disturbed[number], object: SnapshotObject) =>
+         [...removed, ...changed.filter(change => this._isInTheWay(object, change)).flatMap(({ after, oldName }) => [this._fold(after.name), this._fold(oldName)])];
+      const isOfRebuilt = ({ table }: SnapshotObject) => !!table && disturbed.some(other => other.isRebuilt && other.table.includes(this._fold(table)));
+      // A view takes its triggers away with it, everywhere
+      const views = new Set(this._objects.filter(({ type, before }) => before && VIEW_TYPES.includes(type)).map(({ before }) => this._fold(before.name)));
+      const isOfView = ({ table }: SnapshotObject) => !!table && views.has(this._fold(table));
+      const candidates = this._objects.filter(({ before, after, isReplaced }) => before && after && !isReplaced && (this._holdsWhatItUses(before) || isOfRebuilt(before) || isOfView(before)))
          .map(work => ({ work, names: this._namesOfUsed(work.before) }));
-      const renamedTables = new Map(this._tables.filter(({ name, oldName }) => name !== oldName).map(({ name, oldName }) => [oldName, name]));
 
       for (let isChanged = true; isChanged;) {
          isChanged = false;
          for (const { work, names } of candidates) {
             if (work.isReplaced) continue;
-            const isInTheWay = [...names.objects].some(name => gone.has(name)) || (work.before.table && gone.has(this._fold(work.before.table))) ||
-               disturbed.some(({ table, columns }) => (table.some(name => names.objects.has(name)) || table.includes(this._fold(work.before.table ?? ''))) && columns.some(column => names.all.has(column)));
+            const isInTheWay = isOfRebuilt(work.before) || [...names.objects].some(name => gone.has(name)) || (work.before.table && gone.has(this._fold(work.before.table))) ||
+               disturbed.some(item => (item.table.some(name => names.objects.has(name)) || item.table.includes(this._fold(work.before.table ?? ''))) &&
+                  columnsOf(item, work.before).some(column => names.all.has(column)));
             if (!isInTheWay) continue;
             work.isReplaced = true;
-            if (!work.object) work.after = { ...work.before, definition: renameNames(work.before.definition, this._target.client, renamedTables) };
+            if (!work.object) work.after = { ...work.before, definition: renameNames(work.before.definition, this._target.client, this._newNamesIn(work.before, names)) };
             gone.add(this._fold(work.before.name));
             isChanged = true;
          }
       }
+   }
+
+   /** New names of the tables and of the columns that a text uses. Not the ones that can be of another table */
+   private _newNamesIn ({ table }: SnapshotObject, names: TextNames): Map<string, string> {
+      const newNames = new Map(this._tables.filter(({ name, oldName }) => name !== oldName).map(({ name, oldName }) => [oldName, name]));
+      const used = this._tables.filter(({ name, oldName }) => [name, oldName].some(item => names.objects.has(this._fold(item)) || item === table));
+      const allColumns = used.flatMap(({ before }) => before.columns.map(({ name }) => name));
+      for (const { changed } of used)
+         for (const { oldName, after } of changed) if (oldName !== after.name && !allColumns.includes(oldName)) newNames.set(oldName, after.name);
+      return newNames;
+   }
+
+   /** A table as it is after its changes, for the engines that write it as a whole */
+   protected _finalTable ({ name, before, source, added, changed, removed, properties, dropIndexes, addIndexes, dropForeigns, addForeigns, dropChecks, addChecks }: TableWork): SnapshotTable {
+      const has = (property: string) => properties.some(other => other.name === property);
+      const order = source.columns.map(column => this._fold(column.name));
+      let columns = before.columns
+         .filter(column => !removed.some(other => other.column.name === column.name))
+         .map(column => changed.find(({ after }) => after.name === column.name)?.after ?? column);
+      for (const { column } of added) {
+         const before = order.slice(0, order.indexOf(this._fold(column.name)));
+         const previous = before.reverse().find(other => columns.some(({ name }) => this._fold(name) === other));
+         columns.splice(previous === undefined ? 0 : columns.findIndex(({ name }) => this._fold(name) === previous) + 1, 0, column);
+      }
+      if (has('columnOrder')) {
+         const position = (column: SnapshotColumn) => order.includes(this._fold(column.name)) ? order.indexOf(this._fold(column.name)) : Infinity;
+         columns = columns.map(column => ({ column, at: position(column) })).sort((a, b) => a.at === b.at ? 0 : a.at - b.at).map(({ column }) => column);
+      }
+      const names = Object.keys({ ...before.properties, ...source.properties });
+      return {
+         name,
+         columns,
+         indexes: [...before.indexes.filter(index => !dropIndexes.includes(index)), ...addIndexes],
+         foreigns: [...before.foreigns.filter(foreign => !dropForeigns.includes(foreign)), ...addForeigns],
+         checks: [...before.checks.filter(check => !dropChecks.includes(check)), ...addChecks],
+         comment: has('comment') ? source.comment : before.comment,
+         properties: Object.fromEntries(names.map(key => [key, (has(key) ? source : before).properties?.[key]]).filter(([, value]) => value !== undefined))
+      };
    }
 
    // Statements
@@ -550,7 +623,7 @@ export abstract class MigrationWriter {
    }
 
    /** Dropped before the tables change. The routines only if they are in the way: the tables can use them */
-   private _droppedFirst (): ObjectWork[] {
+   protected _droppedFirst (): ObjectWork[] {
       const dropped = this._objects.filter(({ type, before, after, isReplaced }) =>
          before && (isReplaced || (!after && (LAST_TYPES.includes(type) || VIEW_TYPES.includes(type) || type === 'procedure'))));
       const names = new Set(dropped.map(({ before }) => this._fold(before.name)));
@@ -579,9 +652,9 @@ export abstract class MigrationWriter {
       const droppedNames = new Set(this._droppedTables.map(({ table }) => this._fold(table.name)));
       for (const { table } of this._droppedTables) {
          for (const foreign of table.foreigns)
-            if (droppedNames.has(this._fold(foreign.refTable)) && foreign.refTable !== table.name) statements.push(this._dropForeign(table.name, foreign));
+            if (droppedNames.has(this._fold(foreign.refTable)) && foreign.refTable !== table.name) statements.push(...this._dropForeign(table.name, foreign));
       }
-      for (const { oldName, dropForeigns } of this._tables) statements.push(...dropForeigns.map(foreign => this._dropForeign(oldName, foreign)));
+      for (const { oldName, dropForeigns } of this._tables) statements.push(...dropForeigns.flatMap(foreign => this._dropForeign(oldName, foreign)));
       for (const work of this._tables) statements.push(...this._dropChecks(work.oldName, work.dropChecks, work), ...this._dropIndexes(work.oldName, work.dropIndexes, work));
       return [...risky, ...statements.map(sql => ({ sql }))];
    }
@@ -602,11 +675,15 @@ export abstract class MigrationWriter {
       });
    }
 
-   private _renameStatements (): MigrationStatement[] {
-      return this._tables.flatMap(work => [
+   protected _renameStatements (): MigrationStatement[] {
+      return this._tables.flatMap(work => this._renamesOf(work));
+   }
+
+   protected _renamesOf (work: TableWork): MigrationStatement[] {
+      return [
          ...(work.name === work.oldName ? [] : [this._renameTable(work.oldName, work.name)]),
          ...work.changed.filter(({ oldName, after }) => oldName !== after.name).map(change => this._renameColumn(work, change))
-      ]).map(sql => ({ sql }));
+      ].map(sql => ({ sql }));
    }
 
    /** What new tables and columns need, then the tables. The rest is written when the tables are complete */
@@ -615,20 +692,22 @@ export abstract class MigrationWriter {
       const objects = written.filter(({ type }) => !LAST_TYPES.includes(type));
       const nodes = [
          ...objects.map(work => ({ work, name: this._fold(work.after.name), uses: this._namesToCreate(work.after) })),
-         ...this._newTables.map(({ table }) => ({ table, name: this._fold(table.name), uses: this._tableNames(table) }))
+         ...this._newTables.map(({ table }) => ({ table, name: this._fold(table.name), uses: this._namesOfTable(table) })),
+         ...(this._hasInlineForeigns ? this._tables.filter(work => this._isRebuilt(work)).map(rebuilt => ({ rebuilt, name: this._fold(rebuilt.name), uses: this._namesOfTable(this._finalTable(rebuilt)) })) : [])
       ];
-      type Node = { name: string; uses: Set<string>; work?: ObjectWork; table?: SnapshotTable };
+      type Node = { name: string; uses: Set<string>; work?: ObjectWork; table?: SnapshotTable; rebuilt?: TableWork };
       const byName = new Map<string, Node[]>();
       for (const node of nodes as Node[]) byName.set(node.name, [...byName.get(node.name) ?? [], node]);
       const usesOf = ({ uses }: Node) => [...uses].flatMap(name => byName.get(name) ?? []);
 
       const changedTables = new Set(this._tables.flatMap(({ added, changed, addChecks, addIndexes }) =>
-         [...this._tableNames({ name: '', columns: [...added.map(({ column }) => column), ...changed.map(({ after }) => after)], indexes: addIndexes, checks: addChecks, foreigns: [] })]));
-      const early = new Set((nodes as Node[]).filter(({ work, table, name }) => table || changedTables.has(name) || !(CODE_TYPES.includes(work.type) || VIEW_TYPES.includes(work.type))));
+         [...this._namesOfTable({ name: '', columns: [...added.map(({ column }) => column), ...changed.map(({ after }) => after)], indexes: addIndexes, checks: addChecks, foreigns: [] })]));
+      const early = new Set((nodes as Node[]).filter(({ work, table, rebuilt, name }) => table || rebuilt || changedTables.has(name) || !(CODE_TYPES.includes(work.type) || VIEW_TYPES.includes(work.type))));
       for (const node of early) usesOf(node).forEach(other => early.add(other));
 
       const sorted = sortByUse(nodes as Node[], usesOf);
-      const write = ({ work, table }: Node): MigrationStatement[] => {
+      const write = ({ work, table, rebuilt }: Node): MigrationStatement[] => {
+         if (rebuilt) return this._alterTable(rebuilt);
          if (table) return this._createTable(table).map(sql => ({ sql }));
          // What it risks was told where it's dropped
          return this._writeObject(work).map(statement => ({ ...statement, risks: statement.risks ?? (work.isReplaced || !work.risk ? [] : [work.risk]) }));
@@ -641,14 +720,17 @@ export abstract class MigrationWriter {
       };
    }
 
-   /** What a table uses, but the tables of its foreign keys */
-   private _tableNames ({ columns, indexes, checks }: SnapshotTable): Set<string> {
+   /** What a table uses. The tables of its foreign keys only if they are written with it */
+   protected _namesOfTable ({ columns, indexes, checks, foreigns }: SnapshotTable): Set<string> {
       const texts = [
          ...columns.flatMap(({ type, default: value, generated }) => [type, value, generated?.expression]),
          ...indexes.flatMap(({ parts, where }) => [where, ...parts.map(({ expression }) => expression)]),
          ...checks.map(({ clause }) => clause)
       ];
-      return new Set(texts.filter(Boolean).flatMap(text => [...this._names(text).objects]));
+      return new Set([
+         ...texts.filter(Boolean).flatMap(text => [...this._names(text).objects]),
+         ...(this._hasInlineForeigns ? foreigns.map(({ refTable }) => this._fold(refTable)) : [])
+      ]);
    }
 
    /** What the triggers of a table use: they go away with it */
@@ -661,9 +743,9 @@ export abstract class MigrationWriter {
       const works = this._objects.filter(work => work.before && !work.after && !first.includes(work));
       type Node = { name: string; uses: Set<string>; write: () => MigrationStatement[] };
       const nodes: Node[] = [
-         ...this._droppedTables.map(({ table, risk }): Node => ({
+         ...(this._hasInlineForeigns ? [] : this._droppedTables).map(({ table, risk }): Node => ({
             name: this._fold(table.name),
-            uses: new Set([...this._tableNames(table), ...this._triggerNames(table.name)]),
+            uses: new Set([...this._namesOfTable(table), ...this._triggerNames(table.name)]),
             write: () => [{ sql: this._dropTable(table.name), risks: [risk] }]
          })),
          ...works.map((work): Node => ({
@@ -700,7 +782,7 @@ export abstract class MigrationWriter {
             ...this._dropGeneratedStatements(),
             ...this._renameStatements(),
             ...early,
-            ...this._tables.filter(work => this._isTouched(work)).flatMap(work => this._alterTable(work)),
+            ...this._tables.filter(work => this._isTouched(work) && !(this._hasInlineForeigns && this._isRebuilt(work))).flatMap(work => this._alterTable(work)),
             ...this._tables.flatMap(work => {
                const left = work.removed.filter(({ column }) => !this._isDroppedFirst(column, work));
                return left.length ? this._dropColumns(work.name, left) : [];

@@ -1,7 +1,7 @@
 import { ClientCode } from 'common/interfaces/antares';
 
 import { TextContext } from './normalize';
-import { isName, isSymbol, plainName, Token, tokenize } from './tokens';
+import { isName, isSymbol, isWord, plainName, Token, tokenize } from './tokens';
 
 /** Names a text can refer to. More than the ones it really does: a column can have the name of a table */
 export interface TextNames {
@@ -16,6 +16,9 @@ export const foldName = (client: ClientCode, name: string) => client === 'pg' ? 
 /** A name with its schema in a text: nextval('app.seq'), 'app.seq'::regclass */
 const QUALIFIED_TEXT = /^'(?:"((?:[^"]|"")*)"|([^."']+))\.(?:"((?:[^"]|"")*)"|([^."']+))'$/s;
 
+/** nextval('seq') */
+const PLAIN_TEXT = /^'(?:"((?:[^"]|"")*)"|([^."']+))'$/s;
+
 /** `isQualified`: the server writes the schema of every name, the ones without it are columns or aliases */
 export function namesIn (text: string, context: TextContext, isQualified: boolean): TextNames {
    const fold = (name: string) => foldName(context.client, name);
@@ -25,6 +28,10 @@ export function namesIn (text: string, context: TextContext, isQualified: boolea
    const visit = (tokens: Token[]) => tokens.forEach((token, i) => {
       if (token.type === 'body') return visit(tokenize(text.slice(token.start, token.end).replace(/^\$[^$]*\$|\$[^$]*\$$/g, ' '), context.client));
       if (token.type === 'string') {
+         if (context.client === 'duckdb' && isSymbol(tokens[i - 1], '(') && isWord(tokens[i - 2], 'nextval')) {
+            const [, quoted, plain] = PLAIN_TEXT.exec(token.text) ?? [];
+            if (quoted ?? plain) names.objects.add(fold(quoted?.replaceAll('""', '"') ?? plain));
+         }
          const [, quotedSchema, schema, quotedName, name] = QUALIFIED_TEXT.exec(token.text) ?? [];
          const found = quotedName?.replaceAll('""', '"') ?? name;
          if (found && fold(quotedSchema?.replaceAll('""', '"') ?? schema) === own) names.objects.add(fold(found));

@@ -1,4 +1,5 @@
 /** Text of the migration scripts, pinned for each engine. What they do on a server is in the integration tests */
+import customizations from 'common/customizations';
 import { ClientCode } from 'common/interfaces/antares';
 import { DiffOptions, MigrationChoices, MigrationParams, SchemaSnapshot, SnapshotColumn, SnapshotObject, SnapshotTable } from 'common/interfaces/schemaDiff';
 import { compareSchemas } from 'common/libs/schemaDiff/compareSchemas';
@@ -30,7 +31,10 @@ const params = (source: SchemaSnapshot, target: SchemaSnapshot, choices: Partial
 const TYPES: Partial<Record<ClientCode, { id: string; number: string; longer: string; text: string; method?: string; body: string }>> = {
    mysql: { id: 'int', number: 'decimal(10,2)', longer: 'decimal(12,2)', text: 'varchar(20)', method: 'BTREE', body: 'BEFORE INSERT FOR EACH ROW\nBEGIN SET NEW.id = 1; END' },
    pg: { id: 'integer', number: 'numeric(10,2)', longer: 'numeric(12,2)', text: 'character varying(20)', method: 'btree', body: 'CREATE TRIGGER tr BEFORE INSERT ON dev.orders FOR EACH ROW EXECUTE FUNCTION now_is()' },
-   mssql: { id: 'int', number: 'decimal(10,2)', longer: 'decimal(12,2)', text: 'varchar(20)', method: 'NONCLUSTERED', body: 'create trigger dev.tr on dev.orders after insert as begin select 1; end' }
+   mssql: { id: 'int', number: 'decimal(10,2)', longer: 'decimal(12,2)', text: 'varchar(20)', method: 'NONCLUSTERED', body: 'create trigger dev.tr on dev.orders after insert as begin select 1; end' },
+   sqlite: { id: 'INTEGER', number: 'NUMERIC(10,2)', longer: 'NUMERIC(12,2)', text: 'TEXT', body: 'CREATE TRIGGER tr AFTER INSERT ON orders BEGIN SELECT 1; END' },
+   duckdb: { id: 'INTEGER', number: 'DECIMAL(10,2)', longer: 'DECIMAL(12,2)', text: 'VARCHAR', body: 'AFTER INSERT\nFOR EACH STATEMENT INSERT INTO lines (id) VALUES (1)' },
+   firebird: { id: 'INTEGER', number: 'NUMERIC(10, 2)', longer: 'NUMERIC(8, 2)', text: 'VARCHAR(20)', method: 'ASCENDING', body: 'BEFORE INSERT POSITION 0\nAS BEGIN NEW."id" = 1; END' }
 };
 
 describe.each(Object.keys(TYPES) as ClientCode[])('script for %s', client => {
@@ -40,7 +44,15 @@ describe.each(Object.keys(TYPES) as ClientCode[])('script for %s', client => {
       columns: [column('id', id, { nullable: false }), column('total', total), ...more],
       indexes: [primary, { name: 'by_total', type: 'INDEX', method, parts: [{ column: 'total' }] }]
    });
-   const view = (schema: string, sql: string) => client === 'mssql' ? `CREATE VIEW ${schema}.totals AS ${sql}` : sql;
+   const view = (schema: string, sql: string) => {
+      const [bare, columns] = [sql.replace(`${schema}.`, ''), /SELECT (.*) FROM/.exec(sql)[1]];
+      switch (client) {
+         case 'mssql': return `CREATE VIEW ${schema}.totals AS ${sql}`;
+         case 'sqlite': return `CREATE VIEW totals AS ${bare}`;
+         case 'firebird': return `(${columns}) AS ${bare}`;
+         default: return sql;
+      }
+   };
    const source = snapshot(client, 'dev', [
       orders(longer, [column('phone', text), column('code', text, { nullable: false })]),
       { ...table('lines', { columns: [column('id', id, { nullable: false }), column('order_id', id)], indexes: [primary], comment: 'it\'s' }), foreigns: [foreign('to_order', ['order_id'], 'orders')] }
@@ -56,7 +68,7 @@ describe.each(Object.keys(TYPES) as ClientCode[])('script for %s', client => {
    it('is this one', async () => {
       const script = await migrationScript(wanted, date);
       expect(script).toMatchSnapshot();
-      expect(script).not.toMatch(/^DROP TABLE t/m); // The end of a line in a name doesn't end the comment
+      expect(script).not.toMatch(/^DROP TABLE t \(/m); // The end of a line in a name doesn't end the comment
    });
 
    it('is refused without what it needs, or with nothing in it', async () => {
@@ -68,7 +80,10 @@ describe.each(Object.keys(TYPES) as ClientCode[])('script for %s', client => {
 
 it('is not written for an engine that doesn\'t have it yet', async () => {
    const [source, target] = ['a', 'b'].map(name => snapshot('sqlite', name, []));
-   await expect(migrationScript(params(source, target), date)).rejects.toThrow('not available');
+   customizations.sqlite.schemaMigration = false;
+   await expect(migrationScript(params(source, target), date)).rejects.toThrow('not available').finally(() => {
+      customizations.sqlite.schemaMigration = true;
+   });
 });
 
 it('needs the connection of the destination', async () => {

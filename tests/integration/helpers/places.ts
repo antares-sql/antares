@@ -51,6 +51,7 @@ export async function openPlace (engine: ReturnType<typeof getTestEngines>[numbe
             await new Promise<void>((resolve, reject) => firebird.create(params, (err, db) => err ? reject(err) : db.detach(() => resolve())));
             place.client = createClient({ client: 'firebird', uid: name, params: params as never, poolSize: 1 });
             await place.client.connect();
+            await place.client.loadServerVersion();
          },
          close: async () => {
             await place.client?.destroy();

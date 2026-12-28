@@ -1,5 +1,119 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`script for duckdb > is this one 1`] = `
+"-- Migration script written by Antares SQL
+-- Source: dev (DuckDB 16)
+-- Destination, changed by this script: shop DROP TABLE t (DuckDB 16)
+-- Date: 2026-01-02 03:04
+
+USE "shop";
+BEGIN TRANSACTION;
+
+CREATE TEMP TABLE "Antares_copy_orders" AS
+SELECT "id", "total", "tel" AS "phone" FROM "shop"."orders";
+
+-- LOSES DATA (old): the table is deleted with its rows
+DROP TABLE "shop"."old";
+
+DROP TABLE "shop"."orders";
+
+DROP VIEW "shop"."totals";
+
+CREATE TABLE "shop"."orders" (
+   "id" INTEGER NOT NULL,
+   "total" DECIMAL(12,2),
+   "phone" VARCHAR,
+   "code" VARCHAR NOT NULL,
+   PRIMARY KEY ("id")
+);
+
+INSERT INTO "shop"."orders" ("id", "total", "phone", "code")
+SELECT "id", CAST("total" AS DECIMAL(12,2)), "phone", '?' FROM temp."Antares_copy_orders";
+
+DROP TABLE temp."Antares_copy_orders";
+
+CREATE INDEX "by_total" ON "shop"."orders" ("total");
+
+CREATE TABLE "shop"."lines" (
+   "id" INTEGER NOT NULL,
+   "order_id" INTEGER,
+   PRIMARY KEY ("id"),
+   FOREIGN KEY ("order_id") REFERENCES "shop"."orders" ("id")
+);
+
+COMMENT ON TABLE "shop"."lines" IS 'it''s';
+
+CREATE VIEW "shop"."totals" AS SELECT total, code FROM "shop".orders;
+
+CREATE TRIGGER "tr" AFTER INSERT ON "shop"."orders" FOR EACH STATEMENT INSERT INTO lines (id) VALUES (1);
+
+COMMIT;
+"
+`;
+
+exports[`script for firebird > is this one 1`] = `
+"-- Migration script written by Antares SQL
+-- Source: dev (Firebird SQL 16)
+-- Destination, changed by this script: shop DROP TABLE t (Firebird SQL 16)
+-- Date: 2026-01-02 03:04
+-- Dropped and created again, without the permissions they had: totals
+-- Every statement is final: if one fails, the ones before it stay. Compare the schemas again to see what is left
+-- Outside Antares, run it with: isql -bail -ch UTF8 -i <file> <database>
+
+DROP VIEW "totals";
+
+DROP INDEX "by_total";
+
+ALTER TABLE "orders" ALTER COLUMN "tel" TO "phone";
+
+CREATE TABLE "lines" (
+   "id" INTEGER NOT NULL,
+   "order_id" INTEGER,
+   PRIMARY KEY ("id")
+);
+
+COMMENT ON TABLE "lines" IS 'it''s';
+
+ALTER TABLE "orders" ADD "ANTARES_NEW_COLUMN" NUMERIC(8, 2);
+
+-- Can fail (orders.total): some values can be too long
+UPDATE "orders" SET "ANTARES_NEW_COLUMN" = CAST("total" AS NUMERIC(8, 2));
+
+COMMIT;
+
+ALTER TABLE "orders" DROP "total";
+
+ALTER TABLE "orders" ALTER COLUMN "ANTARES_NEW_COLUMN" TO "total";
+
+ALTER TABLE "orders" ADD "code" VARCHAR(20);
+
+UPDATE "orders" SET "code" = '?';
+
+COMMIT;
+
+ALTER TABLE "orders" ALTER COLUMN "code" SET NOT NULL;
+
+CREATE INDEX "by_total" ON "orders" ("total");
+
+ALTER TABLE "orders" ALTER COLUMN "total" POSITION 2;
+
+-- LOSES DATA (old): the table is deleted with its rows
+DROP TABLE "old";
+
+ALTER TABLE "lines" ADD CONSTRAINT "to_order" FOREIGN KEY ("order_id") REFERENCES "orders" ("id") ON DELETE CASCADE;
+
+CREATE OR ALTER VIEW "totals" (total, code) AS SELECT total, code FROM orders;
+
+SET TERM ^ ;
+
+CREATE OR ALTER TRIGGER "tr" FOR "orders" ACTIVE BEFORE INSERT POSITION 0
+AS BEGIN NEW."id" = 1; END
+^
+
+SET TERM ; ^
+"
+`;
+
 exports[`script for mssql > is this one 1`] = `
 "-- Migration script written by Antares SQL
 -- Source: dev (SQL Server 16)
@@ -166,5 +280,69 @@ SELECT total, code FROM "shop".orders;
 CREATE TRIGGER tr BEFORE INSERT ON "shop".orders FOR EACH ROW EXECUTE FUNCTION now_is();
 
 COMMIT;
+"
+`;
+
+exports[`script for sqlite > is this one 1`] = `
+"-- Migration script written by Antares SQL
+-- Source: dev (SQLite 16)
+-- Destination, changed by this script: shop DROP TABLE t (SQLite 16)
+-- Date: 2026-01-02 03:04
+-- Outside Antares, run it with: sqlite3 -bail <database> ".read <file>"
+
+PRAGMA foreign_keys = OFF;
+BEGIN IMMEDIATE;
+
+CREATE TEMP TABLE "Antares_check" (name TEXT, "rows" INTEGER, orphans INTEGER, failed TEXT, CONSTRAINT "some rows are lost, or refer to others that don't exist" CHECK (failed IS NULL));
+
+INSERT INTO temp."Antares_check" (name, "rows", orphans) VALUES ('orders', (SELECT count(*) FROM "shop"."orders"), 0);
+
+DROP VIEW "shop"."totals";
+
+ALTER TABLE "shop"."orders" RENAME COLUMN "tel" TO "phone";
+
+PRAGMA legacy_alter_table = ON;
+
+CREATE TABLE "shop"."lines" (
+   "id" INTEGER NOT NULL,
+   "order_id" INTEGER,
+   PRIMARY KEY ("id"),
+   FOREIGN KEY ("order_id") REFERENCES "orders" ("id") ON DELETE CASCADE
+);
+
+CREATE TABLE "shop"."Antares_new_orders" (
+   "id" INTEGER NOT NULL,
+   "total" NUMERIC(12,2),
+   "phone" TEXT,
+   "code" TEXT NOT NULL,
+   PRIMARY KEY ("id")
+);
+
+INSERT INTO "shop"."Antares_new_orders" ("id", "total", "phone", "code")
+SELECT "id", "total", "phone", '?' FROM "shop"."orders";
+
+DROP TABLE "shop"."orders";
+
+ALTER TABLE "shop"."Antares_new_orders" RENAME TO "orders";
+
+CREATE INDEX "shop"."by_total" ON "orders" ("total");
+
+-- LOSES DATA (old): the table is deleted with its rows
+DROP TABLE "shop"."old";
+
+CREATE VIEW "shop"."totals" AS SELECT total, code FROM orders;
+
+CREATE TRIGGER "shop"."tr" AFTER INSERT ON orders BEGIN SELECT 1; END;
+
+PRAGMA legacy_alter_table = OFF;
+
+DELETE FROM temp."Antares_check" WHERE name = 'orders' AND "rows" <= (SELECT count(*) FROM "shop"."orders");
+
+UPDATE OR ROLLBACK temp."Antares_check" SET failed = name;
+
+DROP TABLE temp."Antares_check";
+
+COMMIT;
+PRAGMA foreign_keys = ON;
 "
 `;

@@ -1,8 +1,8 @@
-import { SnapshotObject } from 'common/interfaces/schemaDiff';
+import { SnapshotObject, SnapshotTable } from 'common/interfaces/schemaDiff';
 
 import type { SQLiteClient } from '../../../clients/SQLiteClient';
 import { filled, noticesOf, SnapshotContent, SnapshotReader, TableSet, words } from '../../core/SnapshotReader';
-import { findAutoIncrementColumn, parseGeneratedColumns, parseIndexParts, parseIndexWhere, parseTableDefinition } from './SQLiteParsers';
+import { conflictKey, findAutoIncrementColumn, parseGeneratedColumns, parseIndexParts, parseIndexWhere, parseTableDefinition, TableDetails } from './SQLiteParsers';
 
 interface SQLiteRows {
    objects: { type: string; name: string; tab: string; sql: string | null };
@@ -63,7 +63,13 @@ export class SQLiteSnapshotReader extends SnapshotReader<SQLiteClient> {
       for (const column of rows.columns) columnsOf.set(column.tab, [...columnsOf.get(column.tab) ?? [], column]);
       const primaryKey = (table: string) => (columnsOf.get(table) ?? []).filter(({ pk }) => Number(pk)).sort((a, b) => Number(a.pk) - Number(b.pk)).map(({ name }) => name);
       const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-      const deferrals = new Map<string, string[]>();
+      const detailsOf = new Map<string, TableDetails>();
+      /** ABORT is what it does anyway */
+      const conflict = (table: string, ...key: Parameters<typeof conflictKey>) => detailsOf.get(table).conflicts[conflictKey(...key)]?.replace('ON CONFLICT ABORT', '') || undefined;
+      const modifiersOf = (table: SnapshotTable, { col, desc, coll }: SQLiteRows['indexes']) => {
+         const collation = table.columns.find(column => column.name === col)?.collation ?? 'BINARY';
+         return words(!sameName(coll, collation) && `COLLATE ${coll}`, Number(desc) && 'DESC') || undefined;
+      };
 
       for (const table of tables.list) {
          const sql = sources.get(table.name);
@@ -71,7 +77,7 @@ export class SQLiteSnapshotReader extends SnapshotReader<SQLiteClient> {
          const details = parseTableDefinition(sql);
          const generated = parseGeneratedColumns(sql);
          const autoIncrement = findAutoIncrementColumn(sql, columns);
-         deferrals.set(table.name, details.deferrals);
+         detailsOf.set(table.name, details);
          table.columns.push(...columns.filter(({ hidden }) => Number(hidden) !== HIDDEN).map(column => filled({
             name: column.name,
             type: column.type,
@@ -79,11 +85,25 @@ export class SQLiteSnapshotReader extends SnapshotReader<SQLiteClient> {
             default: column.value ?? undefined,
             autoIncrement: column.name === autoIncrement ? 'AUTOINCREMENT' : undefined,
             generated: Number(column.hidden) ? { expression: generated[column.name] ?? '', stored: Number(column.hidden) === 3 } : undefined,
-            collation: details.collations[column.name]
+            collation: details.collations[column.name],
+            extra: Number(column.notnull) && conflict(table.name, 'NOT NULL', [column.name]) ? `NOT NULL ${conflict(table.name, 'NOT NULL', [column.name])}` : undefined
          })));
          table.checks.push(...details.checks);
          const key = primaryKey(table.name);
-         if (key.length) table.indexes.push({ name: '', type: 'PRIMARY', parts: key.map(column => ({ column })), isConstraint: true });
+         // The one that is the number of the row has no index
+         const parts = rows.indexes.filter(({ tab, origin }) => tab === table.name && origin === 'pk');
+         if (key.length) {
+            table.indexes.push({
+               name: '',
+               type: 'PRIMARY',
+               parts: key.map(column => {
+                  const part = parts.find(({ col }) => col === column);
+                  return filled({ column, modifiers: part && modifiersOf(table, part) });
+               }),
+               isConstraint: true,
+               ...filled({ extra: conflict(table.name, 'PRIMARY', key) })
+            });
+         }
       }
 
       const indexSources = new Map(rows.objects.filter(({ type }) => type === 'index').map(({ name, sql }) => [name, sql]));
@@ -94,16 +114,14 @@ export class SQLiteSnapshotReader extends SnapshotReader<SQLiteClient> {
          table.indexes.push(filled({
             name,
             type: Number(isUnique) ? 'UNIQUE' : 'INDEX',
-            parts: group.map(({ col, cid, desc, coll }, i) => {
-               const collation = table.columns.find(column => column.name === col)?.collation ?? 'BINARY';
-               return filled({
-                  column: Number(cid) >= 0 ? col : undefined,
-                  expression: Number(cid) >= 0 ? undefined : written[i] ?? 'rowid',
-                  modifiers: words(!sameName(coll, collation) && `COLLATE ${coll}`, Number(desc) && 'DESC') || undefined
-               });
-            }),
+            parts: group.map((part, i) => filled({
+               column: Number(part.cid) >= 0 ? part.col : undefined,
+               expression: Number(part.cid) >= 0 ? undefined : written[i] ?? 'rowid',
+               modifiers: modifiersOf(table, part)
+            })),
             where: sql ? parseIndexWhere(sql) ?? undefined : undefined,
-            isConstraint: origin === 'u' || undefined
+            isConstraint: origin === 'u' || undefined,
+            extra: origin === 'u' ? conflict(table.name, 'UNIQUE', group.map(({ col }) => col)) : undefined
          }));
       });
 
@@ -112,7 +130,7 @@ export class SQLiteSnapshotReader extends SnapshotReader<SQLiteClient> {
          const [first] = group;
          // Without columns it's the primary key of the other table
          const refColumns = first.refCol === null ? primaryKey([...columnsOf.keys()].find(name => sameName(name, first.refTable)) ?? '') : group.map(({ refCol }) => refCol);
-         const written = deferrals.get(table.name);
+         const written = detailsOf.get(table.name).deferrals;
          table.foreigns.push({
             name: '',
             ...filled({

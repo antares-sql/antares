@@ -19,9 +19,20 @@ describe('names in a text', () => {
       expect(renameNames('[a] > 0', 'mssql', new Map([['a', 'b]c']]))).toBe('[b]]c] > 0');
       expect(renameNames('`a` > 0', 'mysql', new Map([['a', 'b']]))).toBe('`b` > 0');
    });
+   it('are found in the case that the engine gives them', () => {
+      expect(renameNames('Old_a > "Old_a"', 'firebird', new Map([['OLD_A', 'B']]))).toBe('B > "Old_a"');
+      expect(renameNames('OLD_A > 0', 'firebird', new Map([['OLD_A', 'b']]))).toBe('"b" > 0');
+      expect(renameNames('OLD_A > 0', 'duckdb', new Map([['old_a', 'b']]))).toBe('b > 0');
+   });
 });
 
 describe('changes of name', () => {
+   it('are only of columns in Firebird, where a table can\'t have another name', () => {
+      const [source, target] = ['A', 'B'].map(name => schema('', [table(name)], { client: 'firebird' }));
+      expect(applyRenames(target, source, [{ kind: 'table', from: 'B', to: 'A' }]).tables.size).toBe(0);
+      expect(proposeRenames(compareSchemas(source, target))).toEqual([]);
+   });
+
    const rename: DiffRename = { kind: 'column', table: 't', from: 'old', to: 'new' };
    const before = schema('dst', [
       table('t', {

@@ -6,10 +6,11 @@ import { migrationItems } from 'common/libs/schemaDiff/migrationItems';
 import { applyRenames } from 'common/libs/schemaDiff/renames';
 
 import { DatabaseClient } from '../db/core/contracts';
+import { QueryDialect } from '../db/core/QueryDialect';
 import { loadEngine, loadScriptEngine } from '../db/EngineRegistry';
 
 /** Script for a destination that is still the one of the comparison */
-export async function migrationScript ({ snapshots: { source, target }, options, choices, labels }: Pick<MigrationParams, 'snapshots' | 'options' | 'choices' | 'labels'>, date: Date): Promise<string> {
+export async function migrationScript ({ snapshots: { source, target }, options, choices, labels }: Pick<MigrationParams, 'snapshots' | 'options' | 'choices' | 'labels'>, date: Date, dialect?: QueryDialect): Promise<string> {
    if (!customizations[target.client].schemaMigration) throw new Error(`Migration scripts for ${clientNames.get(target.client) ?? target.client} are not available`);
 
    const diff = compareSchemas(source, target, options, choices.renames);
@@ -19,7 +20,7 @@ export async function migrationScript ({ snapshots: { source, target }, options,
    if (missing) throw new Error(`"${items.get(missing).change?.name ?? items.get(missing).object.name}" needs something that is not selected`);
 
    const { createMigrationWriter } = await loadScriptEngine(target.client);
-   const writer = createMigrationWriter({ source, target, diff, choices: { ...choices, selected } });
+   const writer = createMigrationWriter({ source, target, diff, choices: { ...choices, selected }, dialect });
    if (!writer.statements.length) throw new Error('There is nothing to change');
    const pad = (value: number) => String(value).padStart(2, '0');
    const server = ({ client, version }: SchemaSnapshot) => `${clientNames.get(client) ?? client} ${version}`.trim();
@@ -62,5 +63,5 @@ export async function writeMigration (client: DatabaseClient, params: MigrationP
       await client.destroyConnectionToCommit(tabUid);
    }
    const changed = changedObjects(params, current);
-   return changed.length ? { changed } : { script: await migrationScript({ ...params, snapshots: { ...params.snapshots, target: current } }, date) };
+   return changed.length ? { changed } : { script: await migrationScript({ ...params, snapshots: { ...params.snapshots, target: current } }, date, client.dialect) };
 }

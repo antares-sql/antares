@@ -52,7 +52,8 @@ export async function migrate (source: Side, target: Side, wanted: Wanted = {}) 
    if (wanted.hasBlocked) expect(blocked).not.toEqual([]);
    else expect(blocked.join(', ')).toBe('');
    const ofSource = new RegExp(`(?<![\\w.])[\\["\`]?${source.schema}[\\]"\`]?\\.`);
-   expect(removeComments(script, target.client._client).split('\n').filter(line => !/_addextendedproperty/.test(line) && ofSource.test(line)).join('\n')).toBe('');
+   // SQLite: `main` in every file
+   if (source.schema !== target.schema) expect(removeComments(script, target.client._client).split('\n').filter(line => !/_addextendedproperty/.test(line) && ofSource.test(line)).join('\n')).toBe('');
    await runScript(target, script);
    return script;
 }

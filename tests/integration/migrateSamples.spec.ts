@@ -1,5 +1,6 @@
 /** Migration scripts of the sample databases (`npm run test:db:samples`): they create a schema like them, change it and empty it */
-import { SAMPLE_SQLSERVER_DATABASES } from 'common/libs/testConnections';
+import { getSampleDuckdbFiles, getSampleFirebirdDatabase, getSampleSqliteFiles, SAMPLE_SQLSERVER_DATABASES } from 'common/libs/testConnections';
+import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import customizations from '../../src/common/customizations';
@@ -21,14 +22,30 @@ for (const engine of getTestEngines().filter(({ name }) => customizations[name].
          target = await openPlace(engine, 'it_mig_sample');
          empty = await openPlace(engine, 'it_mig_empty');
          await empty.reset();
-         if (engine.name === 'mssql') {
+         const open = async (params: object) => {
+            const client = createClient({ client: engine.name, uid: 'sample', params: params as never, poolSize: 2 });
+            if (!await client.connect().then(() => true, () => false)) return null;
+            await client.loadServerVersion();
+            return client;
+         };
+         if (engine.name === 'sqlite' || engine.name === 'duckdb') {
+            for (const databasePath of engine.name === 'sqlite' ? getSampleSqliteFiles() : getSampleDuckdbFiles()) {
+               const client = await open({ databasePath, readonly: true });
+               // The views of `reports` are on the tables of another schema
+               const schemas = engine.name === 'sqlite' ? ['main'] : (await client.getStructure(new Set()) as { name: string }[]).map(({ name }) => name).filter(name => name !== 'reports');
+               samples.push(...schemas.map(schema => ({ client, schema })));
+            }
+         }
+         else if (engine.name === 'firebird') {
+            const client = await open({ ...await empty.client.getDbConfig(), database: getSampleFirebirdDatabase() });
+            if (client) samples.push({ client, schema: path.posix.basename(getSampleFirebirdDatabase()) });
+         }
+         else if (engine.name === 'mssql') {
             const params = await target.client.getDbConfig();
             // The two schemas of AdventureWorksLT need each other
             for (const database of SAMPLE_SQLSERVER_DATABASES.filter(name => name !== 'AdventureWorksLT')) {
-               const client = createClient({ client: 'mssql', uid: database, params: { ...params, database } as never, poolSize: 2 });
-               if (!await client.connect().then(() => true, () => false)) continue;
-               await client.loadServerVersion();
-               samples.push({ client, schema: 'dbo' });
+               const client = await open({ ...params, database });
+               if (client) samples.push({ client, schema: 'dbo' });
             }
          }
          else {

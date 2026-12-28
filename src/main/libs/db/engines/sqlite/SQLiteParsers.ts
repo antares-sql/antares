@@ -157,11 +157,16 @@ export interface TableDetails {
    checks: { name: string; clause: string }[];
    /** When each foreign key is checked, in the order they are written: empty if it's not told */
    deferrals: string[];
+   /** What a constraint does with a row that breaks it (`ON CONFLICT ...`), by `conflictKey()`: only the ones written */
+   conflicts: Record<string, string>;
 }
+
+/** Identifies a constraint by its columns */
+export const conflictKey = (kind: 'NOT NULL' | 'PRIMARY' | 'UNIQUE', columns: string[]) => JSON.stringify([kind, ...columns.map(name => name.toLowerCase())]);
 
 /** What of a CREATE TABLE statement the pragmas don't tell */
 export function parseTableDefinition (statement: string | null): TableDetails {
-   const details: TableDetails = { collations: {}, checks: [], deferrals: [] };
+   const details: TableDetails = { collations: {}, checks: [], deferrals: [], conflicts: {} };
 
    for (const { text, masked } of listItems(statement ?? '')) {
       // What is inside the parentheses of the item is not a clause of it
@@ -184,6 +189,11 @@ export function parseTableDefinition (statement: string | null): TableDetails {
 
       for (const reference of outside.split(/\bREFERENCES\b/i).slice(1))
          details.deferrals.push(/\b(?:NOT\s+)?DEFERRABLE\b(?:\s+INITIALLY\s+(?:DEFERRED|IMMEDIATE))?/i.exec(reference)?.[0].replace(/\s+/g, ' ').toUpperCase() ?? '');
+
+      for (const { 0: found, 1: kind, 2: list, 3: action, index } of outside.matchAll(/\b(NOT\s+NULL|PRIMARY\s+KEY|UNIQUE)\b\s*(\(\s*\))?(?:\s*(?:ASC|DESC)\b)?\s*ON\s+CONFLICT\s+(\w+)/gi)) {
+         const columns = list ? listItems(text.slice(index, index + found.length)).map(item => itemName(item.text)) : [itemName(text)];
+         details.conflicts[conflictKey(/^NOT/i.test(kind) ? 'NOT NULL' : /^P/i.test(kind) ? 'PRIMARY' : 'UNIQUE', columns)] = `ON CONFLICT ${action.toUpperCase()}`;
+      }
    }
    return details;
 }

@@ -233,6 +233,6 @@ export async function runIn (place: Place, engine: EngineName, statements: strin
    for (const sql of statements) {
       await place.client.raw(sql
          .replace(/(?<!\$)\$(?=[a-z"`[])/gi, () => isBare ? '' : `${place.client.dialect.quoteIdentifier(place.schema)}.`)
-         .replace(/@(?=free|twice)/g, () => `${place.schema}.`), { split: false, ...(engine === 'duckdb' ? { schema: place.schema } : {}) });
+         .replace(/@(?=free|twice|other)/g, () => `${place.schema}.`), { split: false, ...(engine === 'duckdb' ? { schema: place.schema } : {}) });
    }
 }

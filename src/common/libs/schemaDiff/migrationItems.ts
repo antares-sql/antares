@@ -3,8 +3,10 @@ import {
    DiffChange, DiffItem, DiffObject, SchemaDiff, SnapshotCheck, SnapshotColumn, SnapshotForeign, SnapshotIndex, SnapshotObject, SnapshotTable
 } from 'common/interfaces/schemaDiff';
 
+import { canAlterType } from './firebirdTypes';
 import { foldName, namesIn, TextNames } from './names';
 import { TextContext } from './normalize';
+import { isSelfReference, rebuiltTables } from './rebuiltTables';
 import { isMySQL } from './tokens';
 
 /** `notScriptable`: no statement does it. `needsOther`: it needs something that can't be done */
@@ -38,15 +40,21 @@ export const isRenamed = ({ kind, properties }: DiffChange) => ['column', 'table
 const FIXED_PROPERTIES: Partial<Record<ClientCode, string[]>> = {
    mysql: ['versioning'],
    pg: ['partitioned', 'columnOrder'],
-   mssql: ['temporal', 'inMemory', 'columnOrder']
+   mssql: ['temporal', 'inMemory', 'columnOrder'],
+   firebird: ['temporary', 'externalFile']
 };
 
 /** The options of a sequence of SQL Server that ALTER SEQUENCE changes: another start would number the rows again */
 const fixedSequence = (definition: string) => /^AS .*? START WITH \S+/.exec(definition)?.[0];
 
-const isNotScriptable = (client: ClientCode, { type, status, source, target }: DiffObject, change?: DiffChange): boolean => {
+/** ALTER SEQUENCE of Firebird changes the rest, but a start only together with the next value */
+const startOf = (sequence: DiffObject['source']) => /^START WITH \S+/.exec((sequence as SnapshotObject).definition)?.[0];
+
+const isNotScriptable = (client: ClientCode, { type, status, name: tableName, source, target, properties }: DiffObject, change?: DiffChange): boolean => {
    const fixed = FIXED_PROPERTIES[client] ?? [];
    if (!change) {
+      if (client === 'duckdb') return type === 'sequence' && status === 'change' && properties.some(({ name }) => name !== 'comment');
+      if (client === 'firebird') return type === 'sequence' && status === 'change' && startOf(source) !== startOf(target);
       if (type === 'table' && status === 'create') return Object.keys((source as SnapshotTable).properties ?? {}).some(name => fixed.includes(name));
       if (type !== 'sequence' || status === 'drop') return false;
       if (client === 'mysql') return true;
@@ -56,12 +64,17 @@ const isNotScriptable = (client: ClientCode, { type, status, source, target }: D
       case 'table': return change.properties.every(({ name }) => fixed.includes(name));
       case 'column': {
          const [before, after] = [change.target as SnapshotColumn, change.source as SnapshotColumn];
+         // The server doesn't number the rows that are already there, nor a column that wasn't numbered
+         if (client === 'firebird' && change.status === 'create') return !!after.autoIncrement;
          if (change.status !== 'change') return false;
+         if (client === 'firebird') return (before.autoIncrement ?? '') !== (after.autoIncrement ?? '') || (!!after.autoIncrement && !canAlterType(before, after));
          if (client === 'mssql' && (before.autoIncrement ?? '') !== (after.autoIncrement ?? '')) return true;
          // Its values are nowhere, or the server doesn't let them stay
          return !!before.generated && !after.generated && (client === 'mssql' || (isMySQL(client) && !before.generated.stored));
       }
       case 'index': return client === 'mssql' && change.status !== 'drop' && /^(?:XML|SPATIAL|JSON|VECTOR)/i.test((change.source as SnapshotIndex).method ?? '');
+      // The rows would have to be written again, the ones they refer to before the others: only the table editor does it
+      case 'foreign': return client === 'duckdb' && change.status !== 'drop' && isSelfReference(change.source as SnapshotForeign, tableName);
       default: return false;
    }
 };
@@ -172,6 +185,22 @@ export function migrationItems ({ source, target, objects }: SchemaDiff): Migrat
    }
 
    const byKey = new Map(items.map(item => [item.key, item]));
+   if (client === 'duckdb') {
+      const selfReferenced = new Map(objects.filter(({ type, target: before }) => type === 'table' && (before as SnapshotTable)?.foreigns.some(foreign => isSelfReference(foreign, before.name)))
+         .map(object => [fold(object.name), object]));
+      const rebuilt = selfReferenced.size ? rebuiltTables({ source, target, objects } as SchemaDiff) : undefined;
+      for (const item of rebuilt ? items : []) {
+         for (const table of [...rebuilt([item]).tables].filter(name => selfReferenced.has(name))) {
+            const object = selfReferenced.get(table);
+            const foreigns = (object.target as SnapshotTable).foreigns.filter(foreign => isSelfReference(foreign, object.name));
+            for (const foreign of foreigns) {
+               const dropped = object.changes.find(({ kind, status, target: before }) => kind === 'foreign' && status !== 'create' && before === foreign);
+               if (!dropped) item.obstacle = 'notScriptable';
+               else if (dropped !== item.change) item.needs.push(changeKey(objectKey(object), dropped));
+            }
+         }
+      }
+   }
    const add = (map: Map<string, string[]>, name: string, key: string) => map.set(name, [...map.get(name) ?? [], key]);
    /** Name of a column of a table */
    const ref = (table: string, column: string) => JSON.stringify([fold(table), fold(column)]);

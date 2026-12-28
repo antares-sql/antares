@@ -98,7 +98,7 @@ A copy can also create its destination, an SQLite or DuckDB file: `copy-schema` 
 
 ### Comparison of schemas and migration script
 
-`compare-schemas` reads the structure of two schemas (a *snapshot* each, from the `SnapshotReader` of the engine) and the window compares them with the pure code of [common/libs/schemaDiff/](src/common/libs/schemaDiff/): changing the options, saying that a column has a new name or swapping the sides needs no other reading. For the differences the user chose, `write-migration` reads the destination again, checks that its objects are still the compared ones, and writes the script with the `MigrationWriter` of the engine ([MigrationWriter.ts](src/main/libs/db/core/MigrationWriter.ts)). The script is a text for a query tab: nothing runs it but the user.
+`compare-schemas` reads the structure of two schemas (a *snapshot* each, from the `SnapshotReader` of the engine) and the window compares them with the pure code of [common/libs/schemaDiff/](src/common/libs/schemaDiff/): changing the options, saying that a column has a new name or swapping the sides needs no other reading. For the differences the user chose, `write-migration` reads the destination again, checks that its objects are still the compared ones, and writes the script with the `MigrationWriter` of the engine ([MigrationWriter.ts](src/main/libs/db/core/MigrationWriter.ts)). The script is a text for a query tab: nothing runs it but the user. SQLite and DuckDB change little of a table that is there: their scripts create it again and copy its rows.
 
 ### AI agents
 

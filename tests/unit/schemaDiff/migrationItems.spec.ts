@@ -82,6 +82,45 @@ describe('what a script can\'t do', () => {
       expect(special.map(({ key, obstacle }) => [label(key), obstacle])).toEqual([['table p', 'notScriptable'], ['table t foreign create fk', 'needsOther']]);
    });
 
+   const obstacles = (items: ReturnType<typeof migrationItems>) => items.map(({ key, obstacle }) => [label(key), obstacle]);
+
+   it('in DuckDB is another table with the rows of one that refers to itself, or of the ones it needs', () => {
+      const sequence = (definition: string): SnapshotObject => ({ type: 'sequence', name: 's', definition });
+      const tree = (foreigns = [foreign('self', ['up'], 'tree')], more: Partial<SnapshotColumn> = {}, columns: SnapshotColumn[] = []) =>
+         table('tree', { columns: [column('id'), column('up'), column('a', 'int', more), ...columns], foreigns });
+      const compare = (source: SnapshotTable[], target: SnapshotTable[]) => obstacles(itemsOf(source, target, { client: 'duckdb' }));
+      expect(compare([tree([], {}, [column('b')])], [tree([])])).toEqual([['table tree column create b', undefined]]);
+      expect(compare([tree(undefined, { default: '1' }, [column('b'), column('c', 'int', { nullable: false })])], [tree()])).toEqual([
+         ['table tree column change a', undefined], ['table tree column create b', undefined], ['table tree column create c', 'notScriptable']
+      ]);
+      expect(compare([tree(undefined, { type: 'bigint' })], [tree()])).toEqual([['table tree column change a', 'notScriptable']]);
+      expect(compare([tree()], [tree([])])).toEqual([['table tree foreign create self', 'notScriptable']]);
+      expect(compare([tree()], [])).toEqual([['table tree', undefined]]);
+      // The parent of its other foreign key
+      const other = foreign('other', ['a'], 't');
+      const both = tree([foreign('self', ['up'], 'tree'), other]);
+      expect(compare([both, table('t', { columns: [column('id', 'bigint')] })], [both, table('t')])).toEqual([['table t column change id', 'notScriptable']]);
+
+      const dropped = itemsOf([tree([], { type: 'bigint' })], [tree()], { client: 'duckdb' });
+      expect(labels(setSelected(dropped, new Set(), [keyOf(dropped, 'table tree column change a')], true).others)).toEqual(['table tree foreign drop self']);
+      expect(obstacles(itemsOf([], [], { client: 'duckdb', from: [sequence('INCREMENT 2')], to: [sequence('INCREMENT 1')] }))).toEqual([['sequence s', 'notScriptable']]);
+   });
+
+   it('in Firebird is a column numbered in another way, another kind of table or the start of a sequence', () => {
+      const identity = { autoIncrement: 'BY DEFAULT AS IDENTITY', nullable: false };
+      const sequence = (definition: string): SnapshotObject => ({ type: 'sequence', name: 'S', definition });
+      const compare = (source: SnapshotTable, target: SnapshotTable) => obstacles(itemsOf([source], [target], { client: 'firebird' }));
+      expect(compare(table('T', { columns: [column('ID', 'INTEGER', identity)] }), table('T', { columns: [column('ID', 'INTEGER', { nullable: false })] }))).toEqual([['table T column change ID', 'notScriptable']]);
+      expect(compare(table('T', { columns: [column('ID', 'BIGINT', identity)] }), table('T', { columns: [column('ID', 'INTEGER', identity)] }))).toEqual([['table T column change ID', undefined]]);
+      expect(compare(table('T', { columns: [column('ID', 'SMALLINT', identity)] }), table('T', { columns: [column('ID', 'INTEGER', identity)] }))).toEqual([['table T column change ID', 'notScriptable']]);
+      expect(compare(table('T', { columns: [column('id'), column('N', 'INTEGER', identity)] }), table('T'))).toEqual([['table T column create N', 'notScriptable']]);
+      expect(compare(table('T', { properties: { temporary: 'DELETE ROWS' } }), table('T'))).toEqual([['table T table change T', 'notScriptable']]);
+      expect(obstacles(itemsOf([table('T', { properties: { temporary: 'DELETE ROWS' } })], [], { client: 'firebird' }))).toEqual([['table T', undefined]]);
+      const change = (to: string) => obstacles(itemsOf([], [], { client: 'firebird', from: [sequence(to)], to: [sequence('START WITH 1 INCREMENT BY 1')] }));
+      expect(change('START WITH 1 INCREMENT BY 5')).toEqual([['sequence S', undefined]]);
+      expect(change('START WITH 9 INCREMENT BY 1')).toEqual([['sequence S', 'notScriptable']]);
+   });
+
    it('is not the change of name of something that is said to be the same', () => {
       const diff = compareSchemas(schema('src', [table('t', { columns: [column('b')] })]), schema('dst', [table('t', { columns: [column('a')] })]), {}, [{ kind: 'column', table: 't', from: 'a', to: 'b' }]);
       const [item] = migrationItems(diff);
