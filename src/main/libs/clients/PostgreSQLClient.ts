@@ -31,8 +31,13 @@ pg.types.setTypeParser(1083, pgToString); // time
 pg.types.setTypeParser(1114, pgToString); // timestamp
 pg.types.setTypeParser(1184, pgToString); // timestamptz
 pg.types.setTypeParser(1266, pgToString); // timetz
+pg.types.setTypeParser(1186, pgToString); // interval
 pg.types.setTypeParser(700, parseReal); // float4
-const REAL_ARRAY = 1021 as Parameters<typeof pg.types.getTypeParser>[0]; // _float4
+type TypeId = Parameters<typeof pg.types.getTypeParser>[0];
+const INTERVAL_ARRAY = 1187 as TypeId; // _interval
+const TEXT_ARRAY = 1009 as TypeId; // _text
+pg.types.setTypeParser(INTERVAL_ARRAY, pg.types.getTypeParser(TEXT_ARRAY));
+const REAL_ARRAY = 1021 as TypeId; // _float4
 const parseRealArray = pg.types.getTypeParser(REAL_ARRAY);
 const shortestReals = (value: unknown): unknown => Array.isArray(value) ? value.map(shortestReals) : value === null ? null : parseReal(String(value));
 pg.types.setTypeParser(REAL_ARRAY, value => shortestReals(parseRealArray(value)));
