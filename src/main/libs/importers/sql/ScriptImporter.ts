@@ -2,8 +2,8 @@ import { ClientCode } from 'common/interfaces/antares';
 import { maskErrorValues } from 'common/libs/maskErrorValues';
 import { createdObject, guardStatement, ScriptObject, statementObject } from 'common/libs/scriptSchemas';
 import { removeComments, splitStatements } from 'common/libs/sqlScanner';
-import { StringDecoder } from 'string_decoder';
 
+import { textEncoding } from '../../misc/textEncoding';
 import { BaseImporter } from '../BaseImporter';
 import { openScript, ScriptFile } from '../scriptFile';
 
@@ -169,7 +169,7 @@ export abstract class ScriptImporter extends BaseImporter {
       const { stream, size: fileSize, position } = await this.openFile();
       // Thrown by the loop that reads it, also when it fails before the loop starts (e.g. a damaged archive)
       stream.on('error', (): null => null);
-      const decoder = new StringDecoder('utf8');
+      let decoder: TextDecoder | undefined;
       let readPosition = 0;
       let queryCount = 0;
       let pending = '';
@@ -324,7 +324,8 @@ export abstract class ScriptImporter extends BaseImporter {
             if (this._isCancelled) break;
 
             readPosition = position?.() ?? readPosition + chunk.length;
-            const text = decoder.write(chunk);
+            decoder ??= new TextDecoder(textEncoding(chunk));
+            const text = decoder.decode(chunk, { stream: true });
             pending += text;
 
             // A statement ends only at a terminator: no need to split until one arrives
@@ -336,7 +337,7 @@ export abstract class ScriptImporter extends BaseImporter {
          }
 
          if (!this._isCancelled) {
-            pending += decoder.end();
+            pending += decoder?.decode() ?? '';
             await runPending(true);
             completed = !this._isCancelled;
          }

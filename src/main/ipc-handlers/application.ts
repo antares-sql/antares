@@ -4,6 +4,7 @@ import Store from 'electron-store';
 import * as fs from 'fs';
 
 import { deleteAppDataFiles, DEV_RELAUNCH_EXIT_CODE } from '../libs/misc/appData';
+import { textEncoding } from '../libs/misc/textEncoding';
 import { validateSender } from '../libs/misc/validateSender';
 import { ShortcutRegister } from '../libs/ShortcutRegister';
 import { IpcMainLike } from './handle';
@@ -113,8 +114,11 @@ export default (ipc: IpcMainLike = ipcMain) => {
    ipc.handle('read-file', (event, { filePath, encoding }) => {
       if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
       try {
-         const content = fs.readFileSync(filePath, encoding);
-         return content;
+         const content = fs.readFileSync(filePath);
+         const detected = textEncoding(content);
+         if (detected === 'utf-8') return content.toString(encoding);
+         // With its BOM, like the UTF-8 files that have one: a query saved to the file is still read as Unicode
+         return new TextDecoder(detected, { ignoreBOM: true }).decode(content);
       }
       catch (error) {
          return { status: 'error', response: error.toString() };
