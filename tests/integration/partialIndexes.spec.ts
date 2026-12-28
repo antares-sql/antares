@@ -111,5 +111,13 @@ for (const engine of getTestEngines().filter(e => e.customizations.partialIndexe
 
          expect(await readIndexes()).toEqual([]);
       });
+
+      it('keeps a condition written without a space after WHERE when the table is altered', async () => {
+         await client.raw(`CREATE UNIQUE INDEX email_uq ON ${table} (email) WHERE(deleted = 0)`);
+         await alterIndexes({}, [{ name: 'other', type: engine.types.varchar, charLength: 20, nullable: true, default: null, numScale: null, order: 5 }]);
+
+         const [index] = await readIndexes();
+         expect(index.where).toMatch(/deleted\]? ?= ?\(?0/);
+      });
    });
 }

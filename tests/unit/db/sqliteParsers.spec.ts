@@ -101,9 +101,21 @@ describe('SQLite parseIndexWhere', () => {
       ['lowercase, newlines', 'create index i on t(a)\nwhere\n  b > 0 and c in (1, 2)', 'b > 0 and c in (1, 2)'],
       ['parentheses in names', 'CREATE INDEX "i(x" ON [t(y] ("a)", lower(b)) WHERE "a)" <> \'(\'', '"a)" <> \'(\''],
       ['WHERE in a name', 'CREATE INDEX "where" ON "where" ("where")', null],
-      ['comments', 'CREATE INDEX i /* ( */ ON t (a) -- )\nWHERE a = 1', 'a = 1']
+      ['comments', 'CREATE INDEX i /* ( */ ON t (a) -- )\nWHERE a = 1', 'a = 1'],
+      ['no space before a parenthesis', 'CREATE INDEX i ON t (a) WHERE(a > 1)', '(a > 1)'],
+      ['no space before a quoted name', 'CREATE INDEX i ON t (a) WHERE"a" > 1', '"a" > 1'],
+      ['a comment right after WHERE', 'CREATE INDEX i ON t (a) WHERE/* x */a > 1', '/* x */a > 1'],
+      ['WHERE in a comment', 'CREATE INDEX i ON t (a) /* WHERE b */ WHERE a > 1 ;\n', 'a > 1'],
+      ['quoted text at the end', 'CREATE INDEX i ON t (a) WHERE a <> \'; \'', 'a <> \'; \'']
    ])('%s', (_label, statement, where) => {
       expect(parseIndexWhere(statement)).toBe(where);
+   });
+
+   it('takes no longer with many comments', () => {
+      const start = performance.now();
+      expect(parseIndexWhere(`CREATE INDEX i ON t (a) ${'/**/'.repeat(26)} WHERE(a > 1)`)).toBe('(a > 1)');
+      expect(parseIndexWhere(`CREATE INDEX i ON t (a) /*${'*//*'.repeat(26)}*/`)).toBe(null);
+      expect(performance.now() - start).toBeLessThan(100);
    });
 });
 

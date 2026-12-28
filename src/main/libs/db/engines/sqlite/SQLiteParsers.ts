@@ -95,8 +95,13 @@ export function parseIndexWhere (statement: string): string | null {
          if (sql[i] === '(')
             depth++;
          else if (sql[i] === ')' && --depth === 0) {
-            const where = sql.slice(i + 1).match(/^(?:\s|--[^\n]*\n|\/\*[\s\S]*?\*\/)*WHERE\s+([\s\S]*?)[\s;]*$/i);
-            return where ? where[1] : null;
+            const rest = sql.slice(i + 1);
+            const where = /^\s*WHERE\b/i.exec(maskQuotes(rest)); // Also WHERE(a > 1), without a space
+            if (!where) return null;
+
+            let end = rest.length;
+            while (/[\s;]/.test(rest.charAt(end - 1))) end--;
+            return rest.slice(where[0].length, end).trimStart();
          }
          i++;
       }
