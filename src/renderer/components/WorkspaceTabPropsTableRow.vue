@@ -595,12 +595,13 @@ watch(() => props.row, () => {
    localRow.value = props.row;
 });
 
-watch(() => props.indexes, () => {
-   if (!canAutoincrement.value)
-      localRow.value.autoIncrement = false;
+// Only when the indexes change: they come after the fields, and a row without its key yet would lose its AUTO_INCREMENT
+watch(canAutoincrement, can => {
+   if (!can) localRow.value.autoIncrement = false;
+});
 
-   if (!isNullable.value)
-      localRow.value.nullable = false;
+watch(isNullable, can => {
+   if (!can) localRow.value.nullable = false;
 });
 
 onMounted(() => {
