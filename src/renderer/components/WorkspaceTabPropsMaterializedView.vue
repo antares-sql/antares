@@ -97,6 +97,7 @@
             v-show="isVisible"
             ref="queryEditor"
             v-model="localView.sql"
+            :original="originalView?.sql ?? null"
             bordered
             formattable
             :workspace="workspace"

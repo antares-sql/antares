@@ -29,13 +29,15 @@ export const autoCloseBracketsExtension = (enabled: boolean): Extension => enabl
 
 export interface BaseSetupOptions {
    gutter?: boolean;
+   /** Gutter right after the line numbers */
+   lineMarks?: Extension;
    /** Accessible name of the editable area */
    label?: string;
 }
 
 /** Editing behaviour shared by every editor (mirrors Ace's defaults). The indentation comes from the settings (see indentation.ts) */
-export const baseSetup = ({ gutter = true, label }: BaseSetupOptions = {}): Extension => [
-   gutter ? [lineNumbers(), highlightActiveLineGutter(), foldGutter()] : [],
+export const baseSetup = ({ gutter = true, lineMarks = [], label }: BaseSetupOptions = {}): Extension => [
+   gutter ? [lineNumbers(), highlightActiveLineGutter(), lineMarks, foldGutter()] : [],
    label ? EditorView.contentAttributes.of({ 'aria-label': label }) : [],
    highlightSpecialChars(),
    history(),

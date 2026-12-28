@@ -47,6 +47,7 @@
             id="query-editor"
             ref="queryEditor"
             v-model="query"
+            :original="filePath ? lastSavedQuery : null"
             :auto-focus="true"
             :workspace="workspace"
             :schema="breadcrumbsSchema"

@@ -110,6 +110,7 @@
             v-show="isVisible"
             ref="queryEditor"
             v-model="localTrigger.sql"
+            :original="originalTrigger?.sql ?? null"
             bordered
             formattable
             :workspace="workspace"

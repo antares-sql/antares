@@ -119,6 +119,7 @@
             v-show="isVisible"
             ref="queryEditor"
             v-model="localScheduler.sql"
+            :original="originalScheduler?.sql ?? null"
             bordered
             formattable
             :workspace="workspace"

@@ -80,6 +80,7 @@
             v-show="isVisible"
             ref="queryEditor"
             v-model="localFunction.sql"
+            :original="originalFunction?.sql ?? null"
             bordered
             formattable
             :workspace="workspace"

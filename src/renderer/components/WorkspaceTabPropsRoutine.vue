@@ -157,6 +157,7 @@
             v-show="isVisible"
             ref="queryEditor"
             v-model="localRoutine.sql"
+            :original="originalRoutine?.sql ?? null"
             bordered
             formattable
             :workspace="workspace"

@@ -33,6 +33,7 @@ import { useI18n } from 'vue-i18n';
 import BaseIcon from '@/components/BaseIcon.vue';
 import Tables from '@/ipc-api/Tables';
 import { breakpoints } from '@/libs/editor/breakpoints';
+import { changedLines, setOriginal } from '@/libs/editor/changedLines';
 import { editorActions } from '@/libs/editor/editorActions';
 import { flashLines as flashEditorLines, flashLinesExtension } from '@/libs/editor/flashLines';
 import { indentationExtension } from '@/libs/editor/indentation';
@@ -62,6 +63,8 @@ const {
 
 const props = defineProps({
    modelValue: String,
+   /** Saved text: the lines that differ from it are marked. Null if there is none yet, not passed where there never is */
+   original: { type: String, default: undefined },
    workspace: Object as Prop<Workspace>,
    schema: { type: String, default: '' },
    autoFocus: { type: Boolean, default: false },
@@ -191,6 +194,11 @@ watch(() => props.modelValue, value => {
       setValue(value);
 });
 
+// After the text: with both replaced (e.g. by a save) the marks of the old one never show
+watch(() => props.original, original => {
+   view?.dispatch({ effects: setOriginal(original ?? null) });
+});
+
 watch(editorTheme, () => {
    view?.dispatch({ effects: theme.reconfigure(buildEditorTheme(editorTheme.value)) });
 });
@@ -227,7 +235,10 @@ onMounted(() => {
          extensions: [
             breakpoints(),
             flashLinesExtension,
-            baseSetup({ label: t('application.queryEditor') }),
+            baseSetup({
+               label: t('application.queryEditor'),
+               lineMarks: props.original === undefined ? [] : changedLines(props.original)
+            }),
             hasActions.value ? editorActions(actionsEl) : [],
             dialectDefinition.value.dialect,
             completion.of(buildCompletion()),
