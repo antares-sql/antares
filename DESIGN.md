@@ -152,14 +152,14 @@ Key icons (PK/FK/unique/index) come from [_table-keys.scss](src/renderer/scss/_t
 │    │  width,       ├─────────────────────────────────────────┤
 │    │  resizable)   │ Tab content (forms / grid / editor)     │
 ├────┴───────────────┴─────────────────────────────────────────┤
-│ TheFooter ($footer-height): version, accent, console toggle  │
+│ TheFooter ($footer-height): version, schema, console toggle  │
 └──────────────────────────────────────────────────────────────┘
 ```
 
 - A new tab type follows the existing `WorkspaceTab*` pattern: a root `workspace-query-tab column col-12 columns col-gapless` shown with `v-show="isSelected"`, then a toolbar, then the content.
 - The **tab toolbar** (`.workspace-query-runner-footer`) has two sides:
   - left, `.workspace-query-buttons`: primary action first (`btn btn-primary btn-sm`), then secondary actions (`btn btn-link btn-sm` / `btn btn-dark btn-sm`), each with a 24px icon and a short label;
-  - right, `.workspace-query-info`: read-only context (schema, row count, duration) with 18px icons and a `title` tooltip.
+  - right, `.workspace-query-info`: read-only context (row count, duration) with 18px icons and a `title` tooltip. Not the schema: the footer shows the one of the tab in use (`footerSchema()`), except for a comparison, that has two; query tabs also have a select to choose it.
 - Property/edit tabs (`WorkspaceTabProps*`, `WorkspaceTabNew*`) use the same toolbar, with Save + Clear (and Add/Delete where it makes sense), and a `container > columns > column col-auto` form.
 
 ### Where actions live

@@ -14,6 +14,18 @@
                />
                <small>{{ versionString }}</small>
             </li>
+            <li
+               v-if="schema"
+               class="footer-element"
+               :title="`${t('database.schema')}: ${schema}`"
+            >
+               <BaseIcon
+                  icon-name="database"
+                  class="mr-1"
+                  :size="18"
+               />
+               <small class="footer-schema cut-text">{{ schema }}</small>
+            </li>
             <li v-if="connectionInfos && connectionInfos.readonly" class="footer-element">
                <BaseIcon
                   icon-name="lock"
@@ -98,6 +110,7 @@ import { computed, ComputedRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
+import { footerSchema } from '@/libs/footerSchema';
 import { hexToRGBA } from '@/libs/hexToRgba';
 import { useApplicationStore } from '@/stores/application';
 import { useConnectionsStore } from '@/stores/connections';
@@ -144,6 +157,8 @@ watch(accentColor, () => {
    changeAccentColor();
 });
 
+const schema = computed(() => footerSchema(workspace.value));
+
 const openOutside = (link: string) => shell.openExternal(link);
 const changeAccentColor = () => {
    document.querySelector<HTMLBodyElement>(':root').style.setProperty('--primary-color', accentColor.value);
@@ -180,6 +195,10 @@ changeAccentColor();
         align-items: center;
         padding: 0 0.4rem;
         margin: 0;
+
+        .footer-schema {
+          max-width: 12rem;
+        }
 
         &.footer-link {
           cursor: pointer;

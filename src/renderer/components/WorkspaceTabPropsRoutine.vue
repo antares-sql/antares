@@ -60,15 +60,6 @@
                   </button>
                </BaseToolbarOverflow>
             </div>
-            <div class="workspace-query-info">
-               <div class="d-flex" :title="t('database.schema')">
-                  <BaseIcon
-                     class="mt-1 mr-1"
-                     icon-name="database"
-                     :size="18"
-                  /><b>{{ schema }}</b>
-               </div>
-            </div>
          </BaseToolbar>
       </div>
       <div class="container">

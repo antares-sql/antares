@@ -53,15 +53,6 @@
                   </button>
                </template>
             </div>
-            <div class="workspace-query-info">
-               <div class="p-vcentered" :title="t('database.schema')">
-                  <BaseIcon
-                     class="mr-1"
-                     icon-name="database"
-                     :size="18"
-                  /><b>{{ schema }}</b>
-               </div>
-            </div>
          </BaseToolbar>
          <div v-if="localType" class="container">
             <div class="columns mb-4">

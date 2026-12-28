@@ -127,16 +127,9 @@
                </BaseToolbarOverflow>
             </div>
             <div class="workspace-query-info">
-               <div class="d-flex" :title="t('database.schema')">
-                  <BaseIcon
-                     class="mt-1 mr-1"
-                     icon-name="database"
-                     :size="18"
-                  /><b>{{ schema }}</b>
-               </div>
                <button
                   v-if="!isReadOnlySchema"
-                  class="btn btn-dark btn-sm mr-0 ml-2"
+                  class="btn btn-dark btn-sm mr-0"
                   :disabled="isQuering"
                   :title="isTable ? t('database.editTable') : t('database.editView')"
                   @click="openTableSettingTab()"

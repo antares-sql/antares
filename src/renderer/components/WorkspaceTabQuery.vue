@@ -1023,6 +1023,18 @@ watch(() => props.isActive, (val) => {
 
 watch(selectedSchema, () => {
    changeBreadcrumbs({ schema: selectedSchema.value, query: aiState.value?.title || `Query #${props.tab.index}` });
+
+   // Not a choice of the user: the structure is gone (e.g. a disconnection), the saved tab keeps its schema
+   if (!selectedSchema.value && !databaseSchemas.value.length) return;
+   updateTabContent({
+      elementName: queryName.value,
+      filePath: filePath.value,
+      uid: props.connection.uid,
+      tab: props.tab.uid,
+      type: 'query',
+      schema: selectedSchema.value,
+      content: query.value
+   });
 });
 
 watch(databaseSchemas, () => {

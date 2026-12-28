@@ -76,13 +76,6 @@
                </BaseToolbarOverflow>
             </div>
             <div class="workspace-query-info">
-               <div class="d-flex" :title="t('database.schema')">
-                  <BaseIcon
-                     class="mr-1 mt-1"
-                     icon-name="database"
-                     :size="18"
-                  /><b class="cut-text">{{ schema }}</b>
-               </div>
                <div
                   v-if="diagram"
                   class="d-flex"
