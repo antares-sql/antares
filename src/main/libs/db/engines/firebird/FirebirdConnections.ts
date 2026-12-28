@@ -25,6 +25,20 @@ const SESSION_BINDS = [
    'SET BIND OF TIMESTAMP WITH TIME ZONE TO VARCHAR(64)'
 ];
 
+type TransactionCallback = (err: Error | undefined, transaction?: firebird.Transaction) => void;
+
+/**
+ * For the transactions of a single statement: some changes of the structure fail only at the commit, and the driver leaves
+ * the transaction open. The table could not be changed anymore until the connection is closed.
+ */
+const undoingFailedCommit = (callback: TransactionCallback): TransactionCallback => (err, transaction) => {
+   if (transaction) {
+      const commit = transaction.commit.bind(transaction);
+      transaction.commit = done => commit((error?: Error) => error ? transaction.rollback(() => done?.(error)) : done?.(error));
+   }
+   callback(err, transaction);
+};
+
 /** Server connections already set up (pooled attachments are reused) */
 const sessionsReady = new WeakSet<object>();
 
@@ -55,7 +69,7 @@ async function setupSession (db: firebird.Database) {
    if (typeof connection?.startTransaction === 'function') {
       const startTransaction = connection.startTransaction.bind(connection);
       connection.startTransaction = (options: unknown, callback?: unknown) => typeof options === 'function'
-         ? startTransaction({ isolation: READ_COMMITTED }, options)
+         ? startTransaction({ isolation: READ_COMMITTED }, undoingFailedCommit(options as TransactionCallback))
          : startTransaction(options, callback);
    }
 

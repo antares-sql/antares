@@ -1171,6 +1171,7 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
       const resultsArr: antares.QueryResult[] = [];
       const lease = await this._connections.acquire(args);
       const { connection } = lease;
+      const startsTransaction = args.autocommit && queries.some(query => /^\s*(?:BEGIN|START)\b/i.test(removeComments(query, 'duckdb')));
 
       try {
          for (const [index, query] of queries.entries()) {
@@ -1234,6 +1235,11 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
                ...(truncated ? { truncated } : {})
             });
          }
+      }
+      catch (err) {
+         // Aborted by the error: nothing else could run on the connection
+         if (startsTransaction) await connection.run('ROLLBACK').catch((): null => null);
+         throw err;
       }
       finally {
          lease.release();

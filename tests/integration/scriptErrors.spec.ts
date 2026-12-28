@@ -65,6 +65,44 @@ for (const engine of getTestEngines()) {
          });
       }
 
+      if (['sqlite', 'duckdb'].includes(engine.name)) {
+         it('undoes only the transaction that the script started, and gives the connection its settings back', async () => {
+            const run = (...statements: string[]) => client.raw(script(statements), { schema: engine.schema, autocommit: true, tabUid: 'x' });
+            const begin = engine.name === 'sqlite' ? ['PRAGMA foreign_keys = OFF', 'BEGIN IMMEDIATE', 'PRAGMA legacy_alter_table = ON'] : ['BEGIN TRANSACTION'];
+            for (let i = 0; i < 2; i++) {
+               await expect(run(...begin, 'CREATE TABLE it_rolled_back (id int)', 'SELECT * FROM it_missing_table')).rejects.toThrow('it_missing_table');
+               await run('SELECT 1 AS n');
+               await expect(run('SELECT * FROM it_rolled_back')).rejects.toThrow('it_rolled_back');
+            }
+            if (engine.name === 'sqlite') {
+               expect((await run('PRAGMA foreign_keys')).rows).toEqual([{ foreign_keys: 1 }]);
+               expect((await run('PRAGMA legacy_alter_table')).rows).toEqual([{ legacy_alter_table: 0 }]);
+               // The user's one, started before
+               await run('BEGIN');
+               await run('CREATE TABLE it_rolled_back (id int)');
+               await expect(run('SELECT 1 AS n', 'SELECT * FROM it_missing_table')).rejects.toThrow('it_missing_table');
+               expect((await run('SELECT * FROM it_rolled_back')).rows).toEqual([]);
+               await run('ROLLBACK');
+            }
+         });
+      }
+
+      if (engine.name === 'firebird') {
+         it('undoes a change of the structure that fails only at its commit, or nobody could change the table anymore', async () => {
+            const other = await engine.connect();
+            try {
+               await client.raw('RECREATE TABLE IT_UNDONE (ID INTEGER)');
+               await client.raw('INSERT INTO IT_UNDONE VALUES (NULL)');
+               await expect(client.raw('ALTER TABLE IT_UNDONE ALTER ID SET NOT NULL')).rejects.toThrow();
+               await other.raw('ALTER TABLE IT_UNDONE ADD X INTEGER');
+               await other.raw('DROP TABLE IT_UNDONE');
+            }
+            finally {
+               await other.destroy();
+            }
+         });
+      }
+
       const failure = async (sql: string) => {
          try {
             await client.raw(sql, { schema: engine.schema });

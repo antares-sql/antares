@@ -664,13 +664,14 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
       if (!args.comments)
          sql = removeOuterComments(sql, 'sqlite');
 
-      const resultsArr = [];
+      const resultsArr: antares.QueryResult[] = [];
       let paramsArr = [];
       const queries = args.split
          ? this._querySplitter(sql, 'sqlite')
          : [sql];
 
       const { connection } = this._connections.acquire(args);
+      const undoScript = this._connections.beforeScript(connection);
 
       // Statements of the script, to tell where it stopped if one fails
       const statementCount = queries.filter(statement => statement).length;
@@ -811,7 +812,10 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
                   keys: keysArr
                });
             })();
-         }).catch(failedStatement(query, statementIndex, statementCount, resultsArr, { client: 'sqlite', hints: sqliteErrorHints }));
+         }).catch(err => {
+            undoScript();
+            return failedStatement(query, statementIndex, statementCount, resultsArr, { client: 'sqlite', hints: sqliteErrorHints })(err);
+         });
 
          resultsArr.push({ rows, report, fields, keys, duration, ...(truncated ? { truncated } : {}) });
       }
