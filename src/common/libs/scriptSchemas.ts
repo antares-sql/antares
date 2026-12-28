@@ -263,6 +263,11 @@ export function schemaUseOf (statement: string, client: ClientCode): SchemaUse |
    return switchOf(sql, names, client) ?? writeOf(sql, names, code, client);
 }
 
+const isSchemaCreation = (statement: string, client: ClientCode) => {
+   const { names } = mask(headOf(statement, client), client);
+   return /^\s*CREATE\b/i.test(names) && SCHEMA_STATEMENT.test(names);
+};
+
 /** An object named by a statement: `name` as written, `plainName` without schema and quotes */
 export interface ScriptObject {
    type: string;
@@ -334,6 +339,7 @@ export function analyzeScriptSchemas (text: string, client: ClientCode, { isWhol
    const switched: string[] = [];
    const written: string[] = [];
    const databases: string[] = [];
+   const creates: string[] = [];
    let isSwitched = false;
    let unqualified = false;
    const add = (list: string[], names: string[]) => {
@@ -344,6 +350,7 @@ export function analyzeScriptSchemas (text: string, client: ClientCode, { isWhol
    for (const statement of client === 'mssql' ? statements.flatMap(batchStatements) : statements) {
       const use = schemaUseOf(statement, client);
       if (!use) continue;
+      if (isSchemaCreation(statement, client)) add(creates, use.schemas);
       if (use.type === 'switch') {
          isSwitched = true;
          add(switched, use.schemas);
@@ -366,7 +373,7 @@ export function analyzeScriptSchemas (text: string, client: ClientCode, { isWhol
       : defaultSchema || switched.length > 1 || (written.length && !unqualified)
          ? 'fixed'
          : written.length ? 'partial' : 'replaceable';
-   return { schemas, choice, databases };
+   return { schemas, choice, databases, ...(creates.length ? { creates } : {}) };
 }
 
 /** What to do with a statement of a script imported in the schema `target` */

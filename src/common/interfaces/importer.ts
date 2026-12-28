@@ -48,6 +48,8 @@ export interface ScriptSchemas {
     * - `partial`: in any schema, but some objects have the name of theirs
     */
    choice: 'any' | 'replaceable' | 'fixed' | 'partial';
+   /** The ones it creates */
+   creates?: string[];
    /** Databases it works in, where a connection can reach several (SQL Server, DuckDB) */
    databases: string[];
 }

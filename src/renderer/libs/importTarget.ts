@@ -32,14 +32,15 @@ export const FILE_SCHEMAS = '\0file';
 
 /**
  * Destination proposed once the file is read. Opened from a schema, a file made for another one is never imported
- * without a choice of the user: `''`. `current`: the one already chosen, kept when only the file changes
+ * without a choice of the user (`''`), unless it creates its own and there is nothing to overwrite. `current`: the one already chosen, kept when only the file changes
  */
-export function proposedTarget (structure: Structure, { choice, schemas }: ScriptSchemas, schema?: string, current = ''): string {
+export function proposedTarget (structure: Structure, { choice, schemas, creates = [] }: ScriptSchemas, schema?: string, current = ''): string {
    if (choice === 'any' || choice === 'partial')
       return current && current !== FILE_SCHEMAS ? current : initialImportSchema(structure, true, schema);
 
    if (!schema) return FILE_SCHEMAS;
-   return schemas.length === 1 && schemas[0] === schema ? FILE_SCHEMAS : '';
+   const isNew = schemas.every(name => creates.includes(name) && !isNewSchemaTaken(structure, name));
+   return isNew || (schemas.length === 1 && schemas[0] === schema) ? FILE_SCHEMAS : '';
 }
 
 /** Options of the import for the chosen destination (`schema`: its name, also of a new one) */

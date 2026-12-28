@@ -11,6 +11,16 @@ const analyze = (sql: string, client: ClientCode, options = {}) => {
 };
 
 describe('analyzeScriptSchemas', () => {
+   it.each<[ClientCode, string, string[] | undefined]>([
+      ['pg', 'CREATE SCHEMA IF NOT EXISTS "pagila"; SELECT pg_catalog.set_config(\'search_path\', \'"pagila"\', false); CREATE TABLE t (id int);', ['pagila']],
+      ['mysql', '/*!40000 DROP DATABASE IF EXISTS `a`*/; CREATE DATABASE /*!32312 IF NOT EXISTS*/ `a`; USE `a`;', ['a']],
+      ['mssql', 'CREATE SCHEMA sales', ['sales']],
+      ['pg', 'DROP SCHEMA a; SET search_path = a; CREATE TABLE t (id int);', undefined],
+      ['mysql', 'USE a; CREATE TABLE t (id int);', undefined]
+   ])('tells the schemas that the script creates: %s %s', (client, sql, expected) => {
+      expect(analyzeScriptSchemas(sql, client).creates).toEqual(expected);
+   });
+
    it.each<[string, ClientCode, string]>([
       ['mysqldump.sql', 'mysql', 'replaceable: it_dump'],
       ['mariadb-dump.sql', 'maria', 'replaceable: it_dump'],

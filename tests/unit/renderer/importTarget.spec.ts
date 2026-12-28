@@ -43,6 +43,7 @@ describe('import target', () => {
 
 describe('import target of a file with its schema', () => {
    const file = (choice: string, ...schemas: string[]) => ({ choice, schemas, databases: [] }) as never;
+   const creating = (choice: string, ...schemas: string[]) => ({ choice, schemas, databases: [], creates: schemas }) as never;
 
    it('proposes the one of the file, but never from another schema', () => {
       for (const choice of ['replaceable', 'fixed']) {
@@ -51,6 +52,16 @@ describe('import target of a file with its schema', () => {
          expect(proposedTarget(structure, file(choice, 'shop'), 'public', 'public')).toBe('');
       }
       expect(proposedTarget(structure, file('fixed', 'shop', 'public'), 'shop')).toBe('');
+   });
+
+   it('proposes the schema that the file creates, also from another one: there is nothing to overwrite', () => {
+      for (const choice of ['replaceable', 'fixed'] as const) {
+         expect(proposedTarget(structure, creating(choice, 'pagila'), 'public', 'public')).toBe(FILE_SCHEMAS);
+         // Already there, or not made by the file: to be chosen
+         expect(proposedTarget(structure, creating(choice, 'shop'), 'public', 'public')).toBe('');
+         expect(proposedTarget(structure, file(choice, 'pagila'), 'public', 'public')).toBe('');
+      }
+      expect(proposedTarget(structure, creating('fixed', 'pagila', 'shop'), 'public')).toBe('');
    });
 
    it('keeps the choice of the user when the new file can go anywhere', () => {
