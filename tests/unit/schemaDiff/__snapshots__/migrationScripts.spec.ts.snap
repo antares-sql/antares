@@ -263,7 +263,7 @@ COMMENT ON TABLE "shop"."lines" IS 'it''s';
 
 ALTER TABLE "shop"."orders"
    ADD COLUMN "code" character varying(20),
-   ALTER COLUMN "total" TYPE numeric(12,2) USING "total"::numeric(12,2);
+   ALTER COLUMN "total" TYPE numeric(12,2);
 
 UPDATE "shop"."orders" SET "code" = '?';
 

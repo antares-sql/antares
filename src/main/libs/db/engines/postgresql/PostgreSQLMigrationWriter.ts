@@ -1,6 +1,7 @@
 import { SnapshotCheck, SnapshotColumn, SnapshotForeign, SnapshotIndex, SnapshotObject, SnapshotObjectType, SnapshotTable } from 'common/interfaces/schemaDiff';
 import { parseEnumValues } from 'common/libs/enumValues';
 import { TextNames } from 'common/libs/schemaDiff/names';
+import { typeRisk } from 'common/libs/schemaDiff/typeRisk';
 import { isVersionInRange } from 'common/libs/versionUtils';
 
 import { asComments, ColumnChange, MigrationInput, MigrationStatement, MigrationWriter, ObjectWork, riskComments, TableWork, words } from '../../core/MigrationWriter';
@@ -270,7 +271,9 @@ export class PostgreSQLMigrationWriter extends MigrationWriter {
       if (hadDefault && (hasNewType || isIdentity || (hasNewDefault && after.default === undefined))) actions.push(`${column} DROP DEFAULT`);
       if (hasNewType) {
          const cast = isRetyped ? `::text${/\[\]$/.test(after.type) ? '[]' : ''}` : '';
-         actions.push(`${column} TYPE ${after.type}${after.collation ? ` COLLATE ${after.collation}` : ''}${after.generated ? '' : ` USING ${this._id(after.name)}${cast}::${after.type}`}`);
+         // Only where it's needed: a cast cuts the values that are too long, without it the server refuses them
+         const isConverted = !after.generated && (isRetyped || typeRisk('pg', before.type, after.type)?.risk === 'losesData');
+         actions.push(`${column} TYPE ${after.type}${after.collation ? ` COLLATE ${after.collation}` : ''}${isConverted ? ` USING ${this._id(after.name)}${cast}::${after.type}` : ''}`);
       }
       if (before.nullable !== after.nullable) actions.push(`${column} ${after.nullable ? 'DROP' : 'SET'} NOT NULL`);
 
