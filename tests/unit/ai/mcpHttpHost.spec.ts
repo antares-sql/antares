@@ -22,18 +22,25 @@ const INIT = JSON.stringify({
 });
 
 /** Raw POST with full control of the headers (fetch can't override Host) */
-function post (url: string, headers: Record<string, string>): Promise<number> {
+async function post (url: string, headers: Record<string, string>): Promise<number> {
+   return (await send(url, headers)).status;
+}
+
+function send (url: string, headers: Record<string, string>, path?: string): Promise<{ status: number; body: string }> {
    const u = new URL(url);
    return new Promise((resolve, reject) => {
       const req = http.request({
          host: u.hostname,
          port: u.port,
-         path: u.pathname,
+         path: path ?? u.pathname,
          method: 'POST',
          headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...headers }
       }, res => {
-         res.resume();
-         resolve(res.statusCode);
+         let body = '';
+         res.on('data', chunk => {
+            body += chunk;
+         });
+         res.on('end', () => resolve({ status: res.statusCode, body }));
       });
       req.on('error', reject);
       req.end(INIT);
@@ -84,6 +91,23 @@ describe('MCP HTTP host', () => {
    it('accepts the token on a raw request', async () => {
       ep = await startMcpHttpHost(ctx());
       expect(await post(ep.url, { authorization: `Bearer ${ep.token}` })).toBe(200);
+   });
+
+   it('answers an internal error without its details', async () => {
+      const broken = { ...ctx(),
+         get policy (): never {
+            throw new Error('C:\\secret\\path');
+         } };
+      ep = await startMcpHttpHost(broken);
+      const { status, body } = await send(ep.url, { authorization: `Bearer ${ep.token}` });
+      expect(status).toBe(500);
+      expect(JSON.parse(body).error.message).toBe('Internal error');
+      expect(body).not.toContain('secret');
+   });
+
+   it('answers also when the address is not valid', async () => {
+      ep = await startMcpHttpHost(ctx());
+      expect((await send(ep.url, { authorization: `Bearer ${ep.token}` }, '//')).status).toBe(500);
    });
 
    it('closed host refuses connections', async () => {

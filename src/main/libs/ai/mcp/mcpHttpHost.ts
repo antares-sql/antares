@@ -26,6 +26,11 @@ function reply (res: http.ServerResponse, status: number, message: string) {
    res.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32001, message }, id: null }));
 }
 
+/** The details stay in the log of the app: the agent gets a generic message */
+function logError (error: unknown) {
+   import('electron-log/main').then(({ default: log }) => log.error('MCP server:', error)).catch((): null => null);
+}
+
 /**
  * Serves the Antares MCP server of one agent session over Streamable HTTP on 127.0.0.1 (random port).
  * Any local process could reach the port: every request needs the session's bearer token,
@@ -39,22 +44,24 @@ export async function startMcpHttpHost (ctx: McpSessionContext): Promise<McpEndp
    const server = http.createServer(async (req, res) => {
       if (!allowedHosts.includes(String(req.headers.host).toLowerCase())) return reply(res, 403, 'Forbidden host');
       if (!sameToken(req.headers.authorization, token)) return reply(res, 401, 'Unauthorized');
-      if (new URL(req.url ?? '/', 'http://127.0.0.1').pathname !== MCP_PATH) return reply(res, 404, 'Not found');
-
-      // Stateless mode: a server and a transport per request (the reader cache lives in ctx and is shared)
-      const mcp = createAntaresMcpServer(ctx);
-      const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
-      res.on('close', () => {
-         transport.close().catch((): void => undefined);
-         mcp.close().catch((): void => undefined);
-      });
 
       try {
+         if (new URL(req.url ?? '/', 'http://127.0.0.1').pathname !== MCP_PATH) return reply(res, 404, 'Not found');
+
+         // Stateless mode: a server and a transport per request (the reader cache lives in ctx and is shared)
+         const mcp = createAntaresMcpServer(ctx);
+         const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+         res.on('close', () => {
+            transport.close().catch((): void => undefined);
+            mcp.close().catch((): void => undefined);
+         });
+
          await mcp.connect(transport);
          await transport.handleRequest(req, res);
       }
       catch (err) {
-         if (!res.headersSent) reply(res, 500, String(err));
+         logError(err);
+         if (!res.headersSent) reply(res, 500, 'Internal error');
       }
    });
 
