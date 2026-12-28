@@ -228,6 +228,7 @@ Thanks goes to these wonderful people ([emoji key](https://allcontributors.org/d
       <td align="center"><a href="https://alanchan-io.github.io/"><img src="https://avatars.githubusercontent.com/u/296804560?v=4?s=100" width="100px;" alt="Alan Chan"/><br /><sub><b>Alan Chan</b></sub></a><br /><a href="#translation-alanchan-io" title="Translation">🌍</a></td>
       <td align="center"><a href="https://github.com/wycoding"><img src="https://avatars.githubusercontent.com/u/26541259?v=4?s=100" width="100px;" alt="waya"/><br /><sub><b>waya</b></sub></a><br /><a href="https://github.com/antares-sql/antares/commits?author=wycoding" title="Code">💻</a></td>
       <td align="center"><a href="https://claniel.me/"><img src="https://avatars.githubusercontent.com/u/63687337?v=4?s=100" width="100px;" alt="Claniel"/><br /><sub><b>Claniel</b></sub></a><br /><a href="https://github.com/antares-sql/antares/commits?author=Claniel" title="Code">💻</a></td>
+      <td align="center"><a href="https://github.com/baimocn"><img src="https://avatars.githubusercontent.com/u/268815273?v=4?s=100" width="100px;" alt="baimo"/><br /><sub><b>baimo</b></sub></a><br /><a href="https://github.com/antares-sql/antares/commits?author=baimocn" title="Code">💻</a></td>
     </tr>
   </tbody>
 </table>
