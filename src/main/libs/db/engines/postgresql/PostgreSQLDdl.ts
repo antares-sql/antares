@@ -282,12 +282,12 @@ export class PostgreSQLDdl extends DdlGenerator {
          if (this._isConstraint(change.oldType, change.oldWhere)) {
             // The index statements run before ALTER TABLE: a constraint replaced by an index is dropped first
             if (isConstraint)
-               alterColumns.push(`DROP CONSTRAINT ${change.oldName}`);
+               alterColumns.push(`DROP CONSTRAINT ${this._q(change.oldName)}`);
             else
                manageIndexes.push(`ALTER TABLE ${this._q(schema)}.${this._q(table)} DROP CONSTRAINT ${this._q(change.oldName)}`);
          }
          else
-            manageIndexes.push(`DROP INDEX ${change.oldName}`);
+            manageIndexes.push(`DROP INDEX ${this._q(change.oldName)}`);
 
          if (type === 'PRIMARY')
             alterColumns.push(`ADD PRIMARY KEY (${fields})`);

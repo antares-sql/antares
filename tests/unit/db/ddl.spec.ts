@@ -132,7 +132,14 @@ describe('partial indexes', () => {
       it('replaces a partial unique index with a UNIQUE constraint', () => {
          const change = { ...partial, where: undefined as string, oldName: 'users_email_uq', oldType: 'UNIQUE', oldWhere: partial.where };
          expect(normalizeSql(ddl.alterTable(alter({ changes: [change] }))))
-            .toBe('DROP INDEX users_email_uq; ALTER TABLE "s"."t" ADD CONSTRAINT "users_email_uq" UNIQUE ("email");');
+            .toBe('DROP INDEX "users_email_uq"; ALTER TABLE "s"."t" ADD CONSTRAINT "users_email_uq" UNIQUE ("email");');
+      });
+
+      it('quotes the old names of changed indexes and constraints', () => {
+         const change = (type: string) => ({ name: 'New', fields: ['email'], type, oldName: 'Old Name', oldType: type });
+         expect(normalizeSql(ddl.alterTable(alter({ changes: [change('INDEX')] })))).toContain('DROP INDEX "Old Name"');
+         expect(normalizeSql(ddl.alterTable(alter({ changes: [change('UNIQUE')] })))).toContain('DROP CONSTRAINT "Old Name"');
+         expect(normalizeSql(ddl.alterTable(alter({ changes: [change('PRIMARY')] })))).toContain('DROP CONSTRAINT "Old Name"');
       });
    });
 
