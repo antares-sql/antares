@@ -121,5 +121,6 @@ exports[`IPC handlers > registers every channel once 1`] = `
   "update-table-cell",
   "update-table-rows",
   "use-schema",
+  "write-migration",
 ]
 `;

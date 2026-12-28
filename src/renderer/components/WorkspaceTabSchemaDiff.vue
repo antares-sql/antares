@@ -18,8 +18,8 @@
                </button>
                <button
                   v-else
-                  class="btn btn-primary btn-sm"
-                  :class="{ 'loading': connectingUid }"
+                  class="btn btn-sm"
+                  :class="[hasScript ? 'btn-dark' : 'btn-primary', { 'loading': connectingUid }]"
                   :disabled="!canCompare"
                   :title="canCompare || connectingUid ? compareLabel : t('database.comparison.chooseBoth')"
                   @click="compare"
@@ -31,6 +31,48 @@
                   />
                   <span>{{ compareLabel }}</span>
                </button>
+               <template v-if="hasScript">
+                  <button
+                     class="btn btn-primary btn-sm"
+                     :class="{ 'loading': isWriting }"
+                     :disabled="!canWrite || isReadonly"
+                     :title="isReadonly ? t('database.comparison.readonlyTarget') : scriptHint"
+                     @click="openScript"
+                  >
+                     <BaseIcon
+                        class="mr-1"
+                        icon-name="code"
+                        :size="24"
+                     />
+                     <span>{{ t('database.comparison.createScript') }}</span>
+                  </button>
+                  <button
+                     class="btn btn-dark btn-sm"
+                     :disabled="!canWrite"
+                     :title="t('database.comparison.copyScript')"
+                     @click="copyScript"
+                  >
+                     <BaseIcon
+                        class="mr-1"
+                        icon-name="copy"
+                        :size="24"
+                     />
+                     <span>{{ t('general.copy') }}</span>
+                  </button>
+                  <button
+                     class="btn btn-dark btn-sm"
+                     :disabled="!canWrite"
+                     :title="t('database.comparison.saveScript')"
+                     @click="saveScript"
+                  >
+                     <BaseIcon
+                        class="mr-1"
+                        icon-name="save"
+                        :size="24"
+                     />
+                     <span>{{ t('general.save') }}</span>
+                  </button>
+               </template>
             </div>
             <div v-if="readAt" class="workspace-query-info">
                <div class="p-vcentered" :title="t('database.comparison.readAt')">
@@ -66,6 +108,15 @@
          >
             <BaseIcon icon-name="arrows-horizontal" :size="18" />
          </button>
+      </div>
+      <div v-if="hasScript" class="diff-target column col-12 p-vcentered">
+         <BaseIcon
+            class="mr-1"
+            :class="{ 'diff-risk-losesData': losing }"
+            :icon-name="losing ? 'alert-triangle' : isReadonly ? 'lock' : 'info'"
+            :size="16"
+         />
+         <span class="cut-text" :title="scriptHint">{{ scriptHint }}</span>
       </div>
       <div
          ref="bodyRef"
@@ -118,6 +169,8 @@
                :diff="diff"
                :height="bodyHeight"
                :customizations="customs"
+               :states="migration.states.value"
+               @toggle="toggleObjects"
             />
             <WorkspaceTabSchemaDiffDetail
                v-model:options="options"
@@ -125,6 +178,14 @@
                :object="selectedObject"
                :names="{ source: sideName('source'), target: sideName('target') }"
                :customizations="customs"
+               :items="migration.byObject.value.get(selectedKey)"
+               :selected="migration.selected.value"
+               :fills="migration.fills.value"
+               :renames="migration.renameChoices.value"
+               @toggle="toggleItems"
+               @rename="setRename"
+               @fill="migration.setFill"
+               @open-table="openTable"
             />
          </template>
       </div>
@@ -133,19 +194,41 @@
          @close-asking="cancelAsking"
          @credentials="connectWith"
       />
+      <BaseConfirmModal
+         v-if="changedNames.length"
+         :confirm-text="t('database.comparison.compareAgain')"
+         @confirm="compare"
+         @hide="changedNames = []"
+      >
+         <template #header>
+            <div class="d-flex">
+               <BaseIcon
+                  class="mr-1"
+                  icon-name="alert-triangle"
+                  :size="24"
+               /> <span class="cut-text">{{ t('database.comparison.targetChanged') }}</span>
+            </div>
+         </template>
+         <template #body>
+            <p>{{ t('database.comparison.targetChangedHint') }}</p>
+            <p><b>{{ listOf(changedNames) }}</b></p>
+         </template>
+      </BaseConfirmModal>
    </div>
 </template>
 
 <script setup lang="ts">
 import customizations from 'common/customizations';
 import { ConnectionParams } from 'common/interfaces/antares';
-import { CompareSchemasProgress, DiffOptions, DiffStatus, SnapshotPair } from 'common/interfaces/schemaDiff';
+import { CompareSchemasProgress, DiffOptions, DiffRename, DiffStatus, SnapshotPair } from 'common/interfaces/schemaDiff';
 import { compareSchemas, DEFAULT_DIFF_OPTIONS } from 'common/libs/schemaDiff/compareSchemas';
+import { MigrationItem, objectKey } from 'common/libs/schemaDiff/migrationItems';
 import { uidGen } from 'common/libs/uidGen';
 import { ipcRenderer } from 'electron';
 import { computed, onBeforeUnmount, PropType, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import BaseConfirmModal from '@/components/BaseConfirmModal.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseToolbar from '@/components/BaseToolbar.vue';
 import ModalAskCredentials from '@/components/ModalAskCredentials.vue';
@@ -154,11 +237,16 @@ import WorkspaceTabSchemaDiffList from '@/components/WorkspaceTabSchemaDiffList.
 import WorkspaceTabSchemaDiffSide from '@/components/WorkspaceTabSchemaDiffSide.vue';
 import { useConnectionOpener } from '@/composables/useConnectionOpener';
 import { useFillHeight } from '@/composables/useFillHeight';
+import { useSchemaMigration } from '@/composables/useSchemaMigration';
+import Application from '@/ipc-api/Application';
 import Schema from '@/ipc-api/Schema';
 import { announce } from '@/libs/a11y/announce';
+import { copyText } from '@/libs/copyText';
 import { targetSchemas } from '@/libs/importTarget';
-import { changeSide, comparableConnections, ComparedSchema, ComparisonSide, objectKey, proposedComparedSchema, SchemaComparison, SUMMARY_KEY } from '@/libs/schemaComparison';
+import { changeSide, comparableConnections, ComparedSchema, ComparisonSide, proposedComparedSchema, SchemaComparison, SUMMARY_KEY } from '@/libs/schemaComparison';
+import { RenameChoice, scriptFileName, swappedRenames, withRename } from '@/libs/schemaMigration';
 import { useConnectionsStore } from '@/stores/connections';
+import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore, WorkspaceTab } from '@/stores/workspaces';
 
 /** Differences between two schemas, of this connection or of others. It only reads */
@@ -175,7 +263,8 @@ const { t, locale } = useI18n();
 const SIDES: ComparisonSide[] = ['source', 'target'];
 
 const connectionsStore = useConnectionsStore();
-const { getWorkspace, changeBreadcrumbs, updateTabComparison } = useWorkspacesStore();
+const { addNotification } = useNotificationsStore();
+const { getWorkspace, changeBreadcrumbs, updateTabComparison, newTab, selectWorkspace } = useWorkspacesStore();
 const { connectingUid, askingUid, error, open, closeOpened, abort, connectWith, cancelAsking } = useConnectionOpener();
 
 /* What is compared */
@@ -188,8 +277,9 @@ const comparison = ref<SchemaComparison>({
    target: restored(saved?.target)
 });
 const options = ref<DiffOptions>({ ...DEFAULT_DIFF_OPTIONS, ...saved?.options });
-watch([comparison, options], () => updateTabComparison({
-   uid: props.connection.uid, tab: props.tab.uid, comparison: { ...comparison.value, options: options.value }
+const renames = ref<DiffRename[]>(saved?.renames ?? []);
+watch([comparison, options, renames], () => updateTabComparison({
+   uid: props.connection.uid, tab: props.tab.uid, comparison: { ...comparison.value, options: options.value, ...(renames.value.length ? { renames: renames.value } : {}) }
 }));
 
 const connectionOf = (uid: string): ConnectionParams | undefined => uid ? connectionsStore.getConnectionByUid(uid) : undefined;
@@ -207,6 +297,7 @@ const chooseSide = async (side: ComparisonSide, value: ComparedSchema) => {
    const previous = comparison.value[side];
    snapshots.value = null;
    readError.value = '';
+   migration.reset();
    comparison.value = changeSide(comparison.value, side, value, uid => connectionOf(uid)?.client);
    if (value.schema) return;
 
@@ -223,6 +314,9 @@ const chooseSide = async (side: ComparisonSide, value: ComparedSchema) => {
 /** Both were read already: they are only compared the other way round */
 const swap = () => {
    const { source, target } = comparison.value;
+   const names = swappedRenames(renames.value);
+   migration.reset();
+   renames.value = names;
    comparison.value = { source: target, target: source };
    readError.value = '';
    if (snapshots.value) snapshots.value = { source: snapshots.value.target, target: snapshots.value.source };
@@ -238,7 +332,7 @@ const isReading = computed(() => !!taskId.value);
 const progress = ref<Partial<Record<ComparisonSide, CompareSchemasProgress>>>({});
 const canCompare = computed(() => !connectingUid.value && !askingUid.value && SIDES.every(side => comparison.value[side].uid && comparison.value[side].schema));
 const compareLabel = computed(() => t(snapshots.value ? 'database.comparison.compareAgain' : 'database.comparison.compare'));
-const diff = computed(() => snapshots.value && compareSchemas(snapshots.value.source, snapshots.value.target, options.value));
+const diff = computed(() => snapshots.value && compareSchemas(snapshots.value.source, snapshots.value.target, options.value, renames.value));
 
 const compare = async () => {
    if (!canCompare.value || isReading.value) return;
@@ -278,6 +372,86 @@ watch(snapshots, value => {
    if (!value) readAt.value = '';
 });
 
+/* Migration script */
+
+const isMigrationAvailable = computed(() => customs.value.schemaMigration);
+const migration = useSchemaMigration({ snapshots, diff, options, renames, isAvailable: isMigrationAvailable });
+const { isWriting } = migration;
+const hasScript = computed(() => migration.items.value.length > 0);
+const canWrite = computed(() => migration.selected.value.size > 0 && !isWriting.value && !isReading.value && !connectingUid.value);
+const isReadonly = computed(() => !!connectionOf(comparison.value.target.uid)?.readonly);
+/** Selected differences that delete or change values */
+const losing = computed(() => migration.items.value.filter(({ key, object, change }) => (change ?? object).risk === 'losesData' && migration.selected.value.has(key)).length);
+/** Which one of the two changes must never be in doubt */
+const scriptHint = computed(() => {
+   const target = sideName('target');
+   const { size } = migration.selected.value;
+   if (!size) return t('database.comparison.nothingSelected');
+   return [t('database.comparison.scriptChanges', { target, n: size }, size), losing.value ? t('database.comparison.scriptLosesData', { n: losing.value }, losing.value) : '', isReadonly.value ? t('database.comparison.readonlyTarget') : ''].filter(Boolean).join(' ');
+});
+
+const LISTED = 5;
+const listOf = (names: string[]) => [names.slice(0, LISTED).join(', '), names.length > LISTED ? t('database.comparison.andOthers', { n: names.length - LISTED }, names.length - LISTED) : ''].filter(Boolean).join(' ');
+
+/** What else had to change with a choice */
+const tellOthers = (others: MigrationItem[], isSelected: boolean) => {
+   if (!others.length) return;
+   const names = others.map(({ object, change }) => change?.name && change.kind !== 'table' ? `${object.name}.${change.name}` : object.name);
+   addNotification({ status: 'warning', message: t(`database.comparison.${isSelected ? 'alsoSelected' : 'alsoLeftOut'}`, { names: listOf([...new Set(names)]) }) });
+};
+
+const toggleObjects = (keys: string[], isSelected: boolean) => tellOthers(migration.toggleObjects(keys, isSelected), isSelected);
+const toggleItems = (keys: string[], isSelected: boolean) => tellOthers(migration.toggle(keys, isSelected), isSelected);
+const setRename = (rename: RenameChoice, from: string) => {
+   renames.value = withRename(renames.value, rename, from);
+};
+
+const changedNames = ref<string[]>([]);
+
+const writeScript = async (): Promise<string | undefined> => {
+   const { target } = comparison.value;
+   if (!canWrite.value || !await open(target.uid)) return;
+   try {
+      const response = await migration.write(target.uid, { source: sideName('source'), target: sideName('target') });
+      if ('script' in response) return response.script;
+      if ('changed' in response) changedNames.value = response.changed;
+   }
+   catch (err) {
+      addNotification({ status: 'error', message: err.message });
+   }
+};
+
+const openScript = async () => {
+   const script = await writeScript();
+   if (!script) return;
+   const { uid, schema } = comparison.value.target;
+   newTab({ uid, type: 'query', content: script, schema, autorun: false });
+   if (uid !== props.connection.uid) selectWorkspace(uid);
+};
+
+const copyScript = async () => {
+   const script = await writeScript();
+   if (script) copyText(script);
+};
+
+const saveScript = async () => {
+   const script = await writeScript();
+   if (!script) return;
+   const { canceled, filePath } = await Application.showSaveDialog({ defaultPath: scriptFileName(comparison.value.target.schema), filters: [{ name: 'SQL', extensions: ['sql'] }] });
+   if (canceled || !filePath) return;
+   const { status, response } = await Application.writeFile(filePath, script);
+   if (status === 'error') addNotification({ status: 'error', message: response });
+   else addNotification({ status: 'success', message: t('general.actionSuccessful', { action: t('application.saveFile') }) });
+};
+
+/** Of the destination, to do by hand what the script can't */
+const openTable = async (name: string) => {
+   const { uid, schema } = comparison.value.target;
+   if (!await open(uid)) return;
+   newTab({ uid, schema, elementName: name, type: 'table-props', elementType: 'table' });
+   if (uid !== props.connection.uid) selectWorkspace(uid);
+};
+
 /* What is shown */
 
 const statuses = ref<DiffStatus[]>(['create', 'change', 'drop']);
@@ -305,6 +479,7 @@ onBeforeUnmount(() => {
    ipcRenderer.removeListener('run-or-reload', reloadListener);
    abort();
    cancel();
+   migration.cancel();
    closeOpened();
 });
 </script>
@@ -331,6 +506,11 @@ onBeforeUnmount(() => {
     // As high as the selects, under their labels
     margin-top: 1.2rem;
   }
+}
+
+.diff-target.column {
+  padding: 0.2rem 0.6rem;
+  border-bottom: var(--border-width) solid var(--separator);
 }
 
 .diff-body {

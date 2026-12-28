@@ -189,6 +189,8 @@ export interface Customizations {
    schemaImport?: boolean;
    /** Its schemas can be compared with each other (`SnapshotReader`) */
    schemaCompare?: boolean;
+   /** A script can make a schema equal to another one (`MigrationWriter`). With `schemaCompare` */
+   schemaMigration?: boolean;
    /** Clients a schema can be copied to as it is, on another connection */
    copyTo?: ClientCode[];
    /** Schemas of the other engines can be copied to this one, converted. With `importTypes` */

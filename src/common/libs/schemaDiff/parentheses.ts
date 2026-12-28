@@ -103,7 +103,9 @@ function toTree (tokens: Token[]): Node[] | null {
    return open.length === 1 ? root : null;
 }
 
-const flatten = (nodes: Node[]): Token[] => nodes.flatMap((node): Token[] => isGroup(node) ? [{ type: 'symbol', text: '(' }, ...flatten(node), { type: 'symbol', text: ')' }] : [node]);
+/** The ones written again are not in the text */
+const parenthesis = (text: string): Token => ({ type: 'symbol', text, start: 0, end: 0 });
+const flatten = (nodes: Node[]): Token[] => nodes.flatMap((node): Token[] => isGroup(node) ? [parenthesis('('), ...flatten(node), parenthesis(')')] : [node]);
 
 export function withoutRedundantParentheses (tokens: Token[]): Token[] {
    const tree = toTree(tokens);

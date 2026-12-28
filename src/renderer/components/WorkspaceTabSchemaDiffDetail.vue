@@ -43,6 +43,18 @@
                <small v-if="!options[option]">{{ t('database.comparison.notShown', { n: diff.ignored[option] }, diff.ignored[option]) }}</small>
             </label>
          </template>
+         <template v-if="renames.length">
+            <h6>{{ t('database.comparison.renames') }}</h6>
+            <p>{{ t('database.comparison.renamesHint') }}</p>
+            <div
+               v-for="rename of renames"
+               :key="`${rename.kind}-${rename.table}-${rename.to}`"
+               class="diff-rename-row"
+            >
+               <b class="cut-text" :title="renameLabel(rename)">{{ renameLabel(rename) }}</b>
+               <WorkspaceTabSchemaDiffRename :rename="rename" @change="emit('rename', rename, $event)" />
+            </div>
+         </template>
          <template v-if="notices.length">
             <h6>{{ t('database.comparison.notCompared') }}</h6>
             <ul class="diff-notices">
@@ -69,7 +81,23 @@
                />
                <span>{{ t(`database.comparison.statuses.${object.status}`) }}</span>
                <span v-if="object.targetName && !isTable" class="ml-1">({{ object.targetName }})</span>
+               <WorkspaceTabSchemaDiffCheck
+                  v-if="items.length"
+                  class="ml-2"
+                  :state="objectState"
+                  @toggle="emit('toggle', items.map(({ key }) => key), $event)"
+               >
+                  <span>{{ t('database.comparison.inScript') }}</span>
+               </WorkspaceTabSchemaDiffCheck>
             </div>
+            <div v-if="ownItem?.obstacle" class="diff-obstacle">
+               {{ t(`database.comparison.obstacles.${ownItem.obstacle}`) }}
+            </div>
+            <WorkspaceTabSchemaDiffRename
+               v-if="tableRename"
+               :rename="tableRename"
+               @change="emit('rename', tableRename, $event)"
+            />
             <WorkspaceTabSchemaDiffRisk
                v-if="object.risk !== 'safe' && !object.changes.length"
                :risk="object.risk"
@@ -103,9 +131,16 @@
                   </th>
                </tr>
                <template v-for="change of section.changes" :key="`${change.status}-${change.name}`">
-                  <tr v-if="section.kind !== 'table'" :class="{ 'diff-joined': change.risk !== 'safe' || change.properties.length }">
+                  <tr v-if="section.kind !== 'table' || itemOf(change)" :class="{ 'diff-joined': isRisky(change) || change.properties.length || hasMore(change) }">
                      <th scope="row" class="diff-name">
                         <span class="p-vcentered">
+                           <WorkspaceTabSchemaDiffCheck
+                              v-if="itemOf(change)"
+                              :state="selectionState([itemOf(change)], selected)"
+                              :label="`${changeName(change)}: ${t('database.comparison.inScript')}`"
+                              :title="t('database.comparison.inScript')"
+                              @toggle="emit('toggle', [itemOf(change).key], $event)"
+                           />
                            <BaseIcon
                               v-if="object.status === 'change'"
                               class="mr-1"
@@ -114,7 +149,7 @@
                               :title="t(`database.comparison.statuses.${change.status}`)"
                               :size="16"
                            />
-                           <span>{{ change.name || '—' }}</span>
+                           <span>{{ changeName(change) }}</span>
                         </span>
                      </th>
                      <template v-if="change.status !== 'change'">
@@ -125,7 +160,32 @@
                      </template>
                      <td v-else :colspan="shownSides.length" />
                   </tr>
-                  <tr v-if="change.risk !== 'safe'" :class="{ 'diff-joined': change.properties.length }">
+                  <tr v-if="hasMore(change)" :class="{ 'diff-joined': isRisky(change) || change.properties.length }">
+                     <td :colspan="shownSides.length + 1" class="diff-more">
+                        <div v-if="itemOf(change)?.obstacle" class="diff-obstacle">
+                           {{ t(`database.comparison.obstacles.${itemOf(change).obstacle}`) }}
+                           <button
+                              v-if="itemOf(change).obstacle === 'notScriptable'"
+                              class="btn btn-link btn-sm"
+                              @click="emit('open-table', object.targetName ?? object.target.name)"
+                           >
+                              {{ t('database.comparison.openTable') }}
+                           </button>
+                        </div>
+                        <WorkspaceTabSchemaDiffRename
+                           v-if="renameOf(change)"
+                           :rename="renameOf(change)"
+                           @change="emit('rename', renameOf(change), $event)"
+                        />
+                        <WorkspaceTabSchemaDiffFill
+                           v-if="needsFill(change)"
+                           :name="change.name"
+                           :fill="fills[itemOf(change).key]"
+                           @change="emit('fill', itemOf(change).key, $event)"
+                        />
+                     </td>
+                  </tr>
+                  <tr v-if="isRisky(change)" :class="{ 'diff-joined': change.properties.length }">
                      <td :colspan="shownSides.length + 1">
                         <WorkspaceTabSchemaDiffRisk :risk="change.risk" :reasons="change.reasons" />
                      </td>
@@ -134,7 +194,7 @@
                      v-for="property of change.properties"
                      :key="property.name"
                      :property="property"
-                     :is-nested="section.kind !== 'table'"
+                     :is-nested="section.kind !== 'table' || !!itemOf(change)"
                   />
                </template>
             </tbody>
@@ -155,15 +215,20 @@
 
 <script setup lang="ts">
 import { Customizations } from 'common/interfaces/customizations';
-import { DiffChange, DiffObject, DiffOptions, SchemaDiff, SnapshotObject } from 'common/interfaces/schemaDiff';
+import { ColumnFill, DiffChange, DiffObject, DiffOptions, SchemaDiff, SnapshotObject } from 'common/interfaces/schemaDiff';
+import { MigrationItem, objectKey } from 'common/libs/schemaDiff/migrationItems';
 import { computed, PropType, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
+import WorkspaceTabSchemaDiffCheck from '@/components/WorkspaceTabSchemaDiffCheck.vue';
+import WorkspaceTabSchemaDiffFill from '@/components/WorkspaceTabSchemaDiffFill.vue';
 import WorkspaceTabSchemaDiffProperty from '@/components/WorkspaceTabSchemaDiffProperty.vue';
+import WorkspaceTabSchemaDiffRename from '@/components/WorkspaceTabSchemaDiffRename.vue';
 import WorkspaceTabSchemaDiffRisk from '@/components/WorkspaceTabSchemaDiffRisk.vue';
 import WorkspaceTabSchemaDiffText from '@/components/WorkspaceTabSchemaDiffText.vue';
 import { comparedNotices, ComparisonSide, countStatuses, DIFF_STATUSES, itemText, objectLabel, STATUS_ICONS, tableSections } from '@/libs/schemaComparison';
+import { RenameChoice, selectionState } from '@/libs/schemaMigration';
 
 /** The selected object of a comparison, or its summary */
 const props = defineProps({
@@ -172,9 +237,15 @@ const props = defineProps({
    /** What is on each side, to tell them apart */
    names: { type: Object as PropType<Record<ComparisonSide, string>>, required: true },
    options: { type: Object as PropType<DiffOptions>, required: true },
-   customizations: { type: Object as PropType<Customizations>, required: true }
+   customizations: { type: Object as PropType<Customizations>, required: true },
+   /** Of the object, what can be in the migration script. Nothing where there is no script */
+   items: { type: Array as PropType<MigrationItem[]>, default: () => [] },
+   /** Keys of what is in it */
+   selected: { type: Set as PropType<Set<string>>, required: true },
+   fills: { type: Object as PropType<Record<string, ColumnFill>>, required: true },
+   renames: { type: Array as PropType<RenameChoice[]>, required: true }
 });
-const emit = defineEmits(['update:options']);
+const emit = defineEmits(['update:options', 'toggle', 'rename', 'fill', 'open-table']);
 const { t } = useI18n();
 
 const SIDES: ComparisonSide[] = ['source', 'target'];
@@ -183,7 +254,7 @@ const SECTION_KEYS: Record<Exclude<DiffChange['kind'], 'table'>, string> = {
 };
 
 const rootRef = ref<HTMLDivElement>(null);
-watch(() => props.object, () => {
+watch(() => props.object && objectKey(props.object), () => {
    if (rootRef.value) rootRef.value.scrollTop = 0;
 });
 
@@ -203,6 +274,26 @@ const isTable = computed(() => props.object?.type === 'table');
 const sections = computed(() => isTable.value ? tableSections(props.object) : []);
 const shownProperties = computed(() => props.object?.properties.filter(({ name }) => name !== 'definition') ?? []);
 const shownSides = computed(() => props.object?.status === 'create' ? ['source' as const] : props.object?.status === 'drop' ? ['target' as const] : SIDES);
+
+// Migration script
+
+const objectState = computed(() => selectionState(props.items, props.selected));
+/** Of an object that is all in the script or not */
+const ownItem = computed(() => props.items.find(({ change }) => !change));
+const itemsByChange = computed(() => new Map(props.items.map(item => [item.change, item])));
+const itemOf = (change: DiffChange) => itemsByChange.value.get(change);
+const changeName = ({ kind, name }: DiffChange) => kind === 'table' ? t('database.table') : name || '—';
+
+const tableRename = computed(() => isTable.value ? props.renames.find(({ kind, to }) => kind === 'table' && to === props.object.name) : undefined);
+const renameOf = ({ kind, name }: DiffChange) => kind === 'column' ? props.renames.find(({ table, to }) => table === props.object.name && to === name) : undefined;
+const renameLabel = ({ table, to }: RenameChoice) => [table, to].filter(Boolean).join('.');
+const needsFill = (change: DiffChange) => !!itemOf(change)?.needsFill && props.selected.has(itemOf(change).key);
+/** The rows already there have a value now */
+const isFilled = (change: DiffChange) => needsFill(change) && !!props.fills[itemOf(change).key] && change.reasons.length === 1;
+const isRisky = (change: DiffChange) => change.risk !== 'safe' && !isFilled(change);
+/** Something to tell or to choose under its name */
+const hasMore = (change: DiffChange) => !!itemOf(change)?.obstacle || !!renameOf(change) || needsFill(change);
+
 const definition = (side: ComparisonSide) => (props.object[side] as SnapshotObject | undefined)?.definition ?? null;
 </script>
 
@@ -244,6 +335,23 @@ const definition = (side: ComparisonSide) => (props.object[side] as SnapshotObje
   li {
     margin: 0 0 0.3rem;
   }
+}
+
+.diff-rename-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.4rem;
+
+  > * {
+    flex: 1 1 8rem;
+    min-width: 0;
+    max-width: 16rem;
+  }
+}
+
+.diff-obstacle {
+  color: var(--text-muted);
 }
 
 .diff-table {

@@ -1,10 +1,11 @@
 import { ClientCode } from 'common/interfaces/antares';
 import {
-   DiffChange, DiffItem, DiffObject, DiffOptions, DiffProperty, DiffRisk, DiffRiskReason, SchemaDiff, SchemaSnapshot, SnapshotCheck, SnapshotColumn, SnapshotForeign, SnapshotIndex,
+   DiffChange, DiffItem, DiffObject, DiffOptions, DiffProperty, DiffRename, DiffRisk, DiffRiskReason, SchemaDiff, SchemaSnapshot, SnapshotCheck, SnapshotColumn, SnapshotForeign, SnapshotIndex,
    SnapshotObject, SnapshotObjectType, SnapshotTable
 } from 'common/interfaces/schemaDiff';
 
 import { canonicalDefault, canonicalExpression, canonicalText, canonicalType, isGeneratedName, TextContext } from './normalize';
+import { applyRenames, RenamedSnapshot } from './renames';
 import { Risk, typeRisk } from './typeRisk';
 
 export const DEFAULT_DIFF_OPTIONS: DiffOptions = { columnOrder: false, comments: false, collation: false, definer: false, tableOptions: false };
@@ -57,7 +58,7 @@ const mayFail = (reason: DiffRiskReason): Risk => ({ risk: 'mayFail', reason });
 const losesData = (reason: DiffRiskReason): Risk => ({ risk: 'losesData', reason });
 
 /** Columns of MariaDB declared as JSON: a text with a check that the server adds */
-function withJsonType (table: SnapshotTable, client: ClientCode): SnapshotTable {
+export function withJsonType (table: SnapshotTable, client: ClientCode): SnapshotTable {
    if (client !== 'maria') return table;
    const jsonChecks = new Map(table.columns
       .filter(({ type }) => /^longtext$/i.test(type))
@@ -72,19 +73,25 @@ function withJsonType (table: SnapshotTable, client: ClientCode): SnapshotTable 
    };
 }
 
-/** Compares two snapshots: what has to change in `target` to have the structure of `source`. It reads and writes nothing */
-export function compareSchemas (source: SchemaSnapshot, target: SchemaSnapshot, chosen: Partial<DiffOptions> = {}): SchemaDiff {
+/**
+ * Compares two snapshots: what has to change in `target` to have the structure of `source`. It reads and writes nothing.
+ * With `renames` the things of the destination already have their new name in the result, the one of before is in `targetName`.
+ */
+export function compareSchemas (source: SchemaSnapshot, target: SchemaSnapshot, chosen: Partial<DiffOptions> = {}, renames: DiffRename[] = []): SchemaDiff {
    if (!areComparable(source.client, target.client)) throw new Error(`A schema of "${source.client}" can't be compared with one of "${target.client}"`);
-   return new Comparison(source, target, { ...DEFAULT_DIFF_OPTIONS, ...chosen }).run();
+   return new Comparison(source, applyRenames(target, source, renames), { ...DEFAULT_DIFF_OPTIONS, ...chosen }).run();
 }
 
 class Comparison {
    private readonly _ignored: Record<keyof DiffOptions, number> = { columnOrder: 0, comments: 0, collation: 0, definer: 0, tableOptions: 0 };
    private readonly _contexts: { source: TextContext; target: TextContext };
 
-   constructor (private readonly _source: SchemaSnapshot, private readonly _target: SchemaSnapshot, private readonly _options: DiffOptions) {
+   private readonly _target: SchemaSnapshot;
+
+   constructor (private readonly _source: SchemaSnapshot, private readonly _renamed: RenamedSnapshot, private readonly _options: DiffOptions) {
+      this._target = _renamed.snapshot;
       const contextOf = ({ client, name, extensionNames }: SchemaSnapshot): TextContext => ({ client, schema: name, extensionNames });
-      this._contexts = { source: contextOf(_source), target: contextOf(_target) };
+      this._contexts = { source: contextOf(_source), target: contextOf(this._target) };
    }
 
    run (): SchemaDiff {
@@ -152,14 +159,15 @@ class Comparison {
    // Tables
 
    private _table ({ source, target }: Pair<SnapshotTable>): DiffObject {
-      const base = { type: 'table' as const, name: (source ?? target).name, ...(source && target && source.name !== target.name ? { targetName: target.name } : {}), ...present(source, target), changes: [] as DiffChange[], properties: [] as DiffProperty[] };
+      const oldName = target && (this._renamed.tables.get(target.name) ?? target.name);
+      const base = { type: 'table' as const, name: (source ?? target).name, ...(source && target && source.name !== oldName ? { targetName: oldName } : {}), ...present(source, target), changes: [] as DiffChange[], properties: [] as DiffProperty[] };
       if (!target) return { ...base, status: 'create', risk: 'safe', reasons: [] };
       if (!source) return { ...base, status: 'drop', ...worst([losesData('dropTable')]) };
 
       const tables: Required<Pair<SnapshotTable>> = { source: withJsonType(source, this._source.client), target: withJsonType(target, this._target.client) };
       const columns = pairUp(tables.source.columns, tables.target.columns, ({ name }) => name, ({ name }) => this._foldColumn(name));
       const changes = [
-         ...columns.flatMap(pair => this._column(pair)),
+         ...columns.flatMap(pair => this._column(pair, pair.target && this._renamed.columns.get(target.name)?.get(pair.target.name))),
          ...this._indexes(tables),
          ...this._foreigns(tables),
          ...this._checks(tables),
@@ -179,6 +187,7 @@ class Comparison {
       const inTarget = [...common].sort((a, b) => target.columns.indexOf(a.target) - target.columns.indexOf(b.target));
       const orderOf = (pairs: Pair<SnapshotColumn>[]) => pairs.map(pair => pair.source.name).join(', ');
       const properties = [
+         ...(this._renamed.tables.has(target.name) ? [{ name: 'name', source: source.name, target: this._renamed.tables.get(target.name) }] : []),
          ...own,
          ...this._property('comment', source.comment, target.comment, undefined, 'comments'),
          ...this._properties(source.options, target.options, 'tableOptions'),
@@ -188,7 +197,8 @@ class Comparison {
       return [{ kind: 'table', status: 'change', name: source.name, properties, ...worst([own.length ? mayFail('tableRebuilt') : null]) }];
    }
 
-   private _column ({ source, target }: Pair<SnapshotColumn>): DiffChange[] {
+   /** `oldName`: of the column in the destination, if the user says it's the same one */
+   private _column ({ source, target }: Pair<SnapshotColumn>, oldName?: string): DiffChange[] {
       if (!target) {
          const isFilled = source.nullable || source.generated || source.autoIncrement || canonicalDefault(source, this._contexts.source) !== null;
          return [{ kind: 'column', status: 'create', name: source.name, source, properties: [], ...worst([isFilled ? null : mayFail('missingValues')]) }];
@@ -213,6 +223,7 @@ class Comparison {
       const collation = isTextOnly('collation') ? [] : this._property('collation', source.collation, target.collation, value => value.replace(/^utf8_/, 'utf8mb3_'), 'collation');
 
       const properties = [
+         ...(oldName ? [{ name: 'name', source: source.name, target: oldName }] : []),
          ...type,
          ...nullable,
          ...(constants[0] === constants[1] ? [] : [{ name: 'default', source: defaultOf(source) ?? null, target: defaultOf(target) ?? null }]),
@@ -230,7 +241,7 @@ class Comparison {
          kind: 'column',
          status: 'change',
          name: source.name,
-         ...(source.name !== target.name ? { targetName: target.name } : {}),
+         ...(source.name !== (oldName ?? target.name) ? { targetName: oldName ?? target.name } : {}),
          source,
          target,
          properties,
@@ -244,6 +255,15 @@ class Comparison {
    }
 
    // Indexes and constraints
+
+   /** The server chose the names of the destination when the table and the columns had the ones of before */
+   private _isGeneratedName (kind: Parameters<typeof isGeneratedName>[1], table: SnapshotTable, columns: (string | null)[], name: string, isTarget: boolean) {
+      const { client } = this._context(isTarget);
+      if (isGeneratedName(client, kind, table.name, columns, name)) return true;
+      const { tables, columns: renamed } = this._renamed;
+      if (!isTarget || (!tables.has(table.name) && !renamed.has(table.name))) return false;
+      return isGeneratedName(client, kind, tables.get(table.name) ?? table.name, columns.map(column => renamed.get(table.name)?.get(column) ?? column), name);
+   }
 
    /** By name, then by definition: a name chosen by the server says nothing, it can be the one of something else there */
    private _constraints<T extends DiffItem> ({ kind, sources, targets, isGenerated, definition, compare, risk, isLeftOut }: {
@@ -293,7 +313,7 @@ class Comparison {
       ].join('')).join(', ');
       const shownParts = ({ parts }: SnapshotIndex) => parts.map(({ column, expression, prefix, modifiers }) => `${column ?? `(${expression})`}${prefix ? `(${prefix})` : ''}${modifiers ? ` ${modifiers}` : ''}`).join(', ');
       const isGenerated = (index: SnapshotIndex, isTarget: boolean) => index.isGeneratedName ||
-         isGeneratedName(this._context(isTarget).client, index.type === 'PRIMARY' ? 'primary' : 'index', tableOf(isTarget).name, index.parts.map(({ column }) => column ?? null), index.name);
+         this._isGeneratedName(index.type === 'PRIMARY' ? 'primary' : 'index', tableOf(isTarget), index.parts.map(({ column }) => column ?? null), index.name, isTarget);
       const include = (index: SnapshotIndex) => (index.include ?? []).map(name => this._foldColumn(name)).sort().join(', ');
 
       return this._constraints<SnapshotIndex>({
@@ -336,7 +356,7 @@ class Comparison {
          kind: 'foreign',
          sources: source.foreigns,
          targets: target.foreigns,
-         isGenerated: ({ name, columns, isGeneratedName: isGenerated }, isTarget) => isGenerated || isGeneratedName(this._context(isTarget).client, 'foreign', (isTarget ? target : source).name, columns, name),
+         isGenerated: ({ name, columns, isGeneratedName: isGenerated }, isTarget) => isGenerated || this._isGeneratedName('foreign', isTarget ? target : source, columns, name, isTarget),
          definition: (foreign, isTarget) => JSON.stringify([columnsOf(foreign), foldReferences(foreign, isTarget), rule(foreign.onUpdate), rule(foreign.onDelete), foreign.extra ?? '']),
          compare: (a, b) => [
             ...(columnsOf(a) === columnsOf(b) ? [] : [{ name: 'columns', source: a.columns.join(', '), target: b.columns.join(', ') }]),
@@ -354,7 +374,7 @@ class Comparison {
          kind: 'check',
          sources: source.checks,
          targets: target.checks,
-         isGenerated: ({ name, isGeneratedName: isGenerated }, isTarget) => isGenerated || isGeneratedName(this._context(isTarget).client, 'check', (isTarget ? target : source).name, [], name),
+         isGenerated: ({ name, isGeneratedName: isGenerated }, isTarget) => isGenerated || this._isGeneratedName('check', isTarget ? target : source, [], name, isTarget),
          definition: ({ clause, extra }, isTarget) => JSON.stringify([this._expression(clause, isTarget), extra ?? '']),
          compare: (a, b) => [
             ...this._property('clause', a.clause, b.clause, this._expression),

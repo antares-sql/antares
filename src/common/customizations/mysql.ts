@@ -100,6 +100,7 @@ export const customizations: Customizations = {
    exportCompatibility: true,
    schemaImport: true,
    schemaCompare: true,
+   schemaMigration: true,
    copyTo: ['mysql', 'maria'],
    conversion: {
       types: {

@@ -3,10 +3,11 @@ import customizations from 'common/customizations';
 import { ConnectionParams } from 'common/interfaces/antares';
 import { Customizations } from 'common/interfaces/customizations';
 import {
-   DiffChange, DiffItem, DiffObject, DiffOptions, DiffStatus, SchemaDiff, SnapshotCheck, SnapshotColumn, SnapshotForeign, SnapshotIndex, SnapshotNotice, SnapshotTable
+   DiffChange, DiffItem, DiffObject, DiffOptions, DiffRename, DiffStatus, SchemaDiff, SnapshotCheck, SnapshotColumn, SnapshotForeign, SnapshotIndex, SnapshotNotice, SnapshotTable
 } from 'common/interfaces/schemaDiff';
 import { clientNames } from 'common/libs/clientNames';
 import { areComparable } from 'common/libs/schemaDiff/compareSchemas';
+import { objectKey } from 'common/libs/schemaDiff/migrationItems';
 
 import { functionTermKey } from '@/libs/functionTerm';
 
@@ -25,6 +26,8 @@ export interface SchemaComparison {
 /** Kept in the tab */
 export interface SavedComparison extends SchemaComparison {
    options: DiffOptions;
+   /** What has a new name in the source */
+   renames?: DiffRename[];
 }
 
 export type ComparisonSide = keyof SchemaComparison;
@@ -85,9 +88,6 @@ export function changeSide (comparison: SchemaComparison, side: ComparisonSide, 
 export const DIFF_STATUSES: DiffStatus[] = ['create', 'change', 'drop', 'equal'];
 
 export const STATUS_ICONS: Record<DiffStatus, string> = { create: 'circle-plus', change: 'pencil', drop: 'circle-minus', equal: 'equal' };
-
-/** Identifies an object also in another comparison of the same schemas */
-export const objectKey = ({ type, name, signature = '', table = '' }: DiffObject) => [type, name, signature, table].join('\0');
 
 export const objectLabel = ({ name, signature, table }: Pick<DiffObject, 'name' | 'signature' | 'table'>) => {
    if (table) return `${name} (${table})`;

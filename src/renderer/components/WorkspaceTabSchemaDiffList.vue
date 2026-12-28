@@ -31,6 +31,13 @@
             role="group"
             :aria-label="t('database.comparison.show')"
          >
+            <WorkspaceTabSchemaDiffCheck
+               v-if="states?.size"
+               :state="allState"
+               :label="t('database.comparison.allShown')"
+               :title="t('database.comparison.allShown')"
+               @toggle="emit('toggle', shownKeys, $event)"
+            />
             <button
                v-for="status of DIFF_STATUSES"
                :key="status"
@@ -84,6 +91,7 @@
                      :class="{ 'active': row.key === selected }"
                      role="option"
                      :aria-selected="row.key === selected"
+                     :aria-checked="ariaChecked(row.key)"
                      :aria-label="rowLabel(row)"
                      :title="rowLabel(row)"
                      @click="emit('update:selected', row.key)"
@@ -93,6 +101,13 @@
                         <span class="cut-text">{{ t('database.summary') }}</span>
                      </template>
                      <template v-else>
+                        <WorkspaceTabSchemaDiffCheck
+                           v-if="states?.has(row.key)"
+                           :state="states.get(row.key)"
+                           is-in-option
+                           @toggle="emit('toggle', [row.key], $event)"
+                        />
+                        <span v-else-if="states" class="diff-no-check" />
                         <BaseIcon
                            :class="`diff-icon-${row.object.status}`"
                            :icon-name="STATUS_ICONS[row.object.status]"
@@ -127,8 +142,10 @@ import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseVirtualScroll from '@/components/BaseVirtualScroll.vue';
+import WorkspaceTabSchemaDiffCheck from '@/components/WorkspaceTabSchemaDiffCheck.vue';
 import { onTextSizeChange } from '@/composables/onTextSizeChange';
 import { ComparisonRow, comparisonRows, countStatuses, DIFF_STATUSES, nextRow, objectLabel, objectTypeKey, STATUS_ICONS } from '@/libs/schemaComparison';
+import { SelectionState } from '@/libs/schemaMigration';
 
 const props = defineProps({
    diff: { type: Object as PropType<SchemaDiff>, required: true },
@@ -137,9 +154,11 @@ const props = defineProps({
    /** Key of the selected row */
    selected: { type: String, required: true },
    statuses: { type: Array as PropType<DiffStatus[]>, required: true },
-   search: { type: String, default: '' }
+   search: { type: String, default: '' },
+   /** What is in the migration script, by key of the object */
+   states: { type: Map as PropType<Map<string, SelectionState>>, default: null }
 });
-const emit = defineEmits(['update:selected', 'update:statuses', 'update:search']);
+const emit = defineEmits(['update:selected', 'update:statuses', 'update:search', 'toggle']);
 const { t } = useI18n();
 
 const listRef = ref<HTMLDivElement>(null);
@@ -159,6 +178,18 @@ const rowLabel = (row: ComparisonRow) => {
    return [
       objectLabel(row.object), t(`database.comparison.statuses.${status}`), risk === 'safe' ? '' : t(`database.comparison.risks.${risk}`)
    ].filter(Boolean).join(' · ');
+};
+
+/** The ones the filters show: with them a kind of difference is taken in or left out at once */
+const shownKeys = computed(() => rows.value.map(({ key }) => key).filter(key => props.states?.has(key)));
+const allState = computed((): SelectionState => {
+   const shown = shownKeys.value.map(key => props.states.get(key));
+   const of = (state: SelectionState['state']) => shown.every(item => item.state === state);
+   return { state: !shown.length || of('none') ? 'none' : of('all') ? 'all' : 'some', isLocked: shown.every(({ isLocked }) => isLocked) };
+});
+const ariaChecked = (key: string) => {
+   const state = props.states?.get(key)?.state;
+   return state && ({ all: 'true', some: 'mixed', none: 'false' } as const)[state];
 };
 
 const toggle = (status: DiffStatus) => emit('update:statuses', props.statuses.includes(status)
@@ -186,6 +217,12 @@ const reveal = (key: string) => {
 
 const onKeydown = (event: KeyboardEvent) => {
    if (event.ctrlKey || event.metaKey || event.altKey) return;
+   const state = props.states?.get(props.selected);
+   if (event.key === ' ' && state) {
+      event.preventDefault();
+      if (!state.isLocked) emit('toggle', [props.selected], state.state !== 'all');
+      return;
+   }
    const row = nextRow(rows.value, props.selected, event.key);
    if (!row) return;
    event.preventDefault();
@@ -212,6 +249,10 @@ const onKeydown = (event: KeyboardEvent) => {
   flex-wrap: wrap;
   gap: 0.2rem;
   margin-top: 0.4rem;
+
+  .diff-check {
+    margin-left: 0.4rem;
+  }
 
   .diff-status {
     padding: 0 0.3rem;
@@ -242,6 +283,11 @@ const onKeydown = (event: KeyboardEvent) => {
   > .antares-icon {
     flex: none;
   }
+}
+
+.diff-no-check {
+  flex: none;
+  width: 0.8rem;
 }
 
 .diff-group {

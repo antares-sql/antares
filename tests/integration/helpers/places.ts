@@ -91,8 +91,8 @@ async function emptySqlServer (client: Client, schema: string) {
    for (const { name, parent } of of(['F'])) await client.raw(`ALTER TABLE [${schema}].[${parent}] DROP CONSTRAINT ${name.split('.')[1]}`);
    for (const { name } of of(['V'])) await client.raw(`DROP VIEW ${name}`);
    for (const { name } of of(['P'])) await client.raw(`DROP PROCEDURE ${name}`);
-   for (const { name } of of(['FN'])) await client.raw(`DROP FUNCTION ${name}`);
    for (const { name } of of(['U'])) await client.raw(`DROP TABLE ${name}`);
+   for (const { name } of of(['FN'])) await client.raw(`DROP FUNCTION ${name}`);
    for (const { name } of of(['SO'])) await client.raw(`DROP SEQUENCE ${name}`);
    for (const { name } of of(['SN'])) await client.raw(`DROP SYNONYM ${name}`);
    const { rows: types } = await client.raw(`SELECT QUOTENAME(name) AS name FROM sys.types WHERE is_user_defined = 1 AND SCHEMA_NAME(schema_id) = '${schema}'`);

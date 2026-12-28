@@ -88,6 +88,7 @@ export const customizations: Customizations = {
    exportByChunks: true,
    schemaImport: true,
    schemaCompare: true,
+   schemaMigration: true,
    copyTo: ['pg'],
    conversion: {
       types: {

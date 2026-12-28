@@ -47,9 +47,9 @@ export function moduleBody (definition: string): string {
 /**
  * The definition of a module (CREATE VIEW/PROCEDURE/FUNCTION/TRIGGER) in another schema: changes the names of its
  * header, the one of the module and the one of the table of a trigger. The body stays as it is.
- * `schema` is quoted.
+ * `schema` is quoted, like the `names` to write in place of the ones of the text: a module that was renamed has still the old one.
  */
-export function moveModule (definition: string, schema: string): string {
+export function moveModule (definition: string, schema: string, names: { name?: string; table?: string } = {}): string {
    const tokens: { text: string; start: number; end: number }[] = [];
    for (const { type, start, end } of scanSql(definition, 'mssql')) {
       if (type === 'comment') continue;
@@ -71,14 +71,14 @@ export function moveModule (definition: string, schema: string): string {
    const kind = tokens.findIndex((_, i) => /^(VIEW|PROC|PROCEDURE|FUNCTION|TRIGGER)$/.test(word(i)));
    if (kind === -1) return definition;
 
-   const names = [kind + 1];
+   const places = [{ first: kind + 1, name: names.name }];
    const next = nameEnd(kind + 1);
-   if (word(kind) === 'TRIGGER' && word(next) === 'ON') names.push(next + 1);
+   if (word(kind) === 'TRIGGER' && word(next) === 'ON') places.push({ first: next + 1, name: names.table });
 
    // From the last one, to keep the positions of the others
-   return names.reverse().reduce((sql, first) => {
+   return places.reverse().reduce((sql, { first, name }) => {
       const last = tokens[nameEnd(first) - 1];
-      return last ? `${sql.slice(0, tokens[first].start)}${schema}.${sql.slice(last.start)}` : sql;
+      return last ? `${sql.slice(0, tokens[first].start)}${schema}.${name ?? last.text}${sql.slice(last.end)}` : sql;
    }, definition);
 }
 

@@ -196,18 +196,54 @@ export interface SchemaDiff {
    ignored: Record<keyof DiffOptions, number>;
 }
 
+/** Two things with different names that the user says are the same one */
+/** Of the source and of the destination. The window compares them: other options, or the opposite direction, need no other reading */
+export interface SnapshotPair {
+   source: SchemaSnapshot;
+   target: SchemaSnapshot;
+}
+
+export interface DiffRename {
+   kind: 'table' | 'column';
+   /** Table of a column, with its name in the source */
+   table?: string;
+   /** In the destination */
+   from: string;
+   /** In the source */
+   to: string;
+}
+
+/** What the rows already there get in a new required column without a default: an SQL value, or the column accepts NULL */
+export type ColumnFill = { value: string } | { nullable: true };
+
+/** What the user wants in the script */
+export interface MigrationChoices {
+   /** Keys of the differences (`migrationItems()`) */
+   selected: string[];
+   renames: DiffRename[];
+   /** By key of the column */
+   fills: Record<string, ColumnFill>;
+}
+
+export interface MigrationParams {
+   taskId: string;
+   targetUid: string;
+   snapshots: SnapshotPair;
+   options: DiffOptions;
+   choices: MigrationChoices;
+   /** Of the two schemas, for the comments of the script */
+   labels: { source: string; target: string };
+}
+
+/** `changed`: objects of the destination that are not the ones of the comparison anymore, there is no script */
+export type MigrationResponse = { script: string } | { changed: string[] } | { cancelled: true };
+
 export interface CompareSchemasParams {
    taskId: string;
    uid: string;
    schema: string;
    targetUid: string;
    targetSchema: string;
-}
-
-/** Of the source and of the destination. The window compares them: other options, or the opposite direction, need no other reading */
-export interface SnapshotPair {
-   source: SchemaSnapshot;
-   target: SchemaSnapshot;
 }
 
 export interface CompareSchemasProgress {

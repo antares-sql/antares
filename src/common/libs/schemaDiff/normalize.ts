@@ -17,7 +17,8 @@ export interface TextContext {
 }
 
 /** Without the name of the schema before the ones of its objects */
-function withoutSchema (tokens: Token[], { client, schema, extensionNames = {} }: TextContext): Token[] {
+function withoutSchema (tokens: Token[], context: TextContext): Token[] {
+   const { client, schema, extensionNames = {} } = context;
    if (client === 'firebird') return tokens; // It has none
 
    const own = client === 'pg' ? schema : schema.toLowerCase();
@@ -26,6 +27,10 @@ function withoutSchema (tokens: Token[], { client, schema, extensionNames = {} }
 
    for (let i = 0; i < tokens.length; i++) {
       const token = tokens[i];
+      if (token.tokens) {
+         result.push({ ...token, text: join(withoutSchema(token.tokens, context)) });
+         continue;
+      }
       if (isName(token) && isSymbol(tokens[i + 1], '.') && !isSymbol(tokens[i - 1], '.')) {
          const name = plainName(token);
          let next = tokens[i + 2] ? plainName(tokens[i + 2]) : '';
@@ -80,11 +85,11 @@ function withoutHeaderName (tokens: Token[], client: ClientCode): Token[] {
    const kind: Token[] = [];
    while (tokens[i]?.type === 'word' && !kind.some(({ text }) => /^(?:VIEW|TRIGGER|FUNCTION|PROCEDURE|INDEX|TABLE)$/.test(text))) {
       const text = tokens[i++].text.toUpperCase();
-      kind.push({ type: 'word', text: text === 'PROC' ? 'PROCEDURE' : text });
+      kind.push({ ...tokens[i - 1], text: text === 'PROC' ? 'PROCEDURE' : text });
    }
    if (isWord(tokens[i], 'if')) i += 3; // IF NOT EXISTS
    while (isSymbol(tokens[i + 1], '.')) i += 2;
-   return [...tokens.slice(0, start), { type: 'word', text: 'CREATE' }, ...kind, ...tokens.slice(i + 1)];
+   return [...tokens.slice(0, start), { ...tokens[start], text: 'CREATE' }, ...kind, ...tokens.slice(i + 1)];
 }
 
 /** The width of an integer is only how the client shows it, and MySQL 8 doesn't have it anymore: INT(11) */
@@ -168,7 +173,7 @@ function literalOf (tokens: Token[]): Token | null {
    if (value.length === 2 && isWord(value[0], 'n') && /^'[\x00-\x7f]*'$/.test(value[1].text)) return value[1];
    if (value.length === 1 && value[0].type === 'string') return value[0];
    const text = value.map(token => token.text).join('');
-   return NUMBER.test(text) ? { type: 'word', text } : null;
+   return NUMBER.test(text) ? { type: 'word', text, start: value[0].start, end: value[value.length - 1].end } : null;
 }
 
 /** Default of a column, null without one */

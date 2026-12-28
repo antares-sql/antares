@@ -3,7 +3,7 @@ import { CopySchemaParams, CopySchemaResponse, PreviewCopyParams, PreviewCopyRes
 import { ExplainParams } from 'common/interfaces/explain';
 import { ExportConversion, ExportState, TableParams } from 'common/interfaces/exporter';
 import { ImportOptions, ImportState } from 'common/interfaces/importer';
-import { CompareSchemasParams, CompareSchemasResponse } from 'common/interfaces/schemaDiff';
+import { CompareSchemasParams, CompareSchemasResponse, MigrationParams, MigrationResponse } from 'common/interfaces/schemaDiff';
 import { NewTask, TaskError, TaskWarning } from 'common/interfaces/tasks';
 import * as workers from 'common/interfaces/workers';
 import { isConversion } from 'common/libs/conversion/convertSchema';
@@ -22,6 +22,7 @@ import { readScriptSchemas } from '../libs/importers/readScriptSchemas';
 import { ipcLogger } from '../libs/misc/ipcLogger';
 import { validateSender } from '../libs/misc/validateSender';
 import { readSchemas } from '../libs/schemaDiff/readSchemas';
+import { writeMigration } from '../libs/schemaDiff/writeMigration';
 import { assertNotBusy } from '../libs/tasks/busyGuard';
 import { TaskRegistry, taskRegistry } from '../libs/tasks/TaskRegistry';
 import { LocalTransfer, TransferWorker } from '../workers/LocalTransfer';
@@ -349,7 +350,7 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
       previews.get(taskId)?.();
    });
 
-   /** Comparisons in progress, to stop them: by their `taskId` */
+   /** Comparisons and migration scripts in progress, to stop them: by their `taskId` */
    const comparisons = new Map<string, AbortController>();
 
    /** Differences between two schemas of the same type. It only reads the catalogs: nothing has to wait for it, so it's not a task */
@@ -370,6 +371,26 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
       catch (err) {
          return controller.signal.aborted
             ? { status: 'success', response: { cancelled: true } as CompareSchemasResponse }
+            : { status: 'error', response: String(err) };
+      }
+      finally {
+         comparisons.delete(taskId);
+      }
+   });
+
+   /** Script that makes the destination equal to the source, for the chosen differences. It only reads: the user runs it */
+   ipc.handle('write-migration', async (event, params: MigrationParams): Promise<IpcEnvelope> => {
+      if (!validateSender(event.senderFrame)) return UNAUTHORIZED;
+
+      const { taskId, targetUid } = params;
+      const controller = new AbortController();
+      comparisons.set(taskId, controller);
+      try {
+         return { status: 'success', response: await writeMigration(connections[targetUid], params, { tabUid: `migration-${taskId}`, signal: controller.signal }) };
+      }
+      catch (err) {
+         return controller.signal.aborted
+            ? { status: 'success', response: { cancelled: true } as MigrationResponse }
             : { status: 'error', response: String(err) };
       }
       finally {

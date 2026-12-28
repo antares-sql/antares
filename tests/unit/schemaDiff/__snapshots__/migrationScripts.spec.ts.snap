@@ -1,0 +1,170 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`script for mssql > is this one 1`] = `
+"-- Migration script written by Antares SQL
+-- Source: dev (SQL Server 16)
+-- Destination, changed by this script: shop DROP TABLE t (SQL Server 16)
+-- Date: 2026-01-02 03:04
+
+SET QUOTED_IDENTIFIER, ANSI_NULLS, ANSI_PADDING, ANSI_WARNINGS, ARITHABORT, CONCAT_NULL_YIELDS_NULL, XACT_ABORT ON;
+SET NUMERIC_ROUNDABORT OFF;
+GO
+
+BEGIN TRANSACTION;
+GO
+
+IF @@TRANCOUNT = 0 SET NOEXEC ON;
+DROP INDEX [by_total] ON [shop].[orders];
+GO
+
+IF @@TRANCOUNT = 0 SET NOEXEC ON;
+EXEC sp_rename N'[shop].[orders].[tel]', N'phone', 'COLUMN';
+GO
+
+IF @@TRANCOUNT = 0 SET NOEXEC ON;
+CREATE TABLE [shop].[lines] (
+   [id] int NOT NULL,
+   [order_id] int NULL,
+   PRIMARY KEY NONCLUSTERED ([id])
+);
+GO
+
+IF @@TRANCOUNT = 0 SET NOEXEC ON;
+EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'it''s', @level0type = N'SCHEMA', @level0name = N'shop', @level1type = N'TABLE', @level1name = N'lines';
+GO
+
+IF @@TRANCOUNT = 0 SET NOEXEC ON;
+ALTER TABLE [shop].[orders] ADD [code] varchar(20) NULL;
+GO
+
+IF @@TRANCOUNT = 0 SET NOEXEC ON;
+UPDATE [shop].[orders] SET [code] = '?';
+GO
+
+IF @@TRANCOUNT = 0 SET NOEXEC ON;
+ALTER TABLE [shop].[orders] ALTER COLUMN [code] varchar(20) NOT NULL;
+GO
+
+IF @@TRANCOUNT = 0 SET NOEXEC ON;
+ALTER TABLE [shop].[orders] ALTER COLUMN [total] decimal(12,2) NULL;
+GO
+
+IF @@TRANCOUNT = 0 SET NOEXEC ON;
+CREATE NONCLUSTERED INDEX [by_total] ON [shop].[orders] ([total]);
+GO
+
+IF @@TRANCOUNT = 0 SET NOEXEC ON;
+-- LOSES DATA (old): the table is deleted with its rows
+DROP TABLE [shop].[old];
+GO
+
+IF @@TRANCOUNT = 0 SET NOEXEC ON;
+ALTER TABLE [shop].[lines] ADD CONSTRAINT [to_order] FOREIGN KEY ([order_id]) REFERENCES [shop].[orders] ([id]) ON UPDATE NO ACTION ON DELETE CASCADE;
+GO
+
+IF @@TRANCOUNT = 0 SET NOEXEC ON;
+GO
+
+CREATE OR ALTER VIEW [shop].[totals] AS SELECT total, code FROM [shop].orders
+GO
+
+IF @@TRANCOUNT = 0 SET NOEXEC ON;
+GO
+
+CREATE OR ALTER trigger [shop].[tr] on [shop].[orders] after insert as begin select 1; end
+GO
+
+IF @@TRANCOUNT > 0 COMMIT TRANSACTION;
+GO
+
+SET NOEXEC OFF;
+GO
+"
+`;
+
+exports[`script for mysql > is this one 1`] = `
+"-- Migration script written by Antares SQL
+-- Source: dev (MySQL 16)
+-- Destination, changed by this script: shop DROP TABLE t (MySQL 16)
+-- Date: 2026-01-02 03:04
+-- Every statement is final: if one fails, the ones before it stay. Compare the schemas again to see what is left
+
+USE \`shop\`;
+
+ALTER TABLE \`shop\`.\`orders\` CHANGE COLUMN \`tel\` \`phone\` varchar(20) NULL;
+
+CREATE TABLE \`shop\`.\`lines\` (
+   \`id\` int NOT NULL,
+   \`order_id\` int NULL,
+   PRIMARY KEY (\`id\`)
+) COMMENT='it\\'s';
+
+ALTER TABLE \`shop\`.\`orders\` ADD COLUMN \`code\` varchar(20) NULL AFTER \`phone\`;
+
+UPDATE \`shop\`.\`orders\` SET \`code\` = '?';
+
+ALTER TABLE \`shop\`.\`orders\`
+   MODIFY COLUMN \`total\` decimal(12,2) NULL,
+   MODIFY COLUMN \`code\` varchar(20) NOT NULL;
+
+-- LOSES DATA (old): the table is deleted with its rows
+DROP TABLE \`shop\`.\`old\`;
+
+ALTER TABLE \`shop\`.\`lines\` ADD CONSTRAINT \`to_order\` FOREIGN KEY (\`order_id\`) REFERENCES \`shop\`.\`orders\` (\`id\`) ON UPDATE NO ACTION ON DELETE CASCADE;
+
+CREATE OR REPLACE VIEW \`shop\`.\`totals\` AS SELECT total, code FROM \`shop\`.orders;
+
+DELIMITER ;;
+
+CREATE TRIGGER \`shop\`.\`tr\` BEFORE INSERT ON \`shop\`.\`orders\` FOR EACH ROW
+BEGIN SET NEW.id = 1; END
+;;
+
+DELIMITER ;
+"
+`;
+
+exports[`script for pg > is this one 1`] = `
+"-- Migration script written by Antares SQL
+-- Source: dev (PostgreSQL 16)
+-- Destination, changed by this script: shop DROP TABLE t (PostgreSQL 16)
+-- Date: 2026-01-02 03:04
+-- Dropped and created again, without the permissions they had: totals
+
+BEGIN;
+SET LOCAL search_path TO "shop";
+SET LOCAL check_function_bodies = off;
+
+DROP VIEW "shop"."totals";
+
+ALTER TABLE "shop"."orders" RENAME COLUMN "tel" TO "phone";
+
+CREATE TABLE "shop"."lines" (
+   "id" integer NOT NULL,
+   "order_id" integer,
+   PRIMARY KEY ("id")
+);
+
+COMMENT ON TABLE "shop"."lines" IS 'it''s';
+
+ALTER TABLE "shop"."orders"
+   ADD COLUMN "code" character varying(20),
+   ALTER COLUMN "total" TYPE numeric(12,2) USING "total"::numeric(12,2);
+
+UPDATE "shop"."orders" SET "code" = '?';
+
+ALTER TABLE "shop"."orders" ALTER COLUMN "code" SET NOT NULL;
+
+-- LOSES DATA (old): the table is deleted with its rows
+DROP TABLE "shop"."old";
+
+ALTER TABLE "shop"."lines" ADD CONSTRAINT "to_order" FOREIGN KEY ("order_id") REFERENCES "shop"."orders" ("id") ON UPDATE NO ACTION ON DELETE CASCADE;
+
+CREATE VIEW "shop"."totals" AS
+SELECT total, code FROM "shop".orders;
+
+CREATE TRIGGER tr BEFORE INSERT ON "shop".orders FOR EACH ROW EXECUTE FUNCTION now_is();
+
+COMMIT;
+"
+`;

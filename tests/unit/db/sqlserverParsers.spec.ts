@@ -29,6 +29,12 @@ describe('SQL Server moveModule', () => {
    ])('%s', (definition, expected) => {
       expect(moveModule(definition, '[d]')).toBe(expected);
    });
+
+   it('writes the names given in place of the ones of the text', () => {
+      expect(moveModule('create trigger s.[old one] on s.t after insert as select 1 from s.t', '[d]', { name: '[new]', table: '[u]' }))
+         .toBe('create trigger [d].[new] on [d].[u] after insert as select 1 from s.t');
+      expect(moveModule('CREATE VIEW v AS SELECT 1 AS a', '[d]', { name: '[w]' })).toBe('CREATE VIEW [d].[w] AS SELECT 1 AS a');
+   });
 });
 
 describe('SQL Server returnsClause', () => {

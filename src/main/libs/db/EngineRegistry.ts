@@ -3,6 +3,7 @@ import * as exporter from 'common/interfaces/exporter';
 import * as importer from 'common/interfaces/importer';
 
 import { DatabaseClient } from './core/contracts';
+import type { MigrationInput, MigrationWriter } from './core/MigrationWriter';
 import type { QueryDialect } from './core/QueryDialect';
 import type { SchemaReader } from './core/SchemaReader';
 import type { SchemaWriter, SchemaWriterOptions } from './core/SchemaWriter';
@@ -38,6 +39,8 @@ export interface Engine {
 export interface ScriptEngine {
    createDialect (client: antares.ClientCode): QueryDialect;
    createSchemaWriter (options: SchemaWriterOptions): SchemaWriter;
+   /** Script with the differences between two schemas (customization `schemaMigration`) */
+   createMigrationWriter? (input: MigrationInput): MigrationWriter;
 }
 
 /**

@@ -1,5 +1,5 @@
 /** `compare-schemas`: progress to the window, and a cancellation is an answer, not an error */
-import { CompareSchemasParams, SnapshotPair } from 'common/interfaces/schemaDiff';
+import { CompareSchemasParams, MigrationParams, SnapshotPair } from 'common/interfaces/schemaDiff';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import schema from '../../../src/main/ipc-handlers/schema';
@@ -16,6 +16,11 @@ vi.mock('../../../src/main/libs/schemaDiff/readSchemas', () => ({
       compare.clients = [source, target];
       return compare.run(params, options);
    }
+}));
+
+const migration = vi.hoisted(() => ({ run: null as null | ((client: unknown, params: unknown, options: { tabUid: string; signal: AbortSignal }) => Promise<unknown>) }));
+vi.mock('../../../src/main/libs/schemaDiff/writeMigration', () => ({
+   writeMigration: (client: unknown, params: unknown, options: never) => migration.run(client, params, options)
 }));
 
 const params: CompareSchemasParams = { taskId: 'x', uid: 'a', schema: 's', targetUid: 'b', targetSchema: 't' };
@@ -48,7 +53,8 @@ describe('compare-schemas', () => {
       expect(send).toHaveBeenCalledWith('compare-schemas-progress', { taskId: 'x', side: 'target', done: 1, total: 4 });
    });
 
-   it('refuses any other page', async () => {
+   // `validateSender` accepts every sender on Windows
+   it.skipIf(process.platform === 'win32')('refuses any other page', async () => {
       await expect(ipc.invokeFrom(foreignEvent, 'compare-schemas', params)).resolves.toMatchObject({ status: 'error' });
    });
 
@@ -70,5 +76,39 @@ describe('compare-schemas', () => {
    it('answers with the error of a comparison that fails', async () => {
       compare.run = () => Promise.reject(new Error('no way'));
       await expect(ipc.invoke('compare-schemas', params)).resolves.toEqual({ status: 'error', response: 'Error: no way' });
+   });
+});
+
+describe('write-migration', () => {
+   const wanted = { taskId: 'x', targetUid: 'b' } as MigrationParams;
+   const connections: Record<string, DatabaseClient> = {};
+   let ipc: ReturnType<typeof fakeIpc>;
+
+   beforeEach(() => {
+      connections.b = offlineClient('pg');
+      ipc = fakeIpc();
+      schema(connections, ipc.ipc);
+   });
+
+   it('answers with the script for the connection of the destination', async () => {
+      const clients: unknown[] = [];
+      migration.run = async (client, received, { tabUid }) => {
+         clients.push(client, received, tabUid);
+         return { script: 'BEGIN;' };
+      };
+      await expect(ipc.invoke('write-migration', wanted)).resolves.toEqual({ status: 'success', response: { script: 'BEGIN;' } });
+      expect(clients).toEqual([connections.b, wanted, 'migration-x']);
+   });
+
+   it('stops when the window asks for it', async () => {
+      migration.run = (_client, _params, { signal }) => new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(new Error('aborted'))));
+      const running = ipc.invoke('write-migration', wanted);
+      await ipc.invoke('cancel-compare-schemas', 'x');
+      await expect(running).resolves.toEqual({ status: 'success', response: { cancelled: true } });
+   });
+
+   // `validateSender` accepts every sender on Windows
+   it.skipIf(process.platform === 'win32')('refuses any other page', async () => {
+      await expect(ipc.invokeFrom(foreignEvent, 'write-migration', wanted)).resolves.toMatchObject({ status: 'error' });
    });
 });

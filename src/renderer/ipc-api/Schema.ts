@@ -3,7 +3,7 @@ import { CopySchemaParams, CopySchemaResponse, PreviewCopyParams, PreviewCopyPro
 import { ExplainParams, QueryPlan } from 'common/interfaces/explain';
 import { ExportConversion, ExportOptions } from 'common/interfaces/exporter';
 import { ImportOptions, ScriptFileSchemas } from 'common/interfaces/importer';
-import { CompareSchemasParams, CompareSchemasProgress, CompareSchemasResponse } from 'common/interfaces/schemaDiff';
+import { CompareSchemasParams, CompareSchemasProgress, CompareSchemasResponse, MigrationParams, MigrationResponse } from 'common/interfaces/schemaDiff';
 import { ipcRenderer } from 'electron';
 
 import { unproxify } from '../libs/unproxify';
@@ -167,6 +167,12 @@ export default class {
       }
    }
 
+   /** Text of the script for the chosen differences, or the objects of the destination that are not the compared ones anymore. Nothing is run */
+   static writeMigration (params: MigrationParams): Promise<IpcResponse<MigrationResponse>> {
+      return ipcRenderer.invoke('write-migration', unproxify(params));
+   }
+
+   /** Of a comparison or of a script */
    static cancelCompareSchemas (taskId: string): Promise<IpcResponse> {
       return ipcRenderer.invoke('cancel-compare-schemas', taskId);
    }

@@ -67,6 +67,7 @@ export const defaults: Customizations = {
    exportTargetSchema: false,
    schemaImport: false,
    schemaCompare: false,
+   schemaMigration: false,
    copyTo: [],
    tableSettings: false,
    tableArray: false,

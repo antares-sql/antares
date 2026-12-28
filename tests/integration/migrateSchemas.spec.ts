@@ -1,0 +1,157 @@
+/**
+ * Migration scripts on real servers. After a whole script the destination must have no differences from the source, whatever
+ * the direction, and the rows of the tables that stay are still there. The script runs as in a query tab.
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import customizations from '../../src/common/customizations';
+import { writeMigration } from '../../src/main/libs/schemaDiff/writeMigration';
+import { runIn, scenarios } from './helpers/diffScenarios';
+import { getTestEngines } from './helpers/engines';
+import { differences, migrate, runScript, scriptFor } from './helpers/migrate';
+import { migrationCases } from './helpers/migrationCases';
+import { openPlace, Place } from './helpers/places';
+
+const SRC = 'it_mig_src';
+const DST = 'it_mig_dst';
+const engines = getTestEngines().filter(({ name }) => customizations[name].schemaMigration);
+
+for (const engine of engines) {
+   describe.sequential(`${engine.name} migration`, () => {
+      const scenario = scenarios[engine.name];
+      let source: Place;
+      let target: Place;
+      const run = (place: Place, statements: string[]) => runIn(place, engine.name, statements);
+      const rows = async (place: Place, sql: string) => {
+         const { rows: found } = await place.client.raw(sql.replaceAll('$', `${place.client.dialect.quoteIdentifier(place.schema)}.`), { split: false });
+         return found.map((row: object) => Object.values(row));
+      };
+
+      beforeAll(async () => {
+         source = await openPlace(engine, SRC);
+         target = await openPlace(engine, DST);
+      });
+      afterAll(async () => {
+         await source?.close();
+         await target?.close();
+      });
+
+      it('creates everything in an empty schema', async () => {
+         await source.reset();
+         await target.reset();
+         await run(source, [...scenario.setup, ...scenario.both ?? []]);
+         await migrate(source, target, { options: { comments: true, collation: true } });
+         expect(await differences(source, target, { comments: true, collation: true })).toEqual([]);
+      });
+
+      it('undoes the changes of the destination, and does them again in the source', async () => {
+         await run(target, scenario.changes);
+         expect(await differences(source, target)).not.toEqual([]);
+         await migrate(source, target);
+         expect(await differences(source, target)).toEqual([]);
+         await run(source, scenario.changes);
+         await migrate(source, target);
+         expect(await differences(source, target)).toEqual([]);
+      });
+
+      describe('of a schema where the changes depend on each other', () => {
+         const change = migrationCases[engine.name];
+         const start = async () => {
+            await source.reset();
+            await target.reset();
+            await run(source, change.after);
+            await run(target, change.before);
+         };
+
+         it('keeps the rows and leaves no differences', async () => {
+            await start();
+            await migrate(source, target, change);
+            expect(await differences(source, target)).toEqual([]);
+            for (const [sql, expected] of change.rows) expect(await rows(target, sql), sql).toEqual(expected);
+         });
+
+         it('works in the opposite direction', async () => {
+            await start();
+            const renames = change.renames.map(({ kind, table, from, to }) => ({ kind, table, from: to, to: from }));
+            await migrate(target, source, { renames });
+            expect(await differences(target, source)).toEqual([]);
+         });
+      });
+
+      describe('of what is chosen', () => {
+         const note = (text: string) => ({
+            mysql: [`ALTER TABLE $t COMMENT '${text}'`],
+            maria: [`ALTER TABLE $t COMMENT '${text}'`],
+            pg: [`COMMENT ON TABLE $t IS '${text}'`],
+            mssql: [`EXEC sp_addextendedproperty 'MS_Description', '${text}', 'SCHEMA', '@@', 'TABLE', 't'`]
+         } as Record<string, string[]>)[engine.name];
+         const start = async () => {
+            await source.reset();
+            await target.reset();
+            await run(source, ['CREATE TABLE $t (a varchar(20), b int NOT NULL, c int, d int NOT NULL DEFAULT 0)', 'CREATE INDEX by_c ON $t (c)', 'CREATE TABLE $new (id int)', ...note('new').map(sql => sql.replace('@@', source.schema))]);
+            await run(target, ['CREATE TABLE $t (a varchar(10), b int, old int, d int NOT NULL DEFAULT 0)', 'CREATE TABLE $gone (id int)', ...note('own').map(sql => sql.replace('@@', target.schema)), 'INSERT INTO $t (a, b, old) VALUES (\'x\', NULL, 1)']);
+         };
+
+         it('leaves the rest and what the comparison ignores', async () => {
+            await start();
+            const { script } = await scriptFor(source, target, { except: label => /old|gone|column change b/.test(label) });
+            expect(script).not.toMatch(/old|gone|DROP TABLE/);
+            await runScript(target, script);
+            expect(await differences(source, target)).toEqual(expect.arrayContaining([expect.stringMatching(/gone drop/)]));
+            expect(await rows(target, 'SELECT a, b, old, c FROM $t')).toEqual([['x', null, 1, null]]);
+            const { tables } = (await scriptFor(source, target)).params.snapshots.target;
+            expect(tables.find(({ name }) => name === 't').comment).toBe('own');
+         });
+
+         it('is all undone by an error where the engine can, and is finished by another script where it can\'t', async () => {
+            await start();
+            const before = await differences(source, target);
+            const { script } = await scriptFor(source, target);
+            await expect(runScript(target, script)).rejects.toThrow();
+            const after = await differences(source, target);
+            const isUndone = ['pg', 'mssql'].includes(engine.name);
+            if (isUndone) expect(after).toEqual(before);
+            expect(await rows(target, 'SELECT a FROM $t')).toEqual([['x']]);
+            await run(target, ['UPDATE $t SET b = 0']);
+            await migrate(source, target);
+            expect(await differences(source, target)).toEqual([]);
+         });
+
+         it('is not written if an object of it changed after the comparison', async () => {
+            await start();
+            const { params } = await scriptFor(source, target, { except: label => !/^table t /.test(label) });
+            await run(target, ['CREATE TABLE $other (id int)']);
+            expect(await writeMigration(target.client, params, { tabUid: 'mig-3' })).toHaveProperty('script');
+            await run(target, ['ALTER TABLE $t ADD late int']);
+            expect(await writeMigration(target.client, params, { tabUid: 'mig-3' })).toEqual({ changed: ['t'] });
+         });
+      });
+
+      it('empties a schema', async () => {
+         await source.reset();
+         await migrate(source, target);
+         expect(await differences(source, target)).toEqual([]);
+      });
+   });
+}
+
+describe.runIf(['mysql', 'maria'].every(name => getTestEngines().some(engine => engine.name === name))).sequential('between MySQL and MariaDB', () => {
+   for (const names of [['mysql', 'maria'], ['maria', 'mysql']] as const) {
+      it(`migrates from ${names.join(' to ')}`, async () => {
+         const [source, target] = await Promise.all(names.map((name, i) => openPlace(getTestEngines().find(engine => engine.name === name), [SRC, DST][i])));
+         try {
+            await source.reset();
+            await target.reset();
+            const { before, after, renames, fills } = migrationCases.mysql;
+            await runIn(source, 'mysql', after);
+            await runIn(target, 'mysql', before);
+            await migrate(source, target, { renames, fills });
+            expect(await differences(source, target)).toEqual([]);
+         }
+         finally {
+            await source.close();
+            await target.close();
+         }
+      });
+   }
+});

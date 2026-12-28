@@ -115,8 +115,20 @@ export class MySQLSnapshotReader extends SnapshotReader<MySQLClient> {
          name: table.name,
          comment: table.comment,
          properties: table.kind === 'SYSTEM VERSIONED' ? { versioning: 'SYSTEM' } : undefined,
-         options: filled({ engine: table.engine, rowFormat: table.row_format, collation: table.collation, createOptions: (table.options ?? '').replace(/\bpartitioned\b/i, '').trim() })
+         options: filled({ engine: table.engine,
+            rowFormat: table.row_format,
+            collation: table.collation,
+            // The row format is there only if someone wrote it: the one it has is `rowFormat`
+            createOptions: (table.options ?? '').replace(/\bpartitioned\b|\brow_format=\w+/ig, '').replace(/ +/g, ' ').trim()
+         })
       })));
+      // The oldest versions of MariaDB don't say whether a check is of the column with the same name: their CREATE TABLE does
+      const isUnsure = ({ tab, name, level }: MySQLRows['checks']) => this._isMaria && level === null && rows.columns.some(column => column.tab === tab && column.name === name);
+      for (const table of new Set(rows.checks.filter(isUnsure).map(({ tab }) => tab))) {
+         const [row] = await this._query<Record<string, string>>(`SHOW CREATE TABLE ${this._id(schema)}.${this._id(table)}`);
+         const create = String(row['Create Table']);
+         for (const check of rows.checks.filter(item => item.tab === table && isUnsure(item))) check.level = create.includes(`\n  CONSTRAINT ${this._id(check.name)} CHECK (`) ? 'Table' : 'Column';
+      }
       this._addTableItems(tables, rows);
 
       const sequences: SnapshotObject[] = [];
