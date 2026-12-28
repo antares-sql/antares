@@ -70,4 +70,10 @@ describe.each(getTestEngines())('doubles of $name', testEngine => {
          streamed.push(...rows.map((row: unknown[]) => ({ id: row[0], d: row[1] })));
       check(streamed);
    });
+
+   it.runIf(name === 'pg')('keep the short form of the reals', async () => {
+      const { rows } = await place.client.raw('SELECT 0.1::real AS a, 16777216::real AS b, ARRAY[0.1, 3.3]::real[] AS c, \'NaN\'::real AS d, 1.17549435e-38::real AS e', { split: false });
+      expect(rows).toEqual([{ a: 0.1, b: 16777216, c: [0.1, 3.3], d: NaN, e: expect.any(Number) }]);
+      expect(Math.fround(rows[0].e)).toBe(Math.fround(1.17549435e-38));
+   });
 });
