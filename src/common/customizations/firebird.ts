@@ -63,6 +63,7 @@ export const customizations: Customizations = {
    functions: false,
    schemaExport: true,
    schemaImport: true,
+   schemaCompare: true,
    copyTo: ['firebird'],
    conversion: firebirdConversion,
    // Settings

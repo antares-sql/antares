@@ -298,7 +298,8 @@
          @open-create-scheduler-tab="openCreateElementTab('scheduler')"
          @open-create-user-type-tab="openCreateElementTab('user-type')"
          @open-create-sequence-tab="openCreateElementTab('sequence')"
-         @open-schema-diagram-tab="openSchemaDiagramTab"
+         @open-schema-diagram-tab="openSchemaDiagramTab()"
+         @open-schema-comparison-tab="openSchemaComparisonTab()"
          @import-schema="importSchema(selectedSchema)"
       />
       <TableContext
@@ -620,7 +621,8 @@ const openCreateElementTab = (element: string, schema = selectedSchema.value) =>
    });
 };
 
-const openSchemaDiagramTab = (schema = selectedSchema.value) => {
+/** Tabs about a whole schema */
+const openSchemaTab = (type: 'schema-diagram' | 'schema-diff', schema: string) => {
    closeDatabaseContext();
 
    newTab({
@@ -628,9 +630,11 @@ const openSchemaDiagramTab = (schema = selectedSchema.value) => {
       schema,
       elementName: schema,
       elementType: 'schema',
-      type: 'schema-diagram'
+      type
    });
 };
+const openSchemaDiagramTab = (schema = selectedSchema.value) => openSchemaTab('schema-diagram', schema);
+const openSchemaComparisonTab = (schema = selectedSchema.value) => openSchemaTab('schema-diff', schema);
 
 /** `schema`: the destination proposed by the dialog, that asks for one anyway */
 const importSchema = async (schema?: string) => {
@@ -674,6 +678,7 @@ const paletteListeners: [string, () => void][] = [
    ['create-new-schema', showNewDBModal],
    ['open-data-file', () => emit('open-data-file')],
    ['open-schema-diagram', () => currentSchema() && openSchemaDiagramTab(currentSchema())],
+   ['open-schema-comparison', () => currentSchema() && openSchemaComparisonTab(currentSchema())],
    ['create-table-from-file', () => currentSchema() && createTableFromFile(currentSchema())],
    ['export-schema', () => currentSchema() && showExportModal(currentSchema())],
    ['import-schema', () => importSchema(currentSchema())],

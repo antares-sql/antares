@@ -1,11 +1,11 @@
 import { SchemaInfos } from 'common/interfaces/antares';
-import { CompareSchemasParams, CompareSchemasProgress, SchemaDiff, SchemaSnapshot } from 'common/interfaces/schemaDiff';
-import { areComparable, compareSchemas } from 'common/libs/schemaDiff/compareSchemas';
+import { CompareSchemasParams, CompareSchemasProgress, SchemaSnapshot, SnapshotPair } from 'common/interfaces/schemaDiff';
+import { areComparable } from 'common/libs/schemaDiff/compareSchemas';
 
 import { DatabaseClient, hasCapability, requireCapability } from '../db/core/contracts';
 import { loadEngine } from '../db/EngineRegistry';
 
-export interface CompareOptions {
+export interface ReadOptions {
    /** Ids of the queries of the source and of the destination, to cancel them */
    tabUids: [string, string];
    signal?: AbortSignal;
@@ -18,21 +18,21 @@ async function checkSchema (client: DatabaseClient, schema: string) {
    if (found.attached) throw new Error('Attached databases can\'t be compared');
 }
 
-/** Differences between the structures of two schemas. It only reads, and never the rows */
-export async function compareConnections (source: DatabaseClient, target: DatabaseClient, { schema, targetSchema, options }: Omit<CompareSchemasParams, 'taskId' | 'uid' | 'targetUid'>, { tabUids, signal, onProgress }: CompareOptions): Promise<SchemaDiff> {
-   if (!source || !target) throw new Error('Both connections must be open');
-   if (!areComparable(source._client, target._client)) throw new Error('The two connections must be of the same type');
-   await checkSchema(source, schema);
-   await checkSchema(target, targetSchema);
+/** Structures of two schemas to compare. It only reads, and never the rows */
+export async function readSchemas (sourceClient: DatabaseClient, targetClient: DatabaseClient, { schema, targetSchema }: Pick<CompareSchemasParams, 'schema' | 'targetSchema'>, { tabUids, signal, onProgress }: ReadOptions): Promise<SnapshotPair> {
+   if (!sourceClient || !targetClient) throw new Error('Both connections must be open');
+   if (!areComparable(sourceClient._client, targetClient._client)) throw new Error('The two connections must be of the same type');
+   await checkSchema(sourceClient, schema);
+   await checkSchema(targetClient, targetSchema);
    const [sourceIdentity, targetIdentity] = [
-      await requireCapability(source, 'schemaIdentity').getSchemaIdentity({ schema }),
-      await requireCapability(target, 'schemaIdentity').getSchemaIdentity({ schema: targetSchema })
+      await requireCapability(sourceClient, 'schemaIdentity').getSchemaIdentity({ schema }),
+      await requireCapability(targetClient, 'schemaIdentity').getSchemaIdentity({ schema: targetSchema })
    ];
    if (sourceIdentity === targetIdentity) throw new Error('The source and the destination are the same');
 
    const sides = [
-      { side: 'source' as const, client: source, name: schema, tabUid: tabUids[0] },
-      { side: 'target' as const, client: target, name: targetSchema, tabUid: tabUids[1] }
+      { side: 'source' as const, client: sourceClient, name: schema, tabUid: tabUids[0] },
+      { side: 'target' as const, client: targetClient, name: targetSchema, tabUid: tabUids[1] }
    ];
    const stop = () => {
       for (const { client, tabUid } of sides)
@@ -47,11 +47,11 @@ export async function compareConnections (source: DatabaseClient, target: Databa
          return await engine.createSnapshotReader(client, { tabUid, signal, onProgress: (done, total) => onProgress?.({ side, done, total }) }).read(name);
       }));
       signal?.throwIfAborted();
-      const [first, second] = snapshots.map(result => {
+      const [source, target] = snapshots.map(result => {
          if (result.status === 'rejected') throw result.reason;
          return result.value;
       });
-      return compareSchemas(first, second, options);
+      return { source, target };
    }
    finally {
       signal?.removeEventListener('abort', stop);

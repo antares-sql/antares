@@ -17,6 +17,7 @@ export const glyphs: Record<string, string> = {
    tables: '<path d="M7.5 3H18a3 3 0 0 1 3 3v10.5"/><path class="f" d="M3 11.5v-2A2.5 2.5 0 0 1 5.5 7h9A2.5 2.5 0 0 1 17 9.5v2z"/><rect x="3" y="7" width="14" height="14" rx="2.5"/><path d="M3 11.5h14M8.5 11.5V21"/>',
    view: `${TABLE_FRAME}<path d="M3 9.5h18M7 14.75q5-4.6 10 0q-5 4.6-10 0z"/><circle class="d" cx="12" cy="14.75" r="1.3"/>`,
    diagram: '<path class="f" d="M3 7.5V5.5A2.5 2.5 0 0 1 5.5 3h3A2.5 2.5 0 0 1 11 5.5v2z"/><rect x="3" y="3" width="8" height="8" rx="2.5"/><rect x="13" y="13" width="8" height="8" rx="2.5"/><path d="M7 11v3a3 3 0 0 0 3 3h3"/>',
+   compare: '<rect class="f" x="3" y="4" width="7.5" height="16" rx="2.5"/><rect x="3" y="4" width="7.5" height="16" rx="2.5"/><rect x="13.5" y="4" width="7.5" height="16" rx="2.5"/><path d="M16.2 9h2.1M16.2 13h2.1"/>',
    key: '<circle class="f" cx="8" cy="16" r="4.5"/><path d="M11.2 12.8L20 4M18 6l1.85 1.85M15.4 8.6l1.85 1.85"/>',
    routine: '<circle class="t" cx="12" cy="12" r="9"/><path d="M16 10a4.4 4.4 0 0 0-8-1M8 14a4.4 4.4 0 0 0 8 1M16.4 6.6V10h-3.4M7.6 17.4V14H11"/>',
    function: '<rect class="t" x="3" y="3" width="18" height="18" rx="3.5"/><path d="M7.5 12h9M13 8.5l3.5 3.5-3.5 3.5"/>',

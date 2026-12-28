@@ -36,7 +36,7 @@ const ctx = (fields: Partial<PaletteContext> = {}): PaletteContext => ({
       schema: 'public',
       isAttachedSchema: false,
       isReadOnlySchema: false,
-      explorer: { schemas: true, schemaExport: true, schemaImport: true, dataFiles: true },
+      explorer: { schemas: true, schemaExport: true, schemaImport: true, schemaCompare: true, dataFiles: true },
       creatable: ['table', 'view', 'trigger-function']
    },
    notes: [],
@@ -70,6 +70,7 @@ describe('command palette items', () => {
       }
       expect(commandsWith({ selectedTabType: 'schema-diagram' })).toContain('run-or-reload');
       expect(commandsWith({ selectedTabType: 'schema-diagram' })).not.toContain('open-filter');
+      expect(commandsWith({ selectedTabType: 'schema-diff' })).toContain('run-or-reload');
    });
 
    it('save content on the tabs that edit an element', () => {
@@ -91,11 +92,12 @@ describe('command palette items', () => {
 
    it('explorer actions on the connection and on the current schema', () => {
       const all = commandsWith({});
-      expect(all).toEqual(expect.arrayContaining(['refresh-structure', 'disconnect-workspace', 'create-new-schema', 'open-data-file', 'open-schema-diagram', 'export-schema', 'import-schema']));
+      expect(all).toEqual(expect.arrayContaining(['refresh-structure', 'disconnect-workspace', 'create-new-schema', 'open-data-file', 'open-schema-diagram', 'open-schema-comparison', 'export-schema', 'import-schema']));
 
       const noSchema = commandsWith({ schema: null });
       expect(noSchema).toEqual(expect.arrayContaining(['refresh-structure', 'disconnect-workspace', 'create-new-schema']));
       expect(noSchema).not.toContain('open-schema-diagram');
+      expect(noSchema).not.toContain('open-schema-comparison');
       expect(noSchema).not.toContain('create-table-from-file');
       expect(noSchema).not.toContain('export-schema');
       // Its dialog asks for the schema
@@ -104,7 +106,8 @@ describe('command palette items', () => {
       expect(all).toContain('create-table-from-file');
       expect(commandsWith({ readonly: true })).not.toContain('import-schema');
       expect(commandsWith({ readonly: true })).not.toContain('create-table-from-file');
-      const limited = commandsWith({ explorer: { schemas: false, schemaExport: false, schemaImport: false, dataFiles: false } });
+      const limited = commandsWith({ explorer: { schemas: false, schemaExport: false, schemaImport: false, schemaCompare: false, dataFiles: false } });
+      expect(limited).not.toContain('open-schema-comparison');
       expect(limited).not.toContain('create-new-schema');
       expect(limited).not.toContain('open-data-file');
       expect(limited).not.toContain('export-schema');

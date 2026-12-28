@@ -163,6 +163,18 @@
             /> {{ t('database.schemaDiagram') }}</span>
       </div>
       <div
+         v-if="workspace.customizations.schemaCompare && !attached"
+         class="context-element"
+         @click="emit('open-schema-comparison-tab')"
+      >
+         <span class="d-flex">
+            <BaseIcon
+               class="mt-1 mr-1"
+               icon-name="compare"
+               :size="18"
+            /> {{ t('database.comparison.compareWith') }}</span>
+      </div>
+      <div
          v-if="!isReadOnlySchema"
          class="context-separator"
          role="separator"
@@ -325,6 +337,7 @@ const emit = defineEmits([
    'open-create-user-type-tab',
    'open-create-sequence-tab',
    'open-schema-diagram-tab',
+   'open-schema-comparison-tab',
    'import-schema',
    'close-context'
 ]);

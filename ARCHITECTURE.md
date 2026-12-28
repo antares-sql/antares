@@ -124,7 +124,8 @@ App.vue
 │     ├─ WorkspaceTabQuery           QueryEditor (CodeMirror) + WorkspaceTabQueryTable or WorkspaceTabQueryChart
 │     ├─ WorkspaceTabTable           table/view data, paginated, + WorkspaceTabQueryTable
 │     ├─ WorkspaceTabNew* / WorkspaceTabProps*   create / edit tables, views, triggers, routines, ...
-│     └─ WorkspaceTabSchemaDiagram
+│     ├─ WorkspaceTabSchemaDiagram
+│     └─ WorkspaceTabSchemaDiff      (comparison of two schemas: …Side, …List, …Detail, …Text)
 ├─ WorkspaceAddConnectionPanel
 ├─ TheFooter, TheNotificationsBoard, TheScratchpad
 └─ app-level modals (ModalSettings, ModalAllConnections, ModalExportSchema, ...)

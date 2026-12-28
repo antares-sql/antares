@@ -34,6 +34,17 @@ describe('tabLabel', () => {
       expect(tabLabel({ type: 'schema-diagram', elementType: 'schema', schema: 'public' })).toMatchObject({ icon: 'diagram', name: 'public' });
    });
 
+   it('names a comparison after its schemas, only once if it is the same name', () => {
+      const comparison = (source: string, target: string) => ({ source: { uid: 'a', schema: source }, target: { uid: 'b', schema: target } });
+      const label = (compared?: ReturnType<typeof comparison>) => tabLabel({ type: 'schema-diff', elementType: 'schema', schema: 'shop', comparison: compared });
+      expect(label()).toEqual({ icon: 'compare', name: 'shop', isTemp: false, typeKey: 'database.comparison.title' });
+      expect(label(comparison('shop', 'shop')).name).toBe('shop');
+      expect(label(comparison('shop', '')).name).toBe('shop');
+      expect(label(comparison('shop', 'shop_old')).name).toBe('shop → shop_old');
+      expect(hasIcon('compare')).toBe(true);
+      expect(hasKey('database.comparison.title')).toBe(true);
+   });
+
    it.each(['table', 'view', 'materialized-view', 'trigger', 'trigger-function', 'routine', 'function', 'scheduler', 'user-type', 'sequence'])(
       'has the texts of a new %s tab', elementType => {
          const { nameKey, prefixKey, typeKey } = tabLabel({ type: `new-${elementType}`, elementType });

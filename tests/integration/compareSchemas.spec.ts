@@ -5,7 +5,7 @@
 import { getTestProfile } from 'common/libs/testConnections';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { compareConnections } from '../../src/main/libs/schemaDiff/compareConnections';
+import { compareConnections } from './helpers/compare';
 import { copy } from './helpers/copy';
 import { describeDiff } from './helpers/describeDiff';
 import { EngineName, getTestEngines } from './helpers/engines';

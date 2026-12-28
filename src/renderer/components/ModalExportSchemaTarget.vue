@@ -12,7 +12,7 @@
                :option-disabled="(option: CopyConnection) => !!option.obstacle"
                :max-visible-options="1000"
                :placeholder="t('database.chooseDestination')"
-               :loading="isConnecting"
+               :loading="!!connectingUid"
                :disabled="disabled"
                @update:model-value="selectConnection"
             >
@@ -29,10 +29,10 @@
                </template>
             </BaseSelect>
             <small
-               v-if="connectError"
+               v-if="error"
                class="text-error"
                role="alert"
-            >{{ connectError }}</small>
+            >{{ error.message }}</small>
          </div>
       </div>
       <div v-if="newFile" class="form-group">
@@ -92,8 +92,8 @@
          </div>
       </template>
       <ModalAskCredentials
-         v-if="isAsking"
-         @close-asking="isAsking = false"
+         v-if="askingUid"
+         @close-asking="cancelAsking"
          @credentials="connectWith"
       />
    </div>
@@ -101,7 +101,7 @@
 
 <script setup lang="ts">
 import customizations from 'common/customizations';
-import { ClientCode, ConnectionParams } from 'common/interfaces/antares';
+import { ClientCode } from 'common/interfaces/antares';
 import { NewDatabaseFile } from 'common/interfaces/copy';
 import { clientNames } from 'common/libs/clientNames';
 import { fileName } from 'common/libs/fileDatabases';
@@ -115,13 +115,13 @@ import BaseIcon from '@/components/BaseIcon.vue';
 import BasePathInput from '@/components/BasePathInput.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import ModalAskCredentials from '@/components/ModalAskCredentials.vue';
+import { useConnectionOpener } from '@/composables/useConnectionOpener';
 import Application from '@/ipc-api/Application';
 import { CopyConnection, copyConnections, CopyTarget, isNameOfSchema, newFileName, newFileOptions, newFileValue, proposedSchema } from '@/libs/copyTarget';
 import { defaultExportDirectory } from '@/libs/exportDirectory';
 import { THIN_STROKE } from '@/libs/icons';
 import { isNewSchemaTaken, NEW_SCHEMA, targetSchemas } from '@/libs/importTarget';
 import { useConnectionsStore } from '@/stores/connections';
-import { useTasksStore } from '@/stores/tasks';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 /** Connection and schema a schema is copied to. A closed connection is opened, as from the left bar, and closed again if nothing is copied there */
@@ -137,30 +137,14 @@ const emit = defineEmits(['update:modelValue']);
 const { t } = useI18n();
 
 const connectionsStore = useConnectionsStore();
-const workspacesStore = useWorkspacesStore();
-const { getWorkspace, connectWorkspace, removeConnected } = workspacesStore;
-const tasksStore = useTasksStore();
+const { getWorkspace } = useWorkspacesStore();
+const { connectingUid, askingUid, error, open, closeOpened, abort, connectWith, cancelAsking } = useConnectionOpener();
 
 // Minimized, the window loses this form: opened again, it starts from what was chosen
 const chosen = props.modelValue; // eslint-disable-line vue/no-setup-props-destructure
 const selectedUid = ref(chosen?.newFile ? newFileValue(chosen.newFile.client) : chosen?.uid ?? '');
 const selectedSchema = ref((chosen?.isNewSchema ? NEW_SCHEMA : chosen?.schema) ?? '');
 const newName = ref(chosen?.isNewSchema ? chosen.schema : '');
-const isConnecting = ref(false);
-const isAsking = ref(false);
-const connectError = ref('');
-let abort: AbortController | null = null;
-/** Connection opened by this window: the ones that were already open are never closed */
-let openedUid = '';
-
-/** Closes the connection opened here, unless it is used by something else in the meantime */
-const closeOpened = () => {
-   const uid = openedUid;
-   openedUid = '';
-   if (!uid || getWorkspace(uid)?.connectionStatus !== 'connected') return;
-   if (workspacesStore.getSelected === uid || tasksStore.running.some(({ busy }) => busy.some(element => element.uid === uid))) return;
-   removeConnected(uid);
-};
 
 // The saved engine of a connection follows the server (MySQL or MariaDB)
 const options = computed(() => [
@@ -229,7 +213,7 @@ const selectedOption = computed(() => options.value.find(({ value }) => value ==
 
 const target = computed<CopyTarget | null>(() => {
    if (newFile.value) return { uid: newUid, schema: '', isNewSchema: false, newFile: newFile.value };
-   if (!isConnected.value || isConnecting.value) return null;
+   if (!isConnected.value || connectingUid.value) return null;
    const uid = selectedUid.value;
    if (!hasSchemas.value) return schemas.value.length ? { uid, schema: schemas.value[0], isNewSchema: false } : null;
    const schema = isNewSchema.value ? newName.value.trim() : selectedSchema.value;
@@ -243,63 +227,27 @@ const propose = () => {
    newName.value = name;
 };
 
-const connect = async (connection: ConnectionParams) => {
-   const { uid } = connection;
-   abort = new AbortController();
-   isConnecting.value = true;
-   connectError.value = '';
-   try {
-      await connectWorkspace(connection, { signal: abort.signal });
-      if (isConnected.value) {
-         openedUid = uid;
-         propose();
-      }
-   }
-   catch (err) {
-      if (selectedUid.value === uid) connectError.value = String(err.message ?? err);
-   }
-   isConnecting.value = false;
-};
-
-const selectConnection = (uid: string) => {
-   if (!uid || isConnecting.value || (uid === selectedUid.value && isConnected.value)) return;
+const selectConnection = async (uid: string) => {
+   if (!uid || connectingUid.value || (uid === selectedUid.value && isConnected.value)) return;
    closeOpened();
    selectedUid.value = uid;
-   connectError.value = '';
+   selectedSchema.value = '';
+   error.value = null;
    newFile.value = null;
    if (selectedOption.value?.newFile) {
       proposeFile(selectedOption.value.newFile);
       return;
    }
-   if (isConnected.value) {
-      propose();
-      return;
-   }
-   const connection = connectionsStore.getConnectionByUid(uid);
-   if (connection.ask) isAsking.value = true;
-   else connect(connection);
+   if (await open(uid)) propose();
+   // Closed without credentials: chosen again, the connection asks for them again
+   else if (!error.value) selectedUid.value = '';
 };
 
-/** Escape closes only the question of the credentials, if it's open */
-const cancelAsking = () => {
-   const wasAsking = isAsking.value;
-   isAsking.value = false;
-   return wasAsking;
-};
+// Escape closes only the question of the credentials, if it's open
 defineExpose({ cancelAsking });
 
-const connectWith = (credentials: { user: string; password: string }) => {
-   isAsking.value = false;
-   connect({ ...connectionsStore.getConnectionByUid(selectedUid.value), ...credentials });
-};
-
-// Closed without credentials: chosen again, the connection asks for them again
-watch(isAsking, asking => {
-   if (!asking && !isConnecting.value && !isConnected.value) selectedUid.value = '';
-}, { flush: 'post' });
-
 onBeforeUnmount(() => {
-   if (isConnecting.value) abort?.abort();
+   abort();
    // With a copy in it, or in progress, it's the one to look at next
    if (!props.disabled) closeOpened();
 });

@@ -59,6 +59,7 @@ export const customizations: Customizations = {
    schemaExport: true,
    exportSchemaCreation: true,
    schemaImport: true,
+   schemaCompare: true,
    copyTo: ['duckdb'],
    conversion: {
       types: {

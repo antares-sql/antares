@@ -147,12 +147,17 @@ export interface DiffProperty {
    target: string | null;
 }
 
+export type DiffItem = SnapshotColumn | SnapshotIndex | SnapshotForeign | SnapshotCheck;
+
 export interface DiffChange {
    kind: 'column' | 'index' | 'foreign' | 'check' | 'table';
    status: Exclude<DiffStatus, 'equal'>;
    /** In the source, or in the destination for what is only there */
    name: string;
    targetName?: string;
+   /** What is in the source and in the destination. Nothing for the table itself */
+   source?: DiffItem;
+   target?: DiffItem;
    properties: DiffProperty[];
    risk: DiffRisk;
    reasons: DiffRiskReason[];
@@ -165,6 +170,8 @@ export interface DiffObject {
    targetName?: string;
    signature?: string;
    table?: string;
+   source?: SnapshotTable | SnapshotObject;
+   target?: SnapshotTable | SnapshotObject;
    status: DiffStatus;
    risk: DiffRisk;
    reasons: DiffRiskReason[];
@@ -195,7 +202,12 @@ export interface CompareSchemasParams {
    schema: string;
    targetUid: string;
    targetSchema: string;
-   options?: Partial<DiffOptions>;
+}
+
+/** Of the source and of the destination. The window compares them: other options, or the opposite direction, need no other reading */
+export interface SnapshotPair {
+   source: SchemaSnapshot;
+   target: SchemaSnapshot;
 }
 
 export interface CompareSchemasProgress {
@@ -205,4 +217,4 @@ export interface CompareSchemasProgress {
    total: number;
 }
 
-export type CompareSchemasResponse = SchemaDiff | { cancelled: true };
+export type CompareSchemasResponse = SnapshotPair | { cancelled: true };

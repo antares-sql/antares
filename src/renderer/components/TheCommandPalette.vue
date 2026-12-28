@@ -178,6 +178,7 @@ const context = computed((): PaletteContext => {
                schemas: !!workspace.customizations?.schemas,
                schemaExport: !!workspace.customizations?.schemaExport,
                schemaImport: !!workspace.customizations?.schemaImport,
+               schemaCompare: !!workspace.customizations?.schemaCompare,
                dataFiles: !!workspace.customizations?.dataFiles,
                dataImport: !!workspace.customizations?.dataImport?.length
             },

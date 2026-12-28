@@ -35,6 +35,7 @@ import Users from '@/ipc-api/Users';
 import { addClosedTab, isEmptyQuery, isSameElement } from '@/libs/closedTabs';
 import { parseExplorebarSearch } from '@/libs/explorebarSearch';
 import { restoreTabs } from '@/libs/restoredTabs';
+import { SavedComparison } from '@/libs/schemaComparison';
 import {
    activeGroup,
    moveToGroup,
@@ -86,6 +87,8 @@ export interface WorkspaceTab {
    chart?: ChartConfig;
    /** Query tabs: whether the result shows as grid or chart */
    resultView?: ResultView;
+   /** Schema comparison tabs: what is compared, restored with the tab. The result is read again */
+   comparison?: SavedComparison;
 }
 
 export interface WorkspaceStructure {
@@ -1015,7 +1018,8 @@ export const useWorkspacesStore = defineStore('workspaces', {
             case 'scheduler-props':
             case 'user-type-props':
             case 'sequence-props':
-            case 'schema-diagram': {
+            case 'schema-diagram':
+            case 'schema-diff': {
                const existentTab = workspaceTabs
                   ? workspaceTabs.tabs.find(tab =>
                      tab.schema === schema &&
@@ -1109,6 +1113,16 @@ export const useWorkspacesStore = defineStore('workspaces', {
                      ...(resultView !== undefined ? { resultView } : {})
                   }
                   : tab)
+            }
+            : workspace);
+
+         persistentStore.set(uid, (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid).tabs);
+      },
+      updateTabComparison ({ uid, tab: tUid, comparison }: { uid: string; tab: string; comparison: SavedComparison }) {
+         this.workspaces = (this.workspaces as Workspace[]).map(workspace => workspace.uid === uid
+            ? {
+               ...workspace,
+               tabs: workspace.tabs.map(tab => tab.uid === tUid ? { ...tab, comparison } : tab)
             }
             : workspace);
 

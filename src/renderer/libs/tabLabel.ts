@@ -22,6 +22,7 @@ interface LabelledTab {
    filePath?: string;
    index?: number;
    ai?: { title?: string };
+   comparison?: { source: { schema: string }; target: { schema: string } };
 }
 
 /** Query tabs can be named after their content: enough for any tab and its tooltip, not a whole script */
@@ -66,6 +67,12 @@ export const tabLabel = (tab: LabelledTab): TabLabel => {
 
    if (type === 'schema-diagram')
       return { icon: 'diagram', name: tab.schema, isTemp, typeKey: 'database.schemaDiagram' };
+
+   if (type === 'schema-diff') {
+      const { source, target } = tab.comparison ?? {};
+      const names = [source?.schema, target?.schema].filter(Boolean);
+      return { icon: 'compare', name: [...new Set(names)].join(' → ') || tab.schema, isTemp, typeKey: 'database.comparison.title' };
+   }
 
    const elementType = normalizeType(tab.elementType);
    const icon = iconOfElement(elementType);

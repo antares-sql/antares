@@ -395,6 +395,13 @@
                   :is-active="isTabActive(tab)"
                   :schema="tab.schema"
                />
+               <WorkspaceTabSchemaDiff
+                  v-else-if="tab.type === 'schema-diff'"
+                  :tab="tab"
+                  :connection="connection"
+                  :is-visible="isTabVisible(tab)"
+                  :is-active="isTabActive(tab)"
+               />
             </div>
          </div>
          <div v-else class="connection-panel-wrapper p-relative">
@@ -477,6 +484,7 @@ import WorkspaceTabPropsUserType from '@/components/WorkspaceTabPropsUserType.vu
 import WorkspaceTabPropsView from '@/components/WorkspaceTabPropsView.vue';
 import WorkspaceTabQuery from '@/components/WorkspaceTabQuery.vue';
 import WorkspaceTabSchemaDiagram from '@/components/WorkspaceTabSchemaDiagram.vue';
+import WorkspaceTabSchemaDiff from '@/components/WorkspaceTabSchemaDiff.vue';
 import WorkspaceTabsContext from '@/components/WorkspaceTabsContext.vue';
 import WorkspaceTabsMenu from '@/components/WorkspaceTabsMenu.vue';
 import WorkspaceTabTable from '@/components/WorkspaceTabTable.vue';

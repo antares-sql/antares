@@ -153,7 +153,7 @@ export default class {
       return ipcRenderer.invoke('cancel-preview-copy', taskId);
    }
 
-   /** Differences between two schemas of the same type, nothing is written. `onProgress`: while it reads each of them */
+   /** Structures of two schemas of the same type, for `compareSchemas()`. Nothing is written. `onProgress`: while it reads each of them */
    static async compareSchemas (params: CompareSchemasParams, onProgress?: (progress: CompareSchemasProgress) => void): Promise<IpcResponse<CompareSchemasResponse>> {
       const listener = (_: unknown, progress: CompareSchemasProgress) => {
          if (progress.taskId === params.taskId) onProgress?.(progress);

@@ -49,6 +49,7 @@ export const customizations: Customizations = {
    exportTargetSchema: true,
    defaultSchema: 'dbo',
    schemaImport: true,
+   schemaCompare: true,
    copyTo: ['mssql'],
    conversion: {
       types: {

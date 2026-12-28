@@ -187,6 +187,8 @@ export interface Customizations {
    /** Schema proposed for the tables of another engine, where every database has one */
    defaultSchema?: string;
    schemaImport?: boolean;
+   /** Its schemas can be compared with each other (`SnapshotReader`) */
+   schemaCompare?: boolean;
    /** Clients a schema can be copied to as it is, on another connection */
    copyTo?: ClientCode[];
    /** Schemas of the other engines can be copied to this one, converted. With `importTypes` */

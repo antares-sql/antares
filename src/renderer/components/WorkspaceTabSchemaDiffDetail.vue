@@ -1,0 +1,316 @@
+<template>
+   <div
+      ref="rootRef"
+      class="diff-detail"
+      tabindex="0"
+      role="region"
+      :aria-label="object ? objectLabel(object) : t('database.summary')"
+   >
+      <template v-if="!object">
+         <p v-if="!differences" class="diff-same p-vcentered">
+            <BaseIcon
+               class="mr-1 diff-icon-create"
+               icon-name="circle-check"
+               :size="24"
+            />
+            <span>{{ t(diff.objects.length ? 'database.comparison.same' : 'database.comparison.empty') }}</span>
+         </p>
+         <ul class="diff-counts">
+            <li
+               v-for="status of DIFF_STATUSES"
+               :key="status"
+               class="p-vcentered"
+            >
+               <BaseIcon
+                  class="mr-1"
+                  :class="`diff-icon-${status}`"
+                  :icon-name="STATUS_ICONS[status]"
+                  :size="18"
+               />
+               <span>{{ t(`database.comparison.statuses.${status}`) }}: <b>{{ counts[status] }}</b></span>
+            </li>
+         </ul>
+         <template v-if="shownOptions.length">
+            <h6>{{ t('database.comparison.options') }}</h6>
+            <label
+               v-for="option of shownOptions"
+               :key="option"
+               class="form-checkbox"
+               @click.prevent="toggleOption(option)"
+            >
+               <input type="checkbox" :checked="options[option]">
+               <i class="form-icon" /> {{ t(`database.comparison.ignored.${option}`) }}
+               <small v-if="!options[option]">{{ t('database.comparison.notShown', { n: diff.ignored[option] }, diff.ignored[option]) }}</small>
+            </label>
+         </template>
+         <template v-if="notices.length">
+            <h6>{{ t('database.comparison.notCompared') }}</h6>
+            <ul class="diff-notices">
+               <li v-for="notice of notices" :key="`${notice.side}-${notice.code}`">
+                  <b>{{ t(`database.comparison.notices.${notice.code}`) }}</b>
+                  <template v-if="notice.side">
+                     ({{ names[notice.side] }})
+                  </template>: {{ notice.names.join(', ') }}
+               </li>
+            </ul>
+         </template>
+      </template>
+      <template v-else>
+         <header>
+            <div class="h6 cut-text" :title="objectLabel(object)">
+               {{ objectLabel(object) }}
+            </div>
+            <div class="p-vcentered">
+               <BaseIcon
+                  class="mr-1"
+                  :class="`diff-icon-${object.status}`"
+                  :icon-name="STATUS_ICONS[object.status]"
+                  :size="18"
+               />
+               <span>{{ t(`database.comparison.statuses.${object.status}`) }}</span>
+               <span v-if="object.targetName && !isTable" class="ml-1">({{ object.targetName }})</span>
+            </div>
+            <WorkspaceTabSchemaDiffRisk
+               v-if="object.risk !== 'safe' && !object.changes.length"
+               :risk="object.risk"
+               :reasons="object.reasons"
+            />
+         </header>
+         <table v-if="sections.length || shownProperties.length" class="diff-table">
+            <thead>
+               <tr>
+                  <th>{{ t('general.name') }}</th>
+                  <th
+                     v-for="side of shownSides"
+                     :key="side"
+                     class="cut-text"
+                  >
+                     {{ t(`database.comparison.${side}`) }}
+                  </th>
+               </tr>
+            </thead>
+            <tbody v-if="shownProperties.length">
+               <WorkspaceTabSchemaDiffProperty
+                  v-for="property of shownProperties"
+                  :key="property.name"
+                  :property="property"
+               />
+            </tbody>
+            <tbody v-for="section of sections" :key="section.kind">
+               <tr v-if="section.kind !== 'table'" class="diff-section">
+                  <th :colspan="shownSides.length + 1" scope="rowgroup">
+                     {{ t(SECTION_KEYS[section.kind], 2) }}
+                  </th>
+               </tr>
+               <template v-for="change of section.changes" :key="`${change.status}-${change.name}`">
+                  <tr v-if="section.kind !== 'table'" :class="{ 'diff-joined': change.risk !== 'safe' || change.properties.length }">
+                     <th scope="row" class="diff-name">
+                        <span class="p-vcentered">
+                           <BaseIcon
+                              v-if="object.status === 'change'"
+                              class="mr-1"
+                              :class="`diff-icon-${change.status}`"
+                              :icon-name="STATUS_ICONS[change.status]"
+                              :title="t(`database.comparison.statuses.${change.status}`)"
+                              :size="16"
+                           />
+                           <span>{{ change.name || '—' }}</span>
+                        </span>
+                     </th>
+                     <template v-if="change.status !== 'change'">
+                        <td v-for="side of shownSides" :key="side">
+                           <code v-if="change[side]">{{ itemText(section.kind, change[side]) }}</code>
+                           <span v-else class="diff-none">{{ t('database.comparison.missing') }}</span>
+                        </td>
+                     </template>
+                     <td v-else :colspan="shownSides.length" />
+                  </tr>
+                  <tr v-if="change.risk !== 'safe'" :class="{ 'diff-joined': change.properties.length }">
+                     <td :colspan="shownSides.length + 1">
+                        <WorkspaceTabSchemaDiffRisk :risk="change.risk" :reasons="change.reasons" />
+                     </td>
+                  </tr>
+                  <WorkspaceTabSchemaDiffProperty
+                     v-for="property of change.properties"
+                     :key="property.name"
+                     :property="property"
+                     :is-nested="section.kind !== 'table'"
+                  />
+               </template>
+            </tbody>
+         </table>
+         <p v-else-if="isTable">
+            {{ t('database.comparison.sameObject') }}
+         </p>
+         <WorkspaceTabSchemaDiffText
+            v-if="!isTable"
+            :source="definition('source')"
+            :target="object.status === 'equal' ? null : definition('target')"
+            :schemas="{ source: diff.source.schema, target: diff.target.schema }"
+            :mode="customizations.sqlDialect"
+         />
+      </template>
+   </div>
+</template>
+
+<script setup lang="ts">
+import { Customizations } from 'common/interfaces/customizations';
+import { DiffChange, DiffObject, DiffOptions, SchemaDiff, SnapshotObject } from 'common/interfaces/schemaDiff';
+import { computed, PropType, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+import BaseIcon from '@/components/BaseIcon.vue';
+import WorkspaceTabSchemaDiffProperty from '@/components/WorkspaceTabSchemaDiffProperty.vue';
+import WorkspaceTabSchemaDiffRisk from '@/components/WorkspaceTabSchemaDiffRisk.vue';
+import WorkspaceTabSchemaDiffText from '@/components/WorkspaceTabSchemaDiffText.vue';
+import { comparedNotices, ComparisonSide, countStatuses, DIFF_STATUSES, itemText, objectLabel, STATUS_ICONS, tableSections } from '@/libs/schemaComparison';
+
+/** The selected object of a comparison, or its summary */
+const props = defineProps({
+   diff: { type: Object as PropType<SchemaDiff>, required: true },
+   object: { type: Object as PropType<DiffObject>, default: null },
+   /** What is on each side, to tell them apart */
+   names: { type: Object as PropType<Record<ComparisonSide, string>>, required: true },
+   options: { type: Object as PropType<DiffOptions>, required: true },
+   customizations: { type: Object as PropType<Customizations>, required: true }
+});
+const emit = defineEmits(['update:options']);
+const { t } = useI18n();
+
+const SIDES: ComparisonSide[] = ['source', 'target'];
+const SECTION_KEYS: Record<Exclude<DiffChange['kind'], 'table'>, string> = {
+   column: 'database.columns', index: 'database.indexes', foreign: 'database.foreignKeys', check: 'database.tableChecks'
+};
+
+const rootRef = ref<HTMLDivElement>(null);
+watch(() => props.object, () => {
+   if (rootRef.value) rootRef.value.scrollTop = 0;
+});
+
+// Summary
+
+const counts = computed(() => countStatuses(props.diff.objects));
+const differences = computed(() => props.diff.objects.length - counts.value.equal);
+/** With something to show, or already chosen */
+const shownOptions = computed(() => (Object.keys(props.diff.ignored) as (keyof DiffOptions)[])
+   .filter(option => props.options[option] || props.diff.ignored[option]));
+const toggleOption = (option: keyof DiffOptions) => emit('update:options', { ...props.options, [option]: !props.options[option] });
+const notices = computed(() => comparedNotices(props.diff));
+
+// Object
+
+const isTable = computed(() => props.object?.type === 'table');
+const sections = computed(() => isTable.value ? tableSections(props.object) : []);
+const shownProperties = computed(() => props.object?.properties.filter(({ name }) => name !== 'definition') ?? []);
+const shownSides = computed(() => props.object?.status === 'create' ? ['source' as const] : props.object?.status === 'drop' ? ['target' as const] : SIDES);
+const definition = (side: ComparisonSide) => (props.object[side] as SnapshotObject | undefined)?.definition ?? null;
+</script>
+
+<style lang="scss" scoped>
+.diff-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  flex: 1;
+  min-width: 0;
+  padding: 0.6rem;
+  overflow: auto;
+
+  > * {
+    flex: none;
+    margin: 0;
+  }
+
+  h6 {
+    margin-top: 0.6rem;
+  }
+
+  small {
+    margin-left: 0.3rem;
+    color: var(--text-muted);
+  }
+
+  header .h6 {
+    margin: 0;
+  }
+}
+
+.diff-counts,
+.diff-notices {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    margin: 0 0 0.3rem;
+  }
+}
+
+.diff-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+
+  :deep(th),
+  :deep(td) {
+    padding: 0.2rem 0.4rem;
+    border-bottom: var(--border-width) solid var(--border-subtle);
+    font-weight: normal;
+    text-align: left;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+  }
+
+  thead th {
+    font-size: 0.7rem;
+    color: var(--text-muted);
+
+    &:first-child {
+      width: 32%;
+    }
+  }
+
+  // The rows of the same column, index...
+  .diff-joined > :deep(*) {
+    padding-bottom: 0;
+    border-bottom: none;
+  }
+
+  .diff-section th {
+    padding-top: 0.6rem;
+    font-weight: bold;
+  }
+
+  :deep(code) {
+    padding: 0;
+    background: transparent;
+    border: none;
+    color: inherit;
+    white-space: pre-wrap;
+  }
+
+  :deep(.diff-none) {
+    color: var(--text-muted);
+  }
+}
+</style>
+
+<style lang="scss">
+.diff-icon-create {
+  color: var(--success);
+}
+
+.diff-icon-change,
+.diff-risk-mayFail {
+  color: var(--warning);
+}
+
+.diff-icon-drop,
+.diff-risk-losesData {
+  color: var(--error);
+}
+
+.diff-icon-equal {
+  color: var(--text-muted);
+}
+</style>

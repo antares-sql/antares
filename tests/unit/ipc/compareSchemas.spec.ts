@@ -1,25 +1,25 @@
 /** `compare-schemas`: progress to the window, and a cancellation is an answer, not an error */
-import { CompareSchemasParams, SchemaDiff } from 'common/interfaces/schemaDiff';
+import { CompareSchemasParams, SnapshotPair } from 'common/interfaces/schemaDiff';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import schema from '../../../src/main/ipc-handlers/schema';
 import { DatabaseClient } from '../../../src/main/libs/db/core/contracts';
-import { CompareOptions } from '../../../src/main/libs/schemaDiff/compareConnections';
+import { ReadOptions } from '../../../src/main/libs/schemaDiff/readSchemas';
 import { appEvent, fakeIpc, foreignEvent } from '../../helpers/fakeIpc';
 import { offlineClient } from '../../helpers/offlineClient';
 
 vi.mock('electron', () => ({ app: { getPath: () => '' }, dialog: {}, ipcMain: {} }));
 
 const compare = vi.hoisted(() => ({ run: null as null | ((params: unknown, options: unknown) => Promise<unknown>), clients: [] as unknown[] }));
-vi.mock('../../../src/main/libs/schemaDiff/compareConnections', () => ({
-   compareConnections: (source: unknown, target: unknown, params: unknown, options: unknown) => {
+vi.mock('../../../src/main/libs/schemaDiff/readSchemas', () => ({
+   readSchemas: (source: unknown, target: unknown, params: unknown, options: unknown) => {
       compare.clients = [source, target];
       return compare.run(params, options);
    }
 }));
 
 const params: CompareSchemasParams = { taskId: 'x', uid: 'a', schema: 's', targetUid: 'b', targetSchema: 't' };
-const diff = { objects: [] } as unknown as SchemaDiff;
+const pair = { source: { name: 's' }, target: { name: 't' } } as SnapshotPair;
 
 describe('compare-schemas', () => {
    const connections: Record<string, DatabaseClient> = {};
@@ -32,17 +32,17 @@ describe('compare-schemas', () => {
       schema(connections, ipc.ipc);
    });
 
-   it('compares the schemas of two connections', async () => {
-      compare.run = async () => diff;
-      await expect(ipc.invoke('compare-schemas', params)).resolves.toEqual({ status: 'success', response: diff });
+   it('reads the schemas of two connections', async () => {
+      compare.run = async () => pair;
+      await expect(ipc.invoke('compare-schemas', params)).resolves.toEqual({ status: 'success', response: pair });
       expect(compare.clients).toEqual([connections.a, connections.b]);
    });
 
    it('tells the window how far it is', async () => {
       const send = vi.fn();
-      compare.run = async (_params, { onProgress }: CompareOptions) => {
+      compare.run = async (_params, { onProgress }: ReadOptions) => {
          onProgress({ side: 'target', done: 1, total: 4 });
-         return diff;
+         return pair;
       };
       await ipc.invokeFrom({ ...appEvent, sender: { send } }, 'compare-schemas', params);
       expect(send).toHaveBeenCalledWith('compare-schemas-progress', { taskId: 'x', side: 'target', done: 1, total: 4 });
@@ -54,7 +54,7 @@ describe('compare-schemas', () => {
 
    it('stops when the window asks for it, and only that one', async () => {
       const stopped: string[] = [];
-      compare.run = (_params, { signal }: CompareOptions) => new Promise((_resolve, reject) => signal.addEventListener('abort', () => {
+      compare.run = (_params, { signal }: ReadOptions) => new Promise((_resolve, reject) => signal.addEventListener('abort', () => {
          stopped.push('x');
          reject(new Error('aborted'));
       }));

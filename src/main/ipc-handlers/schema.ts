@@ -21,7 +21,7 @@ import { getEngine } from '../libs/db/EngineRegistry';
 import { readScriptSchemas } from '../libs/importers/readScriptSchemas';
 import { ipcLogger } from '../libs/misc/ipcLogger';
 import { validateSender } from '../libs/misc/validateSender';
-import { compareConnections } from '../libs/schemaDiff/compareConnections';
+import { readSchemas } from '../libs/schemaDiff/readSchemas';
 import { assertNotBusy } from '../libs/tasks/busyGuard';
 import { TaskRegistry, taskRegistry } from '../libs/tasks/TaskRegistry';
 import { LocalTransfer, TransferWorker } from '../workers/LocalTransfer';
@@ -360,7 +360,7 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
       const controller = new AbortController();
       comparisons.set(taskId, controller);
       try {
-         const response: CompareSchemasResponse = await compareConnections(connections[uid], connections[targetUid], params, {
+         const response: CompareSchemasResponse = await readSchemas(connections[uid], connections[targetUid], params, {
             tabUids: [`compare-${taskId}-source`, `compare-${taskId}-target`],
             signal: controller.signal,
             onProgress: progress => event.sender.send('compare-schemas-progress', { taskId, ...progress })

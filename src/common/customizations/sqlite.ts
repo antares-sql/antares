@@ -61,6 +61,7 @@ export const customizations: Customizations = {
    schemaExport: true,
    exportByChunks: true,
    schemaImport: true,
+   schemaCompare: true,
    copyTo: ['sqlite'],
    conversion: {
       types: {

@@ -76,7 +76,7 @@ export interface PaletteContext {
       isAttachedSchema: boolean;
       isReadOnlySchema: boolean;
       /** Explorer features the engine has (customizations) */
-      explorer: { schemas: boolean; schemaExport: boolean; schemaImport: boolean; dataFiles: boolean; dataImport?: boolean };
+      explorer: { schemas: boolean; schemaExport: boolean; schemaImport: boolean; schemaCompare: boolean; dataFiles: boolean; dataImport?: boolean };
       /** Element types the engine can create (customizations <element>Add), see CREATABLE_ELEMENTS */
       creatable: string[];
       /** What the engine calls its functions (customizations) */
@@ -102,7 +102,8 @@ const isEditTab = (s: Selected) => !!s.selectedTabType && /^new-|-props$/.test(b
 
 /**
  * Commands that act on the selected workspace or tab, shown only where something handles them
- * (the listeners are in Workspace.vue, WorkspaceTabQuery.vue, WorkspaceTabTable.vue, WorkspaceTabSchemaDiagram.vue
+ * (the listeners are in Workspace.vue, WorkspaceTabQuery.vue, WorkspaceTabTable.vue, WorkspaceTabSchemaDiagram.vue,
+ * WorkspaceTabSchemaDiff.vue
  * and the new/props tabs). Commands not listed here are application commands, always available.
  */
 const WORKSPACE_COMMANDS: Record<string, (s: Selected) => boolean> = {
@@ -111,7 +112,7 @@ const WORKSPACE_COMMANDS: Record<string, (s: Selected) => boolean> = {
    'reopen-closed-tab': s => s.hasClosedTabs,
    'next-tab': s => s.tabs.length > 1,
    'prev-tab': s => s.tabs.length > 1,
-   'run-or-reload': s => isQueryTab(s) || isDataTab(s) || s.selectedTabType === 'schema-diagram',
+   'run-or-reload': s => isQueryTab(s) || isDataTab(s) || ['schema-diagram', 'schema-diff'].includes(s.selectedTabType),
    'run-query-at-cursor': isQueryTab,
    'explain-query': s => isQueryTab(s) && !!s.explain,
    'format-query': isQueryTab,
@@ -187,6 +188,7 @@ const EXPLORER_COMMANDS: { event: string; i18n: string; icon: string; onSchema?:
    { event: 'open-data-file', i18n: 'database.openDataFile', icon: 'file-text+arrow', available: s => s.explorer.dataFiles },
    { event: 'create-table-from-file', i18n: 'database.newTableFromFile', icon: 'table+down', onSchema: true, available: s => (s.explorer.dataFiles || s.explorer.dataImport) && !s.readonly },
    { event: 'open-schema-diagram', i18n: 'database.schemaDiagram', icon: 'diagram', onSchema: true },
+   { event: 'open-schema-comparison', i18n: 'database.comparison.compareWith', icon: 'compare', onSchema: true, available: s => s.explorer.schemaCompare && !s.isAttachedSchema },
    { event: 'export-schema', i18n: 'database.exportSchema', icon: 'database+up', onSchema: true, available: s => s.explorer.schemaExport && !s.isAttachedSchema },
    { event: 'import-schema', i18n: 'database.importSchema', icon: 'database+down', available: s => s.explorer.schemaImport && !s.readonly }
 ];

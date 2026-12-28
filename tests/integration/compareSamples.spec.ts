@@ -8,8 +8,8 @@ import { getSampleDuckdbFiles, getSampleSqliteFiles, SAMPLE_SQLSERVER_DATABASES 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { loadEngine } from '../../src/main/libs/db/EngineRegistry';
-import { compareConnections } from '../../src/main/libs/schemaDiff/compareConnections';
 import { createClient } from '../helpers/loadedEngines';
+import { compareConnections } from './helpers/compare';
 import { copy } from './helpers/copy';
 import { describeDiff } from './helpers/describeDiff';
 import { getTestEngines } from './helpers/engines';

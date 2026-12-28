@@ -1,6 +1,6 @@
 import { ClientCode } from 'common/interfaces/antares';
 import {
-   DiffChange, DiffObject, DiffOptions, DiffProperty, DiffRisk, DiffRiskReason, SchemaDiff, SchemaSnapshot, SnapshotCheck, SnapshotColumn, SnapshotForeign, SnapshotIndex,
+   DiffChange, DiffItem, DiffObject, DiffOptions, DiffProperty, DiffRisk, DiffRiskReason, SchemaDiff, SchemaSnapshot, SnapshotCheck, SnapshotColumn, SnapshotForeign, SnapshotIndex,
    SnapshotObject, SnapshotObjectType, SnapshotTable
 } from 'common/interfaces/schemaDiff';
 
@@ -40,6 +40,8 @@ function pairUp<T> (sources: T[], targets: T[], ...keys: ((item: T, isTarget: bo
    }
    return [...sources.map(source => ({ source, target: matches.get(source) })), ...[...free].map(target => ({ target }))];
 }
+
+const present = <T>(source?: T, target?: T): Pair<T> => ({ ...(source ? { source } : {}), ...(target ? { target } : {}) });
 
 const RISKS: DiffRisk[] = ['safe', 'mayFail', 'losesData'];
 
@@ -150,7 +152,7 @@ class Comparison {
    // Tables
 
    private _table ({ source, target }: Pair<SnapshotTable>): DiffObject {
-      const base = { type: 'table' as const, name: (source ?? target).name, ...(source && target && source.name !== target.name ? { targetName: target.name } : {}), changes: [] as DiffChange[], properties: [] as DiffProperty[] };
+      const base = { type: 'table' as const, name: (source ?? target).name, ...(source && target && source.name !== target.name ? { targetName: target.name } : {}), ...present(source, target), changes: [] as DiffChange[], properties: [] as DiffProperty[] };
       if (!target) return { ...base, status: 'create', risk: 'safe', reasons: [] };
       if (!source) return { ...base, status: 'drop', ...worst([losesData('dropTable')]) };
 
@@ -189,9 +191,9 @@ class Comparison {
    private _column ({ source, target }: Pair<SnapshotColumn>): DiffChange[] {
       if (!target) {
          const isFilled = source.nullable || source.generated || source.autoIncrement || canonicalDefault(source, this._contexts.source) !== null;
-         return [{ kind: 'column', status: 'create', name: source.name, properties: [], ...worst([isFilled ? null : mayFail('missingValues')]) }];
+         return [{ kind: 'column', status: 'create', name: source.name, source, properties: [], ...worst([isFilled ? null : mayFail('missingValues')]) }];
       }
-      if (!source) return [{ kind: 'column', status: 'drop', name: target.name, properties: [], ...worst([target.generated ? null : losesData('dropColumn')]) }];
+      if (!source) return [{ kind: 'column', status: 'drop', name: target.name, target, properties: [], ...worst([target.generated ? null : losesData('dropColumn')]) }];
 
       const type = this._property('type', source.type, target.type, (value, isTarget) => canonicalType(value, this._context(isTarget)));
       const nullable = this._property('nullable', String(source.nullable), String(target.nullable));
@@ -229,6 +231,8 @@ class Comparison {
          status: 'change',
          name: source.name,
          ...(source.name !== target.name ? { targetName: target.name } : {}),
+         source,
+         target,
          properties,
          ...worst([
             type.length && !target.generated ? typeRisk(this._target.client, target.type, source.type) : null,
@@ -242,7 +246,7 @@ class Comparison {
    // Indexes and constraints
 
    /** By name, then by definition: a name chosen by the server says nothing, it can be the one of something else there */
-   private _constraints<T extends { name: string }> ({ kind, sources, targets, isGenerated, definition, compare, risk, isLeftOut }: {
+   private _constraints<T extends DiffItem> ({ kind, sources, targets, isGenerated, definition, compare, risk, isLeftOut }: {
       kind: DiffChange['kind'];
       sources: T[];
       targets: T[];
@@ -264,7 +268,7 @@ class Comparison {
          if (!source || !target) {
             const item = source ?? target;
             if (isLeftOut?.(item, !source)) return [];
-            return [{ kind, status: source ? 'create' : 'drop', name: item.name, properties: [], ...worst([source ? risk(source) : null]) }];
+            return [{ kind, status: source ? 'create' : 'drop', name: item.name, ...present(source, target), properties: [], ...worst([source ? risk(source) : null]) }];
          }
          const isRenamed = this._foldObject(source.name) !== this._foldObject(target.name) && !(isGenerated(source, false) && isGenerated(target, true));
          const properties = compare(source, target);
@@ -274,6 +278,8 @@ class Comparison {
             status: 'change',
             name: source.name,
             ...(source.name !== target.name ? { targetName: target.name } : {}),
+            source,
+            target,
             properties: [...(isRenamed ? [{ name: 'name', source: source.name, target: target.name }] : []), ...properties],
             ...worst([properties.length ? risk(source) : null])
          }];
@@ -368,6 +374,7 @@ class Comparison {
          ...(source && target && source.name !== target.name ? { targetName: target.name } : {}),
          ...(signature === undefined ? {} : { signature }),
          ...(table ? { table } : {}),
+         ...present(source, target),
          changes: [] as DiffChange[],
          properties: [] as DiffProperty[]
       };
