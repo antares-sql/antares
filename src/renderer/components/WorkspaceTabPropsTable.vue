@@ -53,7 +53,8 @@
                   <button
                      :disabled="isSaving"
                      class="btn btn-dark btn-sm"
-                     :title="t('database.manageIndexes')"
+                     :class="{ badge: areIndexesChanged }"
+                     :title="windowTitle(t('database.manageIndexes'), areIndexesChanged)"
                      @click="showIntdexesModal"
                   >
                      <BaseIcon
@@ -65,8 +66,9 @@
                   </button>
                   <button
                      class="btn btn-dark btn-sm mr-0"
+                     :class="{ badge: areForeignsChanged }"
                      :disabled="isSaving"
-                     :title="t('database.manageForeignKeys')"
+                     :title="windowTitle(t('database.manageForeignKeys'), areForeignsChanged)"
                      @click="showForeignModal"
                   >
                      <BaseIcon
@@ -79,8 +81,9 @@
                   <button
                      v-if="workspace.customizations.tableCheck && originalTableChecks !== false"
                      class="btn btn-dark btn-sm ml-2 mr-0"
+                     :class="{ badge: areChecksChanged }"
                      :disabled="isSaving"
-                     :title="t('database.manageTableChecks')"
+                     :title="windowTitle(t('database.manageTableChecks'), areChecksChanged)"
                      @click="showTableChecksModal"
                   >
                      <BaseIcon
@@ -119,6 +122,7 @@
                   <input
                      v-model="localOptions.name"
                      class="form-input"
+                     :class="{ 'is-changed': isOptionChanged('name') }"
                      type="text"
                   >
                </div>
@@ -129,6 +133,7 @@
                   <input
                      v-model="localOptions.comment"
                      class="form-input"
+                     :class="{ 'is-changed': isOptionChanged('comment') }"
                      type="text"
                   >
                </div>
@@ -143,6 +148,7 @@
                      ref="firstInput"
                      v-model="localOptions.autoIncrement"
                      class="form-input"
+                     :class="{ 'is-changed': isOptionChanged('autoIncrement') }"
                      type="number"
                      :disabled="localOptions.autoIncrement === null"
                   >
@@ -160,6 +166,7 @@
                      option-label="collation"
                      option-track-by="collation"
                      class="form-select"
+                     :class="{ 'is-changed': isOptionChanged('collation') }"
                   />
                </div>
             </div>
@@ -171,6 +178,7 @@
                   <BaseSelect
                      v-model="localOptions.engine"
                      class="form-select"
+                     :class="{ 'is-changed': isOptionChanged('engine') }"
                      :options="workspace.engines"
                      option-label="name"
                      option-track-by="name"
@@ -187,6 +195,7 @@
             :fields="localFields"
             :indexes="localIndexes"
             :foreigns="localKeyUsage"
+            :saved="savedStructure"
             :tab-uid="tabUid"
             :conn-uid="connection.uid"
             :index-types="workspace.indexTypes"
@@ -332,13 +341,27 @@ const defaultCollation = computed(() => {
 
 const { tables: schemaTables, isLoading: isLoadingSchemaTables } = useSchemaTables(() => props.connection.uid, () => props.schema);
 
+const areForeignsChanged = computed(() => JSON.stringify(originalKeyUsage.value) !== JSON.stringify(localKeyUsage.value));
+const areIndexesChanged = computed(() => JSON.stringify(originalIndexes.value) !== JSON.stringify(localIndexes.value));
+const areChecksChanged = computed(() => JSON.stringify(originalTableChecks.value) !== JSON.stringify(localTableChecks.value));
 const isChanged = computed(() => {
    return JSON.stringify(originalFields.value) !== JSON.stringify(localFields.value) ||
-      JSON.stringify(originalKeyUsage.value) !== JSON.stringify(localKeyUsage.value) ||
-      JSON.stringify(originalIndexes.value) !== JSON.stringify(localIndexes.value) ||
-      JSON.stringify(originalTableChecks.value) !== JSON.stringify(localTableChecks.value) ||
+      areForeignsChanged.value ||
+      areIndexesChanged.value ||
+      areChecksChanged.value ||
       JSON.stringify(tableOptions.value) !== JSON.stringify(localOptions.value);
 });
+
+const savedStructure = computed(() => ({
+   fields: originalFields.value,
+   indexes: originalIndexes.value,
+   foreigns: originalKeyUsage.value
+}));
+
+const isOptionChanged = (option: keyof TableOptions) => String(tableOptions.value?.[option] ?? '') !== String(localOptions.value[option] ?? '');
+
+/** Tooltip of the button of a window: the dot on it is not enough to tell what it means */
+const windowTitle = (title: string, isWindowChanged: boolean) => isWindowChanged ? `${title} (${t('application.unsavedChanges')})` : title;
 
 const getTableOptions = async (params: {uid: string; schema: string; table: string}) => {
    const db = workspace.value.structure.find(db => db.name === props.schema);

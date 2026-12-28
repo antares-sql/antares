@@ -302,6 +302,7 @@ export const itIT = {
       sqlPreview: 'Anteprima SQL',
       noDefault: 'Nessun valore predefinito',
       deleteField: 'Cancella campo',
+      removedFields: 'Campo rimosso, non ancora salvato: {names} | Campi rimossi, non ancora salvati: {names}',
       createNewIndex: 'Crea nuovo indice',
       createNewCheck: 'Crea nuovo vincolo check',
       checkClause: 'Condizione check',

@@ -320,6 +320,7 @@ export const enUS = {
       sqlPreview: 'SQL preview',
       noDefault: 'No default',
       deleteField: 'Delete field',
+      removedFields: 'Field removed, not saved yet: {names} | Fields removed, not saved yet: {names}',
       createNewIndex: 'Create new index',
       createNewCheck: 'Create new check',
       checkClause: 'Check clause',

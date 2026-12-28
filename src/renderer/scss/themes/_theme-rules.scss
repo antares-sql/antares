@@ -190,6 +190,13 @@
     background: var(--input-bg-disabled);
   }
 
+  // Changed and not saved yet, as the cells of the grids
+  .form-input.is-changed:not(:focus),
+  .form-select.is-changed:not(:focus) {
+    box-shadow: inset 3px 0 0 0 var(--warning);
+    background-color: color-mix(in srgb, var(--warning) 18%, var(--input-bg)) !important; // over the one of the selects
+  }
+
   .form-input[readonly] {
     background-color: var(--input-bg-readonly);
     cursor: default;
@@ -315,6 +322,33 @@
       .tr {
         background-color: var(--grid-row-bg);
 
+        // Not in the table yet, with the bar only at the start of the row. Before the states of the cells, which win
+        &.is-added > .td {
+          background-color: color-mix(in srgb, var(--success) 14%, transparent);
+        }
+
+        &.is-added > .td:first-child {
+          box-shadow: inset 3px 0 0 0 var(--success);
+        }
+
+        // Where rows were removed: a line between the two that were around them
+        &.has-removed-above > .td {
+          --removed-line: inset 0 2px 0 0 var(--error);
+        }
+
+        &.has-removed-below > .td {
+          --removed-line: inset 0 -2px 0 0 var(--error);
+        }
+
+        &.has-removed-above.has-removed-below > .td {
+          --removed-line: inset 0 2px 0 0 var(--error), inset 0 -2px 0 0 var(--error);
+        }
+
+        &.has-removed-above > .td,
+        &.has-removed-below > .td {
+          box-shadow: var(--removed-line);
+        }
+
         .td:first-child {
           border-left: var(--grid-border-width) solid var(--grid-border);
         }
@@ -325,7 +359,7 @@
 
           // Changed and not saved yet: the bar on its side tells it apart also without colors
           &.is-changed {
-            box-shadow: inset 3px 0 0 0 var(--warning);
+            box-shadow: inset 3px 0 0 0 var(--warning), var(--removed-line, 0 0 transparent);
             background-color: color-mix(in srgb, var(--warning) 18%, transparent);
           }
 

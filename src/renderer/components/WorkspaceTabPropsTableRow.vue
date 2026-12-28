@@ -1,11 +1,14 @@
 <template>
    <div
       class="tr"
+      :class="{ 'is-added': marks?.isAdded, 'has-removed-above': marks?.removedAbove, 'has-removed-below': marks?.removedBelow }"
+      :title="removedFields.length ? t('database.removedFields', { names: removedFields.join(', ') }, removedFields.length) : undefined"
       role="row"
       @contextmenu.prevent="!editingField ? emit('contextmenu', $event, localRow._antares_id) : null"
    >
       <div
          class="td p-0"
+         :class="{ 'is-changed': isMarked('order') }"
          role="cell"
          tabindex="0"
       >
@@ -21,6 +24,7 @@
       </div>
       <div
          class="td td-keys p-0"
+         :class="{ 'is-changed': isMarked('keys') }"
          role="cell"
          tabindex="0"
       >
@@ -54,6 +58,7 @@
       </div>
       <div
          class="td p-0"
+         :class="{ 'is-changed': isMarked('name') }"
          role="cell"
          tabindex="0"
          @keydown="editFromKeyboard($event, localRow.name, 'name')"
@@ -80,7 +85,7 @@
       </div>
       <div
          class="td p-0"
-         :class="{'text-uppercase': !isUserType}"
+         :class="{ 'text-uppercase': !isUserType, 'is-changed': isMarked('type') }"
          role="cell"
          tabindex="0"
          @keydown="editFromKeyboard($event, typeOption(localRow.type), 'type')"
@@ -110,6 +115,7 @@
       <div
          v-if="customizations.tableArray"
          class="td p-0"
+         :class="{ 'is-changed': isMarked('array') }"
          role="cell"
          tabindex="0"
       >
@@ -124,6 +130,7 @@
       </div>
       <div
          class="td p-0 type-int"
+         :class="{ 'is-changed': isMarked('length') }"
          role="cell"
          tabindex="0"
          @keydown="fieldType?.length && editFromKeyboard($event, localLength, 'length')"
@@ -186,6 +193,7 @@
       <div
          v-if="customizations.unsigned"
          class="td p-0"
+         :class="{ 'is-changed': isMarked('unsigned') }"
          role="cell"
          tabindex="0"
       >
@@ -202,6 +210,7 @@
       <div
          v-if="customizations.nullable"
          class="td p-0"
+         :class="{ 'is-changed': isMarked('nullable') }"
          role="cell"
          tabindex="0"
       >
@@ -218,6 +227,7 @@
       <div
          v-if="customizations.zerofill"
          class="td p-0"
+         :class="{ 'is-changed': isMarked('zerofill') }"
          role="cell"
          tabindex="0"
       >
@@ -233,6 +243,7 @@
       </div>
       <div
          class="td p-0"
+         :class="{ 'is-changed': isMarked('default') }"
          role="cell"
          tabindex="0"
          @keydown="editFromKeyboard($event, localRow.default, 'default')"
@@ -244,6 +255,7 @@
       <div
          v-if="customizations.comment"
          class="td p-0 type-varchar"
+         :class="{ 'is-changed': isMarked('comment') }"
          role="cell"
          tabindex="0"
          @keydown="editFromKeyboard($event, localRow.comment, 'comment')"
@@ -271,6 +283,7 @@
       <div
          v-if="customizations.collation"
          class="td p-0"
+         :class="{ 'is-changed': isMarked('collation') }"
          role="cell"
          tabindex="0"
          @keydown="fieldType.collation && editFromKeyboard($event, localRow.collation, 'collation')"
@@ -322,6 +335,7 @@ import WorkspaceTabPropsTableDefaultModal from '@/components/WorkspaceTabPropsTa
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { DefaultPatch } from '@/libs/columnDefault';
 import { columnTypeClass } from '@/libs/columnType';
+import { FieldMarks } from '@/libs/tableChanges';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
@@ -334,7 +348,9 @@ const props = defineProps({
    },
    indexes: Array as Prop<TableIndex[]>,
    foreigns: Array as Prop<string[]>,
-   customizations: Object
+   customizations: Object,
+   /** Unsaved changes of the field, if any */
+   marks: { type: Object as PropType<FieldMarks>, default: undefined }
 });
 
 const emit = defineEmits(['contextmenu', 'rename-field']);
@@ -351,6 +367,9 @@ const isDefaultModal = ref(false);
 const editingContent: Ref<string | number> = ref(null);
 const originalContent = ref(null);
 const editingField: Ref<keyof TableField> = ref(null);
+
+const isMarked = (column: string) => !!props.marks?.cells.has(column);
+const removedFields = computed(() => [...props.marks?.removedAbove ?? [], ...props.marks?.removedBelow ?? []]);
 
 const localLength = computed(() => {
    const localLength = localRow.value.numLength || localRow.value.charLength || localRow.value.datePrecision || localRow.value.numPrecision || 0 as number | true;

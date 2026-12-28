@@ -88,6 +88,7 @@
                   :foreigns="getForeigns(element.name)"
                   :data-types="dataTypes"
                   :customizations="customizations"
+                  :marks="marks?.get(element._antares_id)"
                   @contextmenu="contextMenu"
                   @rename-field="emit('rename-field', $event)"
                />
@@ -99,7 +100,7 @@
 
 <script setup lang="ts">
 import { TableField, TableForeign, TableIndex } from 'common/interfaces/antares';
-import { Component, computed, onUpdated, Prop, Ref, ref, watch } from 'vue';
+import { Component, computed, onUpdated, Prop, PropType, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import * as Draggable from 'vuedraggable';
 
@@ -110,6 +111,7 @@ import HeaderContext from '@/components/WorkspaceTabQueryTableHeaderContext.vue'
 import { useFillHeight } from '@/composables/useFillHeight';
 import { useRenderedColumnWidths } from '@/composables/useRenderedColumnWidths';
 import { canMoveInList, moveInList, refocusCell } from '@/libs/moveInList';
+import { fieldMarks, TableStructure } from '@/libs/tableChanges';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 const { t } = useI18n();
@@ -118,6 +120,8 @@ const props = defineProps({
    fields: Array as Prop<TableField[]>,
    indexes: Array as Prop<TableIndex[]>,
    foreigns: Array as Prop<TableForeign[]>,
+   /** Structure in the database, to mark what changed: not passed for a new table */
+   saved: { type: Object as PropType<TableStructure>, default: undefined },
    indexTypes: Array as Prop<string[]>,
    tabUid: [String, Number],
    connUid: String,
@@ -164,6 +168,9 @@ const columns = computed(() => [
    customizations.value.comment && { name: 'comment', label: t('database.comment') },
    customizations.value.collation && { name: 'collation', label: t('database.collation'), isWide: true }
 ].filter(Boolean) as { name: string; label: string; isWide?: boolean }[]);
+const marks = computed(() => props.saved
+   ? fieldMarks(props.saved, { fields: props.fields, indexes: props.indexes, foreigns: props.foreigns })
+   : null);
 const fieldsLength = computed(() => props.fields.length);
 
 const { refresh: refreshScroller } = useFillHeight(tableWrapper, height => {
