@@ -18,15 +18,9 @@ import { openPlace, Place } from './helpers/places';
 const DST = 'it_sample_dst';
 const TABLES = 1000;
 
-/** The exporter of SQL Server loses these of an index: a defect of the copy, not of the comparison (see compareSchemas.spec.ts) */
-const LOST = ['method', 'columns', 'include'];
-
-function withoutKnown (diff: SchemaDiff): SchemaDiff {
-   const objects = diff.objects.filter(({ type }) => type === 'table').map(object => {
-      const changes = object.changes.filter(({ kind, properties }) => kind !== 'index' || !properties.length || properties.some(({ name }) => !LOST.includes(name)));
-      return { ...object, changes, status: changes.length || object.status !== 'change' ? object.status : 'equal' as const };
-   });
-   return { ...diff, objects };
+/** Without the views, functions and triggers that were not copied */
+function onlyTables (diff: SchemaDiff): SchemaDiff {
+   return { ...diff, objects: diff.objects.filter(({ type }) => type === 'table') };
 }
 
 for (const engine of getTestEngines()) {
@@ -102,7 +96,7 @@ for (const engine of getTestEngines()) {
 
             const diff = await compareConnections(sample.client, target.client, { schema: sample.schema, targetSchema: target.schema }, { tabUids: ['s', 't'] });
             expect(diff.objects.length, sample.schema).toBeGreaterThanOrEqual(tables.length);
-            expect(describeDiff(isOnlyTables ? withoutKnown(diff) : diff), sample.schema).toEqual([]);
+            expect(describeDiff(isOnlyTables ? onlyTables(diff) : diff), sample.schema).toEqual([]);
          }
       }, 300_000);
    });

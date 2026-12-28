@@ -256,6 +256,7 @@
 <script setup lang="ts">
 import { AlterTableParams, TableCheck, TableField, TableForeign, TableIndex, TableInfos, TableOptions } from 'common/interfaces/antares';
 import { diffTableFields, diffTableForeigns } from 'common/libs/tableDiff';
+import { groupTableIndexes, renameIndexColumn, TableIndexRow } from 'common/libs/tableIndexes';
 import { uidGen } from 'common/libs/uidGen';
 import { ipcRenderer } from 'electron';
 import { Component, computed, onBeforeUnmount, onMounted, Ref, ref, watch } from 'vue';
@@ -418,28 +419,8 @@ const getFieldsData = async () => {
       const { status, response } = await Tables.getTableIndexes(params);
 
       if (status === 'success') {
-         const indexesObj = response
-            .filter((index: TableIndex) => index.type !== 'FOREIGN KEY')
-            .reduce((acc: Record<string, TableIndex[]>, curr: TableIndex) => {
-               acc[curr.name] = acc[curr.name] || [];
-               acc[curr.name].push(curr);
-               return acc;
-            }, {});
-
-         originalIndexes.value = Object.keys(indexesObj).map(index => {
-            return {
-               _antares_id: uidGen(),
-               name: index,
-               // eslint-disable-next-line @typescript-eslint/no-explicit-any
-               fields: indexesObj[index].map((field: any) => field.column),
-               type: indexesObj[index][0].type,
-               comment: indexesObj[index][0].comment,
-               indexType: indexesObj[index][0].indexType,
-               indexComment: indexesObj[index][0].indexComment,
-               cardinality: indexesObj[index][0].cardinality,
-               where: indexesObj[index][0].where
-            };
-         });
+         originalIndexes.value = groupTableIndexes(response.filter((index: TableIndexRow) => index.type !== 'FOREIGN KEY'))
+            .map(index => ({ _antares_id: uidGen(), ...index }));
 
          localIndexes.value = JSON.parse(JSON.stringify(originalIndexes.value));
       }
@@ -680,12 +661,7 @@ const addField = () => {
 };
 
 const renameField = (payload: {index: string; new: string; old: string}) => {
-   localIndexes.value = localIndexes.value.map(index => {
-      const fi = index.fields.findIndex(field => field === payload.old);
-      if (fi !== -1)
-         index.fields[fi] = payload.new;
-      return index;
-   });
+   renameIndexColumn(localIndexes.value, payload.old, payload.new);
 
    localKeyUsage.value = localKeyUsage.value.map(key => {
       if (key.field === payload.old)
@@ -708,7 +684,11 @@ const duplicateField = (uid: string) => {
 };
 
 const removeField = (uid: string) => {
+   const removed = localFields.value.find(field => field._antares_id === uid);
    localFields.value = localFields.value.filter(field => field._antares_id !== uid);
+   localIndexes.value.forEach(index => { // An index is not lost for a column it only includes
+      if (removed && index.include?.includes(removed.name)) index.include = index.include.filter(name => name !== removed.name);
+   });
    // Clear foreign keys, with all of their columns
    const removedKeys = localKeyUsage.value
       .filter(fk => !localFields.value.some(field => field.name === fk.field))

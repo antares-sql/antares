@@ -2,6 +2,7 @@ import * as antares from 'common/interfaces/antares';
 import { ExplainParams, QueryPlan } from 'common/interfaces/explain';
 import { parseSQLServerPlan } from 'common/libs/explain/sqlserver';
 import { removeComments } from 'common/libs/sqlUtils';
+import { groupTableIndexes } from 'common/libs/tableIndexes';
 import sql = require('mssql');
 
 import { STREAM_BATCH_SIZE } from '../db/core/batchRows';
@@ -377,24 +378,33 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
          is_unique: boolean;
          filter_definition: string | null;
          type_desc: string;
+         is_descending_key: boolean;
+         is_included_column: boolean;
       }
       /* eslint-enable camelcase */
 
       const { rows } = await this.raw<antares.QueryResult<IndexRow>>(`
-         SELECT i.name, c.name AS column_name, i.is_primary_key, i.is_unique, i.filter_definition, i.type_desc
+         SELECT i.name, c.name AS column_name, i.is_primary_key, i.is_unique, i.filter_definition, i.type_desc, ic.is_descending_key, ic.is_included_column
          FROM sys.indexes i
          JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
          JOIN sys.all_columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
-         WHERE i.object_id = ${this._objectId(schema, table)} AND i.type > 0 AND i.is_hypothetical = 0 AND ic.is_included_column = 0
-         ORDER BY i.name, ic.key_ordinal
+         WHERE i.object_id = ${this._objectId(schema, table)} AND i.type > 0 AND i.is_hypothetical = 0
+            AND (ic.key_ordinal > 0 OR ic.is_included_column = 1 OR i.type > 2) -- Not the column that divides a table in partitions
+         ORDER BY i.name, ic.key_ordinal, ic.index_column_id
       `);
 
-      return rows.map(row => ({
+      const included = new Map<string, string[]>();
+      for (const row of rows.filter(row => row.is_included_column))
+         included.set(row.name, [...included.get(row.name) ?? [], row.column_name]);
+
+      return rows.filter(row => !row.is_included_column).map(row => ({
          name: row.name,
          column: row.column_name,
          type: row.is_primary_key ? 'PRIMARY' : row.is_unique ? 'UNIQUE' : 'INDEX',
          indexType: row.type_desc,
-         ...(row.filter_definition ? { where: unwrapDefault(row.filter_definition) } : {})
+         ...(row.filter_definition ? { where: unwrapDefault(row.filter_definition) } : {}),
+         ...(row.is_descending_key ? { descending: true } : {}),
+         ...(included.has(row.name) ? { include: included.get(row.name) } : {})
       }));
    }
 
@@ -651,13 +661,7 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
       const fields = await this.getTableColumns({ schema, table });
       if (!fields.length) return '';
 
-      const indexRows = await this.getTableIndexes({ schema, table });
-      const indexes = indexRows.reduce((acc, row) => {
-         const index = acc.find(i => i.name === row.name);
-         if (index) index.fields.push(row.column);
-         else acc.push({ name: row.name, type: row.type, fields: [row.column], ...(row.where ? { where: row.where } : {}) });
-         return acc;
-      }, [] as antares.TableIndex[]);
+      const indexes = groupTableIndexes(await this.getTableIndexes({ schema, table }));
 
       const keyRows = await this.getKeyUsage({ schema, table });
       const foreigns = keyRows.map(key => ({ ...key, table, field: key.field, refField: key.refField }));

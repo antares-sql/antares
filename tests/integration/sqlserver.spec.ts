@@ -3,6 +3,7 @@
  * result columns traced back to their tables, query tab transactions and query cancellation.
  * Introspection is checked on the AdventureWorksLT sample when it is loaded (npm run test:db:samples).
  */
+import { groupTableIndexes } from 'common/libs/tableIndexes';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -260,6 +261,50 @@ for (const engine of getTestEngines().filter(e => e.name === 'mssql')) {
                ['it_alter_code_uq', 'UNIQUE'], ['it_alter_price_idx', 'INDEX'], [`PK_${ALTERED}`, 'PRIMARY']
             ]);
             expect(await client.getTableChecks({ schema: 'dbo', table: ALTERED })).toEqual([{ name: 'it_alter_price_chk', clause: '[price]>=(0)' }]);
+         });
+
+         it('keeps kind, order and included columns of an index changed as the table designer does', async () => {
+            const table = 'it_index_kinds';
+            await client.raw(`DROP TABLE IF EXISTS dbo.${table}`);
+            await client.raw(`CREATE TABLE dbo.${table} (id int CONSTRAINT it_kinds_pk PRIMARY KEY NONCLUSTERED, a int, b int, c int)`);
+            await client.raw(`CREATE CLUSTERED INDEX it_kinds_a ON dbo.${table} (a DESC, b)`);
+            await client.raw(`CREATE UNIQUE INDEX it_kinds_b ON dbo.${table} (b, id DESC) INCLUDE (c, a)`);
+
+            const read = () => client.getTableIndexes({ schema: 'dbo', table });
+            const before = await read();
+            expect(before).toEqual([
+               { name: 'it_kinds_a', column: 'a', type: 'INDEX', indexType: 'CLUSTERED', descending: true },
+               { name: 'it_kinds_a', column: 'b', type: 'INDEX', indexType: 'CLUSTERED' },
+               { name: 'it_kinds_b', column: 'b', type: 'UNIQUE', indexType: 'NONCLUSTERED', include: ['c', 'a'] },
+               { name: 'it_kinds_b', column: 'id', type: 'UNIQUE', indexType: 'NONCLUSTERED', include: ['c', 'a'], descending: true },
+               { name: 'it_kinds_pk', column: 'id', type: 'PRIMARY', indexType: 'NONCLUSTERED' }
+            ]);
+            const none = { additions: [] as unknown[], changes: [] as unknown[], deletions: [] as unknown[] };
+            await client.alterTable({
+               schema: 'dbo',
+               table,
+               ...none,
+               tableStructure: { name: table, fields: [], foreigns: [], indexes: [] },
+               indexChanges: { ...none, changes: groupTableIndexes(before).map(index => ({ ...index, oldName: index.name, oldType: index.type })) },
+               foreignChanges: none,
+               checkChanges: none,
+               options: {}
+            });
+            expect(await read()).toEqual(before);
+            await client.raw(`DROP TABLE dbo.${table}`);
+         });
+
+         it('reads only the key of an index of a partitioned table, not the column that divides it', async () => {
+            const drop = 'DROP TABLE IF EXISTS dbo.it_parts; IF EXISTS (SELECT 1 FROM sys.partition_schemes WHERE name = N\'it_ps\') DROP PARTITION SCHEME it_ps; ' +
+               'IF EXISTS (SELECT 1 FROM sys.partition_functions WHERE name = N\'it_pf\') DROP PARTITION FUNCTION it_pf';
+            await client.raw(drop);
+            await client.raw('CREATE PARTITION FUNCTION it_pf (int) AS RANGE LEFT FOR VALUES (10)');
+            await client.raw('CREATE PARTITION SCHEME it_ps AS PARTITION it_pf ALL TO ([PRIMARY])');
+            await client.raw('CREATE TABLE dbo.it_parts (a int, part int) ON it_ps (part)');
+            await client.raw('CREATE INDEX it_parts_a ON dbo.it_parts (a)');
+            const indexes = await client.getTableIndexes({ schema: 'dbo', table: 'it_parts' });
+            await client.raw(drop);
+            expect(indexes).toEqual([{ name: 'it_parts_a', column: 'a', type: 'INDEX', indexType: 'NONCLUSTERED' }]);
          });
 
          it('changes the type and default of a column used by an index, dropping and recreating them', async () => {

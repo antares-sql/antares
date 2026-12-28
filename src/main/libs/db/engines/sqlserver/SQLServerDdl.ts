@@ -127,9 +127,23 @@ export class SQLServerDdl extends DdlGenerator {
          `ELSE DROP INDEX ${this._q(name)} ON ${this._ref(schema, table)}`;
    }
 
-   /** A UNIQUE without WHERE is a constraint, the others are indexes */
+   /** A UNIQUE without WHERE and INCLUDE is a constraint, the others are indexes */
    private _isConstraint (index: antares.TableIndex) {
-      return index.type === 'PRIMARY' || (index.type === 'UNIQUE' && !index.where);
+      return index.type === 'PRIMARY' || (index.type === 'UNIQUE' && !index.where && !this._included(index).length);
+   }
+
+   private _included ({ fields, include = [] }: antares.TableIndex) {
+      return include.filter(column => !fields.includes(column));
+   }
+
+   private _keyColumns ({ fields, descending = [] }: antares.TableIndex) {
+      return fields.map(field => `${this._q(field)}${descending.includes(field) ? ' DESC' : ''}`).join(', ');
+   }
+
+   /** CLUSTERED or NONCLUSTERED if it's not the default one, with a space before. An index that changed type has the default of the new one */
+   private _kind ({ type, oldType, indexType }: antares.TableIndex) {
+      const other = type === 'PRIMARY' ? 'NONCLUSTERED' : 'CLUSTERED';
+      return indexType === other && (!oldType || oldType === type) ? ` ${other}` : '';
    }
 
    private _indexName (table: string, index: antares.TableIndex) {
@@ -138,14 +152,14 @@ export class SQLServerDdl extends DdlGenerator {
 
    /** Constraint clause of CREATE TABLE / ADD CONSTRAINT */
    private _constraintSql (table: string, index: antares.TableIndex): string {
-      const fields = index.fields.map(field => this._q(field)).join(', ');
-      const kind = index.type === 'PRIMARY' ? 'PRIMARY KEY' : 'UNIQUE';
-      return `CONSTRAINT ${this._q(this._indexName(table, index))} ${kind} (${fields})`;
+      const type = index.type === 'PRIMARY' ? 'PRIMARY KEY' : 'UNIQUE';
+      return `CONSTRAINT ${this._q(this._indexName(table, index))} ${type}${this._kind(index)} (${this._keyColumns(index)})`;
    }
 
    private _createIndexSql (schema: string, table: string, index: antares.TableIndex): string {
-      const fields = index.fields.map(field => this._q(field)).join(', ');
-      return `CREATE ${index.type === 'UNIQUE' ? 'UNIQUE ' : ''}INDEX ${this._q(index.name)} ON ${this._ref(schema, table)} (${fields})${index.where ? ` WHERE ${index.where}` : ''}`;
+      const include = this._included(index).map(column => this._q(column)).join(', ');
+      return `CREATE${index.type === 'UNIQUE' ? ' UNIQUE' : ''}${this._kind(index)} INDEX ${this._q(index.name)} ON ${this._ref(schema, table)} (${this._keyColumns(index)})` +
+         `${include ? ` INCLUDE (${include})` : ''}${index.where ? ` WHERE ${index.where}` : ''}`;
    }
 
    /** RESTRICT is not a SQL Server action: NO ACTION behaves the same */
@@ -273,8 +287,10 @@ export class SQLServerDdl extends DdlGenerator {
             statements.push(this.comment(schema, table, change.name, change.comment || ''));
       });
 
-      // New and changed constraints
-      [...indexChanges.additions, ...indexChanges.changes].forEach(index => {
+      // New and changed constraints. The clustered index first: a new primary key takes its place if there is none
+      const indexes = [...indexChanges.additions, ...indexChanges.changes];
+      const isClustered = (index: antares.TableIndex) => this._kind(index) === ' CLUSTERED';
+      [...indexes.filter(isClustered), ...indexes.filter(index => !isClustered(index))].forEach(index => {
          statements.push(this._isConstraint(index)
             ? `ALTER TABLE ${ref} ADD ${this._constraintSql(table, index)}`
             : this._createIndexSql(schema, table, index));

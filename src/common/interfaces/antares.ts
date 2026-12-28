@@ -222,6 +222,10 @@ export interface TableIndex {
    cardinality?: number;
    /** Predicate of a partial index, without WHERE */
    where?: string;
+   /** Those of `fields` in descending order */
+   descending?: string[];
+   /** Columns stored in the index out of its key (INCLUDE) */
+   include?: string[];
    oldType?: string;
    oldName?: string;
    oldWhere?: string;

@@ -1,6 +1,7 @@
 import * as antares from 'common/interfaces/antares';
 import * as exporter from 'common/interfaces/exporter';
 import { removeComments } from 'common/libs/sqlScanner';
+import { groupTableIndexes } from 'common/libs/tableIndexes';
 import sql = require('mssql');
 
 import { SQLServerClient } from '../../clients/SQLServerClient';
@@ -102,12 +103,7 @@ export default class SQLServerExporter extends SqlExporter {
       const ref = { schema: this.schemaName, table: tableName };
       const fields = await this._client.getTableColumns(ref);
       const indexRows = (await this._client.getTableIndexes(ref)).filter(row => ROW_INDEXES.includes(row.indexType));
-      const indexes = indexRows.reduce((acc, row) => {
-         const index = acc.find(i => i.name === row.name);
-         if (index) index.fields.push(row.column);
-         else acc.push({ name: row.name, type: row.type, fields: [row.column], ...(row.where ? { where: row.where } : {}) });
-         return acc;
-      }, [] as antares.TableIndex[]);
+      const indexes = groupTableIndexes(indexRows);
       const checks = await this._client.getTableChecks(ref);
       const options = await this._client.getTableOptions(ref) as { comment?: string };
 

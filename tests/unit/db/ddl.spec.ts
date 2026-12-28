@@ -243,6 +243,62 @@ describe('generated columns', () => {
    });
 });
 
+describe('SQL Server indexes', () => {
+   const none = { additions: [] as Any[], changes: [] as Any[], deletions: [] as Any[] };
+   const create = (...indexes: Any[]) => normalizeSql(new SQLServerDdl().createTable({
+      schema: 's', fields: [{ name: 'a', type: 'INT' }] as Any, foreigns: [], indexes, options: { name: 't' }
+   }));
+   const alter = (indexChanges: Any) => normalizeSql(new SQLServerDdl().alterTable({
+      schema: 's',
+      table: 't',
+      ...none,
+      tableStructure: { name: 't', fields: [], foreigns: [], indexes: [] },
+      indexChanges: { ...none, ...indexChanges },
+      foreignChanges: none,
+      checkChanges: none,
+      options: {}
+   }));
+
+   it('writes the kind only where it is not the default one', () => {
+      expect(create({ name: 'pk', type: 'PRIMARY', fields: ['a'], indexType: 'CLUSTERED' })).toContain('CONSTRAINT [pk] PRIMARY KEY ([a])');
+      expect(create({ name: 'pk', type: 'PRIMARY', fields: ['a'], indexType: 'NONCLUSTERED' })).toContain('CONSTRAINT [pk] PRIMARY KEY NONCLUSTERED ([a])');
+      expect(create({ name: 'uq', type: 'UNIQUE', fields: ['a'], indexType: 'NONCLUSTERED' })).toContain('CONSTRAINT [uq] UNIQUE ([a])');
+      expect(create({ name: 'uq', type: 'UNIQUE', fields: ['a'], indexType: 'CLUSTERED' })).toContain('CONSTRAINT [uq] UNIQUE CLUSTERED ([a])');
+      expect(create({ name: 'i', type: 'INDEX', fields: ['a'], indexType: 'NONCLUSTERED' })).toContain('CREATE INDEX [i] ON [s].[t] ([a])');
+      expect(create({ name: 'i', type: 'INDEX', fields: ['a'], indexType: 'CLUSTERED' })).toContain('CREATE CLUSTERED INDEX [i] ON [s].[t] ([a])');
+      expect(create({ name: 'i', type: 'INDEX', fields: ['a'], indexType: 'BTREE' })).toContain('CREATE INDEX [i] ON [s].[t] ([a])'); // The one of a new index of the table designer
+   });
+
+   it('writes descending and included columns', () => {
+      expect(create({ name: 'pk', type: 'PRIMARY', fields: ['a', 'b'], descending: ['b'] })).toContain('PRIMARY KEY ([a], [b] DESC)');
+      expect(create({ name: 'i', type: 'INDEX', fields: ['a'], descending: ['a'], include: ['b', 'c ]'], where: 'a > 1' }))
+         .toContain('CREATE INDEX [i] ON [s].[t] ([a] DESC) INCLUDE ([b], [c ]]]) WHERE a > 1');
+   });
+
+   it('writes a unique index with included columns as an index: a constraint can\'t have them', () => {
+      expect(create({ name: 'uq', type: 'UNIQUE', fields: ['a'], include: ['b'] })).toContain('CREATE UNIQUE INDEX [uq] ON [s].[t] ([a]) INCLUDE ([b])');
+   });
+
+   it('leaves out an included column that became one of the key', () => {
+      expect(create({ name: 'i', type: 'INDEX', fields: ['a', 'b'], include: ['b'] })).toMatch(/\(\[a\], \[b\]\)$/);
+   });
+
+   it('keeps the kind of a changed index, not the one of its old type', () => {
+      const change = { name: 'x', oldName: 'x', fields: ['a'], indexType: 'NONCLUSTERED' };
+      expect(alter({ changes: [{ ...change, type: 'PRIMARY', oldType: 'PRIMARY' }] })).toContain('ADD CONSTRAINT [x] PRIMARY KEY NONCLUSTERED ([a])');
+      expect(alter({ changes: [{ ...change, type: 'PRIMARY', oldType: 'INDEX' }] })).toContain('ADD CONSTRAINT [x] PRIMARY KEY ([a])');
+   });
+
+   it('creates the clustered index first: a new primary key would take its place', () => {
+      const sql = alter({
+         additions: [{ name: 'pk', type: 'PRIMARY', fields: ['a'], indexType: 'BTREE' }],
+         changes: [{ name: 'i', oldName: 'i', type: 'INDEX', oldType: 'INDEX', fields: ['b'], indexType: 'CLUSTERED' }]
+      });
+      expect(sql.indexOf('CREATE CLUSTERED INDEX')).toBeLessThan(sql.indexOf('PRIMARY KEY'));
+      expect(sql).toContain('CREATE CLUSTERED INDEX');
+   });
+});
+
 const alterEngines: [string, () => Any, string, string][] = [
    ['MySQL', () => new MySQLDdl(), '`', '`'],
    ['PostgreSQL', () => new PostgreSQLDdl(), '"', '"'],

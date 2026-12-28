@@ -162,7 +162,7 @@
               }
             ],
             "keys": [],
-            "duration": 32
+            "duration": 31
           }
         },
         {
@@ -223,7 +223,7 @@
               }
             ],
             "keys": [],
-            "duration": 11
+            "duration": 10
           }
         }
       ],
@@ -761,7 +761,7 @@
               }
             ],
             "keys": [],
-            "duration": 42
+            "duration": 51
           }
         }
       ],
@@ -1255,7 +1255,7 @@
               }
             ],
             "keys": [],
-            "duration": 38
+            "duration": 34
           }
         }
       ],
@@ -1316,7 +1316,7 @@
       ],
       "queries": [
         {
-          "sql": "SELECT i.name, c.name AS column_name, i.is_primary_key, i.is_unique, i.filter_definition, i.type_desc FROM sys.indexes i JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id JOIN sys.all_columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id WHERE i.object_id = OBJECT_ID(N'[antares_fixtures].[products]') AND i.type > 0 AND i.is_hypothetical = 0 AND ic.is_included_column = 0 ORDER BY i.name, ic.key_ordinal",
+          "sql": "SELECT i.name, c.name AS column_name, i.is_primary_key, i.is_unique, i.filter_definition, i.type_desc, ic.is_descending_key, ic.is_included_column FROM sys.indexes i JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id JOIN sys.all_columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id WHERE i.object_id = OBJECT_ID(N'[antares_fixtures].[products]') AND i.type > 0 AND i.is_hypothetical = 0 AND (ic.key_ordinal > 0 OR ic.is_included_column = 1 OR i.type > 2) -- Not the column that divides a table in partitions ORDER BY i.name, ic.key_ordinal, ic.index_column_id",
           "result": {
             "rows": [
               {
@@ -1325,7 +1325,9 @@
                 "is_primary_key": 0,
                 "is_unique": 1,
                 "filter_definition": "([code] IS NOT NULL)",
-                "type_desc": "NONCLUSTERED"
+                "type_desc": "NONCLUSTERED",
+                "is_descending_key": 0,
+                "is_included_column": 0
               },
               {
                 "name": "products_name_uq",
@@ -1333,7 +1335,9 @@
                 "is_primary_key": 0,
                 "is_unique": 1,
                 "filter_definition": null,
-                "type_desc": "NONCLUSTERED"
+                "type_desc": "NONCLUSTERED",
+                "is_descending_key": 0,
+                "is_included_column": 0
               },
               {
                 "name": "products_pk",
@@ -1341,7 +1345,9 @@
                 "is_primary_key": 1,
                 "is_unique": 1,
                 "filter_definition": null,
-                "type_desc": "CLUSTERED"
+                "type_desc": "CLUSTERED",
+                "is_descending_key": 0,
+                "is_included_column": 0
               },
               {
                 "name": "products_price_idx",
@@ -1349,7 +1355,9 @@
                 "is_primary_key": 0,
                 "is_unique": 0,
                 "filter_definition": null,
-                "type_desc": "NONCLUSTERED"
+                "type_desc": "NONCLUSTERED",
+                "is_descending_key": 1,
+                "is_included_column": 0
               },
               {
                 "name": "products_price_idx",
@@ -1357,7 +1365,9 @@
                 "is_primary_key": 0,
                 "is_unique": 0,
                 "filter_definition": null,
-                "type_desc": "NONCLUSTERED"
+                "type_desc": "NONCLUSTERED",
+                "is_descending_key": 0,
+                "is_included_column": 0
               }
             ],
             "report": null,
@@ -1427,10 +1437,32 @@
                 "orgTable": null,
                 "type": "NVARCHAR",
                 "length": 120
+              },
+              {
+                "name": "is_descending_key",
+                "alias": "is_descending_key",
+                "orgName": "is_descending_key",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "BIT",
+                "length": 1
+              },
+              {
+                "name": "is_included_column",
+                "alias": "is_included_column",
+                "orgName": "is_included_column",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "BIT",
+                "length": 1
               }
             ],
             "keys": [],
-            "duration": 35
+            "duration": 34
           }
         }
       ],
@@ -1458,7 +1490,8 @@
           "name": "products_price_idx",
           "column": "price",
           "type": "INDEX",
-          "indexType": "NONCLUSTERED"
+          "indexType": "NONCLUSTERED",
+          "descending": true
         },
         {
           "name": "products_price_idx",
@@ -1607,7 +1640,7 @@
               }
             ],
             "keys": [],
-            "duration": 43
+            "duration": 37
           }
         }
       ],
@@ -1786,7 +1819,7 @@
               }
             ],
             "keys": [],
-            "duration": 11
+            "duration": 9
           }
         },
         {
@@ -2503,7 +2536,7 @@
           }
         },
         {
-          "sql": "SELECT i.name, c.name AS column_name, i.is_primary_key, i.is_unique, i.filter_definition, i.type_desc FROM sys.indexes i JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id JOIN sys.all_columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id WHERE i.object_id = OBJECT_ID(N'[antares_fixtures].[products]') AND i.type > 0 AND i.is_hypothetical = 0 AND ic.is_included_column = 0 ORDER BY i.name, ic.key_ordinal",
+          "sql": "SELECT i.name, c.name AS column_name, i.is_primary_key, i.is_unique, i.filter_definition, i.type_desc, ic.is_descending_key, ic.is_included_column FROM sys.indexes i JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id JOIN sys.all_columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id WHERE i.object_id = OBJECT_ID(N'[antares_fixtures].[products]') AND i.type > 0 AND i.is_hypothetical = 0 AND (ic.key_ordinal > 0 OR ic.is_included_column = 1 OR i.type > 2) -- Not the column that divides a table in partitions ORDER BY i.name, ic.key_ordinal, ic.index_column_id",
           "result": {
             "rows": [
               {
@@ -2512,7 +2545,9 @@
                 "is_primary_key": 0,
                 "is_unique": 1,
                 "filter_definition": "([code] IS NOT NULL)",
-                "type_desc": "NONCLUSTERED"
+                "type_desc": "NONCLUSTERED",
+                "is_descending_key": 0,
+                "is_included_column": 0
               },
               {
                 "name": "products_name_uq",
@@ -2520,7 +2555,9 @@
                 "is_primary_key": 0,
                 "is_unique": 1,
                 "filter_definition": null,
-                "type_desc": "NONCLUSTERED"
+                "type_desc": "NONCLUSTERED",
+                "is_descending_key": 0,
+                "is_included_column": 0
               },
               {
                 "name": "products_pk",
@@ -2528,7 +2565,9 @@
                 "is_primary_key": 1,
                 "is_unique": 1,
                 "filter_definition": null,
-                "type_desc": "CLUSTERED"
+                "type_desc": "CLUSTERED",
+                "is_descending_key": 0,
+                "is_included_column": 0
               },
               {
                 "name": "products_price_idx",
@@ -2536,7 +2575,9 @@
                 "is_primary_key": 0,
                 "is_unique": 0,
                 "filter_definition": null,
-                "type_desc": "NONCLUSTERED"
+                "type_desc": "NONCLUSTERED",
+                "is_descending_key": 1,
+                "is_included_column": 0
               },
               {
                 "name": "products_price_idx",
@@ -2544,7 +2585,9 @@
                 "is_primary_key": 0,
                 "is_unique": 0,
                 "filter_definition": null,
-                "type_desc": "NONCLUSTERED"
+                "type_desc": "NONCLUSTERED",
+                "is_descending_key": 0,
+                "is_included_column": 0
               }
             ],
             "report": null,
@@ -2614,10 +2657,32 @@
                 "orgTable": null,
                 "type": "NVARCHAR",
                 "length": 120
+              },
+              {
+                "name": "is_descending_key",
+                "alias": "is_descending_key",
+                "orgName": "is_descending_key",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "BIT",
+                "length": 1
+              },
+              {
+                "name": "is_included_column",
+                "alias": "is_included_column",
+                "orgName": "is_included_column",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "BIT",
+                "length": 1
               }
             ],
             "keys": [],
-            "duration": 3
+            "duration": 2
           }
         },
         {
@@ -2750,7 +2815,7 @@
               }
             ],
             "keys": [],
-            "duration": 3
+            "duration": 2
           }
         },
         {
@@ -2788,7 +2853,7 @@
               }
             ],
             "keys": [],
-            "duration": 3
+            "duration": 2
           }
         },
         {
@@ -3002,11 +3067,11 @@
               }
             ],
             "keys": [],
-            "duration": 3
+            "duration": 4
           }
         }
       ],
-      "output": "CREATE TABLE [antares_fixtures].[products] (\n   [id] INT IDENTITY(1,1) NOT NULL,\n   [name] NVARCHAR(100) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL CONSTRAINT [products_name_df] DEFAULT (N'unnamed'),\n   [price] DECIMAL(10,2) NOT NULL CONSTRAINT [DF_products_price] DEFAULT (0),\n   [created_at] DATETIME2(3) NULL CONSTRAINT [DF_products_created_at] DEFAULT (sysdatetime()),\n   [category_id] INT NULL,\n   [data] NVARCHAR(MAX) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,\n   [flag] BIT NOT NULL CONSTRAINT [DF_products_flag] DEFAULT (0),\n   [code] CHAR(4) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,\n   [guid] UNIQUEIDENTIFIER NULL CONSTRAINT [DF_products_guid] DEFAULT (newid()),\n   [total] AS ([price]*(2)),\n   CONSTRAINT [products_name_uq] UNIQUE ([name]),\n   CONSTRAINT [products_pk] PRIMARY KEY ([id]),\n   CONSTRAINT [products_category_fk] FOREIGN KEY ([category_id]) REFERENCES [antares_fixtures].[categories] ([id]) ON UPDATE CASCADE ON DELETE SET NULL,\n   CONSTRAINT [products_price_chk] CHECK ([price]>=(0))\n);\nGO\nCREATE UNIQUE INDEX [products_code_uq] ON [antares_fixtures].[products] ([code]) WHERE [code] IS NOT NULL;\nGO\nCREATE INDEX [products_price_idx] ON [antares_fixtures].[products] ([price], [created_at]);\nGO\nEXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Product name', @level0type = N'SCHEMA', @level0name = N'antares_fixtures', @level1type = N'TABLE', @level1name = N'products', @level2type = N'COLUMN', @level2name = N'name';\n"
+      "output": "CREATE TABLE [antares_fixtures].[products] (\n   [id] INT IDENTITY(1,1) NOT NULL,\n   [name] NVARCHAR(100) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL CONSTRAINT [products_name_df] DEFAULT (N'unnamed'),\n   [price] DECIMAL(10,2) NOT NULL CONSTRAINT [DF_products_price] DEFAULT (0),\n   [created_at] DATETIME2(3) NULL CONSTRAINT [DF_products_created_at] DEFAULT (sysdatetime()),\n   [category_id] INT NULL,\n   [data] NVARCHAR(MAX) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,\n   [flag] BIT NOT NULL CONSTRAINT [DF_products_flag] DEFAULT (0),\n   [code] CHAR(4) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,\n   [guid] UNIQUEIDENTIFIER NULL CONSTRAINT [DF_products_guid] DEFAULT (newid()),\n   [total] AS ([price]*(2)),\n   CONSTRAINT [products_name_uq] UNIQUE ([name]),\n   CONSTRAINT [products_pk] PRIMARY KEY ([id]),\n   CONSTRAINT [products_category_fk] FOREIGN KEY ([category_id]) REFERENCES [antares_fixtures].[categories] ([id]) ON UPDATE CASCADE ON DELETE SET NULL,\n   CONSTRAINT [products_price_chk] CHECK ([price]>=(0))\n);\nGO\nCREATE UNIQUE INDEX [products_code_uq] ON [antares_fixtures].[products] ([code]) WHERE [code] IS NOT NULL;\nGO\nCREATE INDEX [products_price_idx] ON [antares_fixtures].[products] ([price] DESC, [created_at]);\nGO\nEXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Product name', @level0type = N'SCHEMA', @level0name = N'antares_fixtures', @level1type = N'TABLE', @level1name = N'products', @level2type = N'COLUMN', @level2name = N'name';\n"
     },
     {
       "method": "getRoutineInformations",
@@ -3040,7 +3105,7 @@
               }
             ],
             "keys": [],
-            "duration": 2
+            "duration": 3
           }
         },
         {
@@ -3142,7 +3207,7 @@
               }
             ],
             "keys": [],
-            "duration": 6
+            "duration": 2
           }
         },
         {
@@ -3164,7 +3229,7 @@
               }
             ],
             "keys": [],
-            "duration": 3
+            "duration": 4
           }
         }
       ],
@@ -3252,7 +3317,7 @@
               }
             ],
             "keys": [],
-            "duration": 4
+            "duration": 1
           }
         },
         {
@@ -3354,7 +3419,7 @@
               }
             ],
             "keys": [],
-            "duration": 5
+            "duration": 3
           }
         },
         {

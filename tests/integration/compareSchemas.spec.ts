@@ -114,6 +114,12 @@ const scenarios: Record<EngineName, Scenario> = {
          'CREATE TABLE $child (id int PRIMARY KEY, parent_id int REFERENCES $parent (id) ON DELETE CASCADE, a int CHECK (a > 0), b int, total AS (a + b) PERSISTED, CONSTRAINT named CHECK (b <> 7))',
          'CREATE TABLE $[Odd ]]name] ([a b] int, [order] nvarchar(20))',
          'CREATE INDEX [by A] ON $[Odd ]]name] ([a b]) WHERE [a b] > 3',
+         'CREATE TABLE $heap (id int PRIMARY KEY NONCLUSTERED, a int, b int, c int, CONSTRAINT uq_heap UNIQUE (b DESC, id))',
+         'CREATE CLUSTERED INDEX ordered ON $heap (c, id DESC)',
+         'CREATE INDEX covering ON $heap (a DESC) INCLUDE (c, b)',
+         'CREATE UNIQUE INDEX uq_covering ON $heap (id, a) INCLUDE (b)',
+         'CREATE TABLE $sorted (id int PRIMARY KEY NONCLUSTERED, a int UNIQUE CLUSTERED)',
+         'CREATE TABLE $newest (day date, n int, PRIMARY KEY (day DESC, n))',
          'CREATE FUNCTION $f (@a int) RETURNS int AS BEGIN RETURN @a * 2 END',
          'CREATE PROCEDURE $p @a int = 3 AS\n-- comment\nSELECT @a AS n',
          'CREATE TRIGGER $tr ON $child AFTER INSERT AS SET NOCOUNT ON'
@@ -121,8 +127,6 @@ const scenarios: Record<EngineName, Scenario> = {
       both: [
          'CREATE VIEW $v AS SELECT id, name FROM $parent WHERE name <> \'x  y\'',
          'CREATE VIEW $v_of_v AS SELECT COUNT(*) AS n FROM $v',
-         'CREATE TABLE $heap (id int PRIMARY KEY NONCLUSTERED, a int, b int)',
-         'CREATE INDEX covering ON $heap (a DESC) INCLUDE (b)',
          'CREATE TYPE $code FROM varchar(10) NOT NULL',
          'CREATE SEQUENCE $free AS int START WITH 10 INCREMENT BY 5',
          'CREATE TABLE $typed (c $code, num int DEFAULT (NEXT VALUE FOR $free), id uniqueidentifier ROWGUIDCOL DEFAULT newid(), s int SPARSE)',
@@ -131,7 +135,6 @@ const scenarios: Record<EngineName, Scenario> = {
          'CREATE UNIQUE CLUSTERED INDEX ix_stored ON $stored (c)',
          'DISABLE TRIGGER $tr ON $child'
       ],
-      badlyCopied: ['CREATE TABLE $heap (id int PRIMARY KEY NONCLUSTERED, a int, b int)', 'CREATE INDEX covering ON $heap (a DESC) INCLUDE (b)'],
       changes: [
          'ALTER TABLE $parent ADD extra int',
          'ALTER TABLE $parent DROP COLUMN big',
