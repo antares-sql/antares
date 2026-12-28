@@ -193,7 +193,7 @@ import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
 import { useFocusTrap } from '@/composables/useFocusTrap';
-import { BackupData, exportNotes, exportSettings, exportTabs } from '@/libs/dataBackup';
+import { BackupData, exportConnections, exportNotes, exportSettings, exportTabs } from '@/libs/dataBackup';
 import { unproxify } from '@/libs/unproxify';
 import { SidebarElement, useConnectionsStore } from '@/stores/connections';
 import { useScratchpadStore } from '@/stores/scratchpad';
@@ -250,23 +250,9 @@ const exportData = () => {
       for (const cUid in connectionToggles.value)
          if (connectionToggles.value[cUid]) connectionsToInclude.push(cUid);
 
-      let filteredConnections = unproxify<typeof localConnections>(localConnections.filter(conn => connectionsToInclude.includes(conn.uid)));
-      filteredConnections = filteredConnections.map(c => {
-         const newUid = uidGen('C');
-         connectionsUidMap.set(c.uid, newUid);
-         c.uid = newUid;
-         return c;
-      });
+      for (const cUid of connectionsToInclude) connectionsUidMap.set(cUid, uidGen('C'));
 
-      if (!options.value.includes.passwords) { // Remove passwords and set ask:true
-         filteredConnections.map(c => {
-            if (c.password) {
-               c.password = '';
-               c.ask = true;
-            }
-            return c;
-         });
-      }
+      const filteredConnections = exportConnections(unproxify(localConnections), connectionsUidMap, options.value.includes);
 
       let filteredOrders = [];
       for (const [oldVal, newVal] of connectionsUidMap) {

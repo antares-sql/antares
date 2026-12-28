@@ -153,7 +153,7 @@ import BaseUploadInput from '@/components/BaseUploadInput.vue';
 import { useFocusTrap } from '@/composables/useFocusTrap';
 import Application from '@/ipc-api/Application';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
-import { BackupData, BackupSection, backupSections, importNotes, importTabs, matchConnections, readBackup } from '@/libs/dataBackup';
+import { BackupData, BackupSection, backupSections, importNotes, importOrder, importTabs, matchConnections, readBackup } from '@/libs/dataBackup';
 import { unproxify } from '@/libs/unproxify';
 import { useConnectionsStore } from '@/stores/connections';
 import { useNotificationsStore } from '@/stores/notifications';
@@ -171,7 +171,7 @@ const { addNotification } = useNotificationsStore();
 
 const connectionsStore = useConnectionsStore();
 const { importConnections } = connectionsStore;
-const { connections } = storeToRefs(connectionsStore);
+const { connections, connectionsOrder } = storeToRefs(connectionsStore);
 const scratchpadStore = useScratchpadStore();
 const settingsStore = useSettingsStore();
 const themesStore = useThemesStore();
@@ -262,20 +262,14 @@ const importData = () => {
          importObj.connections ?? [],
          options.value.ignoreDuplicates || !withConnections
       );
-      const newConnectionsUid = newConnections.map(c => c.uid);
 
       if (withConnections) {
-         if (options.value.ignoreDuplicates) {
-            importObj.connections = newConnections;
-            importObj.connectionsOrder = (importObj.connectionsOrder ?? [])
-               .filter(c => newConnectionsUid
-                  .includes(c.uid) ||
-                     (c.isFolder && c.connections.every(c => newConnectionsUid.includes(c))));
-         }
+         importObj.connections = newConnections;
+         importObj.connectionsOrder = importOrder(connectionsOrder.value, importObj.connectionsOrder, uids, newConnections);
          importConnections(importObj);
       }
       else
-         for (const uid of newConnectionsUid) uids.delete(uid);
+         for (const [fileUid, uid] of uids) if (newConnections.some(c => c.uid === uid)) uids.delete(fileUid);
 
       if (importObj.notes && (selected('notes') || selected('queries'))) {
          const incoming = importObj.notes.filter(note => selected(note?.type === 'query' ? 'queries' : 'notes'));
