@@ -116,6 +116,14 @@ describe('removeComments', () => {
          .toBe('SELECT \'a /* b */ c\' AS x, \'--d\' AS y \nFROM t  ;');
    });
 
+   it('handles nested block comments of PostgreSQL and SQL Server', () => {
+      expect(removeComments('SELECT /* outer /* inner */ still; comment */ 1;', 'pg')).toBe('SELECT   1;');
+      expect(removeComments('SELECT /* outer /* inner */ still; comment */ 1;', 'mssql')).toBe('SELECT   1;');
+      expect(querySplitter('/* outer /* inner */ ; */ SELECT 1; SELECT 2;', 'pg')).toEqual(['/* outer /* inner */ ; */ SELECT 1;', 'SELECT 2;']);
+      // MySQL block comments do not nest
+      expect(removeComments('SELECT /* outer /* inner */ 1;', 'mysql')).toBe('SELECT   1;');
+   });
+
    it('separates tokens joined by a block comment', () => {
       expect(removeComments('SELECT/* x */1', 'pg')).toBe('SELECT 1');
    });

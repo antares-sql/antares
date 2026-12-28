@@ -76,8 +76,23 @@ export function scanSql (sql: string, dbType: ClientCode): Segment[] {
          push('comment', newline === -1 ? sql.length : newline);
       }
       else if (char === '/' && next === '*') {
-         const close = sql.indexOf('*/', i + 2);
-         const end = close === -1 ? sql.length : close + 2;
+         // PostgreSQL, DuckDB and SQL Server block comments nest, the others end at the first */
+         let end = sql.length;
+         if (dbType === 'pg' || dbType === 'duckdb' || dbType === 'mssql') {
+            let depth = 0;
+            for (let j = i; j < sql.length - 1; j++) {
+               if (sql[j] === '/' && sql[j + 1] === '*') {
+                  depth++; j++;
+               }
+               else if (sql[j] === '*' && sql[j + 1] === '/' && --depth === 0) {
+                  end = j + 2; break;
+               }
+            }
+         }
+         else {
+            const close = sql.indexOf('*/', i + 2);
+            if (close !== -1) end = close + 2;
+         }
          const isHint = isMySQL(dbType) && (sql[i + 2] === '!' || sql[i + 2] === '+');
          push(isHint ? 'hint' : 'comment', end);
       }
