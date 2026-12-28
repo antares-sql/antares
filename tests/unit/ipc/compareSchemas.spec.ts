@@ -1,5 +1,5 @@
 /** `compare-schemas`: progress to the window, and a cancellation is an answer, not an error */
-import { CompareSchemasParams, MigrationParams, SnapshotPair } from 'common/interfaces/schemaDiff';
+import { CheckRowsParams, CompareSchemasParams, MigrationParams, SnapshotPair } from 'common/interfaces/schemaDiff';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import schema from '../../../src/main/ipc-handlers/schema';
@@ -21,6 +21,11 @@ vi.mock('../../../src/main/libs/schemaDiff/readSchemas', () => ({
 const migration = vi.hoisted(() => ({ run: null as null | ((client: unknown, params: unknown, options: { tabUid: string; signal: AbortSignal }) => Promise<unknown>) }));
 vi.mock('../../../src/main/libs/schemaDiff/writeMigration', () => ({
    writeMigration: (client: unknown, params: unknown, options: never) => migration.run(client, params, options)
+}));
+
+const rowCheck = vi.hoisted(() => ({ run: null as null | ((client: unknown, params: unknown, options: { tabUid: string; signal: AbortSignal; onProgress: (done: number, total: number) => void }) => Promise<unknown>) }));
+vi.mock('../../../src/main/libs/schemaDiff/checkRows', () => ({
+   checkRows: (client: unknown, params: unknown, options: never) => rowCheck.run(client, params, options)
 }));
 
 const params: CompareSchemasParams = { taskId: 'x', uid: 'a', schema: 's', targetUid: 'b', targetSchema: 't' };
@@ -110,5 +115,42 @@ describe('write-migration', () => {
    // `validateSender` accepts every sender on Windows
    it.skipIf(process.platform === 'win32')('refuses any other page', async () => {
       await expect(ipc.invokeFrom(foreignEvent, 'write-migration', wanted)).resolves.toMatchObject({ status: 'error' });
+   });
+});
+
+describe('check-rows', () => {
+   const wanted = { taskId: 'x', targetUid: 'b' } as CheckRowsParams;
+   const connections: Record<string, DatabaseClient> = {};
+   let ipc: ReturnType<typeof fakeIpc>;
+
+   beforeEach(() => {
+      connections.b = offlineClient('pg');
+      ipc = fakeIpc();
+      schema(connections, ipc.ipc);
+   });
+
+   it('answers with the counts of the destination, and tells how far it is', async () => {
+      const send = vi.fn();
+      const received: unknown[] = [];
+      rowCheck.run = async (client, params, { tabUid, onProgress }) => {
+         received.push(client, params, tabUid);
+         onProgress(1, 3);
+         return { key: [{ reason: 'nulls', rows: 2 }] };
+      };
+      await expect(ipc.invokeFrom({ ...appEvent, sender: { send } }, 'check-rows', wanted)).resolves.toEqual({ status: 'success', response: { checks: { key: [{ reason: 'nulls', rows: 2 }] } } });
+      expect(received).toEqual([connections.b, wanted, 'rows-x']);
+      expect(send).toHaveBeenCalledWith('check-rows-progress', { taskId: 'x', done: 1, total: 3 });
+   });
+
+   it('stops when the window asks for it', async () => {
+      rowCheck.run = (_client, _params, { signal }) => new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(new Error('aborted'))));
+      const running = ipc.invoke('check-rows', wanted);
+      await ipc.invoke('cancel-compare-schemas', 'x');
+      await expect(running).resolves.toEqual({ status: 'success', response: { cancelled: true } });
+   });
+
+   // `validateSender` accepts every sender on Windows
+   it.skipIf(process.platform === 'win32')('refuses any other page', async () => {
+      await expect(ipc.invokeFrom(foreignEvent, 'check-rows', wanted)).resolves.toMatchObject({ status: 'error' });
    });
 });

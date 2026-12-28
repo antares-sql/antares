@@ -18,6 +18,7 @@ exports[`IPC handlers > registers every channel once 1`] = `
   "cancel-preview-copy",
   "cancel-task",
   "check-connection",
+  "check-rows",
   "clear-tasks",
   "commit-tab",
   "compare-schemas",

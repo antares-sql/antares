@@ -72,9 +72,43 @@
                      />
                      <span>{{ t('general.save') }}</span>
                   </button>
+                  <button
+                     v-if="isChecking"
+                     class="btn btn-dark btn-sm"
+                     :title="t('general.cancel')"
+                     @click="rowChecks.cancel"
+                  >
+                     <BaseIcon
+                        class="mr-1"
+                        icon-name="x"
+                        :size="24"
+                     />
+                     <span>{{ t('general.cancel') }}</span>
+                  </button>
+                  <button
+                     v-else-if="canCheckRows"
+                     class="btn btn-dark btn-sm"
+                     :disabled="isReading || !!connectingUid"
+                     :title="t('database.comparison.checkRowsHint')"
+                     @click="checkRows"
+                  >
+                     <BaseIcon
+                        class="mr-1"
+                        icon-name="table+check"
+                        :size="24"
+                     />
+                     <span>{{ t('database.comparison.checkRows') }}</span>
+                  </button>
                </template>
             </div>
-            <div v-if="readAt" class="workspace-query-info">
+            <div
+               v-if="isChecking"
+               class="workspace-query-info"
+               role="status"
+            >
+               <div>{{ t('database.comparison.checkingRows') }}{{ rowsProgress?.total ? ` ${rowsProgress.done}/${rowsProgress.total}` : '…' }}</div>
+            </div>
+            <div v-else-if="readAt" class="workspace-query-info">
                <div class="p-vcentered" :title="t('database.comparison.readAt')">
                   <BaseIcon
                      class="mr-1"
@@ -170,6 +204,7 @@
                :height="bodyHeight"
                :customizations="customs"
                :states="migration.states.value"
+               :risks="rowChecks.risks.value"
                @toggle="toggleObjects"
             />
             <WorkspaceTabSchemaDiffDetail
@@ -182,10 +217,16 @@
                :selected="migration.selected.value"
                :fills="migration.fills.value"
                :renames="migration.renameChoices.value"
+               :checks="rowChecks.checks.value"
+               :problems="rowChecks.problems.value"
+               :can-check="canCheckRows"
+               :is-checking="isChecking"
                @toggle="toggleItems"
                @rename="setRename"
                @fill="migration.setFill"
                @open-table="openTable"
+               @select="showObject"
+               @check="checkRows"
             />
          </template>
       </div>
@@ -237,13 +278,14 @@ import WorkspaceTabSchemaDiffList from '@/components/WorkspaceTabSchemaDiffList.
 import WorkspaceTabSchemaDiffSide from '@/components/WorkspaceTabSchemaDiffSide.vue';
 import { useConnectionOpener } from '@/composables/useConnectionOpener';
 import { useFillHeight } from '@/composables/useFillHeight';
+import { useRowChecks } from '@/composables/useRowChecks';
 import { useSchemaMigration } from '@/composables/useSchemaMigration';
 import Application from '@/ipc-api/Application';
 import Schema from '@/ipc-api/Schema';
 import { announce } from '@/libs/a11y/announce';
 import { copyText } from '@/libs/copyText';
 import { targetSchemas } from '@/libs/importTarget';
-import { changeSide, comparableConnections, ComparedSchema, ComparisonSide, proposedComparedSchema, SchemaComparison, SUMMARY_KEY } from '@/libs/schemaComparison';
+import { changeSide, comparableConnections, ComparedSchema, ComparisonSide, DIFF_STATUSES, proposedComparedSchema, SchemaComparison, SUMMARY_KEY } from '@/libs/schemaComparison';
 import { RenameChoice, scriptFileName, swappedRenames, withRename } from '@/libs/schemaMigration';
 import { useConnectionsStore } from '@/stores/connections';
 import { useNotificationsStore } from '@/stores/notifications';
@@ -377,6 +419,8 @@ watch(snapshots, value => {
 const isMigrationAvailable = computed(() => customs.value.schemaMigration);
 const migration = useSchemaMigration({ snapshots, diff, options, renames, isAvailable: isMigrationAvailable });
 const { isWriting } = migration;
+const rowChecks = useRowChecks({ snapshots, diff, options, renames, fills: migration.fills });
+const { isChecking, isAvailable: canCheckRows, progress: rowsProgress } = rowChecks;
 const hasScript = computed(() => migration.items.value.length > 0);
 const canWrite = computed(() => migration.selected.value.size > 0 && !isWriting.value && !isReading.value && !connectingUid.value);
 const isReadonly = computed(() => !!connectionOf(comparison.value.target.uid)?.readonly);
@@ -444,6 +488,23 @@ const saveScript = async () => {
    else addNotification({ status: 'success', message: t('general.actionSuccessful', { action: t('application.saveFile') }) });
 };
 
+/** Counts what the script would stop for. It only reads */
+const checkRows = async () => {
+   const { uid } = comparison.value.target;
+   if (isChecking.value || isReading.value || !await open(uid)) return;
+   try {
+      if (!await rowChecks.run(uid)) return;
+      const stopped = rowChecks.problems.value.filter(({ state }) => state === 'willFail').length;
+      const message = stopped ? t('database.comparison.rowsStop', { n: stopped }, stopped) : t('database.comparison.rowsFine');
+      // The summary has the results
+      if (selectedKey.value === SUMMARY_KEY) announce(message);
+      else addNotification({ status: stopped ? 'warning' : 'success', message });
+   }
+   catch (err) {
+      addNotification({ status: 'error', message: err.message });
+   }
+};
+
 /** Of the destination, to do by hand what the script can't */
 const openTable = async (name: string) => {
    const { uid, schema } = comparison.value.target;
@@ -458,6 +519,12 @@ const statuses = ref<DiffStatus[]>(['create', 'change', 'drop']);
 const search = ref('');
 const selectedKey = ref(SUMMARY_KEY);
 const selectedObject = computed(() => diff.value?.objects.find(object => objectKey(object) === selectedKey.value));
+
+const showObject = (key: string) => {
+   if (!statuses.value.includes(diff.value.objects.find(object => objectKey(object) === key).status)) statuses.value = [...DIFF_STATUSES];
+   search.value = '';
+   selectedKey.value = key;
+};
 
 const bodyRef = ref<HTMLDivElement>(null);
 const bodyHeight = ref(400);
@@ -480,6 +547,7 @@ onBeforeUnmount(() => {
    abort();
    cancel();
    migration.cancel();
+   rowChecks.cancel();
    closeOpened();
 });
 </script>

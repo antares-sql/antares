@@ -30,6 +30,43 @@
                <span>{{ t(`database.comparison.statuses.${status}`) }}: <b>{{ counts[status] }}</b></span>
             </li>
          </ul>
+         <template v-if="problems || canCheck">
+            <h6>{{ t('database.comparison.checkedRows') }}</h6>
+            <p v-if="!problems">
+               {{ t('database.comparison.checkRowsHint') }}
+            </p>
+            <p v-else-if="!problems.length" class="p-vcentered">
+               <BaseIcon
+                  class="mr-1 diff-risk-passed"
+                  :icon-name="RISK_ICONS.passed"
+                  :size="18"
+               />
+               <span>{{ t('database.comparison.rowsFine') }}</span>
+            </p>
+            <ul v-else class="diff-problems">
+               <li v-for="problem of problems" :key="problem.key">
+                  <BaseIcon
+                     class="mr-1"
+                     :class="`diff-risk-${problem.state}`"
+                     :icon-name="RISK_ICONS[problem.state]"
+                     :size="16"
+                  />
+                  <span>
+                     <button class="btn btn-link btn-sm" @click="showProblem(problem)">{{ problem.label }}</button>
+                     {{ problem.parts.map(partText).join('; ') }}
+                  </span>
+               </li>
+            </ul>
+            <div>
+               <button
+                  class="btn btn-dark btn-sm"
+                  :class="{ 'loading': isChecking }"
+                  @click="emit('check')"
+               >
+                  {{ t('database.comparison.checkRows') }}
+               </button>
+            </div>
+         </template>
          <template v-if="shownOptions.length">
             <h6>{{ t('database.comparison.options') }}</h6>
             <label
@@ -102,6 +139,7 @@
                v-if="object.risk !== 'safe' && !object.changes.length"
                :risk="object.risk"
                :reasons="object.reasons"
+               :checks="checks?.[objectKey(object)]"
             />
          </header>
          <table v-if="sections.length || shownProperties.length" class="diff-table">
@@ -187,7 +225,11 @@
                   </tr>
                   <tr v-if="isRisky(change)" :class="{ 'diff-joined': change.properties.length }">
                      <td :colspan="shownSides.length + 1">
-                        <WorkspaceTabSchemaDiffRisk :risk="change.risk" :reasons="change.reasons" />
+                        <WorkspaceTabSchemaDiffRisk
+                           :risk="change.risk"
+                           :reasons="change.reasons"
+                           :checks="checksOf(change)"
+                        />
                      </td>
                   </tr>
                   <WorkspaceTabSchemaDiffProperty
@@ -215,8 +257,8 @@
 
 <script setup lang="ts">
 import { Customizations } from 'common/interfaces/customizations';
-import { ColumnFill, DiffChange, DiffObject, DiffOptions, SchemaDiff, SnapshotObject } from 'common/interfaces/schemaDiff';
-import { MigrationItem, objectKey } from 'common/libs/schemaDiff/migrationItems';
+import { ColumnFill, DataChecks, DiffChange, DiffObject, DiffOptions, SchemaDiff, SnapshotObject } from 'common/interfaces/schemaDiff';
+import { changeKey, MigrationItem, objectKey } from 'common/libs/schemaDiff/migrationItems';
 import { computed, PropType, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -227,6 +269,9 @@ import WorkspaceTabSchemaDiffProperty from '@/components/WorkspaceTabSchemaDiffP
 import WorkspaceTabSchemaDiffRename from '@/components/WorkspaceTabSchemaDiffRename.vue';
 import WorkspaceTabSchemaDiffRisk from '@/components/WorkspaceTabSchemaDiffRisk.vue';
 import WorkspaceTabSchemaDiffText from '@/components/WorkspaceTabSchemaDiffText.vue';
+import { useRiskText } from '@/composables/useRiskText';
+import { isKeyboardModality } from '@/libs/a11y/inputModality';
+import { RISK_ICONS, RowProblem } from '@/libs/rowChecks';
 import { comparedNotices, ComparisonSide, countStatuses, DIFF_STATUSES, itemText, objectLabel, STATUS_ICONS, tableSections } from '@/libs/schemaComparison';
 import { RenameChoice, selectionState } from '@/libs/schemaMigration';
 
@@ -243,10 +288,18 @@ const props = defineProps({
    /** Keys of what is in it */
    selected: { type: Set as PropType<Set<string>>, required: true },
    fills: { type: Object as PropType<Record<string, ColumnFill>>, required: true },
-   renames: { type: Array as PropType<RenameChoice[]>, required: true }
+   renames: { type: Array as PropType<RenameChoice[]>, required: true },
+   /** Rows of the destination, once they are counted */
+   checks: { type: Object as PropType<DataChecks>, default: null },
+   /** What they would stop */
+   problems: { type: Array as PropType<RowProblem[]>, default: null },
+   /** Its rows can be counted */
+   canCheck: Boolean,
+   isChecking: Boolean
 });
-const emit = defineEmits(['update:options', 'toggle', 'rename', 'fill', 'open-table']);
+const emit = defineEmits(['update:options', 'toggle', 'rename', 'fill', 'open-table', 'select', 'check']);
 const { t } = useI18n();
+const { partText } = useRiskText();
 
 const SIDES: ComparisonSide[] = ['source', 'target'];
 const SECTION_KEYS: Record<Exclude<DiffChange['kind'], 'table'>, string> = {
@@ -267,6 +320,11 @@ const shownOptions = computed(() => (Object.keys(props.diff.ignored) as (keyof D
    .filter(option => props.options[option] || props.diff.ignored[option]));
 const toggleOption = (option: keyof DiffOptions) => emit('update:options', { ...props.options, [option]: !props.options[option] });
 const notices = computed(() => comparedNotices(props.diff));
+
+const showProblem = ({ objectKey: key }: RowProblem) => {
+   emit('select', key);
+   if (isKeyboardModality()) rootRef.value.focus(); // The button goes away
+};
 
 // Object
 
@@ -293,6 +351,8 @@ const isFilled = (change: DiffChange) => needsFill(change) && !!props.fills[item
 const isRisky = (change: DiffChange) => change.risk !== 'safe' && !isFilled(change);
 /** Something to tell or to choose under its name */
 const hasMore = (change: DiffChange) => !!itemOf(change)?.obstacle || !!renameOf(change) || needsFill(change);
+
+const checksOf = (change: DiffChange) => props.checks?.[changeKey(objectKey(props.object), change)];
 
 const definition = (side: ComparisonSide) => (props.object[side] as SnapshotObject | undefined)?.definition ?? null;
 </script>
@@ -334,6 +394,33 @@ const definition = (side: ComparisonSide) => (props.object[side] as SnapshotObje
 
   li {
     margin: 0 0 0.3rem;
+  }
+}
+
+.diff-problems {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    align-items: center;
+    margin: 0 0 0.3rem;
+  }
+
+  .antares-icon {
+    flex: none;
+  }
+
+  .btn {
+    height: auto;
+    padding: 0;
+    border: 0;
+    vertical-align: baseline;
+    font-size: inherit;
+    font-weight: bold;
+    white-space: normal;
+    text-align: left;
   }
 }
 
@@ -404,7 +491,8 @@ const definition = (side: ComparisonSide) => (props.object[side] as SnapshotObje
 </style>
 
 <style lang="scss">
-.diff-icon-create {
+.diff-icon-create,
+.diff-risk-passed {
   color: var(--success);
 }
 
@@ -414,7 +502,8 @@ const definition = (side: ComparisonSide) => (props.object[side] as SnapshotObje
 }
 
 .diff-icon-drop,
-.diff-risk-losesData {
+.diff-risk-losesData,
+.diff-risk-willFail {
   color: var(--error);
 }
 

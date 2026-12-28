@@ -38,7 +38,7 @@ Antares is still under active development and new features arrive with every rel
 - Create, edit and delete databases, schemas and tables, including indexes, foreign keys, check constraints and comments.
 - Manage views (and PostgreSQL materialized views), triggers, stored procedures, functions and scheduled events.
 - See the tables of a schema and their relations in a diagram.
-- Compare the structure of two schemas, also of different connections, see what would lose data and generate the script that makes them equal.
+- Compare the structure of two schemas, also of different connections, see what would lose data, check which rows would stop the changes and generate the script that makes them equal.
 - Import and export SQL dumps.
 - Manage the users of the server and their privileges (all engines except SQLite).
 - Generate large amounts of fake data to fill tables for testing.

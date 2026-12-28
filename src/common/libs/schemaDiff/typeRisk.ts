@@ -91,3 +91,36 @@ export function typeRisk (client: ClientCode, from: string, to: string): Risk | 
       default: return LOSSY;
    }
 }
+
+/** What a value needs to stay the same in the new type. The bounds are of the values that fit */
+export type TypeLimit =
+   { length: number; isBytes: boolean; /** Of a text, not of a number written as one */ isText: boolean } |
+   { min: string; max: string } |
+   { values: string[] };
+
+function integerBounds (client: ClientCode, { base, size, isUnsigned }: TypeFacts): TypeLimit {
+   const bits = BigInt(size * 8);
+   if (isUnsigned || (client === 'mssql' && base === 'tinyint')) return { min: '0', max: String(2n ** bits - 1n) };
+   return { min: String(-(2n ** (bits - 1n))), max: String(2n ** (bits - 1n) - 1n) };
+}
+
+/** Which values a type change stops for (`shorterType`), null if it's not known */
+export function typeLimit (client: ClientCode, from: string, to: string): TypeLimit | null {
+   const old = factsOf(client, from);
+   const wanted = factsOf(client, to);
+   switch (wanted.family) {
+      case 'text': {
+         if (!Number.isFinite(wanted.size)) return null;
+         const isBytes = client === 'mssql' ? wanted.base === 'text' : (client === 'mysql' || client === 'maria') && /text$/i.test(to.trim());
+         return { length: wanted.size, isBytes, isText: old.family === 'text' };
+      }
+      case 'integer': return ['integer', 'decimal'].includes(old.family) ? integerBounds(client, wanted) : null;
+      case 'decimal': {
+         if (!['integer', 'decimal'].includes(old.family) || !Number.isFinite(wanted.size)) return null;
+         const max = ['9'.repeat(wanted.size - wanted.scale) || '0', '9'.repeat(wanted.scale)].filter(Boolean).join('.');
+         return { min: `-${max}`, max };
+      }
+      case 'enum': return old.family === 'enum' && /^enum/i.test(to.trim()) ? { values: parseEnumValues(to) } : null;
+      default: return null;
+   }
+}

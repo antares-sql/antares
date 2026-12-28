@@ -1,5 +1,5 @@
 import { ClientCode } from 'common/interfaces/antares';
-import { typeRisk } from 'common/libs/schemaDiff/typeRisk';
+import { TypeLimit, typeLimit, typeRisk } from 'common/libs/schemaDiff/typeRisk';
 import { describe, expect, it } from 'vitest';
 
 type Case = [ClientCode, string, string];
@@ -59,5 +59,28 @@ describe('type of a column changed in the destination', () => {
       ['mysql', 'blob', 'text']
    ])('%s: %s → %s changes the values', (client, from, to) => {
       expect(typeRisk(client, from, to)).toEqual({ risk: 'losesData', reason: 'lossyConversion' });
+   });
+});
+
+describe('values that don\'t fit in the new type', () => {
+   it.each<[...Case, TypeLimit | null]>([
+      ['mysql', 'varchar(100)', 'varchar(50)', { length: 50, isBytes: false, isText: true }],
+      ['mysql', 'longtext', 'text', { length: 65535, isBytes: true, isText: true }],
+      ['mysql', 'bigint', 'varchar(5)', { length: 5, isBytes: false, isText: false }],
+      ['mssql', 'varchar(100)', 'varchar(50)', { length: 50, isBytes: true, isText: true }],
+      ['mssql', 'nvarchar(MAX)', 'nvarchar(50)', { length: 50, isBytes: false, isText: true }],
+      ['mysql', 'bigint', 'smallint', { min: '-32768', max: '32767' }],
+      ['mysql', 'int', 'int unsigned', { min: '0', max: '4294967295' }],
+      ['mssql', 'int', 'tinyint', { min: '0', max: '255' }],
+      ['duckdb', 'HUGEINT', 'BIGINT', { min: '-9223372036854775808', max: '9223372036854775807' }],
+      ['pg', 'numeric(10,2)', 'numeric(6,2)', { min: '-9999.99', max: '9999.99' }],
+      ['pg', 'bigint', 'numeric(3,3)', { min: '-0.999', max: '0.999' }],
+      ['pg', 'numeric(10,0)', 'integer', { min: '-2147483648', max: '2147483647' }],
+      ['mysql', 'enum(\'a\',\'b\')', 'enum(\'a\',\'it\'\'s\')', { values: ['a', 'it\'s'] }],
+      // Its values are lists
+      ['mysql', 'set(\'a\',\'b\')', 'set(\'a\')', null],
+      ['pg', 'text', 'integer', null]
+   ])('%s: %s → %s', (client, from, to, limit) => {
+      expect(typeLimit(client, from, to)).toEqual(limit);
    });
 });

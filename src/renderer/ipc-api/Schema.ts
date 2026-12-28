@@ -3,7 +3,7 @@ import { CopySchemaParams, CopySchemaResponse, PreviewCopyParams, PreviewCopyPro
 import { ExplainParams, QueryPlan } from 'common/interfaces/explain';
 import { ExportConversion, ExportOptions } from 'common/interfaces/exporter';
 import { ImportOptions, ScriptFileSchemas } from 'common/interfaces/importer';
-import { CompareSchemasParams, CompareSchemasProgress, CompareSchemasResponse, MigrationParams, MigrationResponse } from 'common/interfaces/schemaDiff';
+import { CheckRowsParams, CheckRowsProgress, CheckRowsResponse, CompareSchemasParams, CompareSchemasProgress, CompareSchemasResponse, MigrationParams, MigrationResponse } from 'common/interfaces/schemaDiff';
 import { ipcRenderer } from 'electron';
 
 import { unproxify } from '../libs/unproxify';
@@ -170,6 +170,20 @@ export default class {
    /** Text of the script for the chosen differences, or the objects of the destination that are not the compared ones anymore. Nothing is run */
    static writeMigration (params: MigrationParams): Promise<IpcResponse<MigrationResponse>> {
       return ipcRenderer.invoke('write-migration', unproxify(params));
+   }
+
+   /** How many rows of the destination each risky difference is about. `onProgress`: while it reads the tables */
+   static async checkRows (params: CheckRowsParams, onProgress?: (progress: CheckRowsProgress) => void): Promise<IpcResponse<CheckRowsResponse>> {
+      const listener = (_: unknown, progress: CheckRowsProgress) => {
+         if (progress.taskId === params.taskId) onProgress?.(progress);
+      };
+      ipcRenderer.on('check-rows-progress', listener);
+      try {
+         return await ipcRenderer.invoke('check-rows', unproxify(params));
+      }
+      finally {
+         ipcRenderer.off('check-rows-progress', listener);
+      }
    }
 
    /** Of a comparison or of a script */

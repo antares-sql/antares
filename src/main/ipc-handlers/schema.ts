@@ -3,11 +3,11 @@ import { CopySchemaParams, CopySchemaResponse, PreviewCopyParams, PreviewCopyRes
 import { ExplainParams } from 'common/interfaces/explain';
 import { ExportConversion, ExportState, TableParams } from 'common/interfaces/exporter';
 import { ImportOptions, ImportState } from 'common/interfaces/importer';
-import { CompareSchemasParams, CompareSchemasResponse, MigrationParams, MigrationResponse } from 'common/interfaces/schemaDiff';
+import { CheckRowsParams, CheckRowsResponse, CompareSchemasParams, CompareSchemasResponse, MigrationParams, MigrationResponse } from 'common/interfaces/schemaDiff';
 import { NewTask, TaskError, TaskWarning } from 'common/interfaces/tasks';
 import * as workers from 'common/interfaces/workers';
 import { isConversion } from 'common/libs/conversion/convertSchema';
-import { app, ipcMain } from 'electron';
+import { app, ipcMain, IpcMainInvokeEvent } from 'electron';
 import * as fs from 'fs';
 import { Worker } from 'worker_threads';
 
@@ -21,6 +21,7 @@ import { getEngine } from '../libs/db/EngineRegistry';
 import { readScriptSchemas } from '../libs/importers/readScriptSchemas';
 import { ipcLogger } from '../libs/misc/ipcLogger';
 import { validateSender } from '../libs/misc/validateSender';
+import { checkRows } from '../libs/schemaDiff/checkRows';
 import { readSchemas } from '../libs/schemaDiff/readSchemas';
 import { writeMigration } from '../libs/schemaDiff/writeMigration';
 import { assertNotBusy } from '../libs/tasks/busyGuard';
@@ -350,53 +351,46 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
       previews.get(taskId)?.();
    });
 
-   /** Comparisons and migration scripts in progress, to stop them: by their `taskId` */
+   /** Comparisons, counts of rows and migration scripts in progress, to stop them: by their `taskId` */
    const comparisons = new Map<string, AbortController>();
 
-   /** Differences between two schemas of the same type. It only reads the catalogs: nothing has to wait for it, so it's not a task */
-   ipc.handle('compare-schemas', async (event, params: CompareSchemasParams): Promise<IpcEnvelope> => {
+   /** A cancellation is an answer, not an error */
+   const comparing = async (event: IpcMainInvokeEvent, taskId: string, run: (signal: AbortSignal) => Promise<unknown>): Promise<IpcEnvelope> => {
       if (!validateSender(event.senderFrame)) return UNAUTHORIZED;
 
-      const { taskId, uid, targetUid } = params;
       const controller = new AbortController();
       comparisons.set(taskId, controller);
       try {
-         const response: CompareSchemasResponse = await readSchemas(connections[uid], connections[targetUid], params, {
-            tabUids: [`compare-${taskId}-source`, `compare-${taskId}-target`],
-            signal: controller.signal,
-            onProgress: progress => event.sender.send('compare-schemas-progress', { taskId, ...progress })
-         });
-         return { status: 'success', response };
+         return { status: 'success', response: await run(controller.signal) };
       }
       catch (err) {
-         return controller.signal.aborted
-            ? { status: 'success', response: { cancelled: true } as CompareSchemasResponse }
-            : { status: 'error', response: String(err) };
+         return controller.signal.aborted ? { status: 'success', response: { cancelled: true } } : { status: 'error', response: String(err) };
       }
       finally {
          comparisons.delete(taskId);
       }
-   });
+   };
+
+   /** Differences between two schemas of the same type. It only reads the catalogs: nothing has to wait for it, so it's not a task */
+   ipc.handle('compare-schemas', (event, params: CompareSchemasParams) => comparing(event, params.taskId, (signal): Promise<CompareSchemasResponse> =>
+      readSchemas(connections[params.uid], connections[params.targetUid], params, {
+         tabUids: [`compare-${params.taskId}-source`, `compare-${params.taskId}-target`],
+         signal,
+         onProgress: progress => event.sender.send('compare-schemas-progress', { taskId: params.taskId, ...progress })
+      })));
 
    /** Script that makes the destination equal to the source, for the chosen differences. It only reads: the user runs it */
-   ipc.handle('write-migration', async (event, params: MigrationParams): Promise<IpcEnvelope> => {
-      if (!validateSender(event.senderFrame)) return UNAUTHORIZED;
+   ipc.handle('write-migration', (event, params: MigrationParams) => comparing(event, params.taskId, (signal): Promise<MigrationResponse> =>
+      writeMigration(connections[params.targetUid], params, { tabUid: `migration-${params.taskId}`, signal })));
 
-      const { taskId, targetUid } = params;
-      const controller = new AbortController();
-      comparisons.set(taskId, controller);
-      try {
-         return { status: 'success', response: await writeMigration(connections[targetUid], params, { tabUid: `migration-${taskId}`, signal: controller.signal }) };
-      }
-      catch (err) {
-         return controller.signal.aborted
-            ? { status: 'success', response: { cancelled: true } as MigrationResponse }
-            : { status: 'error', response: String(err) };
-      }
-      finally {
-         comparisons.delete(taskId);
-      }
-   });
+   /** Rows of the destination that would stop the script, or that would lose something. It only counts them */
+   ipc.handle('check-rows', (event, params: CheckRowsParams) => comparing(event, params.taskId, async (signal): Promise<CheckRowsResponse> => ({
+      checks: await checkRows(connections[params.targetUid], params, {
+         tabUid: `rows-${params.taskId}`,
+         signal,
+         onProgress: (done, total) => event.sender.send('check-rows-progress', { taskId: params.taskId, done, total })
+      })
+   })));
 
    handle('cancel-compare-schemas', (taskId: string) => {
       comparisons.get(taskId)?.abort();

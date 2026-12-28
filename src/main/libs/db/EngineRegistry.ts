@@ -5,6 +5,7 @@ import * as importer from 'common/interfaces/importer';
 import { DatabaseClient } from './core/contracts';
 import type { MigrationInput, MigrationWriter } from './core/MigrationWriter';
 import type { QueryDialect } from './core/QueryDialect';
+import type { RowCheckInput, RowCheckWriter } from './core/RowCheckWriter';
 import type { SchemaReader } from './core/SchemaReader';
 import type { SchemaWriter, SchemaWriterOptions } from './core/SchemaWriter';
 import type { SnapshotReader, SnapshotReaderOptions } from './core/SnapshotReader';
@@ -41,6 +42,8 @@ export interface ScriptEngine {
    createSchemaWriter (options: SchemaWriterOptions): SchemaWriter;
    /** Script with the differences between two schemas (customization `schemaMigration`) */
    createMigrationWriter? (input: MigrationInput): MigrationWriter;
+   /** Queries that count the rows the script would stop for. With the one above */
+   createRowCheckWriter? (input: RowCheckInput): RowCheckWriter;
 }
 
 /**

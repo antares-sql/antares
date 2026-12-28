@@ -238,6 +238,34 @@ export interface MigrationParams {
 /** `changed`: objects of the destination that are not the ones of the comparison anymore, there is no script */
 export type MigrationResponse = { script: string } | { changed: string[] } | { cancelled: true };
 
+/** How many rows of the destination a risk of a difference is about. Never their values */
+export interface DataCheck {
+   reason: DiffRiskReason;
+   /** null: it can't be counted before the change */
+   rows: number | null;
+   /** The server accepts them anyway */
+   isTolerated?: true;
+}
+
+/** By key of the difference (`changeKey()`, or `objectKey()` for a whole table) */
+export type DataChecks = Record<string, DataCheck[]>;
+
+export interface CheckRowsParams {
+   taskId: string;
+   targetUid: string;
+   snapshots: SnapshotPair;
+   options: DiffOptions;
+   renames: DiffRename[];
+}
+
+export interface CheckRowsProgress {
+   taskId: string;
+   done: number;
+   total: number;
+}
+
+export type CheckRowsResponse = { checks: DataChecks } | { cancelled: true };
+
 export interface CompareSchemasParams {
    taskId: string;
    uid: string;

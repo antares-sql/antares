@@ -115,10 +115,10 @@
                         />
                         <span class="cut-text">{{ objectLabel(row.object) }}</span>
                         <BaseIcon
-                           v-if="row.object.risk !== 'safe'"
+                           v-if="RISK_ICONS[riskOf(row.key)]"
                            class="diff-row-risk"
-                           :class="`diff-risk-${row.object.risk}`"
-                           icon-name="alert-triangle"
+                           :class="`diff-risk-${riskOf(row.key)}`"
+                           :icon-name="RISK_ICONS[riskOf(row.key)]"
                            :size="16"
                         />
                      </template>
@@ -144,6 +144,7 @@ import BaseIcon from '@/components/BaseIcon.vue';
 import BaseVirtualScroll from '@/components/BaseVirtualScroll.vue';
 import WorkspaceTabSchemaDiffCheck from '@/components/WorkspaceTabSchemaDiffCheck.vue';
 import { onTextSizeChange } from '@/composables/onTextSizeChange';
+import { RISK_ICONS, RiskState } from '@/libs/rowChecks';
 import { ComparisonRow, comparisonRows, countStatuses, DIFF_STATUSES, nextRow, objectLabel, objectTypeKey, STATUS_ICONS } from '@/libs/schemaComparison';
 import { SelectionState } from '@/libs/schemaMigration';
 
@@ -156,7 +157,9 @@ const props = defineProps({
    statuses: { type: Array as PropType<DiffStatus[]>, required: true },
    search: { type: String, default: '' },
    /** What is in the migration script, by key of the object */
-   states: { type: Map as PropType<Map<string, SelectionState>>, default: null }
+   states: { type: Map as PropType<Map<string, SelectionState>>, default: null },
+   /** By key of the object, the safe ones can be left out */
+   risks: { type: Map as PropType<Map<string, RiskState>>, required: true }
 });
 const emit = defineEmits(['update:selected', 'update:statuses', 'update:search', 'toggle']);
 const { t } = useI18n();
@@ -172,9 +175,11 @@ const typeLabel = (type: Parameters<typeof objectTypeKey>[0]) => t(objectTypeKey
 const indexes = computed(() => new Map(rows.value.map(({ key }, i) => [key, i])));
 const rowId = (key: string) => `${listId}-${indexes.value.get(key)}`;
 const activeId = computed(() => indexes.value.has(props.selected) ? rowId(props.selected) : undefined);
+const riskOf = (key: string) => props.risks.get(key) ?? 'safe';
 const rowLabel = (row: ComparisonRow) => {
    if (row.kind !== 'object') return t('database.summary');
-   const { status, risk } = row.object;
+   const { status } = row.object;
+   const risk = riskOf(row.key);
    return [
       objectLabel(row.object), t(`database.comparison.statuses.${status}`), risk === 'safe' ? '' : t(`database.comparison.risks.${risk}`)
    ].filter(Boolean).join(' · ');

@@ -596,6 +596,13 @@ export const itIT = {
          createScript: 'Genera script',
          copyScript: 'Copia lo script',
          saveScript: 'Salva lo script in un file',
+         checkRows: 'Controlla i dati',
+         checkRowsHint: 'Conta le righe della destinazione che bloccherebbero lo script o che perderebbero qualcosa. Non modifica nulla.',
+         checkingRows: 'Controllo dei dati',
+         checkedRows: 'Dati della destinazione',
+         rowsFine: 'Nessuna riga blocca lo script',
+         rowsStop: '{n} differenza bloccherebbe lo script | {n} differenze bloccherebbero lo script',
+         rowsUnknown: 'si può sapere solo durante la modifica',
          scriptChanges: 'Lo script modificherà {target}: {n} differenza selezionata. | Lo script modificherà {target}: {n} differenze selezionate.',
          scriptLosesData: '{n} perde dati. | {n} perdono dati.',
          nothingSelected: 'Seleziona cosa mettere nello script',
@@ -631,7 +638,9 @@ export const itIT = {
          },
          risks: {
             mayFail: 'La modifica può fallire',
-            losesData: 'La modifica perde dati'
+            losesData: 'La modifica perde dati',
+            willFail: 'La modifica fallirà',
+            passed: 'Dati controllati: nessun problema'
          },
          reasons: {
             nulls: 'alcune righe possono avere valori vuoti',
@@ -647,6 +656,18 @@ export const itIT = {
             dropColumn: 'la colonna sarebbe eliminata con i suoi valori',
             lossyConversion: 'i valori sarebbero convertiti con meno precisione',
             replacedValues: 'i valori sarebbero sostituiti da quelli calcolati'
+         },
+         counted: {
+            nulls: '{n} riga ha un valore vuoto | {n} righe hanno un valore vuoto',
+            missingValues: '{n} riga esistente non ha un valore | {n} righe esistenti non hanno un valore',
+            duplicates: '{n} riga ha gli stessi valori di un\'altra | {n} righe hanno gli stessi valori di altre',
+            orphans: '{n} riga si riferisce a una che non esiste | {n} righe si riferiscono ad altre che non esistono',
+            invalidRows: '{n} riga non rispetta il controllo | {n} righe non rispettano il controllo',
+            shorterType: '{n} valore non entra nel nuovo tipo | {n} valori non entrano nel nuovo tipo',
+            dropTable: 'la tabella sarebbe eliminata con la sua riga | la tabella sarebbe eliminata con le sue {n} righe',
+            dropColumn: '{n} valore sarebbe eliminato | {n} valori sarebbero eliminati',
+            lossyConversion: '{n} valore sarebbe convertito, forse con meno precisione | {n} valori sarebbero convertiti, forse con meno precisione',
+            replacedValues: '{n} valore sarebbe sostituito da uno calcolato | {n} valori sarebbero sostituiti da quelli calcolati'
          },
          ignored: {
             columnOrder: 'Ordine delle colonne',

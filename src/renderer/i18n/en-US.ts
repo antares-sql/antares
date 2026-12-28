@@ -614,6 +614,13 @@ export const enUS = {
          createScript: 'Generate script',
          copyScript: 'Copy the script',
          saveScript: 'Save the script to a file',
+         checkRows: 'Check the data',
+         checkRowsHint: 'Counts the rows of the destination that would stop the script or lose something. It changes nothing.',
+         checkingRows: 'Checking the data',
+         checkedRows: 'Data of the destination',
+         rowsFine: 'No row stops the script',
+         rowsStop: '{n} difference would stop the script | {n} differences would stop the script',
+         rowsUnknown: 'can only be known during the change',
          scriptChanges: 'The script will change {target}: {n} difference selected. | The script will change {target}: {n} differences selected.',
          scriptLosesData: '{n} loses data. | {n} lose data.',
          nothingSelected: 'Select what to put in the script',
@@ -649,7 +656,9 @@ export const enUS = {
          },
          risks: {
             mayFail: 'The change can fail',
-            losesData: 'The change loses data'
+            losesData: 'The change loses data',
+            willFail: 'The change will fail',
+            passed: 'Data checked: no problems'
          },
          reasons: {
             nulls: 'some rows can have empty values',
@@ -665,6 +674,18 @@ export const enUS = {
             dropColumn: 'the column would be deleted with its values',
             lossyConversion: 'the values would be converted with less precision',
             replacedValues: 'the values would be replaced by computed ones'
+         },
+         counted: {
+            nulls: '{n} row has an empty value | {n} rows have an empty value',
+            missingValues: '{n} existing row has no value for it | {n} existing rows have no value for it',
+            duplicates: '{n} row has the same values as another | {n} rows have the same values as others',
+            orphans: '{n} row refers to one that doesn\'t exist | {n} rows refer to others that don\'t exist',
+            invalidRows: '{n} row breaks the check | {n} rows break the check',
+            shorterType: '{n} value doesn\'t fit in the new type | {n} values don\'t fit in the new type',
+            dropTable: 'the table would be deleted with its row | the table would be deleted with its {n} rows',
+            dropColumn: '{n} value would be deleted | {n} values would be deleted',
+            lossyConversion: '{n} value would be converted, maybe with less precision | {n} values would be converted, maybe with less precision',
+            replacedValues: '{n} value would be replaced by a computed one | {n} values would be replaced by computed ones'
          },
          ignored: {
             columnOrder: 'Order of the columns',
