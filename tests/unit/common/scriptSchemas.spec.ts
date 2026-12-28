@@ -103,6 +103,12 @@ describe('analyzeScriptSchemas', () => {
 describe('guardStatement', () => {
    const guard = (sql: string, client: ClientCode = 'pg', options = {}) => guardStatement(sql, client, { target: 'copy', skip: ['shop'], ...options });
 
+   it('reads the statement after nested comments, where they nest', () => {
+      for (const client of ['pg', 'duckdb'] as ClientCode[])
+         expect(guard('/* a /* b */ c */ CREATE SCHEMA shop', client), client).toBe('skip');
+      expect(guard('/* a /* b */ CREATE SCHEMA shop', 'mysql')).toBe('skip');
+   });
+
    it('leaves out the known changes of schema', () => {
       for (const sql of ['CREATE SCHEMA shop', 'DROP SCHEMA IF EXISTS shop CASCADE', 'ALTER SCHEMA shop OWNER TO x', 'COMMENT ON SCHEMA shop IS \'x\'', 'SET search_path = shop', 'RESET search_path', 'SET search_path TO DEFAULT', 'SELECT set_config(\'search_path\', \'\', false)'])
          expect(guard(sql), sql).toBe('skip');

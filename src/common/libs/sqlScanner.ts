@@ -38,6 +38,23 @@ function quotedEnd (sql: string, start: number, close: string, backslashEscapes:
    return sql.length;
 }
 
+/** End (exclusive) of the block comment opened at `start`. They nest in PostgreSQL, DuckDB and SQL Server, elsewhere the first closing ends them */
+export function blockCommentEnd (sql: string, start: number, dbType: ClientCode) {
+   if (!hasPgStrings(dbType) && dbType !== 'mssql') {
+      const close = sql.indexOf('*/', start + 2);
+      return close === -1 ? sql.length : close + 2;
+   }
+
+   const marks = /\/\*|\*\//g;
+   marks.lastIndex = start;
+   let depth = 0;
+   while (marks.test(sql)) {
+      depth += sql[marks.lastIndex - 1] === '*' ? 1 : -1;
+      if (depth === 0) return marks.lastIndex;
+   }
+   return sql.length;
+}
+
 export function scanSql (sql: string, dbType: ClientCode): Segment[] {
    const segments: Segment[] = [];
    let codeStart = 0;
@@ -76,23 +93,7 @@ export function scanSql (sql: string, dbType: ClientCode): Segment[] {
          push('comment', newline === -1 ? sql.length : newline);
       }
       else if (char === '/' && next === '*') {
-         // PostgreSQL, DuckDB and SQL Server block comments nest, the others end at the first */
-         let end = sql.length;
-         if (dbType === 'pg' || dbType === 'duckdb' || dbType === 'mssql') {
-            let depth = 0;
-            for (let j = i; j < sql.length - 1; j++) {
-               if (sql[j] === '/' && sql[j + 1] === '*') {
-                  depth++; j++;
-               }
-               else if (sql[j] === '*' && sql[j + 1] === '/' && --depth === 0) {
-                  end = j + 2; break;
-               }
-            }
-         }
-         else {
-            const close = sql.indexOf('*/', i + 2);
-            if (close !== -1) end = close + 2;
-         }
+         const end = blockCommentEnd(sql, i, dbType);
          const isHint = isMySQL(dbType) && (sql[i + 2] === '!' || sql[i + 2] === '+');
          push(isHint ? 'hint' : 'comment', end);
       }

@@ -1,7 +1,7 @@
 import { ClientCode } from 'common/interfaces/antares';
 import { ScriptSchemas } from 'common/interfaces/importer';
 
-import { scanSql, splitStatements } from './sqlScanner';
+import { blockCommentEnd, scanSql, splitStatements } from './sqlScanner';
 
 /*
  * Schemas an SQL script names: with them the import window shows where the file goes, and the importer keeps it in the
@@ -50,9 +50,13 @@ function afterComments (sql: string, client: ClientCode) {
       const isBlock = sql.startsWith('/*', start) && !(isMySQL(client) && /^\/\*(?:M?!|\+)/.test(sql.slice(start, start + 4)));
       if (!isLine && !isBlock) return start;
 
-      const end = sql.indexOf(isLine ? '\n' : '*/', start + 2);
-      if (end === -1) return sql.length;
-      position = end + (isLine ? 1 : 2);
+      if (isBlock) {
+         position = blockCommentEnd(sql, start, client);
+         continue;
+      }
+      const newline = sql.indexOf('\n', start);
+      if (newline === -1) return sql.length;
+      position = newline + 1;
    }
 }
 

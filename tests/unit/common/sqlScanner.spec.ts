@@ -120,6 +120,9 @@ describe('removeComments', () => {
       expect(removeComments('SELECT /* outer /* inner */ still; comment */ 1;', 'pg')).toBe('SELECT   1;');
       expect(removeComments('SELECT /* outer /* inner */ still; comment */ 1;', 'mssql')).toBe('SELECT   1;');
       expect(querySplitter('/* outer /* inner */ ; */ SELECT 1; SELECT 2;', 'pg')).toEqual(['/* outer /* inner */ ; */ SELECT 1;', 'SELECT 2;']);
+      // The slash that closes a comment does not open another one
+      expect(removeComments('SELECT /* outer /* inner */*/ 1;', 'pg')).toBe('SELECT   1;');
+      expect(removeComments('SELECT /* outer /* inner */* still */ 1;', 'duckdb')).toBe('SELECT   1;');
       // MySQL block comments do not nest
       expect(removeComments('SELECT /* outer /* inner */ 1;', 'mysql')).toBe('SELECT   1;');
    });
