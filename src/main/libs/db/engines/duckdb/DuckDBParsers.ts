@@ -343,3 +343,14 @@ export function usesSequence (expression: string, { catalog, schema, name }: { c
 export function withoutCascadeHint (err: unknown): Error {
    return new Error(errorMessage(err).replace(/\s*Use DROP\.\.\.CASCADE to drop all dependents\.?/, ''));
 }
+
+/**
+ * SUMMARIZE of a query. Its dates (`isDate`, by column) are read as timestamps: the average of the DATE columns goes
+ * through nanoseconds, and a single date before 1677 or after 2262 ('9999-12-31') makes the whole summary fail
+ */
+export function summaryQuery (query: string, isDate: boolean[]): string {
+   if (!isDate.some(Boolean)) return `SUMMARIZE\n${query}`;
+   const names = isDate.map((_, i) => `c${i}`);
+   const columns = names.map((name, i) => isDate[i] ? `CAST(${name} AS TIMESTAMP) AS ${name}` : name);
+   return `SUMMARIZE\nSELECT ${columns.join(', ')} FROM (\n${query.trim().replace(/;\s*$/, '')}\n) AS q(${names.join(', ')})`;
+}
