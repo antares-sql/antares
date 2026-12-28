@@ -51,6 +51,10 @@ async function readNewState (page: Page, profileDir: string): Promise<NewState> 
    return { ...stores, files: readPlainStores(profileDir) };
 }
 
+/** The tabs as the new build saves them again: a restored tab never runs its query by itself (libs/restoredTabs.ts) */
+const withoutAutorun = (tabs: Record<string, Json[]>) =>
+   Object.fromEntries(Object.entries(tabs).map(([uid, list]) => [uid, list.map(tab => tab.autorun ? { ...tab, autorun: false } : tab)]));
+
 /** Seeds a profile with a previous release, quits it and saves the snapshot next to the profile */
 async function seedWithPrevious (previous: (typeof versions)[number], variant: Variant, profileDir: string): Promise<Snapshot> {
    fs.rmSync(path.dirname(profileDir), { recursive: true, force: true });
@@ -249,7 +253,9 @@ for (const previous of versions) {
             // After a whole session of the new build (tabs restored, notes and history loaded) every store is still there
             for (const name of Object.keys(snapshot.files)) {
                if (name === 'settings' || name === 'shortcuts') continue; // compared above / customized record only
-               const reference = name === 'themes' ? { installed: snapshot.files.themes.installed } : snapshot.files[name];
+               const reference = name === 'themes'
+                  ? { installed: snapshot.files.themes.installed }
+                  : name === 'tabs' ? withoutAutorun(snapshot.files.tabs) : snapshot.files[name];
                expect.soft(pickKeys(again.files[name], reference), `${name} after a session`).toEqual(reference);
             }
             const ids = (again.files.themes?.installed ?? []).map((t: Json) => t.id);
