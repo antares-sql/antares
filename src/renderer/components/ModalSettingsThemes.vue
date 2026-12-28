@@ -14,7 +14,7 @@
                   />
                   <span>{{ t('application.importTheme') }}</span>
                </button>
-               <button class="btn btn-link btn-sm p-vcentered" @click="isGallery = true">
+               <button class="btn btn-primary btn-sm p-vcentered" @click="isGallery = true">
                   <BaseIcon
                      icon-name="palette"
                      class="mr-1"
