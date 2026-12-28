@@ -25,11 +25,22 @@ export async function writeRowsFile (batches: AsyncIterable<RowsBatch>, file: st
    const out = fs.createWriteStream(partial, { encoding: 'utf8' });
    const total = { rows: 0 };
    let isWritten = false;
+   // It can fail while no one waits for it (a folder that can't be written, a full disk): then it says nothing more
+   let failure: Error | null = null;
+   out.on('error', err => {
+      failure ??= err;
+   });
+   const checkFile = () => {
+      if (failure) throw failure;
+   };
 
    try {
-      for await (const chunk of formatBatches(counted(batches, options, total), format))
+      for await (const chunk of formatBatches(counted(batches, options, total), format)) {
+         checkFile();
          if (!out.write(chunk)) await once(out, 'drain');
+      }
 
+      checkFile();
       out.end();
       await once(out, 'finish');
       fs.renameSync(partial, file);
