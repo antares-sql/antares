@@ -16,7 +16,7 @@ import { maskSecrets } from '../db/core/users';
 import { PostgreSQLConnections, PostgreSQLParams } from '../db/engines/postgresql/PostgreSQLConnections';
 import { PostgreSQLDdl } from '../db/engines/postgresql/PostgreSQLDdl';
 import { PostgreSQLDialect } from '../db/engines/postgresql/PostgreSQLDialect';
-import { mapPgSettings, parseFunctionDefinition, pgErrorHints, PgSettingRow } from '../db/engines/postgresql/PostgreSQLParsers';
+import { mapPgSettings, parseFunctionDefinition, parseReal, pgErrorHints, PgSettingRow } from '../db/engines/postgresql/PostgreSQLParsers';
 import { PostgreSQLTypes, typeKinds } from '../db/engines/postgresql/PostgreSQLTypes';
 import { databasePrivileges, PostgreSQLUsers, schemaPrivileges } from '../db/engines/postgresql/PostgreSQLUsers';
 import { BaseClient } from './BaseClient';
@@ -31,6 +31,11 @@ pg.types.setTypeParser(1083, pgToString); // time
 pg.types.setTypeParser(1114, pgToString); // timestamp
 pg.types.setTypeParser(1184, pgToString); // timestamptz
 pg.types.setTypeParser(1266, pgToString); // timetz
+pg.types.setTypeParser(700, parseReal); // float4
+const REAL_ARRAY = 1021 as Parameters<typeof pg.types.getTypeParser>[0]; // _float4
+const parseRealArray = pg.types.getTypeParser(REAL_ARRAY);
+const shortestReals = (value: unknown): unknown => Array.isArray(value) ? value.map(shortestReals) : value === null ? null : parseReal(String(value));
+pg.types.setTypeParser(REAL_ARRAY, value => shortestReals(parseRealArray(value)));
 
 // from pg-types
 type builtinsTypes =

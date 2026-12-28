@@ -85,11 +85,18 @@ export class PostgreSQLConnections {
       client.on('error', () => this._broken.add(client));
       client.on('end', () => this._broken.add(client));
       await client.connect();
+      await this._setUp(client);
+
+      return client;
+   }
+
+   private async _setUp (client: pg.ClientBase) {
+      // Before PostgreSQL 12 the server rounds the floats it sends to 15 digits, if not told otherwise.
+      // A server that doesn't know the setting (only compatible with PostgreSQL) can be used anyway
+      await client.query('SET extra_float_digits = 3').catch((): null => null);
 
       if (this._params.readonly)
          await client.query('SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY');
-
-      return client;
    }
 
    /** A new pool (the import worker uses its own) */
@@ -98,14 +105,9 @@ export class PostgreSQLConnections {
       const pool = new pg.Pool({
          ...dbConfig,
          max: this._poolSize,
-         idleTimeoutMillis: 0
+         idleTimeoutMillis: 0,
+         onConnect: client => this._setUp(client)
       });
-
-      if (this._params.readonly) {
-         pool.on('connect', conn => {
-            conn.query('SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY');
-         });
-      }
 
       clearInterval(this._keepaliveTimer);
       this._keepaliveTimer = setInterval(() => this.keepAlive(), this._keepaliveMs);

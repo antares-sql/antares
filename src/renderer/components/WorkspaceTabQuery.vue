@@ -1322,10 +1322,10 @@ const planStepTable = (node: PlanNode) => {
    return tableOfStep(node, explainedQuery.value ?? '', tables, selectedSchema.value || breadcrumbsSchema.value);
 };
 
-/** The plan as the agent may see it (values removed): null when it reads a table hidden from the agent */
 /** The SQL that gave a plan written by hand (EXPLAIN ... in the tab): its tables are checked for the agent */
 const writtenPlanSql = ref<string>(null);
 
+/** The plan as the agent may see it (values removed): null when it reads a table hidden from the agent */
 const agentPlan = computed(() => {
    if (!plan.value) return null;
    const tables = (workspace.value.structure ?? []).filter(schema => !schema.attached).flatMap(schema => schema.tables.map(table => table.name));
@@ -1836,7 +1836,12 @@ const applyFileContent = (content: string, { showChart = false } = {}) => {
 };
 
 const loadFileContent = async (file: string) => {
-   const content = await Application.readFile({ filePath: file, encoding: 'utf-8' });
+   const content: unknown = await Application.readFile({ filePath: file, encoding: 'utf-8' });
+   // The file is gone, or can't be read: the text saved with the tab stays
+   if (typeof content !== 'string') {
+      addNotification({ status: 'warning', message: (content as { response: string }).response });
+      return;
+   }
    // A tab just opened on the file has no view yet: its chart shows at the first run
    applyFileContent(content, { showChart: props.tab.resultView === undefined });
 };

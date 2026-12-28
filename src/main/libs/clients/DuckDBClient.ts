@@ -21,7 +21,7 @@ import { dataFileSource } from '../db/engines/duckdb/DuckDBDataFiles';
 import { CopyByLevel, CurrentTable, DuckDBDdl, SequenceUser, TableDefinition } from '../db/engines/duckdb/DuckDBDdl';
 import { DuckDBDialect, SchemaRef } from '../db/engines/duckdb/DuckDBDialect';
 import { DuckDBFileInspector } from '../db/engines/duckdb/DuckDBFileInspector';
-import { duckdbErrorHints, isTableMacro, MacroParam, macroSql, mapDuckDBSettings, outsideRead, parseCollations, parseColumnType, parseGeneratedExpression, parseIndexExpression, parseMacroDefaults, parseOrigin, parseTriggerBody, parseViewSelect, replaceSequences, resolveColumns, SettingRow, uniqueConstraintNames, unwrapParentheses, usesSequence, withoutCascadeHint } from '../db/engines/duckdb/DuckDBParsers';
+import { duckdbErrorHints, isTableMacro, MacroParam, macroSql, mapDuckDBSettings, outsideRead, parseCollations, parseColumnType, parseGeneratedExpression, parseIndexExpression, parseMacroDefaults, parseOrigin, parseTriggerBody, parseViewSelect, replaceSequences, resolveColumns, SettingRow, summaryQuery, uniqueConstraintNames, unwrapParentheses, usesSequence, withoutCascadeHint } from '../db/engines/duckdb/DuckDBParsers';
 import { convertValue, hasTime, resultType } from '../db/engines/duckdb/DuckDBValues';
 import { fileIdentity } from '../misc/fileIdentity';
 import { BaseClient } from './BaseClient';
@@ -637,28 +637,31 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
    }
 
    async getDataSummary ({ query, ...args }: { query: string } & antares.QueryParams): Promise<DataSummary> {
-      const sql = `SUMMARIZE\n${query}`;
-      await this._checkSyntax(sql);
-      const { rows } = await this.raw(sql, { ...args, split: false });
+      await this._checkSyntax(`SUMMARIZE\n${query}`);
+      const { rows: columns } = await this.raw(`DESCRIBE\n${query}`, { ...args, split: false });
+      const isDate = columns.map(column => column.column_type === 'DATE');
+      const { rows } = await this.raw(summaryQuery(query, isDate), { ...args, split: false });
       const total = Number(rows[0]?.count ?? 0);
 
       return {
          rows: total,
-         columns: rows.map(row => {
+         columns: rows.map((row, i) => {
+            // Read as timestamps: the average of some dates has a time, their values don't
+            const value = (text: string | null) => isDate[i] && text ? text.replace(/ \d{2}:\d{2}:\d{2}(\.\d+)?$/, '') : text;
             const nullPercentage = row.null_percentage === null || !total ? null : Number(row.null_percentage);
             const values = Math.round(total * (1 - (nullPercentage ?? 0) / 100));
             return {
-               name: row.column_name,
-               type: row.column_type,
+               name: columns[i].column_name,
+               type: columns[i].column_type,
                nullPercentage,
                distinct: Math.min(Number(row.approx_unique), values), // The estimate can exceed the number of values
-               min: row.min,
-               max: row.max,
+               min: value(row.min),
+               max: value(row.max),
                average: row.avg,
                deviation: row.std,
-               q25: row.q25,
-               median: row.q50,
-               q75: row.q75
+               q25: value(row.q25),
+               median: value(row.q50),
+               q75: value(row.q75)
             };
          })
       };

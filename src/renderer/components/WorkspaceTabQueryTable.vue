@@ -847,7 +847,6 @@ const deleteSelected = () => {
       table: getTable(resultsetIndex.value),
       rows
    };
-   console.log(params);
    emit('delete-selected', params);
 };
 

@@ -318,6 +318,17 @@ describe.runIf(hasEngine('duckdb'))('duckdb data summary', () => {
       expect(await summary(query(sql))).toMatchObject({ status: 'success' });
    });
 
+   it('of dates far from today, that DuckDB alone refuses', async () => {
+      const sql = 'SELECT d, 1 AS n, d AS "my date" FROM (VALUES (DATE \'0001-01-01\'), (DATE \'2020-01-01\'), (DATE \'9999-12-31\')) AS t(d) -- all';
+      const { status, response } = await summary(query(sql));
+      expect(status).toBe('success');
+      expect(response.columns).toMatchObject([
+         { name: 'd', type: 'DATE', min: '0001-01-01', max: '9999-12-31', median: '2020-01-01' },
+         { name: 'n', type: 'INTEGER', min: '1' },
+         { name: 'my date', type: 'DATE', max: '9999-12-31' }
+      ]);
+   });
+
    it('sees the changes not yet committed, never loses them and never changes the data', async () => {
       await db.raw('INSERT INTO t VALUES (5000, NULL)', tab);
       expect((await summary(query('SELECT id FROM t'), tab)).response).toMatchObject({ rows: 1001, columns: [{ max: '5000' }] });

@@ -2,6 +2,7 @@
  * Migration scripts on real servers. After a whole script the destination must have no differences from the source, whatever
  * the direction, and the rows of the tables that stay are still there. The script runs as in a query tab.
  */
+import { getTestProfile } from 'common/libs/testConnections';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import customizations from '../../src/common/customizations';
@@ -147,7 +148,9 @@ describe.runIf(['mysql', 'maria'].every(name => getTestEngines().some(engine => 
             await runIn(source, 'mysql', after);
             await runIn(target, 'mysql', before);
             await migrate(source, target, { renames, fills });
-            expect(await differences(source, target)).toEqual([]);
+            // MySQL 5.7 has no checks
+            const noChecks = getTestProfile() === 'legacy' && names[1] === 'mysql';
+            expect(await differences(source, target)).toEqual(noChecks ? ['table parent change mayFail', '  check high create mayFail'] : []);
          }
          finally {
             await source.close();

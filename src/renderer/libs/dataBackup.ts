@@ -1,5 +1,6 @@
 import type { ConnectionParams } from 'common/interfaces/antares';
 import { decrypt } from 'common/libs/encrypter';
+import { uidGen } from 'common/libs/uidGen';
 import type { ShortcutRecord } from 'common/shortcuts';
 import type { AntaresTheme, ThemeAppearance } from 'common/themes/theme';
 
@@ -108,6 +109,50 @@ export const PORTABLE_SETTINGS = [
 
 export type PortableSetting = typeof PORTABLE_SETTINGS[number];
 
+/** A connection string without its password: a URL, or `key=value` pairs separated by `;` (SQL Server) or blanks (libpq) */
+export const withoutPassword = (connString: string) => connString.includes('://')
+   ? connString
+      .replace(/:\/\/([^:/@]*):\S*@/, '://$1@')
+      .replace(/([?&])password=[^&]*&?/gi, '$1')
+   : connString.replace(
+      connString.includes(';')
+         ? /\b(password|pwd)\s*=\s*("[^"]*"|'[^']*'|\{[^}]*\}|[^;]*)/gi
+         : /\b(password|pwd)\s*=\s*('(?:\\.|[^'])*'|\S*)/gi,
+      '$1=');
+
+/** Moves the references to other connections (attached databases) to the uids those have in the file, or here */
+const remapAttached = (connection: ConnectionParams, connectionUids: Map<string, string>): ConnectionParams => connection.attached
+   ? {
+      ...connection,
+      attached: connection.attached
+         .filter(source => !source.connection || connectionUids.has(source.connection))
+         .map(source => source.connection ? { ...source, connection: connectionUids.get(source.connection) } : source)
+   }
+   : connection;
+
+/**
+ * Connections to export, with the uids they have in the file. A database attached from a connection that is not
+ * exported is left out. Without passwords none is written: the one of the server is asked, the SSH ones are missing
+ */
+export const exportConnections = (
+   connections: ConnectionParams[],
+   connectionUids: Map<string, string>,
+   { passwords }: { passwords: boolean }
+): ConnectionParams[] => connections
+   .filter(connection => connectionUids.has(connection.uid))
+   .map(connection => {
+      const exported = { ...remapAttached(connection, connectionUids), uid: connectionUids.get(connection.uid) };
+      if (passwords) return exported;
+      if (exported.password) {
+         exported.password = '';
+         exported.ask = true;
+      }
+      if (exported.sshPass) exported.sshPass = '';
+      if (exported.sshPassphrase) exported.sshPassphrase = '';
+      if (exported.connString) exported.connString = withoutPassword(exported.connString);
+      return exported;
+   });
+
 const isNoteKind = (note: ConnectionNote, kinds: { notes: boolean; queries: boolean }) =>
    note.type === 'query' ? kinds.queries : kinds.notes;
 
@@ -188,8 +233,31 @@ export const importableSettings = (
 };
 
 /**
+ * Elements of the sidebar of a file for the connections imported from it (`uids`, `newConnections` of
+ * matchConnections). A folder with some connections already here is left out: the others go outside of it
+ */
+export const importOrder = (
+   current: SidebarElement[],
+   incoming: SidebarElement[],
+   uids: Map<string, string>,
+   newConnections: ConnectionParams[]
+): SidebarElement[] => {
+   const newUids = new Set(newConnections.map(({ uid }) => uid));
+   const isNew = (uid: string) => newUids.has(uids.get(uid));
+   return (Array.isArray(incoming) ? incoming : [])
+      .filter(element => element.isFolder ? element.connections.every(isNew) : isNew(element.uid))
+      .map(element => element.isFolder
+         ? {
+            ...element,
+            uid: current.some(({ uid }) => uid === element.uid) ? uidGen('F') : element.uid,
+            connections: element.connections.map(uid => uids.get(uid))
+         }
+         : { ...element, uid: uids.get(element.uid) });
+};
+
+/**
  * Connection of the file → connection here. With `ignoreDuplicates` a connection already here (same
- * parameters but name and secrets) is not imported: its notes and tabs go to the existing one.
+ * parameters but name, secrets and what the user adds to it) is not imported: its notes and tabs go to the existing one.
  */
 export const matchConnections = (
    current: ConnectionParams[],
@@ -206,6 +274,13 @@ export const matchConnections = (
       delete c.cert;
       delete c.ca;
       delete c.sshKey;
+      delete c.sshPass;
+      delete c.sshPassphrase;
+      if (c.connString) c.connString = withoutPassword(c.connString);
+      // Added while using it: the connection is still the same
+      delete c.attached;
+      delete c.extensions;
+      delete c.favorites;
       return JSON.stringify(c);
    };
    const existing = new Map<string, string>();
@@ -218,9 +293,11 @@ export const matchConnections = (
       const duplicateOf = existing.get(fingerprint(connection));
       if (duplicateOf) uids.set(connection.uid, duplicateOf);
       else {
-         uids.set(connection.uid, connection.uid);
-         newConnections.push(connection);
+         // The same file imported twice: two connections can't have the same uid
+         const uid = current.some(c => c.uid === connection.uid) ? uidGen('C') : connection.uid;
+         uids.set(connection.uid, uid);
+         newConnections.push({ ...connection, uid });
       }
    }
-   return { uids, newConnections };
+   return { uids, newConnections: newConnections.map(connection => remapAttached(connection, uids)) };
 };

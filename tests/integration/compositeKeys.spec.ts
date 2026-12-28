@@ -1,6 +1,7 @@
 /** Foreign keys on two columns: read once per column, and created as one constraint */
 import { CreateTableParams, TableField, TableForeign } from 'common/interfaces/antares';
 import { diffTableForeigns } from 'common/libs/tableDiff';
+import { getTestProfile } from 'common/libs/testConnections';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { getTestEngines } from './helpers/engines';
@@ -66,7 +67,9 @@ for (const engine of getTestEngines()) {
          expect(await pairs()).toEqual([`ParentShop -> ${parent}.Shop`, `ParentNr -> ${parent}.Nr`]);
       });
 
-      it.runIf(['pg', 'mysql', 'maria', 'mssql', 'duckdb'].includes(engine.name))('keep the checks of the new table', async () => {
+      // MySQL 5.7 reads the checks and ignores them
+      const checked = ['pg', 'maria', 'mssql', 'duckdb', ...getTestProfile() === 'legacy' ? [] : ['mysql']];
+      it.runIf(checked.includes(engine.name))('keep the checks of the new table', async () => {
          const insert = (id: number) => client.raw(`INSERT INTO ${client.dialect.quoteIdentifier(schema)}.${client.dialect.quoteIdentifier(child)} VALUES (${id}, 1, 1)`);
          await client.raw(`INSERT INTO ${client.dialect.quoteIdentifier(schema)}.${client.dialect.quoteIdentifier(parent)} VALUES (1, 1)`);
          await insert(1);

@@ -79,3 +79,15 @@ export function pgErrorHints (err: unknown): ErrorHints | null {
    const position = Number((err as { position?: string })?.position);
    return position > 0 ? { offset: position - 1 } : null;
 }
+
+/** A `real` with the fewest digits that give the same value: servers before PostgreSQL 12 send all of them (0.1 is 0.100000001) */
+export function parseReal (text: string): number {
+   const value = parseFloat(text);
+   if (!Number.isFinite(value) || text.replace(/e.*$/i, '').replace(/\D/g, '').length < 9) return value;
+
+   for (const digits of [6, 7, 8]) {
+      const shorter = Number(value.toPrecision(digits));
+      if (Math.fround(shorter) === Math.fround(value)) return shorter;
+   }
+   return value;
+}

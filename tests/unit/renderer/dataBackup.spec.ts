@@ -5,14 +5,17 @@ import { describe, expect, it } from 'vitest';
 
 import {
    backupSections,
+   exportConnections,
    exportNotes,
    exportSettings,
    exportTabs,
    importableSettings,
    importNotes,
+   importOrder,
    importTabs,
    matchConnections,
-   readBackup
+   readBackup,
+   withoutPassword
 } from '@/libs/dataBackup';
 import type { ConnectionNote } from '@/stores/scratchpad';
 
@@ -91,6 +94,60 @@ describe('matchConnections', () => {
       const { uids, newConnections } = matchConnections([connection('l1', 'db1')], [connection('f1', 'db1')], false);
       expect([...uids]).toEqual([['f1', 'f1']]);
       expect(newConnections).toHaveLength(1);
+   });
+});
+
+describe('exportConnections', () => {
+   const uids = new Map([['a', 'fa'], ['b', 'fb']]);
+
+   it('moves the attached databases to the uids of the file', () => {
+      const a = { ...connection('a', 'h'), attached: [{ name: 'x', connection: 'b' }, { name: 'y', connection: 'c' }, { name: 'z', file: 'z.db' }] };
+      const [exported] = exportConnections([a, connection('b', 'h2')], uids, { passwords: true });
+      expect(exported).toMatchObject({ uid: 'fa', password: 'secret' });
+      expect(exported.attached).toEqual([{ name: 'x', connection: 'fb' }, { name: 'z', file: 'z.db' }]);
+      expect(a.uid).toBe('a');
+   });
+
+   it('writes no secret without passwords', () => {
+      const a = { ...connection('a', 'h'), sshPass: 'secret', sshPassphrase: 'secret', connString: 'postgres://u:secret@h/db' };
+      const [exported] = exportConnections([a], uids, { passwords: false });
+      expect(exported.ask).toBe(true);
+      expect(JSON.stringify(exported)).not.toContain('secret');
+   });
+
+   it.each([
+      ['postgresql://u:p@ss@h:5432/db?sslmode=require', 'postgresql://u@h:5432/db?sslmode=require'],
+      ['postgres://h/db?user=u&password=pp', 'postgres://h/db?user=u&'],
+      ['Server=h;User Id=sa;Password=my pass;Database=d', 'Server=h;User Id=sa;Password=;Database=d'],
+      ['Server=h;Pwd={a;b};Database=d', 'Server=h;Pwd=;Database=d'],
+      ['host=h password=\'a b\' user=u', 'host=h password= user=u'],
+      ['mysql://u@h/db', 'mysql://u@h/db']
+   ])('removes the password of %s', (connString, expected) => {
+      expect(withoutPassword(connString)).toBe(expected);
+   });
+});
+
+describe('importing connections', () => {
+   it('finds the same connection after the user added favorites or databases to it', () => {
+      const current = { ...connection('l1', 'db1'), favorites: [{ schema: 's', table: 't' }], attached: [{ name: 'x', connection: 'l2' }] } as unknown as ConnectionParams;
+      expect(matchConnections([current], [connection('f1', 'db1')], true).newConnections).toEqual([]);
+   });
+
+   it('attaches the connections already here, or the ones imported', () => {
+      const incoming = [{ ...connection('f1', 'new'), attached: [{ name: 'x', connection: 'f2' }] }, connection('f2', 'db2')];
+      const { newConnections } = matchConnections([connection('l2', 'db2')], incoming, true);
+      expect(newConnections[0].attached).toEqual([{ name: 'x', connection: 'l2' }]);
+   });
+
+   it('gives new uids to the connections and folders of a file imported again', () => {
+      const file = [connection('f1', 'db1')];
+      const order = [{ isFolder: true, uid: 'F1', connections: ['f1'] }, { isFolder: false, uid: 'f1' }] as never;
+      const { uids, newConnections } = matchConnections(file, file, false);
+      expect(newConnections[0].uid).not.toBe('f1');
+      const [folder, element] = importOrder(order, order, uids, newConnections);
+      expect(folder.uid).not.toBe('F1');
+      expect(folder.connections).toEqual([newConnections[0].uid]);
+      expect(element.uid).toBe(newConnections[0].uid);
    });
 });
 

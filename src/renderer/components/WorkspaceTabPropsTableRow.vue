@@ -404,7 +404,9 @@ const fieldDefault = computed(() => {
 });
 
 const collations = computed(() => getWorkspace(selectedWorkspace.value).collations);
-const canAutoincrement = computed(() => props.indexes.some(index => ['PRIMARY', 'UNIQUE'].includes(index.type)));
+/** Only some engines number just the fields with a key: in SQL Server an identity needs none */
+const autoIncrementNeedsKey = computed(() => ['key', 'primaryKey'].includes(props.customizations.conversion?.autoIncrement));
+const canAutoincrement = computed(() => !autoIncrementNeedsKey.value || props.indexes.some(index => ['PRIMARY', 'UNIQUE'].includes(index.type)));
 const isNullable = computed(() => props.customizations.nullablePrimary || !props.indexes.some(index => ['PRIMARY'].includes(index.type)));
 
 const isInDataTypes = computed(() => {
@@ -593,12 +595,13 @@ watch(() => props.row, () => {
    localRow.value = props.row;
 });
 
-watch(() => props.indexes, () => {
-   if (!canAutoincrement.value)
-      localRow.value.autoIncrement = false;
+// Only when the indexes change: they come after the fields, and a row without its key yet would lose its AUTO_INCREMENT
+watch(canAutoincrement, can => {
+   if (!can) localRow.value.autoIncrement = false;
+});
 
-   if (!isNullable.value)
-      localRow.value.nullable = false;
+watch(isNullable, can => {
+   if (!can) localRow.value.nullable = false;
 });
 
 onMounted(() => {
