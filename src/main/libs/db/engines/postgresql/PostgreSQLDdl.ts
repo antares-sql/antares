@@ -2,7 +2,7 @@ import dataTypes from 'common/data-types/postgresql';
 import * as antares from 'common/interfaces/antares';
 import { isVersionInRange } from 'common/libs/versionUtils';
 
-import { DdlGenerator, groupForeigns } from '../../core/DdlGenerator';
+import { DdlGenerator, droppedForeigns, groupForeigns } from '../../core/DdlGenerator';
 import { PostgreSQLDialect } from './PostgreSQLDialect';
 
 /**
@@ -137,8 +137,7 @@ export class PostgreSQLDdl extends DdlGenerator {
 
       // ADD FOREIGN KEYS
       groupForeigns(foreigns).forEach(group => {
-         const [foreign] = group;
-         newForeigns.push(`CONSTRAINT ${this._q(foreign.constraintName)} ${this._foreignColumns(group, name => this._q(name), `${this._q(schema)}.${this._q(foreign.refTable)}`)} ON UPDATE ${foreign.onUpdate} ON DELETE ${foreign.onDelete}`);
+         newForeigns.push(this._foreignSql(schema, group));
       });
 
       // ADD CHECKS
@@ -154,6 +153,13 @@ export class PostgreSQLDdl extends DdlGenerator {
       if (modifyComment.length) sql = `${sql} ${modifyComment.join(';')}; `;
 
       return sql;
+   }
+
+   /** `group`: one item per column of the key */
+   private _foreignSql (schema: string, group: antares.TableForeign[]): string {
+      const [{ constraintName, refSchema, refTable, onUpdate, onDelete }] = group;
+      const ref = `${this._q(refSchema || schema)}.${this._q(refTable)}`;
+      return `CONSTRAINT ${this._q(constraintName)} ${this._foreignColumns(group, name => this._q(name), ref)} ON UPDATE ${onUpdate} ON DELETE ${onDelete}`;
    }
 
    alterTable (params: antares.AlterTableParams): string {
@@ -209,8 +215,8 @@ export class PostgreSQLDdl extends DdlGenerator {
       });
 
       // ADD FOREIGN KEYS
-      foreignChanges.additions.forEach(addition => {
-         alterColumns.push(`ADD CONSTRAINT ${this._q(addition.constraintName)} FOREIGN KEY (${this._q(addition.field)}) REFERENCES ${this._q(schema)}.${this._q(addition.refTable)} (${addition.refField}) ON UPDATE ${addition.onUpdate} ON DELETE ${addition.onDelete}`);
+      groupForeigns(foreignChanges.additions).forEach(group => {
+         alterColumns.push(`ADD ${this._foreignSql(schema, group)}`);
       });
 
       // CHANGE FIELDS
@@ -292,9 +298,11 @@ export class PostgreSQLDdl extends DdlGenerator {
       });
 
       // CHANGE FOREIGN KEYS
-      foreignChanges.changes.forEach(change => {
-         alterColumns.push(`DROP CONSTRAINT ${this._q(change.oldName)}`);
-         alterColumns.push(`ADD CONSTRAINT ${this._q(change.constraintName)} FOREIGN KEY (${change.field}) REFERENCES ${this._q(schema)}.${this._q(change.refTable)} (${this._q(change.refField)}) ON UPDATE ${change.onUpdate} ON DELETE ${change.onDelete}`);
+      droppedForeigns(foreignChanges.changes).forEach(name => {
+         alterColumns.push(`DROP CONSTRAINT ${this._q(name)}`);
+      });
+      groupForeigns(foreignChanges.changes).forEach(group => {
+         alterColumns.push(`ADD ${this._foreignSql(schema, group)}`);
       });
 
       // DROP FIELDS
@@ -311,8 +319,8 @@ export class PostgreSQLDdl extends DdlGenerator {
       });
 
       // DROP FOREIGN KEYS
-      foreignChanges.deletions.forEach(deletion => {
-         alterColumns.push(`DROP CONSTRAINT ${this._q(deletion.constraintName)}`);
+      droppedForeigns(foreignChanges.deletions).forEach(name => {
+         alterColumns.push(`DROP CONSTRAINT ${this._q(name)}`);
       });
 
       if (alterColumns.length) sql += `ALTER TABLE ${this._q(schema)}.${this._q(table)} ${alterColumns.join(', ')}; `;

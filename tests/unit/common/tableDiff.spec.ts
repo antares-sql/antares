@@ -1,5 +1,5 @@
-import { TableField } from 'common/interfaces/antares';
-import { diffTableFields, isFieldDefinitionChanged, longestIncreasingSubsequence } from 'common/libs/tableDiff';
+import { TableField, TableForeign } from 'common/interfaces/antares';
+import { diffTableFields, diffTableForeigns, isFieldDefinitionChanged, longestIncreasingSubsequence } from 'common/libs/tableDiff';
 import { describe, expect, it } from 'vitest';
 
 const field = (name: string, extra: Partial<TableField> = {}): TableField => ({
@@ -177,5 +177,57 @@ describe('diffTableFields', () => {
          const lis = longestIncreasingSubsequence(survivors.map(f => original.findIndex(o => o._antares_id === f._antares_id)));
          expect(changes).toHaveLength(survivors.length - lis.size);
       }
+   });
+});
+
+describe('diffTableForeigns', () => {
+   const row = (id: string, constraintName: string, field: string, refField: string, over: Partial<TableForeign> = {}): TableForeign => ({
+      _antares_id: id, constraintName, field, refField, table: 'child', refTable: 'parent', refSchema: 's', onUpdate: 'NO ACTION', onDelete: 'NO ACTION', ...over
+   });
+   const pair = [row('a', 'fk', 'shop', 'Shop'), row('b', 'fk', 'nr', 'Nr')];
+   const other = row('c', 'other', 'x', 'X');
+   const fields = (rows: TableForeign[]) => rows.map(({ field }) => field);
+
+   it('finds nothing to do on equal keys', () => {
+      expect(diffTableForeigns([...pair, other], [...pair, other])).toEqual({ foreigns: [...pair, other], additions: [], changes: [], deletions: [] });
+   });
+
+   it('changes a key with all of its columns when one of them changes', () => {
+      const { changes, additions, deletions } = diffTableForeigns([...pair, other], [pair[0], { ...pair[1], refField: 'Code' }, other]);
+      expect(changes).toEqual([{ ...pair[0], oldName: 'fk' }, { ...pair[1], refField: 'Code', oldName: 'fk' }]);
+      expect([additions, deletions]).toEqual([[], []]);
+   });
+
+   it.each([
+      ['constraintName', 'renamed'], ['refTable', 'parent2'], ['onUpdate', 'CASCADE'], ['onDelete', 'CASCADE']
+   ])('applies a new %s to every column, whichever row has it', (property, value) => {
+      const { changes, foreigns } = diffTableForeigns(pair, [pair[0], { ...pair[1], [property]: value }]);
+      expect(changes).toMatchObject([{ [property]: value, oldName: 'fk' }, { [property]: value, oldName: 'fk' }]);
+      expect(foreigns).toMatchObject([{ [property]: value }, { [property]: value }]);
+   });
+
+   it('creates a key again without a removed column', () => {
+      const { changes, deletions } = diffTableForeigns(pair, [pair[0]]);
+      expect(fields(changes)).toEqual(['shop']);
+      expect(deletions).toEqual([]);
+   });
+
+   it('removes a key with all of its columns', () => {
+      const { changes, deletions } = diffTableForeigns([...pair, other], [other]);
+      expect(changes).toEqual([]);
+      expect(fields(deletions)).toEqual(['shop', 'nr']);
+   });
+
+   it('creates a key again with a column added to it', () => {
+      const added = row('d', 'fk', 'year', 'Year', { onDelete: 'CASCADE' });
+      const { additions, changes } = diffTableForeigns(pair, [...pair, added]);
+      expect(additions).toEqual([]);
+      expect(changes).toEqual([...pair, { ...added, onDelete: 'NO ACTION' }].map(foreign => ({ ...foreign, oldName: 'fk' })));
+   });
+
+   it('adds new keys', () => {
+      const { additions, changes } = diffTableForeigns([other], [other, ...pair]);
+      expect(additions).toEqual(pair);
+      expect(changes).toEqual([]);
    });
 });

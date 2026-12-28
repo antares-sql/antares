@@ -10,6 +10,10 @@ export function groupForeigns (foreigns: antares.TableForeign[]): antares.TableF
    return [...groups.values()];
 }
 
+/** Names of the foreign keys an ALTER TABLE drops: deleted, or created again with their changes */
+export const droppedForeigns = (rows: antares.TableForeign[]): string[] =>
+   [...new Set(rows.map(foreign => foreign.oldName ?? foreign.constraintName))];
+
 /**
  * Base of the per-engine DDL generators: pure classes that build CREATE/ALTER/DROP statements
  * from UI parameters and return SQL. Executing it (and multi-step orchestration) is up to the client.

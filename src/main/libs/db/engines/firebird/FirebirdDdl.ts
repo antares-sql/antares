@@ -1,7 +1,7 @@
 import dataTypes from 'common/data-types/firebird';
 import * as antares from 'common/interfaces/antares';
 
-import { DdlGenerator, groupForeigns } from '../../core/DdlGenerator';
+import { DdlGenerator, droppedForeigns, groupForeigns } from '../../core/DdlGenerator';
 import { FirebirdDialect } from './FirebirdDialect';
 
 /**
@@ -133,10 +133,11 @@ export class FirebirdDdl extends DdlGenerator {
       });
 
       // ADD FOREIGN KEYS
-      foreignChanges.additions.forEach(foreign => {
+      groupForeigns(foreignChanges.additions).forEach(group => {
+         const [foreign] = group;
          newForeigns.push(`
             ADD CONSTRAINT ${this._q(foreign.constraintName)} 
-            FOREIGN KEY (${this._q(foreign.field)}) REFERENCES ${this._q(foreign.refTable)} (${this._q(foreign.refField)}) 
+            ${this._foreignColumns(group, name => this._q(name), this._q(foreign.refTable))} 
             ${foreign.onUpdate !== 'RESTRICT' ? `ON UPDATE ${foreign.onUpdate}` : ''}
             ${foreign.onDelete !== 'RESTRICT' ? `ON DELETE ${foreign.onDelete}` : ''}
          `);
@@ -188,11 +189,14 @@ export class FirebirdDdl extends DdlGenerator {
       });
 
       // CHANGE FOREIGN KEYS
-      foreignChanges.changes.forEach(change => {
-         alterColumns.push(`DROP CONSTRAINT ${this._q(change.oldName)}`);
+      droppedForeigns(foreignChanges.changes).forEach(name => {
+         alterColumns.push(`DROP CONSTRAINT ${this._q(name)}`);
+      });
+      groupForeigns(foreignChanges.changes).forEach(group => {
+         const [change] = group;
          alterColumns.push(`
             ADD CONSTRAINT ${this._q(change.constraintName)} 
-            FOREIGN KEY (${this._q(change.field)}) REFERENCES ${this._q(change.refTable)} (${this._q(change.refField)}) 
+            ${this._foreignColumns(group, name => this._q(name), this._q(change.refTable))} 
             ${change.onUpdate !== 'RESTRICT' ? `ON UPDATE ${change.onUpdate}` : ''}
             ${change.onDelete !== 'RESTRICT' ? `ON DELETE ${change.onDelete}` : ''}
          `);
@@ -212,8 +216,8 @@ export class FirebirdDdl extends DdlGenerator {
       });
 
       // DROP FOREIGN KEYS
-      foreignChanges.deletions.forEach(deletion => {
-         alterColumns.push(`DROP CONSTRAINT ${this._q(deletion.constraintName)}`);
+      droppedForeigns(foreignChanges.deletions).forEach(name => {
+         alterColumns.push(`DROP CONSTRAINT ${this._q(name)}`);
       });
 
       if (alterColumns.length)
@@ -228,8 +232,10 @@ export class FirebirdDdl extends DdlGenerator {
          ].join('; ');
       }
 
-      if (newForeigns.length)
-         sql = `${sql}; ALTER TABLE ${this._q(table)} ${newForeigns.join(',')}`;
+      if (newForeigns.length) {
+         const hasOthers = alterColumns.length || dropPlainIndexes.length || createPlainIndexes.length;
+         sql = `${hasOthers ? `${sql}; ` : ''}ALTER TABLE ${this._q(table)} ${newForeigns.join(',')}`;
+      }
 
       return sql;
    }

@@ -1,7 +1,7 @@
 import dataTypes from 'common/data-types/mariadb';
 import * as antares from 'common/interfaces/antares';
 
-import { DdlGenerator, groupForeigns } from '../../core/DdlGenerator';
+import { DdlGenerator, droppedForeigns, groupForeigns } from '../../core/DdlGenerator';
 import { MySQLDialect } from './MySQLDialect';
 
 /**
@@ -89,8 +89,7 @@ export class MySQLDdl extends DdlGenerator {
 
       // ADD FOREIGN KEYS
       groupForeigns(foreigns).forEach(group => {
-         const [foreign] = group;
-         newForeigns.push(`CONSTRAINT ${this._q(foreign.constraintName)} ${this._foreignColumns(group, name => this._q(name), this._q(foreign.refTable))} ON UPDATE ${foreign.onUpdate} ON DELETE ${foreign.onDelete}`);
+         newForeigns.push(this._foreignSql(schema, group));
       });
 
       // ADD TABLE CHECKS
@@ -102,6 +101,13 @@ export class MySQLDdl extends DdlGenerator {
       sql = `${sql} (${[...newColumns, ...newIndexes, ...newForeigns, ...newChecks].join(', ')}) COMMENT=${this._str(options.comment)}, COLLATE=${this._str(options.collation)}, ENGINE=${options.engine}`;
 
       return sql;
+   }
+
+   /** `group`: one item per column of the key. The schema is written only if it's not the one of the table */
+   private _foreignSql (schema: string, group: antares.TableForeign[]): string {
+      const [{ constraintName, refSchema, refTable, onUpdate, onDelete }] = group;
+      const ref = `${refSchema && refSchema !== schema ? `${this._q(refSchema)}.` : ''}${this._q(refTable)}`;
+      return `CONSTRAINT ${this._q(constraintName)} ${this._foreignColumns(group, name => this._q(name), ref)} ON UPDATE ${onUpdate} ON DELETE ${onDelete}`;
    }
 
    alterTable (params: antares.AlterTableParams): string {
@@ -189,8 +195,8 @@ export class MySQLDdl extends DdlGenerator {
       });
 
       // ADD FOREIGN KEYS
-      foreignChanges.additions.forEach(addition => {
-         alterKeys.push(`ADD CONSTRAINT ${this._q(addition.constraintName)} FOREIGN KEY (${this._q(addition.field)}) REFERENCES ${this._q(addition.refTable)} (${this._q(addition.refField)}) ON UPDATE ${addition.onUpdate} ON DELETE ${addition.onDelete}`);
+      groupForeigns(foreignChanges.additions).forEach(group => {
+         alterKeys.push(`ADD ${this._foreignSql(schema, group)}`);
       });
 
       // ADD TABLE CHECKS
@@ -220,9 +226,11 @@ export class MySQLDdl extends DdlGenerator {
       });
 
       // CHANGE FOREIGN KEYS
-      foreignChanges.changes.forEach(change => {
-         alterKeys.push(`DROP FOREIGN KEY ${this._q(change.oldName)}`);
-         alterKeys.push(`ADD CONSTRAINT ${this._q(change.constraintName)} FOREIGN KEY (${this._q(change.field)}) REFERENCES ${this._q(change.refTable)} (${this._q(change.refField)}) ON UPDATE ${change.onUpdate} ON DELETE ${change.onDelete}`);
+      droppedForeigns(foreignChanges.changes).forEach(name => {
+         alterKeys.push(`DROP FOREIGN KEY ${this._q(name)}`);
+      });
+      groupForeigns(foreignChanges.changes).forEach(group => {
+         alterKeys.push(`ADD ${this._foreignSql(schema, group)}`);
       });
 
       // CHANGE CHECK TABLE (dropped and re-added in the main statement: the new clause can use added or renamed columns)
@@ -246,8 +254,8 @@ export class MySQLDdl extends DdlGenerator {
       });
 
       // DROP FOREIGN KEYS
-      foreignChanges.deletions.forEach(deletion => {
-         alterDrops.push(`DROP FOREIGN KEY ${this._q(deletion.constraintName)}`);
+      droppedForeigns(foreignChanges.deletions).forEach(name => {
+         alterDrops.push(`DROP FOREIGN KEY ${this._q(name)}`);
       });
 
       // DROP CHECK TABLE

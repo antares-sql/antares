@@ -255,7 +255,7 @@
 
 <script setup lang="ts">
 import { AlterTableParams, TableCheck, TableField, TableForeign, TableIndex, TableInfos, TableOptions } from 'common/interfaces/antares';
-import { diffTableFields } from 'common/libs/tableDiff';
+import { diffTableFields, diffTableForeigns } from 'common/libs/tableDiff';
 import { uidGen } from 'common/libs/uidGen';
 import { ipcRenderer } from 'electron';
 import { Component, computed, onBeforeUnmount, onMounted, Ref, ref, watch } from 'vue';
@@ -546,32 +546,7 @@ const saveChanges = async () => {
    indexChanges.deletions = originalIndexes.value.filter(index => !localIndexIDs.includes(index._antares_id));
 
    // FOREIGN KEYS
-   const foreignChanges = {
-      additions: [] as TableForeign[],
-      changes: [] as TableForeign[],
-      deletions: [] as TableForeign[]
-   };
-   const originalForeignIDs = originalKeyUsage.value.reduce((acc, curr) => [...acc, curr._antares_id], []);
-   const localForeignIDs = localKeyUsage.value.reduce((acc, curr) => [...acc, curr._antares_id], []);
-
-   // Foreigns Additions
-   foreignChanges.additions = localKeyUsage.value.filter(foreign => !originalForeignIDs.includes(foreign._antares_id));
-
-   // Foreigns Changes
-   originalKeyUsage.value.forEach(originalForeign => {
-      const lI = localKeyUsage.value.findIndex(localForeign => localForeign._antares_id === originalForeign._antares_id);
-      if (JSON.stringify(originalForeign) !== JSON.stringify(localKeyUsage.value[lI])) {
-         if (localKeyUsage.value[lI]) {
-            foreignChanges.changes.push({
-               ...localKeyUsage.value[lI],
-               oldName: originalForeign.constraintName
-            });
-         }
-      }
-   });
-
-   // Foreigns Deletions
-   foreignChanges.deletions = originalKeyUsage.value.filter(foreign => !localForeignIDs.includes(foreign._antares_id));
+   const { foreigns, ...foreignChanges } = diffTableForeigns(originalKeyUsage.value, localKeyUsage.value);
 
    // CHECKS
    const checkChanges = {
@@ -614,7 +589,7 @@ const saveChanges = async () => {
       tableStructure: {
          name: localOptions.value.name,
          fields: localFields.value,
-         foreigns: localKeyUsage.value,
+         foreigns,
          indexes: localIndexes.value
       },
       additions,
@@ -734,9 +709,11 @@ const duplicateField = (uid: string) => {
 
 const removeField = (uid: string) => {
    localFields.value = localFields.value.filter(field => field._antares_id !== uid);
-   localKeyUsage.value = localKeyUsage.value.filter(fk =>// Clear foreign keys
-      localFields.value.some(field => field.name === fk.field)
-   );
+   // Clear foreign keys, with all of their columns
+   const removedKeys = localKeyUsage.value
+      .filter(fk => !localFields.value.some(field => field.name === fk.field))
+      .map(fk => fk.constraintName);
+   localKeyUsage.value = localKeyUsage.value.filter(fk => !removedKeys.includes(fk.constraintName));
    localIndexes.value = localIndexes.value.filter(index =>// Clear indexes
       localFields.value.some(field =>
          index.fields.includes(field.name)

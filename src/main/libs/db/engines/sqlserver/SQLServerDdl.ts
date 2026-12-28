@@ -1,7 +1,7 @@
 import dataTypes from 'common/data-types/sqlserver';
 import * as antares from 'common/interfaces/antares';
 
-import { DdlGenerator, groupForeigns } from '../../core/DdlGenerator';
+import { DdlGenerator, droppedForeigns, groupForeigns } from '../../core/DdlGenerator';
 import { SQLServerDialect } from './SQLServerDialect';
 
 /** A column as it is in the database before an ALTER TABLE (from getTableColumns) */
@@ -205,7 +205,7 @@ export class SQLServerDdl extends DdlGenerator {
       let defaults = 0;
 
       // Constraints that go away or change
-      [...foreignChanges.deletions.map(f => f.constraintName), ...foreignChanges.changes.map(f => f.oldName)]
+      droppedForeigns([...foreignChanges.deletions, ...foreignChanges.changes])
          .forEach(name => statements.push(`ALTER TABLE ${ref} DROP CONSTRAINT ${this._q(name)}`));
       [...checkChanges.deletions.map(c => c.name), ...checkChanges.changes.map(c => c.oldName ?? c.name)]
          .forEach(name => statements.push(`ALTER TABLE ${ref} DROP CONSTRAINT ${this._q(name)}`));
@@ -281,8 +281,8 @@ export class SQLServerDdl extends DdlGenerator {
       });
       [...checkChanges.additions, ...checkChanges.changes]
          .forEach(check => statements.push(`ALTER TABLE ${ref} ADD CONSTRAINT ${this._q(check.name)} CHECK (${check.clause})`));
-      [...foreignChanges.additions, ...foreignChanges.changes]
-         .forEach(foreign => statements.push(`ALTER TABLE ${ref} ADD ${this._foreignSql(schema, [foreign])}`));
+      groupForeigns([...foreignChanges.additions, ...foreignChanges.changes])
+         .forEach(group => statements.push(`ALTER TABLE ${ref} ADD ${this._foreignSql(schema, group)}`));
 
       if (options.comment != null) statements.push(this.comment(schema, table, null, options.comment));
       if (options.name && options.name !== table)

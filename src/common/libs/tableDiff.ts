@@ -1,4 +1,4 @@
-import { TableField } from 'common/interfaces/antares';
+import { TableField, TableForeign } from 'common/interfaces/antares';
 
 /** Column properties that are part of a column definition and editable from the UI */
 const DEFINITION_KEYS: (keyof TableField)[] = [
@@ -124,4 +124,60 @@ export const diffTableFields = (originalFields: TableField[], localFields: Table
    const deletions = originalFields.filter(field => !localIds.has(field._antares_id));
 
    return { additions, changes, deletions };
+};
+
+/** What belongs to a whole foreign key, not to one of its columns */
+const FOREIGN_KEYS = ['constraintName', 'refSchema', 'refTable', 'onUpdate', 'onDelete'] as const;
+
+/**
+ * Compares the original and the edited foreign keys of a table: one row for each column, matched by `_antares_id`.
+ *
+ * A key can only be dropped and created again, so one that changes is in `changes` with all of its rows, also if only
+ * one of them was edited. What belongs to the whole key is taken from the row where it was edited.
+ * A new row with the name of an existing key is one more column of it.
+ *
+ * `foreigns`: the edited rows, with the same values of the changes.
+ */
+export const diffTableForeigns = (originalForeigns: TableForeign[], localForeigns: TableForeign[]) => {
+   const originalById = new Map(originalForeigns.map(foreign => [foreign._antares_id, foreign]));
+   const originalNames = new Set(originalForeigns.map(({ constraintName }) => constraintName));
+   /** Original name of the key of a row, `undefined` for a new key */
+   const ownerOf = (foreign: TableForeign) => originalById.get(foreign._antares_id)?.constraintName ??
+      (originalNames.has(foreign.constraintName) ? foreign.constraintName : undefined);
+
+   const edited = new Map<TableForeign, TableForeign>();
+   const changes: TableForeign[] = [];
+   const deletions: TableForeign[] = [];
+
+   for (const name of originalNames) {
+      const originals = originalForeigns.filter(({ constraintName }) => constraintName === name);
+      const rows = localForeigns.filter(foreign => ownerOf(foreign) === name);
+
+      if (!rows.length) {
+         deletions.push(...originals);
+         continue;
+      }
+
+      const isChanged = rows.length !== originals.length ||
+         rows.some(row => JSON.stringify(row) !== JSON.stringify(originalById.get(row._antares_id)));
+      if (!isChanged) continue;
+
+      const kept = rows.filter(row => originalById.has(row._antares_id));
+      const sources = kept.length ? kept : rows;
+      const common = Object.fromEntries(FOREIGN_KEYS.map(key =>
+         [key, (sources.find(row => row[key] !== originals[0][key]) ?? sources[0])[key]]));
+
+      rows.forEach(row => {
+         const change = { ...row, ...common };
+         edited.set(row, change);
+         changes.push({ ...change, oldName: name });
+      });
+   }
+
+   return {
+      foreigns: localForeigns.map(foreign => edited.get(foreign) ?? foreign),
+      additions: localForeigns.filter(foreign => ownerOf(foreign) === undefined),
+      changes,
+      deletions
+   };
 };

@@ -400,6 +400,7 @@ const getRefFields = async () => {
 };
 
 const reloadRefFields = () => {
+   selectedForeignObj.value.refSchema = props.schema; // The tables in the list are the ones of this schema
    selectedForeignObj.value.refField = '';
    getRefFields();
 };

@@ -1,5 +1,6 @@
 /** Foreign keys on two columns: read once per column, and created as one constraint */
 import { CreateTableParams, TableField, TableForeign } from 'common/interfaces/antares';
+import { diffTableForeigns } from 'common/libs/tableDiff';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { getTestEngines } from './helpers/engines';
@@ -88,6 +89,54 @@ for (const engine of getTestEngines()) {
             options: {}
          });
          expect(await pairs()).toEqual([`ParentShop -> ${parent}.Shop`, `ParentNr -> ${parent}.Nr`]);
+      });
+
+      describe('edited in a table', () => {
+         const editKeys = async (edit: (rows: TableForeign[]) => TableForeign[]) => {
+            const [fields, current] = [await client.getTableColumns({ schema, table: child }), await client.getKeyUsage({ schema, table: child })];
+            const saved = (current as TableForeign[]).map((row, i) => ({ ...row, _antares_id: `key${i}` }));
+            const { foreigns, ...foreignChanges } = diffTableForeigns(saved, edit(saved.map(row => ({ ...row }))));
+            const none = { additions: [], changes: [], deletions: [] } as never;
+            await client.alterTable({
+               schema,
+               table: child,
+               additions: [],
+               changes: [],
+               deletions: [],
+               tableStructure: { name: child, fields, foreigns, indexes: [{ name: 'It_ck_child_pk', type: 'PRIMARY', fields: ['Id'] }] },
+               indexChanges: none,
+               foreignChanges,
+               checkChanges: none,
+               options: {}
+            });
+         };
+         const keys = async () => (await client.getKeyUsage({ schema, table: child }) as TableForeign[])
+            .map(key => [key.constraintName, key.field, key.refField, key.onDelete]);
+         // DuckDB has no actions, and like SQLite it doesn't keep the names
+         const hasNames = !['sqlite', 'duckdb'].includes(engine.name);
+         const expectPair = async (name: string, onDelete: string) => {
+            const rows = await keys();
+            expect(rows.map(([, field, refField]) => [field, refField])).toEqual([['ParentShop', 'Shop'], ['ParentNr', 'Nr']]);
+            expect(new Set(rows.map(([constraint]) => constraint)).size).toBe(1);
+            if (hasNames) expect(rows[0][0]).toBe(name);
+            if (engine.name !== 'duckdb') expect(rows.map(row => row[3])).toEqual([onDelete, onDelete]);
+         };
+
+         it('change with all of their columns, from any of them', async () => {
+            const [onDelete, name] = [engine.name === 'duckdb' ? 'NO ACTION' : 'CASCADE', 'It_ck_fk2'];
+            await editKeys(([first, second]) => [first, { ...second, onDelete, constraintName: name }]);
+            await expectPair(name, onDelete);
+         });
+
+         it('are removed', async () => {
+            await editKeys(() => []);
+            expect(await keys()).toEqual([]);
+         });
+
+         it('are added as one constraint', async () => {
+            await editKeys(() => [foreign('ParentShop', 'Shop'), foreign('ParentNr', 'Nr')].map((row, i) => ({ ...row, _antares_id: `new${i}` })));
+            await expectPair('It_ck_fk', (await keys())[0][3]);
+         });
       });
    });
 }

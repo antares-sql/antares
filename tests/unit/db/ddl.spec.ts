@@ -13,6 +13,7 @@ import { FirebirdDdl } from '../../../src/main/libs/db/engines/firebird/Firebird
 import { MySQLDdl } from '../../../src/main/libs/db/engines/mysql/MySQLDdl';
 import { PostgreSQLDdl } from '../../../src/main/libs/db/engines/postgresql/PostgreSQLDdl';
 import { SQLiteDdl } from '../../../src/main/libs/db/engines/sqlite/SQLiteDdl';
+import { SQLServerDdl } from '../../../src/main/libs/db/engines/sqlserver/SQLServerDdl';
 import { buildFixtures, engineTypes } from '../clients/fixtures';
 import { captureRaw, normalizeSql } from '../helpers/captureSql';
 
@@ -232,5 +233,52 @@ describe('generated columns', () => {
          expect(sql).toContain('ALTER COLUMN "total" TYPE INTEGER COMPUTED BY (a * 3)');
          expect(sql).not.toContain('NOT NULL');
       });
+   });
+});
+
+const alterEngines: [string, () => Any, string, string][] = [
+   ['MySQL', () => new MySQLDdl(), '`', '`'],
+   ['PostgreSQL', () => new PostgreSQLDdl(), '"', '"'],
+   ['Firebird', () => new FirebirdDdl(), '"', '"'],
+   ['SQL Server', () => new SQLServerDdl(), '[', ']']
+];
+
+describe.each(alterEngines)('%s foreign keys on several columns', (engine, createDdl, open, close) => {
+   const none = { additions: [] as Any[], changes: [] as Any[], deletions: [] as Any[] };
+   const q = (...names: string[]) => names.map(name => `${open}${name}${close}`).join(', ');
+   const row = (field: string, refField: string, refSchema = 's') =>
+      ({ constraintName: 'fk', oldName: 'old_fk', table: 't', field, refSchema, refTable: 'p', refField, onUpdate: 'CASCADE', onDelete: 'CASCADE' });
+   const alter = (foreignChanges: Any) => normalizeSql(createDdl().alterTable({
+      schema: 's',
+      table: 't',
+      ...none,
+      tableStructure: { name: 't', fields: [], foreigns: [], indexes: [] },
+      indexChanges: none,
+      foreignChanges: { ...none, ...foreignChanges },
+      checkChanges: none,
+      options: {}
+   }));
+   const pair = [row('Shop', 'P Shop'), row('Nr', 'P Nr')];
+   const count = (sql: string, text: string) => sql.split(text).length - 1;
+
+   it.each(['additions', 'changes'])('writes one constraint for %s', kind => {
+      const sql = alter({ [kind]: pair });
+      expect(count(sql, 'FOREIGN KEY (')).toBe(1);
+      expect(sql).toContain(`FOREIGN KEY (${q('Shop', 'Nr')}) REFERENCES`);
+      expect(sql).toContain(`(${q('P Shop', 'P Nr')})`);
+      expect(count(sql, q('old_fk'))).toBe(kind === 'changes' ? 1 : 0);
+   });
+
+   it('writes no empty statement when only a key is added', () => {
+      expect(count(alter({ additions: pair }), 'ALTER TABLE')).toBe(1);
+   });
+
+   it('drops the constraint once', () => {
+      expect(count(alter({ deletions: pair }), 'DROP ')).toBe(1);
+   });
+
+   it.runIf(engine !== 'Firebird')('references a table of another schema', () => {
+      for (const kind of ['additions', 'changes'])
+         expect(alter({ [kind]: [row('Shop', 'Id', 'other')] })).toContain(`REFERENCES ${q('other')}.${q('p')} (${q('Id')})`);
    });
 });
