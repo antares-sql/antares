@@ -2,7 +2,7 @@ import * as antares from 'common/interfaces/antares';
 import { ExplainParams, QueryPlan } from 'common/interfaces/explain';
 import { parsePostgreSQLPlan } from 'common/libs/explain/postgresql';
 import { pgTypeIdentifier } from 'common/libs/pgIdentifiers';
-import { removeComments } from 'common/libs/sqlUtils';
+import { removeOuterComments } from 'common/libs/sqlUtils';
 import { pgVersionFromNum } from 'common/libs/versionUtils';
 import * as pg from 'pg';
 import QueryStream = require('pg-query-stream');
@@ -1567,7 +1567,7 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
       };
 
       if (!args.comments)
-         sql = removeComments(sql, 'pg');
+         sql = removeOuterComments(sql, 'pg');
 
       const resultsArr: antares.QueryResult[] = [];
       let paramsArr = [];

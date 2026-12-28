@@ -122,6 +122,25 @@ export function removeComments (sql: string, dbType: ClientCode = 'pg'): string 
    }).join('');
 }
 
+/** Definitions that the server keeps as they are written, comments included. After the commands that change the terminator */
+const MODULE_START = /^\s*(?:(?:DELIMITER\s+\S+|SET\s+TERM\s+\S+\s*\S+)\s+)*(?:CREATE|ALTER|RECREATE)\b[^;(]*?\b(?:VIEW|PROC|PROCEDURE|FUNCTION|TRIGGER|EVENT|PACKAGE)\b/i;
+
+/** The script to run without its comments, but the ones inside views, routines and triggers: they are part of the definition */
+export function removeOuterComments (sql: string, dbType: ClientCode): string {
+   const { ends } = splitStatements(sql, dbType, { final: true });
+   if (ends[ends.length - 1] !== sql.length) ends.push(sql.length);
+
+   let start = 0;
+   return ends.map(end => {
+      const text = sql.slice(start, end);
+      start = end;
+      const code = removeComments(text, dbType);
+      if (!MODULE_START.test(code)) return code;
+      const first = scanSql(text, dbType).find(segment => segment.type === 'code' && /\b(?:CREATE|ALTER|RECREATE)\b/i.test(text.slice(segment.start, segment.end)));
+      return removeComments(text.slice(0, first.start), dbType) + text.slice(first.start);
+   }).join('');
+}
+
 /** Statements whose body can contain semicolons inside BEGIN ... END blocks */
 const ROUTINE_START = /^\s*(?:CREATE|ALTER|RECREATE)\b[\s\S]*?\b(?:PROCEDURE|FUNCTION|TRIGGER|EVENT|PACKAGE)\b|^\s*EXECUTE\s+BLOCK\b/i;
 /** END of a MySQL flow control statement: its opening keyword is not counted */

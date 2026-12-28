@@ -6,7 +6,7 @@ import { DataSummary } from 'common/interfaces/dataSummary';
 import { ExplainParams, QueryPlan } from 'common/interfaces/explain';
 import { LoadExtensionParams, SavedExtension, ServerExtension } from 'common/interfaces/extensions';
 import { parseDuckDBPlan } from 'common/libs/explain/duckdb';
-import { removeComments } from 'common/libs/sqlUtils';
+import { removeComments, removeOuterComments } from 'common/libs/sqlUtils';
 import { uidGen } from 'common/libs/uidGen';
 import { existsSync } from 'fs';
 
@@ -1165,7 +1165,7 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
       };
 
       if (!args.comments)
-         sql = removeComments(sql, 'duckdb');
+         sql = removeOuterComments(sql, 'duckdb');
 
       const queries = (args.split ? this._querySplitter(sql, 'duckdb') : [sql]).filter(query => query.trim());
       const resultsArr: antares.QueryResult[] = [];

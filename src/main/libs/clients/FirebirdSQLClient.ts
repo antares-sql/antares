@@ -2,7 +2,7 @@ import { FLOAT, NUMBER } from 'common/fieldTypes';
 import * as antares from 'common/interfaces/antares';
 import { ExplainParams, QueryPlan } from 'common/interfaces/explain';
 import { parseFirebirdPlan } from 'common/libs/explain/firebird';
-import { removeComments } from 'common/libs/sqlUtils';
+import { removeOuterComments } from 'common/libs/sqlUtils';
 import * as firebird from 'node-firebird';
 import * as path from 'path';
 
@@ -1052,7 +1052,7 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
       };
 
       if (!args.comments)
-         sql = removeComments(sql, 'firebird');
+         sql = removeOuterComments(sql, 'firebird');
 
       const resultsArr = [];
       let paramsArr = [];

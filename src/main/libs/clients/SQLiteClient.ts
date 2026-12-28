@@ -4,7 +4,7 @@ import * as antares from 'common/interfaces/antares';
 import { AttachDatabaseParams, AttachedDatabase } from 'common/interfaces/attachedDatabases';
 import { ExplainParams, QueryPlan } from 'common/interfaces/explain';
 import { parseSQLitePlan, SQLitePlanRow } from 'common/libs/explain/sqlite';
-import { removeComments } from 'common/libs/sqlUtils';
+import { removeOuterComments } from 'common/libs/sqlUtils';
 import * as fs from 'fs';
 
 import { batchRows } from '../db/core/batchRows';
@@ -662,7 +662,7 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
       };
 
       if (!args.comments)
-         sql = removeComments(sql, 'sqlite');
+         sql = removeOuterComments(sql, 'sqlite');
 
       const resultsArr = [];
       let paramsArr = [];

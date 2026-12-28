@@ -3,7 +3,7 @@ import * as antares from 'common/interfaces/antares';
 import { ExplainParams, QueryPlan } from 'common/interfaces/explain';
 import { parseMySQLJsonPlan } from 'common/libs/explain/mysql';
 import { parseMySQLTreePlan } from 'common/libs/explain/mysqlTree';
-import { removeComments } from 'common/libs/sqlUtils';
+import { removeOuterComments } from 'common/libs/sqlUtils';
 import * as mysql from 'mysql2/promise';
 
 import EncodingToCharset = require('../../../../node_modules/mysql2/lib/constants/encoding_charset.js');
@@ -1325,7 +1325,7 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
       };
 
       if (!args.comments)
-         sql = removeComments(sql, 'mysql');
+         sql = removeOuterComments(sql, 'mysql');
 
       const resultsArr: antares.QueryResult[] = [];
       let paramsArr = [];

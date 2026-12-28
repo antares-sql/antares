@@ -1,7 +1,7 @@
 import * as antares from 'common/interfaces/antares';
 import { ExplainParams, QueryPlan } from 'common/interfaces/explain';
 import { parseSQLServerPlan } from 'common/libs/explain/sqlserver';
-import { removeComments } from 'common/libs/sqlUtils';
+import { removeOuterComments } from 'common/libs/sqlUtils';
 import { groupTableIndexes } from 'common/libs/tableIndexes';
 import sql = require('mssql');
 
@@ -1068,13 +1068,15 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
       };
 
       if (!args.comments)
-         query = removeComments(query, 'mssql');
+         query = removeOuterComments(query, 'mssql');
 
       // T-SQL is split into batches on GO lines: a batch can return several result sets
       const batches = args.split ? this._querySplitter(query, 'mssql') : [query];
       const resultsArr: antares.QueryResult[] = [];
+      // The pool can give a connection to each batch: a transaction needs always the same one. Closing it undoes what was not committed
+      const session = args.autocommit && batches.length > 1 && batches.some(batch => /\bBEGIN\s+TRAN/i.test(batch)) ? await this._connections.createConnection() : null;
       const lease = await this._connections.acquire(args);
-      const pool = lease.connection;
+      const pool = session ?? lease.connection;
 
       // Statements of the script, to tell where it stopped if one fails
       const statementCount = batches.filter(statement => statement.trim()).length;
@@ -1156,6 +1158,7 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
       }
       finally {
          lease.release();
+         await session?.close();
       }
 
       const result = resultsArr.length === 1 ? resultsArr[0] : resultsArr;

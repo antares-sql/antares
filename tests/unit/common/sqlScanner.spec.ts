@@ -1,4 +1,4 @@
-import { querySplitter, removeComments, splitStatements, statementOfResult } from 'common/libs/sqlScanner';
+import { querySplitter, removeComments, removeOuterComments, splitStatements, statementOfResult } from 'common/libs/sqlScanner';
 import { describe, expect, it } from 'vitest';
 
 describe('querySplitter', () => {
@@ -139,6 +139,27 @@ describe('removeComments', () => {
    it('keeps comments inside PostgreSQL dollar quotes', () => {
       const body = '$$ BEGIN -- keep\n RETURN 1; /* keep */ END; $$';
       expect(removeComments(`SELECT ${body} -- drop`, 'pg')).toBe(`SELECT ${body} `);
+   });
+});
+
+describe('removeOuterComments', () => {
+   it('keeps the comments inside the definitions that the server saves', () => {
+      const routine = 'CREATE DEFINER=`a`@`b` PROCEDURE p () BEGIN\n   -- keep; this\n   SELECT 1; /* and this */\nEND;';
+      expect(removeOuterComments(`-- first\nSELECT 1 -- one\n;\n# before\n${routine}\nSELECT 2; -- last`, 'mysql'))
+         .toBe(`\nSELECT 1 \n;\n\n${routine}\nSELECT 2; `);
+   });
+   it('works with the commands of the scripts', () => {
+      const trigger = 'CREATE TRIGGER t BEFORE INSERT ON a FOR EACH ROW BEGIN\n   SET @a = 1; -- keep\nEND';
+      expect(querySplitter(removeOuterComments(`DELIMITER ;;\n-- drop\n${trigger}\n;;\nDELIMITER ;\nSELECT 1; -- drop`, 'mysql'), 'mysql')).toEqual([trigger, 'SELECT 1;']);
+      const procedure = 'CREATE OR ALTER PROC p AS\n-- keep\nSELECT 1 /* keep */';
+      expect(querySplitter(removeOuterComments(`-- drop\nSELECT 1\nGO\n${procedure}\nGO\n`, 'mssql'), 'mssql').map(text => text.trim())).toEqual(['SELECT 1', procedure]);
+      const firebird = 'CREATE PROCEDURE p AS BEGIN\n   -- keep\n   SUSPEND; END';
+      expect(querySplitter(removeOuterComments(`SET TERM ^ ;\n${firebird}^\nSET TERM ; ^`, 'firebird'), 'firebird')).toEqual([firebird]);
+   });
+   it('leaves the other statements without comments, and a script without statements empty', () => {
+      expect(removeOuterComments('CREATE TABLE t (a INT /* view */)', 'pg')).toBe('CREATE TABLE t (a INT  )');
+      expect(removeOuterComments('-- only this', 'pg')).toBe('');
+      expect(removeOuterComments('SELECT 1 -- a', 'pg')).toBe('SELECT 1 ');
    });
 });
 

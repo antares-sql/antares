@@ -46,6 +46,25 @@ for (const engine of getTestEngines()) {
          expect(String(error)).toMatch(/it_missing_table/i);
       });
 
+      if (['pg', 'mssql'].includes(engine.name)) {
+         it('undoes the transaction of the script, and the connection can still be used', async () => {
+            const [begin, id] = engine.name === 'pg' ? ['BEGIN', 'txid_current()'] : ['SET XACT_ABORT ON; BEGIN TRANSACTION', '@@TRANCOUNT'];
+            const pooled = await engine.connect({ poolSize: 3 });
+            try {
+               const table = `${engine.schema}.it_rolled_back`;
+               for (let i = 0; i < 4; i++)
+                  await expect(pooled.raw(script([begin, `CREATE TABLE ${table} (id int)`, 'SELECT * FROM it_missing_table']), { autocommit: true, tabUid: 'x' })).rejects.toThrow('it_missing_table');
+               for (let i = 0; i < 4; i++) await pooled.raw(`SELECT ${id} AS n`);
+               await expect(pooled.raw(`SELECT * FROM ${table}`)).rejects.toThrow('it_rolled_back');
+               await pooled.raw(script([begin, `CREATE TABLE ${table} (id int)`, engine.name === 'pg' ? 'COMMIT' : 'COMMIT TRANSACTION']), { autocommit: true, tabUid: 'x' });
+               await pooled.raw(`DROP TABLE ${table}`);
+            }
+            finally {
+               await pooled.destroy();
+            }
+         });
+      }
+
       const failure = async (sql: string) => {
          try {
             await client.raw(sql, { schema: engine.schema });

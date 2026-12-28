@@ -153,9 +153,19 @@ export class PostgreSQLConnections {
       const endRun = args.tabUid && this.isPool ? this._running.start(args.tabUid, this.serverId(connection)) : undefined;
 
       return createLease(connection, () => {
-         if (fromPool) (connection as pg.PoolClient).release();
+         if (fromPool) this.giveBack(connection as pg.PoolClient);
          endRun?.();
       });
+   }
+
+   /** A failed script with a transaction leaves it aborted: on that client any other query would fail */
+   private giveBack (client: pg.PoolClient) {
+      if (client.getTransactionStatus() === 'I') {
+         client.release();
+         return;
+      }
+      // The status after an error can arrive later than the error: a query tells it for sure
+      client.query('SELECT 1').catch(() => client.query('ROLLBACK')).then(() => client.release(), err => client.release(err));
    }
 
    /** PID of the backend */

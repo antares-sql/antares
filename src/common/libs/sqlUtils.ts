@@ -9,7 +9,7 @@ import customizations from '../customizations';
 import { getArrayDepth } from './getArrayDepth';
 import hexToBinary, { HexChar } from './hexToBinary';
 
-export { querySplitter, removeComments } from './sqlScanner';
+export { querySplitter, removeComments, removeOuterComments } from './sqlScanner';
 
 /**
  * Escapes a string for safe use in SQL queries.
