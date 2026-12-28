@@ -10,7 +10,7 @@
             >*</span>
          </div>
          <div class="insert-rows__type">
-            <span :class="columnTypeClass(field.type)">{{ field.type }}{{ fieldLength ? `(${fieldLength})` : '' }}</span>
+            <span :class="columnTypeClass(field.type)">{{ field.type }}{{ fieldLength ? `(${shownLength})` : '' }}</span>
             <span v-if="field.key === 'pri'" class="insert-rows__badge insert-rows__badge--pk">PK</span>
             <span v-if="field.autoIncrement" class="insert-rows__badge">AI</span>
             <span
@@ -113,6 +113,11 @@ const props = defineProps({
 });
 
 const emit = defineEmits(['update:state']);
+
+/** `length` of a DECIMAL can count its bytes or digits as the server likes: written as in its declaration */
+const shownLength = computed(() => props.field.numScale
+   ? `${props.field.numPrecision || props.fieldLength}, ${props.field.numScale}`
+   : props.fieldLength);
 
 const required = computed(() => isRequired(props.field));
 const isDimmed = computed(() => ['default', 'null'].includes(props.state.origin));
