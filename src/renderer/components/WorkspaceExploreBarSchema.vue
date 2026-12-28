@@ -1072,7 +1072,8 @@ defineExpose({ selectSchema, schemaAccordion });
 
   .database-name,
   .misc-name {
-    &:hover {
+    &:hover,
+    &[data-context-open] {
       border-radius: $border-radius;
 
       .schema-size {
@@ -1098,6 +1099,7 @@ defineExpose({ selectSchema, schemaAccordion });
     }
 
     &:hover,
+    &[data-context-open],
     &.selected {
       border-radius: $border-radius;
     }

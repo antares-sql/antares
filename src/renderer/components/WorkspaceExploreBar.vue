@@ -747,6 +747,23 @@ const closeMiscFolderContext = () => {
    isMiscFolderContext.value = false;
 };
 
+/** Event of the open context menu, whatever its kind */
+const openContextEvent = computed<MouseEvent>(() => {
+   if (isDatabaseContext.value) return databaseContextEvent.value;
+   if (isTableContext.value) return tableContextEvent.value;
+   if (isMiscContext.value || isMiscFolderContext.value) return miscContextEvent.value;
+   return null;
+});
+
+// The element a menu is open on keeps the look of its hover, also under the dialogs opened from the menu.
+// An attribute and not a class: Vue would remove it when it updates the classes of the element
+watch(openContextEvent, (event, _, onCleanup) => {
+   const element = (event?.target as HTMLElement)?.closest('[data-tree-item], summary');
+   if (!element) return;
+   element.setAttribute('data-context-open', '');
+   onCleanup(() => element.removeAttribute('data-context-open'));
+});
+
 const deleteTable = async (payload: { schema: string; table: { name: string; type: string }; event: PointerEvent }) => {
    closeTableContext();
 

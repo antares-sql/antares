@@ -250,7 +250,8 @@
 
         .database-name,
         .misc-name {
-          &:hover {
+          &:hover,
+          &[data-context-open] {
             color: var(--text);
             background: var(--bg-panel-hover);
           }
@@ -265,9 +266,16 @@
 
         .menu-item {
           &:hover,
+          &[data-context-open],
           &.selected {
             color: var(--text);
             background: var(--bg-hover);
+          }
+
+          // As the hover of the link, which adds its background to the one of the row
+          &[data-context-open] > a.table-name {
+            color: inherit;
+            background: inherit;
           }
         }
       }
