@@ -3,6 +3,7 @@ import { CopySchemaParams, CopySchemaResponse, PreviewCopyParams, PreviewCopyPro
 import { ExplainParams, QueryPlan } from 'common/interfaces/explain';
 import { ExportConversion, ExportOptions } from 'common/interfaces/exporter';
 import { ImportOptions, ScriptFileSchemas } from 'common/interfaces/importer';
+import { CompareSchemasParams, CompareSchemasProgress, CompareSchemasResponse } from 'common/interfaces/schemaDiff';
 import { ipcRenderer } from 'electron';
 
 import { unproxify } from '../libs/unproxify';
@@ -150,6 +151,24 @@ export default class {
 
    static cancelPreviewCopy (taskId: string): Promise<IpcResponse> {
       return ipcRenderer.invoke('cancel-preview-copy', taskId);
+   }
+
+   /** Differences between two schemas of the same type, nothing is written. `onProgress`: while it reads each of them */
+   static async compareSchemas (params: CompareSchemasParams, onProgress?: (progress: CompareSchemasProgress) => void): Promise<IpcResponse<CompareSchemasResponse>> {
+      const listener = (_: unknown, progress: CompareSchemasProgress) => {
+         if (progress.taskId === params.taskId) onProgress?.(progress);
+      };
+      ipcRenderer.on('compare-schemas-progress', listener);
+      try {
+         return await ipcRenderer.invoke('compare-schemas', unproxify(params));
+      }
+      finally {
+         ipcRenderer.off('compare-schemas-progress', listener);
+      }
+   }
+
+   static cancelCompareSchemas (taskId: string): Promise<IpcResponse> {
+      return ipcRenderer.invoke('cancel-compare-schemas', taskId);
    }
 
    /** Copies a schema to another connection: with `conflicts` in the answer nothing was written */

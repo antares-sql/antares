@@ -7,6 +7,7 @@ import type { Engine } from '../../EngineRegistry';
 import { createDatabaseFile } from './DuckDBConnections';
 import { DuckDBSchemaReader } from './DuckDBSchemaReader';
 import { DuckDBSchemaWriter } from './DuckDBSchemaWriter';
+import { DuckDBSnapshotReader } from './DuckDBSnapshotReader';
 import { usesSequence } from './sequenceUse';
 
 export const engine: Engine = {
@@ -14,6 +15,7 @@ export const engine: Engine = {
    createExporter: (client, tables, options) => new DuckDBExporter(client as DuckDBClient, tables, options),
    createImporter: async (client, options) => new DuckDBImporter(client as DuckDBClient, options),
    createSchemaReader: client => new DuckDBSchemaReader(client as DuckDBClient),
+   createSnapshotReader: (client, options) => new DuckDBSnapshotReader(client as DuckDBClient, options),
    createSchemaWriter: options => new DuckDBSchemaWriter(options),
    getSharedObjects: async (client, schema) => {
       const { catalog, dialect } = client as DuckDBClient;

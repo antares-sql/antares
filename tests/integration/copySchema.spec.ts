@@ -2,14 +2,12 @@
  * Copy of a schema to another connection of the same type, with the task of the app: nothing is written without the
  * consent of the user, and a copy that doesn't end leaves what was there before.
  */
-import { conflictKey, CopyConflict, CopySchemaParams } from 'common/interfaces/copy';
-import { ExportState } from 'common/interfaces/exporter';
-import { TaskWarning } from 'common/interfaces/tasks';
+import { conflictKey } from 'common/interfaces/copy';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { createTargetSchema, dropEmptySchema, prepareCopy } from '../../src/main/libs/copy/prepareCopy';
-import { createCopyTask } from '../../src/main/workers/transferTask';
+import { createTargetSchema, dropEmptySchema } from '../../src/main/libs/copy/prepareCopy';
 import { createClient } from '../helpers/loadedEngines';
+import { copy } from './helpers/copy';
 import { EngineName, getTestEngines } from './helpers/engines';
 import { openPlace, Place } from './helpers/places';
 
@@ -18,40 +16,6 @@ type Client = any;
 
 const SRC = 'it_copy_src';
 const DST = 'it_copy_dst';
-
-/** The main process and the task of the worker */
-async function copy (source: Place, target: Place, params: Partial<CopySchemaParams> = {}, onMessage?: (type: string, cancel: () => void, payload: ExportState) => void) {
-   const structure = await source.client.getStructure(new Set([source.schema]));
-   const tables = structure.find((s: { name: string }) => s.name === source.schema).tables
-      .filter((t: { type: string }) => t.type === 'table')
-      .map((t: { name: string }) => ({ table: t.name, includeStructure: true, includeContent: true }));
-   const all: CopySchemaParams = {
-      taskId: 'copy',
-      uid: 'src',
-      targetUid: 'dst',
-      schema: source.schema,
-      targetSchema: target.schema,
-      tables,
-      includes: { functions: true, views: true, triggers: true, routines: true, schedulers: true },
-      ...params
-   };
-   const prepared = await prepareCopy(source.client, target.client, all);
-   if ('conflicts' in prepared) return { type: 'conflicts', conflicts: prepared.conflicts, warnings: [] as TaskWarning[] };
-
-   const warnings: TaskWarning[] = [];
-   return await new Promise<{ type: string; error?: string; conflicts?: CopyConflict[]; warnings: TaskWarning[] }>(resolve => {
-      const handler = createCopyTask({
-         send: ({ type, payload }) => {
-            if (type === 'warning') warnings.push(payload);
-            onMessage?.(type, () => handler({ type: 'cancel' }), payload);
-            if (['end', 'cancel', 'error'].includes(type)) resolve({ type, error: type === 'error' ? payload : undefined, warnings });
-         },
-         logError: () => null,
-         onClosed: () => null
-      });
-      handler({ type: 'init', ...prepared.data });
-   });
-}
 
 interface Scenario {
    /** `$` is the schema with the dot, quoted, where the names need it */

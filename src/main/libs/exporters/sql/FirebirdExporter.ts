@@ -4,19 +4,8 @@ import * as firebird from 'node-firebird';
 import { FirebirdSQLClient } from '../../clients/FirebirdSQLClient';
 import { binaryLiteral, textBlobLiteral } from '../../db/engines/firebird/blobLiterals';
 import { dropReferencedTable } from '../../db/engines/firebird/dropReferencedTable';
+import { BLOB_TYPE, FIELD_TYPE_COLUMNS, FieldType, INTEGER_TYPES, triggerEvent, typeSql } from '../../db/engines/firebird/fieldTypes';
 import { DataColumn, NUMERIC_LITERAL, SqlExporter, ValueFormatter } from './SqlExporter';
-
-/** Type of a column, parameter or domain (RDB$FIELDS) */
-interface FieldType {
-   type: number;
-   subType: number | null;
-   length: number | null;
-   charLength: number | null;
-   precision: number | null;
-   scale: number | null;
-   charset: string | null;
-   collation: string | null;
-}
 
 interface ColumnInfo extends FieldType {
    name: string;
@@ -37,38 +26,8 @@ interface TableInfo {
    columns: ColumnInfo[];
 }
 
-const TYPE_NAMES: Record<number, string> = {
-   7: 'SMALLINT',
-   8: 'INTEGER',
-   16: 'BIGINT',
-   26: 'INT128',
-   10: 'FLOAT',
-   11: 'DOUBLE PRECISION',
-   27: 'DOUBLE PRECISION',
-   12: 'DATE',
-   13: 'TIME',
-   35: 'TIMESTAMP',
-   28: 'TIME WITH TIME ZONE',
-   29: 'TIMESTAMP WITH TIME ZONE',
-   23: 'BOOLEAN',
-   24: 'DECFLOAT(16)',
-   25: 'DECFLOAT(34)'
-};
-const INTEGER_TYPES = [7, 8, 16, 26];
-const DEFAULT_PRECISION: Record<number, number> = { 7: 4, 8: 9, 16: 18, 26: 38 };
 const DATETIME_TYPES = [12, 13, 35, 28, 29];
 const TEXT_TYPES = [14, 37, 40];
-const BLOB_TYPE = 261;
-
-/** Columns of a type definition, for queries on RDB$FIELDS aliased f */
-const FIELD_TYPE_COLUMNS = `
-   f.RDB$FIELD_TYPE AS "type",
-   f.RDB$FIELD_SUB_TYPE AS "subType",
-   f.RDB$FIELD_LENGTH AS "length",
-   f.RDB$CHARACTER_LENGTH AS "charLength",
-   f.RDB$FIELD_PRECISION AS "precision",
-   f.RDB$FIELD_SCALE AS "scale",
-   TRIM(cs.RDB$CHARACTER_SET_NAME) AS "charset"`;
 
 /**
  * Firebird dump, a script for isql (and the Antares query editor): PSQL code is written between
@@ -211,7 +170,7 @@ export default class FirebirdExporter extends SqlExporter {
       let sql = this.buildComment('Dump of domains\n------------------------------------------------------------') + '\n\n';
       for (const domain of domains) {
          if (this._isInDestination('domain', domain.name)) continue;
-         sql += `CREATE DOMAIN ${this.quoteName(domain.name)} AS ${this._typeSql(domain)}`;
+         sql += `CREATE DOMAIN ${this.quoteName(domain.name)} AS ${typeSql(domain)}`;
          if (domain.default) sql += ` ${domain.default.trim()}`;
          if (domain.notnull) sql += ' NOT NULL';
          if (domain.check) sql += ` ${domain.check.trim()}`;
@@ -281,31 +240,6 @@ END`]);
       return `${sql}\n`;
    }
 
-   /** SQL type of a column, parameter or domain */
-   private _typeSql (field: FieldType) {
-      const { type, subType, scale, charset } = field;
-
-      if (INTEGER_TYPES.includes(type) && (subType === 1 || subType === 2 || scale < 0))
-         return `${subType === 2 ? 'DECIMAL' : 'NUMERIC'}(${field.precision || DEFAULT_PRECISION[type]}, ${-scale})`;
-
-      if (TYPE_NAMES[type]) return TYPE_NAMES[type];
-
-      const charsetSql = charset ? ` CHARACTER SET ${charset}` : '';
-      const length = field.charLength ?? field.length;
-
-      switch (type) {
-         case 14: return `CHAR(${length})${charsetSql}`;
-         case 37: return `VARCHAR(${length})${charsetSql}`;
-         case 40: return `CSTRING(${length})${charsetSql}`;
-         case BLOB_TYPE:
-            if (subType === 1) return `BLOB SUB_TYPE TEXT${charsetSql}`;
-            if (!subType) return 'BLOB SUB_TYPE BINARY';
-            return `BLOB SUB_TYPE ${subType}`;
-         default:
-            throw new Error(`Unsupported Firebird type: ${type}`);
-      }
-   }
-
    /** COLLATE clause, when the collation is not the default one of the character set */
    private _collateSql (field: { collation: string | null; charset: string | null }) {
       return field.collation && field.collation !== field.charset ? ` COLLATE ${field.collation}` : '';
@@ -368,7 +302,7 @@ END`]);
             definition += ` COMPUTED BY ${/^\s*\(/.test(column.computed) ? column.computed.trim() : `(${column.computed.trim()})`}`;
          else {
             const isDomain = !column.source.startsWith('RDB$');
-            definition += ` ${isDomain ? this.quoteName(column.source) : this._typeSql(column)}`;
+            definition += ` ${isDomain ? this.quoteName(column.source) : typeSql(column)}`;
 
             if (column.identity !== null && column.identity !== undefined && column.generator) {
                const [generator] = await this._query<{ start: number; increment: number }>(
@@ -629,7 +563,7 @@ END`]);
 
       for (const trigger of triggers) {
          if (trigger.table && this._isExcluded(trigger.table)) continue;
-         const event = this._triggerEvent(Number(trigger.type));
+         const event = triggerEvent(Number(trigger.type));
          if (!event || !trigger.source) {
             skipped += `${this.buildComment(`Trigger ${trigger.name} not exported (DDL triggers are not supported)`)}\n`;
             continue;
@@ -643,26 +577,6 @@ END`]);
       }
 
       return skipped + this._psql(statements);
-   }
-
-   /** BEFORE INSERT OR UPDATE, AFTER DELETE, ON CONNECT... from RDB$TRIGGER_TYPE */
-   private _triggerEvent (type: number) {
-      const databaseEvents: Record<number, string> = {
-         8192: 'ON CONNECT',
-         8193: 'ON DISCONNECT',
-         8194: 'ON TRANSACTION START',
-         8195: 'ON TRANSACTION COMMIT',
-         8196: 'ON TRANSACTION ROLLBACK'
-      };
-      if (type >= 8192) return databaseEvents[type] ?? null;
-
-      // DML triggers: (type + 1) holds the phase in bit 0 and up to three events in 2-bit slots
-      const events = [1, 3, 5]
-         .map(shift => ((type + 1) >> shift) & 3)
-         .filter(Boolean)
-         .map(slot => ['', 'INSERT', 'UPDATE', 'DELETE'][slot]);
-
-      return `${type % 2 ? 'BEFORE' : 'AFTER'} ${events.join(' OR ')}`;
    }
 
    /** Procedures: empty ones here (see _extraItemsOrder), the real bodies after the views and triggers */
@@ -724,7 +638,7 @@ END`]);
          else if (!parameter.source.startsWith('RDB$'))
             type = `${parameter.mechanism === 1 ? 'TYPE OF ' : ''}${this.quoteName(parameter.source)}`;
          else
-            type = this._typeSql(parameter) + this._collateSql(parameter);
+            type = typeSql(parameter) + this._collateSql(parameter);
 
          let sql = `${this.quoteName(parameter.name)} ${type}`;
          if (parameter.notnull) sql += ' NOT NULL';

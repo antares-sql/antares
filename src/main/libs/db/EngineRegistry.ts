@@ -6,6 +6,7 @@ import { DatabaseClient } from './core/contracts';
 import type { QueryDialect } from './core/QueryDialect';
 import type { SchemaReader } from './core/SchemaReader';
 import type { SchemaWriter, SchemaWriterOptions } from './core/SchemaWriter';
+import type { SnapshotReader, SnapshotReaderOptions } from './core/SnapshotReader';
 
 /** Implementation of a database engine (engines/<engine>/index.ts) */
 export interface Engine {
@@ -16,6 +17,8 @@ export interface Engine {
    createImporter? (client: DatabaseClient, options: importer.ImportOptions): Promise<antares.Importer>;
    /** Tables of a schema for a copy to another engine */
    createSchemaReader (client: DatabaseClient): SchemaReader;
+   /** Structure of a schema, to compare it with another one */
+   createSnapshotReader (client: DatabaseClient, options: SnapshotReaderOptions): SnapshotReader;
    /** SQL of the tables converted from another engine */
    createSchemaWriter (options: SchemaWriterOptions): SchemaWriter;
    /** Schema of the names without one in a script, where the current schema can't be changed: the user can't choose it */

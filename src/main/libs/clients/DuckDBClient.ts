@@ -103,7 +103,7 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
     * Reads the catalog functions. They go through every attached database, so one that can't be reached anymore would
     * make the connected one unusable too: it's detached.
     */
-   private async _catalogRows<T> (sql: string): Promise<T[]> {
+   async catalogRows<T> (sql: string): Promise<T[]> {
       const hasAttached = this._attached.length > 0;
       try {
          return (await this.raw<antares.QueryResult<T>>(sql)).rows;
@@ -285,7 +285,7 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
       if (!schemas.size || [...schemas].some(schema => this._dialect.attachedSchemas.has(schema)))
          await this._refreshAttached();
 
-      const allSchemas = await this._catalogRows<SchemaRow>('SELECT database_name, schema_name FROM duckdb_schemas() ORDER BY database_name, schema_name');
+      const allSchemas = await this.catalogRows<SchemaRow>('SELECT database_name, schema_name FROM duckdb_schemas() ORDER BY database_name, schema_name');
       const local = allSchemas.filter(row => row.database_name === this.catalog).map(row => row.schema_name);
       const typeOf = (catalog: string) => this._attached.find(({ name }) => name === catalog)?.type;
       this._dialect.attachedSchemas = attachedSchemaNames(allSchemas
@@ -299,20 +299,20 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
 
       if (schemas.size) {
          const filter = `(${[...schemas].map(schema => `(${this._inSchema(schema)})`).join(' OR ')})`;
-         tables = await this._catalogRows<TableRow>(`
+         tables = await this.catalogRows<TableRow>(`
             SELECT database_name, schema_name, table_name AS name, 'table' AS type, comment, estimated_size FROM duckdb_tables() WHERE ${filter} AND NOT internal
             UNION ALL
             SELECT database_name, schema_name, view_name, 'view', comment, NULL FROM duckdb_views() WHERE ${filter} AND NOT internal
             ORDER BY name
          `);
-         triggers = await this._catalogRows<TriggerRow>(
+         triggers = await this.catalogRows<TriggerRow>(
             `SELECT database_name, schema_name, trigger_name, table_name FROM duckdb_triggers() WHERE ${filter} ORDER BY table_name, trigger_name`
          );
-         macros = await this._catalogRows<MacroRow>(`
+         macros = await this.catalogRows<MacroRow>(`
             SELECT DISTINCT database_name, schema_name, function_name AS name, function_type = 'table_macro' AS is_table
             FROM duckdb_functions() WHERE ${filter} AND NOT internal AND function_type IN ('macro', 'table_macro') ORDER BY name, is_table
          `);
-         sequences = await this._catalogRows<SchemaRow & { name: string }>(
+         sequences = await this.catalogRows<SchemaRow & { name: string }>(
             `SELECT database_name, schema_name, sequence_name AS name FROM duckdb_sequences() WHERE ${filter} ORDER BY name`
          );
       }
@@ -371,7 +371,7 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
       }
       /* eslint-enable camelcase */
 
-      const rows = await this._catalogRows<ColumnRow>(`
+      const rows = await this.catalogRows<ColumnRow>(`
          SELECT column_name, column_index, data_type, column_default, is_nullable, is_generated, generation_expression, comment
          FROM duckdb_columns() WHERE ${this._inTable({ schema, table })} ORDER BY column_index
       `);
@@ -379,7 +379,7 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
       // The SQL of the tables of a server would be made up by DuckDB
       const isAttached = this._dialect.attachedSchemas.has(schema);
       const [definition] = !isAttached && rows.some(column => column.data_type === 'VARCHAR')
-         ? await this._catalogRows<{ sql: string | null }>(`SELECT sql FROM duckdb_tables() WHERE ${this._inTable({ schema, table })}`)
+         ? await this.catalogRows<{ sql: string | null }>(`SELECT sql FROM duckdb_tables() WHERE ${this._inTable({ schema, table })}`)
          : [];
       const collations = parseCollations(definition?.sql ?? '');
 
@@ -422,12 +422,12 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
    }
 
    async getTableOptions ({ schema, table }: TableRef) {
-      const rows = await this._catalogRows<{ comment: string | null }>(`SELECT comment FROM duckdb_tables() WHERE ${this._inTable({ schema, table })}`);
+      const rows = await this.catalogRows<{ comment: string | null }>(`SELECT comment FROM duckdb_tables() WHERE ${this._inTable({ schema, table })}`);
       return { name: table, comment: rows[0]?.comment ?? '' };
    }
 
    private async _getConstraints (ref: TableRef, type: string): Promise<ConstraintRow[]> {
-      const rows = await this._catalogRows<Record<string, string>>(`
+      const rows = await this.catalogRows<Record<string, string>>(`
          SELECT constraint_name, constraint_type, expression, constraint_text AS sql, referenced_table,
             to_json(constraint_column_names)::VARCHAR AS columns, to_json(referenced_column_names)::VARCHAR AS referenced_columns
          FROM duckdb_constraints() WHERE ${this._inTable(ref)} AND constraint_type = ${this._str(type)} ORDER BY constraint_index
@@ -445,7 +445,7 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
    }
 
    async getTableIndexes (ref: TableRef) {
-      const indexes = await this._catalogRows<{ name: string; unique: boolean; expressions: string }>(`
+      const indexes = await this.catalogRows<{ name: string; unique: boolean; expressions: string }>(`
          SELECT index_name AS name, is_unique AS unique, to_json(expressions::VARCHAR[])::VARCHAR AS expressions
          FROM duckdb_indexes() WHERE ${this._inTable(ref)} ORDER BY index_name
       `);
@@ -571,7 +571,7 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
 
    /** A table referenced by the foreign keys of other tables can't be dropped, so not even rebuilt */
    private async _checkRebuildable ({ schema, table }: TableRef) {
-      const rows = await this._catalogRows<{ name: string }>(`
+      const rows = await this.catalogRows<{ name: string }>(`
          SELECT DISTINCT table_name AS name FROM duckdb_constraints()
          WHERE ${this._inSchema(schema)} AND constraint_type = 'FOREIGN KEY' AND referenced_table = ${this._str(table)} AND table_name <> ${this._str(table)}
          ORDER BY name
@@ -715,7 +715,7 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
    // Views
 
    async getViewInformations ({ schema, view }: { schema: string; view: string }) {
-      const rows = await this._catalogRows<{ sql: string }>(
+      const rows = await this.catalogRows<{ sql: string }>(
          `SELECT sql FROM duckdb_views() WHERE ${this._inSchema(schema)} AND view_name = ${this._str(view)}`
       );
       return rows.map(row => ({ name: view, sql: parseViewSelect(row.sql, view) }))[0];
@@ -727,7 +727,7 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
 
    async alterView ({ view }: { view: antares.AlterViewParams }) {
       const oldName = view.oldName ?? view.name;
-      const rows = await this._catalogRows<{ comment: string | null }>(
+      const rows = await this.catalogRows<{ comment: string | null }>(
          `SELECT comment FROM duckdb_views() WHERE ${this._inSchema(view.schema)} AND view_name = ${this._str(oldName)}`
       );
 
@@ -746,7 +746,7 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
 
    /** Triggers of a schema, with `UPDATE OF columns` in their event */
    async getTriggers (schema: string) {
-      const rows = await this._catalogRows<{ name: string; table: string; activation: string; event: string; columns: string; sql: string }>(`
+      const rows = await this.catalogRows<{ name: string; table: string; activation: string; event: string; columns: string; sql: string }>(`
          SELECT trigger_name AS name, table_name AS table, action_timing AS activation, event_manipulation AS event, to_json(columns)::VARCHAR AS columns, sql
          FROM duckdb_triggers() WHERE ${this._inSchema(schema)} ORDER BY trigger_oid
       `);
@@ -810,7 +810,7 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
 
    /** Macros of a schema in creation order, or the ones with a name */
    async getMacros (schema: string, name?: string): Promise<Macro[]> {
-      const rows = await this._catalogRows<{ name: string; isTable: boolean; comment: string | null; parameters: string; types: string; body: string }>(`
+      const rows = await this.catalogRows<{ name: string; isTable: boolean; comment: string | null; parameters: string; types: string; body: string }>(`
          SELECT function_name AS name, function_type = 'table_macro' AS "isTable", comment, macro_definition AS body,
             to_json(parameters)::VARCHAR AS parameters, to_json(parameter_types)::VARCHAR AS types
          FROM duckdb_functions() WHERE ${this._inSchema(schema)} AND NOT internal AND function_type IN ('macro', 'table_macro')
@@ -821,7 +821,7 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
 
       const params = [...new Set(rows.flatMap(({ parameters }) => (JSON.parse(parameters ?? '[]') as string[])).map(param => param.toLowerCase()))];
       const keywords = params.length
-         ? await this._catalogRows<{ word: string }>(
+         ? await this.catalogRows<{ word: string }>(
             `SELECT keyword_name AS word FROM duckdb_keywords() WHERE keyword_category <> 'unreserved' AND keyword_name IN (${params.map(param => this._str(param)).join(', ')})`
          )
          : [];
@@ -919,7 +919,7 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
 
    /** Columns of any schema with a default that uses the sequence */
    private async _getSequenceUsers (schema: string, sequence: string): Promise<SequenceUser[]> {
-      const rows = await this._catalogRows<SequenceUser>(`
+      const rows = await this.catalogRows<SequenceUser>(`
          SELECT schema_name AS schema, table_name AS table, column_name AS name, column_default AS default
          FROM duckdb_columns() WHERE database_name = ${this._str(this.catalog)} AND NOT internal AND NOT is_generated AND column_default ILIKE '%nextval(%'
          ORDER BY schema_name, table_name, column_index
@@ -928,7 +928,7 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
    }
 
    async getSequenceInformations ({ schema, sequence }: { schema: string; sequence: string }): Promise<antares.SequenceDetails> {
-      const [row] = await this._catalogRows<{ increment: string; min: string; max: string; cycle: boolean; comment: string | null; sql: string }>(`
+      const [row] = await this.catalogRows<{ increment: string; min: string; max: string; cycle: boolean; comment: string | null; sql: string }>(`
          SELECT increment_by::VARCHAR AS increment, min_value::VARCHAR AS min, max_value::VARCHAR AS max, cycle, comment, sql
          FROM duckdb_sequences() WHERE ${this._inSchema(schema)} AND sequence_name = ${this._str(sequence)}
       `);
@@ -985,12 +985,12 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
    }
 
    async syncIdentities ({ schema, table, columns }: { schema: string; table: string; columns: string[] }) {
-      const defaults = await this._catalogRows<{ name: string; default: string }>(`
+      const defaults = await this.catalogRows<{ name: string; default: string }>(`
          SELECT column_name AS name, column_default AS default
          FROM duckdb_columns() WHERE ${this._inSchema(schema)} AND table_name = ${this._str(table)} AND column_default ILIKE '%nextval(%'
       `);
       const sequences = defaults.length
-         ? await this._catalogRows<{ schema: string; name: string }>(`
+         ? await this.catalogRows<{ schema: string; name: string }>(`
             SELECT schema_name AS schema, sequence_name AS name FROM duckdb_sequences() WHERE database_name = ${this._str(this.catalog)}
          `)
          : [];
@@ -998,7 +998,7 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
       for (const column of defaults.filter(column => columns.includes(column.name))) {
          const sequence = sequences.find(sequence => usesSequence(column.default, { catalog: this.catalog, ...sequence }, schema));
          if (!sequence) continue;
-         const [{ top }] = await this._catalogRows<{ top: string | null }>(`
+         const [{ top }] = await this.catalogRows<{ top: string | null }>(`
             SELECT MAX(${this._dialect.quoteIdentifier(column.name)})::VARCHAR AS top FROM ${this._dialect.objectRef(schema, table)}
          `);
          const details = await this.getSequenceInformations({ schema: sequence.schema, sequence: sequence.name });

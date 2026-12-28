@@ -126,40 +126,85 @@ const unquoteIdentifier = (name: string) => {
    return name;
 };
 
-/** Expressions of the generated columns of a CREATE TABLE statement, by column name */
-export function parseGeneratedColumns (statement: string): Record<string, string> {
-   const sql = statement ?? '';
+/** Items of the list in the first parentheses of a statement (columns and constraints), with their quoted texts and comments masked */
+function listItems (sql: string): { text: string; masked: string }[] {
    const masked = maskQuotes(sql);
    const open = masked.indexOf('(');
-   const generated: Record<string, string> = {};
-   if (open === -1) return generated;
+   if (open === -1) return [];
    const close = closingParen(masked, open);
+   const items: { text: string; masked: string }[] = [];
 
-   // Column definitions and table constraints: split on the commas outside parentheses
    let start = open + 1;
    let depth = 0;
    for (let i = open + 1; i <= close; i++) {
       if (masked[i] === '(') depth++;
       else if (masked[i] === ')' && i !== close) depth--;
       else if ((masked[i] === ',' && depth === 0) || i === close) {
-         const item = sql.slice(start, i);
-         const itemMasked = masked.slice(start, i);
-         // AS ( outside the parentheses of the definition (not CAST(x AS ...))
-         const as = /\bAS\s*\(/ig;
-         let match;
-         while ((match = as.exec(itemMasked))) {
-            const before = itemMasked.slice(0, match.index);
-            if ((before.match(/\(/g) || []).length !== (before.match(/\)/g) || []).length) continue;
-            const exprOpen = match.index + match[0].length - 1;
-            // Name: where the definition starts, after comments
-            const name = item.replace(/^(?:\s|--[^\n]*\n?|\/\*[\s\S]*?\*\/)*/, '').match(/^("(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|[^\s(]+)/)[0];
-            generated[unquoteIdentifier(name)] = item.slice(exprOpen + 1, closingParen(itemMasked, exprOpen)).trim();
-            break;
-         }
+         items.push({ text: sql.slice(start, i), masked: masked.slice(start, i) });
          start = i + 1;
       }
    }
+   return items;
+}
 
+/** Name of the column an item defines, after the comments */
+const itemName = (text: string) => unquoteIdentifier(text.replace(/^(?:\s|--[^\n]*\n?|\/\*[\s\S]*?\*\/)*/, '').match(/^("(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|[^\s(]*)/)[0]);
+
+export interface TableDetails {
+   /** By column, only the ones written */
+   collations: Record<string, string>;
+   /** `name` is empty if it was not given */
+   checks: { name: string; clause: string }[];
+   /** When each foreign key is checked, in the order they are written: empty if it's not told */
+   deferrals: string[];
+}
+
+/** What of a CREATE TABLE statement the pragmas don't tell */
+export function parseTableDefinition (statement: string | null): TableDetails {
+   const details: TableDetails = { collations: {}, checks: [], deferrals: [] };
+
+   for (const { text, masked } of listItems(statement ?? '')) {
+      // What is inside the parentheses of the item is not a clause of it
+      let depth = 0;
+      const outside = [...masked].map(char => {
+         if (char === ')') depth--;
+         const shown = depth ? ' ' : char;
+         if (char === '(') depth++;
+         return shown;
+      }).join('');
+
+      const collation = /\bCOLLATE\s*/i.exec(outside);
+      if (collation) details.collations[itemName(text)] = itemName(text.slice(collation.index + 'COLLATE'.length));
+
+      for (const check of outside.matchAll(/\bCHECK\s*\(/gi)) {
+         const open = check.index + check[0].length - 1;
+         const named = new RegExp(`\\bCONSTRAINT\\s+(${IDENT})\\s*$`, 'i').exec(text.slice(0, check.index));
+         details.checks.push({ name: named ? unquoteIdentifier(named[1]) : '', clause: text.slice(open + 1, closingParen(masked, open)).trim() });
+      }
+
+      for (const reference of outside.split(/\bREFERENCES\b/i).slice(1))
+         details.deferrals.push(/\b(?:NOT\s+)?DEFERRABLE\b(?:\s+INITIALLY\s+(?:DEFERRED|IMMEDIATE))?/i.exec(reference)?.[0].replace(/\s+/g, ' ').toUpperCase() ?? '');
+   }
+   return details;
+}
+
+/** Columns and expressions of a CREATE INDEX statement, without their collation and order */
+export const parseIndexParts = (statement: string): string[] =>
+   listItems(statement ?? '').map(({ text }) => text.trim().replace(/\s+(?:ASC|DESC)$/i, '').replace(new RegExp(`\\s+COLLATE\\s+${IDENT}$`, 'i'), '').trim());
+
+/** Expressions of the generated columns of a CREATE TABLE statement, by column name */
+export function parseGeneratedColumns (statement: string): Record<string, string> {
+   const generated: Record<string, string> = {};
+   for (const { text, masked } of listItems(statement ?? '')) {
+      // AS ( outside the parentheses of the definition (not CAST(x AS ...))
+      for (const as of masked.matchAll(/\bAS\s*\(/ig)) {
+         const before = masked.slice(0, as.index);
+         if ((before.match(/\(/g) || []).length !== (before.match(/\)/g) || []).length) continue;
+         const open = as.index + as[0].length - 1;
+         generated[itemName(text)] = text.slice(open + 1, closingParen(masked, open)).trim();
+         break;
+      }
+   }
    return generated;
 }
 
