@@ -197,48 +197,37 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
       if (busy) return busy;
 
       const { dialect } = connections[params.uid];
+      type Row = Record<string, unknown>;
+      const keyOf = (row: Row) => row[Object.keys(row)[0].includes('.') ? `${params.table}.${params.primary}` : params.primary];
+      // A NULL in a unique key finds no row: those are found by all their values, as without a key
+      const hasKey = (row: Row) => !!params.primary && keyOf(row) !== null && keyOf(row) !== undefined;
+      const byKey: Row[] = params.rows.filter(hasKey);
+      const byValues: Row[] = params.rows.filter((row: Row) => !hasKey(row));
 
-      if (params.primary) {
-         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-         const idString = params.rows.map((row: Record<string, any>) => {
-            const fieldName = Object.keys(row)[0].includes('.') ? `${params.table}.${params.primary}` : params.primary;
-
-            return rowValueLiteral(dialect, row[fieldName]);
-         }).join(',');
-
-         try {
-            const result: unknown = await connections[params.uid]
+      try {
+         let result: unknown = [];
+         if (byKey.length) {
+            result = await connections[params.uid]
                .schema(params.schema)
                .delete(params.table)
-               .where({ [params.primary]: `IN (${idString})` })
-               .limit(params.rows.length)
+               .where({ [params.primary]: `IN (${byKey.map(row => rowValueLiteral(dialect, keyOf(row))).join(',')})` })
+               .limit(byKey.length)
                .run();
+         }
 
-            return { status: 'success', response: result };
+         for (const row of byValues) {
+            await connections[params.uid]
+               .schema(params.schema)
+               .delete(params.table)
+               .where(Object.fromEntries(Object.entries(row).map(([key, value]) => [key, rowValueCondition(dialect, value)])))
+               .limit(1)
+               .run();
          }
-         catch (err) {
-            return { status: 'error', response: err.toString() };
-         }
+
+         return { status: 'success', response: result };
       }
-      else {
-         try {
-            for (const row of params.rows) {
-               for (const key in row)
-                  row[key] = rowValueCondition(dialect, row[key]);
-
-               await connections[params.uid]
-                  .schema(params.schema)
-                  .delete(params.table)
-                  .where(row)
-                  .limit(1)
-                  .run();
-            }
-
-            return { status: 'success', response: [] };
-         }
-         catch (err) {
-            return { status: 'error', response: err.toString() };
-         }
+      catch (err) {
+         return { status: 'error', response: err.toString() };
       }
    });
 
