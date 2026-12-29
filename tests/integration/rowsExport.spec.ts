@@ -40,6 +40,16 @@ const datesWithFraction: Record<EngineName, string[]> = {
    duckdb: ['TIMESTAMP']
 };
 
+const ZONED_TABLE = 'it_rows_zoned';
+/** Types whose values are read with their UTC offset; SQLite has only texts */
+const zonedTypes: Partial<Record<EngineName, string>> = {
+   pg: 'TIMESTAMP WITH TIME ZONE',
+   sqlite: 'DATETIME',
+   firebird: 'TIMESTAMP WITH TIME ZONE',
+   mssql: 'DATETIMEOFFSET',
+   duckdb: 'TIMESTAMP WITH TIME ZONE'
+};
+
 let dir: string;
 beforeAll(() => {
    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'antares-it-rows-'));
@@ -120,6 +130,51 @@ for (const engine of getTestEngines()) {
             const written = fs.readFileSync(file, 'utf8').split('\n').map(sql => sql.replace(/;$/, ''));
             for (const sql of client.dialect.statementBlocks(written)) await client.raw(sql, { schema, split: false });
             expect(await readDates()).toEqual(before);
+         }
+         finally {
+            await client.raw(`DROP TABLE ${name}`);
+         }
+      }, 120000);
+
+      // Texts are compared too: where the client is in UTC (as in CI) a lost offset doesn't change the instant
+      it.runIf(zonedTypes[engine.name])('keeps the instant of the dates with a time zone in the SQL', async ctx => {
+         const name = engine.name === 'firebird' ? q(ZONED_TABLE) : `${q(schema)}.${q(ZONED_TABLE)}`;
+         const read = () => client.raw(`SELECT * FROM ${name} ORDER BY ${q('id')}`, { schema, details: true });
+         const run = async (statements: string[]) => {
+            for (const sql of client.dialect.statementBlocks(statements)) await client.raw(sql, { schema, split: false });
+         };
+
+         await client.raw(`DROP TABLE ${name}`).catch((): null => null);
+         try {
+            await client.raw(`CREATE TABLE ${name} (${q('id')} INTEGER NOT NULL PRIMARY KEY, ${q('created')} ${zonedTypes[engine.name]})`);
+         }
+         catch (err) {
+            if (engine.name === 'firebird') return ctx.skip(); // Firebird 3 doesn't have them
+            throw err;
+         }
+         try {
+            const dates = ['2024-05-01 10:30:00.1234+05:30', '2024-01-15 23:45:00-03:00', '2024-07-01 00:00:00+00:00'];
+            await run(dates.map((date, i) => `INSERT INTO ${name} (${q('id')}, ${q('created')}) VALUES (${i + 1}, ${client.dialect.quoteString(date)})`));
+            const before = await read();
+            const texts = before.rows.map((row: { created: string }) => row.created);
+
+            const file = path.join(dir, `${engine.name}-zoned.sql`);
+            expect(await ipc.invoke('export-rows', { ...params('sql', file, 'zoned'), source: { ...source, table: ZONED_TABLE }, table: ZONED_TABLE }))
+               .toEqual({ status: 'success', response: dates.length });
+            const grid = formatRows({
+               type: 'sql',
+               content: before.rows,
+               table: ZONED_TABLE,
+               client: engine.name,
+               fields: Object.fromEntries(before.fields.map((field: { name: string }) => [field.name, field]))
+            });
+
+            for (const written of [fs.readFileSync(file, 'utf8'), grid]) {
+               for (const text of texts) expect(written).toContain(`'${text}'`);
+               await client.raw(`DELETE FROM ${name}`);
+               await run(written.split('\n').map(sql => sql.replace(/;$/, '')));
+               expect((await read()).rows).toEqual(before.rows);
+            }
          }
          finally {
             await client.raw(`DROP TABLE ${name}`);

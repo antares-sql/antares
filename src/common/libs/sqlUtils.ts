@@ -3,7 +3,7 @@
 import { lineString, point, polygon } from '@turf/helpers';
 import { BIT, BLOB, DATE, DATETIME, FLOAT, IS_MULTI_SPATIAL, NUMBER, SPATIAL, STRUCTURED_TEXT, TEXT_SEARCH } from 'common/fieldTypes';
 import { ClientCode } from 'common/interfaces/antares';
-import { dateTimePattern, formatDateTime, fractionDigits, isValidDateTime } from 'common/libs/dates';
+import { dateTimePattern, formatDateTime, fractionDigits, hasUtcOffset, isValidDateTime } from 'common/libs/dates';
 import { pgArrayText } from 'common/libs/pgArrays';
 import { quoteWithNul } from 'common/libs/quoteWithNul';
 
@@ -126,7 +126,8 @@ export const valueToSqlString = (args: {
    else if (DATETIME.includes(field.type)) {
       // Not every driver tells the precision of a column: without it, the value keeps the digits it has
       const precision = field.datePrecision ?? fractionDigits(val);
-      parsedValue = isValidDateTime(val)
+      // With an offset it's written as it is: the local time without it would be another instant where it's read
+      parsedValue = isValidDateTime(val) && !hasUtcOffset(val)
          ? escapeAndQuote(formatDateTime(val, dateTimePattern(precision)), client)
          : escapeAndQuote(val, client);
    }
