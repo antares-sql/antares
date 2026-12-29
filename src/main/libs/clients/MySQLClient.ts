@@ -77,11 +77,8 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
       let name = this.types[field.columnType];
       let length = field.columnLength;
 
-      if (['DATE', 'TIME', 'YEAR', 'DATETIME'].includes(name))
+      if (['DATE', 'TIME', 'YEAR', 'DATETIME', 'TIMESTAMP'].includes(name))
          length = field.decimals;
-
-      if (name === 'TIMESTAMP')
-         length = 0;
 
       if (field.charsetNr === 63) { // if binary
          if (name === 'CHAR')

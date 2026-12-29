@@ -62,6 +62,14 @@ export function convertRow (row: unknown[], columns: { type: string; scale?: num
    });
 }
 
+/** Length of a result column. For DATETIME and SMALLDATETIME the driver gives their bytes: here the digits of the fraction of seconds */
+export function resultLength (column: { type: string; length?: number; precision?: number }): number {
+   const type = column.type.toLowerCase();
+   if (type === 'datetime') return 3;
+   if (type === 'smalldatetime') return 0;
+   return column.length ?? column.precision;
+}
+
 /** Types that can be declared with a MAX length: reported as types of their own (VARCHAR(MAX)...) */
 const MAX_TYPES = ['varchar', 'nvarchar', 'varbinary'];
 

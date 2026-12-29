@@ -15,7 +15,7 @@ import { SQLServerDdl } from '../db/engines/sqlserver/SQLServerDdl';
 import { SQLServerDialect } from '../db/engines/sqlserver/SQLServerDialect';
 import { ConfigurationRow, mapSqlServerConfigurations, moduleBody, parseVersion, referentialAction, returnsClause, sqlServerErrorHints, typeLength, unwrapDefault } from '../db/engines/sqlserver/SQLServerParsers';
 import { databasePrivileges, DatabaseUsers, SQLServerUsers } from '../db/engines/sqlserver/SQLServerUsers';
-import { convertRow, typeName } from '../db/engines/sqlserver/SQLServerValues';
+import { convertRow, resultLength, typeName } from '../db/engines/sqlserver/SQLServerValues';
 import { BaseClient } from './BaseClient';
 
 /** Shown for an expression without an alias, as in SQL Server Management Studio: the server gives it no name */
@@ -1135,7 +1135,7 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
                      orgTable: source?.source_table ?? null,
                      // tedious reports MAX lengths as 65535
                      type: typeName(column.type, column.length === 65535 ? -1 : column.length),
-                     length: column.length ?? column.precision,
+                     length: resultLength(column),
                      key: undefined as string
                   };
                });
@@ -1283,7 +1283,7 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
       const fields = () => columns.map(column => ({
          name: column.name || NO_COLUMN_NAME,
          type: typeName(column.type, column.length === 65535 ? -1 : column.length),
-         length: column.length ?? column.precision
+         length: resultLength(column)
       }));
 
       try {
