@@ -124,11 +124,7 @@ export default class SQLServerExporter extends SqlExporter {
          ORDER BY 3, 1, 2
       `);
 
-      return rows.map(({ schema, name, type }) => {
-         const fullName = schema === this.schemaName ? name : `${schema}.${name}`;
-         this._options.copy?.onWarning({ code: 'objectSkipped', name: fullName, type });
-         return `${this.buildComment(`The ${type.toLowerCase()} ${fullName} is not in this dump: what uses it needs one in the destination`)}\n`;
-      }).join('');
+      return rows.map(({ schema, name, type }) => this._skippedObject(type, schema === this.schemaName ? name : `${schema}.${name}`)).join('');
    }
 
    /**

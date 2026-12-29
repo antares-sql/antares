@@ -331,6 +331,22 @@ for (const engine of getTestEngines()) {
          });
       }
 
+      if (isFirebird) {
+         it('tells the functions and packages it leaves out', async () => {
+            await setup(source, ['CREATE FUNCTION F_A RETURNS INTEGER AS BEGIN RETURN 1; END', 'CREATE PACKAGE PK_A AS BEGIN PROCEDURE X; END', 'CREATE TRIGGER T_DDL AFTER CREATE EXCEPTION AS BEGIN END']);
+            try {
+               expect(await copy(source, target, { includes: scenario.includes })).toEqual({
+                  type: 'end',
+                  error: undefined,
+                  warnings: [['F_A', 'FUNCTION'], ['PK_A', 'PACKAGE'], ['T_DDL', 'TRIGGER']].map(([name, type]) => ({ code: 'objectSkipped', name, type }))
+               });
+            }
+            finally {
+               await setup(source, ['DROP TRIGGER T_DDL', 'DROP PACKAGE PK_A', 'DROP FUNCTION F_A']);
+            }
+         });
+      }
+
       if (engine.name === 'mssql') {
          it('tells which code still names the source schema', async () => {
             await run(source, `CREATE VIEW $named AS SELECT id FROM ${SRC}.child`);

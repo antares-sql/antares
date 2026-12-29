@@ -243,6 +243,30 @@ for (const engine of getTestEngines()) {
          }
       });
 
+      it.runIf(engine.name === 'firebird')('names the functions, packages, DDL triggers and external procedures it leaves out', async () => {
+         const raw = (sql: string) => place.client.raw(sql, { split: false });
+         for (const sql of [
+            'CREATE FUNCTION F_USED (A INTEGER) RETURNS INTEGER DETERMINISTIC AS BEGIN RETURN A * 2; END',
+            'CREATE FUNCTION F_CHECK (A INTEGER) RETURNS INTEGER AS BEGIN RETURN A; END',
+            'CREATE FUNCTION F_FREE RETURNS INTEGER AS BEGIN RETURN 1; END',
+            'CREATE PACKAGE PK AS BEGIN FUNCTION INNER_F RETURNS INTEGER; END',
+            'CREATE PACKAGE BODY PK AS BEGIN FUNCTION INNER_F RETURNS INTEGER AS BEGIN RETURN 1; END END',
+            'CREATE TABLE USING_F (ID INTEGER, N COMPUTED BY (F_USED(ID)), CHECK (F_CHECK(ID) > 0))',
+            'CREATE TRIGGER T_FREE FOR USING_F BEFORE INSERT AS BEGIN NEW.ID = F_FREE(); END',
+            'CREATE PROCEDURE P_EXT (A INTEGER) RETURNS (N INTEGER) EXTERNAL NAME \'udrcpp_example!gen_rows\' ENGINE UDR',
+            'CREATE TRIGGER T_DDL AFTER CREATE EXCEPTION AS BEGIN END'
+         ]) await raw(sql);
+         const told = async (exporter: unknown) => {
+            expect(await run(exporter as never)).toBeUndefined();
+            return [...fs.readFileSync(file, 'utf8').matchAll(/^-- The (.+) is not in this dump: what/gm)].map(match => match[1]);
+         };
+
+         expect(await told(createExporter('USING_F'))).toEqual(['function F_CHECK', 'function F_USED']);
+         const options = { schema: place.schema, tables: [] as never[], includes: { triggers: true, routines: true }, outputFormat: 'sql', outputFile: file, sqlInsertAfter: 250, sqlInsertDivider: 'bytes' };
+         expect((await told(getEngine(engine.name).createExporter(place.client, [], options as never))).sort())
+            .toEqual(['function F_CHECK', 'function F_FREE', 'function F_USED', 'package PK', 'procedure P_EXT', 'trigger T_DDL']);
+      });
+
       it.runIf(engine.name === 'mssql')('a table replaced by its dump keeps its security policy, and the others theirs', async () => {
          const raw = (sql: string) => place.client.raw(sql, { split: false });
          const allowed = `${q(place.schema)}.${q('permitted')}`;

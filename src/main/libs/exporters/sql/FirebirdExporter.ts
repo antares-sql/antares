@@ -132,6 +132,7 @@ export default class FirebirdExporter extends SqlExporter {
    async getSqlHeader () {
       let dump = await super.getSqlHeader();
       dump += `\n${this.buildComment('Run it with: isql -ch UTF8 -i <file> <database>')}\n\n\n`;
+      dump += await this._skippedObjects();
 
       dump += this._dropReplaced();
 
@@ -141,6 +142,43 @@ export default class FirebirdExporter extends SqlExporter {
       dump += await this._exceptions();
 
       return dump;
+   }
+
+   /**
+    * Functions (PSQL and external) and packages are not in the dumps: they are told, all of them when the dump has code, that
+    * can use them, otherwise the ones used by columns, checks, indexes and domains
+    */
+   private async _skippedObjects () {
+      const hasCode = Object.values(this._options.includes).some(Boolean);
+      if (!hasCode && !this._tables.some(({ includeStructure }) => includeStructure)) return '';
+
+      // Dependents: 1 view, 2 trigger (also the ones of the checks), 5 procedure, 15 function, 18 and 19 package
+      const isTold = (name: string, type: number) => hasCode
+         ? ''
+         : `AND EXISTS (
+         SELECT 1 FROM RDB$DEPENDENCIES d
+         WHERE d.RDB$DEPENDED_ON_NAME = ${name} AND d.RDB$DEPENDED_ON_TYPE = ${type} AND d.RDB$DEPENDENT_TYPE NOT IN (1, 5, 15, 18, 19)
+         AND (d.RDB$DEPENDENT_TYPE <> 2 OR EXISTS (SELECT 1 FROM RDB$CHECK_CONSTRAINTS cc WHERE cc.RDB$TRIGGER_NAME = d.RDB$DEPENDENT_NAME))
+      )`;
+      const hasPackages = this._serverSince('3.0');
+      const names = (sql: string) => this._query<{ name: string }>(sql);
+      const functions = await names(`
+         SELECT TRIM(f.RDB$FUNCTION_NAME) AS "name" FROM RDB$FUNCTIONS f
+         WHERE COALESCE(f.RDB$SYSTEM_FLAG, 0) = 0 ${hasPackages ? 'AND f.RDB$PACKAGE_NAME IS NULL' : ''} ${isTold('f.RDB$FUNCTION_NAME', 15)}
+         ORDER BY f.RDB$FUNCTION_NAME
+      `);
+      const packages = !hasPackages
+         ? []
+         : await names(`
+            SELECT TRIM(p.RDB$PACKAGE_NAME) AS "name" FROM RDB$PACKAGES p
+            WHERE COALESCE(p.RDB$SYSTEM_FLAG, 0) = 0 ${isTold('p.RDB$PACKAGE_NAME', 18)}
+            ORDER BY p.RDB$PACKAGE_NAME
+         `);
+      const comments = [
+         ...functions.map(({ name }) => this._skippedObject('FUNCTION', name)),
+         ...packages.map(({ name }) => this._skippedObject('PACKAGE', name))
+      ];
+      return comments.length ? `${comments.join('')}\n\n` : '';
    }
 
    /** What uses the tables a copy replaces, that could not be dropped. All together: they can use each other */
@@ -577,7 +615,7 @@ END`]);
          if (trigger.table && this._isExcluded(trigger.table)) continue;
          const event = triggerEvent(Number(trigger.type));
          if (!event || !trigger.source) {
-            skipped += `${this.buildComment(`Trigger ${trigger.name} not exported (DDL triggers are not supported)`)}\n`;
+            skipped += this._skippedObject('TRIGGER', trigger.name); // DDL triggers
             continue;
          }
 
@@ -600,11 +638,15 @@ END`]);
          ORDER BY RDB$PROCEDURE_NAME
       `);
 
+      let skipped = '';
       const stubs = [];
       const bodies = [];
 
       for (const procedure of procedures) {
-         if (!procedure.source) continue; // External procedures
+         if (!procedure.source) { // External procedures
+            skipped += this._skippedObject('PROCEDURE', procedure.name);
+            continue;
+         }
          const header = await this._procedureHeader(procedure.name);
          const isSelectable = procedure.kind === 1;
 
@@ -619,7 +661,7 @@ END`]);
          this._postExtrasSql += this._psql(bodies);
       }
 
-      return this._psql(stubs);
+      return skipped + this._psql(stubs);
    }
 
    private async _procedureHeader (name: string) {
