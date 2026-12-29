@@ -31,11 +31,11 @@ const ROWS: [string, Record<string, unknown>[]][] = [
    }]]
 ];
 
-const connection = Object.assign(new EventEmitter(), {
+const connection = {
    query: async (sql: string) => [ROWS.find(([prefix]) => sql.startsWith(prefix))?.[1] ?? []],
-   connection: { query: () => ({ stream: () => Readable.from([[1, 'a']]) }) },
+   connection: Object.assign(new EventEmitter(), { query: () => ({ stream: () => Readable.from([[1, 'a']]) }) }),
    destroy: (): void => undefined
-});
+};
 
 const client = {
    host: 'localhost',

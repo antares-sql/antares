@@ -92,6 +92,8 @@ export default class MysqlExporter extends SqlExporter {
     */
    async prepare () {
       this._connection = await this._client.getSingleConnection();
+      // As mysqldump: with ANSI_QUOTES in the mode of the server, SHOW CREATE has names that the dump can't read back
+      await this._connection.query('SET SESSION sql_mode = \'\'');
       await this._connection.query('SET SESSION time_zone = \'+00:00\'');
       // The output may stop reading rows for a while (backpressure): the server must not drop the connection
       await this._connection.query('SET SESSION net_write_timeout = 3600');
