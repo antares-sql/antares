@@ -43,6 +43,25 @@ describe('valueToSqlString', () => {
       expect(valueToSqlString({ val: '2024-01-05 10:20:30.123456', client: 'pg', field: { ...field, datePrecision: 3 } })).toBe('\'2024-01-05 10:20:30.123\'');
    });
 
+   it('writes numbers with the digits they were read with', () => {
+      const sql = (val: unknown, type: string, client: 'mysql' | 'pg' | 'sqlite' = 'pg') => valueToSqlString({ val, client, field: { type } });
+      expect(sql('12345678901234567890.0123456789', 'DECIMAL', 'mysql')).toBe('12345678901234567890.0123456789');
+      expect(sql('1.50', 'DECIMAL', 'mysql')).toBe('1.50');
+      expect(sql(0.1, 'DOUBLE PRECISION')).toBe('0.1');
+      expect(sql(1.7976931348623157e308, 'DOUBLE PRECISION')).toBe('1.7976931348623157e+308');
+      expect(sql('18446744073709551615', 'BIGINT', 'mysql')).toBe('18446744073709551615');
+   });
+
+   it('quotes what is not a number in a numeric column', () => {
+      const sql = (val: unknown, type: string, client: 'pg' | 'sqlite') => valueToSqlString({ val, client, field: { type } });
+      expect(sql('$1,234.50', 'MONEY', 'pg')).toBe('\'$1,234.50\'');
+      expect(sql(NaN, 'DOUBLE PRECISION', 'pg')).toBe('\'NaN\'');
+      expect(sql('NaN', 'NUMERIC', 'pg')).toBe('\'NaN\'');
+      expect(sql('1 or 2', 'REAL', 'sqlite')).toBe('\'1 or 2\'');
+      // A quoted Infinity would be a text there
+      expect(sql(-Infinity, 'REAL', 'sqlite')).toBe('-1e999');
+   });
+
    it('leaves zero and impossible dates as they are', () => {
       expect(valueToSqlString({ val: '0000-00-00', client: 'pg', field: { type: 'DATE' } })).toBe('0000-00-00');
       expect(valueToSqlString({ val: '0000-00-00 00:00:00', client: 'pg', field: { type: 'DATETIME' } })).toBe('\'0000-00-00 00:00:00\'');

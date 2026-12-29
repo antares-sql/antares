@@ -100,6 +100,18 @@ export const escapeAndQuote = (val: string, client: ClientCode) => {
 };
 
 /**
+ * A value of a numeric column with the digits it was read with: as a JS number a DECIMAL would lose some.
+ * Not everything is a number there ('$1.50', NaN, the texts of SQLite): the rest is quoted.
+ */
+export const numberToSql = (value: unknown, client: ClientCode): string => {
+   const text = String(value);
+   if (/^[+-]?\d+(\.\d+)?(e[+-]?\d+)?$/i.test(text)) return text;
+   // SQLite has no name for them: quoted they would be texts
+   if (client === 'sqlite' && (value === Infinity || value === -Infinity)) return value > 0 ? '1e999' : '-1e999';
+   return escapeAndQuote(text, client);
+};
+
+/**
  * Converts a value into a SQL string based on the field type and database type.
  *
  * @param {object} args - Arguments containing the value, database type, and field type.
@@ -149,10 +161,8 @@ export const valueToSqlString = (args: {
 
       parsedValue = customizations[client].blobLiteral.replaceAll('{hex}', () => buffer.toString('hex').toUpperCase());
    }
-   else if (NUMBER.includes(field.type))
-      parsedValue = val;
-   else if (FLOAT.includes(field.type))
-      parsedValue = parseFloat(val);
+   else if ([...NUMBER, ...FLOAT].includes(field.type))
+      parsedValue = numberToSql(val, client);
    else if (SPATIAL.includes(field.type)) {
       let geoJson;
       if (IS_MULTI_SPATIAL.includes(field.type)) {
@@ -176,7 +186,9 @@ export const valueToSqlString = (args: {
          ? escapeAndQuote(val, client)
          : typeof val === 'object'
             ? escapeAndQuote(JSON.stringify(val), client)
-            : val;
+            : typeof val === 'number'
+               ? numberToSql(val, client) // Types with another name in the result of a query, as FLOAT8
+               : val;
    }
 
    return parsedValue;

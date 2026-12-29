@@ -29,11 +29,12 @@ const cases: Record<EngineName, [string, string][]> = {
    ],
    pg: [
       ['BIGINT', '9223372036854775807'], ['NUMERIC(30,10)', DIGITS], ['NUMERIC', `${DIGITS}0123456789`], ['MONEY', '\'92233720368547758.07\'::money'],
-      ['DOUBLE PRECISION', '0.1234567890123456'], ['REAL', '0.1'], ['TIME(6)', '\'10:30:00.123456\''], ['TIME WITH TIME ZONE', '\'10:30:00.123456+05:30\''],
+      ['DOUBLE PRECISION', '0.1234567890123456'], ['REAL', '0.1'],
+      ['NUMERIC', '\'NaN\''], ['DOUBLE PRECISION', '\'NaN\''], ['DOUBLE PRECISION', '\'-Infinity\''], ['TIME(6)', '\'10:30:00.123456\''], ['TIME WITH TIME ZONE', '\'10:30:00.123456+05:30\''],
       ['INTERVAL', '\'1 day 00:00:00.123456\''], ['JSON', JSON_TEXT], ['JSONB', JSON_TEXT],
       ['BIGINT[]', 'ARRAY[9223372036854775807]'], ['NUMERIC(30,10)[]', `ARRAY[${DIGITS}]`], ['DOUBLE PRECISION[]', 'ARRAY[0.1234567890123456]']
    ],
-   sqlite: [['INTEGER', '9223372036854775807'], ['BIGINT', '9223372036854775807'], ['REAL', '0.1234567890123456'], ['DECIMAL(30,10)', '0.1234567890123456'], ['TEXT', `'${DIGITS}'`]],
+   sqlite: [['INTEGER', '9223372036854775807'], ['BIGINT', '9223372036854775807'], ['REAL', '0.1234567890123456'], ['REAL', '-9e999'], ['REAL', '\'1 or 2\''], ['DECIMAL(30,10)', '0.1234567890123456'], ['TEXT', `'${DIGITS}'`]],
    firebird: [
       ['BIGINT', '9223372036854775807'], ['DECIMAL(18,4)', '12345678901234.5678'], ['NUMERIC(18,18)', '1.234567890123456789'],
       ['DOUBLE PRECISION', '0.1234567890123456'], ['FLOAT', '0.1'], ['TIME', '\'10:30:00.1234\'']
@@ -44,20 +45,19 @@ const cases: Record<EngineName, [string, string][]> = {
    ],
    duckdb: [
       ['BIGINT', '9223372036854775807'], ['UBIGINT', '18446744073709551615'], ['HUGEINT', '170141183460469231731687303715884105727'],
-      ['DECIMAL(30,10)', DIGITS], ['DOUBLE', '0.1234567890123456'], ['FLOAT', '0.1'], ['TIME', '\'10:30:00.123456\''],
+      ['DECIMAL(30,10)', DIGITS], ['DOUBLE', '0.1234567890123456'], ['FLOAT', '0.1'], ['DOUBLE', '\'NaN\''], ['DOUBLE', '\'-Infinity\''], ['TIME', '\'10:30:00.123456\''],
       ['TIMESTAMP_NS', '\'2024-05-01 10:30:00.123456789\''], ['JSON', JSON_TEXT], ['BIGINT[]', '[9223372036854775807]'], ['DECIMAL(30,10)[]', `[${DIGITS}]`]
    ]
 };
 
 /** Digits still lost, or a file the server refuses: `it.fails` tells when one is fixed */
 const knownBugs: Partial<Record<EngineName, string[]>> = {
-   // DECIMAL and MONEY go through parseFloat() in valueToSqlString(), JSON is parsed by the driver
-   mysql: ['DECIMAL(30,10)', 'JSON'],
-   maria: ['DECIMAL(30,10)', 'JSON'],
-   pg: ['MONEY', 'JSON', 'JSONB'],
-   duckdb: ['DECIMAL(30,10)'],
+   // JSON is parsed by the driver
+   mysql: ['JSON'],
+   maria: ['JSON'],
+   pg: ['JSON', 'JSONB'],
    // The driver reads a TIME with milliseconds
-   firebird: ['DECIMAL(18,4)', 'TIME'],
+   firebird: ['TIME'],
    // The driver reads them as JS numbers: the grid shows the wrong digits too
    mssql: ['DECIMAL(30,10)', 'NUMERIC(38,18)', 'MONEY']
 };
@@ -98,9 +98,9 @@ for (const engine of getTestEngines()) {
          await client?.destroy();
       });
 
-      for (const [type, value] of cases[name]) {
+      for (const [i, [type, value]] of cases[name].entries()) {
          const test = knownBugs[name]?.includes(type) ? it.fails : it;
-         test(type, async () => {
+         test(`${type} ${value}`, async () => {
             const text = async () => (await run(`SELECT ${textOf[name](q('v'), type)} AS ${q('t')} FROM ${table()}`)).rows.map((row: { t: string }) => row.t);
 
             await run(`CREATE TABLE ${table()} (${q('id')} INTEGER NOT NULL PRIMARY KEY, ${q('v')} ${type})`);
@@ -109,14 +109,14 @@ for (const engine of getTestEngines()) {
                const before = await text();
                expect(before).toHaveLength(1);
 
-               const file = path.join(dir, `${name}-${cases[name].findIndex(([other]) => other === type)}.sql`);
+               const file = path.join(dir, `${name}-${i}.sql`);
                const exported = await ipc.invoke('export-rows', {
                   uid: 'conn',
                   file,
                   overwrite: true,
                   schema,
-                  tabUid: `it-precision-${type}`,
-                  taskId: `it-precision-${type}`,
+                  tabUid: `it-precision-${i}`,
+                  taskId: `it-precision-${i}`,
                   source: { type: 'table', schema, table: TABLE, sortParams: { field: 'id', dir: 'asc' } },
                   format: 'sql',
                   table: TABLE
