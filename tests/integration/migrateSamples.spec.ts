@@ -24,9 +24,16 @@ for (const engine of getTestEngines().filter(({ name }) => customizations[name].
          await empty.reset();
          const open = async (params: object) => {
             const client = createClient({ client: engine.name, uid: 'sample', params: params as never, poolSize: 2 });
-            if (!await client.connect().then(() => true, () => false)) return null;
-            await client.loadServerVersion();
-            return client;
+            try {
+               await client.connect();
+               // With a pool, Firebird opens the first connection here: a missing sample is not an error of connect()
+               await client.loadServerVersion();
+               return client;
+            }
+            catch {
+               await client.destroy();
+               return null;
+            }
          };
          if (engine.name === 'sqlite' || engine.name === 'duckdb') {
             for (const databasePath of engine.name === 'sqlite' ? getSampleSqliteFiles() : getSampleDuckdbFiles()) {
