@@ -107,7 +107,7 @@ for (const engine of getTestEngines()) {
          if (!cols.doc) skip();
          const doc = { name: 'it\'s', tags: ['a', 'b'], n: 1 };
          await write('doc', cols.doc[1], JSON.stringify(doc));
-         await client.update({ txt: '= \'json-hit\'' }).schema(schema).from(TABLE).where({ doc: client.dialect.jsonEquals(doc).trim() }).limit(1).run();
+         await client.update({ txt: '= \'json-hit\'' }).schema(schema).from(TABLE).where(client.dialect.jsonEquals(q('doc'), doc)).limit(1).run();
          expect(await read('txt')).toBe('json-hit');
       });
 

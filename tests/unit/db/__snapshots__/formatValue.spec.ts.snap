@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`firebird literals > compares JSON 1`] = `" = '{"a":"it''s","b":[1,2]}'"`;
+exports[`firebird literals > compares JSON 1`] = `""doc" = '{"a":"it''s","b":[1,2]}'"`;
 
 exports[`firebird literals > quotes strings 1`] = `
 "'it''s "quoted" \\ back\\slash 50% _ünïcødé_
@@ -18,7 +18,7 @@ exports[`firebird literals > renders booleans 1`] = `
 ]
 `;
 
-exports[`maria literals > compares JSON 1`] = `" = '{\\"a\\":\\"it\\'s\\",\\"b\\":[1,2]}'"`;
+exports[`maria literals > compares JSON 1`] = `"\`doc\` = '{\\"a\\":\\"it\\'s\\",\\"b\\":[1,2]}'"`;
 
 exports[`maria literals > quotes strings 1`] = `
 "'it\\'s \\"quoted\\" \\\\ back\\\\slash 50% _ünïcødé_
@@ -36,7 +36,7 @@ exports[`maria literals > renders booleans 1`] = `
 ]
 `;
 
-exports[`mysql literals > compares JSON 1`] = `" = CAST('{\\"a\\":\\"it\\'s\\",\\"b\\":[1,2]}' AS JSON)"`;
+exports[`mysql literals > compares JSON 1`] = `"\`doc\` = CAST('{\\"a\\":\\"it\\'s\\",\\"b\\":[1,2]}' AS JSON)"`;
 
 exports[`mysql literals > quotes strings 1`] = `
 "'it\\'s \\"quoted\\" \\\\ back\\\\slash 50% _ünïcødé_
@@ -54,7 +54,7 @@ exports[`mysql literals > renders booleans 1`] = `
 ]
 `;
 
-exports[`pg literals > compares JSON 1`] = `"::text = '{"a":"it''s","b":[1,2]}'"`;
+exports[`pg literals > compares JSON 1`] = `"to_jsonb("doc") = '{"a":"it''s","b":[1,2]}'::jsonb"`;
 
 exports[`pg literals > quotes strings 1`] = `
 "'it''s "quoted" \\ back\\slash 50% _ünïcødé_
@@ -72,7 +72,7 @@ exports[`pg literals > renders booleans 1`] = `
 ]
 `;
 
-exports[`sqlite literals > compares JSON 1`] = `" = '{"a":"it''s","b":[1,2]}'"`;
+exports[`sqlite literals > compares JSON 1`] = `""doc" = '{"a":"it''s","b":[1,2]}'"`;
 
 exports[`sqlite literals > quotes strings 1`] = `
 "'it''s "quoted" \\ back\\slash 50% _ünïcødé_

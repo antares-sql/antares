@@ -17,8 +17,8 @@ export class MySQLDialect extends QueryDialect {
       return data.length ? `0x${data.toString('hex')}` : '\'\'';
    }
 
-   jsonEquals (value: unknown) {
-      return ` = CAST(${this.quoteString(JSON.stringify(value))} AS JSON)`;
+   jsonEquals (column: string, value: unknown) {
+      return `${column} = CAST(${this.quoteString(JSON.stringify(value))} AS JSON)`;
    }
 
    vectorLiteral (text: string) {
@@ -28,8 +28,8 @@ export class MySQLDialect extends QueryDialect {
 
 /** MariaDB: JSON is an alias of LONGTEXT, compared as a string */
 export class MariaDBDialect extends MySQLDialect {
-   jsonEquals (value: unknown) {
-      return ` = ${this.quoteString(JSON.stringify(value))}`;
+   jsonEquals (column: string, value: unknown) {
+      return `${column} = ${this.quoteString(JSON.stringify(value))}`;
    }
 
    vectorLiteral (text: string) {

@@ -96,9 +96,12 @@ export function rowValueLiteral (dialect: QueryDialect, value: unknown): string 
    return dialect.quoteString(String(value));
 }
 
-/** Condition matching a value read from a result row, appended to the column name */
-export function rowValueCondition (dialect: QueryDialect, value: unknown): string {
-   if (value === null || value === undefined) return 'IS NULL';
-   if (typeof value === 'object' && !binaryValue(value)) return dialect.jsonEquals(value);
-   return `= ${rowValueLiteral(dialect, value)}`;
+/** Conditions finding a result row by all its values, in a table without a key */
+export function rowConditions (dialect: QueryDialect, row: Record<string, unknown>): string[] {
+   return Object.entries(row).map(([name, value]) => {
+      const column = dialect.quoteIdentifier(name);
+      if (value === null || value === undefined) return `${column} IS NULL`;
+      if (typeof value === 'object' && !binaryValue(value)) return dialect.jsonEquals(column, value);
+      return `${column} = ${rowValueLiteral(dialect, value)}`;
+   });
 }

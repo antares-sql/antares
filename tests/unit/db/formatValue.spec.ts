@@ -38,7 +38,7 @@ describe.each(dialects)('%s literals', (_name, dialect) => {
    });
 
    it('compares JSON', () => {
-      expect(dialect.jsonEquals({ a: 'it\'s', b: [1, 2] })).toMatchSnapshot();
+      expect(dialect.jsonEquals(dialect.quoteIdentifier('doc'), { a: 'it\'s', b: [1, 2] })).toMatchSnapshot();
    });
 });
 

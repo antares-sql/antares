@@ -4,7 +4,7 @@ import { DataSummary, DataSummaryParams } from 'common/interfaces/dataSummary';
 import { FileImportParams, InsertRowsParams, TableCount, TableCountParams, TableFromImportParams, TableRowsUpdateParams } from 'common/interfaces/tableApis';
 import { ipcRenderer } from 'electron';
 
-import { unproxify } from '../libs/unproxify';
+import { unproxify, unproxifyRows } from '../libs/unproxify';
 
 export default class {
    static getTableColumns (params: {schema: string; table: string }): Promise<IpcResponse> {
@@ -66,17 +66,17 @@ export default class {
       type: string;
       field: string;
    }): Promise<IpcResponse> {
-      return ipcRenderer.invoke('update-table-cell', unproxify(params));
+      return ipcRenderer.invoke('update-table-cell', unproxifyRows(params));
    }
 
    /** The changed cells of the grid, in one transaction. `reload`: the stored values can differ from the ones shown */
    static updateTableRows (params: TableRowsUpdateParams): Promise<IpcResponse<{ reload: boolean }>> {
-      return ipcRenderer.invoke('update-table-rows', unproxify(params));
+      return ipcRenderer.invoke('update-table-rows', unproxifyRows(params));
    }
 
    /** The statements that `updateTableRows` would run */
    static previewTableRowsUpdate (params: TableRowsUpdateParams): Promise<IpcResponse<string[]>> {
-      return ipcRenderer.invoke('preview-table-rows-update', unproxify(params));
+      return ipcRenderer.invoke('preview-table-rows-update', unproxifyRows(params));
    }
 
    static deleteTableRows (params: {
@@ -88,7 +88,7 @@ export default class {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       rows: Record<string, any>;
    }): Promise<IpcResponse> {
-      return ipcRenderer.invoke('delete-table-rows', unproxify(params));
+      return ipcRenderer.invoke('delete-table-rows', unproxifyRows(params));
    }
 
    static insertTableFakeRows (params: InsertRowsParams): Promise<IpcResponse> {

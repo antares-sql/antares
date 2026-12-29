@@ -97,7 +97,7 @@ describe('MySQL connection to the other engine', () => {
 
       expect(client._client).toBe(expected);
       // MariaDB compares JSON as a string
-      expect(client.dialect.jsonEquals({ a: 1 }).includes('CAST')).toBe(castsJson);
+      expect(client.dialect.jsonEquals('doc', { a: 1 }).includes('CAST')).toBe(castsJson);
    });
 });
 

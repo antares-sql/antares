@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import tables from '../../src/main/ipc-handlers/tables';
 import { TaskRegistry } from '../../src/main/libs/tasks/TaskRegistry';
+import { unproxifyRows } from '../../src/renderer/libs/unproxify';
 import { fakeIpc } from '../helpers/fakeIpc';
 import { getTestEngines } from './helpers/engines';
 
@@ -28,8 +29,6 @@ const CASES: [string, string, string][] = [
    ['jsonb[]', '{"{\\"a\\": 1}"}', '{"{\\"a\\": 2}"}'],
    ['text[]', '{}', '{NULL}']
 ];
-
-const asRendererSendsIt = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 
 for (const engine of getTestEngines().filter(e => e.name === 'pg')) {
    describe.sequential(`${engine.name} rows without a key`, () => {
@@ -66,9 +65,9 @@ for (const engine of getTestEngines().filter(e => e.name === 'pg')) {
          await client.raw(`INSERT INTO ${table()} VALUES (${client.dialect.quoteString(other)}, 'old'), (NULL, 'old')`);
          const others = (await stored('old')).filter((v: string) => v !== text);
          expect(others).toHaveLength(2);
-         const find = async (note: string) => asRendererSendsIt((await readRows()).find(row => row.note === note));
+         const find = async (note: string) => unproxifyRows((await readRows()).find(row => row.note === note));
 
-         expect(await ipc.invoke('update-table-rows', { ...params, rows: [{ id: null, orgRow: asRendererSendsIt((await readRows())[0]), cells: [{ ...cell, content: 'saved' }] }] })).toMatchObject({ status: 'success' });
+         expect(await ipc.invoke('update-table-rows', { ...params, rows: [{ id: null, orgRow: unproxifyRows((await readRows())[0]), cells: [{ ...cell, content: 'saved' }] }] })).toMatchObject({ status: 'success' });
          expect(await stored('saved')).toEqual([text]);
 
          const row = await find('saved');

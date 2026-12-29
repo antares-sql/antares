@@ -20,3 +20,8 @@ export function unproxify<T = any> (val: T, json = true): T {
    else
       return toRaw(val);
 }
+
+/** Rows sent to find them in the database again. JSON has no NaN nor Infinity: as null they would find a row with NULL */
+export const unproxifyRows = <T>(params: T): T => JSON.parse(
+   JSON.stringify(params, (_key, value) => typeof value === 'number' && !Number.isFinite(value) ? String(value) : value)
+);

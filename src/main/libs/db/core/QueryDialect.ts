@@ -59,9 +59,9 @@ export abstract class QueryDialect {
       return `LEFT(${expression}, ${length})`;
    }
 
-   /** Equality condition on a JSON column, appended to the column name: `col${jsonEquals(v)}` */
-   jsonEquals (value: unknown): string {
-      return ` = ${this.quoteString(JSON.stringify(value))}`;
+   /** Condition finding a row by a JSON or array value read from it. `column`: its name, quoted */
+   jsonEquals (column: string, value: unknown): string {
+      return `${column} = ${this.quoteString(JSON.stringify(value))}`;
    }
 
    /** Quotes the keys of object clauses: `where({ id: '= 1' })` → `"id" = 1` */
