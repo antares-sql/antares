@@ -3,6 +3,7 @@ import * as exporter from 'common/interfaces/exporter';
 import * as mysql from 'mysql2/promise';
 
 import { MySQLClient } from '../../clients/MySQLClient';
+import { whileConnected } from '../../db/core/whileConnected';
 import { MySQLField, readDouble } from '../../db/engines/mysql/MySQLValues';
 import { portableCollations, portableConditionalComments, portableSqlMode, stripDefiner } from './mysqlCompat';
 import { DataColumn, NUMERIC_LITERAL, SqlExporter, ValueFormatter } from './SqlExporter';
@@ -232,11 +233,8 @@ ${footer}
    async * streamRows (tableName: string, columns: DataColumn[]): AsyncIterable<unknown[]> {
       const sql = `SELECT ${columns.map(c => c.select ?? this.quoteName(c.name)).join(', ')} FROM ${this.quoteName(this.schemaName)}.${this.quoteName(tableName)}`;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const stream = (this._connection as any).connection
-         .query({ sql, rowsAsArray: true, typeCast })
-         .stream({ highWaterMark: 1000 });
-
-      yield * stream;
+      const { connection } = this._connection as any;
+      yield * whileConnected<unknown[]>(connection, () => connection.query({ sql, rowsAsArray: true, typeCast }).stream({ highWaterMark: 1000 }));
    }
 
    getBeforeTableData (tableName: string) {

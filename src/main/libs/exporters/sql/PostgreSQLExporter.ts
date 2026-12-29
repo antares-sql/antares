@@ -6,6 +6,7 @@ import * as pg from 'pg';
 import QueryStream = require('pg-query-stream');
 
 import { PostgreSQLClient } from '../../clients/PostgreSQLClient';
+import { whileConnected } from '../../db/core/whileConnected';
 import { unqualifiedRoutine } from '../../db/engines/postgresql/PostgreSQLParsers';
 import { PostgreSQLTypes } from '../../db/engines/postgresql/PostgreSQLTypes';
 import { DataColumn, NUMERIC_LITERAL, SqlExporter, ValueFormatter } from './SqlExporter';
@@ -491,9 +492,8 @@ SET row_security = off;\n\n\n`;
 
    async * streamRows (tableName: string, columns: DataColumn[]): AsyncIterable<unknown[]> {
       const sql = `SELECT ${columns.map(c => c.select).join(', ')} FROM ${this._options.copy?.mergedTables?.includes(tableName) ? '' : 'ONLY '}${this._source(tableName)}`;
-      const stream = this._connection.query(new QueryStream(sql, [], { batchSize: 1000, highWaterMark: 1000, rowMode: 'array' }));
-
-      yield * stream;
+      const connection = this._connection;
+      yield * whileConnected<unknown[]>(connection, () => connection.query(new QueryStream(sql, [], { batchSize: 1000, highWaterMark: 1000, rowMode: 'array' })));
    }
 
    async getCreateTypes () {

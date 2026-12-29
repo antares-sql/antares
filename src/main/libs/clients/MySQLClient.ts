@@ -12,6 +12,7 @@ import { CancelQueriesCapability, DatabaseClient, DatabaseCollationCapability, D
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
 import { maskSecrets } from '../db/core/users';
+import { whileConnected } from '../db/core/whileConnected';
 import { MySQLConnection, MySQLConnections, MySQLParams } from '../db/engines/mysql/MySQLConnections';
 import { MySQLDdl } from '../db/engines/mysql/MySQLDdl';
 import { MariaDBDialect, MySQLDialect } from '../db/engines/mysql/MySQLDialect';
@@ -1499,7 +1500,7 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
       try {
          let hasRows = false;
          // Leaving the loop must not destroy the stream: that would close the connection, and the transaction of a tab
-         for await (const rows of batchRows<unknown[]>(stream.iterator({ destroyOnReturn: false }))) {
+         for await (const rows of batchRows<unknown[]>(whileConnected(core, () => stream.iterator({ destroyOnReturn: false })))) {
             hasRows = true;
             const batchFields = fields();
             // As raw(): VECTOR values arrive as float32 bytes
@@ -1517,7 +1518,7 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
          if (!isRead) {
             // A pooled connection still receiving rows leaves the pool. The one of a tab keeps its session and transaction:
             // the query is stopped and the rows already on their way are read, unseen
-            if (lease.pooled) connection.destroy();
+            if (lease.pooled || core._closing || core._fatalError) connection.destroy();
             else {
                const ended = new Promise<void>(resolve => {
                   stream.once('end', resolve);

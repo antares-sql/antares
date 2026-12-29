@@ -13,6 +13,7 @@ import { CancelQueriesCapability, DatabaseClient, DatabasesCapability, DbConfigC
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
 import { maskSecrets } from '../db/core/users';
+import { whileConnected } from '../db/core/whileConnected';
 import { PostgreSQLConnections, PostgreSQLParams } from '../db/engines/postgresql/PostgreSQLConnections';
 import { PostgreSQLDdl } from '../db/engines/postgresql/PostgreSQLDdl';
 import { PostgreSQLDialect } from '../db/engines/postgresql/PostgreSQLDialect';
@@ -1770,7 +1771,7 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
 
          try {
             let hasRows = false;
-            for await (const rows of batchRows<unknown[]>(stream)) {
+            for await (const rows of batchRows<unknown[]>(whileConnected(lease.connection as pg.Client, () => stream))) {
                hasRows = true;
                yield { fields: fields(), rows };
             }
