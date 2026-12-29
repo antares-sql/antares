@@ -59,7 +59,11 @@ export default class SQLiteImporter extends ScriptImporter {
       if (!db) return;
 
       try {
-         if (db.inTransaction) db.exec(completed ? 'COMMIT' : 'ROLLBACK');
+         if (!db.inTransaction) return;
+         const isWhole = completed && this._implicitTransaction;
+         db.exec(isWhole ? 'COMMIT' : 'ROLLBACK');
+         // As the sqlite3 shell: a file cut before its COMMIT would drop the tables and lose their rows
+         if (completed && !isWhole) this.reportError('BEGIN', new Error('The script ends without the COMMIT of its transaction, that was rolled back: the file may be incomplete'));
       }
       finally {
          db.close();
