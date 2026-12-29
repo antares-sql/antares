@@ -103,8 +103,11 @@ export default class SQLServerExporter extends SqlExporter {
     */
    private async _addPolicies () {
       const structures = this._tables.filter(({ includeStructure }) => includeStructure).map(({ table }) => table);
-      if (!await canSeePolicies(this._client))
-         return structures.length ? `${this.buildComment('This user can\'t see the security policies: if the tables have some, they are not in this dump')}\n` : '';
+      if (!await canSeePolicies(this._client)) {
+         if (!structures.length) return '';
+         this._options.copy?.onWarning({ code: 'policiesUnknown', schema: this.schemaName });
+         return `${this.buildComment('This user can\'t see the security policies: if the tables have some, they are not in this dump')}\n`;
+      }
 
       this._secured = (await readPolicies(this._client, this.schemaName, this._tables.map(({ table }) => table)))
          .flatMap(({ predicates }) => predicates.map(({ table }) => table));
@@ -349,10 +352,11 @@ export default class SQLServerExporter extends SqlExporter {
 
    /**
     * Modules of the schema: OBJECT_DEFINITION gives the CREATE statement as it was written. With another target schema
-    * only its header changes, not the names in the body
+    * only its header changes, not the names in the body. The ones without a text (encrypted, of an assembly, or that this user
+    * can't read) are told: a comment in their place, a warning in a copy
     */
    private async _modules (types: string[], drop: string) {
-      const { rows } = await this._client.raw<antares.QueryResult<{ name: string; definition: string; parent: string | null }>>(`
+      const { rows } = await this._client.raw<antares.QueryResult<{ name: string; definition: string | null; parent: string | null }>>(`
          SELECT o.name, OBJECT_NAME(NULLIF(o.parent_object_id, 0)) AS parent, OBJECT_DEFINITION(o.object_id) AS definition
          FROM sys.objects o
          WHERE o.schema_id = SCHEMA_ID(${this.quoteString(this.schemaName)}) AND o.type IN (${types.map(t => `'${t}'`).join(', ')})
@@ -362,15 +366,21 @@ export default class SQLServerExporter extends SqlExporter {
 
       const isMoved = this.targetSchema !== this.schemaName;
 
-      return rows
-         .filter(row => row.definition && !this._isExcluded(row.parent))
+      const included = rows.filter(({ parent }) => !this._isExcluded(parent));
+      const skipped = included.filter(({ definition }) => !definition).map(({ name }) => {
+         this._options.copy?.onWarning({ code: 'moduleSkipped', name, type: drop });
+         return `${this.buildComment(`The ${drop.toLowerCase()} ${name} is not in this dump: its code is encrypted, in an assembly, or this user can't read it`)}\n`;
+      });
+
+      const modules = included
+         .filter(({ definition }) => definition)
          .map(row => ({ name: row.name, definition: isMoved ? moveModule(row.definition, this.quoteName(this.targetSchema)) : row.definition }))
          .map(row => {
             if (isMoved && this._namesSource(row.definition)) this._options.copy?.onWarning({ code: 'schemaInCode', name: row.name, schema: this.schemaName });
             return row;
          })
-         .map(row => `DROP ${drop} IF EXISTS ${this.qualified(row.name)};\nGO\n${row.definition.trim()}\nGO\n`)
-         .join('\n');
+         .map(row => `DROP ${drop} IF EXISTS ${this.qualified(row.name)};\nGO\n${row.definition.trim()}\nGO\n`);
+      return [...skipped, ...modules].join('\n');
    }
 
    /** The code has names in the source schema: they still go there */
@@ -380,7 +390,7 @@ export default class SQLServerExporter extends SqlExporter {
    }
 
    async getFunctions () {
-      return this._modules(['FN', 'IF', 'TF'], 'FUNCTION');
+      return this._modules(['FN', 'IF', 'TF', 'FS', 'FT'], 'FUNCTION');
    }
 
    async getViews () {
@@ -388,10 +398,10 @@ export default class SQLServerExporter extends SqlExporter {
    }
 
    async getTriggers () {
-      return this._modules(['TR'], 'TRIGGER');
+      return this._modules(['TR', 'TA'], 'TRIGGER');
    }
 
    async getRoutines () {
-      return this._modules(['P'], 'PROCEDURE');
+      return this._modules(['P', 'PC'], 'PROCEDURE');
    }
 }

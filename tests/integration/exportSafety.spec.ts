@@ -207,6 +207,15 @@ for (const engine of getTestEngines()) {
          }
       });
 
+      it.runIf(engine.name === 'mssql')('names the encrypted modules it leaves out', async () => {
+         await place.client.raw(`CREATE VIEW ${ref('a\rDROP')} WITH ENCRYPTION AS SELECT 1 AS n`, { split: false });
+         const options = { schema: place.schema, tables: [] as never[], includes: { views: true }, outputFormat: 'sql', outputFile: file, sqlInsertAfter: 250, sqlInsertDivider: 'bytes' };
+         expect(await run(getEngine(engine.name).createExporter(place.client, [], options as never) as never)).toBeUndefined();
+         const text = fs.readFileSync(file, 'utf8');
+         expect(text).toMatch(/^-- The view a\n-- DROP is not in this dump/m);
+         expect(await load(text)).toEqual([]);
+      });
+
       it.runIf(engine.name === 'mssql')('a table replaced by its dump keeps its security policy, and the others theirs', async () => {
          const raw = (sql: string) => place.client.raw(sql, { split: false });
          const allowed = `${q(place.schema)}.${q('permitted')}`;

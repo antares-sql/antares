@@ -1249,6 +1249,8 @@ export const itIT = {
       partitionMissing: '{table}: la sua partizione {partition} non è stata copiata, e mancano le righe che contiene',
       indexSkipped: '{table}: l\'indice {index} non è stato copiato, Antares non può copiare gli indici di tipo {type}',
       policyRoleMissing: '{table}: la policy di sicurezza {policy} è stata copiata senza il ruolo {role}, che nella destinazione non c\'è',
+      policiesUnknown: '{schema}: questo utente non può vedere le policy di sicurezza. Se le tabelle ne hanno, non sono state copiate e le righe sono visibili a chiunque possa leggere le tabelle',
+      moduleSkipped: '{name} ({type}) non è stato copiato: il suo codice è cifrato, in un assembly, oppure questo utente non può leggerlo',
       completed: 'Completata',
       cancelled: 'Annullata',
       failed: 'Non riuscita',

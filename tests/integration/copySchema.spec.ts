@@ -340,6 +340,38 @@ for (const engine of getTestEngines()) {
             expect(result.warnings).toEqual([{ code: 'schemaInCode', name: 'named', schema: SRC }]);
          });
 
+         it('tells what this user can not read, and the rest is copied', async () => {
+            const login = 'it_copy_reader';
+            await setup(source, [
+               'CREATE TABLE $plain (id int)',
+               'CREATE VIEW $hidden_v WITH ENCRYPTION AS SELECT 1 AS n',
+               'CREATE FUNCTION $hidden_f () RETURNS int WITH ENCRYPTION AS BEGIN RETURN 1 END',
+               'CREATE PROCEDURE $hidden_p WITH ENCRYPTION AS SELECT 1 AS n',
+               'CREATE TRIGGER $hidden_t ON $plain WITH ENCRYPTION AFTER INSERT AS SET NOCOUNT ON'
+            ]);
+            const chosen = select(source, 'plain');
+            const told = [['hidden_f', 'FUNCTION'], ['hidden_v', 'VIEW'], ['hidden_t', 'TRIGGER'], ['hidden_p', 'PROCEDURE']].map(([name, type]) => ({ code: 'moduleSkipped', name, type }));
+            let user: Client;
+            try {
+               expect(await copy(source, target, chosen)).toEqual({ type: 'end', error: undefined, warnings: told });
+               expect(await names(target)).toEqual(expect.arrayContaining(['f', 'p', 'plain', 'v']));
+               expect((await names(target)).filter(name => name.startsWith('hidden'))).toEqual([]);
+
+               await target.reset();
+               await source.client.raw(`CREATE LOGIN ${login} WITH PASSWORD = 'Antares_Test1!'`);
+               await source.client.raw(`CREATE USER ${login} FOR LOGIN ${login}; GRANT SELECT, EXECUTE ON SCHEMA::${SRC} TO ${login}`);
+               user = await engine.connect({ overrides: { user: login, password: 'Antares_Test1!' } });
+               const { type, warnings } = await copy({ ...source, client: user }, target, chosen);
+               expect(type).toBe('end');
+               expect(warnings).toEqual(expect.arrayContaining([{ code: 'policiesUnknown', schema: SRC }, { code: 'moduleSkipped', name: 'v', type: 'VIEW' }]));
+            }
+            finally {
+               await user?.destroy();
+               await setup(source, ['DROP TABLE $plain', 'DROP VIEW $hidden_v', 'DROP FUNCTION $hidden_f', 'DROP PROCEDURE $hidden_p']);
+               await source.client.raw(`DROP USER IF EXISTS ${login}; IF SUSER_ID('${login}') IS NOT NULL DROP LOGIN ${login}`);
+            }
+         });
+
          describe('security policies', () => {
             const SEC = 'it_copy_sec';
             const policies = (place: Place) => run(place, `
