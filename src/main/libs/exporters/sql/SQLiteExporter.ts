@@ -6,6 +6,24 @@ import sqlite = require('better-sqlite3');
 import { SQLiteClient } from '../../clients/SQLiteClient';
 import { DataColumn, SqlExporter } from './SqlExporter';
 
+/** What the driver reads in place of the bytes that are not UTF-8 */
+const REPLACEMENT = '\uFFFD';
+
+/** A text with bytes that are not UTF-8: SQLite doesn't check them */
+class InvalidText {
+   /** Not `bytes`: it would be read as a BLOB of DuckDB */
+   readonly stored: Buffer;
+
+   constructor (bytes: Buffer) {
+      this.stored = bytes;
+   }
+
+   /** Not a value of another engine */
+   toString (): string {
+      throw new Error('The text is not valid UTF-8');
+   }
+}
+
 /**
  * SQLite dump, like the .dump command of the sqlite3 shell: statements as stored in sqlite_master,
  * all the data inside one transaction, AUTOINCREMENT counters, indexes after the data.
@@ -14,6 +32,7 @@ export default class SQLiteExporter extends SqlExporter {
    protected _client: SQLiteClient;
    /** Handle of the dump: a read transaction keeps all the reads on the same snapshot */
    private _db?: sqlite.Database;
+   private _isUtf8 = true;
    private _shadowTables = new Set<string>();
 
    constructor (client: SQLiteClient, tables: exporter.TableParams[], options: exporter.ExportOptions) {
@@ -31,7 +50,7 @@ export default class SQLiteExporter extends SqlExporter {
    }
 
    quoteString (value: string) {
-      return `'${value.replaceAll('\'', '\'\'')}'`;
+      return this._client.dialect.quoteString(value);
    }
 
    /** sqlite_master of the exported database (main or an attached one) */
@@ -42,6 +61,7 @@ export default class SQLiteExporter extends SqlExporter {
    async prepare () {
       this._db = this._client.getConnection();
       this._db.exec('BEGIN');
+      this._isUtf8 = this._db.pragma('encoding', { simple: true }) === 'UTF-8';
 
       try {
          // Internal tables of virtual tables (e.g. FTS): created by the virtual table itself
@@ -118,17 +138,43 @@ BEGIN TRANSACTION;`;
          return /[.eE]/.test(literal) ? literal : `${literal}.0`;
       }
 
+      if (value instanceof InvalidText) return `CAST(X'${value.stored.toString('hex').toUpperCase()}' AS TEXT)`;
+
       return this.formatValue(value, v => this.quoteString(v), data => `X'${data.toString('hex').toUpperCase()}'`);
    }
 
    async * streamRows (tableName: string, columns: DataColumn[]): AsyncIterable<unknown[]> {
-      const statement = this._db.prepare(
-         `SELECT ${columns.map(c => c.select ?? this.quoteName(c.name)).join(', ')} FROM ${this.quoteName(this.schemaName)}.${this.quoteName(tableName)}`
-      );
+      const from = `FROM ${this.quoteName(this.schemaName)}.${this.quoteName(tableName)}`;
+      const values = columns.map(c => c.select ?? this.quoteName(c.name));
+      const statement = this._db.prepare(`SELECT ${values.join(', ')} ${from}`);
 
-      // Read lazily, with integers as BigInt (no rounding beyond 2^53)
-      for (const row of statement.raw(true).safeIntegers(true).iterate())
-         yield row as unknown[];
+      let bytes: IterableIterator<unknown> | undefined;
+      let bytesRead = 0;
+      let index = 0;
+      try {
+         // Read lazily, with integers as BigInt (no rounding beyond 2^53)
+         for (const row of statement.raw(true).safeIntegers(true).iterate() as IterableIterator<unknown[]>) {
+            index++;
+            if (row.some(value => typeof value === 'string' && value.includes(REPLACEMENT))) {
+               // The same rows again, as bytes, only up to the last text that needs them
+               bytes ??= this._db.prepare(`SELECT ${values.map(value => `CAST(${value} AS BLOB)`).join(', ')} ${from}`).raw(true).iterate();
+               let raw: unknown[] = [];
+               for (; bytesRead < index; bytesRead++) raw = bytes.next().value as unknown[];
+               yield row.map((value, i) => typeof value === 'string' && value.includes(REPLACEMENT) ? this._checkedText(value, raw?.[i]) : value);
+            }
+            else
+               yield row;
+         }
+      }
+      finally {
+         bytes?.return?.();
+      }
+   }
+
+   private _checkedText (text: string, bytes: unknown) {
+      if (!Buffer.isBuffer(bytes) || !this._isUtf8) return text;
+      if (bytes.toString('utf8') !== text) throw new Error('The rows changed while reading them');
+      return bytes.equals(Buffer.from(text, 'utf8')) ? text : new InvalidText(bytes);
    }
 
    async writeTableData (tableName: string) {

@@ -287,6 +287,7 @@ for (const engine of getTestEngines().filter(e => getEngine(e.name).createExport
          exporter.on('progress', (state: { op: string }) => {
             if (state.op === 'WRITE') setTimeout(() => exporter.cancel(), 5);
          });
+         fs.rmSync(file, { force: true }); // A dump of before would be kept
          const exported = waitFor(exporter);
          exporter.run().catch((): null => null);
          await exported;

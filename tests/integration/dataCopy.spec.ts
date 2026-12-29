@@ -482,6 +482,20 @@ describe.runIf(!process.env.ANTARES_TEST_COPY_SOURCE && engines.some(({ name }) 
       await source?.close();
    });
 
+   it.runIf(engines.some(({ name }) => name === 'sqlite'))('stops at a text that is not UTF-8, that would be changed', async () => {
+      const from = await openPlace(engines.find(({ name }) => name === 'sqlite'), 'it_files_from');
+      try {
+         await from.reset();
+         await run(from, 'CREATE TABLE $t (id INTEGER PRIMARY KEY, v TEXT)');
+         await run(from, 'INSERT INTO $t VALUES (1, \'\uFFFD\'), (2, CAST(x\'61E962\' AS TEXT))');
+         expect((await exportFile(from, 'pg', file)).error).toContain('Table "t", row 2, column "v": The text is not valid UTF-8');
+         expect(fs.existsSync(file)).toBe(false);
+      }
+      finally {
+         await from.close();
+      }
+   });
+
    it.runIf(engines.some(({ name }) => name === 'duckdb'))('writes the rows after the ones they refer to, where they are checked at once', async () => {
       const target = await openPlace(engines.find(({ name }) => name === 'duckdb'), 'it_files_to');
       try {
@@ -495,6 +509,7 @@ describe.runIf(!process.env.ANTARES_TEST_COPY_SOURCE && engines.some(({ name }) 
          expect(rows).toEqual([{ n: 1000, children: 990, total: -990 }]);
 
          await run(source, 'UPDATE $tree SET parent_id = 500 WHERE id = 500');
+         fs.rmSync(file); // It would be kept
          const { type, error } = await exportFile(source, 'duckdb', file);
          expect(type).toBe('error');
          expect(error).toContain('Table "tree": 100 rows refer to themselves');
