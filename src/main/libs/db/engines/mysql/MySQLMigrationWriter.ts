@@ -307,11 +307,29 @@ export class MySQLMigrationWriter extends MigrationWriter {
          if (isDelimited !== isNeeded) lines.push(`DELIMITER ${isNeeded ? ';;' : ';'}`);
          isDelimited = isNeeded;
       };
+      // A server that is not strict cuts the values that don't fit in the new type, with just a warning. Not for the
+      // objects with code: each one keeps the mode it's created with, and runs in it
+      let isStrict = false;
+      const setStrict = (isNeeded: boolean) => {
+         if (isStrict !== isNeeded) {
+            lines.push(isNeeded
+               ? 'SET @ANTARES_SQL_MODE = @@SESSION.sql_mode;\n\nSET SESSION sql_mode = CONCAT(@@SESSION.sql_mode, \',STRICT_ALL_TABLES\');'
+               : 'SET SESSION sql_mode = @ANTARES_SQL_MODE;');
+         }
+         isStrict = isNeeded;
+      };
       for (const statement of statements) {
+         const isTable = /^(CREATE TABLE|ALTER TABLE|UPDATE|INSERT)\b/.test(statement.sql);
+         const hasCode = !isTable && /^(CREATE|ALTER)\b/.test(statement.sql) && !/^CREATE (UNIQUE |FULLTEXT |SPATIAL )?INDEX\b/.test(statement.sql);
+         if (isTable || hasCode) {
+            if (isStrict !== isTable) delimit(false);
+            setStrict(isTable);
+         }
          delimit(isRoutine(statement));
          lines.push(`${riskComments(statement)}${statement.sql}${isDelimited ? '\n;;' : ';'}`);
       }
       delimit(false);
+      setStrict(false);
       return [asComments([...comments, ...this.notes]), ...(statements.length ? [`USE ${this._id(this._target.name)};`] : []), ...lines].join('\n\n') + '\n';
    }
 }
