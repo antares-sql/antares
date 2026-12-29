@@ -21,6 +21,14 @@ export class SQLServerSchemaReader extends SchemaReader<SQLServerClient> {
       });
    }
 
+   protected async _hasRowSecurity (ref: TableRef) {
+      const rows = await this._rows(`
+         SELECT 1 AS found FROM sys.security_predicates p JOIN sys.security_policies s ON s.object_id = p.object_id
+         WHERE s.is_enabled = 1 AND p.target_object_id = OBJECT_ID(${this._str(this._ref(ref))})
+      `);
+      return rows.length > 0;
+   }
+
    protected _skippedType (rows: IndexRow[]) {
       const [{ indexType }] = rows;
       return ROW_INDEXES.includes(indexType) ? super._skippedType(rows) : indexType;

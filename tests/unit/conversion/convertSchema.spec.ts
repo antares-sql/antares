@@ -5,7 +5,7 @@ import { convertSchema, neededChecks } from 'common/libs/conversion/convertSchem
 import { parseDefault } from 'common/libs/conversion/defaults';
 import { describe, expect, it } from 'vitest';
 
-interface TableParts { indexes?: ModelIndex[]; foreigns?: ModelForeign[]; checks?: string[]; skippedIndexes?: ModelTable['skippedIndexes']; comment?: string }
+interface TableParts { indexes?: ModelIndex[]; foreigns?: ModelForeign[]; checks?: string[]; skippedIndexes?: ModelTable['skippedIndexes']; comment?: string; hasRowSecurity?: boolean }
 
 const table = (client: ClientCode, name: string, fields: SourceField[], parts: TableParts = {}): ModelTable => ({
    name, columns: fields.map(field => columnModel(client, field)) as ModelColumn[], indexes: [], foreigns: [], checks: [], skippedIndexes: [], ...parts
@@ -150,6 +150,11 @@ describe('conversion of a schema', () => {
       const result = convert(source, 'sqlite');
       expect(codes(result)).toEqual(['generatedColumn', 'onUpdateLost', 'commentLost', 'defaultLost', 'checkSkipped', 'commentLost']);
       expect(result.differences.filter(({ level }) => level === 'adapted')).toEqual([]);
+   });
+
+   it('tells the tables whose rows were hidden by a policy', () => {
+      const source = schema('pg', table('pg', 'open', [int('id')]), table('pg', 'closed', [int('id')], { hasRowSecurity: true }));
+      expect(convert(source, 'mysql').differences.filter(({ code }) => code === 'rowSecurityLost')).toEqual([{ code: 'rowSecurityLost', level: 'lossy', table: 'closed' }]);
    });
 
    describe('indexes', () => {

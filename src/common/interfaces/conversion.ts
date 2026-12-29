@@ -111,6 +111,8 @@ export interface ModelTable {
    foreigns: ModelForeign[];
    /** Names of its checks: their SQL can't be translated */
    checks: string[];
+   /** Policies limit the rows each user can see or change */
+   hasRowSecurity?: boolean;
    /** Partitions whose rows are read with the ones of the table */
    partitions?: string[];
 }
@@ -210,7 +212,7 @@ export type DifferenceCode =
    | 'indexSkipped' | 'indexTooLong' | 'partialIndex' | 'primaryKeySkipped' | 'renamed' | 'nameNotAllowed'
    | 'foreignKeyOutside' | 'foreignKeyCycle' | 'foreignKeyTypes' | 'foreignKeyAction' | 'checkSkipped'
    // Objects
-   | 'objectSkipped' | 'partitionMerged';
+   | 'objectSkipped' | 'partitionMerged' | 'rowSecurityLost';
 
 export interface Difference {
    code: DifferenceCode;

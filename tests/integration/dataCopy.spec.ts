@@ -467,6 +467,34 @@ describe.each(pairs)('rules, %s to %s', (from, to) => {
    });
 });
 
+describe.runIf(!process.env.ANTARES_TEST_COPY_SOURCE).each(engines.filter(({ name }) => ['pg', 'mssql'].includes(name)))('row-level security of $name', engine => {
+   it('is told as lost, only where it is in use', async () => {
+      const source = await openPlace(engine, 'it_data_rls');
+      const isPg = engine.name === 'pg';
+      try {
+         await source.reset();
+         for (const table of ['closed', 'plain', 'unused']) await run(source, `CREATE TABLE $${table} (id INT)`);
+         const statements = isPg
+            ? ['CREATE POLICY p ON $closed USING (id = 1)', 'ALTER TABLE $closed ENABLE ROW LEVEL SECURITY', 'CREATE POLICY p ON $unused USING (id = 1)']
+            : [
+               'CREATE FUNCTION $visible (@id INT) RETURNS TABLE WITH SCHEMABINDING AS RETURN SELECT 1 AS ok WHERE @id = 1',
+               'CREATE SECURITY POLICY $rule_on ADD FILTER PREDICATE @visible(id) ON $closed',
+               'CREATE SECURITY POLICY $rule_off ADD FILTER PREDICATE @visible(id) ON $unused WITH (STATE = OFF)'
+            ];
+         for (const sql of statements) await source.client.raw(sql.replaceAll('$', quoted(source)).replaceAll('@visible', `${source.schema}.visible`), { split: false });
+
+         const tables = ['closed', 'plain', 'unused'].map(table => ({ table, includeStructure: true, includeContent: true }));
+         const { differences } = await previewFile(source.client, 'sqlite', { schema: source.schema, tables });
+         expect(differences.filter(({ code }) => code === 'rowSecurityLost')).toEqual([{ code: 'rowSecurityLost', level: 'lossy', table: 'closed' }]);
+      }
+      finally {
+         if (!isPg) for (const name of ['rule_on', 'rule_off']) await run(source, `DROP SECURITY POLICY IF EXISTS $${name}`);
+         if (!isPg) await run(source, 'DROP FUNCTION IF EXISTS $visible');
+         await source.close();
+      }
+   });
+});
+
 describe.runIf(!process.env.ANTARES_TEST_COPY_SOURCE && engines.some(({ name }) => name === 'pg'))('files for another engine', () => {
    const file = path.join(os.tmpdir(), `antares-converted-${process.pid}.sql`);
    let source: Place;

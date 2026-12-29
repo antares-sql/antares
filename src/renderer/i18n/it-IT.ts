@@ -563,7 +563,8 @@ export const itIT = {
          foreignKeyTypes: '1 chiave esterna tra colonne che non corrispondono più | {n} chiavi esterne tra colonne che non corrispondono più',
          foreignKeyAction: '1 chiave esterna senza {from} | {n} chiavi esterne senza {from}',
          checkSkipped: '1 controllo (CHECK) | {n} controlli (CHECK)',
-         partitionMerged: '1 tabella partizionata diventa normale, con tutte le righe | {n} tabelle partizionate diventano normali, con tutte le righe'
+         partitionMerged: '1 tabella partizionata diventa normale, con tutte le righe | {n} tabelle partizionate diventano normali, con tutte le righe',
+         rowSecurityLost: '1 tabella perde la sicurezza a livello di riga: chi può leggerla vedrà tutte le righe | {n} tabelle perdono la sicurezza a livello di riga: chi può leggerle vedrà tutte le righe'
       },
       comparison: {
          title: 'Confronto tra schemi',
