@@ -3,13 +3,13 @@
 import { lineString, point, polygon } from '@turf/helpers';
 import { BIT, BLOB, DATE, DATETIME, FLOAT, IS_MULTI_SPATIAL, NUMBER, SPATIAL, STRUCTURED_TEXT, TEXT_SEARCH } from 'common/fieldTypes';
 import { ClientCode } from 'common/interfaces/antares';
+import { bitText } from 'common/libs/bitText';
 import { dateTimePattern, formatDateTime, fractionDigits, isValidDateTime } from 'common/libs/dates';
 import { pgArrayText } from 'common/libs/pgArrays';
 import { quoteWithNul } from 'common/libs/quoteWithNul';
 
 import customizations from '../customizations';
 import { getArrayDepth } from './getArrayDepth';
-import hexToBinary, { HexChar } from './hexToBinary';
 
 export { querySplitter, removeComments, removeOuterComments } from './sqlScanner';
 
@@ -138,7 +138,7 @@ export const valueToSqlString = (args: {
    else if (BIT.includes(field.type) && (typeof val === 'number' || typeof val === 'boolean'))
       parsedValue = String(Number(val)); // SQL Server BIT: 0/1
    else if (BIT.includes(field.type))
-      parsedValue = `b'${hexToBinary(Buffer.from(new Uint8Array(Object.values(val))).toString('hex') as undefined as HexChar[])}'`;
+      parsedValue = `b'${bitText(val)}'`;
    else if (BLOB.includes(field.type)) {
       let buffer: Buffer;
       if (val instanceof Uint8Array)

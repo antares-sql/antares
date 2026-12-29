@@ -132,7 +132,7 @@ function editableDefault (field: TableField): unknown {
       return field.default.includes('\'') ? field.default.split('\'')[1] : field.default;
 
    if (BIT.includes(field.type))
-      return field.default.replaceAll('\'', '').replaceAll('b', '');
+      return /'([01]*)'/.exec(field.default)?.[1] ?? field.default; // b'101', or '101'::"bit" on PostgreSQL
 
    if (DATETIME.includes(field.type) && ['current_timestamp', 'now()'].some(term => field.default.toLowerCase().includes(term)))
       return formatDateTime(new Date(), dateTimePattern(field.datePrecision));

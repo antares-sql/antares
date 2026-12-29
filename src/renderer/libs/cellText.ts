@@ -1,8 +1,8 @@
 import { ARRAY, BINARY, BIT, BLOB, DATE, DATETIME, SPATIAL } from 'common/fieldTypes';
 import { TableField } from 'common/interfaces/antares';
+import { bitText } from 'common/libs/bitText';
 import { dateTimePattern, formatDateTime, isValidDateTime } from 'common/libs/dates';
 import { formatBytes } from 'common/libs/formatBytes';
-import hexToBinary, { HexChar } from 'common/libs/hexToBinary';
 import { mimeFromHex } from 'common/libs/mimeFromHex';
 import { pgArrayText } from 'common/libs/pgArrays';
 import { plainNumber } from 'common/libs/plainNumber';
@@ -41,10 +41,9 @@ export const formatCellValue = (val: string | number | Date | number[], type: st
    }
 
    if (BIT.includes(type)) {
-      if (typeof val === 'number') val = [val] as number[];
-      const hex = Buffer.from(val as number[]).toString('hex') as unknown as HexChar[];
-      const bitString = hexToBinary(hex);
-      return parseInt(bitString).toString().padStart(Number(precision), '0');
+      if (typeof val === 'string') return val;
+      if (typeof val !== 'object') val = [Number(val)];
+      return bitText(val as number[]).replace(/^0+(?=\d)/, '').padStart(Number(precision), '0');
    }
 
    if (BINARY.includes(type))
