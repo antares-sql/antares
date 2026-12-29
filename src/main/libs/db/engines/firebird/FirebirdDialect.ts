@@ -21,7 +21,7 @@ export class FirebirdDialect extends QueryDialect {
    }
 
    protected whereClauses (clauses: string[]) {
-      return clauses.map(clause => clause.replace('= null', 'IS NULL'));
+      return clauses.map(clause => clause.replace(/= null$/i, 'IS NULL'));
    }
 
    readonly multiRowInsert = false;
