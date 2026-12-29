@@ -82,6 +82,25 @@ export function moveModule (definition: string, schema: string, names: { name?: 
    }, definition);
 }
 
+/** Names with a schema in the predicate of a security policy, as the server writes it: ([schema].[function]([column],(1))) */
+export function predicateObjects (definition: string): { schema: string; name: string; start: number; end: number }[] {
+   const quoted = scanSql(definition, 'mssql').filter(({ type }) => type === 'identifier');
+   const nameOf = ({ start, end }: { start: number; end: number }) => definition.slice(start + 1, end - 1).replaceAll(']]', ']');
+   return quoted.flatMap((schema, i) => {
+      const object = quoted[i + 1];
+      const isPair = object && definition.slice(schema.end, object.start) === '.' && definition[schema.start - 1] !== '.';
+      return isPair ? [{ schema: nameOf(schema), name: nameOf(object), start: schema.start, end: schema.end }] : [];
+   });
+}
+
+/** The predicate with the functions of the schema `from` in `to` (quoted) */
+export function movePredicate (definition: string, from: string, to: string): string {
+   return predicateObjects(definition)
+      .filter(({ schema }) => schema.toLowerCase() === from.toLowerCase())
+      .reverse()
+      .reduce((sql, { start, end }) => `${sql.slice(0, start)}${to}${sql.slice(end)}`, definition);
+}
+
 /** Default constraint definitions are stored wrapped in parentheses: ((0)), (getdate()), (N'x') */
 export function unwrapDefault (definition: string | null): string | null {
    if (definition == null) return null;

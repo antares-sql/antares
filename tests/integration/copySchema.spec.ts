@@ -340,6 +340,89 @@ for (const engine of getTestEngines()) {
             expect(result.warnings).toEqual([{ code: 'schemaInCode', name: 'named', schema: SRC }]);
          });
 
+         describe('security policies', () => {
+            const SEC = 'it_copy_sec';
+            const policies = (place: Place) => run(place, `
+               SELECT SCHEMA_NAME(s.schema_id) + '.' + s.name AS policy, s.is_enabled AS isEnabled, OBJECT_NAME(p.target_object_id) AS [table], p.operation_desc AS operation,
+                  REPLACE(p.predicate_definition, '${place.schema}', '*') AS definition
+               FROM sys.security_policies s JOIN sys.security_predicates p ON p.object_id = s.object_id
+               WHERE OBJECT_SCHEMA_NAME(p.target_object_id) = '${place.schema}' ORDER BY p.target_object_id, p.security_predicate_id`) as Promise<Record<string, unknown>[]>;
+            const chosen = () => ({ ...select(source, 'secret'), includes: { functions: true } });
+            const drop = async () => {
+               await source.client.raw(`DROP SECURITY POLICY IF EXISTS ${SEC}.rules`);
+               for (const sql of [`DROP FUNCTION IF EXISTS ${SEC}.f`, `DROP SCHEMA IF EXISTS ${SEC}`]) await source.client.raw(sql);
+            };
+
+            beforeEach(async () => {
+               await drop();
+               await setup(source, ['DROP SECURITY POLICY IF EXISTS $rules', 'DROP TABLE IF EXISTS $secret', 'DROP TABLE IF EXISTS $other', 'DROP FUNCTION IF EXISTS $allowed']);
+               await setup(source, [
+                  'CREATE TABLE $secret (id int)',
+                  'CREATE TABLE $other (id int)',
+                  'INSERT INTO $secret VALUES (1), (2)',
+                  'CREATE FUNCTION $allowed (@id int, @max int) RETURNS TABLE WITH SCHEMABINDING AS RETURN SELECT 1 AS ok WHERE @id <= @max',
+                  `CREATE SECURITY POLICY $rules ADD FILTER PREDICATE ${SRC}.allowed(id, 9) ON $secret, ADD BLOCK PREDICATE ${SRC}.allowed(id, 1) ON $secret AFTER INSERT, ADD FILTER PREDICATE ${SRC}.allowed(id, 9) ON $other`
+               ]);
+            });
+            afterAll(async () => {
+               await setup(source, ['DROP SECURITY POLICY IF EXISTS $rules', 'DROP TABLE $secret', 'DROP TABLE $other', 'DROP FUNCTION $allowed']);
+               await target.reset();
+               await drop();
+            });
+
+            it('go with their tables, and only with them', async () => {
+               for (const params of [{}, { replace: ['table secret', 'function allowed', 'function f'] }]) {
+                  expect(await copy(source, target, { ...chosen(), ...params })).toEqual({ type: 'end', error: undefined, warnings: [] });
+                  expect(await policies(target)).toEqual([
+                     { policy: `${DST}.rules`, isEnabled: 1, table: 'secret', operation: null, definition: '([*].[allowed]([id],(9)))' },
+                     { policy: `${DST}.rules`, isEnabled: 1, table: 'secret', operation: 'AFTER INSERT', definition: '([*].[allowed]([id],(1)))' }
+                  ]);
+                  expect(await run(target, 'SELECT id FROM $secret')).toHaveLength(2);
+                  await expect(run(target, 'INSERT INTO $secret VALUES (5)')).rejects.toThrow('block predicate');
+               }
+            });
+
+            it('are refused before anything is written, where their function is missing', async () => {
+               await expect(copy(source, target, { ...chosen(), includes: {} })).rejects.toThrow('copy the functions too');
+               expect(await names(target)).toEqual([]);
+            });
+
+            it('never change the ones of the destination', async () => {
+               await setup(target, [
+                  'CREATE TABLE $secret (id int)',
+                  'CREATE TABLE $mine (id int)',
+                  'CREATE FUNCTION $own (@id int) RETURNS TABLE WITH SCHEMABINDING AS RETURN SELECT 1 AS ok WHERE @id = 1',
+                  `CREATE SECURITY POLICY $rules ADD FILTER PREDICATE ${DST}.own(id) ON $secret, ADD FILTER PREDICATE ${DST}.own(id) ON $mine`
+               ]);
+               const before = await policies(target);
+               await expect(copy(source, target, { ...chosen(), replace: ['table secret'] })).rejects.toThrow('already has an object with this name');
+               expect(await policies(target)).toEqual(before);
+            });
+
+            it('of another schema go in the one of the copy, with their function where it is', async () => {
+               await setup(source, ['DROP SECURITY POLICY $rules']);
+               await source.client.raw(`CREATE SCHEMA ${SEC}`);
+               await source.client.raw(`CREATE FUNCTION ${SEC}.f (@id int) RETURNS TABLE WITH SCHEMABINDING AS RETURN SELECT 1 AS ok WHERE @id < 9`);
+               await source.client.raw(`CREATE SECURITY POLICY ${SEC}.rules ADD FILTER PREDICATE ${SEC}.f(id) ON ${SRC}.secret WITH (STATE = OFF)`);
+               expect(await copy(source, target, { ...chosen(), includes: {} })).toMatchObject({ type: 'end', error: undefined });
+               expect(await policies(target)).toEqual([{ policy: `${DST}.rules`, isEnabled: 0, table: 'secret', operation: null, definition: `([${SEC}].[f]([id]))` }]);
+            });
+
+            it('are removed too by a copy that does not end', async () => {
+               const { SqlExporter } = await import('../../src/main/libs/exporters/sql/SqlExporter');
+               const original = SqlExporter.prototype.getFooter;
+               SqlExporter.prototype.getFooter = async () => 'SELECT * FROM it_missing;\nGO\n';
+               try {
+                  expect((await copy(source, target, chosen())).type).toBe('error');
+               }
+               finally {
+                  SqlExporter.prototype.getFooter = original;
+               }
+               expect(await names(target)).toEqual([]);
+               expect(await run(target, `SELECT name FROM sys.objects WHERE schema_id = SCHEMA_ID('${DST}')`)).toEqual([]);
+            });
+         });
+
          describe('indexes with statements of their own', () => {
             const indexes = async (place: Place) => (await run(place, `
                SELECT i.name, i.type_desc AS type, i.is_unique AS isUnique FROM sys.indexes i

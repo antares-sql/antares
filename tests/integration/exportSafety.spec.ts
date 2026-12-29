@@ -207,6 +207,36 @@ for (const engine of getTestEngines()) {
          }
       });
 
+      it.runIf(engine.name === 'mssql')('a table replaced by its dump keeps its security policy, and the others theirs', async () => {
+         const raw = (sql: string) => place.client.raw(sql, { split: false });
+         const allowed = `${q(place.schema)}.${q('permitted')}`;
+         const policies = async () => (await raw(`
+            SELECT s.name, s.is_enabled AS isEnabled, OBJECT_NAME(p.target_object_id) AS [table], p.operation_desc AS operation
+            FROM sys.security_policies s JOIN sys.security_predicates p ON p.object_id = s.object_id
+            WHERE s.schema_id = SCHEMA_ID('${place.schema}') ORDER BY 3, 4`)).rows;
+         for (const table of ['closed', 'other']) await raw(`CREATE TABLE ${ref(table)} (id INT)`);
+         await raw(`INSERT INTO ${ref('closed')} VALUES (1), (2)`);
+         await raw(`CREATE FUNCTION ${ref('permitted')} (@id INT) RETURNS TABLE WITH SCHEMABINDING AS RETURN SELECT 1 AS ok WHERE @id < 9`);
+         await raw(`CREATE SECURITY POLICY ${ref('it\'s')} ADD FILTER PREDICATE ${allowed}(id) ON ${ref('closed')}, ADD BLOCK PREDICATE ${allowed}(id) ON ${ref('closed')} BEFORE UPDATE, ADD FILTER PREDICATE ${allowed}(id) ON ${ref('other')}`);
+         const before = await policies();
+         expect(before).toHaveLength(3);
+
+         expect(await run(createExporter('closed') as never)).toBeUndefined();
+         expect(await load()).toEqual([]);
+         expect(await policies()).toEqual(before);
+
+         // Without the policy it's created again, for the table of the dump
+         await raw(`DROP SECURITY POLICY ${ref('it\'s')}`);
+         expect(await load()).toEqual([]);
+         expect(await policies()).toEqual(before.filter(({ table }: { table: string }) => table === 'closed'));
+         expect((await raw(`SELECT id FROM ${ref('closed')}`)).rows).toHaveLength(2);
+
+         // A table that can't be dropped must not lose it
+         await raw(`CREATE VIEW ${ref('bound')} WITH SCHEMABINDING AS SELECT id FROM ${ref('closed')}`);
+         expect(await load()).not.toEqual([]);
+         expect(await policies()).toHaveLength(2);
+      });
+
       it.runIf(engine.name === 'mssql')('refuses the rows that a security policy hides, also to who can\'t see the policy', async () => {
          const login = 'it_export_reader';
          const raw = (sql: string) => place.client.raw(sql, { split: false });
@@ -231,6 +261,7 @@ for (const engine of getTestEngines()) {
                for (const table of ['allowed', 'plain']) {
                   expect(await run(createExporter(table, client) as never)).toBeUndefined();
                   expect(fs.readFileSync(file, 'utf8')).toContain('(3)');
+                  expect(fs.readFileSync(file, 'utf8').includes('This user can\'t see the security policies')).toBe(client === user);
                   fs.rmSync(file);
                }
             }

@@ -6,8 +6,9 @@ import sql = require('mssql');
 
 import { SQLServerClient } from '../../clients/SQLServerClient';
 import { groupForeigns } from '../../db/core/DdlGenerator';
+import { canSeePolicies, readPolicies } from '../../db/engines/sqlserver/securityPolicies';
 import { SQLServerDdl } from '../../db/engines/sqlserver/SQLServerDdl';
-import { moveModule } from '../../db/engines/sqlserver/SQLServerParsers';
+import { moveModule, movePredicate } from '../../db/engines/sqlserver/SQLServerParsers';
 import { convertRow } from '../../db/engines/sqlserver/SQLServerValues';
 import { DataColumn, NUMERIC_LITERAL, SqlExporter } from './SqlExporter';
 
@@ -45,6 +46,8 @@ export default class SQLServerExporter extends SqlExporter {
    /** Single connection of the dump */
    private _pool?: sql.ConnectionPool;
    private readonly _columns = new Map<string, Promise<ColumnInfo[]>>();
+   /** Tables with security policies */
+   private _secured: string[] = [];
 
    constructor (client: SQLServerClient, tables: exporter.TableParams[], options: exporter.ExportOptions) {
       super(tables, options);
@@ -91,12 +94,41 @@ export default class SQLServerExporter extends SqlExporter {
       if (this._options.includeSchema !== false && this.targetSchema !== 'dbo')
          dump += `IF SCHEMA_ID(${this.quoteString(this.targetSchema)}) IS NULL EXEC (${this.quoteString(`CREATE SCHEMA ${this.quoteName(this.targetSchema)}`)});\nGO\n`;
 
-      return dump;
+      return dump + await this._addPolicies();
+   }
+
+   /**
+    * Security policies of the tables, written at the end: they need their functions, and could refuse the rows. In the
+    * schema of the dump also the ones that are in another. Answers with a comment if this user can't know them.
+    */
+   private async _addPolicies () {
+      const structures = this._tables.filter(({ includeStructure }) => includeStructure).map(({ table }) => table);
+      if (!await canSeePolicies(this._client))
+         return structures.length ? `${this.buildComment('This user can\'t see the security policies: if the tables have some, they are not in this dump')}\n` : '';
+
+      this._secured = (await readPolicies(this._client, this.schemaName, this._tables.map(({ table }) => table)))
+         .flatMap(({ predicates }) => predicates.map(({ table }) => table));
+
+      const policies = await readPolicies(this._client, this.schemaName, structures);
+      if (!policies.length) return '';
+      this._postExtrasSql += `${this.buildComment('Dump of security policies\n------------------------------------------------------------')}\n\n`;
+      for (const { name, predicates, ...policy } of policies) {
+         const moved = predicates.map(({ table, definition, ...predicate }) => ({
+            ...predicate,
+            table: this.qualified(table),
+            definition: movePredicate(definition, this.schemaName, this.quoteName(this.targetSchema))
+         }));
+         // A copy never changes a policy of the destination, and has to know that it created this one
+         const create = this._ddl.createSecurityPolicy(this.qualified(name), { ...policy, predicates: moved }, !this._options.copy);
+         this._postExtrasSql += `${this._ddl.dropEmptyPolicy(this.qualified(name))};\nGO\n${create};\nGO\n`;
+      }
+      return '';
    }
 
    /** The foreign keys referencing the table are dropped first: SQL Server has no DROP TABLE ... CASCADE */
    getDropTable (tableName: string) {
-      return `${this._ddl.dropReferencedTable(this.qualified(tableName))};\nGO`;
+      const table = this.qualified(tableName);
+      return `${this._secured.includes(tableName) ? this._ddl.dropSecuredTable(table) : this._ddl.dropReferencedTable(table)};\nGO`;
    }
 
    async getCreateTable (tableName: string) {
