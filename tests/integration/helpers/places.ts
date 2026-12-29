@@ -89,11 +89,12 @@ async function emptySqlServer (client: Client, schema: string) {
       FROM sys.objects o JOIN sys.schemas s ON s.schema_id = o.schema_id WHERE s.name = '${schema}'`;
    const { rows } = await client.raw(objects);
    const of = (types: string[]) => rows.filter((row: { type: string }) => types.includes(row.type.trim()));
+   for (const { name } of of(['SP'])) await client.raw(`DROP SECURITY POLICY ${name}`);
    for (const { name, parent } of of(['F'])) await client.raw(`ALTER TABLE [${schema}].[${parent}] DROP CONSTRAINT ${name.split('.')[1]}`);
    for (const { name } of of(['V'])) await client.raw(`DROP VIEW ${name}`);
    for (const { name } of of(['P'])) await client.raw(`DROP PROCEDURE ${name}`);
    for (const { name } of of(['U'])) await client.raw(`DROP TABLE ${name}`);
-   for (const { name } of of(['FN'])) await client.raw(`DROP FUNCTION ${name}`);
+   for (const { name } of of(['FN', 'IF'])) await client.raw(`DROP FUNCTION ${name}`);
    for (const { name } of of(['SO'])) await client.raw(`DROP SEQUENCE ${name}`);
    for (const { name } of of(['SN'])) await client.raw(`DROP SYNONYM ${name}`);
    const { rows: types } = await client.raw(`SELECT QUOTENAME(name) AS name FROM sys.types WHERE is_user_defined = 1 AND SCHEMA_NAME(schema_id) = '${schema}'`);

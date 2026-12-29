@@ -1,8 +1,14 @@
+import { quoteWithNul } from 'common/libs/quoteWithNul';
+
 import { QueryDialect } from '../../core/QueryDialect';
 
 export class SQLiteDialect extends QueryDialect {
    quoteIdentifier (name: string) {
       return `"${name.replaceAll('"', '""')}"`;
+   }
+
+   quoteString (value: string) {
+      return quoteWithNul(value, 'char(0)');
    }
 
    // No boolean type: stored as 0/1
@@ -16,6 +22,6 @@ export class SQLiteDialect extends QueryDialect {
    }
 
    protected whereClauses (clauses: string[]) {
-      return clauses.map(clause => clause.replace('= null', 'IS NULL'));
+      return clauses.map(clause => clause.replace(/= null$/i, 'IS NULL'));
    }
 }

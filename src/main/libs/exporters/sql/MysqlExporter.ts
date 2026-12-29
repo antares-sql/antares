@@ -3,6 +3,7 @@ import * as exporter from 'common/interfaces/exporter';
 import * as mysql from 'mysql2/promise';
 
 import { MySQLClient } from '../../clients/MySQLClient';
+import { whileConnected } from '../../db/core/whileConnected';
 import { MySQLField, readDouble } from '../../db/engines/mysql/MySQLValues';
 import { portableCollations, portableConditionalComments, portableSqlMode, stripDefiner } from './mysqlCompat';
 import { DataColumn, NUMERIC_LITERAL, SqlExporter, ValueFormatter } from './SqlExporter';
@@ -91,6 +92,8 @@ export default class MysqlExporter extends SqlExporter {
     */
    async prepare () {
       this._connection = await this._client.getSingleConnection();
+      // As mysqldump: with ANSI_QUOTES in the mode of the server, SHOW CREATE has names that the dump can't read back
+      await this._connection.query('SET SESSION sql_mode = \'\'');
       await this._connection.query('SET SESSION time_zone = \'+00:00\'');
       // The output may stop reading rows for a while (backpressure): the server must not drop the connection
       await this._connection.query('SET SESSION net_write_timeout = 3600');
@@ -181,7 +184,7 @@ ${footer}
    async getCreateTable (tableName: string) {
       const rows = await this._query(`SHOW CREATE TABLE ${this.quoteName(this.schemaName)}.${this.quoteName(tableName)}`);
 
-      if (rows.length !== 1) return '';
+      if (rows.length !== 1) throw this._missingTable(tableName);
 
       const col = 'Create View' in rows[0] ? 'Create View' : 'Create Table';
 
@@ -232,11 +235,8 @@ ${footer}
    async * streamRows (tableName: string, columns: DataColumn[]): AsyncIterable<unknown[]> {
       const sql = `SELECT ${columns.map(c => c.select ?? this.quoteName(c.name)).join(', ')} FROM ${this.quoteName(this.schemaName)}.${this.quoteName(tableName)}`;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const stream = (this._connection as any).connection
-         .query({ sql, rowsAsArray: true, typeCast })
-         .stream({ highWaterMark: 1000 });
-
-      yield * stream;
+      const { connection } = this._connection as any;
+      yield * whileConnected<unknown[]>(connection, () => connection.query({ sql, rowsAsArray: true, typeCast }).stream({ highWaterMark: 1000 }));
    }
 
    getBeforeTableData (tableName: string) {

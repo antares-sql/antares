@@ -581,7 +581,8 @@ export const enUS = {
          foreignKeyTypes: '1 foreign key between columns that no longer match | {n} foreign keys between columns that no longer match',
          foreignKeyAction: '1 foreign key without {from} | {n} foreign keys without {from}',
          checkSkipped: '1 check | {n} checks',
-         partitionMerged: '1 partitioned table becomes an ordinary one, with all its rows | {n} partitioned tables become ordinary ones, with all their rows'
+         partitionMerged: '1 partitioned table becomes an ordinary one, with all its rows | {n} partitioned tables become ordinary ones, with all their rows',
+         rowSecurityLost: '1 table loses its row-level security: whoever can read it will see all its rows | {n} tables lose their row-level security: whoever can read them will see all their rows'
       },
       comparison: {
          title: 'Schema comparison',
@@ -1262,6 +1263,10 @@ export const enUS = {
       partitionDetached: '{partition}: it is an ordinary table in the destination, because {table}, the table it is a partition of, was not copied',
       partitionMissing: '{table}: its partition {partition} was not copied, and the rows in it are missing',
       indexSkipped: '{table}: the index {index} was left out, Antares can\'t copy indexes of type {type}',
+      policyRoleMissing: '{table}: the security policy {policy} was copied without the role {role}, that the destination doesn\'t have',
+      policiesUnknown: '{schema}: this user can\'t see the security policies. If the tables have some, they were not copied and the rows are open to whoever can read the tables',
+      moduleSkipped: '{name} ({type}) was left out: its code is encrypted, in an assembly, or this user can\'t read it',
+      objectSkipped: '{name} ({type}) was left out, Antares can\'t copy it: what uses it needs one in the destination',
       completed: 'Completed',
       cancelled: 'Cancelled',
       failed: 'Failed',

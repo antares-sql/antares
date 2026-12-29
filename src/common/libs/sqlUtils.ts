@@ -5,6 +5,7 @@ import { BIT, BLOB, DATE, DATETIME, FLOAT, IS_MULTI_SPATIAL, NUMBER, SPATIAL, ST
 import { ClientCode } from 'common/interfaces/antares';
 import { dateTimePattern, formatDateTime, isValidDateTime } from 'common/libs/dates';
 import { pgArrayText } from 'common/libs/pgArrays';
+import { quoteWithNul } from 'common/libs/quoteWithNul';
 
 import customizations from '../customizations';
 import { getArrayDepth } from './getArrayDepth';
@@ -55,6 +56,9 @@ export const objectToGeoJSON = (val: any) => {
  */
 export const escapeAndQuote = (val: string, client: ClientCode) => {
    const { stringsWrapper: sw, stringsPrefix = '' } = customizations[client];
+
+   if (client === 'sqlite') return quoteWithNul(val, 'char(0)');
+   if (client === 'duckdb') return quoteWithNul(val, 'chr(0)');
 
    // Standard SQL (PostgreSQL with standard_conforming_strings, SQLite, Firebird, SQL Server):
    // backslash is a literal character, quotes are escaped by doubling them

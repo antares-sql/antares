@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { SQLServerDialect } from '../../../src/main/libs/db/engines/sqlserver/SQLServerDialect';
-import { moduleBody, moveModule, parseVersion, referentialAction, returnsClause, typeLength, unwrapDefault } from '../../../src/main/libs/db/engines/sqlserver/SQLServerParsers';
+import { moduleBody, moveModule, movePredicate, parseVersion, predicateObjects, referentialAction, returnsClause, typeLength, unwrapDefault } from '../../../src/main/libs/db/engines/sqlserver/SQLServerParsers';
 import { convertRow, formatTemporal } from '../../../src/main/libs/db/engines/sqlserver/SQLServerValues';
 
 describe('SQL Server moduleBody', () => {
@@ -15,6 +15,20 @@ describe('SQL Server moduleBody', () => {
       expect(moduleBody(def)).toBe('SELECT @x');
       expect(moduleBody('CREATE FUNCTION f (@a INT) RETURNS @t TABLE (id INT) WITH EXECUTE AS CALLER AS BEGIN RETURN END')).toBe('BEGIN RETURN END');
       expect(moduleBody('CREATE FUNCTION f () RETURNS TABLE AS RETURN (SELECT 1 AS a)')).toBe('RETURN (SELECT 1 AS a)');
+   });
+});
+
+describe('SQL Server predicates of the security policies', () => {
+   it.each([
+      ['([src].[f]([o],(1)))', '([d]].x].[f]([o],(1)))'],
+      ['([SRC].[f]([src],session_context(N\'[src].[k]\')))', '([d]].x].[f]([src],session_context(N\'[src].[k]\')))'],
+      ['([sec].[f]([src].[g]([o])))', '([sec].[f]([d]].x].[g]([o])))']
+   ])('%s', (definition, expected) => {
+      expect(movePredicate(definition, 'src', '[d]].x]')).toBe(expected);
+   });
+
+   it('finds the functions they use', () => {
+      expect(predicateObjects('([a]].b].[f]([o],[dbo].[g]([x])))').map(({ schema, name }) => [schema, name])).toEqual([['a].b', 'f'], ['dbo', 'g']]);
    });
 });
 

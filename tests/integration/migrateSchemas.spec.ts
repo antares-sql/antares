@@ -129,6 +129,37 @@ for (const engine of engines) {
          });
       });
 
+      it.runIf(['mysql', 'maria'].includes(engine.name))('stops before a value that doesn\'t fit, also on a server that is not strict', async () => {
+         await source.reset();
+         await target.reset();
+         const code = ['CREATE PROCEDURE $p() SELECT 1'];
+         await run(source, ['CREATE TABLE $t (a VARCHAR(4))', ...code]);
+         await run(target, ['CREATE TABLE $t (a VARCHAR(20))', 'INSERT INTO $t VALUES (\'long text\')']);
+         const [{ mode }] = (await target.client.raw('SELECT @@GLOBAL.sql_mode AS mode')).rows;
+         await target.client.raw('SET GLOBAL sql_mode = \'NO_ENGINE_SUBSTITUTION\'');
+         const loose = await engine.connect();
+         const modeOf = async () => (await loose.raw('SELECT @@SESSION.sql_mode AS mode')).rows[0].mode;
+         try {
+            const { script } = await scriptFor(source, target);
+            await expect(loose.raw(script, { schema: DST, split: true })).rejects.toThrow();
+            expect(await rows(target, 'SELECT a FROM $t')).toEqual([['long text']]);
+
+            await target.reset();
+            await run(target, ['CREATE TABLE $t (a VARCHAR(20))', 'INSERT INTO $t VALUES (\'text\')']);
+            await loose.raw('SET SESSION sql_mode = \'NO_ENGINE_SUBSTITUTION\'');
+            await loose.raw((await scriptFor(source, target)).script, { schema: DST, split: true });
+            expect(await differences(source, target)).toEqual([]);
+            expect(await modeOf()).toBe('NO_ENGINE_SUBSTITUTION');
+            // A routine keeps the mode it was created with
+            const { rows: [routine] } = await loose.raw(`SELECT SQL_MODE AS mode FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = '${DST}'`);
+            expect(routine.mode).toBe('NO_ENGINE_SUBSTITUTION');
+         }
+         finally {
+            await loose.destroy();
+            await target.client.raw(`SET GLOBAL sql_mode = '${mode}'`);
+         }
+      });
+
       it('empties a schema', async () => {
          await source.reset();
          await migrate(source, target);

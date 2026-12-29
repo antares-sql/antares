@@ -63,6 +63,11 @@ export class PostgreSQLSchemaReader extends SchemaReader<PostgreSQLClient> {
       return ['btree', 'hash'].includes(indexType) ? super._skippedType(rows) : indexType;
    }
 
+   protected async _hasRowSecurity (ref: TableRef) {
+      const [row] = await this._rows<{ enabled: boolean }>(`SELECT relrowsecurity AS enabled FROM pg_catalog.pg_class WHERE oid = ${this._oid(ref)}`);
+      return !!row?.enabled;
+   }
+
    protected async _checks (ref: TableRef) {
       const rows = await this._rows<{ name: string }>(`SELECT conname AS name FROM pg_catalog.pg_constraint WHERE contype IN ('c', 'x') AND conrelid = ${this._oid(ref)} ORDER BY conname`);
       return rows.map(({ name }) => name);

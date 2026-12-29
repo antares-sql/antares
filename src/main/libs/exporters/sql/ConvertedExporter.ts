@@ -10,6 +10,7 @@ import { ParentsFirst } from '../../dataCopy/ParentsFirst';
 import type { SchemaWriter } from '../../db/core/SchemaWriter';
 import type { ScriptEngine } from '../../db/EngineRegistry';
 import { BaseExporter } from '../BaseExporter';
+import { LINE_BREAK } from './SqlExporter';
 
 /** An INSERT has at most this length, or the rows of `SchemaWriter.blockRows` */
 const BLOCK_LENGTH = 1024 * 1024;
@@ -19,8 +20,6 @@ const BLOCK_LENGTH = 1024 * 1024;
  * in place of being run. The destination is not needed, nor its driver.
  */
 export class ConvertedExporter extends BaseExporter {
-   /** Without its last statements a file looks complete, and is not */
-   protected readonly _isWhole = true;
    private readonly _writer: SchemaWriter;
    private readonly _rows: ConvertedRows;
 
@@ -45,7 +44,7 @@ export class ConvertedExporter extends BaseExporter {
 
    /** The one of the standard: the source can have another */
    private _comment (text: string) {
-      return text.split('\n').map(line => `-- ${line}`.trimEnd()).join('\n');
+      return text.split(LINE_BREAK).map(line => `-- ${line}`.trimEnd()).join('\n');
    }
 
    private async _writeTitle (text: string) {

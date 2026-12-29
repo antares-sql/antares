@@ -47,6 +47,14 @@ export async function prepareCopy (source: DatabaseClient, target: DatabaseClien
       }
    }
 
+   await engine.checkPolicies?.(source, target, {
+      schema,
+      targetSchema,
+      tables: tables.filter(({ includeStructure }) => includeStructure).map(({ table }) => table),
+      replaced: conflicts.filter(({ type }) => type === 'table').map(({ name }) => name),
+      hasFunctions: !!includes.functions
+   });
+
    const shared = to && engine.getSharedObjects ? await engine.getSharedObjects(source, schema) : {};
    // Copied with the functions
    const usedObjects = Object.fromEntries(Object.entries(shared).filter(([name]) => includes.functions || !name.startsWith('aggregate ')));
@@ -91,7 +99,8 @@ export async function prepareCopy (source: DatabaseClient, target: DatabaseClien
          excludedTables,
          missingTables,
          existingObjects,
-         replacedObjects: conflicts.map(conflictKey)
+         replacedObjects: conflicts.map(conflictKey),
+         missingRoles: await engine.getMissingRoles?.(source, schema, target) ?? []
       }
    };
 }

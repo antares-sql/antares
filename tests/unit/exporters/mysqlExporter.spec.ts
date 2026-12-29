@@ -2,6 +2,7 @@
  * MySQL dump written from recorded catalog rows (fake connection): the default dump keeps the mysqldump
  * conventions, the compatible one (option `compatibility`) drops what fails on other versions and servers.
  */
+import { EventEmitter } from 'events';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -32,7 +33,7 @@ const ROWS: [string, Record<string, unknown>[]][] = [
 
 const connection = {
    query: async (sql: string) => [ROWS.find(([prefix]) => sql.startsWith(prefix))?.[1] ?? []],
-   connection: { query: () => ({ stream: () => Readable.from([[1, 'a']]) }) },
+   connection: Object.assign(new EventEmitter(), { query: () => ({ stream: () => Readable.from([[1, 'a']]) }) }),
    destroy: (): void => undefined
 };
 

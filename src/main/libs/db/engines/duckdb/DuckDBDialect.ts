@@ -1,4 +1,5 @@
 import * as antares from 'common/interfaces/antares';
+import { quoteWithNul } from 'common/libs/quoteWithNul';
 
 import { QueryDialect } from '../../core/QueryDialect';
 
@@ -13,6 +14,10 @@ export class DuckDBDialect extends QueryDialect {
 
    quoteIdentifier (name: string) {
       return `"${name.replaceAll('"', '""')}"`;
+   }
+
+   quoteString (value: string) {
+      return quoteWithNul(value, 'chr(0)');
    }
 
    schemaRef (schema: string): SchemaRef {

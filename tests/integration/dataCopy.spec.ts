@@ -467,6 +467,94 @@ describe.each(pairs)('rules, %s to %s', (from, to) => {
    });
 });
 
+describe.runIf(!process.env.ANTARES_TEST_COPY_SOURCE).each(engines.filter(({ name }) => ['pg', 'mssql'].includes(name)))('row-level security of $name', engine => {
+   it('is told as lost, only where it is in use', async () => {
+      const source = await openPlace(engine, 'it_data_rls');
+      const isPg = engine.name === 'pg';
+      try {
+         await source.reset();
+         for (const table of ['closed', 'plain', 'unused']) await run(source, `CREATE TABLE $${table} (id INT)`);
+         const statements = isPg
+            ? ['CREATE POLICY p ON $closed USING (id = 1)', 'ALTER TABLE $closed ENABLE ROW LEVEL SECURITY', 'CREATE POLICY p ON $unused USING (id = 1)']
+            : [
+               'CREATE FUNCTION $visible (@id INT) RETURNS TABLE WITH SCHEMABINDING AS RETURN SELECT 1 AS ok WHERE @id = 1',
+               'CREATE SECURITY POLICY $rule_on ADD FILTER PREDICATE @visible(id) ON $closed',
+               'CREATE SECURITY POLICY $rule_off ADD FILTER PREDICATE @visible(id) ON $unused WITH (STATE = OFF)'
+            ];
+         for (const sql of statements) await source.client.raw(sql.replaceAll('$', quoted(source)).replaceAll('@visible', `${source.schema}.visible`), { split: false });
+
+         const tables = ['closed', 'plain', 'unused'].map(table => ({ table, includeStructure: true, includeContent: true }));
+         const { differences } = await previewFile(source.client, 'sqlite', { schema: source.schema, tables });
+         expect(differences.filter(({ code }) => code === 'rowSecurityLost')).toEqual([{ code: 'rowSecurityLost', level: 'lossy', table: 'closed' }]);
+
+         // The policies of PostgreSQL don't apply to the owner
+         if (isPg) return;
+         await run(source, 'INSERT INTO $closed VALUES (1), (2)');
+         const file = path.join(os.tmpdir(), `antares-converted-rls-${process.pid}.sql`);
+         const { type, error } = await exportFile(source, 'sqlite', file, {}, ['closed']);
+         expect({ type, error }).toEqual({ type: 'error', error: expect.stringContaining('security policy') });
+         expect(fs.existsSync(file)).toBe(false);
+      }
+      finally {
+         if (!isPg) for (const name of ['rule_on', 'rule_off']) await run(source, `DROP SECURITY POLICY IF EXISTS $${name}`);
+         if (!isPg) await run(source, 'DROP FUNCTION IF EXISTS $visible');
+         await source.close();
+      }
+   });
+});
+
+describe.runIf(!process.env.ANTARES_TEST_COPY_SOURCE && engines.some(({ name }) => name === 'firebird'))('texts of Firebird without a character set', () => {
+   const file = path.join(os.tmpdir(), `antares-converted-none-${process.pid}.sql`);
+   let source: Place;
+   beforeAll(async () => {
+      source = await openPlace(engines.find(({ name }) => name === 'firebird'), 'it_none');
+   });
+   beforeEach(async () => {
+      fs.rmSync(file, { force: true });
+      await source.reset();
+      await run(source, 'CREATE TABLE T (ID INTEGER, V VARCHAR(10) CHARACTER SET NONE, C CHAR(6) CHARACTER SET NONE, L VARCHAR(20000) CHARACTER SET NONE, B BLOB SUB_TYPE TEXT CHARACTER SET NONE)');
+      await run(source, 'INSERT INTO T VALUES (1, \'è \uFFFD\', \'è\', \'日本\', \'😀\')');
+      await run(source, 'INSERT INTO T VALUES (2, NULL, NULL, NULL, NULL)');
+      // Longer than the buffers of the server, with characters across their ends
+      const { client } = source;
+      await client.raw(`EXECUTE BLOCK AS DECLARE B BLOB SUB_TYPE TEXT CHARACTER SET UTF8 = 'x'; DECLARE I INTEGER = 0;
+         BEGIN WHILE (I < 30) DO BEGIN B = B || RPAD('', 7000, 'è日'); I = I + 1; END INSERT INTO T (ID, B) VALUES (3, :B); END`, { split: false });
+   });
+   afterAll(async () => {
+      fs.rmSync(file, { force: true });
+      await source?.close();
+   });
+
+   it('go as they are when they are UTF-8', async () => {
+      const { type, error } = await exportFile(source, 'sqlite', file);
+      expect({ type, error }).toEqual({ type: 'end', error: undefined });
+      const text = fs.readFileSync(file, 'utf8');
+      expect(text).toContain('(1, \'è \uFFFD\', \'è\', \'日本\', \'😀\')');
+      expect(text).toContain(`x${'è日'.repeat(3500)}`);
+      expect(text.match(/\uFFFD/g)).toHaveLength(1);
+   });
+
+   it.each(['V', 'C', 'L', 'B'])('are refused by the preview when they are not (%s)', async column => {
+      await run(source, `INSERT INTO T (ID, ${column}) VALUES (4, x'61E962')`);
+      await expect(exportFile(source, 'sqlite', file)).rejects.toThrow(new RegExp(`"T".*"${column}" \\(1 row\\)`));
+      expect(fs.existsSync(file)).toBe(false);
+   });
+
+   it('stop the copy when they were changed after the preview', async () => {
+      const tables = all(['T']).map(table => ({ ...table, includeDropStatement: true }));
+      const { facts } = await previewFile(source.client, 'sqlite', { schema: source.schema, tables });
+      const conversion = await prepareFile(source.client, { schema: source.schema, tables }, { client: 'sqlite', facts });
+      await run(source, 'INSERT INTO T (ID, V) VALUES (4, x\'61E962\')');
+      const { type, error } = await runTask(createExportTask, {
+         client: { name: 'firebird', config: await source.client.getDbConfig() },
+         tables,
+         options: { schema: source.schema, tables, includes: {}, outputFormat: 'sql', outputFile: file, sqlInsertAfter: 250, sqlInsertDivider: 'bytes', conversion }
+      });
+      expect({ type, error }).toEqual({ type: 'error', error: expect.stringContaining('not valid UTF-8') });
+      expect(fs.existsSync(file)).toBe(false);
+   });
+});
+
 describe.runIf(!process.env.ANTARES_TEST_COPY_SOURCE && engines.some(({ name }) => name === 'pg'))('files for another engine', () => {
    const file = path.join(os.tmpdir(), `antares-converted-${process.pid}.sql`);
    let source: Place;
@@ -482,6 +570,20 @@ describe.runIf(!process.env.ANTARES_TEST_COPY_SOURCE && engines.some(({ name }) 
       await source?.close();
    });
 
+   it.runIf(engines.some(({ name }) => name === 'sqlite'))('stops at a text that is not UTF-8, that would be changed', async () => {
+      const from = await openPlace(engines.find(({ name }) => name === 'sqlite'), 'it_files_from');
+      try {
+         await from.reset();
+         await run(from, 'CREATE TABLE $t (id INTEGER PRIMARY KEY, v TEXT)');
+         await run(from, 'INSERT INTO $t VALUES (1, \'\uFFFD\'), (2, CAST(x\'61E962\' AS TEXT))');
+         expect((await exportFile(from, 'pg', file)).error).toContain('Table "t", row 2, column "v": The text is not valid UTF-8');
+         expect(fs.existsSync(file)).toBe(false);
+      }
+      finally {
+         await from.close();
+      }
+   });
+
    it.runIf(engines.some(({ name }) => name === 'duckdb'))('writes the rows after the ones they refer to, where they are checked at once', async () => {
       const target = await openPlace(engines.find(({ name }) => name === 'duckdb'), 'it_files_to');
       try {
@@ -495,6 +597,7 @@ describe.runIf(!process.env.ANTARES_TEST_COPY_SOURCE && engines.some(({ name }) 
          expect(rows).toEqual([{ n: 1000, children: 990, total: -990 }]);
 
          await run(source, 'UPDATE $tree SET parent_id = 500 WHERE id = 500');
+         fs.rmSync(file); // It would be kept
          const { type, error } = await exportFile(source, 'duckdb', file);
          expect(type).toBe('error');
          expect(error).toContain('Table "tree": 100 rows refer to themselves');

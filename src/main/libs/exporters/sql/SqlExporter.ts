@@ -17,6 +17,9 @@ export interface DataColumn {
 /** Plain numbers can be written without quotes */
 export const NUMERIC_LITERAL = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
 
+/** What ends a comment for at least one engine */
+export const LINE_BREAK = /\r\n|[\r\n\u2028\u2029]/;
+
 export type ExtraItem = 'functions' | 'views' | 'triggers' | 'routines' | 'schedulers';
 
 /**
@@ -91,6 +94,17 @@ export abstract class SqlExporter extends BaseExporter {
    /** A type, domain, sequence... the destination of a copy already has */
    protected _isInDestination (type: string, name: string) {
       return !!this._options.copy?.existingObjects.includes(`${type} ${name}`);
+   }
+
+   /** Comment in place of an object the dumps don't have, and a warning in a copy */
+   protected _skippedObject (type: string, name: string) {
+      this._options.copy?.onWarning({ code: 'objectSkipped', name, type });
+      return `${this.buildComment(`The ${type.toLowerCase()} ${name} is not in this dump: what uses it needs one in the destination`)}\n`;
+   }
+
+   /** The dump would only drop it, or be without its rows and say nothing */
+   protected _missingTable (tableName: string) {
+      return new Error(`Table "${tableName}" doesn't exist anymore`);
    }
 
    /** Identifier quoting */
@@ -327,9 +341,10 @@ export abstract class SqlExporter extends BaseExporter {
       return quoteString(JSON.stringify(value));
    }
 
+   /** Names can have any line break: the rest of the line would be run */
    buildComment (text: string) {
       return text
-         .split('\n')
+         .split(LINE_BREAK)
          .map(txt => `${this._commentChar} ${txt}`)
          .join('\n');
    }

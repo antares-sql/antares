@@ -563,7 +563,8 @@ export const itIT = {
          foreignKeyTypes: '1 chiave esterna tra colonne che non corrispondono più | {n} chiavi esterne tra colonne che non corrispondono più',
          foreignKeyAction: '1 chiave esterna senza {from} | {n} chiavi esterne senza {from}',
          checkSkipped: '1 controllo (CHECK) | {n} controlli (CHECK)',
-         partitionMerged: '1 tabella partizionata diventa normale, con tutte le righe | {n} tabelle partizionate diventano normali, con tutte le righe'
+         partitionMerged: '1 tabella partizionata diventa normale, con tutte le righe | {n} tabelle partizionate diventano normali, con tutte le righe',
+         rowSecurityLost: '1 tabella perde la sicurezza a livello di riga: chi può leggerla vedrà tutte le righe | {n} tabelle perdono la sicurezza a livello di riga: chi può leggerle vedrà tutte le righe'
       },
       comparison: {
          title: 'Confronto tra schemi',
@@ -1247,6 +1248,10 @@ export const itIT = {
       partitionDetached: '{partition}: nella destinazione è una tabella normale, perché {table}, di cui è una partizione, non è stata copiata',
       partitionMissing: '{table}: la sua partizione {partition} non è stata copiata, e mancano le righe che contiene',
       indexSkipped: '{table}: l\'indice {index} non è stato copiato, Antares non può copiare gli indici di tipo {type}',
+      policyRoleMissing: '{table}: la policy di sicurezza {policy} è stata copiata senza il ruolo {role}, che nella destinazione non c\'è',
+      policiesUnknown: '{schema}: questo utente non può vedere le policy di sicurezza. Se le tabelle ne hanno, non sono state copiate e le righe sono visibili a chiunque possa leggere le tabelle',
+      moduleSkipped: '{name} ({type}) non è stato copiato: il suo codice è cifrato, in un assembly, oppure questo utente non può leggerlo',
+      objectSkipped: '{name} ({type}) non è stato copiato, Antares non può farlo: ciò che lo usa ne richiede uno nella destinazione',
       completed: 'Completata',
       cancelled: 'Annullata',
       failed: 'Non riuscita',

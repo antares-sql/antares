@@ -100,6 +100,12 @@ export abstract class SchemaReader<C extends DatabaseClient = DatabaseClient> {
       return hasCapability(this._client, 'tableCheck') ? (await this._client.getTableChecks(ref) || []).map(({ name }) => name) : [];
    }
 
+   /** The policies of the table are in use */
+   // eslint-disable-next-line @typescript-eslint/no-unused-vars
+   protected async _hasRowSecurity (_ref: TableRef): Promise<boolean> {
+      return false;
+   }
+
    private async _table (ref: TableRef, comment?: string): Promise<ModelTable> {
       const fields = await this._fields(ref);
       return {
@@ -108,7 +114,8 @@ export abstract class SchemaReader<C extends DatabaseClient = DatabaseClient> {
          columns: fields.map(field => columnModel(this._client._client, field)),
          ...await this._indexes(ref),
          foreigns: groupForeignKeys(await this._client.getKeyUsage(ref) as antares.TableForeign[], ref.schema),
-         checks: await this._checks(ref)
+         checks: await this._checks(ref),
+         ...(await this._hasRowSecurity(ref) ? { hasRowSecurity: true } : {})
       };
    }
 

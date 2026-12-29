@@ -278,7 +278,7 @@ export interface ScriptObject {
 }
 
 /** Up to the name of what a CREATE makes. Not the indexes, that are removed with their table */
-const CREATED = /\b(TABLE|VIEW|FUNCTION|PROCEDURE|PROC|TRIGGER|EVENT|SEQUENCE|TYPE|DOMAIN|EXCEPTION|MACRO|INDEX)\b\s*(?:IF\s+NOT\s+EXISTS\s+)?/i;
+const CREATED = /\b(SECURITY\s+POLICY|TABLE|VIEW|FUNCTION|PROCEDURE|PROC|TRIGGER|EVENT|SEQUENCE|TYPE|DOMAIN|EXCEPTION|MACRO|INDEX)\b\s*(?:IF\s+NOT\s+EXISTS\s+)?/i;
 
 /** The object a CREATE statement makes, null for the other statements */
 export function createdObject (statement: string, client: ClientCode): ScriptObject | null {
@@ -303,13 +303,13 @@ export function statementObject (statement: string, client: ClientCode): string 
    const created = createdObject(statement, client);
    if (created) return created.name;
    const { names, code } = mask(headOf(statement, client), client);
-   const start = /^\s*(?:INSERT\s+INTO|(?:ALTER|DROP)\s+TABLE(?:\s+IF\s+EXISTS)?(?:\s+ONLY)?|CREATE\s[^(]*?\bINDEX\b[^(]*?\bON)\s+/i.exec(code);
+   const start = /^\s*(?:INSERT\s+INTO|(?:ALTER|DROP)\s+TABLE(?:\s+IF\s+EXISTS)?(?:\s+ONLY)?|CREATE\s[^(]*?\b(?:INDEX|POLICY)\b[^(]*?\bON)\s+/i.exec(code);
    return start ? NAME.exec(names.slice(start[0].length))?.[1] ?? null : null;
 }
 
 const T_SQL_MODULE = /^\s*(?:CREATE|ALTER)\s+(?:OR\s+ALTER\s+)?(?:VIEW|PROC|PROCEDURE|FUNCTION|TRIGGER)\b/i;
 /** Not the ones in the middle of a statement: ON DELETE CASCADE, WHEN MATCHED THEN UPDATE, GRANT INSERT ON */
-const T_SQL_STATEMENT = /(?<!\b(?:ON|THEN|FOR|AFTER|GRANT|DENY|REVOKE)\s+)\b(?:CREATE|ALTER|DROP|INSERT|UPDATE(?!\s+(?:STATISTICS|SET)\b)|DELETE|TRUNCATE|MERGE|USE)\b/gi;
+const T_SQL_STATEMENT = /(?<!\b(?:ON|THEN|FOR|AFTER|BEFORE|GRANT|DENY|REVOKE)\s+)\b(?:CREATE|ALTER|DROP|INSERT|UPDATE(?!\s+(?:STATISTICS|SET)\b)|DELETE|TRUNCATE|MERGE|USE)\b/gi;
 
 /** The statements of a T-SQL batch, that don't need a separator: a module is the only one of its batch */
 function batchStatements (batch: string) {

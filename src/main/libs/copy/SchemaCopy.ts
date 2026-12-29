@@ -38,7 +38,7 @@ export class SchemaCopy extends EventEmitter {
    /** Ends when nothing is running anymore: with the reason if it failed, or if something of a cancelled copy is left */
    async run (): Promise<{ cancelled: boolean }> {
       const { source, target } = this._clients;
-      const { tables, exportOptions, importOptions, existingObjects, replacedObjects, excludedTables, missingTables } = this._data;
+      const { tables, exportOptions, importOptions, existingObjects, replacedObjects, excludedTables, missingTables, missingRoles } = this._data;
       this._pipe.on('error', (): null => null); // Both sides tell it
 
       const importer = await target.engine.createImporter(target.client, {
@@ -55,6 +55,7 @@ export class SchemaCopy extends EventEmitter {
             missingTables,
             existingObjects,
             replacedObjects,
+            missingRoles,
             onWarning: (warning: TaskWarning) => this.emit('warning', warning)
          }
       });

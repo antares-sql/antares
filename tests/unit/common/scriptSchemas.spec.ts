@@ -1,5 +1,5 @@
 import { ClientCode } from 'common/interfaces/antares';
-import { analyzeScriptSchemas, guardStatement, schemaUseOf } from 'common/libs/scriptSchemas';
+import { analyzeScriptSchemas, createdObject, guardStatement, schemaUseOf } from 'common/libs/scriptSchemas';
 import * as fs from 'fs';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
@@ -9,6 +9,17 @@ const analyze = (sql: string, client: ClientCode, options = {}) => {
    const { schemas, choice } = analyzeScriptSchemas(sql, client, options);
    return `${choice}: ${schemas.join(', ')}`;
 };
+
+describe('security policies of SQL Server', () => {
+   const sql = 'CREATE SECURITY POLICY [shop].[rules]\n   ADD FILTER PREDICATE [sec].[f]([id]) ON [shop].[t],\n   ADD BLOCK PREDICATE [sec].[f]([id]) ON [shop].[t] BEFORE UPDATE\n   WITH (STATE = ON, SCHEMABINDING = ON)';
+
+   it('are objects of their schema', () => {
+      expect(createdObject(sql, 'mssql')).toEqual({ type: 'SECURITY POLICY', name: '[shop].[rules]', plainName: 'rules' });
+      expect(guardStatement(sql, 'mssql', { target: 'shop' })).toBe('run');
+      expect(guardStatement(sql, 'mssql', { target: 'other' })).toEqual({ schema: 'shop' });
+      expect(analyzeScriptSchemas(sql, 'mssql', { defaultSchema: 'dbo' }).schemas).toEqual(['shop']);
+   });
+});
 
 describe('analyzeScriptSchemas', () => {
    it.each<[ClientCode, string, string[] | undefined]>([

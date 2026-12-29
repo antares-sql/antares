@@ -61,6 +61,8 @@ export interface ExportOptions {
       existingObjects: string[];
       /** Objects of the destination the user accepted to lose (`view customers`) */
       replacedObjects: string[];
+      /** Roles the destination doesn't have: the security policies are not for them */
+      missingRoles?: string[];
       /** Tables read with the rows of their partitions */
       mergedTables?: string[];
       /** Something of the source is not in the copy */

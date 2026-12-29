@@ -1,4 +1,5 @@
 import type { DuckDBType, DuckDBValue } from '@duckdb/node-api';
+import { quoteWithNul } from 'common/libs/quoteWithNul';
 
 /**
  * Type ids of DuckDBTypeId used here. Copied: importing the enum would load the native library (60+ MB)
@@ -111,7 +112,7 @@ export function convertValue (value: DuckDBValue, typeId: number): unknown {
    return valueText(value);
 }
 
-const quote = (text: string) => `'${text.replaceAll('\'', '\'\'')}'`;
+const quote = (text: string) => quoteWithNul(text, 'chr(0)');
 
 /**
  * SQL literal that gives back the same value when inserted in a column of its type (SQL dumps).

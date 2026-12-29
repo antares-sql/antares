@@ -6,6 +6,7 @@ import * as pg from 'pg';
 import QueryStream = require('pg-query-stream');
 
 import { PostgreSQLClient } from '../../clients/PostgreSQLClient';
+import { whileConnected } from '../../db/core/whileConnected';
 import { unqualifiedRoutine } from '../../db/engines/postgresql/PostgreSQLParsers';
 import { PostgreSQLTypes } from '../../db/engines/postgresql/PostgreSQLTypes';
 import { DataColumn, NUMERIC_LITERAL, SqlExporter, ValueFormatter } from './SqlExporter';
@@ -56,6 +57,8 @@ interface TableInfo {
    oid: number;
    /** RANGE (...), LIST (...) or HASH (...) of a partitioned table */
    partitionKey: string | null;
+   /** Row-level security. `force`: for the owner of the table too */
+   rowSecurity: { isEnabled: boolean; isForced: boolean };
    parents: ParentTable[];
    columns: ColumnInfo[];
    sequences: SequenceInfo[];
@@ -124,6 +127,8 @@ export default class PostgreSQLExporter extends SqlExporter {
          'SET DateStyle = ISO',
          'SET IntervalStyle = postgres',
          'SET extra_float_digits = 3',
+         // An error, in place of a dump without the rows that the policies hide to this user (as pg_dump does)
+         'SET row_security = off',
          `SELECT pg_catalog.set_config('search_path', ${this.quoteString(this.quoteName(this.schemaName))}, false)`,
          'BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY'
       ])
@@ -213,8 +218,8 @@ SET row_security = off;\n\n\n`;
 
    private async _readTableInfo (tableName: string): Promise<TableInfo> {
       const hasPartitions = this._serverSince('10');
-      const [table] = await this._query<{ oid: number; partitionKey: string | null; bound: string | null }>(`
-         SELECT c.oid,
+      const [table] = await this._query<{ oid: number; partitionKey: string | null; bound: string | null; isEnabled: boolean; isForced: boolean }>(`
+         SELECT c.oid, c.relrowsecurity AS "isEnabled", c.relforcerowsecurity AS "isForced",
             ${hasPartitions ? 'pg_catalog.pg_get_partkeydef(c.oid)' : 'NULL'} AS "partitionKey",
             ${hasPartitions ? 'pg_catalog.pg_get_expr(c.relpartbound, c.oid)' : 'NULL'} AS bound
          FROM pg_catalog.pg_class c
@@ -302,6 +307,7 @@ SET row_security = off;\n\n\n`;
       return {
          oid: table.oid,
          partitionKey: table.partitionKey,
+         rowSecurity: { isEnabled: table.isEnabled, isForced: table.isForced },
          parents: parents.map(({ name }) => ({ name, bound: table.bound })),
          columns,
          sequences
@@ -313,7 +319,7 @@ SET row_security = off;\n\n\n`;
    }
 
    async getCreateTable (tableName: string) {
-      const { oid, columns, sequences, partitionKey, parents } = await this._tableInfo(tableName);
+      const { oid, columns, sequences, partitionKey, parents, rowSecurity } = await this._tableInfo(tableName);
       const attached = parents.filter(parent => this._isCreated(parent.name));
       const table = this.quoteName(tableName);
       const identities = new Map(sequences.filter(s => s.deptype === 'i').map(s => [s.owner, s]));
@@ -361,6 +367,10 @@ SET row_security = off;\n\n\n`;
 
       sql += this._withExtensions(`CREATE TABLE ${table} (\n   ${definitions.join(',\n   ')}\n)${partitionKey ? ` PARTITION BY ${partitionKey}` : ''};\n`);
 
+      // At once: if something of the dump fails, nobody but the owner can read a table without its policies
+      if (rowSecurity.isEnabled) sql += `ALTER TABLE ${table} ENABLE ROW LEVEL SECURITY;\n`;
+      await this._addPolicies(tableName, oid, rowSecurity.isForced);
+
       for (const sequence of sequences.filter(s => s.deptype === 'a'))
          sql += `ALTER SEQUENCE ${sequence.name} OWNED BY ${table}.${this.quoteName(sequence.owner)};\n`;
 
@@ -394,6 +404,45 @@ SET row_security = off;\n\n\n`;
          this._postTables.foreignKeys += `ALTER TABLE ${partitionKey ? '' : 'ONLY '}${table}\n   ADD CONSTRAINT ${this.quoteName(constraint.name)} ${constraint.definition};\n`;
 
       return sql;
+   }
+
+   /**
+    * Row-level security policies, also the ones of a table where it's not enabled. At the end of the dump: they can use any
+    * other table, view or function, and FORCE would be for the owner that writes the rows too.
+    */
+   private async _addPolicies (tableName: string, oid: number, isForced: boolean) {
+      const { copy } = this._options;
+      const table = this.quoteName(tableName);
+      const policies = await this._query<{ name: string; command: string; isPermissive: boolean; roles: string[]; using: string | null; check: string | null; comment: string | null }>(`
+         SELECT p.polname AS name, p.polpermissive AS "isPermissive",
+            CASE p.polcmd WHEN 'r' THEN 'SELECT' WHEN 'a' THEN 'INSERT' WHEN 'w' THEN 'UPDATE' WHEN 'd' THEN 'DELETE' ELSE 'ALL' END AS command,
+            ARRAY(SELECT r.rolname::text FROM pg_catalog.pg_roles r WHERE r.oid = ANY(p.polroles) ORDER BY 1) AS roles,
+            pg_catalog.pg_get_expr(p.polqual, p.polrelid) AS using,
+            pg_catalog.pg_get_expr(p.polwithcheck, p.polrelid) AS check,
+            pg_catalog.obj_description(p.oid, 'pg_policy') AS comment
+         FROM pg_catalog.pg_policy p
+         WHERE p.polrelid = $1
+         ORDER BY p.polname
+      `, [oid]);
+
+      let sql = '';
+      for (const { name, command, isPermissive, roles, using, check, comment } of policies) {
+         // Nobody can be a role that is not there: without it the policy does the same
+         const missing = roles.filter(role => copy?.missingRoles?.includes(role));
+         for (const role of missing) copy.onWarning({ code: 'policyRoleMissing', table: tableName, policy: name, role });
+         const known = roles.filter(role => !missing.includes(role));
+         if (missing.length && !known.length) continue; // With no roles it would be for everyone
+
+         const policy = `${this.quoteName(name)} ON ${table}`;
+         sql += this._withExtensions(`CREATE POLICY ${policy}${isPermissive ? '' : ' AS RESTRICTIVE'} FOR ${command} TO ${known.map(role => this.quoteName(role)).join(', ') || 'PUBLIC'}` +
+            `${using === null ? '' : `\n   USING (${using})`}${check === null ? '' : `\n   WITH CHECK (${check})`};\n`);
+         if (comment !== null) sql += `COMMENT ON POLICY ${policy} IS ${this.quoteString(comment)};\n`;
+      }
+      if (isForced) sql += `ALTER TABLE ${table} FORCE ROW LEVEL SECURITY;\n`;
+      if (!sql) return;
+
+      if (!this._postExtrasSql) this._postExtrasSql = `${this.buildComment('Dump of policies\n------------------------------------------------------------')}\n\n`;
+      this._postExtrasSql += sql;
    }
 
    /** A partition copied without its table is an ordinary table; the rows of a partition not copied are missing */
@@ -491,9 +540,8 @@ SET row_security = off;\n\n\n`;
 
    async * streamRows (tableName: string, columns: DataColumn[]): AsyncIterable<unknown[]> {
       const sql = `SELECT ${columns.map(c => c.select).join(', ')} FROM ${this._options.copy?.mergedTables?.includes(tableName) ? '' : 'ONLY '}${this._source(tableName)}`;
-      const stream = this._connection.query(new QueryStream(sql, [], { batchSize: 1000, highWaterMark: 1000, rowMode: 'array' }));
-
-      yield * stream;
+      const connection = this._connection;
+      yield * whileConnected<unknown[]>(connection, () => connection.query(new QueryStream(sql, [], { batchSize: 1000, highWaterMark: 1000, rowMode: 'array' })));
    }
 
    async getCreateTypes () {

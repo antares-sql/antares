@@ -73,6 +73,7 @@ export default class DuckDBExporter extends SqlExporter {
 
       for (const { table } of this._tables) {
          const definition = await this._client.getTableDefinition({ schema: this.schemaName, table });
+         if (!definition.fields.length) throw this._missingTable(table);
          // Foreign keys are checked before the rows of the same INSERT are in the table
          if (definition.foreigns.some(foreign => isSelfReference(foreign, this.schemaName, table))) this._singleRowTables.add(table);
          this._definitions.set(table, {

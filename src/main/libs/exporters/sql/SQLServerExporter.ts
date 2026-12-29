@@ -6,8 +6,9 @@ import sql = require('mssql');
 
 import { SQLServerClient } from '../../clients/SQLServerClient';
 import { groupForeigns } from '../../db/core/DdlGenerator';
+import { canSeePolicies, readPolicies } from '../../db/engines/sqlserver/securityPolicies';
 import { SQLServerDdl } from '../../db/engines/sqlserver/SQLServerDdl';
-import { moveModule } from '../../db/engines/sqlserver/SQLServerParsers';
+import { moveModule, movePredicate } from '../../db/engines/sqlserver/SQLServerParsers';
 import { convertRow } from '../../db/engines/sqlserver/SQLServerValues';
 import { DataColumn, NUMERIC_LITERAL, SqlExporter } from './SqlExporter';
 
@@ -45,6 +46,8 @@ export default class SQLServerExporter extends SqlExporter {
    /** Single connection of the dump */
    private _pool?: sql.ConnectionPool;
    private readonly _columns = new Map<string, Promise<ColumnInfo[]>>();
+   /** Tables with security policies */
+   private _secured: string[] = [];
 
    constructor (client: SQLServerClient, tables: exporter.TableParams[], options: exporter.ExportOptions) {
       super(tables, options);
@@ -91,17 +94,80 @@ export default class SQLServerExporter extends SqlExporter {
       if (this._options.includeSchema !== false && this.targetSchema !== 'dbo')
          dump += `IF SCHEMA_ID(${this.quoteString(this.targetSchema)}) IS NULL EXEC (${this.quoteString(`CREATE SCHEMA ${this.quoteName(this.targetSchema)}`)});\nGO\n`;
 
-      return dump;
+      return dump + await this._skippedObjects() + await this._addPolicies();
+   }
+
+   /**
+    * Sequences, synonyms and types are not in the dumps: the ones used by its tables are told, also of other schemas, and all
+    * the ones of the schema when the dump has code too, that can use them
+    */
+   private async _skippedObjects () {
+      const tables = this._tables.filter(({ includeStructure }) => includeStructure).map(({ table }) => this.quoteString(this._source(table)));
+      const hasCode = Object.values(this._options.includes).some(Boolean);
+      if (!tables.length && !hasCode) return '';
+
+      const isInSchema = (column: string) => hasCode ? `${column} = SCHEMA_ID(${this.quoteString(this.schemaName)})` : '1 = 0';
+      const isUsed = (from: string, condition: string) => tables.length
+         ? `EXISTS (SELECT 1 FROM ${from} WHERE c.${from.includes('default') ? 'parent_object_id' : 'object_id'} IN (${tables.map(table => `OBJECT_ID(${table})`).join(', ')}) AND ${condition})`
+         : '1 = 0';
+      // Not from sys.sql_expression_dependencies: only the owners of the database can read it
+      const sequenceName = 'QUOTENAME(SCHEMA_NAME(o.schema_id)) + N\'.\' + QUOTENAME(o.name)';
+      const { rows } = await this._client.raw<antares.QueryResult<{ schema: string; name: string; type: string }>>(`
+         SELECT SCHEMA_NAME(o.schema_id) AS [schema], o.name, CASE WHEN o.type = 'SO' THEN 'SEQUENCE' ELSE 'SYNONYM' END AS type
+         FROM sys.objects o
+         WHERE o.type IN ('SO', 'SN') AND (${isInSchema('o.schema_id')}
+            OR (o.type = 'SO' AND ${isUsed('sys.default_constraints c', `c.definition LIKE '%NEXT VALUE FOR%' AND CHARINDEX(${sequenceName}, c.definition) > 0`)}))
+         UNION ALL
+         SELECT SCHEMA_NAME(t.schema_id), t.name, 'TYPE'
+         FROM sys.types t
+         WHERE t.is_user_defined = 1 AND (${isInSchema('t.schema_id')} OR ${isUsed('sys.columns c', 'c.user_type_id = t.user_type_id')})
+         ORDER BY 3, 1, 2
+      `);
+
+      return rows.map(({ schema, name, type }) => this._skippedObject(type, schema === this.schemaName ? name : `${schema}.${name}`)).join('');
+   }
+
+   /**
+    * Security policies of the tables, written at the end: they need their functions, and could refuse the rows. In the
+    * schema of the dump also the ones that are in another. Answers with a comment if this user can't know them.
+    */
+   private async _addPolicies () {
+      const structures = this._tables.filter(({ includeStructure }) => includeStructure).map(({ table }) => table);
+      if (!await canSeePolicies(this._client)) {
+         if (!structures.length) return '';
+         this._options.copy?.onWarning({ code: 'policiesUnknown', schema: this.schemaName });
+         return `${this.buildComment('This user can\'t see the security policies: if the tables have some, they are not in this dump')}\n`;
+      }
+
+      this._secured = (await readPolicies(this._client, this.schemaName, this._tables.map(({ table }) => table)))
+         .flatMap(({ predicates }) => predicates.map(({ table }) => table));
+
+      const policies = await readPolicies(this._client, this.schemaName, structures);
+      if (!policies.length) return '';
+      this._postExtrasSql += `${this.buildComment('Dump of security policies\n------------------------------------------------------------')}\n\n`;
+      for (const { name, predicates, ...policy } of policies) {
+         const moved = predicates.map(({ table, definition, ...predicate }) => ({
+            ...predicate,
+            table: this.qualified(table),
+            definition: movePredicate(definition, this.schemaName, this.quoteName(this.targetSchema))
+         }));
+         // A copy never changes a policy of the destination, and has to know that it created this one
+         const create = this._ddl.createSecurityPolicy(this.qualified(name), { ...policy, predicates: moved }, !this._options.copy);
+         this._postExtrasSql += `${this._ddl.dropEmptyPolicy(this.qualified(name))};\nGO\n${create};\nGO\n`;
+      }
+      return '';
    }
 
    /** The foreign keys referencing the table are dropped first: SQL Server has no DROP TABLE ... CASCADE */
    getDropTable (tableName: string) {
-      return `${this._ddl.dropReferencedTable(this.qualified(tableName))};\nGO`;
+      const table = this.qualified(tableName);
+      return `${this._secured.includes(tableName) ? this._ddl.dropSecuredTable(table) : this._ddl.dropReferencedTable(table)};\nGO`;
    }
 
    async getCreateTable (tableName: string) {
       const ref = { schema: this.schemaName, table: tableName };
       const fields = await this._client.getTableColumns(ref);
+      if (!fields.length) throw this._missingTable(tableName);
       const indexRows = (await this._client.getTableIndexes(ref)).filter(row => ROW_INDEXES.includes(row.indexType));
       const indexes = groupTableIndexes(indexRows);
       const checks = await this._client.getTableChecks(ref);
@@ -210,6 +276,8 @@ export default class SQLServerExporter extends SqlExporter {
    }
 
    async writeTableData (tableName: string) {
+      const { rows: [{ id }] } = await this._client.raw<antares.QueryResult<{ id: number | null }>>(`SELECT OBJECT_ID(${this.quoteString(this._source(tableName))}) AS id`);
+      if (id === null) throw this._missingTable(tableName);
       this._identity = await this._hasIdentity(tableName);
       await super.writeTableData(tableName);
    }
@@ -228,8 +296,35 @@ export default class SQLServerExporter extends SqlExporter {
       return `INSERT INTO ${this.qualified(tableName)} (${columns.map(c => this.quoteName(c.name)).join(', ')}) VALUES`;
    }
 
+   /**
+    * The filters of a security policy hide rows to everyone, administrators too, with no error. A user may not see the policies:
+    * then every table is checked, comparing its readable rows with the total that the server keeps for it.
+    */
+   private async _checkHiddenRows (tableName: string) {
+      const source = this.quoteString(this._source(tableName));
+      const { rows: [{ isFiltered }] } = await this._client.raw<antares.QueryResult<{ isFiltered: number }>>(`
+         SELECT CASE WHEN COALESCE(HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'VIEW DEFINITION'), 0) = 0 OR EXISTS (
+            SELECT 1 FROM sys.security_predicates p JOIN sys.security_policies s ON s.object_id = p.object_id
+            WHERE s.is_enabled = 1 AND p.predicate_type = 0 AND p.target_object_id = OBJECT_ID(${source}) -- FILTER
+         ) THEN 1 ELSE 0 END AS isFiltered
+      `);
+      if (!isFiltered) return;
+
+      // The total has the rows of the open transactions too, so they are read. Taken twice: others can be writing in the table
+      const total = `(SELECT SUM(rows) FROM sys.partitions WHERE object_id = OBJECT_ID(${source}) AND index_id IN (0, 1))`;
+      const { rows: [{ hasHidden }] } = await this._client.raw<antares.QueryResult<{ hasHidden: number }>>(`
+         DECLARE @before BIGINT = ${total};
+         DECLARE @readable BIGINT = (SELECT COUNT_BIG(*) FROM ${this._source(tableName)} WITH (NOLOCK));
+         DECLARE @after BIGINT = ${total};
+         SELECT CASE WHEN @readable < @before AND @readable < @after THEN 1 ELSE 0 END AS hasHidden;
+      `, { split: false });
+      if (hasHidden)
+         throw new Error(`Table "${tableName}" has rows that this user can't read: a security policy hides them, and they would be missing`);
+   }
+
    /** Rows streamed by the driver, paused while the file is written */
    async * streamRows (tableName: string, columns: DataColumn[]): AsyncIterable<unknown[]> {
+      await this._checkHiddenRows(tableName);
       const info = await this._tableColumns(tableName);
       const types = columns.map(column => {
          const found = info.find(c => c.name === column.name);
@@ -287,10 +382,11 @@ export default class SQLServerExporter extends SqlExporter {
 
    /**
     * Modules of the schema: OBJECT_DEFINITION gives the CREATE statement as it was written. With another target schema
-    * only its header changes, not the names in the body
+    * only its header changes, not the names in the body. The ones without a text (encrypted, of an assembly, or that this user
+    * can't read) are told: a comment in their place, a warning in a copy
     */
    private async _modules (types: string[], drop: string) {
-      const { rows } = await this._client.raw<antares.QueryResult<{ name: string; definition: string; parent: string | null }>>(`
+      const { rows } = await this._client.raw<antares.QueryResult<{ name: string; definition: string | null; parent: string | null }>>(`
          SELECT o.name, OBJECT_NAME(NULLIF(o.parent_object_id, 0)) AS parent, OBJECT_DEFINITION(o.object_id) AS definition
          FROM sys.objects o
          WHERE o.schema_id = SCHEMA_ID(${this.quoteString(this.schemaName)}) AND o.type IN (${types.map(t => `'${t}'`).join(', ')})
@@ -300,15 +396,21 @@ export default class SQLServerExporter extends SqlExporter {
 
       const isMoved = this.targetSchema !== this.schemaName;
 
-      return rows
-         .filter(row => row.definition && !this._isExcluded(row.parent))
+      const included = rows.filter(({ parent }) => !this._isExcluded(parent));
+      const skipped = included.filter(({ definition }) => !definition).map(({ name }) => {
+         this._options.copy?.onWarning({ code: 'moduleSkipped', name, type: drop });
+         return `${this.buildComment(`The ${drop.toLowerCase()} ${name} is not in this dump: its code is encrypted, in an assembly, or this user can't read it`)}\n`;
+      });
+
+      const modules = included
+         .filter(({ definition }) => definition)
          .map(row => ({ name: row.name, definition: isMoved ? moveModule(row.definition, this.quoteName(this.targetSchema)) : row.definition }))
          .map(row => {
             if (isMoved && this._namesSource(row.definition)) this._options.copy?.onWarning({ code: 'schemaInCode', name: row.name, schema: this.schemaName });
             return row;
          })
-         .map(row => `DROP ${drop} IF EXISTS ${this.qualified(row.name)};\nGO\n${row.definition.trim()}\nGO\n`)
-         .join('\n');
+         .map(row => `DROP ${drop} IF EXISTS ${this.qualified(row.name)};\nGO\n${row.definition.trim()}\nGO\n`);
+      return [...skipped, ...modules].join('\n');
    }
 
    /** The code has names in the source schema: they still go there */
@@ -318,7 +420,7 @@ export default class SQLServerExporter extends SqlExporter {
    }
 
    async getFunctions () {
-      return this._modules(['FN', 'IF', 'TF'], 'FUNCTION');
+      return this._modules(['FN', 'IF', 'TF', 'FS', 'FT'], 'FUNCTION');
    }
 
    async getViews () {
@@ -326,10 +428,10 @@ export default class SQLServerExporter extends SqlExporter {
    }
 
    async getTriggers () {
-      return this._modules(['TR'], 'TRIGGER');
+      return this._modules(['TR', 'TA'], 'TRIGGER');
    }
 
    async getRoutines () {
-      return this._modules(['P'], 'PROCEDURE');
+      return this._modules(['P', 'PC'], 'PROCEDURE');
    }
 }

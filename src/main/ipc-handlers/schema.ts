@@ -283,6 +283,10 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
       if (tasks.runningImport(options.uid))
          return { status: 'error', response: 'An import is already running on this connection' };
 
+      // The worker opens connections of its own, that are not limited to reading
+      if (connections[options.uid]?.isReadOnly)
+         return { status: 'error', response: 'The connection is read-only' };
+
       try {
          const dbConfig = await requireCapability(connections[options.uid], 'dbConfig').getDbConfig();
 

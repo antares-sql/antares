@@ -28,7 +28,11 @@ describe('task labels', () => {
          { code: 'schemaInCode', name: 'a', schema: 'b' },
          { code: 'partitionDetached', table: 'a', partition: 'b' },
          { code: 'partitionMissing', table: 'a', partition: 'b' },
-         { code: 'indexSkipped', table: 'a', index: 'b', type: 'c' }
+         { code: 'indexSkipped', table: 'a', index: 'b', type: 'c' },
+         { code: 'policyRoleMissing', table: 'a', policy: 'b', role: 'c' },
+         { code: 'policiesUnknown', schema: 'a' },
+         { code: 'moduleSkipped', name: 'a', type: 'b' },
+         { code: 'objectSkipped', name: 'a', type: 'b' }
       ];
       for (const warning of warnings) {
          const { code, ...names } = warning;

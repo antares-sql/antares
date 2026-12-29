@@ -85,7 +85,18 @@ const scenarios: Partial<Record<EngineName, Scenario>> = {
          'CREATE VIEW v1_top AS SELECT a FROM v2_base',
          'CREATE MATERIALIZED VIEW mv AS SELECT count(*) AS n FROM child',
          'CREATE FUNCTION trg() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.pb = NEW.pb; RETURN NEW; END $$',
-         'CREATE TRIGGER tr BEFORE INSERT OR UPDATE ON child FOR EACH ROW WHEN (NEW.pa > 0) EXECUTE FUNCTION trg()'
+         'CREATE TRIGGER tr BEFORE INSERT OR UPDATE ON child FOR EACH ROW WHEN (NEW.pa > 0) EXECUTE FUNCTION trg()',
+         // Policies on another table, a view and a function of the schema, that come after the table
+         'CREATE TABLE secret (id int, owner name)',
+         'INSERT INTO secret VALUES (1, \'pg_monitor\'), (2, \'x\')',
+         'ALTER TABLE secret ENABLE ROW LEVEL SECURITY',
+         'ALTER TABLE secret FORCE ROW LEVEL SECURITY',
+         'CREATE POLICY "it\'\'s mine" ON secret USING (id = f(1) AND EXISTS (SELECT 1 FROM v1_top WHERE a = secret.id)) WITH CHECK (owner = CURRENT_USER)',
+         'COMMENT ON POLICY "it\'\'s mine" ON secret IS \'it\'\'s a policy\'',
+         'CREATE POLICY narrow ON secret AS RESTRICTIVE FOR SELECT TO pg_monitor, pg_read_all_stats USING (id < 100)',
+         'CREATE POLICY add ON secret FOR INSERT WITH CHECK (true)',
+         // Written, and not enabled
+         'CREATE POLICY later ON parent FOR DELETE USING (a > 0)'
       ],
       checks: [
          'SELECT id, pa, pb, ts::text, t::text, tags::text, m::text, p, big::text, f::text, j::text, bin::text, iv::text, flag, ident FROM {schema}.child ORDER BY id',
@@ -95,7 +106,12 @@ const scenarios: Partial<Record<EngineName, Scenario>> = {
          'SELECT pg_get_indexdef(indexrelid) AS def FROM pg_index WHERE indrelid = \'{schema}.child\'::regclass ORDER BY 1',
          'SELECT conname, pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conrelid = \'{schema}.child\'::regclass ORDER BY 1',
          'SELECT tgname, tgtype FROM pg_trigger WHERE tgrelid = \'{schema}.child\'::regclass AND NOT tgisinternal',
-         'SELECT obj_description(\'{schema}.child\'::regclass, \'pg_class\') AS comment'
+         'SELECT obj_description(\'{schema}.child\'::regclass, \'pg_class\') AS comment',
+         'SELECT relname, relrowsecurity, relforcerowsecurity FROM pg_class WHERE relnamespace = \'{schema}\'::regnamespace AND relkind = \'r\' ORDER BY 1',
+         `SELECT tablename, policyname, permissive, roles::text, cmd, replace(qual, '{schema}.', '') AS qual, with_check,
+            (SELECT obj_description(oid, 'pg_policy') FROM pg_policy WHERE polname = policyname AND polrelid = '{schema}.secret'::regclass) AS comment
+            FROM pg_policies WHERE schemaname = '{schema}' ORDER BY 1, 2`,
+         'SELECT * FROM {schema}.secret ORDER BY id'
       ],
       after: [
          'INSERT INTO {schema}.child (pa, pb) VALUES (1, 2)',
@@ -287,6 +303,7 @@ for (const engine of getTestEngines().filter(e => getEngine(e.name).createExport
          exporter.on('progress', (state: { op: string }) => {
             if (state.op === 'WRITE') setTimeout(() => exporter.cancel(), 5);
          });
+         fs.rmSync(file, { force: true }); // A dump of before would be kept
          const exported = waitFor(exporter);
          exporter.run().catch((): null => null);
          await exported;

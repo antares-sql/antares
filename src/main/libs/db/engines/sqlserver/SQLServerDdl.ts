@@ -2,7 +2,9 @@ import dataTypes from 'common/data-types/sqlserver';
 import * as antares from 'common/interfaces/antares';
 
 import { DdlGenerator, droppedForeigns, groupForeigns } from '../../core/DdlGenerator';
+import type { SecurityPolicy } from './securityPolicies';
 import { SQLServerDialect } from './SQLServerDialect';
+import { unwrapDefault } from './SQLServerParsers';
 
 /** A column as it is in the database before an ALTER TABLE (from getTableColumns) */
 export type CurrentColumn = Pick<antares.TableField, 'name' | 'type' | 'charLength' | 'numLength' | 'numPrecision' | 'numScale' | 'datePrecision' | 'nullable' | 'default' | 'comment' | 'collation' | 'autoIncrement' | 'generated' | 'generatedStorage'>;
@@ -340,6 +342,38 @@ export class SQLServerDdl extends DdlGenerator {
          `FROM sys.foreign_keys WHERE referenced_object_id = OBJECT_ID(${this._str(table)});\n` +
          'EXEC (@drop);\n' +
          `DROP TABLE IF EXISTS ${table}`;
+   }
+
+   /**
+    * A table in a security policy can't be dropped: its predicates are removed first, the ones of the other tables stay.
+    * All or nothing, a table that is still there must not lose them.
+    */
+   dropSecuredTable (table: string): string {
+      const text = (column: string) => `${column} COLLATE DATABASE_DEFAULT`;
+      return 'BEGIN TRY\nBEGIN TRANSACTION;\n' +
+         'DECLARE @unbind nvarchar(max) = N\'\';\n' +
+         `SELECT @unbind += N'ALTER SECURITY POLICY ' + QUOTENAME(OBJECT_SCHEMA_NAME(object_id)) + N'.' + QUOTENAME(OBJECT_NAME(object_id)) + N' DROP ' + ${text('predicate_type_desc')} + N' PREDICATE ON ' + ${this._str(table)} + COALESCE(N' ' + ${text('operation_desc')}, N'') + N';' ` +
+         `FROM sys.security_predicates WHERE target_object_id = OBJECT_ID(${this._str(table)});\n` +
+         'EXEC (@unbind);\n' +
+         `${this.dropReferencedTable(table)};\n` +
+         'COMMIT;\nEND TRY\nBEGIN CATCH\nIF @@TRANCOUNT > 0 ROLLBACK;\nTHROW;\nEND CATCH';
+   }
+
+   /** `ref`: quoted names. `orAdd`: a policy that is there, for other tables, takes the predicates too */
+   createSecurityPolicy (ref: string, { isEnabled, isSchemaBound, isNotForReplication, predicates }: Omit<SecurityPolicy, 'schema' | 'name'>, orAdd = false): string {
+      const adds = predicates.map(({ table, type, operation, definition }) => {
+         // Stored in parentheses, that are not accepted here
+         return `\n   ADD ${type} PREDICATE ${unwrapDefault(definition)} ON ${table}${operation ? ` ${operation}` : ''}`;
+      }).join(',');
+      const onOff = (value: boolean) => value ? 'ON' : 'OFF';
+      const create = `CREATE SECURITY POLICY ${ref}${adds}\n   WITH (STATE = ${onOff(isEnabled)}, SCHEMABINDING = ${onOff(isSchemaBound)})${isNotForReplication ? ' NOT FOR REPLICATION' : ''}`;
+      // In EXEC: the server checks an ALTER before it runs the IF
+      return orAdd ? `IF OBJECT_ID(${this._str(ref)}) IS NULL EXEC (${this._str(create)})\nELSE EXEC (${this._str(`ALTER SECURITY POLICY ${ref}${adds}`)})` : create;
+   }
+
+   /** What is left of a policy whose tables were dropped */
+   dropEmptyPolicy (ref: string): string {
+      return `IF OBJECT_ID(${this._str(ref)}, N'SP') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.security_predicates WHERE object_id = OBJECT_ID(${this._str(ref)}))\n   DROP SECURITY POLICY ${ref}`;
    }
 
    createView (params: antares.CreateViewParams, orAlter = false): string {

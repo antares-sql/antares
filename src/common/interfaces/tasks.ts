@@ -48,7 +48,11 @@ export type TaskWarning =
    | { code: 'schemaInCode'; name: string; schema: string }
    | { code: 'partitionDetached'; table: string; partition: string }
    | { code: 'partitionMissing'; table: string; partition: string }
-   | { code: 'indexSkipped'; table: string; index: string; type: string };
+   | { code: 'indexSkipped'; table: string; index: string; type: string }
+   | { code: 'policyRoleMissing'; table: string; policy: string; role: string }
+   | { code: 'policiesUnknown'; schema: string }
+   | { code: 'moduleSkipped'; name: string; type: string }
+   | { code: 'objectSkipped'; name: string; type: string };
 
 export interface TaskInfo {
    id: string;

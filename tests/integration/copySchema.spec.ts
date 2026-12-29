@@ -331,6 +331,22 @@ for (const engine of getTestEngines()) {
          });
       }
 
+      if (isFirebird) {
+         it('tells the functions and packages it leaves out', async () => {
+            await setup(source, ['CREATE FUNCTION F_A RETURNS INTEGER AS BEGIN RETURN 1; END', 'CREATE PACKAGE PK_A AS BEGIN PROCEDURE X; END', 'CREATE TRIGGER T_DDL AFTER CREATE EXCEPTION AS BEGIN END']);
+            try {
+               expect(await copy(source, target, { includes: scenario.includes })).toEqual({
+                  type: 'end',
+                  error: undefined,
+                  warnings: [['F_A', 'FUNCTION'], ['PK_A', 'PACKAGE'], ['T_DDL', 'TRIGGER']].map(([name, type]) => ({ code: 'objectSkipped', name, type }))
+               });
+            }
+            finally {
+               await setup(source, ['DROP TRIGGER T_DDL', 'DROP PACKAGE PK_A', 'DROP FUNCTION F_A']);
+            }
+         });
+      }
+
       if (engine.name === 'mssql') {
          it('tells which code still names the source schema', async () => {
             await run(source, `CREATE VIEW $named AS SELECT id FROM ${SRC}.child`);
@@ -338,6 +354,122 @@ for (const engine of getTestEngines()) {
             await run(source, 'DROP VIEW $named');
             expect(result.error).toBeUndefined();
             expect(result.warnings).toEqual([{ code: 'schemaInCode', name: 'named', schema: SRC }]);
+         });
+
+         it('tells what this user can not read, and the rest is copied', async () => {
+            const login = 'it_copy_reader';
+            await setup(source, [
+               'CREATE TABLE $plain (id int)',
+               'CREATE VIEW $hidden_v WITH ENCRYPTION AS SELECT 1 AS n',
+               'CREATE FUNCTION $hidden_f () RETURNS int WITH ENCRYPTION AS BEGIN RETURN 1 END',
+               'CREATE PROCEDURE $hidden_p WITH ENCRYPTION AS SELECT 1 AS n',
+               'CREATE SYNONYM $other_name FOR $plain',
+               'CREATE TRIGGER $hidden_t ON $plain WITH ENCRYPTION AFTER INSERT AS SET NOCOUNT ON'
+            ]);
+            const chosen = select(source, 'plain');
+            const told = [['hidden_f', 'FUNCTION'], ['hidden_v', 'VIEW'], ['hidden_t', 'TRIGGER'], ['hidden_p', 'PROCEDURE']].map(([name, type]) => ({ code: 'moduleSkipped', name, type }));
+            let user: Client;
+            try {
+               expect(await copy(source, target, chosen)).toEqual({ type: 'end', error: undefined, warnings: [{ code: 'objectSkipped', name: 'other_name', type: 'SYNONYM' }, ...told] });
+               expect(await names(target)).toEqual(expect.arrayContaining(['f', 'p', 'plain', 'v']));
+               expect((await names(target)).filter(name => name.startsWith('hidden'))).toEqual([]);
+
+               await target.reset();
+               await source.client.raw(`CREATE LOGIN ${login} WITH PASSWORD = 'Antares_Test1!'`);
+               await source.client.raw(`CREATE USER ${login} FOR LOGIN ${login}; GRANT SELECT, EXECUTE ON SCHEMA::${SRC} TO ${login}`);
+               user = await engine.connect({ overrides: { user: login, password: 'Antares_Test1!' } });
+               const { type, warnings } = await copy({ ...source, client: user }, target, chosen);
+               expect(type).toBe('end');
+               expect(warnings).toEqual(expect.arrayContaining([{ code: 'objectSkipped', name: 'other_name', type: 'SYNONYM' }, { code: 'policiesUnknown', schema: SRC }, { code: 'moduleSkipped', name: 'v', type: 'VIEW' }]));
+            }
+            finally {
+               await user?.destroy();
+               await setup(source, ['DROP SYNONYM $other_name', 'DROP TABLE $plain', 'DROP VIEW $hidden_v', 'DROP FUNCTION $hidden_f', 'DROP PROCEDURE $hidden_p']);
+               await source.client.raw(`DROP USER IF EXISTS ${login}; IF SUSER_ID('${login}') IS NOT NULL DROP LOGIN ${login}`);
+            }
+         });
+
+         describe('security policies', () => {
+            const SEC = 'it_copy_sec';
+            const policies = (place: Place) => run(place, `
+               SELECT SCHEMA_NAME(s.schema_id) + '.' + s.name AS policy, s.is_enabled AS isEnabled, OBJECT_NAME(p.target_object_id) AS [table], p.operation_desc AS operation,
+                  REPLACE(p.predicate_definition, '${place.schema}', '*') AS definition
+               FROM sys.security_policies s JOIN sys.security_predicates p ON p.object_id = s.object_id
+               WHERE OBJECT_SCHEMA_NAME(p.target_object_id) = '${place.schema}' ORDER BY p.target_object_id, p.security_predicate_id`) as Promise<Record<string, unknown>[]>;
+            const chosen = () => ({ ...select(source, 'secret'), includes: { functions: true } });
+            const drop = async () => {
+               await source.client.raw(`DROP SECURITY POLICY IF EXISTS ${SEC}.rules`);
+               for (const sql of [`DROP FUNCTION IF EXISTS ${SEC}.f`, `DROP SCHEMA IF EXISTS ${SEC}`]) await source.client.raw(sql);
+            };
+
+            beforeEach(async () => {
+               await drop();
+               await setup(source, ['DROP SECURITY POLICY IF EXISTS $rules', 'DROP TABLE IF EXISTS $secret', 'DROP TABLE IF EXISTS $other', 'DROP FUNCTION IF EXISTS $allowed']);
+               await setup(source, [
+                  'CREATE TABLE $secret (id int)',
+                  'CREATE TABLE $other (id int)',
+                  'INSERT INTO $secret VALUES (1), (2)',
+                  'CREATE FUNCTION $allowed (@id int, @max int) RETURNS TABLE WITH SCHEMABINDING AS RETURN SELECT 1 AS ok WHERE @id <= @max',
+                  `CREATE SECURITY POLICY $rules ADD FILTER PREDICATE ${SRC}.allowed(id, 9) ON $secret, ADD BLOCK PREDICATE ${SRC}.allowed(id, 1) ON $secret AFTER INSERT, ADD FILTER PREDICATE ${SRC}.allowed(id, 9) ON $other`
+               ]);
+            });
+            afterAll(async () => {
+               await setup(source, ['DROP SECURITY POLICY IF EXISTS $rules', 'DROP TABLE $secret', 'DROP TABLE $other', 'DROP FUNCTION $allowed']);
+               await target.reset();
+               await drop();
+            });
+
+            it('go with their tables, and only with them', async () => {
+               for (const params of [{}, { replace: ['table secret', 'function allowed', 'function f'] }]) {
+                  expect(await copy(source, target, { ...chosen(), ...params })).toEqual({ type: 'end', error: undefined, warnings: [] });
+                  expect(await policies(target)).toEqual([
+                     { policy: `${DST}.rules`, isEnabled: 1, table: 'secret', operation: null, definition: '([*].[allowed]([id],(9)))' },
+                     { policy: `${DST}.rules`, isEnabled: 1, table: 'secret', operation: 'AFTER INSERT', definition: '([*].[allowed]([id],(1)))' }
+                  ]);
+                  expect(await run(target, 'SELECT id FROM $secret')).toHaveLength(2);
+                  await expect(run(target, 'INSERT INTO $secret VALUES (5)')).rejects.toThrow('block predicate');
+               }
+            });
+
+            it('are refused before anything is written, where their function is missing', async () => {
+               await expect(copy(source, target, { ...chosen(), includes: {} })).rejects.toThrow('copy the functions too');
+               expect(await names(target)).toEqual([]);
+            });
+
+            it('never change the ones of the destination', async () => {
+               await setup(target, [
+                  'CREATE TABLE $secret (id int)',
+                  'CREATE TABLE $mine (id int)',
+                  'CREATE FUNCTION $own (@id int) RETURNS TABLE WITH SCHEMABINDING AS RETURN SELECT 1 AS ok WHERE @id = 1',
+                  `CREATE SECURITY POLICY $rules ADD FILTER PREDICATE ${DST}.own(id) ON $secret, ADD FILTER PREDICATE ${DST}.own(id) ON $mine`
+               ]);
+               const before = await policies(target);
+               await expect(copy(source, target, { ...chosen(), replace: ['table secret'] })).rejects.toThrow('already has an object with this name');
+               expect(await policies(target)).toEqual(before);
+            });
+
+            it('of another schema go in the one of the copy, with their function where it is', async () => {
+               await setup(source, ['DROP SECURITY POLICY $rules']);
+               await source.client.raw(`CREATE SCHEMA ${SEC}`);
+               await source.client.raw(`CREATE FUNCTION ${SEC}.f (@id int) RETURNS TABLE WITH SCHEMABINDING AS RETURN SELECT 1 AS ok WHERE @id < 9`);
+               await source.client.raw(`CREATE SECURITY POLICY ${SEC}.rules ADD FILTER PREDICATE ${SEC}.f(id) ON ${SRC}.secret WITH (STATE = OFF)`);
+               expect(await copy(source, target, { ...chosen(), includes: {} })).toMatchObject({ type: 'end', error: undefined });
+               expect(await policies(target)).toEqual([{ policy: `${DST}.rules`, isEnabled: 0, table: 'secret', operation: null, definition: `([${SEC}].[f]([id]))` }]);
+            });
+
+            it('are removed too by a copy that does not end', async () => {
+               const { SqlExporter } = await import('../../src/main/libs/exporters/sql/SqlExporter');
+               const original = SqlExporter.prototype.getFooter;
+               SqlExporter.prototype.getFooter = async () => 'SELECT * FROM it_missing;\nGO\n';
+               try {
+                  expect((await copy(source, target, chosen())).type).toBe('error');
+               }
+               finally {
+                  SqlExporter.prototype.getFooter = original;
+               }
+               expect(await names(target)).toEqual([]);
+               expect(await run(target, `SELECT name FROM sys.objects WHERE schema_id = SCHEMA_ID('${DST}')`)).toEqual([]);
+            });
          });
 
          describe('indexes with statements of their own', () => {
@@ -383,6 +515,43 @@ for (const engine of getTestEngines()) {
       }
 
       if (engine.name === 'pg') {
+         it('leaves out of the policies the roles the destination does not have, and never opens them to everyone', async () => {
+            const role = 'it_copy_role';
+            await source.client.raw(`DROP ROLE IF EXISTS ${role}; CREATE ROLE ${role}`);
+            await setup(source, [
+               'CREATE TABLE $rls (id int)',
+               'ALTER TABLE $rls ENABLE ROW LEVEL SECURITY',
+               `CREATE POLICY one ON $rls TO ${role} USING (true)`,
+               `CREATE POLICY two ON $rls TO ${role}, pg_monitor USING (id = 1)`
+            ]);
+            // The same server: the role is there, for the destination it's as if it was not
+            const raw = target.client.raw.bind(target.client);
+            const other = Object.create(target.client, {
+               raw: { value: async (sql: string, args: unknown) => {
+                  const result = await raw(sql, args);
+                  return /^SELECT rolname/.test(sql) ? { ...result, rows: result.rows.filter(({ name }: { name: string }) => name !== role) } : result;
+               } }
+            });
+            const policies = () => run(target, `SELECT policyname, roles::text FROM pg_policies WHERE schemaname = '${DST}' ORDER BY 1`);
+            try {
+               const chosen = { ...select(source, 'rls'), includes: {} };
+               expect(await copy(source, target, chosen)).toEqual({ type: 'end', error: undefined, warnings: [] });
+               expect(await policies()).toEqual([{ policyname: 'one', roles: `{${role}}` }, { policyname: 'two', roles: `{${role},pg_monitor}` }]);
+
+               await target.reset();
+               const { type, warnings } = await copy(source, { ...target, client: other }, chosen);
+               expect(type).toBe('end');
+               expect(warnings).toEqual(['one', 'two'].map(policy => ({ code: 'policyRoleMissing', table: 'rls', policy, role })));
+               expect(await policies()).toEqual([{ policyname: 'two', roles: '{pg_monitor}' }]);
+               expect(await run(target, `SELECT relrowsecurity AS rls FROM pg_class WHERE oid = '${DST}.rls'::regclass`)).toEqual([{ rls: true }]);
+            }
+            finally {
+               await setup(source, ['DROP TABLE $rls']);
+               await target.reset();
+               await source.client.raw(`DROP ROLE ${role}`);
+            }
+         });
+
          describe('partitions and inheritance', () => {
             const tables = ['ev', 'ev_old', 'ev_new', 'ev_new_a', 'ev_new_b', 'base', 'derived'];
             /** Partitions with their bounds, parents, indexes, constraints and triggers of the tables of a schema */
