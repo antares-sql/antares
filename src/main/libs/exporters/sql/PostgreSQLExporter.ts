@@ -125,6 +125,8 @@ export default class PostgreSQLExporter extends SqlExporter {
          'SET DateStyle = ISO',
          'SET IntervalStyle = postgres',
          'SET extra_float_digits = 3',
+         // An error, in place of a dump without the rows that the policies hide to this user (as pg_dump does)
+         'SET row_security = off',
          `SELECT pg_catalog.set_config('search_path', ${this.quoteString(this.quoteName(this.schemaName))}, false)`,
          'BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY'
       ])
