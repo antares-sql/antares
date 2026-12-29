@@ -43,6 +43,7 @@ export const createExportTask = (host: TransferHost): TransferHandler => {
       const { type, client, tables, options } = data;
 
       if (type === 'init') {
+         let connection: DatabaseClient | undefined;
          try {
             const engine = await loadEngine(client.name);
             if (cancelledEarly) return;
@@ -54,7 +55,7 @@ export const createExportTask = (host: TransferHost): TransferHandler => {
                return;
             }
 
-            const connection = engine.createClient({
+            connection = engine.createClient({
                client: client.name,
                params: client.config,
                poolSize: 5
@@ -67,12 +68,11 @@ export const createExportTask = (host: TransferHost): TransferHandler => {
                : engine.createExporter(connection, tables, options);
             if (cancelledEarly) exporter.cancel();
 
-            // An error ends the thread: the one of a file for another engine is told once its incomplete file is deleted
+            // An error ends the thread: it's told once the incomplete file is deleted
             let failure: string | undefined;
             exporter.once('error', err => {
                host.logError(err.toString());
                failure = err.toString();
-               if (!options.conversion) host.send({ type: 'error', payload: failure });
             });
 
             let cancelRequested = false;
@@ -88,7 +88,7 @@ export const createExportTask = (host: TransferHost): TransferHandler => {
                   host.send({ type: 'cancel', payload: undefined });
                   return;
                }
-               if (failure !== undefined && options.conversion) {
+               if (failure !== undefined) {
                   await close(connection, host);
                   host.send({ type: 'error', payload: failure });
                   return;
@@ -111,6 +111,7 @@ export const createExportTask = (host: TransferHost): TransferHandler => {
             exporter.run().catch((): null => null); // Errors are already reported by the 'error' event
          }
          catch (err) {
+            if (connection) await close(connection, host);
             host.logError(err.toString());
             host.send({
                type: 'error',

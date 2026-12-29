@@ -19,8 +19,6 @@ const BLOCK_LENGTH = 1024 * 1024;
  * in place of being run. The destination is not needed, nor its driver.
  */
 export class ConvertedExporter extends BaseExporter {
-   /** Without its last statements a file looks complete, and is not */
-   protected readonly _isWhole = true;
    private readonly _writer: SchemaWriter;
    private readonly _rows: ConvertedRows;
 

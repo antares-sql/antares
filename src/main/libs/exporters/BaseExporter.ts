@@ -1,4 +1,5 @@
 import * as exporter from 'common/interfaces/exporter';
+import { randomUUID } from 'crypto';
 import { EventEmitter } from 'events';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -13,10 +14,13 @@ export class BaseExporter extends EventEmitter {
    protected _tables;
    protected _options;
    protected _isCancelled;
-   /** Cancelled by the user (not by an error): the partial file is deleted */
-   private _cancelRequested = false;
-   /** An incomplete file is deleted after an error too */
-   protected readonly _isWhole: boolean = false;
+   /**
+    * The file is written next to the chosen one, and takes its place only once it's complete: an export that stops
+    * leaves neither a dump that looks whole nor the loss of the one that was there
+    */
+   private readonly _partialFile?: string;
+   private readonly _targetFile?: string;
+   private readonly _isReplacing: boolean = false;
    private _isOpened = false;
    protected _outputFileStream: fs.WriteStream;
    protected _processedStream: Writable;
@@ -29,7 +33,16 @@ export class BaseExporter extends EventEmitter {
       this._tables = tables;
       this._options = options;
       this._isCancelled = false;
-      this._outputFileStream = options.copy ? null : fs.createWriteStream(this._options.outputFile, { flags: 'w' });
+      this._outputFileStream = null;
+      if (!options.copy) {
+         this._isReplacing = fs.existsSync(options.outputFile);
+         if (this._isReplacing) fs.accessSync(options.outputFile, fs.constants.W_OK); // Told now, not after hours
+         // The file, not the link to it
+         this._targetFile = this._isReplacing ? fs.realpathSync(options.outputFile) : options.outputFile;
+         const { dir, base } = path.parse(this._targetFile);
+         this._partialFile = path.join(dir, `${base.slice(0, 100)}.${randomUUID().slice(0, 8)}.partial`);
+         this._outputFileStream = fs.createWriteStream(this._partialFile, { flags: 'wx', flush: true });
+      }
       this._outputFileStream?.once('open', () => {
          this._isOpened = true;
       });
@@ -45,6 +58,7 @@ export class BaseExporter extends EventEmitter {
          this._isCancelled = true;
          // Compressed: nothing reads its output anymore, who waits for it to drain must go on
          this._processedStream.destroy();
+         this._outputFileStream?.destroy();
          this.emit('error', err);
       };
       this._processedStream.on('error', onError);
@@ -96,25 +110,55 @@ export class BaseExporter extends EventEmitter {
          }
          catch (_) {} // Closing database resources must not hide the export result
 
-         // Emit 'end' only once the file is fully written (otherwise it may be read truncated)
-         const output = this._outputFileStream ?? this._processedStream;
-         // An incomplete copy must not look like a script that ended: its last statements would be run and committed
-         if (this._options.copy && (error || this._isCancelled))
-            output.destroy(error ?? new Error('Copy stopped'));
-
-         await new Promise<void>(resolve => {
-            if (output.destroyed) return resolve();
-            output.once('finish', resolve);
-            output.once('close', resolve);
-            output.once('error', () => resolve());
-            this._processedStream.end();
-         });
-
-         // Never a file that could not be opened: it's not the one of this export
-         if (this._outputFileStream && (this._cancelRequested || (error && this._isWhole && this._isOpened)))
-            fs.rmSync(this._options.outputFile, { force: true });
+         // Emit 'end' only once the output is fully written (otherwise it may be read truncated)
+         if (this._outputFileStream) await this._closeFile(!!error);
+         else await this._closeCopy(error);
 
          this.emit('end');
+      }
+   }
+
+   private async _closeCopy (error?: Error) {
+      const output = this._processedStream;
+      // An incomplete copy must not look like a script that ended: its last statements would be run and committed
+      if (error || this._isCancelled) output.destroy(error ?? new Error('Copy stopped'));
+
+      await new Promise<void>(resolve => {
+         if (output.destroyed) return resolve();
+         output.once('finish', resolve);
+         output.once('close', resolve);
+         output.once('error', () => resolve());
+         output.end();
+      });
+   }
+
+   /** Puts the complete file in its place, removes an incomplete one */
+   private async _closeFile (hasFailed: boolean) {
+      const file = this._outputFileStream;
+      await new Promise<void>(resolve => {
+         if (file.closed) return resolve();
+         file.once('close', resolve);
+         if (hasFailed || this._isCancelled) {
+            this._processedStream.destroy();
+            file.destroy();
+         }
+         else this._processedStream.end();
+      });
+
+      try {
+         // The last writes can fail too
+         if (hasFailed || this._isCancelled) return;
+         if (this._isReplacing) fs.chmodSync(this._partialFile, fs.statSync(this._targetFile).mode);
+         else if (fs.existsSync(this._targetFile)) throw new Error(`The file ${path.basename(this._targetFile)} was created by something else during the export`);
+         fs.renameSync(this._partialFile, this._targetFile);
+      }
+      catch (err) {
+         this._isCancelled = true;
+         this.emit('error', err);
+      }
+      finally {
+         // Never one that could not be opened: it's not of this export
+         if (this._isOpened) fs.rmSync(this._partialFile, { force: true });
       }
    }
 
@@ -132,7 +176,6 @@ export class BaseExporter extends EventEmitter {
 
    cancel () {
       this._isCancelled = true;
-      this._cancelRequested = true;
       this.emit('cancel');
       this.emitUpdate({ op: 'cancelling' });
    }
@@ -167,7 +210,7 @@ export class BaseExporter extends EventEmitter {
       if (this._outputFileStream && !this._outputFileStream.pending && now - this._lastAccessCheck > 1000) {
          this._lastAccessCheck = now;
          try {
-            fs.accessSync(this._options.outputFile);
+            fs.accessSync(this._partialFile);
          }
          catch (err) {
             this._isCancelled = true;
