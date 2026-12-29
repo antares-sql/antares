@@ -19,7 +19,7 @@ export type ColumnCheck =
    | 'digits'
    /** Longest value, in characters or bytes */
    | 'length'
-   /** Dates nobody else has (0000-00-00, infinity), numbers that are not finite, times of more than a day, empty ENUM */
+   /** Dates nobody else has (0000-00-00, infinity), numbers that are not finite, times of more than a day, empty ENUM, texts of an unknown encoding */
    | 'invalid'
    /** Values that are not of the declared type: SQLite accepts any */
    | 'mixed';
@@ -64,6 +64,8 @@ export interface ModelColumn {
    /** Texts in characters, binaries in bytes: missing without a limit */
    length?: number;
    isFixed?: boolean;
+   /** Texts of Firebird (CHARACTER SET NONE): bytes of an encoding that nobody knows */
+   hasNoCharset?: boolean;
    /** Digits of the fractions of a second */
    fraction?: number;
    /** ENUM */

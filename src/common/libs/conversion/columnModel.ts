@@ -268,12 +268,15 @@ export function columnModel (client: ClientCode, field: SourceField): ModelColum
    const autoIncrement = !!field.autoIncrement || !!field.isIdentity || !!isIdentity || isSequence;
    const isGenerated = !!field.generated || !!field.isSystemValue;
 
+   const hasNoCharset = client === 'firebird' && description.kind === 'text' && field.charset === 'NONE';
+
    const value = autoIncrement || isGenerated ? undefined : parseDefault(client, field.default);
    return {
       name: field.name,
       type: typeLabel(field, description),
       baseType: baseTypeOf(field),
       ...description,
+      ...(hasNoCharset ? { hasNoCharset, checks: ['invalid'] as ColumnCheck[] } : {}),
       nullable: !!field.nullable,
       ...(value && value.kind !== 'null' ? { default: value } : {}),
       ...(autoIncrement ? { autoIncrement } : {}),

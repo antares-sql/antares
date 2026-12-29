@@ -503,6 +503,58 @@ describe.runIf(!process.env.ANTARES_TEST_COPY_SOURCE).each(engines.filter(({ nam
    });
 });
 
+describe.runIf(!process.env.ANTARES_TEST_COPY_SOURCE && engines.some(({ name }) => name === 'firebird'))('texts of Firebird without a character set', () => {
+   const file = path.join(os.tmpdir(), `antares-converted-none-${process.pid}.sql`);
+   let source: Place;
+   beforeAll(async () => {
+      source = await openPlace(engines.find(({ name }) => name === 'firebird'), 'it_none');
+   });
+   beforeEach(async () => {
+      fs.rmSync(file, { force: true });
+      await source.reset();
+      await run(source, 'CREATE TABLE T (ID INTEGER, V VARCHAR(10) CHARACTER SET NONE, C CHAR(6) CHARACTER SET NONE, L VARCHAR(20000) CHARACTER SET NONE, B BLOB SUB_TYPE TEXT CHARACTER SET NONE)');
+      await run(source, 'INSERT INTO T VALUES (1, \'è \uFFFD\', \'è\', \'日本\', \'😀\')');
+      await run(source, 'INSERT INTO T VALUES (2, NULL, NULL, NULL, NULL)');
+      // Longer than the buffers of the server, with characters across their ends
+      const { client } = source;
+      await client.raw(`EXECUTE BLOCK AS DECLARE B BLOB SUB_TYPE TEXT CHARACTER SET UTF8 = 'x'; DECLARE I INTEGER = 0;
+         BEGIN WHILE (I < 30) DO BEGIN B = B || RPAD('', 7000, 'è日'); I = I + 1; END INSERT INTO T (ID, B) VALUES (3, :B); END`, { split: false });
+   });
+   afterAll(async () => {
+      fs.rmSync(file, { force: true });
+      await source?.close();
+   });
+
+   it('go as they are when they are UTF-8', async () => {
+      const { type, error } = await exportFile(source, 'sqlite', file);
+      expect({ type, error }).toEqual({ type: 'end', error: undefined });
+      const text = fs.readFileSync(file, 'utf8');
+      expect(text).toContain('(1, \'è \uFFFD\', \'è\', \'日本\', \'😀\')');
+      expect(text).toContain(`x${'è日'.repeat(3500)}`);
+      expect(text.match(/\uFFFD/g)).toHaveLength(1);
+   });
+
+   it.each(['V', 'C', 'L', 'B'])('are refused by the preview when they are not (%s)', async column => {
+      await run(source, `INSERT INTO T (ID, ${column}) VALUES (4, x'61E962')`);
+      await expect(exportFile(source, 'sqlite', file)).rejects.toThrow(new RegExp(`"T".*"${column}" \\(1 row\\)`));
+      expect(fs.existsSync(file)).toBe(false);
+   });
+
+   it('stop the copy when they were changed after the preview', async () => {
+      const tables = all(['T']).map(table => ({ ...table, includeDropStatement: true }));
+      const { facts } = await previewFile(source.client, 'sqlite', { schema: source.schema, tables });
+      const conversion = await prepareFile(source.client, { schema: source.schema, tables }, { client: 'sqlite', facts });
+      await run(source, 'INSERT INTO T (ID, V) VALUES (4, x\'61E962\')');
+      const { type, error } = await runTask(createExportTask, {
+         client: { name: 'firebird', config: await source.client.getDbConfig() },
+         tables,
+         options: { schema: source.schema, tables, includes: {}, outputFormat: 'sql', outputFile: file, sqlInsertAfter: 250, sqlInsertDivider: 'bytes', conversion }
+      });
+      expect({ type, error }).toEqual({ type: 'error', error: expect.stringContaining('not valid UTF-8') });
+      expect(fs.existsSync(file)).toBe(false);
+   });
+});
+
 describe.runIf(!process.env.ANTARES_TEST_COPY_SOURCE && engines.some(({ name }) => name === 'pg'))('files for another engine', () => {
    const file = path.join(os.tmpdir(), `antares-converted-${process.pid}.sql`);
    let source: Place;
