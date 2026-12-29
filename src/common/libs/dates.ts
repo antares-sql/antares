@@ -145,3 +145,7 @@ export const formatDateTime = (value: DateTimeInput, pattern = ISO_DATETIME) => 
 /** Pattern of a DATETIME with `precision` digits of fraction of seconds (e.g. 3 → 'YYYY-MM-DD HH:mm:ss.SSS') */
 export const dateTimePattern = (precision?: number | false) =>
    `YYYY-MM-DD HH:mm:ss${Number(precision) > 0 ? `.${'S'.repeat(Number(precision))}` : ''}`;
+
+/** Digits of the fraction of seconds of a value, without the zeros at the end: at most 9, as in a pattern */
+export const fractionDigits = (value: DateTimeInput) =>
+   parseDateTime(value)?.fraction.slice(0, 9).replace(/0+$/, '').length ?? 0;

@@ -3,7 +3,7 @@
 import { lineString, point, polygon } from '@turf/helpers';
 import { BIT, BLOB, DATE, DATETIME, FLOAT, IS_MULTI_SPATIAL, NUMBER, SPATIAL, STRUCTURED_TEXT, TEXT_SEARCH } from 'common/fieldTypes';
 import { ClientCode } from 'common/interfaces/antares';
-import { dateTimePattern, formatDateTime, isValidDateTime } from 'common/libs/dates';
+import { dateTimePattern, formatDateTime, fractionDigits, isValidDateTime } from 'common/libs/dates';
 import { pgArrayText } from 'common/libs/pgArrays';
 import { quoteWithNul } from 'common/libs/quoteWithNul';
 
@@ -124,8 +124,10 @@ export const valueToSqlString = (args: {
          : val;
    }
    else if (DATETIME.includes(field.type)) {
+      // Not every driver tells the precision of a column: without it, the value keeps the digits it has
+      const precision = field.datePrecision ?? fractionDigits(val);
       parsedValue = isValidDateTime(val)
-         ? escapeAndQuote(formatDateTime(val, dateTimePattern(field.datePrecision)), client)
+         ? escapeAndQuote(formatDateTime(val, dateTimePattern(precision)), client)
          : escapeAndQuote(val, client);
    }
    // The export of all the rows has only the type of the result, that doesn't tell the arrays
