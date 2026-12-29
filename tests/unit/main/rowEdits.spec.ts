@@ -51,6 +51,14 @@ describe('row edits', () => {
       expect(capture.sql).toEqual(['UPDATE "main"."t" SET "b" = \'new\' WHERE "a" = 1 AND "b" IS NULL LIMIT 1']);
    });
 
+   it('finds JSON and arrays of PostgreSQL by their value, not by the text of the server', () => {
+      const orgRow = { doc: { a: 'it\'s' }, ints: [1, null], texts: ['1.50', null], at: null as string };
+      expect(previewRowUpdates(offlineClient('pg'), { ...target, schema: 'public', rows: [{ id: null, orgRow, cells: [cell('note', 'x')] }] })).toEqual([
+         'UPDATE "public"."t" SET "note" = \'x\' WHERE to_jsonb("doc") = \'{"a":"it\'\'s"}\'::jsonb AND to_jsonb("ints") = \'[1,null]\'::jsonb ' +
+         'AND (to_jsonb("texts") = \'["1.50",null]\'::jsonb OR "texts"::text = \'{"1.50",NULL}\'::text[]::text) AND "at" IS NULL;'
+      ]);
+   });
+
    it('undoes everything at the first error', async () => {
       const { client, calls } = setup();
       vi.spyOn(client, 'raw').mockRejectedValue(new Error('constraint'));
