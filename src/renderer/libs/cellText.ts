@@ -4,6 +4,7 @@ import { dateTimePattern, formatDateTime, isValidDateTime } from 'common/libs/da
 import { formatBytes } from 'common/libs/formatBytes';
 import hexToBinary, { HexChar } from 'common/libs/hexToBinary';
 import { mimeFromHex } from 'common/libs/mimeFromHex';
+import { pgArrayText } from 'common/libs/pgArrays';
 import { plainNumber } from 'common/libs/plainNumber';
 
 /** Longest text shown in a cell of the grid */
@@ -49,11 +50,8 @@ export const formatCellValue = (val: string | number | Date | number[], type: st
    if (BINARY.includes(type))
       return Buffer.from(val as number[]).toString('hex');
 
-   if (ARRAY.includes(type)) {
-      if (Array.isArray(val))
-         return JSON.stringify(val).replaceAll('[', '{').replaceAll(']', '}');
-      return val;
-   }
+   if (ARRAY.includes(type))
+      return Array.isArray(val) ? pgArrayText(val) : val;
 
    if (SPATIAL.includes(type))
       return val;

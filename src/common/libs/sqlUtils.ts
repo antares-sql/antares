@@ -1,9 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /* eslint-disable no-useless-escape */
 import { lineString, point, polygon } from '@turf/helpers';
-import { BIT, BLOB, DATE, DATETIME, FLOAT, IS_MULTI_SPATIAL, NUMBER, SPATIAL, TEXT_SEARCH } from 'common/fieldTypes';
+import { BIT, BLOB, DATE, DATETIME, FLOAT, IS_MULTI_SPATIAL, NUMBER, SPATIAL, STRUCTURED_TEXT, TEXT_SEARCH } from 'common/fieldTypes';
 import { ClientCode } from 'common/interfaces/antares';
 import { dateTimePattern, formatDateTime, isValidDateTime } from 'common/libs/dates';
+import { pgArrayText } from 'common/libs/pgArrays';
 
 import customizations from '../customizations';
 import { getArrayDepth } from './getArrayDepth';
@@ -123,23 +124,9 @@ export const valueToSqlString = (args: {
          ? escapeAndQuote(formatDateTime(val, dateTimePattern(field.datePrecision)), client)
          : escapeAndQuote(val, client);
    }
-   else if ('isArray' in field && field.isArray) {
-      let localVal;
-      if (Array.isArray(val)) {
-         localVal = JSON
-            .stringify(val)
-            .replaceAll('[', '{')
-            .replaceAll(']', '}');
-      }
-      else {
-         localVal = typeof val === 'string'
-            ? val
-               .replaceAll('[', '{')
-               .replaceAll(']', '}')
-            : '';
-      }
-      parsedValue = `'${localVal}'`;
-   }
+   // The export of all the rows has only the type of the result, that doesn't tell the arrays
+   else if (field.isArray || (Array.isArray(val) && ![...STRUCTURED_TEXT, ...SPATIAL].includes(field.type)))
+      parsedValue = escapeAndQuote(Array.isArray(val) ? pgArrayText(val) : String(val), client);
    else if (TEXT_SEARCH.includes(field.type))
       parsedValue = `'${val.replaceAll('\'', '\'\'')}'`;
    else if (BIT.includes(field.type) && (typeof val === 'number' || typeof val === 'boolean'))
