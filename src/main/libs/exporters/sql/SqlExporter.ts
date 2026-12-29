@@ -93,6 +93,11 @@ export abstract class SqlExporter extends BaseExporter {
       return !!this._options.copy?.existingObjects.includes(`${type} ${name}`);
    }
 
+   /** The dump would only drop it, or be without its rows and say nothing */
+   protected _missingTable (tableName: string) {
+      return new Error(`Table "${tableName}" doesn't exist anymore`);
+   }
+
    /** Identifier quoting */
    abstract quoteName (name: string): string;
 

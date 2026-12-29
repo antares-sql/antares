@@ -102,6 +102,7 @@ export default class SQLServerExporter extends SqlExporter {
    async getCreateTable (tableName: string) {
       const ref = { schema: this.schemaName, table: tableName };
       const fields = await this._client.getTableColumns(ref);
+      if (!fields.length) throw this._missingTable(tableName);
       const indexRows = (await this._client.getTableIndexes(ref)).filter(row => ROW_INDEXES.includes(row.indexType));
       const indexes = groupTableIndexes(indexRows);
       const checks = await this._client.getTableChecks(ref);
@@ -210,6 +211,8 @@ export default class SQLServerExporter extends SqlExporter {
    }
 
    async writeTableData (tableName: string) {
+      const { rows: [{ id }] } = await this._client.raw<antares.QueryResult<{ id: number | null }>>(`SELECT OBJECT_ID(${this.quoteString(this._source(tableName))}) AS id`);
+      if (id === null) throw this._missingTable(tableName);
       this._identity = await this._hasIdentity(tableName);
       await super.writeTableData(tableName);
    }

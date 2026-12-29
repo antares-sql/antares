@@ -182,7 +182,7 @@ ${footer}
    async getCreateTable (tableName: string) {
       const rows = await this._query(`SHOW CREATE TABLE ${this.quoteName(this.schemaName)}.${this.quoteName(tableName)}`);
 
-      if (rows.length !== 1) return '';
+      if (rows.length !== 1) throw this._missingTable(tableName);
 
       const col = 'Create View' in rows[0] ? 'Create View' : 'Create Table';
 

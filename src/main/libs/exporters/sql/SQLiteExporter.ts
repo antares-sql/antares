@@ -78,7 +78,7 @@ BEGIN TRANSACTION;`;
 
    async getCreateTable (tableName: string) {
       const [table] = this._all<{ sql: string }>(`SELECT sql FROM ${this._master} WHERE type = 'table' AND name = ?`, tableName);
-      if (!table?.sql) return '';
+      if (!table?.sql) throw this._missingTable(tableName);
 
       // They are in the SQL written by the user: kept, as SQLite allows them
       const { missingTables = [], onWarning } = this._options.copy ?? {};
@@ -103,6 +103,7 @@ BEGIN TRANSACTION;`;
    async getDataColumns (tableName: string): Promise<DataColumn[]> {
       // table_xinfo also lists generated columns (hidden 2 and 3) and hidden columns of virtual tables (1): not inserted
       const columns = this._all<{ name: string; hidden: number }>(`SELECT name, hidden FROM ${this.quoteName(this.schemaName)}.pragma_table_xinfo(?)`, tableName);
+      if (!columns.length) throw this._missingTable(tableName);
 
       return columns
          .filter(column => !column.hidden)
