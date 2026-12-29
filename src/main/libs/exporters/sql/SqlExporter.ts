@@ -17,6 +17,9 @@ export interface DataColumn {
 /** Plain numbers can be written without quotes */
 export const NUMERIC_LITERAL = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
 
+/** What ends a comment for at least one engine */
+export const LINE_BREAK = /\r\n|[\r\n\u2028\u2029]/;
+
 export type ExtraItem = 'functions' | 'views' | 'triggers' | 'routines' | 'schedulers';
 
 /**
@@ -332,9 +335,10 @@ export abstract class SqlExporter extends BaseExporter {
       return quoteString(JSON.stringify(value));
    }
 
+   /** Names can have any line break: the rest of the line would be run */
    buildComment (text: string) {
       return text
-         .split('\n')
+         .split(LINE_BREAK)
          .map(txt => `${this._commentChar} ${txt}`)
          .join('\n');
    }
