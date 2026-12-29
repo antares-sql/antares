@@ -41,6 +41,10 @@ const REAL_ARRAY = 1021 as TypeId; // _float4
 const parseRealArray = pg.types.getTypeParser(REAL_ARRAY);
 const shortestReals = (value: unknown): unknown => Array.isArray(value) ? value.map(shortestReals) : value === null ? null : parseReal(String(value));
 pg.types.setTypeParser(REAL_ARRAY, value => shortestReals(parseRealArray(value)));
+// The elements of numeric[], timestamp[], date[] and timestamptz[] as text, like the same types outside of an array
+const textArray = pg.types.getTypeParser(1009 as Parameters<typeof pg.types.getTypeParser>[0]); // _text
+for (const oid of [1231, 1115, 1182, 1185])
+   pg.types.setTypeParser(oid as Parameters<typeof pg.types.getTypeParser>[0], textArray);
 
 // from pg-types
 type builtinsTypes =

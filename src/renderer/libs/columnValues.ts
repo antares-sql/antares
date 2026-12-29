@@ -1,5 +1,6 @@
 import { BINARY, BIT, BLOB, FLOAT, NUMBER, SPATIAL, STRUCTURED_TEXT } from 'common/fieldTypes';
 import { ClientCode } from 'common/interfaces/antares';
+import { pgArrayText } from 'common/libs/pgArrays';
 import { plainNumber } from 'common/libs/plainNumber';
 import { escapeAndQuote, valueToSqlString } from 'common/libs/sqlUtils';
 
@@ -23,18 +24,13 @@ export const canCopyValues = (type = '', values: unknown[]) => {
 
 const isNumber = (text: string) => /^[+-]?\d+(\.\d+)?(e[+-]?\d+)?$/i.test(text);
 
-/** An array as PostgreSQL reads it: {1,NULL,"text"} */
-const arrayText = (values: unknown[]): string => `{${values
-   .map(value => Array.isArray(value) ? arrayText(value) : value === null ? 'NULL' : JSON.stringify(value))
-   .join(',')}}`;
-
 const sqlLiteral = (value: unknown, field: ColumnField, client: ClientCode): string => {
    if ([...NUMBER, ...FLOAT].includes(field.type.toUpperCase()) && ['number', 'bigint', 'string'].includes(typeof value)) {
       // As they are, decimals would lose digits; not everything is a number there: '$1.50', NaN, texts in SQLite
       const text = String(plainNumber(value));
       return isNumber(text) ? text : escapeAndQuote(text, client);
    }
-   if (Array.isArray(value) && !STRUCTURED_TEXT.includes(field.type.toUpperCase())) return escapeAndQuote(arrayText(value), client);
+   if (Array.isArray(value) && !STRUCTURED_TEXT.includes(field.type.toUpperCase())) return escapeAndQuote(pgArrayText(value), client);
    return String(plainNumber(valueToSqlString({ val: value, client, field })));
 };
 
