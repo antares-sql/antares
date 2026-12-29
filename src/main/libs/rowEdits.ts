@@ -1,7 +1,7 @@
 import { RowChanges, TableRowsUpdateParams } from 'common/interfaces/tableApis';
 
 import { DatabaseClient, tableHasTransactions } from './db/core/contracts';
-import { formatValue, rowValueCondition, rowValueLiteral } from './db/core/formatValue';
+import { formatValue, rowConditions, rowValueLiteral } from './db/core/formatValue';
 
 type ReadFile = (path: string) => Buffer;
 type UpdateTarget = Pick<TableRowsUpdateParams, 'schema' | 'table' | 'primary'>;
@@ -21,9 +21,7 @@ export function rowUpdateQuery (client: DatabaseClient, { schema, table, primary
 
    const where = byKey
       ? { [primary]: `= ${rowValueLiteral(dialect, row.id)}` }
-      : Object.fromEntries(Object.entries(row.orgRow)
-         .filter(([key]) => key !== '_antares_id')
-         .map(([key, value]) => [key, rowValueCondition(dialect, value)]));
+      : rowConditions(dialect, { schema, table }, row.orgRow);
 
    return { query: client.schema(schema).update(values).from(table).where(where).limit(1), reload };
 }

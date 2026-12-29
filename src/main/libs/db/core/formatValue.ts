@@ -1,6 +1,6 @@
 import { ARRAY, BIT, BLOB, BOOLEAN, DATE, DATETIME, FLOAT, LONG_TEXT, NUMBER, STRUCTURED_TEXT, TEXT, TEXT_SEARCH, TIME, VECTOR } from 'common/fieldTypes';
 
-import { QueryDialect } from './QueryDialect';
+import { ColumnRef, QueryDialect } from './QueryDialect';
 
 export interface FormattedValue {
    /** SQL literal/expression to put in the statement */
@@ -96,9 +96,24 @@ export function rowValueLiteral (dialect: QueryDialect, value: unknown): string 
    return dialect.quoteString(String(value));
 }
 
+/** Binary elements of an array as the text of PostgreSQL, the only engine that has them */
+const withBinaryTexts = (values: unknown[]): unknown[] => values.map(value => {
+   if (Array.isArray(value)) return withBinaryTexts(value);
+   const bytes = binaryValue(value);
+   return bytes ? `\\x${bytes.toString('hex')}` : value;
+});
+
 /** Condition matching a value read from a result row, appended to the column name */
-export function rowValueCondition (dialect: QueryDialect, value: unknown): string {
+function rowValueCondition (dialect: QueryDialect, value: unknown, column: ColumnRef): string {
    if (value === null || value === undefined) return 'IS NULL';
+   if (Array.isArray(value)) return dialect.arrayEquals(withBinaryTexts(value), column);
    if (typeof value === 'object' && !binaryValue(value)) return dialect.jsonEquals(value);
    return `= ${rowValueLiteral(dialect, value)}`;
+}
+
+/** Conditions that find a row by all its values, for a table without a key */
+export function rowConditions (dialect: QueryDialect, { schema, table }: Omit<ColumnRef, 'name'>, row: Record<string, unknown>): Record<string, string> {
+   return Object.fromEntries(Object.entries(row)
+      .filter(([name]) => name !== '_antares_id')
+      .map(([name, value]) => [name, rowValueCondition(dialect, value, { schema, table, name })]));
 }

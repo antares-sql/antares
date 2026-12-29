@@ -4,6 +4,12 @@ import * as antares from 'common/interfaces/antares';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Clause = string | number | string[] | Record<string, any>;
 
+export interface ColumnRef {
+   schema: string;
+   table: string;
+   name: string;
+}
+
 /**
  * Renders a QueryBuilderObject to SQL for a specific engine.
  * Pure: no state, no I/O. Engines customize the hooks (quoting, table reference, limit/offset).
@@ -62,6 +68,12 @@ export abstract class QueryDialect {
    /** Equality condition on a JSON column, appended to the column name: `col${jsonEquals(v)}` */
    jsonEquals (value: unknown): string {
       return ` = ${this.quoteString(JSON.stringify(value))}`;
+   }
+
+   /** As jsonEquals, for an array: the column can also be of an array type, where the engine has them */
+   // eslint-disable-next-line @typescript-eslint/no-unused-vars
+   arrayEquals (value: unknown[], _column: ColumnRef): string {
+      return this.jsonEquals(value);
    }
 
    /** Quotes the keys of object clauses: `where({ id: '= 1' })` → `"id" = 1` */

@@ -14,7 +14,7 @@ import { dataFileReader } from '../libs/dataImport/DataFileReader';
 import { importFile } from '../libs/dataImport/fileImport';
 import { createTableFromImport } from '../libs/dataImport/tableFromFile';
 import { DatabaseClient, hasCapability, requireCapability, tableHasTransactions } from '../libs/db/core/contracts';
-import { formatValue, rowValueCondition, rowValueLiteral } from '../libs/db/core/formatValue';
+import { formatValue, rowConditions, rowValueLiteral } from '../libs/db/core/formatValue';
 import { displayRow, generateRowValues, insertRows, loadForeignSamples, toSqlRow } from '../libs/fakeRows';
 import { validateSender } from '../libs/misc/validateSender';
 import { previewRowUpdates, updateTableRows } from '../libs/rowEdits';
@@ -159,19 +159,13 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
                .run();
          }
          else {
-            const { orgRow } = params;
-            delete orgRow._antares_id;
-
             reload = true;
-
-            for (const key in orgRow)
-               orgRow[key] = rowValueCondition(client.dialect, orgRow[key]);
 
             await connections[params.uid]
                .schema(params.schema)
                .update({ [params.field]: `= ${escapedParam}` })
                .from(params.table)
-               .where(orgRow)
+               .where(rowConditions(client.dialect, params, params.orgRow))
                .limit(1)
                .run();
          }
@@ -219,7 +213,7 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
             await connections[params.uid]
                .schema(params.schema)
                .delete(params.table)
-               .where(Object.fromEntries(Object.entries(row).map(([key, value]) => [key, rowValueCondition(dialect, value)])))
+               .where(rowConditions(dialect, params, row))
                .limit(1)
                .run();
          }
