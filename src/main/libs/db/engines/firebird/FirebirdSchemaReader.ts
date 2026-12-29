@@ -1,3 +1,4 @@
+import { isUtf8 } from 'buffer';
 import { ModelColumn, TakenName } from 'common/interfaces/conversion';
 import { SourceField } from 'common/libs/conversion/columnModel';
 
@@ -56,7 +57,9 @@ export class FirebirdSchemaReader extends SchemaReader<FirebirdSQLClient> {
    }
 
    value (column: ModelColumn, raw: unknown) {
-      // Texts of a BLOB
-      return super.value(column, column.kind === 'text' && raw instanceof Uint8Array ? Buffer.from(raw).toString('utf8') : raw);
+      // Texts of a BLOB, or of a column without a character set
+      if (column.kind !== 'text' || !(raw instanceof Uint8Array)) return super.value(column, raw);
+      if (!isUtf8(raw)) throw new Error('The text is not valid UTF-8');
+      return super.value(column, Buffer.from(raw).toString('utf8'));
    }
 }

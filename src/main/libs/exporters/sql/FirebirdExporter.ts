@@ -1,3 +1,4 @@
+import { isUtf8 } from 'buffer';
 import * as exporter from 'common/interfaces/exporter';
 import * as firebird from 'node-firebird';
 
@@ -430,12 +431,19 @@ END`]);
             // BIGINT, INT128, NUMERIC and DECIMAL: no rounding beyond 2^53
             const isExactNumber = INTEGER_TYPES.includes(column.type) && (column.type >= 16 || !!column.subType || column.scale < 0);
             const isDecfloat = column.type === 24 || column.type === 25;
+            // Bytes of any encoding, that the driver would read as UTF-8
+            const isTextBlob = column.type === BLOB_TYPE && column.subType === 1;
+            const bytesType = column.charset !== 'NONE'
+               ? null
+               : isTextBlob ? 'BLOB SUB_TYPE BINARY' : TEXT_TYPES.includes(column.type) ? `VARCHAR(${column.length}) CHARACTER SET OCTETS` : null;
             // Read as text: dates with all their precision, exact numbers
             const asText = DATETIME_TYPES.includes(column.type) || isExactNumber || isDecfloat;
 
             return {
                name: column.name,
-               select: asText ? `CAST(${name} AS VARCHAR(100))` : name,
+               select: bytesType
+                  ? `CAST(${name} AS ${bytesType})`
+                  : asText ? `CAST(${name} AS VARCHAR(100))` : name,
                format: this._formatter(column, isExactNumber || isDecfloat)
             };
          });
@@ -444,6 +452,7 @@ END`]);
    private _formatter (column: ColumnInfo, isNumber: boolean): ValueFormatter {
       const isBlob = column.type === BLOB_TYPE;
       const isTextBlob = isBlob && column.subType === 1;
+      const isUnknownText = column.charset === 'NONE' && (isTextBlob || TEXT_TYPES.includes(column.type));
       const isBinary = column.charset === 'OCTETS' && TEXT_TYPES.includes(column.type);
 
       return value => {
@@ -454,7 +463,10 @@ END`]);
          if (Buffer.isBuffer(value) && (isBinary || (isBlob && !isTextBlob)))
             return binaryLiteral(value, isBlob);
 
-         if (isTextBlob && Buffer.isBuffer(value))
+         if (isUnknownText && Buffer.isBuffer(value) && !isUtf8(value))
+            return binaryLiteral(value, isBlob);
+
+         if ((isTextBlob || isUnknownText) && Buffer.isBuffer(value))
             value = value.toString('utf8');
 
          if (typeof value === 'string')
