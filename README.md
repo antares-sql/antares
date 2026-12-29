@@ -230,6 +230,10 @@ Thanks goes to these wonderful people ([emoji key](https://allcontributors.org/d
       <td align="center"><a href="https://github.com/wycoding"><img src="https://avatars.githubusercontent.com/u/26541259?v=4?s=100" width="100px;" alt="waya"/><br /><sub><b>waya</b></sub></a><br /><a href="https://github.com/antares-sql/antares/commits?author=wycoding" title="Code">💻</a></td>
       <td align="center"><a href="https://claniel.me/"><img src="https://avatars.githubusercontent.com/u/63687337?v=4?s=100" width="100px;" alt="Claniel"/><br /><sub><b>Claniel</b></sub></a><br /><a href="https://github.com/antares-sql/antares/commits?author=Claniel" title="Code">💻</a></td>
       <td align="center"><a href="https://github.com/baimocn"><img src="https://avatars.githubusercontent.com/u/268815273?v=4?s=100" width="100px;" alt="baimo"/><br /><sub><b>baimo</b></sub></a><br /><a href="https://github.com/antares-sql/antares/commits?author=baimocn" title="Code">💻</a></td>
+      <td align="center"><a href="https://github.com/ahugais"><img src="https://avatars.githubusercontent.com/u/143320430?v=4?s=100" width="100px;" alt="ahugais"/><br /><sub><b>ahugais</b></sub></a><br /><a href="#translation-ahugais" title="Translation">🌍</a></td>
+    </tr>
+    <tr>
+      <td align="center"><a href="https://github.com/himavanthkar"><img src="https://avatars.githubusercontent.com/u/68898044?v=4?s=100" width="100px;" alt="Himavanth-Karpurapu"/><br /><sub><b>Himavanth-Karpurapu</b></sub></a><br /><a href="https://github.com/antares-sql/antares/commits?author=himavanthkar" title="Code">💻</a></td>
     </tr>
   </tbody>
 </table>
