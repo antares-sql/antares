@@ -1266,6 +1266,7 @@ export const enUS = {
       policyRoleMissing: '{table}: the security policy {policy} was copied without the role {role}, that the destination doesn\'t have',
       policiesUnknown: '{schema}: this user can\'t see the security policies. If the tables have some, they were not copied and the rows are open to whoever can read the tables',
       moduleSkipped: '{name} ({type}) was left out: its code is encrypted, in an assembly, or this user can\'t read it',
+      objectSkipped: '{name} ({type}) was left out, Antares can\'t copy it: what uses it needs one in the destination',
       completed: 'Completed',
       cancelled: 'Cancelled',
       failed: 'Failed',

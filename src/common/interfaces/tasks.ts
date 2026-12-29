@@ -51,7 +51,8 @@ export type TaskWarning =
    | { code: 'indexSkipped'; table: string; index: string; type: string }
    | { code: 'policyRoleMissing'; table: string; policy: string; role: string }
    | { code: 'policiesUnknown'; schema: string }
-   | { code: 'moduleSkipped'; name: string; type: string };
+   | { code: 'moduleSkipped'; name: string; type: string }
+   | { code: 'objectSkipped'; name: string; type: string };
 
 export interface TaskInfo {
    id: string;

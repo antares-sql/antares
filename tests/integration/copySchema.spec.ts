@@ -347,13 +347,14 @@ for (const engine of getTestEngines()) {
                'CREATE VIEW $hidden_v WITH ENCRYPTION AS SELECT 1 AS n',
                'CREATE FUNCTION $hidden_f () RETURNS int WITH ENCRYPTION AS BEGIN RETURN 1 END',
                'CREATE PROCEDURE $hidden_p WITH ENCRYPTION AS SELECT 1 AS n',
+               'CREATE SYNONYM $other_name FOR $plain',
                'CREATE TRIGGER $hidden_t ON $plain WITH ENCRYPTION AFTER INSERT AS SET NOCOUNT ON'
             ]);
             const chosen = select(source, 'plain');
             const told = [['hidden_f', 'FUNCTION'], ['hidden_v', 'VIEW'], ['hidden_t', 'TRIGGER'], ['hidden_p', 'PROCEDURE']].map(([name, type]) => ({ code: 'moduleSkipped', name, type }));
             let user: Client;
             try {
-               expect(await copy(source, target, chosen)).toEqual({ type: 'end', error: undefined, warnings: told });
+               expect(await copy(source, target, chosen)).toEqual({ type: 'end', error: undefined, warnings: [{ code: 'objectSkipped', name: 'other_name', type: 'SYNONYM' }, ...told] });
                expect(await names(target)).toEqual(expect.arrayContaining(['f', 'p', 'plain', 'v']));
                expect((await names(target)).filter(name => name.startsWith('hidden'))).toEqual([]);
 
@@ -363,11 +364,11 @@ for (const engine of getTestEngines()) {
                user = await engine.connect({ overrides: { user: login, password: 'Antares_Test1!' } });
                const { type, warnings } = await copy({ ...source, client: user }, target, chosen);
                expect(type).toBe('end');
-               expect(warnings).toEqual(expect.arrayContaining([{ code: 'policiesUnknown', schema: SRC }, { code: 'moduleSkipped', name: 'v', type: 'VIEW' }]));
+               expect(warnings).toEqual(expect.arrayContaining([{ code: 'objectSkipped', name: 'other_name', type: 'SYNONYM' }, { code: 'policiesUnknown', schema: SRC }, { code: 'moduleSkipped', name: 'v', type: 'VIEW' }]));
             }
             finally {
                await user?.destroy();
-               await setup(source, ['DROP TABLE $plain', 'DROP VIEW $hidden_v', 'DROP FUNCTION $hidden_f', 'DROP PROCEDURE $hidden_p']);
+               await setup(source, ['DROP SYNONYM $other_name', 'DROP TABLE $plain', 'DROP VIEW $hidden_v', 'DROP FUNCTION $hidden_f', 'DROP PROCEDURE $hidden_p']);
                await source.client.raw(`DROP USER IF EXISTS ${login}; IF SUSER_ID('${login}') IS NOT NULL DROP LOGIN ${login}`);
             }
          });

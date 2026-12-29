@@ -31,7 +31,8 @@ describe('task labels', () => {
          { code: 'indexSkipped', table: 'a', index: 'b', type: 'c' },
          { code: 'policyRoleMissing', table: 'a', policy: 'b', role: 'c' },
          { code: 'policiesUnknown', schema: 'a' },
-         { code: 'moduleSkipped', name: 'a', type: 'b' }
+         { code: 'moduleSkipped', name: 'a', type: 'b' },
+         { code: 'objectSkipped', name: 'a', type: 'b' }
       ];
       for (const warning of warnings) {
          const { code, ...names } = warning;

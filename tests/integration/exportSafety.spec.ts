@@ -216,6 +216,33 @@ for (const engine of getTestEngines()) {
          expect(await load(text)).toEqual([]);
       });
 
+      it.runIf(engine.name === 'mssql')('names the sequences, synonyms and types it leaves out', async () => {
+         const name = (object: string) => `${q(place.schema)}.${q(object)}`;
+         const type = 'it_safety_type';
+         try {
+            for (const sql of [
+               `CREATE SEQUENCE ${name('used')}`,
+               `CREATE SEQUENCE ${name('free')}`,
+               `CREATE SYNONYM ${name('alias')} FOR ${name('numbered')}`,
+               `CREATE TYPE dbo.${type} FROM VARCHAR(7)`,
+               `CREATE TYPE ${name('list')} AS TABLE (id INT)`,
+               `CREATE TABLE ${name('numbered')} (id INT DEFAULT NEXT VALUE FOR ${name('used')}, code dbo.${type})`
+            ]) await place.client.raw(sql, { split: false });
+            const told = async (exporter: unknown) => {
+               expect(await run(exporter as never)).toBeUndefined();
+               return [...fs.readFileSync(file, 'utf8').matchAll(/^-- The (.+) is not in this dump: what/gm)].map(match => match[1]);
+            };
+
+            expect(await told(createExporter('numbered'))).toEqual(['sequence used', `type dbo.${type}`]);
+            const options = { schema: place.schema, tables: [] as never[], includes: { routines: true }, outputFormat: 'sql', outputFile: file, sqlInsertAfter: 250, sqlInsertDivider: 'bytes' };
+            expect(await told(getEngine(engine.name).createExporter(place.client, [], options as never))).toEqual(['sequence free', 'sequence used', 'synonym alias', 'type list']);
+         }
+         finally {
+            await place.client.raw(`DROP TABLE IF EXISTS ${name('numbered')}`);
+            await place.client.raw(`DROP TYPE IF EXISTS dbo.${type}`);
+         }
+      });
+
       it.runIf(engine.name === 'mssql')('a table replaced by its dump keeps its security policy, and the others theirs', async () => {
          const raw = (sql: string) => place.client.raw(sql, { split: false });
          const allowed = `${q(place.schema)}.${q('permitted')}`;

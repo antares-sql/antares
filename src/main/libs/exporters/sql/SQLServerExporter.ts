@@ -94,7 +94,41 @@ export default class SQLServerExporter extends SqlExporter {
       if (this._options.includeSchema !== false && this.targetSchema !== 'dbo')
          dump += `IF SCHEMA_ID(${this.quoteString(this.targetSchema)}) IS NULL EXEC (${this.quoteString(`CREATE SCHEMA ${this.quoteName(this.targetSchema)}`)});\nGO\n`;
 
-      return dump + await this._addPolicies();
+      return dump + await this._skippedObjects() + await this._addPolicies();
+   }
+
+   /**
+    * Sequences, synonyms and types are not in the dumps: the ones used by its tables are told, also of other schemas, and all
+    * the ones of the schema when the dump has code too, that can use them
+    */
+   private async _skippedObjects () {
+      const tables = this._tables.filter(({ includeStructure }) => includeStructure).map(({ table }) => this.quoteString(this._source(table)));
+      const hasCode = Object.values(this._options.includes).some(Boolean);
+      if (!tables.length && !hasCode) return '';
+
+      const isInSchema = (column: string) => hasCode ? `${column} = SCHEMA_ID(${this.quoteString(this.schemaName)})` : '1 = 0';
+      const isUsed = (from: string, condition: string) => tables.length
+         ? `EXISTS (SELECT 1 FROM ${from} WHERE c.${from.includes('default') ? 'parent_object_id' : 'object_id'} IN (${tables.map(table => `OBJECT_ID(${table})`).join(', ')}) AND ${condition})`
+         : '1 = 0';
+      // Not from sys.sql_expression_dependencies: only the owners of the database can read it
+      const sequenceName = 'QUOTENAME(SCHEMA_NAME(o.schema_id)) + N\'.\' + QUOTENAME(o.name)';
+      const { rows } = await this._client.raw<antares.QueryResult<{ schema: string; name: string; type: string }>>(`
+         SELECT SCHEMA_NAME(o.schema_id) AS [schema], o.name, CASE WHEN o.type = 'SO' THEN 'SEQUENCE' ELSE 'SYNONYM' END AS type
+         FROM sys.objects o
+         WHERE o.type IN ('SO', 'SN') AND (${isInSchema('o.schema_id')}
+            OR (o.type = 'SO' AND ${isUsed('sys.default_constraints c', `c.definition LIKE '%NEXT VALUE FOR%' AND CHARINDEX(${sequenceName}, c.definition) > 0`)}))
+         UNION ALL
+         SELECT SCHEMA_NAME(t.schema_id), t.name, 'TYPE'
+         FROM sys.types t
+         WHERE t.is_user_defined = 1 AND (${isInSchema('t.schema_id')} OR ${isUsed('sys.columns c', 'c.user_type_id = t.user_type_id')})
+         ORDER BY 3, 1, 2
+      `);
+
+      return rows.map(({ schema, name, type }) => {
+         const fullName = schema === this.schemaName ? name : `${schema}.${name}`;
+         this._options.copy?.onWarning({ code: 'objectSkipped', name: fullName, type });
+         return `${this.buildComment(`The ${type.toLowerCase()} ${fullName} is not in this dump: what uses it needs one in the destination`)}\n`;
+      }).join('');
    }
 
    /**

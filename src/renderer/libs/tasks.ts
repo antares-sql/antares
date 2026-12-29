@@ -51,6 +51,8 @@ export function warningText (warning: TaskWarning, t: Translate): string {
          return t('tasks.policiesUnknown', { schema: warning.schema });
       case 'moduleSkipped':
          return t('tasks.moduleSkipped', { name: warning.name, type: warning.type });
+      case 'objectSkipped':
+         return t('tasks.objectSkipped', { name: warning.name, type: warning.type });
    }
 }
 
