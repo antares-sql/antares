@@ -65,8 +65,14 @@ export abstract class QueryDialect {
       return `LEFT(${expression}, ${length})`;
    }
 
+   /** Equality condition on a value read as text, appended to the column name */
+   textEquals (value: string): string {
+      return `= ${this.quoteString(value)}`;
+   }
+
    /** Equality condition on a JSON column, appended to the column name: `col${jsonEquals(v)}` */
-   jsonEquals (value: unknown): string {
+   // eslint-disable-next-line @typescript-eslint/no-unused-vars
+   jsonEquals (value: unknown, _column?: ColumnRef): string {
       return ` = ${this.quoteString(JSON.stringify(value))}`;
    }
 

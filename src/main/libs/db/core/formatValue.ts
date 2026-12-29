@@ -107,7 +107,8 @@ const withBinaryTexts = (values: unknown[]): unknown[] => values.map(value => {
 function rowValueCondition (dialect: QueryDialect, value: unknown, column: ColumnRef): string {
    if (value === null || value === undefined) return 'IS NULL';
    if (Array.isArray(value)) return dialect.arrayEquals(withBinaryTexts(value), column);
-   if (typeof value === 'object' && !binaryValue(value)) return dialect.jsonEquals(value);
+   if (typeof value === 'object' && !binaryValue(value)) return dialect.jsonEquals(value, column);
+   if (typeof value === 'string') return dialect.textEquals(value);
    return `= ${rowValueLiteral(dialect, value)}`;
 }
 
