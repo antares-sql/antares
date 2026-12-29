@@ -54,7 +54,7 @@ exports[`mysql literals > renders booleans 1`] = `
 ]
 `;
 
-exports[`pg literals > compares JSON 1`] = `"::text IN ('{"a":"it''s","b":[1,2]}', '{"a":"it''s","b":[1,2]}'::jsonb::text)"`;
+exports[`pg literals > compares JSON 1`] = `"::jsonb = '{"a":"it''s","b":[1,2]}'::jsonb"`;
 
 exports[`pg literals > quotes strings 1`] = `
 "'it''s "quoted" \\ back\\slash 50% _ünïcødé_

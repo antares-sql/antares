@@ -11,23 +11,20 @@ export class PostgreSQLDialect extends QueryDialect {
       return `decode('${data.toString('hex')}', 'hex')`;
    }
 
+   /** By value: the text of the server can have other spaces, or 1.50 where JavaScript reads 1.5 */
    jsonEquals (value: unknown) {
-      return `::text IN (${this._jsonTexts(value)})`;
+      return `::jsonb = ${this.quoteString(JSON.stringify(value))}::jsonb`;
    }
 
    /**
-    * The server makes the array with the type of the column, which is not known here, and it is compared as text: with `=`
-    * '1 mon' is the same as '30 days', and json has no equality
+    * An array type is compared as text with the array that the server makes with the type of the column, which is not known
+    * here: with `=` '1 mon' is the same as '30 days'. JSON is compared by value, as in jsonEquals
     */
    arrayEquals (value: unknown[], { schema, table, name }: ColumnRef) {
+      const column = this.quoteIdentifier(name);
       const record = `json_populate_record(NULL::${this.quoteIdentifier(schema)}.${this.quoteIdentifier(table)}, ${this.quoteString(JSON.stringify({ [name]: value }))})`;
-      return `::text IN (${this._jsonTexts(value)}, (SELECT (${record}).${this.quoteIdentifier(name)}::text))`;
-   }
-
-   /** A json column keeps its text, a jsonb one has the text of the server: {"a": 1} */
-   private _jsonTexts (value: unknown) {
-      const json = this.quoteString(JSON.stringify(value));
-      return `${json}, ${json}::jsonb::text`;
+      const sameJson = `CASE WHEN to_jsonb(${column}) = ${this.quoteString(JSON.stringify(value))}::jsonb THEN ${column}::text END`;
+      return `::text IN ((SELECT (${record}).${column}::text), ${sameJson})`;
    }
 
    // PostgreSQL has no LIMIT/OFFSET on UPDATE/DELETE
