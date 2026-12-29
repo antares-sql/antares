@@ -207,6 +207,43 @@ for (const engine of getTestEngines()) {
          }
       });
 
+      it.runIf(engine.name === 'mssql')('refuses the rows that a security policy hides, also to who can\'t see the policy', async () => {
+         const login = 'it_export_reader';
+         const raw = (sql: string) => place.client.raw(sql, { split: false });
+         const tabUid = 'it-export-open';
+         let user: typeof place.client;
+         try {
+            for (const table of ['rls', 'allowed', 'plain']) {
+               await raw(`CREATE TABLE ${ref(table)} (id INT)`);
+               await raw(`INSERT INTO ${ref(table)} VALUES (1), (2), (3)`);
+            }
+            await raw(`CREATE FUNCTION ${ref('visible')} (@id INT, @max INT) RETURNS TABLE WITH SCHEMABINDING AS RETURN SELECT 1 AS ok WHERE @id <= @max`);
+            await raw(`CREATE SECURITY POLICY ${ref('rules')} ADD FILTER PREDICATE ${ref('visible')}(id, 1) ON ${ref('rls')}, ADD FILTER PREDICATE ${ref('visible')}(id, 9) ON ${ref('allowed')}`);
+            await raw(`CREATE LOGIN ${login} WITH PASSWORD = 'Antares_Test1!'`);
+            await raw(`CREATE USER ${login} FOR LOGIN ${login}; GRANT SELECT ON SCHEMA::${q(place.schema)} TO ${login}`);
+            user = await engine.connect({ overrides: { user: login, password: 'Antares_Test1!' } });
+            // Rows of a transaction still open are not hidden ones
+            await place.client.raw(`INSERT INTO ${ref('plain')} VALUES (4)`, { split: false, autocommit: false, tabUid });
+
+            for (const client of [place.client, user]) {
+               expect(await run(createExporter('rls', client) as never)).toContain('security policy');
+               expect(fs.existsSync(file)).toBe(false);
+               for (const table of ['allowed', 'plain']) {
+                  expect(await run(createExporter(table, client) as never)).toBeUndefined();
+                  expect(fs.readFileSync(file, 'utf8')).toContain('(3)');
+                  fs.rmSync(file);
+               }
+            }
+         }
+         finally {
+            await place.client.rollbackTab(tabUid);
+            await user?.destroy();
+            await raw(`DROP SECURITY POLICY IF EXISTS ${ref('rules')}`);
+            await raw(`DROP FUNCTION IF EXISTS ${ref('visible')}`);
+            await raw(`DROP USER IF EXISTS ${login}; IF SUSER_ID('${login}') IS NOT NULL DROP LOGIN ${login}`);
+         }
+      });
+
       // The others read from a file, or can't be disconnected here
       it.runIf(['mysql', 'maria', 'pg', 'mssql', 'firebird'].includes(engine.name))('fails when the connection is lost', async () => {
          await place.client.raw(`CREATE TABLE ${ref('big')} (${q('id')} INTEGER, ${q('s')} VARCHAR(400))`);

@@ -486,6 +486,14 @@ describe.runIf(!process.env.ANTARES_TEST_COPY_SOURCE).each(engines.filter(({ nam
          const tables = ['closed', 'plain', 'unused'].map(table => ({ table, includeStructure: true, includeContent: true }));
          const { differences } = await previewFile(source.client, 'sqlite', { schema: source.schema, tables });
          expect(differences.filter(({ code }) => code === 'rowSecurityLost')).toEqual([{ code: 'rowSecurityLost', level: 'lossy', table: 'closed' }]);
+
+         // The policies of PostgreSQL don't apply to the owner
+         if (isPg) return;
+         await run(source, 'INSERT INTO $closed VALUES (1), (2)');
+         const file = path.join(os.tmpdir(), `antares-converted-rls-${process.pid}.sql`);
+         const { type, error } = await exportFile(source, 'sqlite', file, {}, ['closed']);
+         expect({ type, error }).toEqual({ type: 'error', error: expect.stringContaining('security policy') });
+         expect(fs.existsSync(file)).toBe(false);
       }
       finally {
          if (!isPg) for (const name of ['rule_on', 'rule_off']) await run(source, `DROP SECURITY POLICY IF EXISTS $${name}`);

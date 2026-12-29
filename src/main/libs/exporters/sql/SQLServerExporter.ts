@@ -231,8 +231,35 @@ export default class SQLServerExporter extends SqlExporter {
       return `INSERT INTO ${this.qualified(tableName)} (${columns.map(c => this.quoteName(c.name)).join(', ')}) VALUES`;
    }
 
+   /**
+    * The filters of a security policy hide rows to everyone, administrators too, with no error. A user may not see the policies:
+    * then every table is checked, comparing its readable rows with the total that the server keeps for it.
+    */
+   private async _checkHiddenRows (tableName: string) {
+      const source = this.quoteString(this._source(tableName));
+      const { rows: [{ isFiltered }] } = await this._client.raw<antares.QueryResult<{ isFiltered: number }>>(`
+         SELECT CASE WHEN COALESCE(HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'VIEW DEFINITION'), 0) = 0 OR EXISTS (
+            SELECT 1 FROM sys.security_predicates p JOIN sys.security_policies s ON s.object_id = p.object_id
+            WHERE s.is_enabled = 1 AND p.predicate_type = 0 AND p.target_object_id = OBJECT_ID(${source}) -- FILTER
+         ) THEN 1 ELSE 0 END AS isFiltered
+      `);
+      if (!isFiltered) return;
+
+      // The total has the rows of the open transactions too, so they are read. Taken twice: others can be writing in the table
+      const total = `(SELECT SUM(rows) FROM sys.partitions WHERE object_id = OBJECT_ID(${source}) AND index_id IN (0, 1))`;
+      const { rows: [{ hasHidden }] } = await this._client.raw<antares.QueryResult<{ hasHidden: number }>>(`
+         DECLARE @before BIGINT = ${total};
+         DECLARE @readable BIGINT = (SELECT COUNT_BIG(*) FROM ${this._source(tableName)} WITH (NOLOCK));
+         DECLARE @after BIGINT = ${total};
+         SELECT CASE WHEN @readable < @before AND @readable < @after THEN 1 ELSE 0 END AS hasHidden;
+      `, { split: false });
+      if (hasHidden)
+         throw new Error(`Table "${tableName}" has rows that this user can't read: a security policy hides them, and they would be missing`);
+   }
+
    /** Rows streamed by the driver, paused while the file is written */
    async * streamRows (tableName: string, columns: DataColumn[]): AsyncIterable<unknown[]> {
+      await this._checkHiddenRows(tableName);
       const info = await this._tableColumns(tableName);
       const types = columns.map(column => {
          const found = info.find(c => c.name === column.name);
