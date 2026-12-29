@@ -219,7 +219,9 @@ describe.runIf(pg).sequential('pg dump of a schema with an extension', () => {
          'CREATE FUNCTION add_mood(n int, m text) RETURNS int LANGUAGE sql AS $$ SELECT n + 1 $$',
          'CREATE AGGREGATE count_moods(mood) (SFUNC = add_mood, STYPE = int, INITCOND = \'0\')',
          'CREATE FUNCTION trg() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$',
-         'CREATE TRIGGER people_trg BEFORE INSERT ON people FOR EACH ROW EXECUTE FUNCTION trg()'
+         'CREATE TRIGGER people_trg BEFORE INSERT ON people FOR EACH ROW EXECUTE FUNCTION trg()',
+         'ALTER TABLE people ENABLE ROW LEVEL SECURITY',
+         'CREATE POLICY own ON people USING (name = \'ANN\'::citext AND EXISTS (SELECT 1 FROM notes WHERE person = people.id))'
       ]) await client.raw(sql, { split: false });
    }, 60000);
 
@@ -246,6 +248,9 @@ describe.runIf(pg).sequential('pg dump of a schema with an extension', () => {
       expect(indexes).toEqual([{ n: 1 }]);
       const { rows: references } = await client.raw('SELECT DISTINCT confrelid::regclass::text AS t FROM pg_constraint WHERE contype = \'f\' AND connamespace = \'copy\'::regnamespace ORDER BY 1');
       expect(references).toEqual([{ t: 'copy.people' }, { t: `${OTHER}.countries` }]);
+      const { rows: policies } = await client.raw(`SELECT DISTINCT d.refobjid::regclass::text AS t FROM pg_depend d JOIN pg_policy p ON p.oid = d.objid
+         WHERE d.classid = 'pg_policy'::regclass AND d.refclassid = 'pg_class'::regclass AND p.polrelid = 'copy.people'::regclass ORDER BY 1`);
+      expect(policies).toEqual([{ t: 'copy.notes' }, { t: 'copy.people' }]);
       expect(await people('public')).toEqual(expected);
       expect((await client.raw('SELECT count(*)::int AS n FROM public.anns')).rows).toEqual([{ n: 1 }]);
    }, 60000);

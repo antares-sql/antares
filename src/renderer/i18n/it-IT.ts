@@ -1247,6 +1247,7 @@ export const itIT = {
       partitionDetached: '{partition}: nella destinazione è una tabella normale, perché {table}, di cui è una partizione, non è stata copiata',
       partitionMissing: '{table}: la sua partizione {partition} non è stata copiata, e mancano le righe che contiene',
       indexSkipped: '{table}: l\'indice {index} non è stato copiato, Antares non può copiare gli indici di tipo {type}',
+      policyRoleMissing: '{table}: la policy di sicurezza {policy} è stata copiata senza il ruolo {role}, che nella destinazione non c\'è',
       completed: 'Completata',
       cancelled: 'Annullata',
       failed: 'Non riuscita',

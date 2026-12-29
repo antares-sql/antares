@@ -2,6 +2,7 @@ import { PostgreSQLClient } from '../../../clients/PostgreSQLClient';
 import PostgreSQLExporter from '../../../exporters/sql/PostgreSQLExporter';
 import PostgreSQLImporter from '../../../importers/sql/PostgreSQLImporter';
 import type { Engine } from '../../EngineRegistry';
+import { getMissingRoles } from './policyRoles';
 import { PostgreSQLSchemaReader } from './PostgreSQLSchemaReader';
 import { PostgreSQLSchemaWriter } from './PostgreSQLSchemaWriter';
 import { PostgreSQLSnapshotReader } from './PostgreSQLSnapshotReader';
@@ -14,5 +15,6 @@ export const engine: Engine = {
    createSchemaReader: client => new PostgreSQLSchemaReader(client as PostgreSQLClient),
    createSnapshotReader: (client, options) => new PostgreSQLSnapshotReader(client as PostgreSQLClient, options),
    createSchemaWriter: options => new PostgreSQLSchemaWriter(options),
-   getSharedObjects: (client, schema) => getSharedObjects(client as PostgreSQLClient, schema)
+   getSharedObjects: (client, schema) => getSharedObjects(client as PostgreSQLClient, schema),
+   getMissingRoles: (source, schema, target) => getMissingRoles(source as PostgreSQLClient, schema, target as PostgreSQLClient)
 };

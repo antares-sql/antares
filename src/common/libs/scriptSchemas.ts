@@ -303,7 +303,7 @@ export function statementObject (statement: string, client: ClientCode): string 
    const created = createdObject(statement, client);
    if (created) return created.name;
    const { names, code } = mask(headOf(statement, client), client);
-   const start = /^\s*(?:INSERT\s+INTO|(?:ALTER|DROP)\s+TABLE(?:\s+IF\s+EXISTS)?(?:\s+ONLY)?|CREATE\s[^(]*?\bINDEX\b[^(]*?\bON)\s+/i.exec(code);
+   const start = /^\s*(?:INSERT\s+INTO|(?:ALTER|DROP)\s+TABLE(?:\s+IF\s+EXISTS)?(?:\s+ONLY)?|CREATE\s[^(]*?\b(?:INDEX|POLICY)\b[^(]*?\bON)\s+/i.exec(code);
    return start ? NAME.exec(names.slice(start[0].length))?.[1] ?? null : null;
 }
 

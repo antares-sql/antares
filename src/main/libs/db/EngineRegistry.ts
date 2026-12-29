@@ -30,6 +30,8 @@ export interface Engine {
     * empty if it doesn't matter: a copy uses the ones already in the destination, if they are the same
     */
    getSharedObjects? (client: DatabaseClient, schema: string): Promise<Record<string, string>>;
+   /** Roles the security policies of a schema are for, that the server of the destination doesn't have */
+   getMissingRoles? (source: DatabaseClient, schema: string, target: DatabaseClient): Promise<string[]>;
    /** Sequences of the structure of a schema, with the tables that number their rows with them */
    getSequenceUsers? (client: DatabaseClient, schema: string): Promise<Record<string, string[]>>;
    /** Creates an empty database file, where there is none yet */

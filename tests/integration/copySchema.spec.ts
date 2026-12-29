@@ -383,6 +383,43 @@ for (const engine of getTestEngines()) {
       }
 
       if (engine.name === 'pg') {
+         it('leaves out of the policies the roles the destination does not have, and never opens them to everyone', async () => {
+            const role = 'it_copy_role';
+            await source.client.raw(`DROP ROLE IF EXISTS ${role}; CREATE ROLE ${role}`);
+            await setup(source, [
+               'CREATE TABLE $rls (id int)',
+               'ALTER TABLE $rls ENABLE ROW LEVEL SECURITY',
+               `CREATE POLICY one ON $rls TO ${role} USING (true)`,
+               `CREATE POLICY two ON $rls TO ${role}, pg_monitor USING (id = 1)`
+            ]);
+            // The same server: the role is there, for the destination it's as if it was not
+            const raw = target.client.raw.bind(target.client);
+            const other = Object.create(target.client, {
+               raw: { value: async (sql: string, args: unknown) => {
+                  const result = await raw(sql, args);
+                  return /^SELECT rolname/.test(sql) ? { ...result, rows: result.rows.filter(({ name }: { name: string }) => name !== role) } : result;
+               } }
+            });
+            const policies = () => run(target, `SELECT policyname, roles::text FROM pg_policies WHERE schemaname = '${DST}' ORDER BY 1`);
+            try {
+               const chosen = { ...select(source, 'rls'), includes: {} };
+               expect(await copy(source, target, chosen)).toEqual({ type: 'end', error: undefined, warnings: [] });
+               expect(await policies()).toEqual([{ policyname: 'one', roles: `{${role}}` }, { policyname: 'two', roles: `{${role},pg_monitor}` }]);
+
+               await target.reset();
+               const { type, warnings } = await copy(source, { ...target, client: other }, chosen);
+               expect(type).toBe('end');
+               expect(warnings).toEqual(['one', 'two'].map(policy => ({ code: 'policyRoleMissing', table: 'rls', policy, role })));
+               expect(await policies()).toEqual([{ policyname: 'two', roles: '{pg_monitor}' }]);
+               expect(await run(target, `SELECT relrowsecurity AS rls FROM pg_class WHERE oid = '${DST}.rls'::regclass`)).toEqual([{ rls: true }]);
+            }
+            finally {
+               await setup(source, ['DROP TABLE $rls']);
+               await target.reset();
+               await source.client.raw(`DROP ROLE ${role}`);
+            }
+         });
+
          describe('partitions and inheritance', () => {
             const tables = ['ev', 'ev_old', 'ev_new', 'ev_new_a', 'ev_new_b', 'base', 'derived'];
             /** Partitions with their bounds, parents, indexes, constraints and triggers of the tables of a schema */

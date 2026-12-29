@@ -91,7 +91,8 @@ export async function prepareCopy (source: DatabaseClient, target: DatabaseClien
          excludedTables,
          missingTables,
          existingObjects,
-         replacedObjects: conflicts.map(conflictKey)
+         replacedObjects: conflicts.map(conflictKey),
+         missingRoles: await engine.getMissingRoles?.(source, schema, target) ?? []
       }
    };
 }

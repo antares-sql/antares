@@ -1262,6 +1262,7 @@ export const enUS = {
       partitionDetached: '{partition}: it is an ordinary table in the destination, because {table}, the table it is a partition of, was not copied',
       partitionMissing: '{table}: its partition {partition} was not copied, and the rows in it are missing',
       indexSkipped: '{table}: the index {index} was left out, Antares can\'t copy indexes of type {type}',
+      policyRoleMissing: '{table}: the security policy {policy} was copied without the role {role}, that the destination doesn\'t have',
       completed: 'Completed',
       cancelled: 'Cancelled',
       failed: 'Failed',

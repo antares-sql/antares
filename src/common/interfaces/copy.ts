@@ -62,6 +62,7 @@ export interface CopyTaskData {
    missingTables: string[];
    existingObjects: string[];
    replacedObjects: string[];
+   missingRoles: string[];
 }
 
 /** A table of the destination to drop, with the names of its foreign keys and the tables they refer to */

@@ -45,6 +45,8 @@ export function warningText (warning: TaskWarning, t: Translate): string {
          return t('tasks.partitionMissing', { table: warning.table, partition: warning.partition });
       case 'indexSkipped':
          return t('tasks.indexSkipped', { table: warning.table, index: warning.index, type: warning.type });
+      case 'policyRoleMissing':
+         return t('tasks.policyRoleMissing', { table: warning.table, policy: warning.policy, role: warning.role });
    }
 }
 
