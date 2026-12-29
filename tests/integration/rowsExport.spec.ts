@@ -28,6 +28,18 @@ const ddl: Record<EngineName, string[]> = {
 };
 const names = ['id', 'name', 'price', 'created'];
 
+const FRACTIONS_TABLE = 'it_rows_fractions';
+/** Dates with a fraction of seconds: its digits are not always in what the driver tells of a column */
+const datesWithFraction: Record<EngineName, string> = {
+   mysql: 'DATETIME(6)',
+   maria: 'DATETIME(6)',
+   pg: 'TIMESTAMP',
+   sqlite: 'DATETIME',
+   firebird: 'TIMESTAMP',
+   mssql: 'DATETIME2',
+   duckdb: 'TIMESTAMP'
+};
+
 let dir: string;
 beforeAll(() => {
    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'antares-it-rows-'));
@@ -85,6 +97,32 @@ for (const engine of getTestEngines()) {
          expect(result).toEqual({ status: 'success', response: ROWS });
          expect(tasks.get(format)).toMatchObject({ status: 'completed', kind: 'export-rows', progress: { rows: ROWS } });
          expect(fs.readFileSync(file, 'utf8')).toBe(await expected(format));
+      }, 120000);
+
+      it('keeps the fraction of the seconds in the SQL', async () => {
+         const name = engine.name === 'firebird' ? q(FRACTIONS_TABLE) : `${q(schema)}.${q(FRACTIONS_TABLE)}`;
+         // The first block of rows has none
+         const dates = [...Array.from({ length: 1200 }, () => '2024-05-01 10:30:00'), '2024-05-01 10:30:00.1234', '2024-05-01 10:30:00.05'];
+         const inserts = dates.map((date, i) => `INSERT INTO ${name} (${q('id')}, ${q('created')}) VALUES (${i + 1}, ${client.dialect.quoteString(date)})`);
+         const readDates = async () => (await client.raw(`SELECT * FROM ${name} ORDER BY ${q('id')}`, { schema })).rows.map((row: { created: unknown }) => row.created);
+
+         await client.raw(`DROP TABLE ${name}`).catch((): null => null);
+         await client.raw(`CREATE TABLE ${name} (${q('id')} INTEGER NOT NULL PRIMARY KEY, ${q('created')} ${datesWithFraction[engine.name]})`);
+         try {
+            for (const sql of client.dialect.statementBlocks(inserts)) await client.raw(sql, { split: false });
+            const before = await readDates();
+            const file = path.join(dir, `${engine.name}-fractions.sql`);
+            expect(await ipc.invoke('export-rows', { ...params('sql', file, 'fractions'), source: { ...source, table: FRACTIONS_TABLE }, table: FRACTIONS_TABLE }))
+               .toEqual({ status: 'success', response: dates.length });
+
+            await client.raw(`DELETE FROM ${name}`);
+            const written = fs.readFileSync(file, 'utf8').split('\n').map(sql => sql.replace(/;$/, ''));
+            for (const sql of client.dialect.statementBlocks(written)) await client.raw(sql, { schema, split: false });
+            expect(await readDates()).toEqual(before);
+         }
+         finally {
+            await client.raw(`DROP TABLE ${name}`);
+         }
       }, 120000);
 
       it('cancelled, leaves no file', async () => {
