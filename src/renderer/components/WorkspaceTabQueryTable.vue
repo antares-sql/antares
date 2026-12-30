@@ -57,7 +57,7 @@
                :class="{ 'active': resultsetIndex === index }"
                @click="selectResultset(index)"
             >
-               <a>{{ result.fields ? result.fields[0]?.tableAlias ?? result.fields[0]?.table : `${t('general.results')} #${index}` }} ({{ result.rows.length }})</a>
+               <a>{{ resultsetName(index) }} ({{ result.rows.length }})</a>
             </li>
          </ul>
          <div
@@ -549,6 +549,12 @@ const getTable = (index: number) => {
    if (resultSets.value[index] && resultSets.value[index].fields && resultSets.value[index].fields.length)
       return resultSets.value[index].fields[0].table;
    return '';
+};
+
+/** Name of the tab of a result: its table, or its position when no column comes from a table */
+const resultsetName = (index: number) => {
+   const field = resultSets.value[index].fields?.find(field => field.tableAlias || field.table);
+   return field?.tableAlias || field?.table || `${t('general.results')} #${index + 1}`;
 };
 
 const getSchema = (index: number) => {
