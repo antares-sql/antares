@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { findAutoIncrementColumn, findRowidColumn, normalizeIntegers, parseGeneratedColumns, parseIndexWhere, parseTrigger, parseViewSelect } from '../../../src/main/libs/db/engines/sqlite/SQLiteParsers';
+import { findAutoIncrementColumn, findRowidColumn, normalizeNumbers, parseGeneratedColumns, parseIndexWhere, parseTrigger, parseViewSelect } from '../../../src/main/libs/db/engines/sqlite/SQLiteParsers';
 
 describe('SQLite parseTrigger', () => {
    it.each([
@@ -37,15 +37,16 @@ describe('SQLite parseViewSelect', () => {
    });
 });
 
-describe('SQLite normalizeIntegers', () => {
+describe('SQLite normalizeNumbers', () => {
    it('keeps safe integers as numbers and turns larger ones into exact strings', () => {
-      const row = normalizeIntegers({
+      const row = normalizeNumbers({
          small: 42n,
          negative: -7n,
          maxSafe: BigInt(Number.MAX_SAFE_INTEGER),
          steamId: 76561198012345679n,
          minInt64: -9223372036854775808n,
          real: 1.5,
+         infinity: -Infinity,
          text: 'x',
          empty: null as null
       });
@@ -57,6 +58,7 @@ describe('SQLite normalizeIntegers', () => {
          steamId: '76561198012345679',
          minInt64: '-9223372036854775808',
          real: 1.5,
+         infinity: '-9e999',
          text: 'x',
          empty: null
       });

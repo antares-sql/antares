@@ -308,7 +308,7 @@ import { copyItem, copyText } from '@/libs/copyText';
 import { shownResultSets } from '@/libs/resultSets';
 import { areRowsEditable, CellEdit, columnName, RowEdits, toRowChanges, withCellEdit } from '@/libs/rowEdits';
 import { columnsToShowOnly, hiddenColumnRuns, omitColumns } from '@/libs/tableColumns';
-import { unproxifyRows } from '@/libs/unproxify';
+import { unproxify } from '@/libs/unproxify';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useSettingsStore } from '@/stores/settings';
 import { useWorkspacesStore } from '@/stores/workspaces';
@@ -911,14 +911,14 @@ const copyRow = (format: string) => {
 
    if (selectedRows.value.length === 1) {
       const row = localResults.value.find((row: any) => selectedRowsSet.value.has(row._antares_id));
-      const rowToCopy = unproxifyRows(row);
+      const rowToCopy = unproxify(row);
       // eslint-disable-next-line @typescript-eslint/ban-ts-comment
       // @ts-ignore
       delete rowToCopy._antares_id;
       contentToCopy = omitColumns([rowToCopy], hiddenKeys.value)[0];
    }
    else {
-      contentToCopy = omitColumns(unproxifyRows(localResults.value).filter((row: any) => selectedRowsSet.value.has(row._antares_id)).map((row: any) => {
+      contentToCopy = omitColumns(unproxify(localResults.value).filter((row: any) => selectedRowsSet.value.has(row._antares_id)).map((row: any) => {
          delete row._antares_id;
          return row;
       }), hiddenKeys.value);
@@ -1009,7 +1009,7 @@ const fillCell = (event: { name: string; group: string; type: string }) => {
 
 const duplicateRow = () => {
    const row = localResults.value.find((row: any) => selectedRowsSet.value.has(row._antares_id));
-   const rowToDuplicate = unproxifyRows(row);
+   const rowToDuplicate = unproxify(row);
    delete rowToDuplicate._antares_id;
    emit('duplicate-row', rowToDuplicate);
 };

@@ -2,7 +2,6 @@
 import { ClientCode } from 'common/interfaces/antares';
 import { formatDateTime } from 'common/libs/dates';
 import { rowsWithJsonValues, rowsWithNestedJson } from 'common/libs/exactJson';
-import { nonFiniteAsText } from 'common/libs/finiteValues';
 import { plainNumber } from 'common/libs/plainNumber';
 import { jsonToSqlInsert } from 'common/libs/sqlUtils';
 import * as json2php from 'json2php';
@@ -58,7 +57,7 @@ const markdownCell = (col: unknown): string => {
    else if (col instanceof Date) value = formatDateTime(col, 'YYYY-MM-DD HH:mm:ss');
    else if (col instanceof Buffer) value = col.toString('base64');
    else if (col instanceof Uint8Array) value = Buffer.from(col).toString('base64');
-   else if (typeof col === 'object') value = JSON.stringify(col, nonFiniteAsText);
+   else if (typeof col === 'object') value = JSON.stringify(col);
    else value = String(plainNumber(col));
 
    return value
@@ -135,7 +134,7 @@ export const csvLines = (rows: object[], csvOptions: ExportRowsArgs['csvOptions'
          if (col instanceof Date) return quoted(formatDateTime(col, 'YYYY-MM-DD HH:mm:ss'));
          if (col instanceof Buffer) return col.toString('base64');
          if (col instanceof Uint8Array) return Buffer.from(col).toString('base64');
-         if (col !== null && typeof col === 'object') return quoted(JSON.stringify(col, nonFiniteAsText)); // JSON and array columns
+         if (col !== null && typeof col === 'object') return quoted(JSON.stringify(col)); // JSON and array columns
          return plainNumber(col);
       }).join(fd));
    }

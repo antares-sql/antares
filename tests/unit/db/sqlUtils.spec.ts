@@ -58,8 +58,9 @@ describe('valueToSqlString', () => {
       expect(sql(NaN, 'DOUBLE PRECISION', 'pg')).toBe('\'NaN\'');
       expect(sql('NaN', 'NUMERIC', 'pg')).toBe('\'NaN\'');
       expect(sql('1 or 2', 'REAL', 'sqlite')).toBe('\'1 or 2\'');
-      // A quoted Infinity would be a text there
-      expect(sql(-Infinity, 'REAL', 'sqlite')).toBe('-1e999');
+      // How SQLite reads the infinities: the text Infinity is another value there
+      expect(sql('-9e999', 'REAL', 'sqlite')).toBe('-9e999');
+      expect(sql('Infinity', 'REAL', 'sqlite')).toBe('\'Infinity\'');
    });
 
    it('leaves zero and impossible dates as they are', () => {

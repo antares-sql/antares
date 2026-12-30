@@ -4,7 +4,7 @@ import { DataSummary, DataSummaryParams } from 'common/interfaces/dataSummary';
 import { FileImportParams, InsertRowsParams, TableCount, TableCountParams, TableDeleteParams, TableFromImportParams, TableRowsUpdateParams } from 'common/interfaces/tableApis';
 import { ipcRenderer } from 'electron';
 
-import { unproxify, unproxifyRows } from '../libs/unproxify';
+import { unproxify } from '../libs/unproxify';
 
 export default class {
    static getTableColumns (params: {schema: string; table: string }): Promise<IpcResponse> {
@@ -58,16 +58,16 @@ export default class {
 
    /** The changed cells of the grid, in one transaction. `reload`: the stored values can differ from the ones shown */
    static updateTableRows (params: TableRowsUpdateParams): Promise<IpcResponse<{ reload: boolean }>> {
-      return ipcRenderer.invoke('update-table-rows', unproxifyRows(params));
+      return ipcRenderer.invoke('update-table-rows', unproxify(params));
    }
 
    /** The statements that `updateTableRows` would run */
    static previewTableRowsUpdate (params: TableRowsUpdateParams): Promise<IpcResponse<string[]>> {
-      return ipcRenderer.invoke('preview-table-rows-update', unproxifyRows(params));
+      return ipcRenderer.invoke('preview-table-rows-update', unproxify(params));
    }
 
    static deleteTableRows (params: TableDeleteParams): Promise<IpcResponse> {
-      return ipcRenderer.invoke('delete-table-rows', unproxifyRows(params));
+      return ipcRenderer.invoke('delete-table-rows', unproxify(params));
    }
 
    static insertTableFakeRows (params: InsertRowsParams): Promise<IpcResponse> {

@@ -3,6 +3,9 @@ const element = (value: unknown): string => {
    if (Array.isArray(value)) return pgArrayText(value);
    if (['number', 'bigint', 'boolean'].includes(typeof value)) return String(value);
 
+   // Read as text: without quotes they are the same for PostgreSQL, also as texts
+   if (['NaN', 'Infinity', '-Infinity'].includes(value as string)) return value as string;
+
    const text = value instanceof Uint8Array
       ? `\\x${Buffer.from(value).toString('hex')}`
       : typeof value === 'object' ? JSON.stringify(value) : String(value);

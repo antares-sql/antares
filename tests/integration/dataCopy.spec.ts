@@ -689,3 +689,24 @@ describe.runIf(!process.env.ANTARES_TEST_COPY_SOURCE && ['mysql', 'pg'].every(na
       expect(error).toContain('Table "z", row 2, column "t"');
    });
 });
+
+describe.runIf(!process.env.ANTARES_TEST_COPY_SOURCE && ['sqlite', 'pg'].every(name => engines.some(engine => engine.name === name)))('the infinities', () => {
+   const places: Partial<Record<'pg' | 'sqlite', Place>> = {};
+   beforeAll(async () => {
+      for (const name of ['pg', 'sqlite'] as const) places[name] = await openPlace(engines.find(engine => engine.name === name), `it_infinities_${name}`);
+   });
+   beforeEach(async () => {
+      for (const place of Object.values(places)) await place.reset();
+   });
+   afterAll(async () => {
+      for (const place of Object.values(places)) await place.close();
+   });
+
+   // SQLite reads and writes them as 9e999. To SQLite they become NULL, as the preview tells
+   it('of SQLite stay numbers in PostgreSQL', async () => {
+      await run(places.sqlite, 'CREATE TABLE $i (id INT PRIMARY KEY, a DOUBLE PRECISION, b DOUBLE PRECISION)');
+      await run(places.sqlite, 'INSERT INTO $i VALUES (1, 9e999, -9e999)');
+      expect((await copy(places.sqlite, places.pg)).error).toBeUndefined();
+      expect(await run(places.pg, 'SELECT a::text, b::text FROM $i')).toEqual([{ a: 'Infinity', b: '-Infinity' }]);
+   });
+});

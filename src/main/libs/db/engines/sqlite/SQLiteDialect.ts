@@ -19,10 +19,10 @@ export class SQLiteDialect extends QueryDialect {
       return infinity ? `${infinity[1]}9e999` : this.quoteString(value);
    }
 
-   /** An infinity comes from the window as text: the column can have the number or the text */
+   /** An infinity is read as `9e999`: a column without a type of numbers would compare it as a text */
    textEquals (value: string, column?: ColumnRef) {
-      return column && /^-?Infinity$/.test(value)
-         ? `IN (${this.quoteString(value)}, CASE typeof(${this.quoteIdentifier(column.name)}) WHEN 'real' THEN ${this.numberTextLiteral(value)} END)`
+      return column && /^-?9e999$/.test(value)
+         ? `IN (${this.quoteString(value)}, CASE typeof(${this.quoteIdentifier(column.name)}) WHEN 'real' THEN ${value} END)`
          : super.textEquals(value);
    }
 

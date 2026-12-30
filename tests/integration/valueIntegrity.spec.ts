@@ -14,7 +14,7 @@ import { dataFileReader } from '../../src/main/libs/dataImport/DataFileReader';
 import { TaskRegistry } from '../../src/main/libs/tasks/TaskRegistry';
 import { formatCellValue } from '../../src/renderer/libs/cellText';
 import { toRowChanges } from '../../src/renderer/libs/rowEdits';
-import { unproxifyRows } from '../../src/renderer/libs/unproxify';
+import { unproxify } from '../../src/renderer/libs/unproxify';
 import { fakeIpc } from '../helpers/fakeIpc';
 import { getTestEngines } from './helpers/engines';
 import { knownValueBugs, ValueBug } from './helpers/knownValueBugs';
@@ -74,7 +74,7 @@ for (const engine of getTestEngines()) {
                // eslint-disable-next-line @typescript-eslint/no-explicit-any
                const byKey: any = Object.fromEntries(fields.map((field: { name: string }) => [field.name, field]));
                /** The changes of a cell as the grid saves them */
-               const save = (primary: string, row: Record<string, unknown>, key: string, type: string, content: unknown) => invoke('update-table-rows', unproxifyRows({
+               const save = (primary: string, row: Record<string, unknown>, key: string, type: string, content: unknown) => invoke('update-table-rows', unproxify({
                   primary, rows: [toRowChanges(row, { [key]: { type, content, original: row[key] } }, byKey)]
                }));
 

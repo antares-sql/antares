@@ -6,7 +6,7 @@ export interface ValueBug { changed?: string[]; refused?: string[] }
 /**
  * Bugs still to fix, by "type value" and way (see valueIntegrity.spec.ts). The test fails also when one is fixed: take it away.
  * The causes: a null of a JSON file is NULL, also for a JSON column;
- * the text Infinity in a numeric column of SQLite is taken for the number, that is shown and written the same way;
+ * the text Infinity typed or imported in a numeric column of SQLite is taken for the number, as written by the other engines;
  * a sql_variant with a number is never equal to a text.
  */
 export const knownValueBugs: Partial<Record<EngineName, Record<string, ValueBug>>> = {

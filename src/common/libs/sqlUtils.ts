@@ -106,8 +106,6 @@ export const escapeAndQuote = (val: string, client: ClientCode) => {
 export const numberToSql = (value: unknown, client: ClientCode): string => {
    const text = String(value);
    if (/^[+-]?\d+(\.\d+)?(e[+-]?\d+)?$/i.test(text)) return text;
-   // SQLite has no name for them: quoted they would be texts
-   if (client === 'sqlite' && (value === Infinity || value === -Infinity)) return value > 0 ? '1e999' : '-1e999';
    return escapeAndQuote(text, client);
 };
 

@@ -13,7 +13,7 @@ function geometryText (value: unknown): string | null {
    if (keys !== 'x,y' && keys !== 'x,y,radius') return null;
 
    const { x, y, radius } = value as Record<string, unknown>;
-   // NaN and Infinity are sent by the window as text
+   // NaN and Infinity are read as text
    if (![x, y, radius ?? 0].every(number => typeof number === 'number' || ['NaN', 'Infinity', '-Infinity'].includes(number as string))) return null;
 
    return keys === 'x,y' ? `(${x},${y})` : `<(${x},${y}),${radius}>`;

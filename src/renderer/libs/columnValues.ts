@@ -24,7 +24,7 @@ export const canCopyValues = (type = '', values: unknown[]) => {
 
 const sqlLiteral = (value: unknown, field: ColumnField, client: ClientCode): string => {
    if ([...NUMBER, ...FLOAT].includes(field.type.toUpperCase()) && ['number', 'bigint', 'string'].includes(typeof value))
-      return numberToSql(Number.isFinite(value) ? plainNumber(value) : value, client);
+      return numberToSql(typeof value === 'number' ? plainNumber(value) : value, client);
    if (Array.isArray(value) && !STRUCTURED_TEXT.includes(field.type.toUpperCase())) return escapeAndQuote(pgArrayText(value), client);
    return String(plainNumber(valueToSqlString({ val: value, client, field })));
 };

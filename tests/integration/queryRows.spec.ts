@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { fieldForKey } from '@/libs/charts/chartFields';
 import { areRowsEditable, columnName, toRowChanges } from '@/libs/rowEdits';
-import { unproxifyRows } from '@/libs/unproxify';
+import { unproxify } from '@/libs/unproxify';
 
 import tables from '../../src/main/ipc-handlers/tables';
 import { TaskRegistry } from '../../src/main/libs/tasks/TaskRegistry';
@@ -52,7 +52,7 @@ for (const engine of getTestEngines()) {
 
       const deleteFrom = async (columns: string, select: (values: unknown[], index: number) => boolean) => {
          const { byKey, rows, target } = await choose(columns, select);
-         return await ipc.invoke('delete-table-rows', unproxifyRows({ ...target, rows: rows.map(row => toRowChanges(row, {}, byKey).orgRow) })) as Result;
+         return await ipc.invoke('delete-table-rows', unproxify({ ...target, rows: rows.map(row => toRowChanges(row, {}, byKey).orgRow) })) as Result;
       };
 
       /** Changes the column at `position` of the rows chosen */
@@ -60,7 +60,7 @@ for (const engine of getTestEngines()) {
          const { byKey, rows, target } = await choose(columns, select);
          expect(rows).toHaveLength(contents.length);
          await beforeSaving?.();
-         return await ipc.invoke('update-table-rows', unproxifyRows({
+         return await ipc.invoke('update-table-rows', unproxify({
             ...target,
             rows: rows.map((row, i) => {
                const key = Object.keys(row)[position];

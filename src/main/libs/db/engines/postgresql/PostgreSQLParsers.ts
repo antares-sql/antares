@@ -80,6 +80,17 @@ export function pgErrorHints (err: unknown): ErrorHints | null {
    return position > 0 ? { offset: position - 1 } : null;
 }
 
+/**
+ * A value read by the driver with its NaN and infinities as text, also in arrays, points and circles: in the JSON of the
+ * window and of the exports they would be null. Every other part of the app gets them already so
+ */
+export function nonFiniteAsText (value: unknown): unknown {
+   if (typeof value === 'number') return Number.isFinite(value) ? value : String(value);
+   if (Array.isArray(value)) return value.map(nonFiniteAsText);
+   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, nonFiniteAsText(item)]));
+   return value;
+}
+
 /** A `real` with the fewest digits that give the same value: servers before PostgreSQL 12 send all of them (0.1 is 0.100000001) */
 export function parseReal (text: string): number {
    const value = parseFloat(text);

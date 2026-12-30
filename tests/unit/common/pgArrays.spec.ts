@@ -15,7 +15,7 @@ const cases: [string, unknown[], string][] = [
    ['quotes and backslashes', ['it\'s', 'say "hi"', 'C:\\temp'], '{"it\'s","say \\"hi\\"","C:\\\\temp"}'],
    ['line breaks and tabs', ['a\nb\tc'], '{"a\nb\tc"}'],
    ['brackets', ['[x]', '{y}'], '{"[x]","{y}"}'],
-   ['numbers JSON does not have', [NaN, Infinity], '{NaN,Infinity}'],
+   ['numbers JSON does not have', ['NaN', '-Infinity', 1.5], '{NaN,-Infinity,1.5}'],
    ['more dimensions', [[1, 2], [3, 4]], '{{1,2},{3,4}}'],
    ['JSON', [{ a: [1, 'x'] }], '{"{\\"a\\":[1,\\"x\\"]}"}'],
    ['binary values', [new Uint8Array([1, 255])], '{"\\\\x01ff"}']

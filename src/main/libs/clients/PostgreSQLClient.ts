@@ -17,7 +17,7 @@ import { whileConnected } from '../db/core/whileConnected';
 import { PostgreSQLConnections, PostgreSQLParams } from '../db/engines/postgresql/PostgreSQLConnections';
 import { PostgreSQLDdl } from '../db/engines/postgresql/PostgreSQLDdl';
 import { PostgreSQLDialect } from '../db/engines/postgresql/PostgreSQLDialect';
-import { mapPgSettings, parseFunctionDefinition, parseReal, pgErrorHints, PgSettingRow } from '../db/engines/postgresql/PostgreSQLParsers';
+import { mapPgSettings, nonFiniteAsText, parseFunctionDefinition, parseReal, pgErrorHints, PgSettingRow } from '../db/engines/postgresql/PostgreSQLParsers';
 import { PostgreSQLTypes, typeKinds } from '../db/engines/postgresql/PostgreSQLTypes';
 import { databasePrivileges, PostgreSQLUsers, schemaPrivileges } from '../db/engines/postgresql/PostgreSQLUsers';
 import { BaseClient } from './BaseClient';
@@ -45,6 +45,11 @@ const REAL_ARRAY = 1021 as TypeId; // _float4
 const parseRealArray = pg.types.getTypeParser(REAL_ARRAY);
 const shortestReals = (value: unknown): unknown => Array.isArray(value) ? value.map(shortestReals) : value === null ? null : parseReal(String(value));
 pg.types.setTypeParser(REAL_ARRAY, value => shortestReals(parseRealArray(value)));
+// Last, over the parsers above: float4, float8, point, circle and the arrays of float4, float8 and point
+for (const oid of [700, 701, 600, 718, REAL_ARRAY, 1022, 1017] as TypeId[]) {
+   const parse = pg.types.getTypeParser(oid);
+   pg.types.setTypeParser(oid, value => nonFiniteAsText(parse(value)));
+}
 // The elements of numeric[], timestamp[], date[], timestamptz[], json[] and jsonb[] as text, like the same types outside of an array
 const textArray = pg.types.getTypeParser(1009 as Parameters<typeof pg.types.getTypeParser>[0]); // _text
 for (const oid of [1231, 1115, 1182, 1185, 199, 3807])

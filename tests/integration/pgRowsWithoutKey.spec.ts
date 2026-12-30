@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import tables from '../../src/main/ipc-handlers/tables';
 import { TaskRegistry } from '../../src/main/libs/tasks/TaskRegistry';
-import { unproxifyRows } from '../../src/renderer/libs/unproxify';
+import { unproxify } from '../../src/renderer/libs/unproxify';
 import { fakeIpc } from '../helpers/fakeIpc';
 import { getTestEngines } from './helpers/engines';
 
@@ -87,9 +87,9 @@ for (const engine of getTestEngines().filter(e => e.name === 'pg')) {
          await client.raw(`INSERT INTO ${table()} VALUES (${client.dialect.quoteString(other)}, 'old'), (NULL, 'old')`);
          const others = (await stored('old')).filter((v: string) => v !== text);
          expect(others).toHaveLength(2);
-         const find = async (note: string) => unproxifyRows((await readRows()).find(row => row.note === note));
+         const find = async (note: string) => unproxify((await readRows()).find(row => row.note === note));
 
-         expect(await ipc.invoke('update-table-rows', { ...params, rows: [{ orgRow: unproxifyRows((await readRows())[0]), cells: [{ ...cell, content: 'saved' }] }] })).toMatchObject({ status: 'success' });
+         expect(await ipc.invoke('update-table-rows', { ...params, rows: [{ orgRow: unproxify((await readRows())[0]), cells: [{ ...cell, content: 'saved' }] }] })).toMatchObject({ status: 'success' });
          expect(await stored('saved')).toEqual([text]);
 
          expect(await ipc.invoke('update-table-rows', { ...params, rows: [{ orgRow: await find('saved'), cells: [{ ...cell, content: 'cell' }] }] })).toMatchObject({ status: 'success' });

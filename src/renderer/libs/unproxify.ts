@@ -1,5 +1,4 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { nonFiniteAsText } from 'common/libs/finiteValues';
 import { toRaw } from 'vue';
 
 /**
@@ -21,6 +20,3 @@ export function unproxify<T = any> (val: T, json = true): T {
    else
       return toRaw(val);
 }
-
-/** Rows sent to find them in the database again, or copied. JSON has no NaN nor Infinity: as null they would find a row with NULL */
-export const unproxifyRows = <T>(params: T): T => JSON.parse(JSON.stringify(params, nonFiniteAsText));

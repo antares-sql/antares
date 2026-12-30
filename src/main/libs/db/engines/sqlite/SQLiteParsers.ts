@@ -235,18 +235,21 @@ export function parseViewSelect (statement: string): string {
 }
 
 /**
- * Converts the BigInt values of a row read with safeIntegers(true): numbers within the safe range
+ * Converts the numbers of a row read with safeIntegers(true): integers within the safe range
  * become Number, larger ones become strings (as the pg driver does for int8), so they keep their
- * exact value in the UI and in the WHERE clauses built from them.
+ * exact value in the UI and in the WHERE clauses built from them. The infinities, that JSON doesn't have,
+ * become the text SQLite reads back as the number: `Infinity` is a text there, that a column of numbers can have too.
  */
-export const normalizeIntegers = <T extends Record<string, unknown>>(row: T): T => {
+export const normalizeNumbers = <T extends Record<string, unknown>>(row: T): T => {
    for (const key in row) {
-      const value = row[key];
+      const value: unknown = row[key];
       if (typeof value === 'bigint') {
          (row as Record<string, unknown>)[key] = value >= Number.MIN_SAFE_INTEGER && value <= Number.MAX_SAFE_INTEGER
             ? Number(value)
             : value.toString();
       }
+      else if (value === Infinity || value === -Infinity)
+         (row as Record<string, unknown>)[key] = value > 0 ? '9e999' : '-9e999';
    }
    return row;
 };

@@ -14,7 +14,7 @@ import { failedStatement } from '../db/core/scriptError';
 import { SQLiteConnections, SQLiteParams } from '../db/engines/sqlite/SQLiteConnections';
 import { SQLiteDdl } from '../db/engines/sqlite/SQLiteDdl';
 import { SQLiteDialect } from '../db/engines/sqlite/SQLiteDialect';
-import { findAutoIncrementColumn, findRowidColumn, mapSQLitePragmas, normalizeIntegers, parseDeclaredType, parseGeneratedColumns, parseIndexWhere, parseTrigger, parseViewSelect, sqliteErrorHints, VARIABLE_PRAGMAS } from '../db/engines/sqlite/SQLiteParsers';
+import { findAutoIncrementColumn, findRowidColumn, mapSQLitePragmas, normalizeNumbers, parseDeclaredType, parseGeneratedColumns, parseIndexWhere, parseTrigger, parseViewSelect, sqliteErrorHints, VARIABLE_PRAGMAS } from '../db/engines/sqlite/SQLiteParsers';
 import { fileIdentity } from '../misc/fileIdentity';
 import { BaseClient } from './BaseClient';
 
@@ -718,7 +718,7 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
                      }
                      else
                         arrayRows = reader.all() as unknown[][];
-                     queryAllResult = arrayRowsToObjects(arrayRows, aliases).map(normalizeIntegers);
+                     queryAllResult = arrayRowsToObjects(arrayRows, aliases).map(normalizeNumbers);
 
                      if (queryAllResult.length) {
                         aliases.forEach(alias => {
@@ -879,7 +879,7 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
       // Leaving the loop closes the iterator: the statement is reset
       for await (const rows of batchRows(statement.safeIntegers(true).raw(true).iterate() as IterableIterator<unknown[]>)) {
          hasRows = true;
-         for (const row of rows) normalizeIntegers(row as unknown as Record<string, unknown>);
+         for (const row of rows) normalizeNumbers(row as unknown as Record<string, unknown>);
          fields ??= fieldsOf(rows[0]);
          yield { fields, rows };
       }
