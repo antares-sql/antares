@@ -2,6 +2,8 @@ import customizations from 'common/customizations';
 import { BINARY, BIT, BLOB, BOOLEAN, DATE, DATETIME, FLOAT, LONG_TEXT, NUMBER, TEXT, TIME } from 'common/fieldTypes';
 import { FileImportParams, InsertRowsParams } from 'common/interfaces/tableApis';
 import { TaskProgress } from 'common/interfaces/tasks';
+import { textBytes } from 'common/libs/binaryValue';
+import { bitText } from 'common/libs/bitText';
 import { isSpatialType, PLAIN_NUMBER } from 'common/libs/sqlLiterals';
 import * as fs from 'fs';
 
@@ -37,8 +39,12 @@ const FALSE = /^(?:false|f|0|no|n)$/i;
 export function fileValueSql (dialect: QueryDialect, type: string, value: string | null, hexBytes = false): string {
    if (value === null) return 'NULL';
    // Bytes of the file, in hexadecimal: as bytes into a binary column, as their hexadecimal text elsewhere
-   if (hexBytes) return [...BLOB, ...BINARY].includes(type) ? dialect.literals.blob(Buffer.from(value, 'hex'), true) : dialect.quoteString(value);
+   const isBinary = [...BLOB, ...BINARY].includes(type);
+   if (hexBytes) return isBinary ? dialect.literals.blob(Buffer.from(value, 'hex'), true) : dialect.quoteString(value);
    const text = value.trim();
+   // Bytes written in a text file. Any other text goes in the column as it is
+   const bytes = isBinary || BIT.includes(type) ? textBytes(text) : null;
+   if (bytes) return isBinary ? dialect.literals.blob(bytes, true) : dialect.literals.bits(bitText([...bytes]));
 
    if ([...NUMBER, ...FLOAT].includes(type)) {
       if (PLAIN_NUMBER.test(text)) return dialect.numberLiteral(text, type);

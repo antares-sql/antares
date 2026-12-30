@@ -1,5 +1,5 @@
 import type { DuckDBConnection } from '@duckdb/node-api';
-import { DATE, DATETIME, LONG_TEXT, STRUCTURED_TEXT, TEXT, TIME } from 'common/fieldTypes';
+import { BINARY, BIT, BLOB, DATE, DATETIME, LONG_TEXT, STRUCTURED_TEXT, TEXT, TIME } from 'common/fieldTypes';
 import { isValidJson } from 'common/libs/exactJson';
 import { isNestedType } from 'common/libs/importTypes';
 
@@ -38,7 +38,8 @@ const isTemporalTarget = ({ type }: FileTarget) => [...DATE, ...DATETIME, ...TIM
 
 /** The values of the file as written; the ones DuckDB has to convert (dates in other formats, lists for its own columns) as it gives them */
 const isConverted = ({ type }: DataFileColumn, target: FileTarget, nestedAsJson: boolean) => {
-   const isTextTarget = [...TEXT, ...LONG_TEXT, ...STRUCTURED_TEXT].includes(target.type);
+   // The bytes too: the old versions exported them as an object
+   const isTextTarget = [...TEXT, ...LONG_TEXT, ...STRUCTURED_TEXT, ...BLOB, ...BINARY, ...BIT].includes(target.type);
    return (TEMPORAL.test(type) && (!target.type || isTemporalTarget(target))) || (isNestedType(type) && type !== 'JSON' && !nestedAsJson && !isTextTarget);
 };
 

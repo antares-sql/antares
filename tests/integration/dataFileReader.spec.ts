@@ -162,6 +162,19 @@ describe.runIf(hasDuckDB)('data file reader', () => {
          ]);
       });
 
+      it('gives the bytes of an old export, an object, as written: DuckDB would write them in its own way', async () => {
+         const bytes = '{ "type": "Buffer", "data": [0, 255] }';
+         const file = write('bytes.json', `[{ "b": ${bytes} }]`);
+         const rows: unknown[] = [];
+         await reader.read({ file }, {
+            targets: [{ column: 'b', type: 'BLOB' }],
+            onBlock: async block => {
+               rows.push(...block);
+            }
+         });
+         expect(rows).toEqual([[bytes]]);
+      });
+
       it('converts the dates of other formats for a column of dates, and leaves them in a text', async () => {
          const file = write('dates.json', '[{"d": "13-05-2024", "t": "2024-05-01T10:30:00.1234567"}, {"d": "31-12-2024", "t": null}]');
          const { rows } = await readJson(file, [{ column: 'd', type: 'DATE' }, { column: 'd', type: 'VARCHAR' }, { column: 't', type: 'DATETIME' }]);

@@ -1,5 +1,6 @@
 import customizations from 'common/customizations';
 import { ClientCode } from 'common/interfaces/antares';
+import { bytesText } from 'common/libs/binaryValue';
 
 type Row = Record<string, unknown>;
 type Fields = Record<string, { type: string }>;
@@ -49,10 +50,17 @@ const withParsedColumns = (rows: object[], fields: Fields | undefined, client: C
    });
 };
 
-/** Rows for JSON.stringify(): the JSON columns, read as text, are part of the output, with all the digits of their numbers */
+const withBytesAsText = (rows: object[]): object[] => rows.map(row => Object.values(row).some(value => value instanceof Uint8Array)
+   ? Object.fromEntries(Object.entries(row).map(([key, value]) => [key, value instanceof Uint8Array ? bytesText(value) : value]))
+   : row);
+
+/**
+ * Rows for JSON.stringify(): the JSON columns, read as text, are part of the output, with all the digits of their numbers.
+ * The bytes are a text, as in a CSV
+ */
 export const rowsWithNestedJson = (rows: object[], fields?: Fields, client?: ClientCode) =>
-   withParsedColumns(rows, fields, client, source => rawJSON(source));
+   withBytesAsText(withParsedColumns(rows, fields, client, source => rawJSON(source)));
 
 /** Rows with the JSON columns as values. The numbers that JavaScript would round are texts, as the BIGINT and the DECIMAL ones */
 export const rowsWithJsonValues = (rows: object[], fields?: Fields, client?: ClientCode) =>
-   withParsedColumns(rows, fields, client, shortNumber);
+   withBytesAsText(withParsedColumns(rows, fields, client, shortNumber));

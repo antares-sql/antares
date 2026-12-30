@@ -22,3 +22,18 @@ export function binaryValue (value: unknown): Buffer | null {
 
    return null;
 }
+
+/** Bytes in a file of rows (CSV, JSON, Markdown): in hexadecimal after 0x, that no import takes for another text */
+export const bytesText = (bytes: Uint8Array): string => `0x${Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('hex').toUpperCase()}`;
+
+/** The bytes of a text of a file: written by `bytesText()`, or by the JSON of the old versions ({ type: 'Buffer', data }). Null for any other text */
+export function textBytes (text: string): Buffer | null {
+   if (/^0x(?:[\da-f]{2})*$/i.test(text)) return Buffer.from(text.slice(2), 'hex');
+   if (!/^\{\s*"type"\s*:\s*"Buffer"/.test(text)) return null;
+   try {
+      return binaryValue(JSON.parse(text));
+   }
+   catch {
+      return null;
+   }
+}

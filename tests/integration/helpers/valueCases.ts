@@ -18,7 +18,7 @@ const mysql: [string, string][] = [
    ['BIGINT', '9223372036854775807'], ['BIGINT UNSIGNED', '18446744073709551615'], ['DECIMAL(30,10)', DIGITS],
    ['DOUBLE', '0.1234567890123456'], ['DOUBLE', '1.7976931348623157e308'], ['DOUBLE', '-2.5e-300'], ['FLOAT', '0.1'], ['TIME(6)', '\'-838:59:58.123456\''],
    ['DATETIME(6)', '\'2024-05-01 10:30:00.123456\''], ['TIMESTAMP(6) NULL', '\'2024-05-01 10:30:00.123456\''], ['DATE', '\'9999-12-31\''], ['YEAR', '1901'],
-   ['BIT(12)', 'b\'101000000001\''], ['JSON', JSON_TEXT], ['POINT', 'ST_GeomFromText(\'POINT(1.5 -2)\')'], ['GEOMETRY', 'ST_GeomFromText(\'MULTIPOINT(0 0, 1 2)\', 3857)'], ['BINARY(16)', `X'${BYTES}'`], ['VARBINARY(20)', `X'${BYTES}'`], ['BLOB', `X'${BYTES}'`], ...jsons('JSON'), ...mysqlTexts
+   ['BIT(12)', 'b\'101000000001\''], ['JSON', JSON_TEXT], ['POINT', 'ST_GeomFromText(\'POINT(1.5 -2)\')'], ['GEOMETRY', 'ST_GeomFromText(\'MULTIPOINT(0 0, 1 2)\', 3857)'], ['BINARY(16)', `X'${BYTES}'`], ['VARBINARY(20)', `X'${BYTES}'`], ['BLOB', `X'${BYTES}'`], ['BLOB', 'X\'07\''], ['BLOB', 'X\'\''], ...jsons('JSON'), ...mysqlTexts
 ];
 
 /** Values with all the digits of their type, or easy to take for another: type of the column and SQL of the value */
@@ -26,7 +26,7 @@ export const valueCases: Record<EngineName, [string, string][]> = {
    mysql,
    maria: mysql,
    pg: [
-      ['BYTEA', `'\\x${BYTES}'`],
+      ['BYTEA', `'\\x${BYTES}'`], ['BYTEA', '\'\\x07\''], ['BYTEA', '\'\\x\''],
       ['BIGINT', '9223372036854775807'], ['NUMERIC(30,10)', DIGITS], ['NUMERIC', `${DIGITS}0123456789`], ['MONEY', '\'92233720368547758.07\'::money'],
       ['DOUBLE PRECISION', '0.1234567890123456'], ['DOUBLE PRECISION', '1.7976931348623157e308'], ['REAL', '0.1'],
       ['NUMERIC', '\'NaN\''], ['DOUBLE PRECISION', '\'NaN\''], ['DOUBLE PRECISION', '\'-Infinity\''], ['REAL', '\'Infinity\''], ['DOUBLE PRECISION[]', 'ARRAY[\'NaN\', \'-Infinity\', 1.5]::float8[]'],
@@ -39,20 +39,20 @@ export const valueCases: Record<EngineName, [string, string][]> = {
       ['TEXT[]', 'ARRAY[\'a,b\', \'"c"\', NULL, \'NULL\', \'\\\']'], ...texts('VARCHAR(200)')
    ],
    sqlite: [
-      ['BLOB', `X'${BYTES}'`],
+      ['BLOB', `X'${BYTES}'`], ['BLOB', 'X\'07\''], ['BLOB', 'X\'\''],
       ['INTEGER', '9223372036854775807'], ['BIGINT', '9223372036854775807'], ['REAL', '0.1234567890123456'], ['REAL', '-9e999'], ['REAL', '9e999'], ['REAL', '\'Infinity\''], ['REAL', '\'NaN\''], ['INTEGER', '\'1); DROP TABLE x; --\''], ['REAL', '\'1 or 2\''],
       ['DECIMAL(30,10)', '0.1234567890123456'], ['DATETIME', '\'2024-05-01 10:30:00.123456\''], ['DATETIME', '\'2024-05-01T10:30:00.5Z\''], ['DATETIME', '1596671273'],
       ['DATETIME', '2459067.57491964'], ['DATE', '\'2024-05-01\''], ...texts('TEXT')
    ],
    firebird: [
-      ...['CHAR(16) CHARACTER SET OCTETS', 'VARCHAR(20) CHARACTER SET OCTETS', 'BLOB SUB_TYPE BINARY'].map((type): [string, string] => [type, `X'${BYTES}'`]),
+      ...['CHAR(16) CHARACTER SET OCTETS', 'VARCHAR(20) CHARACTER SET OCTETS', 'BLOB SUB_TYPE BINARY'].map((type): [string, string] => [type, `X'${BYTES}'`]), ['VARCHAR(20) CHARACTER SET OCTETS', 'X\'07\''], ['BLOB SUB_TYPE BINARY', 'X\'\''],
       ['BIGINT', '9223372036854775807'], ['DECIMAL(18,4)', '12345678901234.5678'], ['NUMERIC(18,18)', '1.234567890123456789'],
       ['DOUBLE PRECISION', '0.1234567890123456'], ['DOUBLE PRECISION', '1079551632975513e0*POWER(2e0,-52)'], ['DOUBLE PRECISION', '-2.5e-300'], ['FLOAT', '0.1'], ['TIME', '\'10:30:00.1234\''], ['TIMESTAMP', '\'2024-05-01 10:30:00.1234\''],
       ['TIME', '\'23:59:59.9999\''], ['TIME', '\'00:00:00\''], ['TIMESTAMP', '\'0001-01-01 00:00:00.0001\''], ['TIMESTAMP', '\'9999-12-31 23:59:59.9999\''],
       ['DATE', '\'9999-12-31\''], ['DATE', '\'0001-01-01\''], ['BOOLEAN', 'TRUE'], ...texts('VARCHAR(200)')
    ],
    mssql: [
-      ...['BINARY(16)', 'VARBINARY(20)', 'VARBINARY(MAX)'].map((type): [string, string] => [type, `0x${BYTES}`]),
+      ...['BINARY(16)', 'VARBINARY(20)', 'VARBINARY(MAX)'].map((type): [string, string] => [type, `0x${BYTES}`]), ['VARBINARY(20)', '0x07'], ['VARBINARY(MAX)', '0x'],
       ['BIGINT', '9223372036854775807'], ['DECIMAL(30,10)', DIGITS], ['NUMERIC(38,18)', '12345678901234567890.012345678901234567'], ['MONEY', '922337203685477.5807'], ['MONEY', '-922337203685477.5808'],
       ['DECIMAL(38,0)', '99999999999999999999999999999999999999'], ['DECIMAL(5,2)', '-0.05'], ['SQL_VARIANT', `CAST(${DIGITS} AS DECIMAL(30,10))`],
       ['SMALLMONEY', '214748.3647'], ['SMALLMONEY', '-214748.3648'], ['FLOAT', '0.1234567890123456'], ['FLOAT', '1.7976931348623157e308'], ['FLOAT', '-2.5e-300'], ['REAL', '0.1'], ['TIME(7)', '\'10:30:00.1234567\''],
@@ -60,7 +60,7 @@ export const valueCases: Record<EngineName, [string, string][]> = {
       ['DATE', '\'9999-12-31\''], ['BIT', '1'], ['GEOMETRY', 'geometry::STGeomFromText(\'POINT(1.5 -2)\', 3857)'], ['GEOGRAPHY', 'geography::STGeomFromText(\'POINT(9.19 45.46)\', 4326)'], ['UNIQUEIDENTIFIER', '\'A0EEBC99-9C0B-4EF8-BB6D-6BB9BD380A11\''], ...texts('NVARCHAR(200)', 'N')
    ],
    duckdb: [
-      ['BLOB', `from_hex('${BYTES}')`],
+      ['BLOB', `from_hex('${BYTES}')`], ['BLOB', 'from_hex(\'07\')'], ['BLOB', 'from_hex(\'\')'],
       ['BIGINT', '9223372036854775807'], ['UBIGINT', '18446744073709551615'], ['HUGEINT', '170141183460469231731687303715884105727'],
       ['DECIMAL(30,10)', DIGITS], ['DOUBLE', '0.1234567890123456'], ['FLOAT', '0.1'], ['DOUBLE', '\'NaN\''], ['DOUBLE', '\'-Infinity\''], ['FLOAT', '\'Infinity\''],
       ['TIME', '\'10:30:00.123456\''], ['TIMESTAMP', '\'2024-05-01 10:30:00.123456\''], ['TIMESTAMP', '\'infinity\''], ['TIMESTAMP_NS', '\'2024-05-01 10:30:00.123456789\''],

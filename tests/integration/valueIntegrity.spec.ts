@@ -4,6 +4,7 @@
  */
 import customizations from 'common/customizations';
 import { BINARY, BLOB } from 'common/fieldTypes';
+import { binaryValue } from 'common/libs/binaryValue';
 import { formatRows } from 'common/libs/exportRows';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -19,7 +20,7 @@ import { unproxify } from '../../src/renderer/libs/unproxify';
 import { fakeIpc } from '../helpers/fakeIpc';
 import { getTestEngines } from './helpers/engines';
 import { knownValueBugs, ValueBug } from './helpers/knownValueBugs';
-import { BYTES, valueCases, valueText } from './helpers/valueCases';
+import { valueCases, valueText } from './helpers/valueCases';
 
 const TABLE = 'it_value_integrity';
 
@@ -73,7 +74,7 @@ for (const engine of getTestEngines()) {
                const field = fields.find((field: { name: string }) => field.name === 'v');
                // Bytes are given as the path of a file, everything else as the text of the cell
                const isBinary = [...BLOB, ...BINARY].includes(field.type);
-               if (isBinary) fs.writeFileSync(path.join(dir, 'bytes.bin'), Buffer.from(BYTES, 'hex'));
+               if (isBinary) fs.writeFileSync(path.join(dir, 'bytes.bin'), binaryValue(row.v));
                const shown = isBinary ? path.join(dir, 'bytes.bin') : String(formatCellValue(row.v, field.type, field.length));
                // eslint-disable-next-line @typescript-eslint/no-explicit-any
                const byKey: any = Object.fromEntries(fields.map((field: { name: string }) => [field.name, field]));

@@ -151,6 +151,19 @@ describe('fileValueSql: values of a file someone else may have written', () => {
       expect(fileValueSql(dialect, 'BLOB', 'C:\\x', true)).toBe(dialect.literals.blob(Buffer.alloc(0)));
    });
 
+   it('reads the bytes written in a text file, and leaves any other text as it is', () => {
+      const bytes = dialect.literals.blob(Buffer.from([0, 255, 65]));
+      expect(fileValueSql(dialect, 'BLOB', '0x00FF41')).toBe(bytes);
+      expect(fileValueSql(dialect, 'BINARY', '0x00ff41')).toBe(bytes);
+      expect(fileValueSql(dialect, 'BLOB', '0x')).toBe(dialect.literals.blob(Buffer.alloc(0)));
+      expect(fileValueSql(dialect, 'BIT', '0x0A01')).toBe(dialect.literals.bits('0000101000000001'));
+      // A JSON of the old versions
+      expect(fileValueSql(dialect, 'BLOB', '{ "type": "Buffer", "data": [0, 255, 65] }')).toBe(bytes);
+      expect(fileValueSql(dialect, 'VARCHAR', '0x00FF41')).toBe('\'0x00FF41\'');
+      for (const text of ['AP9B', '0x0', '0xZZ', '00FF41', '{"type": "Buffer", "data": 1}', '{"type": "Buffer"'])
+         expect(fileValueSql(dialect, 'BLOB', text)).toBe(dialect.quoteString(text));
+   });
+
    it('never reads a file for a binary column', () => {
       expect(fileValueSql(dialect, 'BLOB', 'C:\\Windows\\win.ini')).toBe('\'C:\\\\Windows\\\\win.ini\'');
    });

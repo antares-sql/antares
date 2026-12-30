@@ -1,5 +1,6 @@
 /** Rows serialized as CSV, JSON, SQL INSERT, PHP array or Markdown: by the grid for the rows shown, by main for all of them */
 import { ClientCode } from 'common/interfaces/antares';
+import { bytesText } from 'common/libs/binaryValue';
 import { formatDateTime } from 'common/libs/dates';
 import { rowsWithJsonValues, rowsWithNestedJson } from 'common/libs/exactJson';
 import { plainNumber } from 'common/libs/plainNumber';
@@ -55,8 +56,7 @@ const markdownCell = (col: unknown): string => {
 
    if (col === null || col === undefined) value = 'NULL';
    else if (col instanceof Date) value = formatDateTime(col, 'YYYY-MM-DD HH:mm:ss');
-   else if (col instanceof Buffer) value = col.toString('base64');
-   else if (col instanceof Uint8Array) value = Buffer.from(col).toString('base64');
+   else if (col instanceof Uint8Array) value = bytesText(col);
    else if (typeof col === 'object') value = JSON.stringify(col);
    else value = String(plainNumber(col));
 
@@ -132,8 +132,7 @@ export const csvLines = (rows: object[], csvOptions: ExportRowsArgs['csvOptions'
       lines.push(Object.values(row).map(col => {
          if (typeof col === 'string') return quoted(col);
          if (col instanceof Date) return quoted(formatDateTime(col, 'YYYY-MM-DD HH:mm:ss'));
-         if (col instanceof Buffer) return col.toString('base64');
-         if (col instanceof Uint8Array) return Buffer.from(col).toString('base64');
+         if (col instanceof Uint8Array) return bytesText(col);
          if (col !== null && typeof col === 'object') return quoted(JSON.stringify(col)); // JSON and array columns
          return plainNumber(col);
       }).join(fd));

@@ -11,6 +11,16 @@ describe('formatRows', () => {
          .toBe(`id;value;big\n1;0.0000001;15${'0'.repeat(20)}`);
    });
 
+   it('writes the bytes in hexadecimal, as the window and the main process have them', () => {
+      for (const b of [Buffer.from([0, 171]), new Uint8Array([0, 171])]) {
+         const rows = [{ b, e: b.subarray(0, 0), n: null as unknown }];
+         expect(formatRows({ type: 'csv', content: rows, table: 't' })).toBe('b;e;n\n0x00AB;0x;');
+         expect(JSON.parse(formatRows({ type: 'json', content: rows, table: 't' }))).toEqual([{ b: '0x00AB', e: '0x', n: null }]);
+         expect(formatRows({ type: 'php', content: rows, table: 't' })).toContain('\'b\' => \'0x00AB\'');
+         expect(formatRows({ type: 'md', content: rows, table: 't' })).toContain('| 0x00AB | 0x  | NULL |');
+      }
+   });
+
    it('quotes only CSV headers containing a separator, quote or line break', () => {
       const rows = [{ 中文: 1, 'a;b': 2, 'a,b': 3, 'a"b': 4, 'a\rb': 5, 'a\nb': 6 }];
       expect(formatRows({ type: 'csv', content: rows, table: 't' }))
