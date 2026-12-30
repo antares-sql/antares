@@ -75,7 +75,7 @@ for (const engine of getTestEngines()) {
                const byKey: any = Object.fromEntries(fields.map((field: { name: string }) => [field.name, field]));
                /** The changes of a cell as the grid saves them */
                const save = (primary: string, row: Record<string, unknown>, key: string, type: string, content: unknown) => invoke('update-table-rows', unproxifyRows({
-                  primary, rows: [toRowChanges(row, { [key]: { field: key, type, content, original: row[key] } }, byKey, row => primary ? row[primary] : null)]
+                  primary, rows: [toRowChanges(row, { [key]: { type, content, original: row[key] } }, byKey)]
                }));
 
                const source = { type: 'table', schema, table: TABLE, sortParams: { field: 'id', dir: 'asc' } };

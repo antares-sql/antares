@@ -64,11 +64,11 @@ for (const engine of getTestEngines().filter(e => e.name === 'pg')) {
          // As the window sends it
          const read = async (note: string) => JSON.parse(JSON.stringify((await client.raw(`SELECT * FROM ${table} WHERE note = '${note}'`)).rows[0]));
 
-         expect(await ipc.invoke('update-table-rows', { ...params, rows: [{ id: null, orgRow: await read('found'), cells: [{ field: 'note', type: 'TEXT', content: 'saved' }] }] }))
+         expect(await ipc.invoke('update-table-rows', { ...params, rows: [{ orgRow: await read('found'), cells: [{ field: 'note', type: 'TEXT', content: 'saved' }] }] }))
             .toMatchObject({ status: 'success' });
          expect(await notes()).toEqual(['other', 'saved']);
 
-         expect(await ipc.invoke('update-table-cell', { ...params, row: {}, orgRow: await read('saved'), field: 'note', type: 'TEXT', content: 'changed' }))
+         expect(await ipc.invoke('update-table-rows', { ...params, rows: [{ orgRow: await read('saved'), cells: [{ field: 'note', type: 'TEXT', content: 'changed' }] }] }))
             .toMatchObject({ status: 'success' });
          expect(await notes()).toEqual(['changed', 'other']);
 

@@ -1,4 +1,4 @@
-import { TableDeleteParams, TableRowsUpdateParams, TableUpdateParams } from 'common/interfaces/tableApis';
+import { TableDeleteParams, TableRowsUpdateParams } from 'common/interfaces/tableApis';
 import { Component, Ref, ref } from 'vue';
 
 import { useBusyElements } from '@/composables/useBusyElements';
@@ -6,6 +6,14 @@ import Tables from '@/ipc-api/Tables';
 import { ExportFormat } from '@/libs/exportRows';
 import { useNotificationsStore } from '@/stores/notifications';
 const { addNotification } = useNotificationsStore();
+
+/** A cell of the grid saved as soon as it changes */
+interface CellChange {
+   params: TableRowsUpdateParams;
+   rowId: string;
+   key: string;
+   content: unknown;
+}
 
 export function useResultTables (uid: string, reloadTable: () => void) {
    const queryTable: Ref<Component & {
@@ -15,7 +23,7 @@ export function useResultTables (uid: string, reloadTable: () => void) {
       downloadTable: (format: ExportFormat, fileName: string) => void;
       copyTable: (format: ExportFormat) => void;
       resultsetIndex: number;
-      applyUpdate: (payload: TableUpdateParams) => void;
+      applyUpdate: (change: CellChange) => void;
       editsSaved: () => void;
       guardEdits: (action: () => void) => void;
       canSaveEdits: () => boolean;
@@ -32,25 +40,19 @@ export function useResultTables (uid: string, reloadTable: () => void) {
       return !!reason;
    };
 
-   async function updateField (payload: TableUpdateParams) {
-      if (isBusy(payload)) return;
+   async function updateField (change: CellChange) {
+      if (isBusy(change.params)) return;
       isQuering.value = true;
 
-      const params = {
-         uid: uid,
-         ...payload
-      };
-
       try {
-         const { status, response } = await Tables.updateTableCell(params);
+         const { status, response } = await Tables.updateTableRows(change.params);
          if (status === 'success') {
-            if (response.reload)// Needed for blob fields
-               reloadTable();
-            else
-               queryTable.value.applyUpdate(payload);
+            // Also before a reload: a row without a key is found by the values shown, the old ones would not find it again
+            queryTable.value.applyUpdate(change);
+            if (response.reload) reloadTable();
          }
          else
-            addNotification({ status: 'error', message: response });
+            addNotification({ status: 'error', message: String(response) });
       }
       catch (err) {
          addNotification({ status: 'error', message: err.stack });
@@ -92,13 +94,8 @@ export function useResultTables (uid: string, reloadTable: () => void) {
       if (isBusy(payload)) return;
       isQuering.value = true;
 
-      const params = {
-         uid: uid,
-         ...payload
-      };
-
       try {
-         const { status, response } = await Tables.deleteTableRows(params);
+         const { status, response } = await Tables.deleteTableRows(payload);
          isQuering.value = false;
 
          if (status === 'success')

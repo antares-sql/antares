@@ -184,7 +184,7 @@ The renderer never branches on the client code. Each engine has a `Customization
 2. `Workspace` renders a `WorkspaceTabTable` for the new tab, which calls `Tables.getTableData()` (and `getTableApproximateCount()` for the pager) from ipc-api.
 3. In main, the `tables` handlers look up `connections[uid]` and call the engine client, which builds the `SELECT` with its `QueryBuilder` and dialect and runs it on its pool.
 4. The envelope comes back; `WorkspaceTabTable` passes the rows and fields to `WorkspaceTabQueryTable`, which assigns each row an internal `_antares_id` and renders the visible window.
-5. Editing a cell emits `update-field` up to the tab; [useResultTables](src/renderer/composables/useResultTables.ts) (shared by query and data tabs) calls `Tables.updateTableCell()` and, on success, the grid patches its local copy of the row with `applyUpdate()` (no reload).
+5. Editing a cell emits `update-field` up to the tab; [useResultTables](src/renderer/composables/useResultTables.ts) (shared by query and data tabs) calls `Tables.updateTableRows()` and, on success, the grid patches its local copy of the row with `applyUpdate()` (no reload). Edits saved together and deletions go through the same module, [rowChanges.ts](src/main/libs/rowChanges.ts), that finds the rows and counts them before changing them.
 
 ## Build and tests
 

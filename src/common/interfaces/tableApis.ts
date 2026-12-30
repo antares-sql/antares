@@ -21,26 +21,9 @@ export interface TableCountParams {
    tabUid?: string;
 }
 
-export interface TableUpdateParams {
-   uid: string;
-   schema: string;
-   table: string;
-   primary?: string;
-   id: number | string;
-   content: number | string | boolean | Date | Blob | null;
-   type: string;
-   field: string;
-   /** Key of the edited column in the result rows (e.g. `t.name` when the query uses a table alias) */
-   key?: string;
-   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-   row?: Record<string, any>;
-}
-
 /** Changed cells of a row, saved together */
 export interface RowChanges {
-   /** Original value of the key, when the table has a single-column one */
-   id: unknown;
-   /** Original values, to find the row without a key */
+   /** Original values by column of the table, to find the row */
    orgRow: Record<string, unknown>;
    cells: { field: string; type: string; content: unknown }[];
 }
@@ -49,6 +32,7 @@ export interface TableRowsUpdateParams {
    uid: string;
    schema: string;
    table: string;
+   /** Column of a single-column key */
    primary?: string;
    rows: RowChanges[];
 }
@@ -57,10 +41,10 @@ export interface TableDeleteParams {
    uid: string;
    schema: string;
    table: string;
+   /** Column of a single-column key */
    primary?: string;
-   field: string;
-   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-   rows: Record<string, any>;
+   /** Values by column of the table */
+   rows: Record<string, unknown>[];
 }
 
 export type TableFilterOperator = '=' | '!=' | '>' | '<' | '>=' | '<=' | 'IN' | 'NOT IN' | 'LIKE' | 'NOT LIKE' | 'RLIKE' | 'NOT RLIKE' | 'BETWEEN' | 'IS NULL' | 'IS NOT NULL'

@@ -1,26 +1,16 @@
 import { QueryResult, TableField } from 'common/interfaces/antares';
 import { ChartField } from 'common/interfaces/charts';
 
-/** The field of a result row key: drivers key a row by name, alias or `table.name` when names clash */
+const isKeyOf = (field: TableField, name: string, key: string) =>
+   key === name || [field.table, field.tableAlias].some(table =>
+      key === `${table}.${name}` || (!!table && key === `${table.toLowerCase()}.${name}`));
+
+/**
+ * The field of a result row key: drivers key a row by name, alias or `table.name` when names clash. The alias comes first:
+ * it can be the name of another column (SELECT a AS b, b AS a)
+ */
 export function fieldForKey (fields: TableField[], key: string): TableField | undefined {
-   return fields.find(field => {
-      let names = [
-         field.name,
-         field.alias,
-         `${field.table}.${field.name}`,
-         `${field.table}.${field.alias}`,
-         `${field.tableAlias}.${field.name}`,
-         `${field.tableAlias}.${field.alias}`
-      ];
-
-      if (field.table)
-         names = [...names, `${field.table.toLowerCase()}.${field.name}`, `${field.table.toLowerCase()}.${field.alias}`];
-
-      if (field.tableAlias)
-         names = [...names, `${field.tableAlias.toLowerCase()}.${field.name}`, `${field.tableAlias.toLowerCase()}.${field.alias}`];
-
-      return names.includes(key);
-   });
+   return fields.find(field => isKeyOf(field, field.alias, key)) ?? fields.find(field => isKeyOf(field, field.name, key));
 }
 
 /** Columns of a result named as the grid headers, typed from the fields */

@@ -15,6 +15,12 @@ describe('columns of a result as the chart sees them', () => {
       expect(fieldForKey(fields, 'nope')).toBeUndefined();
    });
 
+   it('an alias comes before the column with the same name', () => {
+      const fields = [field({ name: 'a', alias: 'b', table: 't' }), field({ name: 'b', alias: 'a', table: 't' })];
+      expect(fieldForKey(fields, 't.b')?.name).toBe('a');
+      expect(fieldForKey(fields, 't.a')?.name).toBe('b');
+   });
+
    it('columns are named as the grid headers, the row key kept to read the cells', () => {
       const r = result(
          [field({ name: 'payment_date', table: 'payment', type: 'TIMESTAMP' }), field({ name: 'amount', alias: 'tot', table: 'payment', type: 'NUMERIC' })],

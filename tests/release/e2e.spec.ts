@@ -133,20 +133,19 @@ for (const engine of ENGINES) {
 
          const columns = await invoke(page, 'get-table-columns', { uid: engine.uid, schema: engine.schema, table: TABLE });
          expect(columns.status, JSON.stringify(columns.response)).toBe('success');
+         const idColumn = columns.response.find((c: Json) => c.name.toLowerCase() === 'id');
          const nameColumn = columns.response.find((c: Json) => c.name.toLowerCase() === 'name');
 
          // Cell edit, as the data grid does it
-         const edit = await invoke(page, 'update-table-cell', {
+         const edit = await invoke(page, 'update-table-rows', {
             uid: engine.uid,
             schema: engine.schema,
             table: TABLE,
-            primary: columns.response.find((c: Json) => c.name.toLowerCase() === 'id').name,
-            id: 1,
-            field: nameColumn.name,
-            type: nameColumn.type,
-            content: 'edited',
-            row: { id: 1, name: 'original' },
-            orgRow: { id: 1, name: 'original' }
+            primary: idColumn.name,
+            rows: [{
+               orgRow: { [idColumn.name]: 1, [nameColumn.name]: 'original' },
+               cells: [{ field: nameColumn.name, type: nameColumn.type, content: 'edited' }]
+            }]
          });
          expect(edit.status, JSON.stringify(edit.response)).toBe('success');
 

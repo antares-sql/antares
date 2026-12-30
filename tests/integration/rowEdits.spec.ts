@@ -51,7 +51,8 @@ for (const engine of getTestEngines().filter(e => binaryKey[e.name])) {
          return rows as Record<string, unknown>[];
       };
       const labels = async () => (await readRows()).map(row => Object.entries(row).find(([key]) => key.endsWith('label'))[1]);
-      const idOf = (row: Record<string, unknown>) => Object.entries(row).find(([key]) => key.endsWith('id'))[1];
+      /** A row as the renderer sends it, named as the columns of the table */
+      const byColumn = (row: Record<string, unknown>) => Object.fromEntries(Object.entries(asRendererSendsIt(row)).map(([key, value]) => [key.split('.').pop(), value]));
 
       beforeAll(async () => {
          client = await engine.connect();
@@ -71,9 +72,9 @@ for (const engine of getTestEngines().filter(e => binaryKey[e.name])) {
 
       // #1017: binary keys came back as { "0": 0, "1": 17, ... } and ended up in the SQL as [object Object]
       it('updates a cell of a row with a binary primary key', async () => {
-         const row = asRendererSendsIt((await readRows())[1]);
-         const result = await ipc.invoke('update-table-cell', {
-            uid, schema, table: TABLE, primary: 'id', id: idOf(row), field: 'label', type: 'VARCHAR', content: 'edited', row, orgRow: row
+         const orgRow = byColumn((await readRows())[1]);
+         const result = await ipc.invoke('update-table-rows', {
+            uid, schema, table: TABLE, primary: 'id', rows: [{ orgRow, cells: [{ field: 'label', type: 'VARCHAR', content: 'edited' }] }]
          });
 
          expect(result).toMatchObject({ status: 'success' });
@@ -81,8 +82,8 @@ for (const engine of getTestEngines().filter(e => binaryKey[e.name])) {
       });
 
       it('deletes a row with a binary primary key', async () => {
-         const row = asRendererSendsIt((await readRows())[0]);
-         const result = await ipc.invoke('delete-table-rows', { uid, schema, table: TABLE, primary: 'id', field: 'id', rows: [row] });
+         const row = byColumn((await readRows())[0]);
+         const result = await ipc.invoke('delete-table-rows', { uid, schema, table: TABLE, primary: 'id', rows: [row] });
 
          expect(result).toMatchObject({ status: 'success' });
          expect(await labels()).toEqual(['row0']);
@@ -139,13 +140,13 @@ for (const engine of getTestEngines()) {
       });
 
       it('updates a cell by primary key and by row values', async () => {
-         const byKey = await ipc.invoke('update-table-cell', {
-            uid, schema, table: TABLE, primary: 'row-id', id: 1, field: 'row-label', type: 'VARCHAR', content: 'c', row: {}, orgRow: {}
+         const byKey = await ipc.invoke('update-table-rows', {
+            uid, schema, table: TABLE, primary: 'row-id', rows: [{ orgRow: { 'row-id': 1 }, cells: [{ field: 'row-label', type: 'VARCHAR', content: 'c' }] }]
          });
          expect(byKey).toMatchObject({ status: 'success' });
 
-         const byRow = await ipc.invoke('update-table-cell', {
-            uid, schema, table: TABLE, field: 'row-label', type: 'VARCHAR', content: 'd', row: {}, orgRow: { 'row-id': 2, 'row-label': 'b' }
+         const byRow = await ipc.invoke('update-table-rows', {
+            uid, schema, table: TABLE, rows: [{ orgRow: { 'row-id': 2, 'row-label': 'b' }, cells: [{ field: 'row-label', type: 'VARCHAR', content: 'd' }] }]
          });
          expect(byRow).toMatchObject({ status: 'success' });
 
@@ -159,9 +160,9 @@ for (const engine of getTestEngines()) {
             schema,
             table: TABLE,
             primary: 'row-id',
-            rows: [{ id: 1, orgRow: {}, cells: cell('it\'s') }, { id: null, orgRow: { 'row-id': 2, 'row-label': 'd' }, cells: cell('z') }]
+            rows: [{ orgRow: { 'row-id': 1 }, cells: cell('it\'s') }, { orgRow: { 'row-id': 2 }, cells: cell('z') }]
          });
-         expect(saved).toEqual({ status: 'success', response: { reload: true } });
+         expect(saved).toEqual({ status: 'success', response: { reload: false } });
          expect(await labels()).toEqual(['z', 'it\'s']);
 
          // The second row takes the key of the first one: refused, and the first change is undone
@@ -170,19 +171,19 @@ for (const engine of getTestEngines()) {
             schema,
             table: TABLE,
             primary: 'row-id',
-            rows: [{ id: 1, orgRow: {}, cells: cell('lost') }, { id: 2, orgRow: {}, cells: [{ field: 'row-id', type: 'INTEGER', content: 1 }] }]
+            rows: [{ orgRow: { 'row-id': 1 }, cells: cell('lost') }, { orgRow: { 'row-id': 2 }, cells: [{ field: 'row-id', type: 'INTEGER', content: 1 }] }]
          });
          expect(refused).toMatchObject({ status: 'error' });
          expect(await labels()).toEqual(['z', 'it\'s']);
 
          await ipc.invoke('update-table-rows', {
-            uid, schema, table: TABLE, primary: 'row-id', rows: [{ id: 1, orgRow: {}, cells: cell('c') }, { id: 2, orgRow: {}, cells: cell('d') }]
+            uid, schema, table: TABLE, primary: 'row-id', rows: [{ orgRow: { 'row-id': 1 }, cells: cell('c') }, { orgRow: { 'row-id': 2 }, cells: cell('d') }]
          });
          expect(await labels()).toEqual(['d', 'c']);
       });
 
       it('deletes rows by primary key and by row values', async () => {
-         const byKey = await ipc.invoke('delete-table-rows', { uid, schema, table: TABLE, primary: 'row-id', field: 'row-id', rows: [{ 'row-id': 1 }] });
+         const byKey = await ipc.invoke('delete-table-rows', { uid, schema, table: TABLE, primary: 'row-id', rows: [{ 'row-id': 1 }] });
          expect(byKey).toMatchObject({ status: 'success' });
 
          const byRow = await ipc.invoke('delete-table-rows', { uid, schema, table: TABLE, rows: [{ 'row-id': 2, 'row-label': 'd' }] });
@@ -196,7 +197,7 @@ for (const engine of getTestEngines()) {
          await client.raw(`INSERT INTO ${table()} (${q('row-id')}, ${q('row-label')}) VALUES (3, NULL)`);
          await client.raw(`INSERT INTO ${table()} (${q('row-id')}, ${q('row-label')}) VALUES (4, 'e')`);
 
-         const result = await ipc.invoke('delete-table-rows', { uid, schema, table: TABLE, primary: 'row-label', field: 'row-label', rows });
+         const result = await ipc.invoke('delete-table-rows', { uid, schema, table: TABLE, primary: 'row-label', rows });
          expect(result).toMatchObject({ status: 'success' });
          expect(await labels()).toEqual([]);
       });
@@ -278,8 +279,8 @@ for (const engine of getTestEngines()) {
                expect([...LONG_TEXT, ...STRUCTURED_TEXT], `${name}: ${type}`).toContain(type);
 
                const content = name === 'x' ? '<a>it\'s</a>' : '{"a": "it\'s", "b": [1, 2]}';
-               const result = await ipc.invoke('update-table-cell', {
-                  uid, schema, table: `${TABLE}_docs`, primary: 'id', id: 1, field: name, type, content, row: {}, orgRow: {}
+               const result = await ipc.invoke('update-table-rows', {
+                  uid, schema, table: `${TABLE}_docs`, primary: 'id', rows: [{ orgRow: { id: 1 }, cells: [{ field: name, type, content }] }]
                });
                expect(result).toMatchObject({ status: 'success' });
             }

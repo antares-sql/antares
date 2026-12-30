@@ -1,7 +1,7 @@
 import { AlterTableParams, CreateTableParams, IpcResponse } from 'common/interfaces/antares';
 import { DataFileParams, DataFilePreview, ParquetExportParams, RowsExportParams, RowsSource, TableFromFileParams } from 'common/interfaces/dataFiles';
 import { DataSummary, DataSummaryParams } from 'common/interfaces/dataSummary';
-import { FileImportParams, InsertRowsParams, TableCount, TableCountParams, TableFromImportParams, TableRowsUpdateParams } from 'common/interfaces/tableApis';
+import { FileImportParams, InsertRowsParams, TableCount, TableCountParams, TableDeleteParams, TableFromImportParams, TableRowsUpdateParams } from 'common/interfaces/tableApis';
 import { ipcRenderer } from 'electron';
 
 import { unproxify, unproxifyRows } from '../libs/unproxify';
@@ -56,19 +56,6 @@ export default class {
       return ipcRenderer.invoke('get-key-usage', unproxify(params));
    }
 
-   static updateTableCell (params: {
-      uid: string;
-      schema: string;
-      table: string;
-      primary?: string;
-      id: number | string;
-      content: number | string | boolean | Date | Blob | null;
-      type: string;
-      field: string;
-   }): Promise<IpcResponse> {
-      return ipcRenderer.invoke('update-table-cell', unproxifyRows(params));
-   }
-
    /** The changed cells of the grid, in one transaction. `reload`: the stored values can differ from the ones shown */
    static updateTableRows (params: TableRowsUpdateParams): Promise<IpcResponse<{ reload: boolean }>> {
       return ipcRenderer.invoke('update-table-rows', unproxifyRows(params));
@@ -79,15 +66,7 @@ export default class {
       return ipcRenderer.invoke('preview-table-rows-update', unproxifyRows(params));
    }
 
-   static deleteTableRows (params: {
-      uid: string;
-      schema: string;
-      table: string;
-      primary?: string;
-      field: string;
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      rows: Record<string, any>;
-   }): Promise<IpcResponse> {
+   static deleteTableRows (params: TableDeleteParams): Promise<IpcResponse> {
       return ipcRenderer.invoke('delete-table-rows', unproxifyRows(params));
    }
 

@@ -193,7 +193,7 @@
                      @start-editing="isEditingRow = true"
                      @stop-editing="isEditingRow = false"
                      @select-row="selectRow"
-                     @update-field="updateField($event, row)"
+                     @update-field="changeCell(row._antares_id, $event)"
                      @contextmenu="contextMenu"
                      @ctrl-click-cell="handleForeignKeyClick"
                   />
@@ -271,8 +271,8 @@
 import { faker } from '@faker-js/faker';
 import { BLOB, DATE, DATETIME, LONG_TEXT, STRUCTURED_TEXT, TEXT, TIME } from 'common/fieldTypes';
 import { QueryForeign, QueryResult, TableField } from 'common/interfaces/antares';
-import { TableRowsUpdateParams, TableUpdateParams } from 'common/interfaces/tableApis';
-import { dateTimePattern, formatDateTime, isValidDateTime } from 'common/libs/dates';
+import { TableRowsUpdateParams } from 'common/interfaces/tableApis';
+import { formatDateTime } from 'common/libs/dates';
 import { rowsWithNestedJson } from 'common/libs/exactJson';
 import { fakeValue as generateFakeValue } from 'common/libs/fakerCustom';
 import { isNumericType } from 'common/libs/numericType';
@@ -306,7 +306,7 @@ import { fieldForKey } from '@/libs/charts/chartFields';
 import { canCopyValues, columnValues, ColumnValuesFormat } from '@/libs/columnValues';
 import { copyItem, copyText } from '@/libs/copyText';
 import { shownResultSets } from '@/libs/resultSets';
-import { CellEdit, RowEdits, toRowChanges, withCellEdit } from '@/libs/rowEdits';
+import { areRowsEditable, CellEdit, columnName, RowEdits, toRowChanges, withCellEdit } from '@/libs/rowEdits';
 import { columnsToShowOnly, hiddenColumnRuns, omitColumns } from '@/libs/tableColumns';
 import { unproxifyRows } from '@/libs/unproxify';
 import { useNotificationsStore } from '@/stores/notifications';
@@ -612,11 +612,10 @@ const setRowEdits = (rowId: string, edits: RowEdits) => {
    cellEdits.value = all;
 };
 
-const stageEdit = (rowId: string, { field, key = field, type, content }: { field: string; key?: string; type: string; content: unknown }) => {
-   const row: any = localResults.value.find((lr: any) => lr._antares_id === rowId);
-   const edit: CellEdit = { field, type: type.toUpperCase(), content, original: row[key] };
+const stageEdit = (row: any, key: string, edit: CellEdit) => {
+   const rowId = row._antares_id;
    const edits = withCellEdit(cellEdits.value[rowId] ?? {}, key, edit, fieldsObj.value[key]?.length);
-   row[key] = edits[key] ? content : cellEdits.value[rowId]?.[key]?.original ?? row[key];
+   row[key] = edits[key] ? edit.content : cellEdits.value[rowId]?.[key]?.original ?? row[key];
    setRowEdits(rowId, edits);
 };
 
@@ -637,14 +636,19 @@ const discardEdits = () => {
    focusGridFromKeyboard();
 };
 
-const editsParams = (): TableRowsUpdateParams => ({
+/** The table of the rows, and the column that finds them */
+const rowsTarget = () => ({
    uid: props.connUid,
-   primary: primaryField.value?.name,
+   primary: primaryField.value ? columnName(primaryField.value) : undefined,
    schema: getSchema(resultsetIndex.value),
-   table: getTable(resultsetIndex.value),
+   table: getTable(resultsetIndex.value)
+});
+
+const editsParams = (): TableRowsUpdateParams => ({
+   ...rowsTarget(),
    rows: (localResults.value as any[])
       .filter(row => cellEdits.value[row._antares_id])
-      .map(row => toRowChanges(row, cellEdits.value[row._antares_id], fieldsObj.value, getPrimaryValue))
+      .map(row => toRowChanges(row, cellEdits.value[row._antares_id], fieldsObj.value))
 });
 
 const saveEdits = () => {
@@ -697,31 +701,22 @@ watch(editsCount, async (count, previous) => {
    if (count) scrollToCell(scrollElement.value?.querySelector('.td.selected'));
 });
 
-const updateField = (payload: { field: string; key?: string; type: string; content: any }, row: { [key: string]: any }) => {
+/** A new value of a cell: saved now, or with the other changes */
+const changeCell = (rowId: string, { key, type, content }: { key: string; type: string; content: unknown }) => {
+   const row: any = localResults.value.find((lr: any) => lr._antares_id === rowId);
+   const edit: CellEdit = { type: type.toUpperCase(), content, original: row[key] };
    if (isStaging.value) {
-      stageEdit(row._antares_id, payload);
+      stageEdit(row, key, edit);
       return;
    }
 
-   const orgRow: any = localResults.value.find((lr: any) => lr._antares_id === row._antares_id);
+   const params: TableRowsUpdateParams = { ...rowsTarget(), rows: [toRowChanges(row, { [key]: edit }, fieldsObj.value)] };
+   emit('update-field', { params, rowId, key, content });
+};
 
-   Object.keys(orgRow).forEach(key => { // remap the row
-      if (orgRow[key] instanceof Date && isValidDateTime(orgRow[key])) { // if datetime
-         const precision = fields.value.find(field => field.name === key)?.datePrecision;
-         orgRow[key] = formatDateTime(orgRow[key], dateTimePattern(precision));
-      }
-   });
-
-   const params = {
-      primary: primaryField.value?.name,
-      schema: getSchema(resultsetIndex.value),
-      table: getTable(resultsetIndex.value),
-      id: getPrimaryValue(orgRow),
-      row,
-      orgRow,
-      ...payload
-   };
-   emit('update-field', params);
+const changeSelectedCell = (content: unknown) => {
+   const { id, orgField: key, type } = selectedCell.value;
+   changeCell(id, { key, type, content });
 };
 
 const closeContext = () => {
@@ -823,7 +818,7 @@ const showDeleteConfirmModal = (e: any) => {
    if (e && e.code !== 'Delete') return;
    if (e && e.path && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.path[0].tagName))
       return;
-   if (selectedRows.value.length === 0) return;
+   if (selectedRows.value.length === 0 || !areRowsEditable(fieldsObj.value, props.elementType)) return;
 
    guardEdits(() => {
       isDeleteConfirmModal.value = true;
@@ -837,18 +832,11 @@ const hideDeleteConfirmModal = () => {
 
 const deleteSelected = () => {
    closeContext();
-   const rows = unproxifyRows(localResults.value).filter((row: any) => selectedRowsSet.value.has(row._antares_id)).map((row: any) => {
-      delete row._antares_id;
-      return row;
-   });
+   const rows = (localResults.value as any[])
+      .filter(row => selectedRowsSet.value.has(row._antares_id))
+      .map(row => toRowChanges(row, {}, fieldsObj.value).orgRow);
 
-   const params = {
-      primary: primaryField.value?.name,
-      schema: getSchema(resultsetIndex.value),
-      table: getTable(resultsetIndex.value),
-      rows
-   };
-   emit('delete-selected', params);
+   emit('delete-selected', { ...rowsTarget(), rows });
 };
 
 /** Opens the editor of the cell the menu was opened on, as a double click on it */
@@ -857,26 +845,7 @@ const editCell = () => {
    tableRows.value.find(({ $props }) => $props.row._antares_id === id)?.editCell(orgField);
 };
 
-const setNull = () => {
-   const row: any = localResults.value.find((row: any) => selectedRowsSet.value.has(row._antares_id));
-   if (isStaging.value) {
-      stageEdit(row._antares_id, { ...selectedCell.value, key: selectedCell.value.orgField, content: null });
-      return;
-   }
-
-   const params = {
-      primary: primaryField.value?.name,
-      schema: getSchema(resultsetIndex.value),
-      table: getTable(resultsetIndex.value),
-      id: getPrimaryValue(row),
-      row,
-      orgRow: row,
-      field: selectedCell.value.field,
-      key: selectedCell.value.orgField,
-      content: null as string
-   };
-   emit('update-field', params);
-};
+const setNull = () => changeSelectedCell(null);
 
 const copyCell = () => {
    const row: any = localResults.value.find((row: any) => selectedRowsSet.value.has(row._antares_id));
@@ -995,7 +964,6 @@ const createHtmlTable = (tableData: Array<string[]>) => {
 };
 
 const fillCell = (event: { name: string; group: string; type: string }) => {
-   const row: any = localResults.value.find((row: any) => selectedRowsSet.value.has(row._antares_id));
    let fakeValue;
    let datePrecision = '';
 
@@ -1017,24 +985,7 @@ const fillCell = (event: { name: string; group: string; type: string }) => {
    else if (TIME.includes(selectedCell.value.type))
       fakeValue = formatDateTime(fakeValue as Date | string | number, `HH:mm:ss${datePrecision}`);
 
-   if (isStaging.value) {
-      stageEdit(row._antares_id, { ...selectedCell.value, key: selectedCell.value.orgField, content: fakeValue });
-      return;
-   }
-
-   const params = {
-      primary: primaryField.value?.name,
-      schema: getSchema(resultsetIndex.value),
-      table: getTable(resultsetIndex.value),
-      id: getPrimaryValue(row),
-      row,
-      orgRow: row,
-      field: selectedCell.value.field,
-      key: selectedCell.value.orgField,
-      content: fakeValue
-   };
-
-   emit('update-field', params);
+   changeSelectedCell(fakeValue);
 };
 
 const duplicateRow = () => {
@@ -1044,25 +995,14 @@ const duplicateRow = () => {
    emit('duplicate-row', rowToDuplicate);
 };
 
-const applyUpdate = (params: TableUpdateParams) => {
-   const { primary, id, field, table, content, key, row: editedRow } = params;
-
-   localResults.value = localResults.value.map((row: any) => {
-      if (key && key in row) { // Key of the edited cell, also with table aliases (#637)
-         const isSameRecord = primaryField.value && id !== null && id !== undefined
-            ? getPrimaryValue(row) === id
-            : row._antares_id === editedRow?._antares_id;
-
-         if (isSameRecord)
-            row[key] = content;
-      }
-      else if (row[primary] === id)// only fieldName
-         row[field] = content;
-      else if (row[`${table}.${primary}`] === id)// table.fieldName
-         row[`${table}.${field}`] = content;
-
-      return row;
-   });
+/** Shows the saved value of a cell, in every row of the result that is the same one of the table (#637) */
+const applyUpdate = ({ rowId, key, content }: { rowId: string; key: string; content: unknown }) => {
+   const saved = localResults.value.find((row: any) => row._antares_id === rowId);
+   // Read again meanwhile, or the path of a file
+   if (!saved || BLOB.includes(fieldsObj.value[key]?.type)) return;
+   const id = getPrimaryValue(saved);
+   for (const row of localResults.value as any[])
+      if (row === saved || (id !== null && id !== undefined && getPrimaryValue(row) === id)) row[key] = content;
 };
 
 const selectRow = (event: KeyboardEvent, row: any, field: string) => {

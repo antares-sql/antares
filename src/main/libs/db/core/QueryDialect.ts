@@ -21,6 +21,9 @@ export abstract class QueryDialect {
    /** One INSERT writes several rows; false: one statement per row (see `statementBlocks`) */
    readonly multiRowInsert: boolean = true;
 
+   /** An UPDATE or a DELETE can have a limit; false: they change all the rows they find */
+   readonly limitsChanges: boolean = true;
+
    /** The server refuses a text that is not a number in a numeric column; false: it can write 0 in its place */
    protected readonly refusesInvalidNumbers: boolean = true;
 

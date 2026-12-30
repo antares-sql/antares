@@ -286,7 +286,7 @@ import { useBusyElements } from '@/composables/useBusyElements';
 import { useFilters } from '@/composables/useFilters';
 import { CELL_TEXT_LENGTH, formatCellValue } from '@/libs/cellText';
 import { columnTypeClass } from '@/libs/columnType';
-import { RowEdits } from '@/libs/rowEdits';
+import { areRowsEditable, RowEdits } from '@/libs/rowEdits';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
@@ -408,23 +408,7 @@ const foreignKeys = computed(() => {
    return props.keyUsage.map(key => key.field);
 });
 
-const isEditable = computed(() => {
-   if (props.elementType === 'view') return false;
-
-   if (props.fields) {
-      const nElements = Object.keys(props.fields).reduce((acc, curr) => {
-         acc.add(props.fields[curr].table);
-         acc.add(props.fields[curr].schema);
-         return acc;
-      }, new Set([]));
-
-      if (nElements.size > 2) return false;
-
-      return !!(props.fields[Object.keys(props.fields)[0]].schema && props.fields[Object.keys(props.fields)[0]].table);
-   }
-
-   return false;
-});
+const isEditable = computed(() => areRowsEditable(props.fields, props.elementType));
 
 const isBaseSelectField = computed(() => {
    return isForeignKey(editingField.value) || inputProps.value.type === 'boolean' || enumArray.value;
@@ -570,7 +554,6 @@ const editOFF = () => {
    }
 
    emit('update-field', {
-      field: props.fields[editingField.value].name,
       key: editingField.value,
       type: editingType.value,
       content

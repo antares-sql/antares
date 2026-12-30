@@ -49,7 +49,7 @@ for (const engine of getTestEngines().filter(e => ['pg', 'duckdb'].includes(e.na
 
       it('find the row to change or delete in a table without a key', async () => {
          const [first, second] = asRendererSendsIt(await readRows());
-         expect(await ipc.invoke('update-table-rows', { ...params, rows: [{ id: null, orgRow: first, cells: [{ field: 'note', type: 'VARCHAR', content: 'changed' }] }] }))
+         expect(await ipc.invoke('update-table-rows', { ...params, rows: [{ orgRow: first, cells: [{ field: 'note', type: 'VARCHAR', content: 'changed' }] }] }))
             .toMatchObject({ status: 'success' });
          expect(await ipc.invoke('delete-table-rows', { ...params, rows: [second] })).toMatchObject({ status: 'success' });
          expect((await readRows()).map(row => row.note)).toEqual(['changed', 'n2']);

@@ -24,11 +24,11 @@ const cases: Record<string, (c: AnyClient) => Promise<unknown>> = {
    // ipc-handlers/tables.ts: get-table-data
    'table data page': c => c.select('*').schema('s').from('t').limit(1000).offset(2000)
       .orderBy({ name: 'DESC' }).where('`id` > 5').run({ details: true, schema: 's' }),
-   // ipc-handlers/tables.ts: update-table-cell
+   // libs/rowChanges.ts: updateRows
    'update cell': c => c.schema('s').update({ name: '= \'foo\'' }).from('t').where({ id: '= 3' }).limit(1).run(),
-   // ipc-handlers/tables.ts: delete-table-rows with primary key
+   // libs/rowChanges.ts: deleteRows with primary key
    'delete by primary': c => c.schema('s').delete('t').where({ id: 'IN (1,2,3)' }).limit(3).run(),
-   // ipc-handlers/tables.ts: delete-table-rows without primary key
+   // libs/rowChanges.ts: deleteRows without primary key
    'delete by row': c => c.schema('s').delete('t').where({ a: '= 1', b: 'IS NULL', c: '= null' }).limit(1).run(),
    'delete by a text that looks like a condition': c => c.schema('s').delete('t').where({ a: '= \'b = null\'', b: '= NULL' }).limit(1).run(),
    // ipc-handlers/tables.ts: insert-table-fake-rows

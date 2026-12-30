@@ -2,7 +2,7 @@ import customizations from 'common/customizations';
 import { QueryParams } from 'common/interfaces/antares';
 import { DataFileParams, ParquetExportParams, RowsExportParams, RowsSource } from 'common/interfaces/dataFiles';
 import { DataSummaryParams } from 'common/interfaces/dataSummary';
-import { FileImportParams, InsertRowsParams, TableCount, TableCountParams, TableFromImportParams, TableRowsUpdateParams } from 'common/interfaces/tableApis';
+import { FileImportParams, InsertRowsParams, TableCount, TableCountParams, TableDeleteParams, TableFromImportParams, TableRowsUpdateParams } from 'common/interfaces/tableApis';
 import { changesData } from 'common/libs/sqlStatementSummary';
 import { uidGen } from 'common/libs/uidGen';
 import { ipcMain } from 'electron';
@@ -14,10 +14,9 @@ import { dataFileReader } from '../libs/dataImport/DataFileReader';
 import { importFile } from '../libs/dataImport/fileImport';
 import { createTableFromImport } from '../libs/dataImport/tableFromFile';
 import { DatabaseClient, hasCapability, requireCapability, tableHasTransactions } from '../libs/db/core/contracts';
-import { formatValue, rowConditions, rowValueLiteral } from '../libs/db/core/formatValue';
 import { displayRow, generateRowValues, insertRows, loadForeignSamples, toSqlRow } from '../libs/fakeRows';
 import { validateSender } from '../libs/misc/validateSender';
-import { previewRowUpdates, updateTableRows } from '../libs/rowEdits';
+import { deleteRows, previewRowUpdates, updateRows } from '../libs/rowChanges';
 import { assertNotBusy, busyEnvelope } from '../libs/tasks/busyGuard';
 import { TaskRegistry, taskRegistry } from '../libs/tasks/TaskRegistry';
 import { createHandle, IpcMainLike } from './handle';
@@ -136,93 +135,17 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
       return result;
    });
 
-   ipc.handle('update-table-cell', async (event, params) => {
-      if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
-      const busy = busyEnvelope(tasks, 'update-table-cell', params);
-      if (busy) return busy;
-
-      delete params.row._antares_id;
-      const client = connections[params.uid];
-
-      try {
-         const { sql: escapedParam, reload: valueReload } = formatValue(client.dialect, params.type, params.content, { readFile: fs.readFileSync });
-         let reload = valueReload;
-         const id = rowValueLiteral(client.dialect, params.id);
-
-         if (params.primary) { // Single-column key; composite keys use the no-primary path below
-            await connections[params.uid]
-               .update({ [params.field]: `= ${escapedParam}` })
-               .schema(params.schema)
-               .from(params.table)
-               .where({ [params.primary]: `= ${id}` })
-               .limit(1)
-               .run();
-         }
-         else {
-            reload = true;
-
-            await connections[params.uid]
-               .schema(params.schema)
-               .update({ [params.field]: `= ${escapedParam}` })
-               .from(params.table)
-               .where(rowConditions(client.dialect, params, params.orgRow))
-               .limit(1)
-               .run();
-         }
-
-         return { status: 'success', response: { reload } };
-      }
-      catch (err) {
-         return { status: 'error', response: err.toString() };
-      }
-   });
-
-   /** The changed cells of the grid, saved together: all of them or none */
+   /** The changed cells of the grid, one or many: all of them or none */
    handle('update-table-rows', async (params: TableRowsUpdateParams) => {
       assertNotBusy(tasks, 'update-table-rows', params);
-      return await updateTableRows(connections[params.uid], params, { tabUid: uidGen('T'), readFile: fs.readFileSync });
+      return await updateRows(connections[params.uid], params, { tabUid: uidGen('T'), readFile: fs.readFileSync });
    });
 
    handle('preview-table-rows-update', (params: TableRowsUpdateParams) => previewRowUpdates(connections[params.uid], params));
 
-   ipc.handle('delete-table-rows', async (event, params) => {
-      if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
-      const busy = busyEnvelope(tasks, 'delete-table-rows', params);
-      if (busy) return busy;
-
-      const { dialect } = connections[params.uid];
-      type Row = Record<string, unknown>;
-      const keyOf = (row: Row) => row[Object.keys(row)[0].includes('.') ? `${params.table}.${params.primary}` : params.primary];
-      // A NULL in a unique key finds no row: those are found by all their values, as without a key
-      const hasKey = (row: Row) => !!params.primary && keyOf(row) !== null && keyOf(row) !== undefined;
-      const byKey: Row[] = params.rows.filter(hasKey);
-      const byValues: Row[] = params.rows.filter((row: Row) => !hasKey(row));
-
-      try {
-         let result: unknown = [];
-         if (byKey.length) {
-            result = await connections[params.uid]
-               .schema(params.schema)
-               .delete(params.table)
-               .where({ [params.primary]: `IN (${byKey.map(row => rowValueLiteral(dialect, keyOf(row))).join(',')})` })
-               .limit(byKey.length)
-               .run();
-         }
-
-         for (const row of byValues) {
-            await connections[params.uid]
-               .schema(params.schema)
-               .delete(params.table)
-               .where(rowConditions(dialect, params, row))
-               .limit(1)
-               .run();
-         }
-
-         return { status: 'success', response: result };
-      }
-      catch (err) {
-         return { status: 'error', response: err.toString() };
-      }
+   handle('delete-table-rows', async (params: TableDeleteParams) => {
+      assertNotBusy(tasks, 'delete-table-rows', params);
+      await deleteRows(connections[params.uid], params, { tabUid: uidGen('T') });
    });
 
    ipc.handle('insert-table-fake-rows', async (event, params: InsertRowsParams) => {

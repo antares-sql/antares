@@ -100,16 +100,6 @@ describe('IPC handlers', () => {
       expect(result.status).toBe('error');
    });
 
-   it('builds cell updates with the engine dialect', async () => {
-      const { ipc, capture } = setup();
-      const result = await ipc.invoke('update-table-cell', {
-         uid: 'lite', schema: 'main', table: 't', primary: 'id', id: 'it\'s', field: 'name', type: 'VARCHAR', content: 'O\'Reilly', row: {}
-      });
-
-      expect(result).toEqual({ status: 'success', response: { reload: false } });
-      expect(capture.lite.sql).toEqual(['UPDATE "main"."t" SET "name" = \'O\'\'Reilly\' WHERE "id" = \'it\'\'s\' LIMIT 1']);
-   });
-
    it('gives the query of the rows of a table tab without running it', async () => {
       const { ipc, capture } = setup();
       const table = { type: 'table', schema: 's', table: 't' };
@@ -217,26 +207,6 @@ describe('IPC handlers', () => {
 
       expect(result.status).toBe('error');
       expect(result.response).toContain('store');
-   });
-
-   // #1004: with a composite primary key the renderer sends no primary and a null id
-   it('updates cells of tables with a composite primary key by every original value', async () => {
-      const { ipc, capture } = setup();
-      const result = await ipc.invoke('update-table-cell', {
-         uid: 'lite',
-         schema: 'main',
-         table: 't',
-         primary: undefined,
-         id: null,
-         field: 'v',
-         type: 'TEXT',
-         content: 'edited',
-         row: { a: 1, b: 2, v: 'edited' },
-         orgRow: { a: 1, b: 2, v: 'one-two' }
-      });
-
-      expect(result).toEqual({ status: 'success', response: { reload: true } });
-      expect(capture.lite.sql).toEqual(['UPDATE "main"."t" SET "v" = \'edited\' WHERE "a" = 1 AND "b" = 2 AND "v" = \'one-two\' LIMIT 1']);
    });
 
    // validateSender accepts every sender on Windows (TEMP HOTFIX in libs/misc/validateSender.ts)

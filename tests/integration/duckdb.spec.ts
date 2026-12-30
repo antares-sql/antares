@@ -391,8 +391,8 @@ describe.runIf(getTestEngines().some(engine => engine.name === 'duckdb'))('duckd
       await client.raw('CREATE TABLE lists (id INTEGER PRIMARY KEY, tags VARCHAR[]); INSERT INTO lists VALUES (1, [\'a\'])');
       const { fields } = await client.raw('SELECT * FROM lists', { nest: true, details: true, schema: 'main' });
 
-      const result = await ipc.invoke('update-table-cell', {
-         uid: 'duck', schema: 'main', table: 'lists', primary: 'id', id: 1, field: 'tags', type: fields[1].type, content: '[\'l\\\'uno\', \'due\']', row: {}, orgRow: {}
+      const result = await ipc.invoke('update-table-rows', {
+         uid: 'duck', schema: 'main', table: 'lists', primary: 'id', rows: [{ orgRow: { id: 1 }, cells: [{ field: 'tags', type: fields[1].type, content: '[\'l\\\'uno\', \'due\']' }] }]
       });
       expect(result).toMatchObject({ status: 'success' });
       expect((await client.raw('SELECT tags[1] AS first, len(tags) AS n FROM lists')).rows).toEqual([{ first: 'l\'uno', n: 2 }]);

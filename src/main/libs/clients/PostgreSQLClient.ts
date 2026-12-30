@@ -1679,7 +1679,8 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
                            orgTable: ast && ast.from ? ast.from[0].name : null,
                            type: this.types[field.dataTypeID] || field.format,
                            length: undefined as number,
-                           key: undefined as string
+                           key: undefined as string,
+                           orgName: undefined as string
                         };
                      }).filter(Boolean)
                      : [];
@@ -1708,6 +1709,8 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
                                        const length = detailedField.numPrecision || detailedField.charLength || detailedField.datePrecision || null;
                                        field = { ...field, ...detailedField, length };
                                     }
+                                    // The name in the result can be the one of another column: SELECT manager_id AS id
+                                    field = { ...field, orgName: columns.find(column => column.order === field.columnID)?.name };
 
                                     if (fieldIndex) {
                                        const key = fieldIndex.type === 'PRIMARY' ? 'pri' : fieldIndex.type === 'UNIQUE' ? 'uni' : 'mul';

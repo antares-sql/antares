@@ -119,7 +119,6 @@ exports[`IPC handlers > registers every channel once 1`] = `
   "toggle-trigger",
   "truncate-table",
   "update-schema",
-  "update-table-cell",
   "update-table-rows",
   "use-schema",
   "write-migration",

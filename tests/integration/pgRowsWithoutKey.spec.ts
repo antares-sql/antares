@@ -89,11 +89,10 @@ for (const engine of getTestEngines().filter(e => e.name === 'pg')) {
          expect(others).toHaveLength(2);
          const find = async (note: string) => unproxifyRows((await readRows()).find(row => row.note === note));
 
-         expect(await ipc.invoke('update-table-rows', { ...params, rows: [{ id: null, orgRow: unproxifyRows((await readRows())[0]), cells: [{ ...cell, content: 'saved' }] }] })).toMatchObject({ status: 'success' });
+         expect(await ipc.invoke('update-table-rows', { ...params, rows: [{ orgRow: unproxifyRows((await readRows())[0]), cells: [{ ...cell, content: 'saved' }] }] })).toMatchObject({ status: 'success' });
          expect(await stored('saved')).toEqual([text]);
 
-         const row = await find('saved');
-         expect(await ipc.invoke('update-table-cell', { ...params, ...cell, id: null, content: 'cell', row, orgRow: { ...row } })).toMatchObject({ status: 'success' });
+         expect(await ipc.invoke('update-table-rows', { ...params, rows: [{ orgRow: await find('saved'), cells: [{ ...cell, content: 'cell' }] }] })).toMatchObject({ status: 'success' });
          expect(await stored('cell')).toEqual([text]);
 
          expect(await ipc.invoke('delete-table-rows', { ...params, rows: [await find('cell')] })).toMatchObject({ status: 'success' });

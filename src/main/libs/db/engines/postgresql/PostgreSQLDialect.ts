@@ -20,6 +20,8 @@ function geometryText (value: unknown): string | null {
 }
 
 export class PostgreSQLDialect extends QueryDialect {
+   readonly limitsChanges = false;
+
    quoteIdentifier (name: string) {
       return `"${name.replaceAll('"', '""')}"`;
    }
