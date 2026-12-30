@@ -33,7 +33,7 @@ export function typedVariant (column: string) {
       ELSE '' END + '|' + ${variantText(column)}`;
 }
 
-/** SQL of a value read with typedVariant(): in a sql_variant 1 and '1' are not equal, so it keeps its type */
+/** SQL of a value read with typedVariant(): in a sql_variant 1 and '1' are not equal, so it keeps its type. In a SQL_VARIANT, or the rows of an INSERT get a common type */
 export function variantLiteral (value: string | null) {
    if (value === null || value === undefined) return 'NULL';
    const literals = literalsOf('mssql');
@@ -42,8 +42,9 @@ export function variantLiteral (value: string | null) {
    const text = value.slice(end + 1);
    const base = type.replace(/\(.*/, '');
 
-   if (NUMBERS.includes(base)) return `CAST(${literals.number(text)} AS ${type})`;
-   if (base.endsWith('binary')) return `CAST(${text} AS ${type})`;
-   if (base.startsWith('date') || base === 'smalldatetime') return `CAST(${literals.dateTime(text, base.toUpperCase())} AS ${type})`;
-   return `CAST(${literals.string(text)} AS ${type})`;
+   const isDate = base.startsWith('date') || base === 'smalldatetime';
+   const literal = NUMBERS.includes(base)
+      ? literals.number(text)
+      : base.endsWith('binary') ? text : isDate ? literals.dateTime(text, base.toUpperCase()) : literals.string(text);
+   return `CAST(CAST(${literal} AS ${type}) AS SQL_VARIANT)`;
 }

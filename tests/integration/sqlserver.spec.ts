@@ -78,6 +78,28 @@ for (const engine of getTestEngines().filter(e => e.name === 'mssql')) {
          expect(rows[0]).toEqual({ id: 1, id_2: 2 });
       });
 
+      // In one INSERT the values of a column would get a common type
+      it('dumps the values of a sql_variant with their types', async () => {
+         const file = path.join(os.tmpdir(), `antares-it-variants-${process.pid}.sql`);
+         const read = async () => (await client.raw('SELECT CONVERT(VARCHAR(20), SQL_VARIANT_PROPERTY(v, \'BaseType\')) + CONVERT(VARCHAR(50), CONVERT(VARBINARY(30), v), 1) AS v FROM it_variants ORDER BY id')).rows;
+         try {
+            await client.raw('CREATE TABLE it_variants (id INT PRIMARY KEY, v SQL_VARIANT)');
+            for (const [i, value] of ['CAST(\'2024-05-01\' AS DATE)', 'CAST(1.2345 AS MONEY)', 'N\'a\'', '1', 'NULL', '0x0F', 'CAST(0.1 AS FLOAT)', 'CAST(1.50 AS DECIMAL(5,2))'].entries())
+               await client.raw(`INSERT INTO it_variants VALUES (${i}, ${value})`);
+            const before = await read();
+            const tables = [{ table: 'it_variants', includeStructure: true, includeContent: true, includeDropStatement: true }];
+            await getEngine('mssql').createExporter(client as never, tables, {
+               schema: 'dbo', tables, includes: {}, outputFormat: 'sql', outputFile: file, sqlInsertAfter: 250, sqlInsertDivider: 'rows'
+            } as never).run();
+            for (const batch of fs.readFileSync(file, 'utf8').split(/^GO$/m)) if (batch.trim()) await client.raw(batch, { split: false });
+            expect(await read()).toEqual(before);
+         }
+         finally {
+            fs.rmSync(file, { force: true });
+            await client.raw('DROP TABLE IF EXISTS it_variants');
+         }
+      });
+
       it('reads date and time values as stored, with their precision', async () => {
          await client.raw(`
             INSERT INTO dbo.${TABLE} (label, happened, day, moment, offset)
