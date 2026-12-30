@@ -823,6 +823,7 @@ export const itIT = {
       commitMode: 'Modalità commit',
       autoCommit: 'Auto commit',
       manualCommit: 'Commit manuale',
+      scriptTransactionOpen: 'La query ha lasciato una transazione aperta: chiudila con Commit o Rollback.',
       disableFKChecks: 'DIsabilita controllo foreigh key',
       formatQuery: 'Formatta query',
       queryHistory: 'Cronologia query',

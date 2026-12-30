@@ -5,6 +5,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 import { ConnectionLease, createLease } from '../../core/ConnectionLease';
+import { ScriptTransactions } from '../../core/scriptTransactions';
 import { DuckDBDialect } from './DuckDBDialect';
 import { skipSystemOpenSslConfig } from './openSslConfig';
 
@@ -135,6 +136,8 @@ export class DuckDBConnections {
    private _instance?: DuckDBInstance;
    /** Connections of the app queries: the free ones, and all of them */
    private _idle: Session[] = [];
+   /** Transactions started by the scripts of the tabs with autocommit */
+   readonly scripts = new ScriptTransactions();
    private readonly _pool = new Set<Session>();
    private readonly _tabs = new Map<string, Promise<Session>>();
 
@@ -291,7 +294,20 @@ export class DuckDBConnections {
       }
    }
 
+   async isInTransaction (tabUid: string) {
+      const tab = await this._tabs.get(tabUid);
+      if (!tab) return false;
+      const lease = await tab.lease();
+      try {
+         return await this._inTransaction(lease.connection);
+      }
+      finally {
+         lease.release();
+      }
+   }
+
    private async _endTransaction (tabUid: string, command: 'COMMIT' | 'ROLLBACK') {
+      this.scripts.delete(tabUid);
       const tab = await this._tabs.get(tabUid);
       if (!tab) return;
 
@@ -317,6 +333,7 @@ export class DuckDBConnections {
 
    /** Closes the connection of the tab: an open transaction is rolled back */
    async closeTab (tabUid: string) {
+      this.scripts.delete(tabUid);
       const tab = this._tabs.get(tabUid);
       this._tabs.delete(tabUid);
       await (await tab)?.close();

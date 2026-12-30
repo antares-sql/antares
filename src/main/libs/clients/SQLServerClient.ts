@@ -9,6 +9,7 @@ import { STREAM_BATCH_SIZE } from '../db/core/batchRows';
 import { CancelQueriesCapability, DatabaseClient, DatabasesCapability, DbConfigCapability, ExplainCapability, FunctionsCapability, RoutinesCapability, RowsBatch, SchemaIdentityCapability, SchemasCapability, StreamRowsCapability, TableCheckCapability, TableDdlCapability, TriggerToggleCapability, UsersCapability } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
+import { startsTransaction } from '../db/core/scriptTransactions';
 import { maskSecrets } from '../db/core/users';
 import { SQLServerConnections, SQLServerParams } from '../db/engines/sqlserver/SQLServerConnections';
 import { SQLServerDdl } from '../db/engines/sqlserver/SQLServerDdl';
@@ -1055,7 +1056,22 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
       return { recordsets, columns, rowsAffected };
    }
 
-   async raw<T = antares.QueryResult> (query: string, args?: antares.QueryParams) {
+   async raw<T = antares.QueryResult> (sql: string, args?: antares.QueryParams) {
+      const { scripts } = this._connections;
+      const params = { autocommit: true, ...args };
+      const { tabUid } = params;
+      const starts = params.autocommit && !!tabUid && startsTransaction(params.split === false ? [sql] : this._querySplitter(sql, 'mssql'), 'mssql');
+      return scripts.run(tabUid, starts, () => this._raw<T>(sql, args), {
+         isOpen: () => this._connections.isInTransaction(tabUid),
+         close: () => this._connections.closeTab(tabUid)
+      });
+   }
+
+   hasOpenTransaction (tabUid: string) {
+      return this._connections.scripts.has(tabUid);
+   }
+
+   private async _raw<T = antares.QueryResult> (query: string, args?: antares.QueryParams) {
       this._logger({ cUid: this._cUid, content: args?.logContent ?? query, level: 'query' });
 
       args = {
@@ -1074,7 +1090,7 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
       const batches = args.split ? this._querySplitter(query, 'mssql') : [query];
       const resultsArr: antares.QueryResult[] = [];
       // The pool can give a connection to each batch: a transaction needs always the same one. Closing it undoes what was not committed
-      const session = args.autocommit && batches.length > 1 && batches.some(batch => /\bBEGIN\s+TRAN/i.test(batch)) ? await this._connections.createConnection() : null;
+      const session = args.autocommit && !args.tabUid && batches.length > 1 && batches.some(batch => /\bBEGIN\s+TRAN/i.test(batch)) ? await this._connections.createConnection() : null;
       const lease = await this._connections.acquire(args);
       const pool = session ?? lease.connection;
 

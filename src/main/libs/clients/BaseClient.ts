@@ -41,6 +41,12 @@ export abstract class BaseClient {
       return 'readonly' in this._params && !!this._params.readonly;
    }
 
+   /** Whether a script of the tab, run with autocommit, left its transaction open: the tab keeps its connection until it ends */
+   // eslint-disable-next-line @typescript-eslint/no-unused-vars
+   hasOpenTransaction (_tabUid: string): boolean {
+      return false;
+   }
+
    get dialect () {
       return this._dialect;
    }

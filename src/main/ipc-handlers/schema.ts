@@ -159,11 +159,11 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
             maxRows
          });
 
-         return { status: 'success', response: result };
+         return { status: 'success', response: result, openTransaction: connections[uid].hasOpenTransaction(tabUid) };
       }
       catch (err) {
          // A failed statement of a script: where it stopped and the results before it
-         return { status: 'error', response: err.toString(), script: scriptContextOf(err) ?? undefined };
+         return { status: 'error', response: err.toString(), script: scriptContextOf(err) ?? undefined, openTransaction: !!connections[uid]?.hasOpenTransaction(tabUid) };
       }
    });
 

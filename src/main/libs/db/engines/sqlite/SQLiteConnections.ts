@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import sqlite = require('better-sqlite3');
 
 import { ConnectionLease, createLease } from '../../core/ConnectionLease';
+import { ScriptTransactions } from '../../core/scriptTransactions';
 
 export interface SQLiteParams {
    databasePath: string;
@@ -27,6 +28,8 @@ export class SQLiteConnections {
    private readonly _params: SQLiteParams;
    private _main?: sqlite.Database;
    private readonly _tabConnections = new Map<string, sqlite.Database>();
+   /** Transactions started by the scripts of the tabs with autocommit */
+   readonly scripts = new ScriptTransactions();
 
    constructor (params: SQLiteParams) {
       this._params = params;
@@ -79,11 +82,11 @@ export class SQLiteConnections {
 
    /** The tab handle when autocommit is off, otherwise the main handle */
    acquire (args: antares.QueryParams = {}): ConnectionLease<sqlite.Database> {
-      if (!args.autocommit && args.tabUid) {
+      if (this.scripts.usesTab(args)) {
          let connection = this._tabConnections.get(args.tabUid);
          if (!connection) {
             connection = this.open();
-            connection.prepare('BEGIN TRANSACTION').run();
+            if (!this.scripts.has(args.tabUid)) connection.prepare('BEGIN TRANSACTION').run();
             this._tabConnections.set(args.tabUid, connection);
          }
          return createLease(connection);
@@ -122,7 +125,12 @@ export class SQLiteConnections {
       }
    }
 
+   isInTransaction (tabUid: string) {
+      return !!this._tabConnections.get(tabUid)?.inTransaction;
+   }
+
    closeTab (tabUid: string) {
+      this.scripts.delete(tabUid);
       const connection = this._tabConnections.get(tabUid);
       if (connection) {
          connection.close();

@@ -11,6 +11,7 @@ import { batchRows } from '../db/core/batchRows';
 import { AttachDatabasesCapability, DatabaseClient, DbConfigCapability, ExplainCapability, RowsBatch, SchemaIdentityCapability, StreamRowsCapability, TableDdlCapability } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
+import { startsTransaction } from '../db/core/scriptTransactions';
 import { SQLiteConnections, SQLiteParams } from '../db/engines/sqlite/SQLiteConnections';
 import { SQLiteDdl } from '../db/engines/sqlite/SQLiteDdl';
 import { SQLiteDialect } from '../db/engines/sqlite/SQLiteDialect';
@@ -650,6 +651,21 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
    }
 
    async raw<T = antares.QueryResult> (sql: string, args?: antares.QueryParams) {
+      const { scripts } = this._connections;
+      const params = { autocommit: true, ...args };
+      const { tabUid } = params;
+      const starts = params.autocommit && !!tabUid && startsTransaction(params.split === false ? [sql] : this._querySplitter(sql, 'sqlite'), 'sqlite');
+      return scripts.run(tabUid, starts, () => this._raw<T>(sql, args), {
+         isOpen: () => this._connections.isInTransaction(tabUid),
+         close: () => this._connections.closeTab(tabUid)
+      });
+   }
+
+   hasOpenTransaction (tabUid: string) {
+      return this._connections.scripts.has(tabUid);
+   }
+
+   private async _raw<T = antares.QueryResult> (sql: string, args?: antares.QueryParams) {
       this._logger({ cUid: this._cUid, content: sql, level: 'query' });// TODO: replace BLOB content with a placeholder
 
       args = {

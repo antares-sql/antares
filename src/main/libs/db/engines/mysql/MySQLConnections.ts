@@ -5,6 +5,7 @@ import * as mysql from 'mysql2/promise';
 import { LostConnectionError, TCP_KEEPALIVE_DELAY_MS } from '../../core/connectionHealth';
 import { ConnectionLease, createLease, NestedLeases } from '../../core/ConnectionLease';
 import { RunningQueries } from '../../core/RunningQueries';
+import { ScriptTransactions } from '../../core/scriptTransactions';
 import { SshTunnel } from '../../core/SshTunnel';
 
 export type MySQLParams = mysql.ConnectionOptions & {
@@ -35,6 +36,8 @@ export class MySQLConnections {
    /** Dedicated connections of query tabs with autocommit off */
    private readonly _tabConnections = new Map<string, mysql.Connection>();
    private readonly _running = new RunningQueries();
+   /** Transactions started by the scripts of the tabs with autocommit */
+   readonly scripts = new ScriptTransactions();
    /** Standalone connections closed by the server or the network: replaced on the next acquire */
    private readonly _broken = new WeakSet<mysql.Connection>();
 
@@ -144,7 +147,7 @@ export class MySQLConnections {
     * otherwise a pooled connection (or the single connection).
     */
    acquire (args: antares.QueryParams = {}): Promise<ConnectionLease<MySQLConnection>> {
-      const isPooled = this.isPool && (args.autocommit || !args.tabUid);
+      const isPooled = this.isPool && !this.scripts.usesTab(args);
       return isPooled && (args.nest || args.details) ? this._nested.acquire(() => this.borrow(args)) : this.borrow(args);
    }
 
@@ -153,7 +156,7 @@ export class MySQLConnections {
          let connection: MySQLConnection;
          let fromPool = false;
 
-         if (!args.autocommit && args.tabUid) {
+         if (this.scripts.usesTab(args)) {
             connection = this._tabConnections.get(args.tabUid);
             if (connection && this.isBroken(connection as mysql.Connection)) {
                this.closeTab(args.tabUid);
@@ -163,7 +166,7 @@ export class MySQLConnections {
                const tabConnection = await this.createConnection();
                for (const sql of this._sessionSetup)
                   await tabConnection.query(sql);
-               await tabConnection.query('SET SESSION autocommit=0');
+               if (!this.scripts.has(args.tabUid)) await tabConnection.query('SET SESSION autocommit=0');
                this._tabConnections.set(args.tabUid, tabConnection);
                connection = tabConnection;
             }
@@ -234,9 +237,19 @@ export class MySQLConnections {
       if (!connection) return;
       await this._running.settled(this.serverId(connection));
       await connection.query(sql);
+      if (this.scripts.has(tabUid)) this.closeTab(tabUid); // It has autocommit on
+   }
+
+   /** Whether the connection of the tab is in a transaction: the flag of the server in its answer to a statement without rows */
+   async isInTransaction (tabUid: string) {
+      const connection = this._tabConnections.get(tabUid);
+      if (!connection || this.isBroken(connection)) return false;
+      const [{ serverStatus }] = await connection.query<mysql.ResultSetHeader & { serverStatus: number }>('DO 0');
+      return !!(serverStatus & 1);
    }
 
    closeTab (tabUid: string) {
+      this.scripts.delete(tabUid);
       const connection = this._tabConnections.get(tabUid);
       if (connection) {
          connection.destroy();

@@ -201,7 +201,7 @@
                                  role="menuitem"
                                  tabindex="-1"
                                  class="c-hand"
-                                 @click="autocommit = true"
+                                 @click="chooseAutocommit(true)"
                               >
                                  <BaseIcon
                                     icon-name="check"
@@ -217,7 +217,7 @@
                                  role="menuitem"
                                  tabindex="-1"
                                  class="c-hand"
-                                 @click="autocommit = false"
+                                 @click="chooseAutocommit(false)"
                               >
                                  <BaseIcon
                                     icon-name="check"
@@ -1072,8 +1072,35 @@ const onEditsChange = (count: number) => {
    editsCount.value = count;
 };
 
+/** Manual commit because of a script with autocommit that left its transaction open: until it ends */
+let isScriptTransaction = false;
+
+/** The commit mode after a query, with the transaction that the scripts started or ended */
+const followTransaction = (isOpen: boolean) => {
+   if (isOpen && autocommit.value) {
+      autocommit.value = false;
+      isScriptTransaction = true;
+      addNotification({ status: 'warning', message: t('database.scriptTransactionOpen') });
+   }
+   else if (!isOpen && isScriptTransaction)
+      transactionEnded();
+};
+
+const chooseAutocommit = (value: boolean) => {
+   if (value && isScriptTransaction) {
+      addNotification({ status: 'warning', message: t('database.scriptTransactionOpen') });
+      return;
+   }
+   isScriptTransaction = false;
+   autocommit.value = value;
+};
+
 /** After a commit or a rollback */
 const transactionEnded = () => {
+   if (isScriptTransaction) {
+      isScriptTransaction = false;
+      autocommit.value = true;
+   }
    changedBesideEdits = false;
    setUnsavedChanges({ uid: props.connection.uid, tUid: props.tabUid, isChanged: editsCount.value > 0 });
 };
@@ -1131,6 +1158,7 @@ const runQuery = async (query: string, { rerun = false, sort, exact = false }: {
          result = await Schema.rawQuery(params);
       }
       const { status, response, script } = result;
+      followTransaction(!!result.openTransaction);
       if (rerun) clearTabData();
 
       if (status === 'success') {
@@ -1661,7 +1689,8 @@ const commitTab = async () => {
          tabUid: props.tab.uid
       };
 
-      await Schema.commitTab(params);
+      const { status, response } = await Schema.commitTab(params);
+      if (status === 'error') throw new Error(response);
       transactionEnded();
       addNotification({ status: 'success', message: t('general.actionSuccessful', { action: 'COMMIT' }) });
    }
@@ -1681,7 +1710,8 @@ const rollbackTab = async () => {
          tabUid: props.tab.uid
       };
 
-      await Schema.rollbackTab(params);
+      const { status, response } = await Schema.rollbackTab(params);
+      if (status === 'error') throw new Error(response);
       transactionEnded();
       addNotification({ status: 'success', message: t('general.actionSuccessful', { action: 'ROLLBACK' }) });
    }
@@ -2019,7 +2049,6 @@ onBeforeUnmount(() => {
 
         .commit-action {
           border-radius: 0;
-          margin-right: 1px !important;
 
           &:first-child {
             border-top-left-radius: var(--radius);

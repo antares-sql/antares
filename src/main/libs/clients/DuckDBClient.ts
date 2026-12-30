@@ -15,6 +15,7 @@ import { AttachDatabasesCapability, CancelQueriesCapability, DatabaseClient, Dat
 import { errorMessage } from '../db/core/errorLocation';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
+import { startsTransaction } from '../db/core/scriptTransactions';
 import { attachedSchemaNames, attachFile, attachServer, checkAttachedName, isServerType, isSystemSchema, isSystemTable, serverCount, serverQuery } from '../db/engines/duckdb/DuckDBAttached';
 import { DuckDBConnections, DuckDBParams } from '../db/engines/duckdb/DuckDBConnections';
 import { dataFileSource } from '../db/engines/duckdb/DuckDBDataFiles';
@@ -1178,6 +1179,21 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
    }
 
    async raw<T = antares.QueryResult> (sql: string, args?: antares.QueryParams) {
+      const { scripts } = this._connections;
+      const params = { autocommit: true, ...args };
+      const { tabUid } = params;
+      const starts = params.autocommit && !!tabUid && startsTransaction(params.split === false ? [sql] : this._querySplitter(sql, 'duckdb'), 'duckdb');
+      return scripts.run(tabUid, starts, () => this._raw<T>(sql, args), {
+         isOpen: () => this._connections.isInTransaction(tabUid),
+         close: () => this._connections.rollbackTab(tabUid)
+      });
+   }
+
+   hasOpenTransaction (tabUid: string) {
+      return this._connections.scripts.has(tabUid);
+   }
+
+   private async _raw<T = antares.QueryResult> (sql: string, args?: antares.QueryParams) {
       this._logger({ cUid: this._cUid, content: args?.logContent ?? sql, level: 'query' });
 
       args = {

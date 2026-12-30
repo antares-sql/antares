@@ -11,6 +11,7 @@ import { batchRows, STREAM_BATCH_SIZE } from '../db/core/batchRows';
 import { CancelQueriesCapability, DatabaseClient, DatabaseCollationCapability, DbConfigCapability, ExplainCapability, FunctionsCapability, RoutinesCapability, RowsBatch, SchedulersCapability, SchemaIdentityCapability, SchemasCapability, StreamRowsCapability, StrictWritesCapability, TableCheckCapability, TableDdlCapability, TableTransactionsCapability, UsersCapability } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
+import { startsTransaction } from '../db/core/scriptTransactions';
 import { maskSecrets } from '../db/core/users';
 import { whileConnected } from '../db/core/whileConnected';
 import { MySQLConnection, MySQLConnections, MySQLParams } from '../db/engines/mysql/MySQLConnections';
@@ -1312,6 +1313,21 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
    }
 
    async raw<T = antares.QueryResult> (sql: string, args?: antares.QueryParams) {
+      const { scripts } = this._connections;
+      const params = { autocommit: true, ...args };
+      const { tabUid } = params;
+      const starts = params.autocommit && !!tabUid && startsTransaction(params.split === false ? [sql] : this._querySplitter(sql, 'mysql'), 'mysql');
+      return scripts.run(tabUid, starts, () => this._raw<T>(sql, args), {
+         isOpen: () => this._connections.isInTransaction(tabUid),
+         close: () => this._connections.closeTab(tabUid)
+      });
+   }
+
+   hasOpenTransaction (tabUid: string) {
+      return this._connections.scripts.has(tabUid);
+   }
+
+   private async _raw<T = antares.QueryResult> (sql: string, args?: antares.QueryParams) {
       this._logger({ cUid: this._cUid, content: args?.logContent ?? sql, level: 'query' });
 
       args = {

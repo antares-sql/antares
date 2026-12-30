@@ -5,6 +5,7 @@ import sql = require('mssql');
 import { LostConnectionError } from '../../core/connectionHealth';
 import { ConnectionLease, createLease } from '../../core/ConnectionLease';
 import { ClientConnectionParams } from '../../core/connectionParams';
+import { ScriptTransactions } from '../../core/scriptTransactions';
 import { SshTunnel } from '../../core/SshTunnel';
 import { readExactValues } from './exactValues';
 
@@ -58,6 +59,9 @@ export class SQLServerConnections {
       this._params = params;
       this._poolSize = poolSize;
    }
+
+   /** Transactions started by the scripts of the tabs with autocommit */
+   readonly scripts = new ScriptTransactions();
 
    get isPool () {
       return !!this._poolSize;
@@ -152,7 +156,7 @@ export class SQLServerConnections {
    async acquire (args: antares.QueryParams = {}): Promise<ConnectionLease<SQLServerConnection>> {
       let connection: sql.ConnectionPool;
 
-      if (!args.autocommit && args.tabUid) {
+      if (this.scripts.usesTab(args)) {
          connection = this._tabConnections.get(args.tabUid);
          if (connection && (this._broken.has(connection) || !connection.connected)) {
             this.closeTab(args.tabUid);
@@ -160,7 +164,7 @@ export class SQLServerConnections {
          }
          if (!connection) {
             connection = await this.createPool(1);
-            await connection.request().batch('BEGIN TRANSACTION');
+            if (!this.scripts.has(args.tabUid)) await connection.request().batch('BEGIN TRANSACTION');
             this._tabConnections.set(args.tabUid, connection);
          }
       }
@@ -207,7 +211,15 @@ export class SQLServerConnections {
       }
    }
 
+   async isInTransaction (tabUid: string) {
+      const connection = this._tabConnections.get(tabUid);
+      if (!connection?.connected || this._broken.has(connection)) return false;
+      const { recordset } = await connection.request().batch<{ n: number }>('SELECT @@TRANCOUNT AS n');
+      return recordset[0].n > 0;
+   }
+
    closeTab (tabUid: string) {
+      this.scripts.delete(tabUid);
       const connection = this._tabConnections.get(tabUid);
       if (connection) {
          connection.close().catch((): null => null);

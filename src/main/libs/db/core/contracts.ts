@@ -51,6 +51,7 @@ export interface DatabaseClient extends QueryExecutor {
    commitTab (tabUid: string): Promise<void>;
    rollbackTab (tabUid: string): Promise<void>;
    destroyConnectionToCommit (tabUid: string): void | Promise<void>;
+   hasOpenTransaction (tabUid: string): boolean;
 
    // Server
    getVersion (): Promise<antares.ServerVersion>;

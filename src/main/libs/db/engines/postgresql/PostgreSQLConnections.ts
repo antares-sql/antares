@@ -6,6 +6,7 @@ import { ConnectionOptions } from 'tls';
 import { LostConnectionError, TCP_KEEPALIVE_DELAY_MS } from '../../core/connectionHealth';
 import { ConnectionLease, createLease, NestedLeases } from '../../core/ConnectionLease';
 import { RunningQueries } from '../../core/RunningQueries';
+import { ScriptTransactions } from '../../core/scriptTransactions';
 import { SshTunnel } from '../../core/SshTunnel';
 
 export type PostgreSQLParams = pg.ClientConfig & {
@@ -32,6 +33,8 @@ export class PostgreSQLConnections {
    /** Dedicated clients of query tabs with autocommit off */
    private readonly _tabConnections = new Map<string, pg.Client>();
    private readonly _running = new RunningQueries();
+   /** Transactions started by the scripts of the tabs with autocommit */
+   readonly scripts = new ScriptTransactions();
    /** Standalone clients closed by the server or the network: replaced on the next acquire */
    private readonly _broken = new WeakSet<pg.Client>();
 
@@ -125,7 +128,7 @@ export class PostgreSQLConnections {
     * otherwise a pooled client (or the single client).
     */
    acquire (args: antares.QueryParams = {}): Promise<ConnectionLease<PostgreSQLConnection>> {
-      const isPooled = this.isPool && (args.autocommit || !args.tabUid);
+      const isPooled = this.isPool && !this.scripts.usesTab(args);
       return isPooled && (args.nest || args.details) ? this._nested.acquire(() => this.borrow(args)) : this.borrow(args);
    }
 
@@ -133,7 +136,7 @@ export class PostgreSQLConnections {
       let connection: PostgreSQLConnection;
       let fromPool = false;
 
-      if (!args.autocommit && args.tabUid) {
+      if (this.scripts.usesTab(args)) {
          connection = this._tabConnections.get(args.tabUid);
          if (connection && this._broken.has(connection as pg.Client)) {
             this.closeTab(args.tabUid);
@@ -141,7 +144,7 @@ export class PostgreSQLConnections {
          }
          if (!connection) {
             const tabConnection = await this.createConnection();
-            await tabConnection.query('START TRANSACTION');
+            if (!this.scripts.has(args.tabUid)) await tabConnection.query('START TRANSACTION');
             this._tabConnections.set(args.tabUid, tabConnection);
             connection = tabConnection;
          }
@@ -206,7 +209,13 @@ export class PostgreSQLConnections {
       }
    }
 
+   isInTransaction (tabUid: string) {
+      const connection = this._tabConnections.get(tabUid);
+      return !!connection && !this._broken.has(connection) && connection.getTransactionStatus() !== 'I';
+   }
+
    closeTab (tabUid: string) {
+      this.scripts.delete(tabUid);
       const connection = this._tabConnections.get(tabUid);
       if (connection) {
          connection.end().catch((): null => null);
