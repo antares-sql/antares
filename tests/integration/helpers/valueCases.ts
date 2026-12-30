@@ -1,0 +1,72 @@
+import { EngineName } from './engines';
+
+const DIGITS = '12345678901234567890.0123456789';
+const JSON_TEXT = '\'{"id": 76561198012345679, "n": 0.12345678901234567890}\'';
+
+/** Texts that look like something else, or with characters that files and SQL treat in their own way */
+const TEXTS = ['007', '1e5', '1.50', ' x ', 'NULL', 'null', 'true', '2024-05-01', '2024-05-01T10:30:00Z', '12345678901234567890', 'NaN', 'a;b,"c" it\'\'s | \\ back\\n è 日本 😀'];
+const texts = (type: string, prefix = '') => TEXTS.map((text): [string, string] => [type, `${prefix}'${text}'`]);
+const mysqlTexts = texts('VARCHAR(200)').map(([type, sql]): [string, string] => [type, sql.replaceAll('\\', '\\\\')]);
+
+const mysql: [string, string][] = [
+   ['BIGINT', '9223372036854775807'], ['BIGINT UNSIGNED', '18446744073709551615'], ['DECIMAL(30,10)', DIGITS],
+   ['DOUBLE', '0.1234567890123456'], ['DOUBLE', '1.7976931348623157e308'], ['FLOAT', '0.1'], ['TIME(6)', '\'-838:59:58.123456\''],
+   ['DATETIME(6)', '\'2024-05-01 10:30:00.123456\''], ['TIMESTAMP(6)', '\'2024-05-01 10:30:00.123456\''], ['DATE', '\'9999-12-31\''], ['YEAR', '1901'],
+   ['BIT(12)', 'b\'101000000001\''], ['JSON', JSON_TEXT], ...mysqlTexts
+];
+
+/** Values with all the digits of their type, or easy to take for another: type of the column and SQL of the value */
+export const valueCases: Record<EngineName, [string, string][]> = {
+   mysql,
+   maria: mysql,
+   pg: [
+      ['BIGINT', '9223372036854775807'], ['NUMERIC(30,10)', DIGITS], ['NUMERIC', `${DIGITS}0123456789`], ['MONEY', '\'92233720368547758.07\'::money'],
+      ['DOUBLE PRECISION', '0.1234567890123456'], ['DOUBLE PRECISION', '1.7976931348623157e308'], ['REAL', '0.1'],
+      ['NUMERIC', '\'NaN\''], ['DOUBLE PRECISION', '\'NaN\''], ['DOUBLE PRECISION', '\'-Infinity\''],
+      ['TIME(6)', '\'10:30:00.123456\''], ['TIME WITH TIME ZONE', '\'10:30:00.123456+05:30\''],
+      ['TIMESTAMP', '\'2024-05-01 10:30:00.123456\''], ['TIMESTAMP', '\'infinity\''], ['TIMESTAMP WITH TIME ZONE', '\'2024-05-01 10:30:00.123456+05:30\''],
+      ['DATE', '\'9999-12-31\''], ['DATE', '\'infinity\''], ['DATE', '\'0044-03-15 BC\''], ['INTERVAL', '\'1 day 00:00:00.123456\''], ['BOOLEAN', 'true'],
+      ['BIT(12)', 'B\'101000000001\''], ['UUID', '\'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11\''], ['JSON', JSON_TEXT], ['JSONB', JSON_TEXT],
+      ['BIGINT[]', 'ARRAY[9223372036854775807]'], ['NUMERIC(30,10)[]', `ARRAY[${DIGITS}]`], ['DOUBLE PRECISION[]', 'ARRAY[0.1234567890123456]'],
+      ['TEXT[]', 'ARRAY[\'a,b\', \'"c"\', NULL, \'NULL\', \'\\\']'], ...texts('VARCHAR(200)')
+   ],
+   sqlite: [
+      ['INTEGER', '9223372036854775807'], ['BIGINT', '9223372036854775807'], ['REAL', '0.1234567890123456'], ['REAL', '-9e999'], ['REAL', '\'1 or 2\''],
+      ['DECIMAL(30,10)', '0.1234567890123456'], ['DATETIME', '\'2024-05-01 10:30:00.123456\''], ['DATETIME', '\'2024-05-01T10:30:00.5Z\''], ['DATETIME', '1596671273'],
+      ['DATETIME', '2459067.57491964'], ['DATE', '\'2024-05-01\''], ...texts('TEXT')
+   ],
+   firebird: [
+      ['BIGINT', '9223372036854775807'], ['DECIMAL(18,4)', '12345678901234.5678'], ['NUMERIC(18,18)', '1.234567890123456789'],
+      ['DOUBLE PRECISION', '0.1234567890123456'], ['FLOAT', '0.1'], ['TIME', '\'10:30:00.1234\''], ['TIMESTAMP', '\'2024-05-01 10:30:00.1234\''],
+      ['DATE', '\'9999-12-31\''], ['BOOLEAN', 'TRUE'], ...texts('VARCHAR(200)')
+   ],
+   mssql: [
+      ['BIGINT', '9223372036854775807'], ['DECIMAL(30,10)', DIGITS], ['NUMERIC(38,18)', '12345678901234567890.012345678901234567'], ['MONEY', '922337203685477.5807'],
+      ['SMALLMONEY', '214748.3647'], ['FLOAT', '0.1234567890123456'], ['FLOAT', '1.7976931348623157e308'], ['REAL', '0.1'], ['TIME(7)', '\'10:30:00.1234567\''],
+      ['DATETIME', '\'2024-05-01T10:30:00.123\''], ['DATETIME2', '\'2024-05-01 10:30:00.1234567\''], ['DATETIMEOFFSET', '\'2024-05-01 10:30:00.1234567 +00:00\''],
+      ['DATE', '\'9999-12-31\''], ['BIT', '1'], ['UNIQUEIDENTIFIER', '\'A0EEBC99-9C0B-4EF8-BB6D-6BB9BD380A11\''], ...texts('NVARCHAR(200)', 'N')
+   ],
+   duckdb: [
+      ['BIGINT', '9223372036854775807'], ['UBIGINT', '18446744073709551615'], ['HUGEINT', '170141183460469231731687303715884105727'],
+      ['DECIMAL(30,10)', DIGITS], ['DOUBLE', '0.1234567890123456'], ['FLOAT', '0.1'], ['DOUBLE', '\'NaN\''], ['DOUBLE', '\'-Infinity\''],
+      ['TIME', '\'10:30:00.123456\''], ['TIMESTAMP', '\'2024-05-01 10:30:00.123456\''], ['TIMESTAMP', '\'infinity\''], ['TIMESTAMP_NS', '\'2024-05-01 10:30:00.123456789\''],
+      ['TIMESTAMP WITH TIME ZONE', '\'2024-05-01 10:30:00.123456+05:30\''], ['DATE', '\'9999-12-31\''], ['INTERVAL', '\'1 day 00:00:00.123456\''], ['BOOLEAN', 'true'],
+      ['JSON', JSON_TEXT], ['BIGINT[]', '[9223372036854775807]'], ['DECIMAL(30,10)[]', `[${DIGITS}]`], ...texts('VARCHAR')
+   ]
+};
+
+/** Exact text of a value, by the server */
+export const valueText: Record<EngineName, (column: string, type: string) => string> = {
+   mysql: (column, type) => type.startsWith('BIT') ? `BIN(${column})` : `CAST(${column} AS CHAR)`,
+   maria: (column, type) => type.startsWith('BIT') ? `BIN(${column})` : `CAST(${column} AS CHAR)`,
+   pg: column => `${column}::text`,
+   sqlite: column => `typeof(${column}) || ' ' || CASE WHEN typeof(${column}) = 'text' THEN '' ELSE printf('%!.17g', ${column}) END || ' ' || ${column}`,
+   firebird: column => `CAST(${column} AS VARCHAR(200))`,
+   mssql: (column, type) => {
+      if (/^(FLOAT|REAL)$/.test(type)) return `CONVERT(VARCHAR(80), ${column}, 3)`;
+      if (/MONEY$/.test(type)) return `CONVERT(VARCHAR(80), ${column}, 2)`;
+      if (/^(DATE|TIME)/.test(type)) return `CONVERT(VARCHAR(80), ${column}, 121)`;
+      return `CONVERT(NVARCHAR(200), ${column})`;
+   },
+   duckdb: column => `${column}::VARCHAR`
+};
