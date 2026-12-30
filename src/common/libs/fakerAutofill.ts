@@ -1,5 +1,5 @@
 import FakerMethods from 'common/FakerMethods';
-import { BLOB, DATE, DATETIME, FLOAT, LONG_TEXT, NUMBER, TEXT, TIME, UUID } from 'common/fieldTypes';
+import { BINARY, BLOB, DATE, DATETIME, FLOAT, LONG_TEXT, NUMBER, TEXT, TIME, UUID } from 'common/fieldTypes';
 
 interface ColumnLike {
    name: string;
@@ -20,7 +20,7 @@ export function fakerType (field: { type: string; key?: string }): string {
    if (FLOAT.includes(field.type)) return 'float';
    if ([...DATE, ...DATETIME].includes(field.type)) return 'datetime';
    if (TIME.includes(field.type)) return 'time';
-   if (UUID.includes(field.type) || (BLOB.includes(field.type) && field.key === 'pri')) return 'uuid';
+   if (UUID.includes(field.type) || ([...BLOB, ...BINARY].includes(field.type) && field.key === 'pri')) return 'uuid';
    return 'none';
 }
 

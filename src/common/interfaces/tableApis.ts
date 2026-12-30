@@ -76,6 +76,10 @@ export interface InsertRowsParams {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       value: any;
       length: number;
+      /** A binary column whose value is a text (typedBytes) and not the path of a file */
+      isText?: boolean;
+      /** Bytes a binary column can hold */
+      size?: number;
    }>;
    repeat: number;
    fields: Record<string, string>;

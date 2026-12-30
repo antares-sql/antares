@@ -3,9 +3,12 @@
  * and came back like the UI sends them (JSON-cloned by unproxify).
  */
 import { LONG_TEXT, STRUCTURED_TEXT } from 'common/fieldTypes';
+import { TableField, TableForeign } from 'common/interfaces/antares';
+import { binaryValue } from 'common/libs/binaryValue';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import tables from '../../src/main/ipc-handlers/tables';
+import { buildInsertRow, initialStates } from '../../src/renderer/libs/insertRows';
 import { fakeIpc } from '../helpers/fakeIpc';
 import { EngineName, getTestEngines } from './helpers/engines';
 
@@ -98,6 +101,46 @@ for (const engine of getTestEngines()) {
 
          expect(result).toMatchObject({ status: 'success' });
          expect(await labels()).toEqual(['row0']);
+      });
+
+      it('inserts typed, generated and referenced binary keys', async () => {
+         const child = 'it_row_edits_child';
+         const childTable = table().replace(TABLE, child);
+         const uuid = '10112233-4455-6677-8899-aabbccddeeff';
+         const isShort = binaryKey[engine.name].includes('16');
+         await client.raw(`DROP TABLE ${childTable}`).catch((): null => null);
+         await client.raw(`CREATE TABLE ${childTable} (${q('id')} ${binaryKey[engine.name]} NOT NULL PRIMARY KEY, ${q('ref')} ${binaryKey[engine.name]} REFERENCES ${engine.name === 'sqlite' ? q(TABLE) : table()}(${q('id')}))`);
+         try {
+            // The columns as the window has them
+            const { fields: columns } = (await ipc.invoke('get-table-data', { uid, schema, table: child, limit: 10, page: 1 }) as { response: { fields: TableField[] } }).response;
+            const keyUsage = [{ field: 'ref', refSchema: schema, refTable: TABLE, refField: 'id' }] as TableForeign[];
+            const insert = async (id: object, ref: object) => {
+               const states = initialStates(columns);
+               Object.assign(states.id, id);
+               Object.assign(states.ref, ref);
+               expect(await ipc.invoke('insert-table-fake-rows', asRendererSendsIt({
+                  uid, schema, table: child, repeat: 1, locale: 'en', fields: Object.fromEntries(columns.map(({ name, type }) => [name, type])), row: buildInsertRow(columns, states, () => null, keyUsage)
+               }))).toEqual({ status: 'success' });
+               const { rows } = await client.raw(`SELECT ${q('id')}, ${q('ref')} FROM ${childTable}`);
+               await client.raw(`DELETE FROM ${childTable}`);
+               return Object.values(rows[0]).map(value => value && binaryValue(value).toString('hex'));
+            };
+            const [first] = ids.map(id => id.toString('hex'));
+            const hexUuid = uuid.replaceAll('-', '');
+
+            expect(await insert({ origin: 'value', value: `0x${hexUuid}` }, { origin: 'value', value: `0x${first}` })).toEqual([hexUuid, first]);
+            expect(await insert({ origin: 'value', value: uuid }, { origin: 'null' })).toEqual([isShort ? hexUuid : Buffer.from(uuid).toString('hex'), null]);
+            expect(await insert({ origin: 'value', value: 'sixteen letters!' }, { origin: 'null' })).toEqual([Buffer.from('sixteen letters!').toString('hex'), null]);
+            const [generated, existing] = await insert(
+               { origin: 'generate', group: 'random', method: 'uuid' },
+               { origin: 'generate', group: 'foreign', method: 'existing', params: { refSchema: schema, refTable: TABLE, refField: 'id' } }
+            );
+            expect(generated).toHaveLength(isShort ? 32 : 72);
+            expect(existing).toBe(first);
+         }
+         finally {
+            await client.raw(`DROP TABLE ${childTable}`);
+         }
       });
    });
 }

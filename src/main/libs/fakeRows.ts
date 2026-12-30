@@ -1,5 +1,6 @@
-import { DATE, DATETIME } from 'common/fieldTypes';
+import { BINARY, BLOB, DATE, DATETIME } from 'common/fieldTypes';
 import { InsertRowsParams } from 'common/interfaces/tableApis';
+import { bytesText, typedBytes } from 'common/libs/binaryValue';
 import { formatDateTime } from 'common/libs/dates';
 
 import { DatabaseClient, hasCapability, tableHasTransactions } from './db/core/contracts';
@@ -114,11 +115,14 @@ export function toSqlRow (
    for (const key in values) {
       const type = params.fields[key];
       const value = values[key];
+      const { isText, size } = params.row[key];
 
       if (isManual(params.row[key]) || isForeign(params.row[key])) // Typed values (existing foreign keys too)
-         row[key] = formatValue(dialect, type, value, { readFile }).sql;
+         row[key] = formatValue(dialect, type, value, { readFile, isText, size }).sql;
       else if (typeof value !== 'string' && [...DATE, ...DATETIME].includes(type))
          row[key] = dialect.literals.dateTime(formatDateTime(value as Date | number, 'YYYY-MM-DD HH:mm:ss.SSSSSS'), type);
+      else if (typeof value === 'string' && [...BLOB, ...BINARY].includes(type))
+         row[key] = dialect.literals.blob(typedBytes(value, size), true);
       else
          row[key] = dialect.literals.of(value);
    }
@@ -167,6 +171,7 @@ export function displayRow (values: RowValues): Record<string, string | null> {
 
       if (value === null || value === undefined) row[key] = null;
       else if (value instanceof Date) row[key] = formatDateTime(value, 'YYYY-MM-DD HH:mm:ss');
+      else if (value instanceof Uint8Array) row[key] = bytesText(value);
       else row[key] = String(value);
    }
 

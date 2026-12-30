@@ -1,5 +1,5 @@
 import FakerMethods from 'common/FakerMethods';
-import { BIT, DATETIME, FLOAT, LONG_TEXT, NUMBER, STRUCTURED_TEXT, TEXT } from 'common/fieldTypes';
+import { BINARY, BIT, BLOB, DATETIME, FLOAT, LONG_TEXT, NUMBER, STRUCTURED_TEXT, TEXT } from 'common/fieldTypes';
 import { TableField, TableForeign } from 'common/interfaces/antares';
 import { InsertRowsParams } from 'common/interfaces/tableApis';
 import { dateTimePattern, formatDateTime } from 'common/libs/dates';
@@ -43,6 +43,10 @@ export function hasDbDefault (field: TableField): boolean {
 export function isRequired (field: TableField): boolean {
    return !hasDbDefault(field);
 }
+
+/** Binary columns whose value is typed (or chosen, for a foreign key): the others take the content of a file */
+export const isTypedBinary = (field: TableField, isForeignKey = false) =>
+   BINARY.includes(field.type) || (BLOB.includes(field.type) && (field.key === 'pri' || isForeignKey));
 
 /**
  * `isForeignKey`: Generate is always offered, it picks existing values of the referenced table.
@@ -121,7 +125,7 @@ export function defaultHint (field: TableField): string {
 
 /** The default of the column as a value for the editor, to start from when the user switches to Value */
 function editableDefault (field: TableField): unknown {
-   if (!isSet(field.default) || field.default === 'NULL') return null;
+   if (!isSet(field.default) || field.default === 'NULL' || [...BLOB, ...BINARY].includes(field.type)) return null;
 
    if ([...NUMBER, ...FLOAT].includes(field.type)) {
       const num = +field.default.replaceAll('\'', '');
@@ -289,7 +293,8 @@ export function blockingReason (fields: TableField[], states: Record<string, Col
 export function buildInsertRow (
    fields: TableField[],
    states: Record<string, ColumnState>,
-   lengthOf: (field: TableField) => number | null
+   lengthOf: (field: TableField) => number | null,
+   keyUsage: TableForeign[] = []
 ): InsertRowsParams['row'] {
    const row: InsertRowsParams['row'] = {};
 
@@ -305,6 +310,9 @@ export function buildInsertRow (
          row[field.name] = { group, method, params, value: null, length };
       else if (origin === 'file')
          row[field.name] = { group: 'file', method: null, params: { column: fileColumn }, value: null, length };
+
+      if (row[field.name] && isTypedBinary(field, keyUsage.some(key => key.field === field.name)))
+         Object.assign(row[field.name], { isText: true, size: Number(field.charLength || field.length) || undefined });
    }
 
    return row;

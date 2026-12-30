@@ -15,6 +15,7 @@
 <script setup lang="ts">
 import { LONG_TEXT, TEXT } from 'common/fieldTypes';
 import { TableField } from 'common/interfaces/antares';
+import { bytesText } from 'common/libs/binaryValue';
 import { storeToRefs } from 'pinia';
 import { computed, Ref, ref, watch } from 'vue';
 
@@ -97,8 +98,11 @@ const params = {
          description: foreignDesc
       });
 
-      if (status === 'success')
-         foreignList.value = response.rows;
+      if (status === 'success') {
+         foreignList.value = response.rows.map((row: Record<string, unknown>) => Object.fromEntries(
+            Object.entries(row).map(([key, value]) => [key, value instanceof Uint8Array ? bytesText(value) : value])
+         ));
+      }
       else
          addNotification({ status: 'error', message: response });
    }

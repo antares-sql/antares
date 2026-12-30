@@ -37,3 +37,14 @@ export function textBytes (text: string): Buffer | null {
       return null;
    }
 }
+
+const UUID_TEXT = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
+
+/**
+ * Bytes of a text typed or generated for a binary column: 0x00FF41, or the ones of the text itself.
+ * A UUID is its 16 bytes in a column of that `size`, too short for its text
+ */
+export function typedBytes (text: string, size?: number): Buffer {
+   if (UUID_TEXT.test(text) && size >= 16 && size < 36) return Buffer.from(text.replaceAll('-', ''), 'hex');
+   return textBytes(text) ?? Buffer.from(text, 'utf8');
+}

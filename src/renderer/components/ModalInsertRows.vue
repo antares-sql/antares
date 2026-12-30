@@ -269,7 +269,7 @@
 </template>
 
 <script setup lang="ts">
-import { BLOB, LONG_TEXT, STRUCTURED_TEXT, TEXT } from 'common/fieldTypes';
+import { BINARY, BLOB, LONG_TEXT, STRUCTURED_TEXT, TEXT } from 'common/fieldTypes';
 import { TableField, TableForeign } from 'common/interfaces/antares';
 import { CsvOptions, DataFilePreview } from 'common/interfaces/dataFiles';
 import { fakerLocales } from 'common/libs/fakerLocales';
@@ -353,7 +353,7 @@ const fillWithFakeData = () => {
 };
 
 const fieldLength = (field: TableField) => {
-   if ([...BLOB, ...LONG_TEXT, ...STRUCTURED_TEXT].includes(field.type)) return null;
+   if ([...BLOB, ...BINARY, ...LONG_TEXT, ...STRUCTURED_TEXT].includes(field.type)) return null;
    else if (TEXT.includes(field.type)) return Number(field.charLength) || null;
    return Number(field.length) || null;
 };
@@ -369,7 +369,7 @@ const rowParams = () => {
       uid: selectedWorkspace.value,
       schema: props.schema,
       table: props.table,
-      row: buildInsertRow(props.fields, states.value, fieldLength),
+      row: buildInsertRow(props.fields, states.value, fieldLength, props.keyUsage),
       fields: fieldTypes,
       locale: fakerLocale.value
    };

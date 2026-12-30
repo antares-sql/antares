@@ -1,5 +1,5 @@
-import { BIT, BLOB, BOOLEAN, DATE, DATETIME, FLOAT, LONG_TEXT, NUMBER, TIME, VECTOR } from 'common/fieldTypes';
-import { binaryValue } from 'common/libs/binaryValue';
+import { BINARY, BIT, BLOB, BOOLEAN, DATE, DATETIME, FLOAT, LONG_TEXT, NUMBER, TIME, VECTOR } from 'common/fieldTypes';
+import { binaryValue, typedBytes } from 'common/libs/binaryValue';
 import { isSpatialType } from 'common/libs/sqlLiterals';
 
 import { ColumnRef, QueryDialect } from './QueryDialect';
@@ -14,6 +14,10 @@ export interface FormattedValue {
 export interface FormatValueOptions {
    /** Reads a file for BLOB values (the UI sends a file path). Injected to keep this function pure */
    readFile: (path: string) => Buffer;
+   /** The value of a BLOB is a text typed by the user, not the path of a file */
+   isText?: boolean;
+   /** Bytes a binary column can hold, if known */
+   size?: number;
 }
 
 /**
@@ -25,7 +29,7 @@ export function formatValue (
    type: string,
    // eslint-disable-next-line @typescript-eslint/no-explicit-any
    value: any,
-   { readFile }: FormatValueOptions
+   { readFile, isText, size }: FormatValueOptions
 ): FormattedValue {
    if (value === null || value === undefined)
       return { sql: 'NULL', reload: false };
@@ -39,7 +43,10 @@ export function formatValue (
    if ([...DATE, ...DATETIME, ...TIME].includes(type))
       return { sql: dialect.literals.dateTime(String(value), type), reload: false };
 
-   if (BLOB.includes(type)) {
+   if ([...BLOB, ...BINARY].includes(type)) {
+      // Of an existing foreign key, or typed: only the other ones are read from a file
+      const bytes = binaryValue(value) ?? (isText || BINARY.includes(type) ? typedBytes(String(value), size) : null);
+      if (bytes) return { sql: dialect.literals.blob(bytes, true), reload: true };
       const data = value ? readFile(value) : Buffer.alloc(0);
       return { sql: dialect.literals.blob(data, true), reload: !!value };
    }

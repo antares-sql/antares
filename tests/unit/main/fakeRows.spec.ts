@@ -1,3 +1,4 @@
+import { InsertRowsParams } from 'common/interfaces/tableApis';
 import { describe, expect, it } from 'vitest';
 
 import { displayRow, generateRowValues, toSqlRow } from '../../../src/main/libs/fakeRows';
@@ -35,6 +36,37 @@ describe('generateRowValues', () => {
       }, 5);
 
       expect(rows.some(row => /[^ -~]/.test(row.n as string))).toBe(true);
+   });
+});
+
+describe('binary columns', () => {
+   const { dialect } = offlineClient('mysql');
+   const uuid = '00112233-4455-6677-8899-aabbccddeeff';
+   const readFile = (): Buffer => {
+      throw new Error('read as a path');
+   };
+   const sql = (value: unknown, column: Partial<InsertRowsParams['row'][string]>, type = 'VARBINARY') =>
+      toSqlRow(dialect, { row: { id: { group: 'manual', isText: true, ...column } as InsertRowsParams['row'][string] }, fields: { id: type } }, { id: value }, readFile).id;
+   const blob = (hex: string) => dialect.literals.blob(Buffer.from(hex, 'hex'));
+
+   it('takes a typed value for bytes or a text, never for the path of a file', () => {
+      expect(sql('0x00FF', {})).toBe(blob('00FF'));
+      expect(sql('C:\\x', {})).toBe(blob('433A5C78'));
+      expect(sql('0x00FF', { isText: undefined }, 'BINARY')).toBe(blob('00FF'));
+      expect(() => sql('C:\\x', { isText: false })).toThrow('read as a path');
+   });
+
+   it('writes the 16 bytes of a UUID, typed or generated, where its text does not fit', () => {
+      for (const group of ['manual', 'random']) {
+         expect(sql(uuid, { group, size: 16 })).toBe(blob('00112233445566778899aabbccddeeff'));
+         expect(sql(uuid, { group, size: 36 })).toBe(blob(Buffer.from(uuid).toString('hex')));
+         expect(sql(uuid, { group })).toBe(blob(Buffer.from(uuid).toString('hex')));
+      }
+   });
+
+   it('writes the existing values of a foreign key', () => {
+      expect(sql(Buffer.from([0, 255]), { group: 'foreign', isText: undefined })).toBe(blob('00FF'));
+      expect(displayRow({ id: new Uint8Array([0, 255]) })).toEqual({ id: '0x00FF' });
    });
 });
 

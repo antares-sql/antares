@@ -55,6 +55,20 @@ describe('insertRows', () => {
       expect(availableOrigins(f({ name: 'id', type: 'VARBINARY', key: 'pri', nullable: false }))).toContain('generate');
    });
 
+   it('marks the binary values typed or chosen, that are not the path of a file', () => {
+      const columns = [
+         f({ name: 'id', type: 'VARBINARY', key: 'pri', nullable: false, charLength: 16 }),
+         f({ name: 'fk', type: 'BLOB', nullable: false }),
+         f({ name: 'uuid', type: 'BINARY', nullable: false, length: 16 }),
+         f({ name: 'picture', type: 'BLOB', nullable: false }),
+         f({ name: 'name', type: 'VARCHAR', nullable: false })
+      ];
+      const row = buildInsertRow(columns, initialStates(columns), () => null, [{ field: 'fk' } as TableForeign]);
+      expect(Object.entries(row).map(([name, { isText, size }]) => [name, isText, size]))
+         .toEqual([['id', true, 16], ['fk', true, undefined], ['uuid', true, 16], ['picture', undefined, undefined], ['name', undefined, undefined]]);
+      expect(availableOrigins(f({ name: 'id', type: 'BINARY', key: 'pri', nullable: false }))).toContain('generate');
+   });
+
    it('offers Generate on foreign keys whatever their type: existing values of the referenced table', () => {
       const codeFk = f({ name: 'code', type: 'CHAR-BINARY', nullable: false });
       expect(availableOrigins(codeFk)).not.toContain('generate');

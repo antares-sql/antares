@@ -49,6 +49,7 @@
       class="form-input"
       :type="kind.type"
       :step="kind.type === 'number' ? 'any' : null"
+      :placeholder="isTypedBinary(field) ? '0x…' : null"
       :aria-label="ariaLabel"
       @input="emit('update:modelValue', ($event.target as HTMLInputElement).value)"
    >
@@ -65,6 +66,7 @@ import { useI18n } from 'vue-i18n';
 import BaseSelect from '@/components/BaseSelect.vue';
 import BaseUploadInput from '@/components/BaseUploadInput.vue';
 import ForeignKeySelect from '@/components/ForeignKeySelect.vue';
+import { isTypedBinary } from '@/libs/insertRows';
 
 const { t } = useI18n();
 
@@ -96,7 +98,7 @@ const kind = computed((): { type: string; mask: string | false } => {
    if (DATETIME.includes(type))
       return { type: 'text', mask: '####-##-## ##:##:##' + fraction(props.fieldLength) };
 
-   if (BLOB.includes(type) && props.field.key !== 'pri')
+   if (BLOB.includes(type) && !isTypedBinary(props.field))
       return { type: 'file', mask: false };
 
    return { type: 'text', mask: false };
