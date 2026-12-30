@@ -1,5 +1,6 @@
 import { ARRAY, BINARY, BIT, BLOB, DATE, DATETIME, SPATIAL } from 'common/fieldTypes';
 import { TableField } from 'common/interfaces/antares';
+import { bytesText } from 'common/libs/binaryValue';
 import { bitText } from 'common/libs/bitText';
 import { dateTimePattern, formatDateTime, isValidDateTime } from 'common/libs/dates';
 import { formatBytes } from 'common/libs/formatBytes';
@@ -56,6 +57,8 @@ export const formatCellValue = (val: string | number | Date | number[], type: st
 
    if (SPATIAL.includes(type))
       return val;
+
+   if ((val as unknown) instanceof Uint8Array) return bytesText(val as unknown as Uint8Array);
 
    return typeof val === 'object' ? JSON.stringify(val) : val;
 };

@@ -9,6 +9,8 @@ export interface ColumnRef {
    schema: string;
    table: string;
    name: string;
+   /** Type of the column, when it's known */
+   type?: string;
 }
 
 /**
@@ -38,6 +40,15 @@ export abstract class QueryDialect {
 
    quoteString (value: string): string {
       return this.literals.string(value);
+   }
+
+   /**
+    * Equality condition on a value read from a column whose type has no =, or one that doesn't find what was read. Appended to
+    * the column name; null for the other types, whose condition comes from the value
+    */
+   // eslint-disable-next-line @typescript-eslint/no-unused-vars
+   typedEquals (_value: string | number | bigint | Buffer, _column: ColumnRef): string | null {
+      return null;
    }
 
    /** Equality condition on a number read from a row, appended to the column name. Its type is not known */

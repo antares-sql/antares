@@ -13,6 +13,7 @@ type Row = Record<string, unknown>;
 type ReadFile = (path: string) => Buffer;
 type Table = Pick<TableRowsUpdateParams, 'schema' | 'table' | 'primary'>;
 type Where = Record<string, string>;
+type Types = Record<string, string>;
 type RunParams = { tabUid: string; autocommit: false; split: false };
 
 /** Rows compared at most, when more than the expected ones have the same values */
@@ -21,9 +22,16 @@ const MAX_COMPARED = 1000;
 /** A NULL in a unique key finds no row: those are found by all their values, as without a key */
 const hasKey = ({ primary }: Table, row: Row) => !!primary && row[primary] !== null && row[primary] !== undefined;
 
-const rowWhere = ({ dialect }: DatabaseClient, table: Table, row: Row): Where => hasKey(table, row)
+const rowWhere = ({ dialect }: DatabaseClient, table: Table, row: Row, types: Types): Where => hasKey(table, row)
    ? { [table.primary]: `= ${rowValueLiteral(dialect, row[table.primary])}` }
-   : rowConditions(dialect, table, row);
+   : rowConditions(dialect, table, row, types);
+
+/** Types of the columns, needed only by the rows found by their values: some types have an = of their own */
+async function columnTypes (client: DatabaseClient, table: Table, rows: Row[]): Promise<Types> {
+   if (rows.every(row => hasKey(table, row))) return {};
+   const columns = await client.getTableColumns({ schema: table.schema, table: table.table }) as { name: string; type: string }[];
+   return Object.fromEntries(columns.map(({ name, type }) => [name, type?.toUpperCase()]));
+}
 
 /** Whether the rows found are the same in every column: then it doesn't matter which one changes */
 async function areRowsEqual (client: DatabaseClient, { schema, table }: Table, where: Where, run: RunParams) {
@@ -71,7 +79,7 @@ async function inTransaction (client: DatabaseClient, table: Table, tabUid: stri
 }
 
 /** One UPDATE with all the changed cells of a row */
-function rowUpdate (client: DatabaseClient, table: Table, { orgRow, cells }: RowChanges, readFile: ReadFile) {
+function rowUpdate (client: DatabaseClient, table: Table, { orgRow, cells }: RowChanges, types: Types, readFile: ReadFile) {
    let reload = !hasKey(table, orgRow);
    const values: Record<string, string> = {};
    for (const { field, type, content } of cells) {
@@ -80,16 +88,17 @@ function rowUpdate (client: DatabaseClient, table: Table, { orgRow, cells }: Row
       reload ||= formatted.reload;
    }
 
-   const where = rowWhere(client, table, orgRow);
+   const where = rowWhere(client, table, orgRow, types);
    return { where, query: client.schema(table.schema).update(values).from(table.table).where(where).limit(1), reload };
 }
 
 /** The statements that `updateRows` would run. Files are not read: their path stands for their content */
-export function previewRowUpdates (client: DatabaseClient, params: TableRowsUpdateParams): string[] {
+export async function previewRowUpdates (client: DatabaseClient, params: TableRowsUpdateParams): Promise<string[]> {
+   const types = await columnTypes(client, params, params.rows.map(({ orgRow }) => orgRow));
    return params.rows.map(row => {
       const files: string[] = [];
       const marker = (index: number) => Buffer.from(`antares-file-${index}`);
-      let sql = rowUpdate(client, params, row, path => marker(files.push(path) - 1)).query.toSQL();
+      let sql = rowUpdate(client, params, row, types, path => marker(files.push(path) - 1)).query.toSQL();
       files.forEach((path, index) => {
          sql = sql.replace(client.dialect.literals.blob(marker(index), true), () => `/* ${path.replaceAll('*/', '* /')} */`);
       });
@@ -99,7 +108,8 @@ export function previewRowUpdates (client: DatabaseClient, params: TableRowsUpda
 
 /** Saves the changed cells of the grid. `reload`: what is stored can differ from what the grid shows */
 export async function updateRows (client: DatabaseClient, params: TableRowsUpdateParams, { tabUid, readFile }: { tabUid: string; readFile: ReadFile }) {
-   const updates = params.rows.map(row => rowUpdate(client, params, row, readFile));
+   const types = await columnTypes(client, params, params.rows.map(({ orgRow }) => orgRow));
+   const updates = params.rows.map(row => rowUpdate(client, params, row, types, readFile));
 
    await inTransaction(client, params, tabUid, async (run, onChanged) => {
       for (const { where, query } of updates) {
@@ -116,6 +126,7 @@ export async function updateRows (client: DatabaseClient, params: TableRowsUpdat
 /** Deletes the rows selected in the grid */
 export async function deleteRows (client: DatabaseClient, params: TableDeleteParams, { tabUid }: { tabUid: string }) {
    const { schema, table, primary, rows } = params;
+   const types = await columnTypes(client, params, rows);
    /** `times`: how many times the statement runs, for rows equal in what is shown */
    const targets: { where: Where; min: number; max: number; limit: number; times: number }[] = [];
 
@@ -127,7 +138,7 @@ export async function deleteRows (client: DatabaseClient, params: TableDeletePar
 
    const byValues = new Map<string, Where[]>();
    for (const row of rows.filter(row => !hasKey(params, row))) {
-      const where = rowWhere(client, params, row);
+      const where = rowWhere(client, params, row, types);
       const key = JSON.stringify(where);
       byValues.set(key, [...byValues.get(key) ?? [], where]);
    }

@@ -16,6 +16,12 @@ export class PostgreSQLDialect extends QueryDialect {
       return `"${name.replaceAll('"', '""')}"`;
    }
 
+   /** A REAL is not equal to its digits as a DOUBLE, JSON and XML have no = */
+   typedEquals (value: string | number | bigint | Buffer, { type }: ColumnRef) {
+      if (type === 'REAL') return `= ${this.quoteString(String(value))}::real`;
+      return ['JSON', 'XML'].includes(type) ? `::text = ${this.quoteString(String(value))}` : null;
+   }
+
    /** The = of boxes and circles compares their areas, the one of paths the number of points, points and polygons have none: as text */
    textEquals (value: string, column?: ColumnRef) {
       if (GEOMETRY_TEXT.test(value)) return `::text = ${this.quoteString(value)}`;

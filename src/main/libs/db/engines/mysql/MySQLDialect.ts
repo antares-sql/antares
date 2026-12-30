@@ -13,6 +13,13 @@ export class MySQLDialect extends QueryDialect {
       return `\`${name.replaceAll('`', '``')}\``;
    }
 
+   /** A FLOAT is read with six digits, that as a DOUBLE are another number: compared as they are read */
+   typedEquals (value: string | number | bigint | Buffer, { name, type }: ColumnRef) {
+      return type === 'FLOAT' && typeof value === 'number'
+         ? `IS NOT NULL AND CONCAT(${this.quoteIdentifier(name)}) + 0e0 ${this.numberEquals(value)}`
+         : null;
+   }
+
    /** A spatial value is read as a text, but it's equal only to its bytes. The column can also be a text */
    protected _spatialEquals (value: string, column?: ColumnRef) {
       const [text, bytes] = [this.quoteString(value), this.literals.spatial(value)];

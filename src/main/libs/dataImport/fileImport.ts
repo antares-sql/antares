@@ -1,5 +1,5 @@
 import customizations from 'common/customizations';
-import { ARRAY, BINARY, BIT, BLOB, BOOLEAN, DATE, DATETIME, FLOAT, LONG_TEXT, NUMBER, TEXT, TIME } from 'common/fieldTypes';
+import { ARRAY, BINARY, BIT, BLOB, BOOLEAN, BYTES_OR_TEXT, DATE, DATETIME, FLOAT, LONG_TEXT, NUMBER, TEXT, TIME } from 'common/fieldTypes';
 import { FileImportParams, InsertRowsParams } from 'common/interfaces/tableApis';
 import { TaskProgress } from 'common/interfaces/tasks';
 import { binaryValue, textBytes } from 'common/libs/binaryValue';
@@ -53,7 +53,7 @@ const arrayElements = (values: unknown[]): unknown[] => values.map(value => {
 export function fileValueSql (dialect: QueryDialect, type: string, value: string | null, hexBytes = false): string {
    if (value === null) return 'NULL';
    // Bytes of the file, in hexadecimal: as bytes into a binary column, as their hexadecimal text elsewhere
-   const isBinary = [...BLOB, ...BINARY].includes(type);
+   const isBinary = [...BLOB, ...BINARY, ...BYTES_OR_TEXT].includes(type);
    if (hexBytes) {
       if (BIT.includes(type)) return dialect.literals.bits(bitText([...Buffer.from(value, 'hex')]));
       return isBinary ? dialect.literals.blob(Buffer.from(value, 'hex'), true) : dialect.quoteString(value);

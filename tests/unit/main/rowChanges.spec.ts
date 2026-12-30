@@ -93,9 +93,9 @@ describe('changes of the rows of the grid', () => {
       expect(calls).toEqual(['commitTab', 'destroyConnectionToCommit']);
    });
 
-   it('previews the statements without running them or reading the files', () => {
+   it('previews the statements without running them or reading the files', async () => {
       const { client, capture } = setup();
-      expect(previewRowUpdates(client, {
+      expect(await previewRowUpdates(client, {
          ...target, primary: 'id', rows: [{ orgRow: { id: 1 }, cells: [cell('photo', 'C:\\pics\\a.png', 'BLOB'), cell('a', 'x')] }]
       })).toEqual(['UPDATE "main"."t" SET "photo" = /* C:\\pics\\a.png */, "a" = \'x\' WHERE "id" = 1 LIMIT 1;']);
       expect(capture.sql).toEqual([]);

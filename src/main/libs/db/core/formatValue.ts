@@ -1,5 +1,5 @@
-import { BINARY, BIT, BLOB, BOOLEAN, DATE, DATETIME, FLOAT, LONG_TEXT, NUMBER, TIME, VECTOR } from 'common/fieldTypes';
-import { binaryValue, typedBytes } from 'common/libs/binaryValue';
+import { BINARY, BIT, BLOB, BOOLEAN, BYTES_OR_TEXT, DATE, DATETIME, FLOAT, LONG_TEXT, NUMBER, TIME, VECTOR } from 'common/fieldTypes';
+import { binaryValue, textBytes, typedBytes } from 'common/libs/binaryValue';
 import { isSpatialType } from 'common/libs/sqlLiterals';
 
 import { ColumnRef, QueryDialect } from './QueryDialect';
@@ -63,6 +63,9 @@ export function formatValue (
    if (isSpatialType(type))
       return { sql: dialect.literals.spatial(String(value), type), reload: false };
 
+   const bytes = BYTES_OR_TEXT.includes(type) ? textBytes(String(value)) : null;
+   if (bytes) return { sql: dialect.literals.blob(bytes), reload: true };
+
    // Texts, JSON, arrays ({1,2,3}), types with their own syntax
    return { sql: dialect.quoteString(String(value)), reload: false };
 }
@@ -80,6 +83,11 @@ const withBinaryTexts = (values: unknown[]): unknown[] => values.map(value => {
 /** Condition matching a value read from a result row, appended to the column name */
 function rowValueCondition (dialect: QueryDialect, value: unknown, column: ColumnRef): string {
    if (value === null || value === undefined) return 'IS NULL';
+   const known = binaryValue(value) ?? value;
+   if (column.type && (typeof known === 'string' || typeof known === 'number' || typeof known === 'bigint' || Buffer.isBuffer(known))) {
+      const condition = dialect.typedEquals(known, column);
+      if (condition) return condition;
+   }
    if (Array.isArray(value)) return dialect.arrayEquals(withBinaryTexts(value), column);
    if (typeof value === 'object' && !binaryValue(value)) return dialect.jsonEquals(value, column);
    if (typeof value === 'string') return dialect.textEquals(value, column);
@@ -87,9 +95,9 @@ function rowValueCondition (dialect: QueryDialect, value: unknown, column: Colum
    return `= ${rowValueLiteral(dialect, value)}`;
 }
 
-/** Conditions that find a row by all its values, for a table without a key */
-export function rowConditions (dialect: QueryDialect, { schema, table }: Omit<ColumnRef, 'name'>, row: Record<string, unknown>): Record<string, string> {
+/** Conditions that find a row by all its values, for a table without a key. `types`: the ones of the columns, by name */
+export function rowConditions (dialect: QueryDialect, { schema, table }: Omit<ColumnRef, 'name'>, row: Record<string, unknown>, types: Record<string, string> = {}): Record<string, string> {
    return Object.fromEntries(Object.entries(row)
       .filter(([name]) => name !== '_antares_id')
-      .map(([name, value]) => [name, rowValueCondition(dialect, value, { schema, table, name })]));
+      .map(([name, value]) => [name, rowValueCondition(dialect, value, { schema, table, name, type: types[name] })]));
 }

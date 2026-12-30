@@ -134,6 +134,9 @@ export const BIT = [
    'BIT VARYING'
 ];
 
+/** Read as bytes, but with a text of their own (/1/2/) that the server reads too */
+export const BYTES_OR_TEXT = ['HIERARCHYID'];
+
 export const BINARY = [
    'BINARY'
 ];
