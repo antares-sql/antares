@@ -1,10 +1,12 @@
 /**
  * Query results as the query tab receives them (nest + details).
  */
+import { BINARY, BLOB, LONG_TEXT, TEXT } from 'common/fieldTypes';
 import { resultColumns, sortedQuery, withWrittenColumns } from 'common/libs/sortedQuery';
 import { describe, expect, it } from 'vitest';
 
 import { formatBatches } from '../../src/main/libs/dataExport/rowsFormat';
+import { formatCellValue } from '../../src/renderer/libs/cellText';
 import { fieldForKey } from '../../src/renderer/libs/charts/chartFields';
 import { exportedNames } from '../../src/renderer/libs/exportRows';
 import { getTestEngines } from './helpers/engines';
@@ -202,6 +204,53 @@ for (const engine of getTestEngines()) {
          }
          finally {
             await client.raw(`DROP PROCEDURE IF EXISTS ${proc}`).catch((): null => null);
+            await client.destroy();
+         }
+      });
+
+      // UNHEX() was a VARCHAR: its bytes were shown as {"0":18}
+      it('tells the bytes from the texts in the computed columns', async ({ skip }) => {
+         if (engine.name !== 'mysql' && engine.name !== 'maria') skip();
+         const client = await engine.connect();
+         const table = `\`${engine.schema}\`.\`it_computed_types\``;
+         const types = ['CHAR(3)', 'VARCHAR(3)', 'TINYTEXT', 'TEXT', 'MEDIUMTEXT', 'LONGTEXT', 'BINARY(3)', 'VARBINARY(3)', 'TINYBLOB', 'BLOB', 'MEDIUMBLOB', 'LONGBLOB'];
+         const isBytes = (type: string) => /BLOB|BINARY/.test(type);
+         try {
+            await client.raw(`DROP TABLE IF EXISTS ${table}`);
+            await client.raw(`CREATE TABLE ${table} (${types.map((type, i) => `c${i} ${type}`).join(', ')})`);
+            await client.raw(`INSERT INTO ${table} VALUES (${types.map(type => isBytes(type) ? 'X\'120034\'' : '\'abc\'').join(', ')})`);
+
+            // Expression, whether it gives bytes
+            const expressions: [string, boolean][] = [
+               ['UNHEX(\'120034\')', true], ['X\'120034\'', true], ['CAST(\'abc\' AS BINARY(3))', true], ['CONCAT(X\'120034\', 1)', true],
+               ['(SELECT GROUP_CONCAT(X\'120034\'))', true], ['MD5(1)', false], ['CONCAT(1, 2)', false], ['REPEAT(\'a\', 99999)', false],
+               ...types.flatMap((type, i): [string, boolean][] => [`MAX(c${i})`, `MIN(CONCAT(c${i}))`].map(sql => [sql, isBytes(type)]))
+            ];
+            const query = `SELECT ${expressions.map(([sql], i) => `${sql} AS e${i}`).join(', ')} FROM ${table}`;
+            const { rows, fields } = await client.raw(query, { nest: true, details: true, schema: engine.schema, autocommit: true });
+            const batches = [];
+            for await (const batch of client.streamRows({ query, schema: engine.schema })) batches.push(batch);
+
+            const results = [
+               { fields, values: Object.values(rows[0]) },
+               { fields: batches[0].fields, values: batches[0].rows[0] }
+            ];
+            for (const { fields, values } of results) {
+               expect(fields).toHaveLength(expressions.length);
+               expressions.forEach(([sql, bytes], i) => {
+                  const { type } = fields[i];
+                  expect([sql, type, [...BLOB, ...BINARY].includes(type), Buffer.isBuffer(values[i])]).toEqual([sql, type, bytes, bytes]);
+                  if (!bytes) expect([...TEXT, ...LONG_TEXT], sql).toContain(type);
+                  expect(String(formatCellValue(values[i], type)), sql).not.toContain('{');
+               });
+            }
+
+            // The largest types keep their size in the result
+            const columns = await client.raw(`SELECT ${types.map((_, i) => `c${i}`).join(', ')} FROM ${table}`);
+            expect(columns.fields.map((field: { type: string }) => field.type)).toEqual(types.map(type => type.replace(/\(.*/, '')));
+         }
+         finally {
+            await client.raw(`DROP TABLE IF EXISTS ${table}`).catch((): null => null);
             await client.destroy();
          }
       });

@@ -22,6 +22,9 @@ import { exactValues } from '../db/engines/mysql/MySQLValues';
 import { BaseClient } from './BaseClient';
 EncodingToCharset.utf8mb3 = 192; // To fix https://github.com/sidorares/node-mysql2/issues/1398 until not included in mysql2
 
+/** Number of the `binary` character set: the driver gives the values that have it as bytes */
+const BINARY_CHARSET = 63;
+
 export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCapability, DatabaseCollationCapability, DbConfigCapability, CancelQueriesCapability, TableCheckCapability, TableDdlCapability, RoutinesCapability, FunctionsCapability, SchedulersCapability, UsersCapability, ExplainCapability, StreamRowsCapability, TableTransactionsCapability, StrictWritesCapability, SchemaIdentityCapability {
    protected readonly _ddl = new MySQLDdl();
    // Not readonly: they follow the server when it turns out to be the other engine (_onServerVersion)
@@ -57,9 +60,9 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
       246: 'NEWDECIMAL',
       247: 'ENUM',
       248: 'SET',
-      249: 'TINY_BLOB',
-      250: 'MEDIUM_BLOB',
-      251: 'LONG_BLOB',
+      249: 'TINYBLOB',
+      250: 'MEDIUMBLOB',
+      251: 'LONGBLOB',
       252: 'BLOB',
       253: 'VARCHAR',
       254: 'CHAR',
@@ -73,47 +76,43 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
       this._connections = new MySQLConnections(this._params, this._poolSize);
    }
 
-   private _getType (field: mysql.FieldPacket & { columnType?: number; columnLength?: number; extendedFormat?: string }) {
+   private _getType (field: mysql.FieldPacket & { columnType?: number; columnLength?: number; characterSet?: number; extendedFormat?: string }) {
       let name = this.types[field.columnType];
       let length = field.columnLength;
 
       if (['DATE', 'TIME', 'YEAR', 'DATETIME', 'TIMESTAMP'].includes(name))
          length = field.decimals;
 
-      if (field.charsetNr === 63) { // if binary
+      // The protocol has the same types for texts and bytes: only the character set tells them, as the driver does for the values
+      const isBinary = field.characterSet === BINARY_CHARSET;
+
+      if (isBinary) {
          if (name === 'CHAR')
             name = 'BINARY';
          else if (name === 'VARCHAR')
             name = 'VARBINARY';
       }
 
-      if (name === 'BLOB') {
+      if (name === 'BLOB') { // Any size: the one of a column is told by its length, in bytes (3 or 4 for each character of a text)
          switch (length) {
-            case 765:
-               name = 'TINYTEXT';
-               break;
-            case 196605:
-               name = 'TEXT';
-               break;
-            case 50331645:
-               name = 'MEDIUMTEXT';
-               break;
-            case 4294967295:
-               name = field.charsetNr === 63 ? 'LONGBLOB' : 'LONGTEXT';
-               break;
             case 255:
+            case 765:
+            case 1020:
                name = 'TINYBLOB';
                break;
-            case 65535:
-               name = 'BLOB';
-               break;
             case 16777215:
+            case 50331645:
+            case 67108860:
                name = 'MEDIUMBLOB';
                break;
-            default:
-               name = field.charsetNr === 63 ? 'BLOB' : 'TEXT';
+            case 4294967295:
+               name = 'LONGBLOB';
+               break;
          }
       }
+
+      if (!isBinary && name?.endsWith('BLOB'))
+         name = name.replace('BLOB', 'TEXT');
 
       if (field.extendedFormat === 'json') name = 'JSON'; // MariaDB
 
