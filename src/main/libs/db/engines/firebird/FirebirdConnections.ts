@@ -2,6 +2,9 @@ import * as antares from 'common/interfaces/antares';
 import * as firebird from 'node-firebird';
 
 import { ConnectionLease, createLease } from '../../core/ConnectionLease';
+import { readExactTimes } from './exactTimes';
+
+readExactTimes();
 
 /**
  * blobAsText: text BLOBs as strings.

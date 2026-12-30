@@ -35,7 +35,7 @@ export function mapFirebirdDatabaseInfo (row: Record<string, unknown>): ServerVa
          .filter(([, value]) => value !== null && value !== undefined)
          .map(([field, value]) => ({
             name: field.replace(/^MON\$/, ''),
-            value: value instanceof Date ? value.toISOString() : variableText(value)
+            value: variableText(value)
          }))
    );
 }

@@ -117,7 +117,7 @@ for (const engine of getTestEngines().filter(e => e.name === 'firebird')) {
 
       it('reads TIME values as text', async () => {
          const { rows } = await client.raw('SELECT CAST(\'10:20:30.1234\' AS TIME) AS T FROM RDB$DATABASE');
-         expect(rows[0].T).toBe('10:20:30.123');
+         expect(rows[0].T).toBe('10:20:30.1234');
       });
 
       it('reads time zone values as text, with their time zone', async ({ skip }) => {

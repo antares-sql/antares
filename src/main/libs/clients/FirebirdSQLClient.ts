@@ -46,12 +46,6 @@ END`;
 /** Integer types stored as NUMERIC/DECIMAL when their sub type is 1/2 (INT128 for precisions over 18, Firebird 4+) */
 const SCALED_TYPES = [...NUMBER, ...FLOAT, 'INT128'];
 
-/** TIME values arrive as dates of 1970-01-01 (local time): the grid shows them as text, like the other engines */
-const timeOfDay = (date: Date) => {
-   const pad = (n: number, length = 2) => String(n).padStart(length, '0');
-   return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.${pad(date.getMilliseconds(), 3)}`;
-};
-
 /** COMPUTED BY sources are stored with their parentheses: (A * 2) */
 const unwrapParentheses = (source: string) => {
    const trimmed = source.trim();
@@ -1135,8 +1129,6 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
                                  for (const key in row) {
                                     if (Buffer.isBuffer(row[key]))
                                        row[key] = row[key].toString('binary');
-                                    else if (row[key] instanceof Date && this._types[fields?.[Number(key)]?.type] === 'TIME')
-                                       row[key] = timeOfDay(row[key]);
                                     else if (typeof row[key] === 'function') {
                                        const result = await new Promise((resolve, reject) => {
                                           // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1320,13 +1312,12 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
             let hasRows = false;
             for await (const rows of batchRows<unknown[]>(stream)) {
                hasRows = true;
-               // As raw(): octets as binary strings, BLOBs as bytes (read here by the driver, or on demand), times of the day
+               // As raw(): octets as binary strings, BLOBs as bytes (read here by the driver, or on demand)
                const blobs = fields.map(field => /BLOB/.test(field.type ?? ''));
                for (const row of rows) {
                   for (let i = 0; i < row.length; i++) {
                      const value = row[i];
                      if (Buffer.isBuffer(value)) row[i] = blobs[i] ? value : value.toString('binary');
-                     else if (value instanceof Date && fields[i]?.type === 'TIME') row[i] = timeOfDay(value);
                      else if (typeof value === 'function') row[i] = await this._readBlob(value as Parameters<FirebirdSQLClient['_readBlob']>[0]);
                   }
                }
