@@ -1103,6 +1103,10 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
       return this._connections.rollbackTab(tabUid);
    }
 
+   async isTabInTransaction (tabUid: string) {
+      return this._connections.isInTransaction(tabUid);
+   }
+
    destroyConnectionToCommit (tabUid: string) {
       return this._connections.closeTab(tabUid);
    }

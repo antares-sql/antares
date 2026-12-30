@@ -110,6 +110,10 @@ export default class {
       return ipcRenderer.invoke('rollback-tab', unproxify(params));
    }
 
+   static isTabInTransaction (params: { uid: string; tabUid: string }): Promise<IpcResponse<boolean>> {
+      return ipcRenderer.invoke('is-tab-in-transaction', unproxify(params));
+   }
+
    static destroyConnectionToCommit (params: { uid: string; tabUid: string }): Promise<IpcResponse> {
       return ipcRenderer.invoke('destroy-connection-to-commit', unproxify(params));
    }

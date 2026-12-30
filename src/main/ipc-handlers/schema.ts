@@ -533,6 +533,19 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
       }
    });
 
+   ipc.handle('is-tab-in-transaction', async (event, { uid, tabUid }) => {
+      if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
+
+      if (!tabUid) return;
+
+      try {
+         return { status: 'success', response: await connections[uid].isTabInTransaction(tabUid) };
+      }
+      catch (err) {
+         return { status: 'error', response: err.toString() };
+      }
+   });
+
    ipc.handle('destroy-connection-to-commit', async (event, { uid, tabUid }) => {
       if (!validateSender(event.senderFrame)) return { status: 'error', response: 'Unauthorized process' };
 

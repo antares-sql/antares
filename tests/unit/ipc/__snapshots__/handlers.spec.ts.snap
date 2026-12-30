@@ -101,6 +101,7 @@ exports[`IPC handlers > registers every channel once 1`] = `
   "import-sql",
   "import-table-file",
   "insert-table-fake-rows",
+  "is-tab-in-transaction",
   "kill-process",
   "kill-tab-query",
   "load-extension",

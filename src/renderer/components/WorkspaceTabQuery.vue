@@ -156,6 +156,7 @@
                         v-if="!autocommit"
                         class="btn btn-dark btn-sm commit-action mr-0"
                         :class="{'loading':isQuering}"
+                        :disabled="!hasTransaction"
                         :title="t('database.commit')"
                         @click="commitTab()"
                      >
@@ -170,6 +171,7 @@
                         v-if="!autocommit"
                         class="btn btn-dark btn-sm commit-action mr-0"
                         :class="{'loading':isQuering}"
+                        :disabled="!hasTransaction"
                         :title="t('database.rollback')"
                         @click="rollbackTab()"
                      >
@@ -201,6 +203,8 @@
                                  role="menuitem"
                                  tabindex="-1"
                                  class="c-hand"
+                                 :class="{'disabled': isQuering}"
+                                 :aria-disabled="isQuering"
                                  @click="chooseAutocommit(true)"
                               >
                                  <BaseIcon
@@ -217,6 +221,8 @@
                                  role="menuitem"
                                  tabindex="-1"
                                  class="c-hand"
+                                 :class="{'disabled': isQuering}"
+                                 :aria-disabled="isQuering"
                                  @click="chooseAutocommit(false)"
                               >
                                  <BaseIcon
@@ -607,7 +613,7 @@
          v-if="summaryParams"
          :uid="connection.uid"
          :params="summaryParams"
-         @close="summaryParams = null"
+         @close="closeSummary"
       />
       <ConfirmModal
          v-if="isCancelExportAsked && isExporting"
@@ -1075,6 +1081,18 @@ const onEditsChange = (count: number) => {
 /** Manual commit because of a script with autocommit that left its transaction open: until it ends */
 let isScriptTransaction = false;
 
+/** The connection of the tab, with manual commit, has a transaction to end. When the server can't tell, it might have one */
+const hasTransaction = ref(false);
+
+const checkTransaction = async () => {
+   if (autocommit.value) {
+      hasTransaction.value = false;
+      return;
+   }
+   const { status, response } = await Schema.isTabInTransaction({ uid: props.connection.uid, tabUid: props.tab.uid });
+   hasTransaction.value = status !== 'success' || !!response;
+};
+
 /** The commit mode after a query, with the transaction that the scripts started or ended */
 const followTransaction = (isOpen: boolean) => {
    if (isOpen && autocommit.value) {
@@ -1086,13 +1104,27 @@ const followTransaction = (isOpen: boolean) => {
       transactionEnded();
 };
 
-const chooseAutocommit = (value: boolean) => {
-   if (value && isScriptTransaction) {
-      addNotification({ status: 'warning', message: t('database.scriptTransactionOpen') });
+/**
+ * Back to auto commit only without a transaction open, also one that just read: the queries would go on another connection,
+ * and its changes would be lost with the one of the tab. How to end it is up to the user, never done without a word
+ */
+const chooseAutocommit = async (value: boolean) => {
+   if (isQuering.value || value === autocommit.value) return;
+   if (!value) {
+      autocommit.value = false;
       return;
    }
-   isScriptTransaction = false;
-   autocommit.value = value;
+   if (warnTabConnectionBusy()) return;
+
+   isQuering.value = true;
+   await checkTransaction();
+   if (hasTransaction.value) addNotification({ status: 'warning', message: t('database.endTransactionFirst') });
+   else {
+      await Schema.destroyConnectionToCommit({ uid: props.connection.uid, tabUid: props.tab.uid });
+      transactionEnded();
+      autocommit.value = true;
+   }
+   isQuering.value = false;
 };
 
 /** After a commit or a rollback */
@@ -1101,8 +1133,8 @@ const transactionEnded = () => {
       isScriptTransaction = false;
       autocommit.value = true;
    }
-   changedBesideEdits = false;
-   setUnsavedChanges({ uid: props.connection.uid, tUid: props.tabUid, isChanged: editsCount.value > 0 });
+   changedBesideEdits = !!isChanged.value; // The file of the tab
+   setUnsavedChanges({ uid: props.connection.uid, tUid: props.tabUid, isChanged: changedBesideEdits || editsCount.value > 0 });
 };
 
 /**
@@ -1208,6 +1240,7 @@ const runQuery = async (query: string, { rerun = false, sort, exact = false }: {
       if (!props.isVisible) addNotification({ status: 'error', message: queryError.value });
    }
 
+   await checkTransaction();
    isQuering.value = false;
    isSorting.value = false;
    lastSort.value = sort ?? null;
@@ -1437,6 +1470,7 @@ const explainQuery = async ({ analyze = false, query: given = null as string, co
       query,
       analyze
    });
+   await checkTransaction();
    isQuering.value = false;
 
    if (status === 'success') {
@@ -1659,6 +1693,7 @@ const exportAllRows = async (format: RowsExportFormat, options: RowsExportOption
    tabConnectionBusy.value = false;
    // Where an interrupted query aborts the transaction, the tab can go on only after a rollback
    if (outcome?.cancelled && !shown.tab.autocommit && workspace.value.customizations.cancelAbortsTransaction) rollbackTab();
+   else checkTransaction();
 };
 
 const isCancelExportAsked = ref(false);
@@ -1676,12 +1711,18 @@ const showSummary = () => {
    if (shown) summaryParams.value = { ...shown.tab, source: { type: 'query', query: shown.statement } };
 };
 
+const closeSummary = () => {
+   summaryParams.value = null;
+   checkTransaction();
+};
+
 const copyTable = (format: ExportFormat) => {
    queryTable.value.copyTable(format);
 };
 
 const commitTab = async () => {
    if (warnTabConnectionBusy()) return;
+   const byKeyboard = isKeyboardModality();
    isQuering.value = true;
    try {
       const params = {
@@ -1698,11 +1739,15 @@ const commitTab = async () => {
       addNotification({ status: 'error', message: err.stack });
    }
 
+   await checkTransaction();
    isQuering.value = false;
+   // The button that had the focus is disabled now
+   if (byKeyboard && !hasTransaction.value) nextTick(() => queryEditor.value?.focus());
 };
 
 const rollbackTab = async () => {
    if (warnTabConnectionBusy()) return;
+   const byKeyboard = isKeyboardModality();
    isQuering.value = true;
    try {
       const params = {
@@ -1719,7 +1764,10 @@ const rollbackTab = async () => {
       addNotification({ status: 'error', message: err.stack });
    }
 
+   await checkTransaction();
    isQuering.value = false;
+   // The button that had the focus is disabled now
+   if (byKeyboard && !hasTransaction.value) nextTick(() => queryEditor.value?.focus());
 };
 
 defineExpose({ resizeResults });

@@ -1,0 +1,52 @@
+/** A tab with manual commit: it goes back to auto commit only without a transaction open */
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { getTestEngines } from './helpers/engines';
+
+for (const engine of getTestEngines()) {
+   describe.sequential(`${engine.name} manual commit`, () => {
+      const table = ['sqlite', 'firebird'].includes(engine.name) ? 'IT_MANUAL_TX' : `${engine.schema}.it_manual_tx`;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      let client: any;
+      const run = (sql: string, tabUid?: string) => client.raw(sql, { schema: engine.schema, autocommit: !tabUid, tabUid });
+      const count = async () => (await run(`SELECT * FROM ${table}`)).rows.length;
+
+      beforeEach(async () => {
+         client = await engine.connect();
+         await run(`DROP TABLE ${table}`).catch((): void => undefined);
+         await run(`CREATE TABLE ${table} (id INTEGER)`);
+      });
+
+      afterEach(async () => {
+         await run(`DROP TABLE ${table}`);
+         await client.destroy();
+      });
+
+      it('knows whether the tab has a transaction to end', async () => {
+         expect(await client.isTabInTransaction('a')).toBe(false);
+         await run(`INSERT INTO ${table} VALUES (1)`, 'a');
+         expect(await client.isTabInTransaction('a')).toBe(true);
+         await client.commitTab('a');
+         expect(await client.isTabInTransaction('a')).toBe(false);
+         expect(await count()).toBe(1);
+      });
+
+      it.each(['commit', 'rollback'])('goes back to auto commit after a %s', async action => {
+         await run(`INSERT INTO ${table} VALUES (1)`, 'a');
+         await client[`${action}Tab`]('a');
+         await client.destroyConnectionToCommit('a');
+         expect(await client.isTabInTransaction('a')).toBe(false);
+         await client.raw(`INSERT INTO ${table} VALUES (2)`, { schema: engine.schema, autocommit: true, tabUid: 'a' });
+         expect(await count()).toBe(action === 'commit' ? 2 : 1);
+      });
+
+      // Every statement of Firebird goes in the transaction of the tab, also a COMMIT
+      it.skipIf(engine.name === 'firebird')('sees a transaction ended by a query', async () => {
+         await run(`INSERT INTO ${table} VALUES (1)`, 'a');
+         await run('COMMIT', 'a');
+         expect(await client.isTabInTransaction('a')).toBe(false);
+         await client.destroyConnectionToCommit('a');
+         expect(await count()).toBe(1);
+      });
+   });
+}

@@ -970,6 +970,10 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
       await this._connections.rollbackTab(tabUid);
    }
 
+   async isTabInTransaction (tabUid: string) {
+      return this._connections.isInTransaction(tabUid);
+   }
+
    destroyConnectionToCommit (tabUid: string) {
       this._connections.closeTab(tabUid);
    }

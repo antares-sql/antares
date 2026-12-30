@@ -185,6 +185,10 @@ export class FirebirdConnections {
       }
    }
 
+   isInTransaction (tabUid: string) {
+      return this._tabTransactions.has(tabUid);
+   }
+
    /** Discards the tab transaction (rolled back by the server when the attachment closes) */
    closeTab (tabUid: string) {
       const tab = this._tabTransactions.get(tabUid);

@@ -842,6 +842,7 @@ export const enUS = {
       autoCommit: 'Auto commit',
       manualCommit: 'Manual commit',
       scriptTransactionOpen: 'Transaction left open by the query: end it with Commit or Rollback.',
+      endTransactionFirst: 'There is an open transaction: end it with Commit or Rollback first.',
       importQueryErrors: 'Warning: {n} error has occurred | Warning: {n} errors occurred',
       executedQueries: '{n} query executed | {n} queries executed',
       disableFKChecks: 'Disable foreign key checks',
