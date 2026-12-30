@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { deleteRows, previewRowUpdates, updateRows } from '../../../src/main/libs/rowChanges';
 import { offlineClient } from '../../helpers/offlineClient';
-import { captureRaw } from '../helpers/captureSql';
+import { captureRaw, normalizeSql } from '../helpers/captureSql';
 
 vi.mock('electron', () => ({ app: { getPath: () => '' }, dialog: {}, ipcMain: {} }));
 
@@ -27,11 +27,18 @@ function setup (found = 1, equal: Record<string, unknown>[] = []) {
 describe('changes of the rows of the grid', () => {
    it('saves the changed cells of a row with one UPDATE, all the rows in one transaction', async () => {
       const { client, capture, calls } = setup();
+      // What the table has: before the commit the old values, then the new ones
+      vi.spyOn(client, 'raw').mockImplementation((async (sql: string, args: { tabUid?: string }) => {
+         capture.queries.push({ sql: normalizeSql(sql), args });
+         if (sql.includes('COUNT(*)')) return { rows: [{ matching_rows: 1 }] };
+         const isFirst = sql.includes('it\'\'s') || sql.includes('5');
+         return { rows: [args.tabUid ? isFirst ? { id: 'it\'s', name: 'old' } : { name: 'x' } : isFirst ? { id: 5, name: 'O\'Reilly' } : { name: null }] };
+      }) as never);
       const result = await updateRows(client, {
          ...target,
          primary: 'id',
          rows: [
-            { orgRow: { id: 'it\'s' }, cells: [cell('id', 5, 'INTEGER'), cell('name', 'O\'Reilly')] },
+            { orgRow: { id: 'it\'s', name: 'old' }, cells: [cell('id', 5, 'INTEGER'), cell('name', 'O\'Reilly')] },
             { orgRow: { id: 2 }, cells: [cell('name', null)] }
          ]
       }, options);
@@ -39,11 +46,15 @@ describe('changes of the rows of the grid', () => {
       expect(result).toEqual({ reload: false });
       expect(capture.sql).toEqual([
          'SELECT COUNT(*) AS matching_rows FROM "main"."t" WHERE "id" = \'it\'\'s\'',
+         'SELECT "id", "name" FROM "main"."t" WHERE "id" = \'it\'\'s\'',
          'UPDATE "main"."t" SET "id" = 5, "name" = \'O\'\'Reilly\' WHERE "id" = \'it\'\'s\' LIMIT 1',
          'SELECT COUNT(*) AS matching_rows FROM "main"."t" WHERE "id" = 2',
-         'UPDATE "main"."t" SET "name" = NULL WHERE "id" = 2 LIMIT 1'
+         'SELECT "name" FROM "main"."t" WHERE "id" = 2',
+         'UPDATE "main"."t" SET "name" = NULL WHERE "id" = 2 LIMIT 1',
+         'SELECT "id", "name" FROM "main"."t" WHERE "id" = 5',
+         'SELECT "name" FROM "main"."t" WHERE "id" = 2'
       ]);
-      expect(capture.queries.every(({ args }) => args.tabUid === 'T1' && args.autocommit === false)).toBe(true);
+      expect(capture.queries.slice(0, 6).every(({ args }) => args.tabUid === 'T1' && args.autocommit === false)).toBe(true);
       expect(calls).toEqual(['commitTab', 'destroyConnectionToCommit']);
    });
 

@@ -105,6 +105,12 @@ for (const engine of getTestEngines()) {
                      await save('id', { id: 2, v: null, label: null }, 'v', field.type, shown);
                      return await text(2);
                   },
+                  // The cell read from the table is changed only if it's still the same: every value must be told as such
+                  replace: async () => {
+                     await save('id', row, 'v', field.type, null);
+                     const { rows: [{ n }] } = await run(`SELECT COUNT(${q('v')}) AS ${q('n')} FROM ${table()}`);
+                     return Number(n) === 0 ? before : 'not changed';
+                  },
                   // Another cell of a row found by its values, without a key
                   find: async () => {
                      await save(undefined, row, 'label', 'VARCHAR', 'new');

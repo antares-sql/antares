@@ -149,6 +149,36 @@ for (const engine of getTestEngines()) {
          });
       });
 
+      describe('with a key', () => {
+         beforeEach(async () => {
+            await create(`, PRIMARY KEY (${q('a')})`).catch((): null => null); // The third row has the key of the second
+         });
+         const change = (column: string, value: string) => () => client.raw(`UPDATE ${table()} SET ${q(column)} = ${value} WHERE ${q('a')} = 2`);
+
+         it('does not write over a value changed after it was read, in none of the rows', async () => {
+            // In another case only: the collation of some engines would find it equal
+            for (const value of ['\'other\'', 'NULL', '\'X\'']) {
+               await change('label', '\'x\'')();
+               expect(await edit('*', () => true, 2, ['new', 'new'], change('label', value))).toMatchObject({ status: 'error', response: expect.stringContaining('"label"') });
+               expect(await stored()).toEqual(['1 2 x', `2 1 ${value === 'NULL' ? '' : value.replaceAll('\'', '')}`]);
+            }
+         });
+
+         it('writes when only the other columns changed, or the value is already the new one', async () => {
+            expect(await edit('*', ([a]) => a === 2, 2, ['new'], change('b', '7'))).toMatchObject({ status: 'success' });
+            expect(await stored()).toEqual(['1 2 x', '2 7 new']);
+            expect(await edit('*', ([a]) => a === 2, 2, ['same'], change('label', '\'same\''))).toMatchObject({ status: 'success' });
+            expect(await stored()).toEqual(['1 2 x', '2 7 same']);
+         });
+
+         it('reads the rows again only if a value is not stored as it was typed', async () => {
+            expect(await edit('*', ([a]) => a === 2, 1, ['5'])).toEqual({ status: 'success', response: { reload: false } });
+            expect(await edit('*', ([a]) => a === 2, 0, ['4'])).toEqual({ status: 'success', response: { reload: false } }); // The key itself
+            expect(await edit('*', ([a]) => a === 4, 1, ['0006'])).toEqual({ status: 'success', response: { reload: true } });
+            expect(await stored()).toEqual(['1 2 x', '4 6 x']);
+         });
+      });
+
       it('with only one column of the key, deletes only a row that no other can be', async () => {
          await create(`, PRIMARY KEY (${q('a')}, ${q('b')})`);
          expect(await deleteFrom(q('a'), only(([a]) => a === 2))).toMatchObject({ status: 'error' });

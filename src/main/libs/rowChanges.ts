@@ -1,9 +1,12 @@
 /**
  * Changes and deletions of the rows of a grid: the only place that finds a row of the window in its table.
  * A row is found by its key or by the values shown, that can be of only some columns: what is found is counted before
- * changing it, so that no other row is ever touched.
+ * changing it, so that no other row is ever touched. A cell is saved only over the value that was shown.
  */
 import { RowChanges, TableDeleteParams, TableRowsUpdateParams } from 'common/interfaces/tableApis';
+import { binaryValue } from 'common/libs/binaryValue';
+import { dateTimePattern, formatDateTime } from 'common/libs/dates';
+import { pgArrayText } from 'common/libs/pgArrays';
 import { isDeepStrictEqual } from 'util';
 
 import { DatabaseClient, tableHasTransactions } from './db/core/contracts';
@@ -58,6 +61,45 @@ async function checkFound (client: DatabaseClient, table: Table, where: Where, {
    }
 }
 
+/** The same value, also typed in the grid: 5 and '5'. Texts must be equal in every character, not as the collation compares them */
+function isSameValue (stored: unknown, value: unknown) {
+   const [a, b] = [stored, value].map(value => binaryValue(value) ?? value ?? null);
+   if (a === null || b === null) return a === b;
+   if (Array.isArray(a) && typeof b === 'string') return pgArrayText(a) === b;
+   return typeof a === 'object' || typeof b === 'object' ? JSON.stringify(a) === JSON.stringify(b) : String(a) === String(b);
+}
+
+/** The values of some columns of a row with a key, read as the grid reads them */
+async function storedValues (client: DatabaseClient, { schema, table }: Table, where: Where, columns: string[], run: Partial<RunParams>): Promise<Row> {
+   const { rows: [row], fields } = await client
+      .select(...columns.map(name => client.dialect.quoteIdentifier(name)))
+      .schema(schema).from(table).where(where).run<Row>({ ...run, details: true });
+   // By position: an engine can change the case of the names
+   return Object.fromEntries(Object.values(row ?? {}).map((value, i) => [columns[i], value instanceof Date
+      ? formatDateTime(value, dateTimePattern(fields?.[i]?.datePrecision))
+      : value]));
+}
+
+/** Throws if someone else changed the cells after they were read. Rows without a key are already found by all their values */
+async function checkUnchanged (client: DatabaseClient, table: Table, { orgRow, cells }: RowChanges, where: Where, run: RunParams) {
+   if (!hasKey(table, orgRow)) return;
+   const stored = await storedValues(client, table, where, cells.map(({ field }) => field), run);
+   const changed = cells.find(({ field, content }) => field in orgRow && !isSameValue(stored[field], orgRow[field]) && !isSameValue(stored[field], content));
+   if (changed)
+      throw new Error(`Nothing was changed: the value of "${changed.field}" in the table is not the one shown anymore, something else changed it. Read the rows again`);
+}
+
+/**
+ * Whether the saved cells have another value in the table than in the grid, as 2 for 1.5 in an INT, or what a trigger wrote:
+ * the rows must be read again, or the next change of the cell would be refused
+ */
+async function isStoredOtherwise (client: DatabaseClient, table: Table, { orgRow, cells }: RowChanges) {
+   const key = cells.find(({ field }) => field === table.primary);
+   const where = { [table.primary]: `= ${rowValueLiteral(client.dialect, key ? key.content : orgRow[table.primary])}` };
+   const stored = await storedValues(client, table, where, cells.map(({ field }) => field), {});
+   return cells.some(({ field, content }) => !isSameValue(stored[field], content));
+}
+
 /** Runs the changes in one transaction, on a connection of its own: all of them or none */
 async function inTransaction (client: DatabaseClient, table: Table, tabUid: string, change: (run: RunParams, onChanged: () => void) => Promise<void>) {
    let isChanged = false;
@@ -89,7 +131,7 @@ function rowUpdate (client: DatabaseClient, table: Table, { orgRow, cells }: Row
    }
 
    const where = rowWhere(client, table, orgRow, types);
-   return { where, query: client.schema(table.schema).update(values).from(table.table).where(where).limit(1), reload };
+   return { row: { orgRow, cells }, where, query: client.schema(table.schema).update(values).from(table.table).where(where).limit(1), reload };
 }
 
 /** The statements that `updateRows` would run. Files are not read: their path stands for their content */
@@ -112,15 +154,19 @@ export async function updateRows (client: DatabaseClient, params: TableRowsUpdat
    const updates = params.rows.map(row => rowUpdate(client, params, row, types, readFile));
 
    await inTransaction(client, params, tabUid, async (run, onChanged) => {
-      for (const { where, query } of updates) {
+      for (const { row, where, query } of updates) {
          // Right before each one: a change can make two rows equal
          await checkFound(client, params, where, { min: 1, max: 1, isLimited: true }, run);
+         await checkUnchanged(client, params, row, where, run);
          await query.run(run);
          onChanged();
       }
    });
 
-   return { reload: updates.some(({ reload }) => reload) };
+   if (updates.some(({ reload }) => reload)) return { reload: true };
+   for (const { row } of updates)
+      if (await isStoredOtherwise(client, params, row).catch(() => true)) return { reload: true };
+   return { reload: false };
 }
 
 /** Deletes the rows selected in the grid */
