@@ -1,7 +1,7 @@
 import * as antares from 'common/interfaces/antares';
 import * as firebird from 'node-firebird';
 
-import { ConnectionLease, createLease } from '../../core/ConnectionLease';
+import { ConnectionLease, createLease, NestedLeases } from '../../core/ConnectionLease';
 import { readExactTimes } from './exactTimes';
 
 readExactTimes();
@@ -90,6 +90,7 @@ async function setupSession (db: firebird.Database) {
 export class FirebirdConnections {
    private readonly _params: firebird.Options;
    private readonly _poolSize?: number;
+   private readonly _nested: NestedLeases;
    private _pool?: firebird.ConnectionPool;
    private _single?: firebird.Database;
    private readonly _tabTransactions = new Map<string, TabTransaction>();
@@ -97,6 +98,7 @@ export class FirebirdConnections {
    constructor (params: firebird.Options, poolSize?: number) {
       this._params = params;
       this._poolSize = poolSize;
+      this._nested = new NestedLeases(poolSize ?? 0);
    }
 
    get isPool () {
@@ -130,7 +132,12 @@ export class FirebirdConnections {
     * Connection for a query run: the tab transaction when autocommit is off,
     * otherwise a pooled attachment (returned to the pool on release) or the single attachment.
     */
-   async acquire (args: antares.QueryParams = {}): Promise<ConnectionLease<FirebirdConnection>> {
+   acquire (args: antares.QueryParams = {}): Promise<ConnectionLease<FirebirdConnection>> {
+      const isPooled = this.isPool && (args.autocommit || !args.tabUid);
+      return isPooled && (args.nest || args.details) ? this._nested.acquire(() => this.borrow(args)) : this.borrow(args);
+   }
+
+   private async borrow (args: antares.QueryParams): Promise<ConnectionLease<FirebirdConnection>> {
       if (!args.autocommit && args.tabUid) {
          let tab = this._tabTransactions.get(args.tabUid);
          if (!tab) {

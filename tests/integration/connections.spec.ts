@@ -6,7 +6,7 @@ import { execSync } from 'child_process';
 import customizations from 'common/customizations';
 import { getTestDatabases, getTestProfile, getTestSsh, TestEngineName } from 'common/libs/testConnections';
 import * as path from 'path';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { hasCapability } from '../../src/main/libs/db/core/contracts';
 import { keyTypeOf } from '../../src/main/libs/db/core/sshHostKeys';
@@ -159,6 +159,67 @@ for (const engine of getTestEngines()) {
          finally {
             await single.destroy();
          }
+      });
+
+      // A pool has few connections: each one not given back is lost, and without any left every query waits forever
+      describe('connections given back to the pool', () => {
+         const one = engine.name === 'firebird' ? 'SELECT 1 AS x FROM RDB$DATABASE' : 'SELECT 1 AS x';
+         const TRIES = 6; // One more than the connections of the pool
+         const inTime = <T>(promise: Promise<T>) => Promise.race([
+            promise,
+            delay(8000).then(() => {
+               throw new Error('Still waiting for a connection');
+            })
+         ]);
+         // eslint-disable-next-line @typescript-eslint/no-explicit-any
+         let pooled: any;
+
+         beforeEach(async () => {
+            pooled = await engine.connect({ poolSize: 5 });
+         });
+
+         afterEach(async () => {
+            await Promise.race([Promise.resolve(pooled.destroy()).catch((): null => null), delay(1000)]);
+         });
+
+         it('after queries on a schema that doesn\'t exist', async () => {
+            for (let i = 0; i < TRIES; i++)
+               await inTime(pooled.raw(one, { schema: 'it_missing_schema', autocommit: true, tabUid: 'x' }).catch((): null => null));
+            await inTime(pooled.raw(one));
+         });
+
+         it.skipIf(engine.name !== 'pg')('after a schema that could not be set', async () => {
+            const use = vi.spyOn(pooled, 'use').mockRejectedValue(new Error('refused'));
+            for (let i = 0; i < TRIES; i++)
+               await expect(inTime(pooled.raw(one, { schema }))).rejects.toThrow('refused');
+            use.mockRestore();
+            await inTime(pooled.raw(one));
+         });
+
+         it.skipIf(!['mysql', 'maria', 'pg'].includes(engine.name))('after a keepalive that fails', async () => {
+            const pool = pooled._connections._main;
+            const method = engine.name === 'pg' ? 'connect' : 'getConnection';
+            const borrow = pool[method].bind(pool);
+            // The connection is lost while the keepalive is using it
+            const lost = vi.spyOn(pool, method).mockImplementation(async () => {
+               const connection = await borrow();
+               vi.spyOn(connection, engine.name === 'pg' ? 'query' : 'ping').mockRejectedValueOnce(new Error('lost'));
+               return connection;
+            });
+            for (let i = 0; i < TRIES; i++) await inTime(pooled._connections.keepAlive());
+            expect(lost).toHaveBeenCalledTimes(TRIES);
+            lost.mockRestore();
+            await inTime(pooled.raw(one));
+         });
+
+         it('with more queries at once than connections, each reading the details of its columns', async () => {
+            const query = `SELECT * FROM ${table()}`;
+            const results = await inTime(Promise.all(Array.from({ length: 12 }, (_, i) =>
+               pooled.raw(query, { schema, nest: true, details: true, autocommit: true, tabUid: `many${i}` }))));
+            expect(results).toHaveLength(12);
+            for (const { fields } of results as { fields: { name: string }[] }[]) expect(fields.map(field => field.name)).toEqual(['id']);
+            await inTime(pooled.raw(one));
+         });
       });
 
       // #820, #990, #790: connections closed by the server, a firewall or a NAT while idle

@@ -1058,200 +1058,200 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
       const lease = await this._connections.acquire(args);
       const connection = lease.connection;
 
-      // Statements of the script, to tell where it stopped if one fails
-      const statementCount = queries.filter(statement => statement).length;
-      let statementIndex = 0;
+      try {
+         // Statements of the script, to tell where it stopped if one fails
+         const statementCount = queries.filter(statement => statement).length;
+         let statementIndex = 0;
 
-      for (const query of queries) {
-         if (!query) continue;
-         statementIndex++;
+         for (const query of queries) {
+            if (!query) continue;
+            statementIndex++;
 
-         // Every statement is already committed: the COMMIT of scripts (e.g. dumps for isql) would fail on the driver transaction
-         if (args.autocommit && /^\s*COMMIT(\s+WORK)?\s*;?\s*$/i.test(query)) {
-            resultsArr.push({ rows: false, report: null, fields: [], keys: [], duration: 0 });
-            continue;
-         }
+            // Every statement is already committed: the COMMIT of scripts (e.g. dumps for isql) would fail on the driver transaction
+            if (args.autocommit && /^\s*COMMIT(\s+WORK)?\s*;?\s*$/i.test(query)) {
+               resultsArr.push({ rows: false, report: null, fields: [], keys: [], duration: 0 });
+               continue;
+            }
 
-         const timeStart = new Date();
-         let timeStop;
-         let keysArr: antares.QueryForeign[] = [];
-         let truncated = false;
+            const timeStart = new Date();
+            let timeStop;
+            let keysArr: antares.QueryForeign[] = [];
+            let truncated = false;
 
-         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-         const { rows, report, fields, keys, duration }: any = await new Promise((resolve, reject) => {
-            (async () => {
-               let queryResult;
-               let remappedFields: {
-                  name: string;
-                  alias: string;
-                  orgName: string;
-                  schema: string;
-                  table: string;
-                  tableAlias: string;
-                  orgTable: string;
-                  type: string;
-                  length: number;
-                  key?: string;
-                  generated?: string;
-                  generatedStorage?: 'VIRTUAL' | 'STORED';
-              }[];
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const { rows, report, fields, keys, duration }: any = await new Promise((resolve, reject) => {
+               (async () => {
+                  let queryResult;
+                  let remappedFields: {
+                     name: string;
+                     alias: string;
+                     orgName: string;
+                     schema: string;
+                     table: string;
+                     tableAlias: string;
+                     orgTable: string;
+                     type: string;
+                     length: number;
+                     key?: string;
+                     generated?: string;
+                     generatedStorage?: 'VIRTUAL' | 'STORED';
+                 }[];
 
-               try {
-                  // With maxRows the rows are streamed: the ones beyond the limit are read and discarded
-                  const keptRows: unknown[] = [];
-                  const queryOptions = args.maxRows
-                     ? {
-                        asObject: false,
-                        asStream: true,
-                        on: (row: unknown) => {
-                           if (keptRows.length < args.maxRows) keptRows.push(row);
-                           else truncated = true;
+                  try {
+                     // With maxRows the rows are streamed: the ones beyond the limit are read and discarded
+                     const keptRows: unknown[] = [];
+                     const queryOptions = args.maxRows
+                        ? {
+                           asObject: false,
+                           asStream: true,
+                           on: (row: unknown) => {
+                              if (keptRows.length < args.maxRows) keptRows.push(row);
+                              else truncated = true;
+                           }
                         }
-                     }
-                     : { asObject: false };
+                        : { asObject: false };
 
-                  queryResult = await new Promise<unknown[]>((resolve, reject) => {
-                     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                     (connection as any).query(query, [], async (err: any, res: any, fields: FieldData[]) => { // <- fields is not natively typed or documented
-                        if (err) {
-                           reject(err);
-                           return;
-                        }
-                        // Streamed rows: the driver returns an empty array
-                        if (args.maxRows && Array.isArray(res)) res = keptRows;
+                     queryResult = await new Promise<unknown[]>((resolve, reject) => {
+                        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                        (connection as any).query(query, [], async (err: any, res: any, fields: FieldData[]) => { // <- fields is not natively typed or documented
+                           if (err) {
+                              reject(err);
+                              return;
+                           }
+                           // Streamed rows: the driver returns an empty array
+                           if (args.maxRows && Array.isArray(res)) res = keptRows;
 
-                        try { // An error here would leave the query pending forever
-                           const remappedResponse = [];
-                           // Array rows: object rows would lose columns with the same name
-                           const aliases = fields ? uniqueColumnNames(fields.map(field => field.alias)) : [];
+                           try { // An error here would leave the query pending forever
+                              const remappedResponse = [];
+                              // Array rows: object rows would lose columns with the same name
+                              const aliases = fields ? uniqueColumnNames(fields.map(field => field.alias)) : [];
 
-                           if (res) {
-                              for (const row of res) {
-                                 for (const key in row) {
-                                    if (typeof row[key] === 'function') { // A BLOB, read on demand
-                                       const result = await new Promise((resolve, reject) => {
-                                          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                                          row[key]((err: any, _name: string, event: any) => {
-                                             if (err)
-                                                return reject(err);
+                              if (res) {
+                                 for (const row of res) {
+                                    for (const key in row) {
+                                       if (typeof row[key] === 'function') { // A BLOB, read on demand
+                                          const result = await new Promise((resolve, reject) => {
+                                             // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                                             row[key]((err: any, _name: string, event: any) => {
+                                                if (err)
+                                                   return reject(err);
 
-                                             const buffArr: Buffer[] = [];
-                                             event.on('data', (chunk: Buffer) => {
-                                                buffArr.push(chunk);
-                                             });
+                                                const buffArr: Buffer[] = [];
+                                                event.on('data', (chunk: Buffer) => {
+                                                   buffArr.push(chunk);
+                                                });
 
-                                             event.on('end', () => {
-                                                resolve(Buffer.concat(buffArr));
+                                                event.on('end', () => {
+                                                   resolve(Buffer.concat(buffArr));
+                                                });
                                              });
                                           });
-                                       });
 
-                                       row[key] = result;
+                                          row[key] = result;
+                                       }
                                     }
-                                 }
 
-                                 remappedResponse.push(row);
+                                    remappedResponse.push(row);
+                                 }
                               }
+
+                              if (fields) {
+                                 remappedFields = fields.map((field, i) => {
+                                    const fieldType = this._getType(this._types[field.type], field.subType);
+
+                                    return {
+                                       name: field.alias,
+                                       alias: aliases[i],
+                                       orgName: field.field,
+                                       schema: args.schema,
+                                       table: field.relation,
+                                       tableAlias: field.relation,
+                                       orgTable: field.relation,
+                                       type: fieldType,
+                                       length: fieldType === 'TIMESTAMP' ? 4 : field.length,
+                                       key: undefined as string
+                                    };
+                                 });
+                              }
+
+                              resolve(fields ? arrayRowsToObjects(remappedResponse, aliases) : remappedResponse);
                            }
-
-                           if (fields) {
-                              remappedFields = fields.map((field, i) => {
-                                 const fieldType = this._getType(this._types[field.type], field.subType);
-
-                                 return {
-                                    name: field.alias,
-                                    alias: aliases[i],
-                                    orgName: field.field,
-                                    schema: args.schema,
-                                    table: field.relation,
-                                    tableAlias: field.relation,
-                                    orgTable: field.relation,
-                                    type: fieldType,
-                                    length: fieldType === 'TIMESTAMP' ? 4 : field.length,
-                                    key: undefined as string
-                                 };
-                              });
+                           catch (error) {
+                              reject(error);
                            }
+                        }, queryOptions);
+                     });
 
-                           resolve(fields ? arrayRowsToObjects(remappedResponse, aliases) : remappedResponse);
-                        }
-                        catch (error) {
-                           reject(error);
-                        }
-                     }, queryOptions);
-                  });
+                     if (args.details) {
+                        if (remappedFields?.length) {
+                           paramsArr = remappedFields.map(field => {
+                              return {
+                                 table: field.orgTable,
+                                 schema: field.schema
+                              };
+                           }).filter((val, i, arr) => arr.findIndex(el => el.table === val.table) === i);
 
-                  if (args.details) {
-                     if (remappedFields?.length) {
-                        paramsArr = remappedFields.map(field => {
-                           return {
-                              table: field.orgTable,
-                              schema: field.schema
-                           };
-                        }).filter((val, i, arr) => arr.findIndex(el => el.table === val.table) === i);
+                           for (const paramObj of paramsArr) {
+                              if (!paramObj.table || !paramObj.schema) continue;
 
-                        for (const paramObj of paramsArr) {
-                           if (!paramObj.table || !paramObj.schema) continue;
+                              try { // Column details
+                                 const indexes = await this.getTableIndexes(paramObj);
+                                 // Computed columns are read only in the results
+                                 const computed = (await this.getTableColumns(paramObj)).filter(column => column.generated);
+                                 remappedFields = remappedFields.map(field => {
+                                    const column = field.orgTable === paramObj.table && computed.find(c => c.name === field.orgName);
+                                    if (column) field = { ...field, generated: column.generated, generatedStorage: column.generatedStorage };
+                                    // A column can be in several indexes: the strongest key wins
+                                    const types = indexes.filter(i => i.column === field.name).map(i => i.type);
+                                    if (types.length) {
+                                       const key = types.includes('PRIMARY')
+                                          ? 'pri'
+                                          : types.includes('UNIQUE')
+                                             ? 'uni'
+                                             : types.includes('FOREIGN KEY') ? 'fk' : 'mul';
+                                       field = { ...field, key };
+                                    }
 
-                           try { // Column details
-                              const indexes = await this.getTableIndexes(paramObj);
-                              // Computed columns are read only in the results
-                              const computed = (await this.getTableColumns(paramObj)).filter(column => column.generated);
-                              remappedFields = remappedFields.map(field => {
-                                 const column = field.orgTable === paramObj.table && computed.find(c => c.name === field.orgName);
-                                 if (column) field = { ...field, generated: column.generated, generatedStorage: column.generatedStorage };
-                                 // A column can be in several indexes: the strongest key wins
-                                 const types = indexes.filter(i => i.column === field.name).map(i => i.type);
-                                 if (types.length) {
-                                    const key = types.includes('PRIMARY')
-                                       ? 'pri'
-                                       : types.includes('UNIQUE')
-                                          ? 'uni'
-                                          : types.includes('FOREIGN KEY') ? 'fk' : 'mul';
-                                    field = { ...field, key };
-                                 }
+                                    return field;
+                                 });
+                              }
+                              catch (err) {
+                                 reject(err);
+                              }
 
-                                 return field;
-                              });
-                           }
-                           catch (err) {
-                              lease.release();
-                              reject(err);
-                           }
-
-                           try { // Key usage (foreign keys)
-                              const response = await this.getKeyUsage(paramObj);
-                              keysArr = keysArr ? [...keysArr, ...response] : response;
-                           }
-                           catch (err) {
-                              lease.release();
-                              reject(err);
+                              try { // Key usage (foreign keys)
+                                 const response = await this.getKeyUsage(paramObj);
+                                 keysArr = keysArr ? [...keysArr, ...response] : response;
+                              }
+                              catch (err) {
+                                 reject(err);
+                              }
                            }
                         }
                      }
                   }
-               }
-               catch (err) {
-                  lease.release();
-                  reject(err);
-               }
+                  catch (err) {
+                     reject(err);
+                  }
 
-               timeStop = new Date();
+                  timeStop = new Date();
 
-               resolve({
-                  duration: timeStop.getTime() - timeStart.getTime(),
-                  rows: Array.isArray(queryResult) ? queryResult.some(el => Array.isArray(el)) ? [] : queryResult : false,
-                  report: null,
-                  fields: remappedFields,
-                  keys: keysArr
-               });
-            })();
-         }).catch(failedStatement(query, statementIndex, statementCount, resultsArr, { client: 'firebird', hints: firebirdErrorHints }));
+                  resolve({
+                     duration: timeStop.getTime() - timeStart.getTime(),
+                     rows: Array.isArray(queryResult) ? queryResult.some(el => Array.isArray(el)) ? [] : queryResult : false,
+                     report: null,
+                     fields: remappedFields,
+                     keys: keysArr
+                  });
+               })();
+            }).catch(failedStatement(query, statementIndex, statementCount, resultsArr, { client: 'firebird', hints: firebirdErrorHints }));
 
-         resultsArr.push({ rows, report, fields, keys, duration, ...(truncated ? { truncated } : {}) });
+            resultsArr.push({ rows, report, fields, keys, duration, ...(truncated ? { truncated } : {}) });
+         }
       }
-
-      lease.release();
+      finally {
+         lease.release();
+      }
 
       const result = resultsArr.length === 1 ? resultsArr[0] : resultsArr;
 

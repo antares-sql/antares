@@ -3,7 +3,7 @@ import * as antares from 'common/interfaces/antares';
 import * as mysql from 'mysql2/promise';
 
 import { LostConnectionError, TCP_KEEPALIVE_DELAY_MS } from '../../core/connectionHealth';
-import { ConnectionLease, createLease } from '../../core/ConnectionLease';
+import { ConnectionLease, createLease, NestedLeases } from '../../core/ConnectionLease';
 import { RunningQueries } from '../../core/RunningQueries';
 import { SshTunnel } from '../../core/SshTunnel';
 
@@ -25,6 +25,7 @@ export type MySQLConnection = mysql.Pool | mysql.PoolConnection | mysql.Connecti
 export class MySQLConnections {
    private readonly _params: MySQLParams;
    private readonly _poolSize?: number;
+   private readonly _nested: NestedLeases;
    private readonly _keepaliveMs: number;
    private _main?: mysql.Pool | mysql.Connection;
    private _tunnel?: SshTunnel;
@@ -40,6 +41,7 @@ export class MySQLConnections {
    constructor (params: MySQLParams, poolSize?: number, keepaliveMs = 10 * 60 * 1000) {
       this._params = params;
       this._poolSize = poolSize;
+      this._nested = new NestedLeases(poolSize ?? 0);
       this._keepaliveMs = keepaliveMs;
    }
 
@@ -141,7 +143,12 @@ export class MySQLConnections {
     * Connection for a query run: the tab connection when autocommit is off,
     * otherwise a pooled connection (or the single connection).
     */
-   async acquire (args: antares.QueryParams = {}, retry = false): Promise<ConnectionLease<MySQLConnection>> {
+   acquire (args: antares.QueryParams = {}): Promise<ConnectionLease<MySQLConnection>> {
+      const isPooled = this.isPool && (args.autocommit || !args.tabUid);
+      return isPooled && (args.nest || args.details) ? this._nested.acquire(() => this.borrow(args)) : this.borrow(args);
+   }
+
+   private async borrow (args: antares.QueryParams, retry = false): Promise<ConnectionLease<MySQLConnection>> {
       try {
          let connection: MySQLConnection;
          let fromPool = false;
@@ -174,20 +181,28 @@ export class MySQLConnections {
          await this._running.settled(this.serverId(connection));
          const endRun = args.tabUid && this.isPool ? this._running.start(args.tabUid, this.serverId(connection)) : undefined;
 
-         if (args.schema)
-            await connection.query(`USE \`${args.schema.replaceAll('`', '``')}\``);
-
-         return createLease(connection, () => {
+         const lease = createLease(connection, () => {
             if (fromPool) (connection as mysql.PoolConnection).release();
             endRun?.();
          }, fromPool);
+
+         try {
+            if (args.schema)
+               await connection.query(`USE \`${args.schema.replaceAll('`', '``')}\``);
+         }
+         catch (err) {
+            lease.release();
+            throw err;
+         }
+
+         return lease;
       }
       catch (error) {
          if (error instanceof LostConnectionError)
             throw error;
          else if (error.code === 'ECONNRESET' && !retry) {
             await this.reconnect();
-            return this.acquire(args, true);
+            return this.borrow(args, true);
          }
          else if (error instanceof AggregateError)
             throw new Error(error.errors.reduce((acc, curr) => acc + ' | ' + curr.message, ''));
@@ -232,8 +247,12 @@ export class MySQLConnections {
    private async keepAlive () {
       try {
          const connection = await (this._main as mysql.Pool).getConnection();
-         await connection.ping();
-         connection.release();
+         try {
+            await connection.ping();
+         }
+         finally {
+            connection.release();
+         }
       }
       catch (_) {}
    }

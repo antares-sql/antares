@@ -1335,142 +1335,143 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
       const lease = await this._connections.acquire(args);
       const connection = lease.connection;
 
-      // Statements of the script, to tell where it stopped if one fails
-      const statementCount = queries.filter(statement => statement).length;
-      let statementIndex = 0;
+      try {
+         // Statements of the script, to tell where it stopped if one fails
+         const statementCount = queries.filter(statement => statement).length;
+         let statementIndex = 0;
 
-      for (const query of queries) {
-         if (!query) continue;
-         statementIndex++;
-         const timeStart = new Date();
-         let timeStop: Date;
-
-         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-         const resultSets = await new Promise<any[]>((resolve, reject) => {
-            // Nested results are read as arrays: object rows would lose columns with the same name
-            const queryOptions = { sql: query, rowsAsArray: args.nest, typeCast: exactValues };
-            const truncatedRows = new WeakSet<unknown[]>();
-            (args.maxRows
-               ? this._queryLimited(connection, queryOptions, args.maxRows, truncatedRows)
-               : connection.query(queryOptions)
-            ).then(async ([response, fields]) => {
-               timeStop = new Date();
-               // Procedures (CALL) return an array of result sets, each with its fields, plus a final OK packet
-               const isMultiResult = Array.isArray(fields?.[0]);
-               // eslint-disable-next-line @typescript-eslint/no-explicit-any
-               const sets: [any, mysql.FieldPacket[] | false][] = isMultiResult
-                  ? (fields as unknown as mysql.FieldPacket[][])
-                     .map((setFields, i): [unknown, mysql.FieldPacket[]] => [(response as unknown[])[i], setFields])
-                     .filter(([, setFields]) => Array.isArray(setFields))
-                  : [[response, fields || false]];
-
-               try {
-                  const results = [];
-                  for (const [setResponse, setFields] of sets) {
-                     const result = await toResult(setResponse, setFields);
-                     results.push(truncatedRows.has(setResponse) ? { ...result, truncated: true } : result);
-                  }
-                  resolve(results);
-               }
-               catch (err) {
-                  lease.release();
-                  reject(err);
-               }
-            }).catch((err) => {
-               lease.release();
-               reject(err);
-            });
+         for (const query of queries) {
+            if (!query) continue;
+            statementIndex++;
+            const timeStart = new Date();
+            let timeStop: Date;
 
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const toResult = async (response: any, fieldsArr: mysql.FieldPacket[] | false) => {
-               let queryResult = response;
-               let aliases: string[] = [];
-               let keysArr: antares.QueryForeign[] = [];
+            const resultSets = await new Promise<any[]>((resolve, reject) => {
+               // Nested results are read as arrays: object rows would lose columns with the same name
+               const queryOptions = { sql: query, rowsAsArray: args.nest, typeCast: exactValues };
+               const truncatedRows = new WeakSet<unknown[]>();
+               (args.maxRows
+                  ? this._queryLimited(connection, queryOptions, args.maxRows, truncatedRows)
+                  : connection.query(queryOptions)
+               ).then(async ([response, fields]) => {
+                  timeStop = new Date();
+                  // Procedures (CALL) return an array of result sets, each with its fields, plus a final OK packet
+                  const isMultiResult = Array.isArray(fields?.[0]);
+                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                  const sets: [any, mysql.FieldPacket[] | false][] = isMultiResult
+                     ? (fields as unknown as mysql.FieldPacket[][])
+                        .map((setFields, i): [unknown, mysql.FieldPacket[]] => [(response as unknown[])[i], setFields])
+                        .filter(([, setFields]) => Array.isArray(setFields))
+                     : [[response, fields || false]];
 
-               if (args.nest && Array.isArray(response) && fieldsArr) {
-                  const prefixes = fieldsArr.map(field => `${field.table}.`);
-                  aliases = uniqueColumnNames(fieldsArr.map(field => field.name), prefixes);
-                  queryResult = arrayRowsToObjects(response as unknown[][], aliases.map((alias, i) => `${prefixes[i]}${alias}`));
-               }
+                  try {
+                     const results = [];
+                     for (const [setResponse, setFields] of sets) {
+                        const result = await toResult(setResponse, setFields);
+                        results.push(truncatedRows.has(setResponse) ? { ...result, truncated: true } : result);
+                     }
+                     resolve(results);
+                  }
+                  catch (err) {
+                     reject(err);
+                  }
+               }).catch((err) => {
+                  reject(err);
+               });
 
-               let remappedFields = fieldsArr
-                  ? fieldsArr.map((field, i) => {
-                     if (!field || Array.isArray(field))
-                        return undefined;
+               // eslint-disable-next-line @typescript-eslint/no-explicit-any
+               const toResult = async (response: any, fieldsArr: mysql.FieldPacket[] | false) => {
+                  let queryResult = response;
+                  let aliases: string[] = [];
+                  let keysArr: antares.QueryForeign[] = [];
 
-                     const type = this._getType(field as undefined);
+                  if (args.nest && Array.isArray(response) && fieldsArr) {
+                     const prefixes = fieldsArr.map(field => `${field.table}.`);
+                     aliases = uniqueColumnNames(fieldsArr.map(field => field.name), prefixes);
+                     queryResult = arrayRowsToObjects(response as unknown[][], aliases.map((alias, i) => `${prefixes[i]}${alias}`));
+                  }
 
-                     return {
-                        // Computed columns have no original name
-                        name: field.orgName || aliases[i] || field.name,
-                        alias: aliases[i] ?? field.name,
-                        orgName: field.orgName,
-                        schema: args.schema || (field as mysql.FieldPacket & {schema: string}).schema,
-                        table: field.table,
-                        tableAlias: field.table,
-                        orgTable: field.orgTable,
-                        type: type.name,
-                        length: type.length
-                     };
-                  }).filter(Boolean)
-                  : [];
+                  let remappedFields = fieldsArr
+                     ? fieldsArr.map((field, i) => {
+                        if (!field || Array.isArray(field))
+                           return undefined;
 
-               if (args.details) {
-                  let cachedTable: string;
+                        const type = this._getType(field as undefined);
 
-                  if (remappedFields.length) {
-                     paramsArr = remappedFields.map(field => {
-                        if (field.orgTable) cachedTable = field.orgTable;// Needed for some queries on information_schema
                         return {
-                           table: field.orgTable || cachedTable,
-                           schema: field.schema || 'INFORMATION_SCHEMA'
+                           // Computed columns have no original name
+                           name: field.orgName || aliases[i] || field.name,
+                           alias: aliases[i] ?? field.name,
+                           orgName: field.orgName,
+                           schema: args.schema || (field as mysql.FieldPacket & {schema: string}).schema,
+                           table: field.table,
+                           tableAlias: field.table,
+                           orgTable: field.orgTable,
+                           type: type.name,
+                           length: type.length
                         };
-                     }).filter((val, i, arr) => arr.findIndex(el => el.schema === val.schema && el.table === val.table) === i);
+                     }).filter(Boolean)
+                     : [];
 
-                     for (const paramObj of paramsArr) {
-                        if (!paramObj.table || !paramObj.schema) continue;
+                  if (args.details) {
+                     let cachedTable: string;
 
-                        // Column details
-                        const columns = await this.getTableColumns(paramObj);
-                        remappedFields = remappedFields.map(field => {
-                           const detailedField = columns.find(f => f.name === field.name);
-                           if (detailedField && field.orgTable === paramObj.table && field.schema === paramObj.schema)
-                              field = { ...field, ...detailedField, ...(field.type === 'JSON' ? { type: 'JSON' } : {}) }; // A LONGTEXT in MariaDB
-                           return field;
-                        });
+                     if (remappedFields.length) {
+                        paramsArr = remappedFields.map(field => {
+                           if (field.orgTable) cachedTable = field.orgTable;// Needed for some queries on information_schema
+                           return {
+                              table: field.orgTable || cachedTable,
+                              schema: field.schema || 'INFORMATION_SCHEMA'
+                           };
+                        }).filter((val, i, arr) => arr.findIndex(el => el.schema === val.schema && el.table === val.table) === i);
 
-                        // Key usage (foreign keys)
-                        const keyUsage = await this.getKeyUsage(paramObj);
-                        keysArr = keysArr ? [...keysArr, ...keyUsage] : keyUsage;
+                        for (const paramObj of paramsArr) {
+                           if (!paramObj.table || !paramObj.schema) continue;
+
+                           // Column details
+                           const columns = await this.getTableColumns(paramObj);
+                           remappedFields = remappedFields.map(field => {
+                              const detailedField = columns.find(f => f.name === field.name);
+                              if (detailedField && field.orgTable === paramObj.table && field.schema === paramObj.schema)
+                                 field = { ...field, ...detailedField, ...(field.type === 'JSON' ? { type: 'JSON' } : {}) }; // A LONGTEXT in MariaDB
+                              return field;
+                           });
+
+                           // Key usage (foreign keys)
+                           const keyUsage = await this.getKeyUsage(paramObj);
+                           keysArr = keysArr ? [...keysArr, ...keyUsage] : keyUsage;
+                        }
                      }
                   }
-               }
 
-               // VECTOR values arrive as float32 bytes: shown and edited as their text
-               const vectorKeys = remappedFields
-                  .filter(field => field.type === 'VECTOR')
-                  .map(field => args.nest ? `${field.table}.${field.alias}` : field.alias);
-               if (vectorKeys.length && Array.isArray(queryResult)) {
-                  for (const row of queryResult) {
-                     for (const key of vectorKeys)
-                        if (Buffer.isBuffer(row?.[key])) row[key] = vectorToText(row[key]);
+                  // VECTOR values arrive as float32 bytes: shown and edited as their text
+                  const vectorKeys = remappedFields
+                     .filter(field => field.type === 'VECTOR')
+                     .map(field => args.nest ? `${field.table}.${field.alias}` : field.alias);
+                  if (vectorKeys.length && Array.isArray(queryResult)) {
+                     for (const row of queryResult) {
+                        for (const key of vectorKeys)
+                           if (Buffer.isBuffer(row?.[key])) row[key] = vectorToText(row[key]);
+                     }
                   }
-               }
 
-               return {
-                  duration: timeStop.getTime() - timeStart.getTime(),
-                  rows: Array.isArray(queryResult) ? queryResult.some(el => Array.isArray(el)) ? queryResult[0] : queryResult : false,
-                  report: !Array.isArray(queryResult) ? queryResult : false,
-                  fields: remappedFields,
-                  keys: keysArr
+                  return {
+                     duration: timeStop.getTime() - timeStart.getTime(),
+                     rows: Array.isArray(queryResult) ? queryResult.some(el => Array.isArray(el)) ? queryResult[0] : queryResult : false,
+                     report: !Array.isArray(queryResult) ? queryResult : false,
+                     fields: remappedFields,
+                     keys: keysArr
+                  };
                };
-            };
-         }).catch(failedStatement(query, statementIndex, statementCount, resultsArr, { client: this._client, hints: mysqlErrorHints }));
+            }).catch(failedStatement(query, statementIndex, statementCount, resultsArr, { client: this._client, hints: mysqlErrorHints }));
 
-         resultsArr.push(...resultSets);
+            resultsArr.push(...resultSets);
+         }
       }
-
-      lease.release();
+      finally {
+         lease.release();
+      }
 
       const result = resultsArr.length === 1 ? resultsArr[0] : resultsArr;
 

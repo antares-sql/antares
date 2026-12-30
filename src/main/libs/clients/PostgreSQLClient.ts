@@ -1611,167 +1611,167 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
       const lease = await this._connections.acquire(args);
       const connection = lease.connection;
 
-      if (args.schema)
-         await this.use(args.schema, connection);
+      try {
+         if (args.schema)
+            await this.use(args.schema, connection);
 
-      // Statements of the script, to tell where it stopped if one fails
-      const statementCount = queries.filter(statement => statement).length;
-      let statementIndex = 0;
+         // Statements of the script, to tell where it stopped if one fails
+         const statementCount = queries.filter(statement => statement).length;
+         let statementIndex = 0;
 
-      for (const query of queries) {
-         if (!query) continue;
-         statementIndex++;
+         for (const query of queries) {
+            if (!query) continue;
+            statementIndex++;
 
-         const timeStart = new Date();
-         let timeStop: Date;
-         let keysArr: antares.QueryForeign[] = [];
-         let truncated = false;
+            const timeStart = new Date();
+            let timeStop: Date;
+            let keysArr: antares.QueryForeign[] = [];
+            let truncated = false;
 
-         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-         const { rows, report, fields, keys, duration }: any = await new Promise((resolve, reject) => {
-            (async () => {
-               try {
-                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                  let res: { rows: any[]; fields: pg.FieldDef[] };
-                  if (args.maxRows && READS_ROWS.test(query)) {
-                     const limited = await this._readRows(connection, query, args.nest, args.maxRows);
-                     res = limited;
-                     truncated = limited.truncated;
-                  }
-                  else
-                     res = await connection.query({ rowMode: args.nest ? 'array' : null, text: query });
-
-                  timeStop = new Date();
-
-                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                  let ast: any;
-                  const { rows, fields } = res;
-
-                  // It only tells where the columns come from, and it's slow: an INSERT of many rows would take longer here than in the server
-                  if (fields?.length) {
-                     try {
-                        [ast] = pgAst.parse(query);// TODO: maybe refactor
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const { rows, report, fields, keys, duration }: any = await new Promise((resolve, reject) => {
+               (async () => {
+                  try {
+                     // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                     let res: { rows: any[]; fields: pg.FieldDef[] };
+                     if (args.maxRows && READS_ROWS.test(query)) {
+                        const limited = await this._readRows(connection, query, args.nest, args.maxRows);
+                        res = limited;
+                        truncated = limited.truncated;
                      }
-                     catch (err) {}
-                  }
+                     else
+                        res = await connection.query({ rowMode: args.nest ? 'array' : null, text: query });
 
-                  let queryResult;
-                  let tablesInfo: { table: string; schema: string }[];
-                  let aliases: string[] = [];
+                     timeStop = new Date();
 
-                  if (args.nest) {
-                     const tablesID = [...new Set(fields.map(field => field.tableID))].toString();
-                     tablesInfo = await this.getTableByIDs(tablesID);
+                     // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                     let ast: any;
+                     const { rows, fields } = res;
 
-                     const prefixes = fields.map(field => tablesInfo[field.tableID] ? `${tablesInfo[field.tableID].table}.` : '');
-                     aliases = uniqueColumnNames(fields.map(field => field.name), prefixes);
-                     queryResult = arrayRowsToObjects(rows, aliases.map((alias, i) => `${prefixes[i]}${alias}`));
-                  }
-                  else
-                     queryResult = rows;
-
-                  let remappedFields = fields
-                     ? fields.map((field, i) => {
-                        if (!field || Array.isArray(field))
-                           return undefined;
-
-                        let schema: string = ast && ast.from && 'schema' in ast.from[0] ? ast.from[0].schema : this._schema;
-                        let table: string = ast && ast.from ? ast.from[0].name : null;
-
-                        if (args.nest) {
-                           schema = tablesInfo[field.tableID] ? tablesInfo[field.tableID].schema : this._schema;
-                           table = tablesInfo[field.tableID] ? tablesInfo[field.tableID].table : null;
+                     // It only tells where the columns come from, and it's slow: an INSERT of many rows would take longer here than in the server
+                     if (fields?.length) {
+                        try {
+                           [ast] = pgAst.parse(query);// TODO: maybe refactor
                         }
+                        catch (err) {}
+                     }
 
-                        return {
-                           ...field,
-                           name: field.name,
-                           alias: aliases[i] ?? field.name,
-                           schema,
-                           table,
-                           // TODO: pick ast.from index if multiple
-                           tableAlias: ast && ast.from ? ast.from[0].as : null,
-                           orgTable: ast && ast.from ? ast.from[0].name : null,
-                           type: this.types[field.dataTypeID] || field.format,
-                           length: undefined as number,
-                           key: undefined as string,
-                           orgName: undefined as string
-                        };
-                     }).filter(Boolean)
-                     : [];
+                     let queryResult;
+                     let tablesInfo: { table: string; schema: string }[];
+                     let aliases: string[] = [];
 
-                  if (args.details) {
-                     if (remappedFields.length) {
-                        paramsArr = remappedFields.map(field => {
+                     if (args.nest) {
+                        const tablesID = [...new Set(fields.map(field => field.tableID))].toString();
+                        tablesInfo = await this.getTableByIDs(tablesID);
+
+                        const prefixes = fields.map(field => tablesInfo[field.tableID] ? `${tablesInfo[field.tableID].table}.` : '');
+                        aliases = uniqueColumnNames(fields.map(field => field.name), prefixes);
+                        queryResult = arrayRowsToObjects(rows, aliases.map((alias, i) => `${prefixes[i]}${alias}`));
+                     }
+                     else
+                        queryResult = rows;
+
+                     let remappedFields = fields
+                        ? fields.map((field, i) => {
+                           if (!field || Array.isArray(field))
+                              return undefined;
+
+                           let schema: string = ast && ast.from && 'schema' in ast.from[0] ? ast.from[0].schema : this._schema;
+                           let table: string = ast && ast.from ? ast.from[0].name : null;
+
+                           if (args.nest) {
+                              schema = tablesInfo[field.tableID] ? tablesInfo[field.tableID].schema : this._schema;
+                              table = tablesInfo[field.tableID] ? tablesInfo[field.tableID].table : null;
+                           }
+
                            return {
-                              table: field.table,
-                              schema: field.schema
+                              ...field,
+                              name: field.name,
+                              alias: aliases[i] ?? field.name,
+                              schema,
+                              table,
+                              // TODO: pick ast.from index if multiple
+                              tableAlias: ast && ast.from ? ast.from[0].as : null,
+                              orgTable: ast && ast.from ? ast.from[0].name : null,
+                              type: this.types[field.dataTypeID] || field.format,
+                              length: undefined as number,
+                              key: undefined as string,
+                              orgName: undefined as string
                            };
-                        }).filter((val, i, arr) => arr.findIndex(el => el.schema === val.schema && el.table === val.table) === i);
+                        }).filter(Boolean)
+                        : [];
 
-                        for (const paramObj of paramsArr) {
-                           if (!paramObj.table || !paramObj.schema) continue;
+                     if (args.details) {
+                        if (remappedFields.length) {
+                           paramsArr = remappedFields.map(field => {
+                              return {
+                                 table: field.table,
+                                 schema: field.schema
+                              };
+                           }).filter((val, i, arr) => arr.findIndex(el => el.schema === val.schema && el.table === val.table) === i);
 
-                           try { // Column details
-                              const columns = await this.getTableColumns(paramObj, false);
-                              const indexes = await this.getTableIndexes(paramObj);
+                           for (const paramObj of paramsArr) {
+                              if (!paramObj.table || !paramObj.schema) continue;
 
-                              remappedFields = remappedFields.map(field => {
-                                 const detailedField = columns.find(f => f.name === field.name);
-                                 const fieldIndex = indexes.find(i => i.column === field.name);
-                                 if (field.table === paramObj.table && field.schema === paramObj.schema) {
-                                    if (detailedField) {
-                                       const length = detailedField.numPrecision || detailedField.charLength || detailedField.datePrecision || null;
-                                       field = { ...field, ...detailedField, length };
+                              try { // Column details
+                                 const columns = await this.getTableColumns(paramObj, false);
+                                 const indexes = await this.getTableIndexes(paramObj);
+
+                                 remappedFields = remappedFields.map(field => {
+                                    const detailedField = columns.find(f => f.name === field.name);
+                                    const fieldIndex = indexes.find(i => i.column === field.name);
+                                    if (field.table === paramObj.table && field.schema === paramObj.schema) {
+                                       if (detailedField) {
+                                          const length = detailedField.numPrecision || detailedField.charLength || detailedField.datePrecision || null;
+                                          field = { ...field, ...detailedField, length };
+                                       }
+                                       // The name in the result can be the one of another column: SELECT manager_id AS id
+                                       field = { ...field, orgName: columns.find(column => column.order === field.columnID)?.name };
+
+                                       if (fieldIndex) {
+                                          const key = fieldIndex.type === 'PRIMARY' ? 'pri' : fieldIndex.type === 'UNIQUE' ? 'uni' : 'mul';
+                                          field = { ...field, key };
+                                       }
                                     }
-                                    // The name in the result can be the one of another column: SELECT manager_id AS id
-                                    field = { ...field, orgName: columns.find(column => column.order === field.columnID)?.name };
 
-                                    if (fieldIndex) {
-                                       const key = fieldIndex.type === 'PRIMARY' ? 'pri' : fieldIndex.type === 'UNIQUE' ? 'uni' : 'mul';
-                                       field = { ...field, key };
-                                    }
-                                 }
+                                    return field;
+                                 });
+                              }
+                              catch (err) {
+                                 reject(err);
+                              }
 
-                                 return field;
-                              });
-                           }
-                           catch (err) {
-                              lease.release();
-                              reject(err);
-                           }
-
-                           try { // Key usage (foreign keys)
-                              const response = await this.getKeyUsage(paramObj);
-                              keysArr = keysArr ? [...keysArr, ...response] : response;
-                           }
-                           catch (err) {
-                              lease.release();
-                              reject(err);
+                              try { // Key usage (foreign keys)
+                                 const response = await this.getKeyUsage(paramObj);
+                                 keysArr = keysArr ? [...keysArr, ...response] : response;
+                              }
+                              catch (err) {
+                                 reject(err);
+                              }
                            }
                         }
                      }
+
+                     resolve({
+                        duration: timeStop.getTime() - timeStart.getTime(),
+                        rows: Array.isArray(queryResult) ? queryResult.some(el => Array.isArray(el)) ? [] : queryResult : false,
+                        report: !Array.isArray(queryResult) ? queryResult : false,
+                        fields: remappedFields,
+                        keys: keysArr
+                     });
                   }
+                  catch (err) {
+                     reject(err);
+                  }
+               })();
+            }).catch(failedStatement(query, statementIndex, statementCount, resultsArr, { client: 'pg', hints: pgErrorHints }));
 
-                  resolve({
-                     duration: timeStop.getTime() - timeStart.getTime(),
-                     rows: Array.isArray(queryResult) ? queryResult.some(el => Array.isArray(el)) ? [] : queryResult : false,
-                     report: !Array.isArray(queryResult) ? queryResult : false,
-                     fields: remappedFields,
-                     keys: keysArr
-                  });
-               }
-               catch (err) {
-                  lease.release();
-                  reject(err);
-               }
-            })();
-         }).catch(failedStatement(query, statementIndex, statementCount, resultsArr, { client: 'pg', hints: pgErrorHints }));
-
-         resultsArr.push({ rows, report, fields, keys, duration, ...(truncated ? { truncated } : {}) });
+            resultsArr.push({ rows, report, fields, keys, duration, ...(truncated ? { truncated } : {}) });
+         }
       }
-
-      lease.release();
+      finally {
+         lease.release();
+      }
 
       const result = resultsArr.length === 1 ? resultsArr[0] : resultsArr;
 

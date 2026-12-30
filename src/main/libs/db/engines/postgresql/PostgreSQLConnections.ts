@@ -4,7 +4,7 @@ import * as pg from 'pg';
 import { ConnectionOptions } from 'tls';
 
 import { LostConnectionError, TCP_KEEPALIVE_DELAY_MS } from '../../core/connectionHealth';
-import { ConnectionLease, createLease } from '../../core/ConnectionLease';
+import { ConnectionLease, createLease, NestedLeases } from '../../core/ConnectionLease';
 import { RunningQueries } from '../../core/RunningQueries';
 import { SshTunnel } from '../../core/SshTunnel';
 
@@ -24,6 +24,7 @@ export type PostgreSQLConnection = pg.Client | pg.PoolClient;
 export class PostgreSQLConnections {
    private readonly _params: PostgreSQLParams;
    private readonly _poolSize?: number;
+   private readonly _nested: NestedLeases;
    private readonly _keepaliveMs: number;
    private _main?: pg.Pool | pg.Client;
    private _tunnel?: SshTunnel;
@@ -37,6 +38,7 @@ export class PostgreSQLConnections {
    constructor (params: PostgreSQLParams, poolSize?: number, keepaliveMs = 10 * 60 * 1000) {
       this._params = params;
       this._poolSize = poolSize;
+      this._nested = new NestedLeases(poolSize ?? 0);
       this._keepaliveMs = keepaliveMs;
    }
 
@@ -122,7 +124,12 @@ export class PostgreSQLConnections {
     * Connection for a query run: the tab client when autocommit is off,
     * otherwise a pooled client (or the single client).
     */
-   async acquire (args: antares.QueryParams = {}): Promise<ConnectionLease<PostgreSQLConnection>> {
+   acquire (args: antares.QueryParams = {}): Promise<ConnectionLease<PostgreSQLConnection>> {
+      const isPooled = this.isPool && (args.autocommit || !args.tabUid);
+      return isPooled && (args.nest || args.details) ? this._nested.acquire(() => this.borrow(args)) : this.borrow(args);
+   }
+
+   private async borrow (args: antares.QueryParams): Promise<ConnectionLease<PostgreSQLConnection>> {
       let connection: PostgreSQLConnection;
       let fromPool = false;
 
@@ -210,8 +217,8 @@ export class PostgreSQLConnections {
    private async keepAlive () {
       try {
          const connection = await (this._main as pg.Pool).connect();
-         await connection.query('SELECT 1+1');
-         connection.release();
+         // After an error the pool closes the connection instead of keeping it
+         await connection.query('SELECT 1+1').then(() => connection.release(), err => connection.release(err));
       }
       catch (_) {}
    }
