@@ -718,7 +718,7 @@ import { chartForResults, validateChartConfig } from 'common/libs/charts/chartCo
 import { tableNameOf } from 'common/libs/fileDatabases';
 import { ResultColumns, resultColumns, sortedQuery, withWrittenColumns } from 'common/libs/sortedQuery';
 import { statementOfResult } from 'common/libs/sqlScanner';
-import { changesData, summarizeStatements } from 'common/libs/sqlStatementSummary';
+import { changesData, onlyReads, summarizeStatements } from 'common/libs/sqlStatementSummary';
 import { querySplitter } from 'common/libs/sqlUtils';
 import { uidGen } from 'common/libs/uidGen';
 import { ipcRenderer } from 'electron';
@@ -789,7 +789,11 @@ const props = defineProps({
    isActive: Boolean
 });
 
-const reloadTable = () => runQuery(lastQuery.value);
+/** After a change of the rows. A script that does more than reading never runs again by itself: the grid already shows the change */
+const reloadTable = () => {
+   if (onlyReads(lastQuery.value, workspace.value.client as ClientCode)) runQuery(lastQuery.value, { exact: true });
+   else showResults(results.value); // Counts the rows left
+};
 
 /** AI side of the tab: the agent may read and write it while it has access */
 const aiState = computed(() => aiTabState(props.tab as never));

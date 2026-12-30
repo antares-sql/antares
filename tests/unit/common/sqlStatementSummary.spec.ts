@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { changesData, summarizeStatements, summaryCounts } from '../../../src/common/libs/sqlStatementSummary';
+import { changesData, onlyReads, summarizeStatements, summaryCounts } from '../../../src/common/libs/sqlStatementSummary';
 
 const one = (sql: string, client: 'pg' | 'mysql' | 'maria' | 'mssql' | 'sqlite' = 'pg') => summarizeStatements(sql, client)[0];
 
@@ -136,4 +136,33 @@ describe('changesData', () => {
       'EXPLAIN DELETE FROM t',
       'EXPLAIN ANALYZE SELECT * FROM t'
    ])('not: %s', sql => expect(changesData(sql, 'duckdb')).toBe(false));
+});
+
+describe('onlyReads', () => {
+   it.each([
+      'SELECT * FROM t',
+      '-- INSERT INTO t\nSELECT \'DROP\', "delete", last_update FROM t;',
+      'USE a; SELECT * FROM t; SHOW TABLES;',
+      'WITH x AS (SELECT 1) SELECT * FROM x',
+      '(SELECT 1) UNION (SELECT 2)',
+      'FROM t'
+   ])('%s', sql => expect(onlyReads(sql, 'duckdb')).toBe(true));
+
+   it.each([
+      '',
+      'INSERT INTO t VALUES (1); SELECT * FROM t',
+      'CREATE TEMP TABLE x (a INT); SELECT * FROM t',
+      'SELECT * FROM t; CALL p()',
+      'UPDATE t SET a = 1 RETURNING *',
+      'WITH d AS (DELETE FROM t RETURNING *) SELECT * FROM d',
+      'SELECT * INTO u FROM t',
+      'EXPLAIN ANALYZE DELETE FROM t',
+      'DO $$ BEGIN END $$'
+   ])('not: %s', sql => expect(onlyReads(sql, 'pg')).toBe(false));
+
+   it('looks inside a batch without terminators', () => {
+      expect(onlyReads('SELECT * FROM t\nINSERT INTO t VALUES (1)', 'mssql')).toBe(false);
+      expect(onlyReads('SELECT * FROM t\nEXEC p', 'mssql')).toBe(false);
+      expect(onlyReads('SELECT * FROM t\nGO\nSELECT * FROM u', 'mssql')).toBe(true);
+   });
 });

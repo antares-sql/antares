@@ -578,6 +578,15 @@ const setLocalResults = () => {
       : [];
 };
 
+/** The changes in the database go in the results too: the other results of the script, the chart and back here */
+const keepLocalResults = () => {
+   resultSets.value[resultsetIndex.value].rows = localResults.value.map((local: any) => {
+      const row = { ...local };
+      delete row._antares_id;
+      return row;
+   });
+};
+
 const { columnWidths, setColumnWidth, fitColumn, fitNewResults } = useColumnWidths({
    table,
    wrapper: tableWrapper,
@@ -658,7 +667,16 @@ const saveEdits = () => {
 /** The changed cells are in the database: the grid already shows them */
 const editsSaved = () => {
    cellEdits.value = {};
+   keepLocalResults();
    focusGridFromKeyboard();
+};
+
+/** The deleted rows leave the grid */
+const rowsDeleted = (rowIds: string[]) => {
+   const deleted = new Set(rowIds);
+   localResults.value = localResults.value.filter((row: any) => !deleted.has(row._antares_id));
+   selectedRows.value = selectedRows.value.filter(id => !deleted.has(id));
+   keepLocalResults();
 };
 
 /** The bar goes away with its buttons: the focus of the keyboard goes back to the grid */
@@ -832,11 +850,12 @@ const hideDeleteConfirmModal = () => {
 
 const deleteSelected = () => {
    closeContext();
-   const rows = (localResults.value as any[])
-      .filter(row => selectedRowsSet.value.has(row._antares_id))
-      .map(row => toRowChanges(row, {}, fieldsObj.value).orgRow);
+   const selected = (localResults.value as any[]).filter(row => selectedRowsSet.value.has(row._antares_id));
 
-   emit('delete-selected', { ...rowsTarget(), rows });
+   emit('delete-selected', {
+      params: { ...rowsTarget(), rows: selected.map(row => toRowChanges(row, {}, fieldsObj.value).orgRow) },
+      rowIds: selected.map(row => row._antares_id)
+   });
 };
 
 /** Opens the editor of the cell the menu was opened on, as a double click on it */
@@ -1003,6 +1022,7 @@ const applyUpdate = ({ rowId, key, content }: { rowId: string; key: string; cont
    const id = getPrimaryValue(saved);
    for (const row of localResults.value as any[])
       if (row === saved || (id !== null && id !== undefined && getPrimaryValue(row) === id)) row[key] = content;
+   keepLocalResults();
 };
 
 const selectRow = (event: KeyboardEvent, row: any, field: string) => {
@@ -1392,6 +1412,7 @@ const scrollToCell = (el: HTMLElement) => {
 defineExpose({
    applyUpdate,
    editsSaved,
+   rowsDeleted,
    guardEdits,
    canSaveEdits,
    editsCount,

@@ -221,6 +221,18 @@ export function changesData (sql: string, client: ClientCode): boolean {
    return /(?:^|[();]|\bANALYZE(?:\s+VERBOSE)?(?:\s+FORMAT\s*=\s*\w+)?)\s*(?:(?:INSERT|REPLACE|MERGE)\s+(?:OR\s+\w+\s+)?INTO\b|DELETE\s+FROM\b|UPDATE\s+\w)/i.test(code);
 }
 
+const READING_VERBS = ['SELECT', 'WITH', 'VALUES', 'TABLE', 'FROM', 'SHOW', 'DESCRIBE', 'DESC', 'USE'];
+const CHANGING_WORDS = /\b(?:INSERT|UPDATE|DELETE|MERGE|TRUNCATE|CREATE|ALTER|DROP|INTO|EXEC|EXECUTE|CALL|SET|GRANT|REVOKE)\b/i;
+
+/**
+ * Every statement of the text only reads: the app can run it again by itself, to show the rows as they are now.
+ * When in doubt it is false. The words are looked for everywhere: a batch of SQL Server has no terminators
+ */
+export function onlyReads (sql: string, client: ClientCode): boolean {
+   const statements = querySplitter(sql, client).map(statement => mask(statement, client).code).filter(code => words(code).length);
+   return !!statements.length && statements.every(code => READING_VERBS.includes(words(code)[0].word) && !CHANGING_WORDS.test(code));
+}
+
 /** Counts for the summary line, e.g. { DROP: 1, 'UPDATE without WHERE': 2 } */
 export function summaryCounts (infos: StatementInfo[]): Record<string, number> {
    const counts: Record<string, number> = {};

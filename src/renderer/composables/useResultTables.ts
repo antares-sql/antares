@@ -7,6 +7,12 @@ import { ExportFormat } from '@/libs/exportRows';
 import { useNotificationsStore } from '@/stores/notifications';
 const { addNotification } = useNotificationsStore();
 
+/** Rows of the grid to delete */
+interface RowsDeletion {
+   params: TableDeleteParams;
+   rowIds: string[];
+}
+
 /** A cell of the grid saved as soon as it changes */
 interface CellChange {
    params: TableRowsUpdateParams;
@@ -25,6 +31,7 @@ export function useResultTables (uid: string, reloadTable: () => void) {
       resultsetIndex: number;
       applyUpdate: (change: CellChange) => void;
       editsSaved: () => void;
+      rowsDeleted: (rowIds: string[]) => void;
       guardEdits: (action: () => void) => void;
       canSaveEdits: () => boolean;
       /** Changed cells not saved yet */
@@ -90,16 +97,19 @@ export function useResultTables (uid: string, reloadTable: () => void) {
       else action();
    };
 
-   async function deleteSelected (payload: TableDeleteParams) {
-      if (isBusy(payload)) return;
+   async function deleteSelected ({ params, rowIds }: RowsDeletion) {
+      if (isBusy(params)) return;
       isQuering.value = true;
 
       try {
-         const { status, response } = await Tables.deleteTableRows(payload);
+         const { status, response } = await Tables.deleteTableRows(params);
          isQuering.value = false;
 
-         if (status === 'success')
+         if (status === 'success') {
+            // Also before a reload: the query of a tab can be one that must not run again
+            queryTable.value.rowsDeleted(rowIds);
             reloadTable();
+         }
          else
             addNotification({ status: 'error', message: response });
       }
