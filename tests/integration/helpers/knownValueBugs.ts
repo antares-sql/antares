@@ -29,7 +29,6 @@ export const knownValueBugs: Partial<Record<EngineName, Record<string, ValueBug>
       'TIME WITH TIME ZONE \'10:30:00.123456+05:30\'': { changed: ['parquet'] },
       'DATE \'infinity\'': { refused: ['sql', 'grid'] },
       'DATE \'0044-03-15 BC\'': { refused: ['sql', 'grid'] },
-      'BIT(12) B\'101000000001\'': { refused: ['edit', 'insert', 'sql', 'grid'] },
       'BIGINT[] ARRAY[9223372036854775807]': { refused: ['csv', 'json', 'parquet'] },
       'NUMERIC(30,10)[] ARRAY[12345678901234567890.0123456789]': { refused: ['csv', 'json', 'parquet'] },
       'DOUBLE PRECISION[] ARRAY[0.1234567890123456]': { refused: ['csv', 'json', 'parquet'] },
