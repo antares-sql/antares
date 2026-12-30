@@ -93,7 +93,7 @@ for (const engine of getTestEngines().filter(e => e.name === 'mssql')) {
       });
 
       it('writes Unicode text through the query builder', async () => {
-         await client.insert([{ label: client.dialect.quoteString('漢字 ✓'), flag: client.dialect.booleanLiteral(true) }])
+         await client.insert([{ label: client.dialect.quoteString('漢字 ✓'), flag: client.dialect.literals.boolean(true) }])
             .schema('dbo').into(TABLE).run();
          const { rows } = await client.raw(`SELECT label, flag FROM dbo.${TABLE} WHERE label = N'漢字 ✓'`);
          expect(rows).toEqual([{ label: '漢字 ✓', flag: 1 }]);

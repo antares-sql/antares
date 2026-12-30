@@ -18,12 +18,9 @@ exports[`firebird literals > renders booleans 1`] = `
 ]
 `;
 
-exports[`maria literals > compares JSON 1`] = `" = '{\\"a\\":\\"it\\'s\\",\\"b\\":[1,2]}'"`;
+exports[`maria literals > compares JSON 1`] = `" = '{"a":"it\\'s","b":[1,2]}'"`;
 
-exports[`maria literals > quotes strings 1`] = `
-"'it\\'s \\"quoted\\" \\\\ back\\\\slash 50% _ünïcødé_
-new line'"
-`;
+exports[`maria literals > quotes strings 1`] = `"'it\\'s "quoted" \\\\ back\\\\slash 50% _ünïcødé_\\nnew line'"`;
 
 exports[`maria literals > renders blobs 1`] = `"0x0001ff6869"`;
 
@@ -36,12 +33,9 @@ exports[`maria literals > renders booleans 1`] = `
 ]
 `;
 
-exports[`mysql literals > compares JSON 1`] = `" = CAST('{\\"a\\":\\"it\\'s\\",\\"b\\":[1,2]}' AS JSON)"`;
+exports[`mysql literals > compares JSON 1`] = `" = CAST('{"a":"it\\'s","b":[1,2]}' AS JSON)"`;
 
-exports[`mysql literals > quotes strings 1`] = `
-"'it\\'s \\"quoted\\" \\\\ back\\\\slash 50% _ünïcødé_
-new line'"
-`;
+exports[`mysql literals > quotes strings 1`] = `"'it\\'s "quoted" \\\\ back\\\\slash 50% _ünïcødé_\\nnew line'"`;
 
 exports[`mysql literals > renders blobs 1`] = `"0x0001ff6869"`;
 

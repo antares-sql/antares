@@ -1,5 +1,4 @@
 import { ConvertedTable } from 'common/interfaces/conversion';
-import { exactDouble } from 'common/libs/exactDouble';
 
 import { SchemaWriter } from '../../core/SchemaWriter';
 import { SQLServerDdl } from './SQLServerDdl';
@@ -44,18 +43,5 @@ export class SQLServerSchemaWriter extends SchemaWriter {
       if (!table.columns.some(({ autoIncrement }) => autoIncrement)) return insert;
       const allow = (state: string) => `SET IDENTITY_INSERT ${this._ref(table.name)} ${state}`;
       return [allow('ON'), insert, allow('OFF')].join(';\n');
-   }
-
-   protected _double (value: string) {
-      return exactDouble(value);
-   }
-
-   /** With the T they don't depend on the language of the user */
-   protected _date (value: string) {
-      return this._str(value.replace(' ', 'T'));
-   }
-
-   protected _instant (value: string) {
-      return this._str(`${value.replace(' ', 'T')}+00:00`);
    }
 }

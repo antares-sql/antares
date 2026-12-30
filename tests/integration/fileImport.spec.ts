@@ -112,7 +112,7 @@ for (const engine of getTestEngines()) {
                taskId: 'typed'
             });
             expect(result).toEqual({ status: 'success', response: 2 });
-            const { rows } = await client.raw(`SELECT COUNT(*) AS n FROM ${typed} WHERE (${q('id')} = 1 AND ${q('price')} = 1234.5 AND ${q('day')} = ${client.dialect.dateTimeLiteral('2024-12-31')}) OR (${q('id')} = 2 AND ${q('price')} = 2.3 AND ${q('day')} = ${client.dialect.dateTimeLiteral('2025-02-01')})`, { schema });
+            const { rows } = await client.raw(`SELECT COUNT(*) AS n FROM ${typed} WHERE (${q('id')} = 1 AND ${q('price')} = 1234.5 AND ${q('day')} = ${client.dialect.literals.dateTime('2024-12-31')}) OR (${q('id')} = 2 AND ${q('price')} = 2.3 AND ${q('day')} = ${client.dialect.literals.dateTime('2025-02-01')})`, { schema });
             expect(Number(Object.values(rows[0])[0])).toBe(2);
          }
          finally {

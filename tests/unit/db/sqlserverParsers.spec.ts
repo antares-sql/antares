@@ -133,8 +133,8 @@ describe('SQL Server dialect', () => {
    it('quotes identifiers and literals', () => {
       expect(dialect.quoteIdentifier('a]b')).toBe('[a]]b]');
       expect(dialect.quoteString('it\'s')).toBe('N\'it\'\'s\'');
-      expect(dialect.blobLiteral(Buffer.from([1, 255]))).toBe('0x01ff');
-      expect(dialect.booleanLiteral('true')).toBe('1');
-      expect(dialect.booleanLiteral(false)).toBe('0');
+      expect(dialect.literals.blob(Buffer.from([1, 255]))).toBe('0x01ff');
+      expect(dialect.literals.boolean('true')).toBe('1');
+      expect(dialect.literals.boolean(false)).toBe('0');
    });
 });

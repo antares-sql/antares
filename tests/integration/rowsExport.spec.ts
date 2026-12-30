@@ -170,7 +170,7 @@ for (const engine of getTestEngines()) {
             });
 
             for (const written of [fs.readFileSync(file, 'utf8'), grid]) {
-               for (const text of texts) expect(written).toContain(`'${text}'`);
+               for (const text of texts) expect(written).toContain(client.dialect.literals.dateTime(text));
                await client.raw(`DELETE FROM ${name}`);
                await run(written.split('\n').map(sql => sql.replace(/;$/, '')));
                expect((await read()).rows).toEqual(before.rows);

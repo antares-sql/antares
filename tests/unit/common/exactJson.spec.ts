@@ -31,5 +31,5 @@ it.each([
 });
 
 it('a JSON that is only a number is quoted in the SQL', () => {
-   expect(formatRows({ type: 'sql', content: [{ doc: 12 }], table: 't', client: 'mysql', fields: { doc: { type: 'JSON', datePrecision: 0 } } })).toContain('VALUES ("12")');
+   expect(formatRows({ type: 'sql', content: [{ doc: 12 }], table: 't', client: 'mysql', fields: { doc: { type: 'JSON', datePrecision: 0 } } })).toContain('VALUES (\'12\')');
 });

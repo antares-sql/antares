@@ -1,5 +1,5 @@
 import { TableField } from 'common/interfaces/antares';
-import { valueToSqlString } from 'common/libs/sqlUtils';
+import { literalsOf } from 'common/libs/sqlLiterals';
 import { describe, expect, it } from 'vitest';
 
 import { formatCellValue } from '../../../src/renderer/libs/cellText';
@@ -15,19 +15,19 @@ describe('bit strings', () => {
 
    it.each(cases)('given as text, as PostgreSQL does, are shown and written as they are: %s', (bits) => {
       expect(formatCellValue(bits, 'BIT', bits.length)).toBe(bits);
-      expect(valueToSqlString({ val: bits, client: 'pg', field: { type: 'BIT' } })).toBe(`b'${bits}'`);
+      expect(literalsOf('pg').ofColumn(bits, { type: 'BIT' })).toBe(`b'${bits}'`);
       expect(columnValues([bits], 'sql', { type: 'BIT', length: bits.length }, 'pg').text).toBe(`b'${bits}'`);
       expect(columnValues([bits], 'lines', { type: 'BIT', length: bits.length }, 'pg').text).toBe(bits);
    });
 
    it.each(cases)('given as bytes, as MySQL does, are shown with the length of the column: %s', (bits) => {
       expect(formatCellValue(bytes(bits) as unknown as number[], 'BIT', bits.length)).toBe(bits);
-      expect(valueToSqlString({ val: bytes(bits), client: 'mysql', field: { type: 'BIT' } })).toMatch(new RegExp(`^b'0*${bits}'$`));
+      expect(literalsOf('mysql').ofColumn(bytes(bits), { type: 'BIT' })).toMatch(new RegExp(`^b'0*${bits}'$`));
    });
 
    it('of variable length are not filled up to the length of the column', () => {
       expect(formatCellValue('010', 'BIT VARYING', 8)).toBe('010');
-      expect(valueToSqlString({ val: '010', client: 'pg', field: { type: 'BIT VARYING' } })).toBe('b\'010\'');
+      expect(literalsOf('pg').ofColumn('010', { type: 'BIT VARYING' })).toBe('b\'010\'');
    });
 
    it('are read from the default of a column', () => {

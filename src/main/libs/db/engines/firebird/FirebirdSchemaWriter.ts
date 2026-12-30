@@ -1,8 +1,6 @@
 import { ConvertedIndex, ConvertedTable } from 'common/interfaces/conversion';
-import { exactDouble } from 'common/libs/exactDouble';
 
 import { SchemaWriter } from '../../core/SchemaWriter';
-import { binaryLiteral, textBlobLiteral } from './blobLiterals';
 import { dropReferencedTable } from './dropReferencedTable';
 
 export class FirebirdSchemaWriter extends SchemaWriter {
@@ -57,18 +55,6 @@ export class FirebirdSchemaWriter extends SchemaWriter {
       return index.type === 'UNIQUE' && !index.where
          ? `ALTER TABLE ${this._ref(table.name)} ADD CONSTRAINT ${this._id(index.name)} UNIQUE (${this._list(index.columns)})`
          : super._createIndex(table, index);
-   }
-
-   protected _text (value: string, isLong: boolean) {
-      return isLong ? textBlobLiteral(value, text => this._str(text)) : this._str(value);
-   }
-
-   protected _binary (value: Buffer, isLong: boolean) {
-      return binaryLiteral(value, isLong);
-   }
-
-   protected _double (value: string) {
-      return exactDouble(value);
    }
 
    protected _instant (value: string) {

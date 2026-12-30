@@ -69,8 +69,6 @@ export const customizations: Customizations = {
    conversion: firebirdConversion,
    // Settings
    elementsWrapper: '"',
-   stringsWrapper: '\'',
-   roundsDoubles: true,
    currentDefaults: {
       DATE: 'CURRENT_DATE',
       TIME: 'CURRENT_TIME',

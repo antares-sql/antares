@@ -149,7 +149,7 @@ for (const engine of getTestEngines()) {
             const id = i + 1;
             if (id % 7 === 0) return `(${id}, NULL, NULL, NULL, NULL, NULL)`;
             return `(${id}, ${client.dialect.quoteString(`naïve "${id}", it's`)}, ${id}.05, ${client.dialect.quoteString('1999-12-31')}, ` +
-               `${client.dialect.quoteString(`2024-05-01 10:30:${String(id % 60).padStart(2, '0')}`)}, ${client.dialect.blobLiteral(Buffer.from([0, id % 256, 255]))})`;
+               `${client.dialect.quoteString(`2024-05-01 10:30:${String(id % 60).padStart(2, '0')}`)}, ${client.dialect.literals.blob(Buffer.from([0, id % 256, 255]))})`;
          });
          const insert = `INSERT INTO ${table(TABLE)} (${names.map(q).join(', ')}) VALUES `;
          const statements = client.dialect.multiRowInsert

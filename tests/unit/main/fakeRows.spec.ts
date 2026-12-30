@@ -58,7 +58,7 @@ describe('toSqlRow', () => {
          m: null, s: 'O\'Hara', d: new Date(2024, 0, 2, 3, 4, 5, 6), n: 7
       }, () => Buffer.alloc(0));
 
-      expect(sql).toEqual({ m: 'NULL', s: '\'O\\\'Hara\'', d: '\'2024-01-02 03:04:05.006000\'', n: 7 });
+      expect(sql).toEqual({ m: 'NULL', s: '\'O\\\'Hara\'', d: '\'2024-01-02 03:04:05.006000\'', n: '7' });
    });
 });
 

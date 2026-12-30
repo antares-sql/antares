@@ -149,13 +149,8 @@ export interface Customizations {
    sequences?: boolean;
    // Misc
    elementsWrapper: string;
-   stringsWrapper: string;
-   /** Prefix of string literals (N for SQL Server Unicode strings) */
-   stringsPrefix?: string;
-   /** Binary literal of generated SQL: {hex} is the data in hexadecimal */
-   blobLiteral?: string;
-   /** The engine rounds while reading the digits of a double: see `doubleLiteral()` */
-   roundsDoubles?: boolean;
+   /** Backslash is an escape character in the texts. How values are written is in common/libs/sqlLiterals.ts */
+   backslashEscapes?: boolean;
    tableAdd?: boolean;
    tableSettings?: boolean;
    tableDuplicate?: boolean;

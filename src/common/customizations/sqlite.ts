@@ -28,7 +28,6 @@ export const customizations: Customizations = {
    triggers: true,
    // Settings
    elementsWrapper: '"',
-   stringsWrapper: '\'',
    currentDefaults: {
       DATE: 'CURRENT_DATE',
       TIME: 'CURRENT_TIME',

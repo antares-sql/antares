@@ -9,6 +9,7 @@ import * as path from 'path';
 import { Readable } from 'stream';
 import { afterAll, describe, expect, it } from 'vitest';
 
+import { MySQLDialect } from '../../../src/main/libs/db/engines/mysql/MySQLDialect';
 import MysqlExporter from '../../../src/main/libs/exporters/sql/MysqlExporter';
 
 const ROWS: [string, Record<string, unknown>[]][] = [
@@ -40,7 +41,7 @@ const connection = {
 const client = {
    host: 'localhost',
    serverVersion: { name: 'MySQL Community Server', number: '8.0.40' },
-   dialect: { blobLiteral: () => 'X\'\'' },
+   dialect: new MySQLDialect(),
    getSingleConnection: async () => connection,
    getTableColumns: async () => [{ name: 'id', type: 'INT' }, { name: 's', type: 'VARCHAR' }]
 };

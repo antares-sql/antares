@@ -1,5 +1,6 @@
 import * as antares from 'common/interfaces/antares';
 import * as exporter from 'common/interfaces/exporter';
+import { PLAIN_NUMBER } from 'common/libs/sqlLiterals';
 import * as pg from 'pg';
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore
@@ -9,7 +10,7 @@ import { PostgreSQLClient } from '../../clients/PostgreSQLClient';
 import { whileConnected } from '../../db/core/whileConnected';
 import { unqualifiedRoutine } from '../../db/engines/postgresql/PostgreSQLParsers';
 import { PostgreSQLTypes } from '../../db/engines/postgresql/PostgreSQLTypes';
-import { DataColumn, NUMERIC_LITERAL, SqlExporter, ValueFormatter } from './SqlExporter';
+import { DataColumn, SqlExporter, ValueFormatter } from './SqlExporter';
 
 interface ColumnInfo {
    name: string;
@@ -505,7 +506,7 @@ SET row_security = off;\n\n\n`;
 
       return value => {
          if (value === null) return 'NULL';
-         if (isPlain && (NUMERIC_LITERAL.test(value as string) || value === 'true' || value === 'false')) return value as string;
+         if (isPlain && (PLAIN_NUMBER.test(value as string) || value === 'true' || value === 'false')) return value as string;
          return this.quoteString(value as string);
       };
    }
@@ -759,10 +760,5 @@ SET row_security = off;\n\n\n`;
 
    async getRoutines () {
       return this._createRoutines('p.prokind = \'p\'');
-   }
-
-   /** Standard SQL string literal (the dump sets standard_conforming_strings = on) */
-   escapeAndQuote (val: string) {
-      return this.quoteString(val);
    }
 }

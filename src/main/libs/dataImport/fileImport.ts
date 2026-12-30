@@ -2,10 +2,11 @@ import customizations from 'common/customizations';
 import { BINARY, BIT, BLOB, BOOLEAN, DATE, DATETIME, FLOAT, LONG_TEXT, NUMBER, TEXT, TIME } from 'common/fieldTypes';
 import { FileImportParams, InsertRowsParams } from 'common/interfaces/tableApis';
 import { TaskProgress } from 'common/interfaces/tasks';
+import { PLAIN_NUMBER } from 'common/libs/sqlLiterals';
 import * as fs from 'fs';
 
 import { DatabaseClient, hasCapability, tableHasTransactions } from '../db/core/contracts';
-import { PLAIN_NUMBER, QueryDialect } from '../db/core/QueryDialect';
+import { QueryDialect } from '../db/core/QueryDialect';
 import { DataFileColumn } from '../db/engines/duckdb/DuckDBDataFiles';
 import { generateRowValues, loadForeignSamples, toSqlRow } from '../fakeRows';
 import { insertRows, refusedRow } from './blockInsert';
@@ -36,17 +37,18 @@ const FALSE = /^(?:false|f|0|no|n)$/i;
 export function fileValueSql (dialect: QueryDialect, type: string, value: string | null, hexBytes = false): string {
    if (value === null) return 'NULL';
    // Bytes of the file, in hexadecimal: as bytes into a binary column, as their hexadecimal text elsewhere
-   if (hexBytes) return [...BLOB, ...BINARY].includes(type) ? dialect.blobLiteral(Buffer.from(value, 'hex')) : dialect.quoteString(value);
+   if (hexBytes) return [...BLOB, ...BINARY].includes(type) ? dialect.literals.blob(Buffer.from(value, 'hex'), true) : dialect.quoteString(value);
    const text = value.trim();
 
    if ([...NUMBER, ...FLOAT].includes(type)) {
       if (PLAIN_NUMBER.test(text)) return dialect.numberLiteral(text, type);
       if (/^(?:true|false)$/i.test(text)) return /^true$/i.test(text) ? '1' : '0'; // Booleans of the engines without them
-      return dialect.numberTextLiteral(value);
+      return dialect.literals.numberText(value);
    }
-   if (BOOLEAN.includes(type) && (TRUE.test(text) || FALSE.test(text))) return dialect.booleanLiteral(TRUE.test(text));
-   if (BIT.includes(type) && /^[01]+$/.test(text)) return dialect.bitLiteral(text);
-   if ([...DATE, ...DATETIME, ...TIME].includes(type)) return dialect.dateTimeLiteral(value);
+   if (BOOLEAN.includes(type) && (TRUE.test(text) || FALSE.test(text))) return dialect.literals.boolean(TRUE.test(text));
+   if (BIT.includes(type) && /^[01]+$/.test(text)) return dialect.literals.bits(text);
+   if ([...DATE, ...DATETIME, ...TIME].includes(type)) return dialect.literals.dateTime(value, type);
+   if (LONG_TEXT.includes(type)) return dialect.literals.longText(value);
    return dialect.quoteString(value);
 }
 

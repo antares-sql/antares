@@ -1,13 +1,9 @@
-import { DOUBLE } from 'common/fieldTypes';
 import * as antares from 'common/interfaces/antares';
-import { doubleLiteral } from 'common/libs/exactDouble';
+import { PLAIN_NUMBER, SqlLiterals } from 'common/libs/sqlLiterals';
 
 /** A clause passed to the builder: raw string/number, array of raw strings or `{ column: 'expression' }` object */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Clause = string | number | string[] | Record<string, any>;
-
-/** A number as every engine reads it, without quotes */
-export const PLAIN_NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
 
 export interface ColumnRef {
    schema: string;
@@ -37,65 +33,28 @@ export abstract class QueryDialect {
    /** Quotes a table/schema/column name */
    abstract quoteIdentifier (name: string): string;
 
-   // Literals
+   /** How the engine writes the values: the same ones used by the window */
+   abstract readonly literals: SqlLiterals;
 
-   /** SQL string literal (standard SQL: single quotes, quotes doubled) */
    quoteString (value: string): string {
-      return `'${value.replaceAll('\'', '\'\'')}'`;
-   }
-
-   /** Date/time string literal */
-   dateTimeLiteral (value: string): string {
-      return this.quoteString(value);
-   }
-
-   /** Digits for an approximate column, see `doubleLiteral()` of common/libs/exactDouble.ts */
-   doubleLiteral (text: string): string {
-      return doubleLiteral(text);
+      return this.literals.string(value);
    }
 
    /** Equality condition on a number read from a row, appended to the column name. Its type is not known */
    numberEquals (value: number | bigint): string {
-      const texts = [...new Set([String(value), typeof value === 'number' ? this.doubleLiteral(String(value)) : String(value)])];
+      const texts = [...new Set([String(value), typeof value === 'number' ? this.literals.double(String(value)) : String(value)])];
       return texts.length > 1 ? `IN (${texts.join(', ')})` : `= ${texts[0]}`;
    }
 
    /**
-    * Value of a numeric column of the given type: never run as SQL when it's not a number. The server knows the other ones it accepts
-    * (NaN, Infinity, an amount with its currency)
+    * Value given for a numeric column of the given type: never run as SQL when it's not a number. The server knows the other ones it
+    * accepts (NaN, Infinity, an amount with its currency)
     */
    numberLiteral (value: string, type?: string): string {
       const text = value.trim();
-      if (PLAIN_NUMBER.test(text)) return DOUBLE.includes(type) ? this.doubleLiteral(text) : text;
+      if (PLAIN_NUMBER.test(text)) return this.literals.number(text, type);
       if (!text || !this.refusesInvalidNumbers) throw new Error(`Invalid number: ${text || '(empty)'}`);
-      return this.numberTextLiteral(value);
-   }
-
-   /** What is not a plain number, in a numeric column */
-   numberTextLiteral (value: string): string {
-      return this.quoteString(value);
-   }
-
-   /** Binary literal */
-   blobLiteral (data: Buffer): string {
-      return `X'${data.toString('hex')}'`;
-   }
-
-   /** Bit string literal, e.g. b'0101' */
-   bitLiteral (bits: string): string {
-      if (!/^[01]*$/.test(bits))
-         throw new Error(`Invalid bit value: ${bits}`);
-      return `b'${bits}'`;
-   }
-
-   /** Vector from its text, e.g. [1,2.5,3] (converted implicitly where the engine allows it) */
-   vectorLiteral (text: string): string {
-      return this.quoteString(text);
-   }
-
-   /** Boolean value as received from the UI ('true' / 'false' / boolean) */
-   booleanLiteral (value: string | boolean): string {
-      return String(value);
+      return this.literals.numberText(value);
    }
 
    /** First `length` characters of a text expression */

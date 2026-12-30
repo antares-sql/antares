@@ -91,7 +91,7 @@ export function previewRowUpdates (client: DatabaseClient, params: TableRowsUpda
       const marker = (index: number) => Buffer.from(`antares-file-${index}`);
       let sql = rowUpdate(client, params, row, path => marker(files.push(path) - 1)).query.toSQL();
       files.forEach((path, index) => {
-         sql = sql.replace(client.dialect.blobLiteral(marker(index)), () => `/* ${path.replaceAll('*/', '* /')} */`);
+         sql = sql.replace(client.dialect.literals.blob(marker(index), true), () => `/* ${path.replaceAll('*/', '* /')} */`);
       });
       return `${sql.trim()};`;
    });

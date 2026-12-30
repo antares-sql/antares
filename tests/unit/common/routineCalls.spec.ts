@@ -58,7 +58,7 @@ describe('formatRoutineArgument', () => {
 
    it('quotes strings as string literals of the engine', () => {
       expect(formatRoutineArgument('pg', 'TEXT', 'it\'s')).toBe('\'it\'\'s\'');
-      expect(formatRoutineArgument('mysql', 'VARCHAR', 'it\'s')).toBe('"it\\\'s"');
+      expect(formatRoutineArgument('mysql', 'VARCHAR', 'it\'s')).toBe('\'it\\\'s\'');
       // Firebird/SQLite: double quotes would be an identifier
       expect(formatRoutineArgument('firebird', 'VARCHAR', 'a')).toBe('\'a\'');
    });

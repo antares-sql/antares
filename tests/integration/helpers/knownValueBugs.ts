@@ -27,8 +27,6 @@ export const knownValueBugs: Partial<Record<EngineName, Record<string, ValueBug>
       'JSONB[] ARRAY[\'{"id": 76561198012345679, "n": 0.12345678901234567890}\', NULL, \'"a"\']::jsonb[]': { refused: ['csv', 'json', 'parquet'] },
       'REAL 0.1': { refused: ['find'] },
       'TIME WITH TIME ZONE \'10:30:00.123456+05:30\'': { changed: ['parquet'] },
-      'DATE \'infinity\'': { refused: ['sql', 'grid'] },
-      'DATE \'0044-03-15 BC\'': { refused: ['sql', 'grid'] },
       'BIGINT[] ARRAY[9223372036854775807]': { refused: ['csv', 'json', 'parquet'] },
       'NUMERIC(30,10)[] ARRAY[12345678901234567890.0123456789]': { refused: ['csv', 'json', 'parquet'] },
       'DOUBLE PRECISION[] ARRAY[0.1234567890123456]': { refused: ['csv', 'json', 'parquet'] },

@@ -140,7 +140,7 @@ BEGIN TRANSACTION;`;
 
       if (value instanceof InvalidText) return `CAST(X'${value.stored.toString('hex').toUpperCase()}' AS TEXT)`;
 
-      return this.formatValue(value, v => this.quoteString(v), data => `X'${data.toString('hex').toUpperCase()}'`);
+      return this._client.dialect.literals.of(value);
    }
 
    async * streamRows (tableName: string, columns: DataColumn[]): AsyncIterable<unknown[]> {

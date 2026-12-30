@@ -74,7 +74,6 @@ export const customizations: Customizations = {
    },
    // Misc
    elementsWrapper: '"',
-   stringsWrapper: '\'',
    currentDefaults: {
       DATE: 'CURRENT_TIMESTAMP',
       TIME: 'CURRENT_TIMESTAMP',
@@ -83,9 +82,6 @@ export const customizations: Customizations = {
       SMALLDATETIME: 'CURRENT_TIMESTAMP',
       DATETIMEOFFSET: 'CURRENT_TIMESTAMP'
    },
-   stringsPrefix: 'N',
-   blobLiteral: '0x{hex}',
-   roundsDoubles: true,
    tableAdd: true,
    dataImport: DATA_FILE_TYPES,
    parquetExport: true,

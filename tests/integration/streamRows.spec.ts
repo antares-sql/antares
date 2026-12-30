@@ -52,7 +52,7 @@ for (const engine of getTestEngines()) {
                `${id}.25`,
                client.dialect.quoteString('2020-01-15'),
                client.dialect.quoteString('2024-05-01 10:30:00'),
-               client.dialect.blobLiteral(Buffer.from([0, id % 256, 255]))
+               client.dialect.literals.blob(Buffer.from([0, id % 256, 255]))
             ];
             return `(${id}, ${literals.join(', ')})`;
          });

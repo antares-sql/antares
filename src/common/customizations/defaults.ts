@@ -43,9 +43,6 @@ export const defaults: Customizations = {
    sequences: false,
    // Misc
    elementsWrapper: '',
-   stringsWrapper: '"',
-   stringsPrefix: '',
-   blobLiteral: 'X\'{hex}\'',
    tableAdd: false,
    tableTruncateDisableFKCheck: false,
    tableDdl: false,

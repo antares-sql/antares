@@ -2,6 +2,7 @@ import { ClientCode } from 'common/interfaces/antares';
 import { ConvertedCheck, ConvertedColumn, ConvertedForeign, ConvertedIndex, ConvertedTable, TargetDefault } from 'common/interfaces/conversion';
 import { ConversionRules } from 'common/interfaces/customizations';
 import { parseType } from 'common/libs/conversion/convertSchema';
+import { exactDouble } from 'common/libs/exactDouble';
 
 import { CopyValue, isInvalid } from '../../dataCopy/values';
 import { QueryDialect } from './QueryDialect';
@@ -123,7 +124,7 @@ export abstract class SchemaWriter {
    protected _default (value: TargetDefault): string {
       switch (value.kind) {
          case 'string': return this._str(value.value);
-         case 'boolean': return this._options.dialect.booleanLiteral(value.value);
+         case 'boolean': return this._options.dialect.literals.boolean(value.value);
          default: return value.value;
       }
    }
@@ -259,18 +260,16 @@ export abstract class SchemaWriter {
 
    // Values
 
-   protected _text (value: string, isLong: boolean): string; // eslint-disable-line @typescript-eslint/no-unused-vars
-   protected _text (value: string): string {
-      return this._str(value);
+   protected _text (value: string, isLong: boolean): string {
+      return isLong ? this._options.dialect.literals.longText(value) : this._str(value);
    }
 
-   protected _binary (value: Buffer, isLong: boolean): string; // eslint-disable-line @typescript-eslint/no-unused-vars
-   protected _binary (value: Buffer): string {
-      return this._options.dialect.blobLiteral(value);
+   private _binary (value: Buffer, isLong: boolean): string {
+      return this._options.dialect.literals.blob(value, isLong);
    }
 
    protected _boolean (value: boolean): string {
-      return this._options.dialect.booleanLiteral(value);
+      return this._options.dialect.literals.boolean(value);
    }
 
    /** Quoted: as numbers, the ones of many rows would get a common type and lose digits */
@@ -278,17 +277,18 @@ export abstract class SchemaWriter {
       return this._str(value);
    }
 
-   /** Digits of a double. Overridden with `exactDouble` where the engine rounds the ones it reads */
-   protected _double (value: string): string {
+   /** Digits of a double: always with an exponent, for the numbers of many rows to have the type of the column */
+   private _double (value: string): string {
+      if (this._options.dialect.literals.roundsDoubles) return exactDouble(value);
       return /e/i.test(value) ? value : `${value}e0`;
    }
 
    protected _instant (value: string): string {
-      return this._str(`${value}+00:00`);
+      return this._date(`${value}+00:00`);
    }
 
-   protected _date (value: string): string {
-      return this._str(value);
+   private _date (value: string): string {
+      return this._options.dialect.literals.dateTime(value);
    }
 
    /** Digits of a fraction the type has no place for: some engines round them, others refuse them */

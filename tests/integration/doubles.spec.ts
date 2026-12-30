@@ -2,7 +2,7 @@
 import customizations from 'common/customizations';
 import { ConvertedColumn } from 'common/interfaces/conversion';
 import { numberToPlainString } from 'common/libs/plainNumber';
-import { valueToSqlString } from 'common/libs/sqlUtils';
+import { literalsOf } from 'common/libs/sqlLiterals';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -118,7 +118,7 @@ describe.each(getTestEngines())('doubles of $name', testEngine => {
    it.each([
       ['typed in a cell', (dialect, text) => formatValue(dialect, TYPES[name], text, { readFile: null }).sql],
       ['imported from a file', (dialect, text) => fileValueSql(dialect, TYPES[name], text)],
-      ['copied as SQL', (_, text) => valueToSqlString({ val: Number(text), client: name, field: { type: TYPES[name] } })]
+      ['copied as SQL', (_, text) => literalsOf(name).ofColumn(Number(text), { type: TYPES[name] })]
    ] as [string, (dialect: QueryDialect, text: string) => string][])('are the same when %s', async (_, write) => {
       const { client, schema } = place;
       const { dialect } = client;
@@ -130,13 +130,37 @@ describe.each(getTestEngines())('doubles of $name', testEngine => {
       const texts = values.flatMap(value => [String(value), numberToPlainString(value)]);
       const refused: string[] = [];
       for (let from = 0; from < texts.length; from += 100) {
-         const statements = texts.slice(from, from + 100).map((text, i) => `INSERT INTO ${ref} (${id('id')}, ${id('d')}) VALUES (${from + i}, ${write(dialect, text)})`);
-         for (const statement of dialect.statementBlocks(statements))
+         // One INSERT for many rows: the numbers of a column can get a common type, with no room for all their digits
+         const rows = texts.slice(from, from + 100).map((text, i) => `(${from + i}, ${write(dialect, text)})`);
+         const insert = (some: string[]) => `INSERT INTO ${ref} (${id('id')}, ${id('d')}) VALUES ${some.join(', ')}`;
+         for (const statement of dialect.multiRowInsert ? [insert(rows)] : dialect.statementBlocks(rows.map(row => insert([row]))))
             await client.raw(statement, { split: false }).catch((err: Error) => refused.push(`${statement.slice(0, 200)}: ${err.message}`));
       }
       const { rows } = await client.raw(`SELECT ${id('id')}, ${id('d')} FROM ${ref}`, { split: false });
       const wrong = rows.filter(({ id, d }: { id: number; d: unknown }) => Number(d) !== values[Math.floor(id / 2)]).map(({ id, d }: { id: number; d: unknown }) => `${texts[id].slice(0, 40)} -> ${d}`);
       expect({ rows: rows.length, wrongs: wrong.length, wrong: wrong.slice(0, 10), refused: refused.slice(0, 3) }).toEqual({ rows: texts.length, wrongs: 0, wrong: [], refused: [] });
+   });
+
+   // No exponent in the whole INSERT: as decimals of one type, SQL Server and DuckDB have no place for all the digits
+   it.each([
+      ['typed in a cell', (dialect, text) => formatValue(dialect, TYPES[name], text, { readFile: null }).sql],
+      ['imported from a file', (dialect, text) => fileValueSql(dialect, TYPES[name], text)],
+      ['copied as SQL', (_, text) => literalsOf(name).ofColumn(Number(text), { type: TYPES[name] })]
+   ] as [string, (dialect: QueryDialect, text: string) => string][])('large and small ones are the same in one INSERT when %s', async (_, write) => {
+      const { client, schema } = place;
+      const { dialect } = client;
+      const id = (text: string) => dialect.quoteIdentifier(text);
+      const ref = `${name === 'firebird' ? '' : `${id(schema)}.`}${id('mixed')}`;
+      await client.raw(`DROP TABLE ${ref}`, { split: false }).catch((): null => null);
+      await client.raw(`CREATE TABLE ${ref} (${id('id')} INT NOT NULL PRIMARY KEY, ${id('d')} ${TYPES[name]})`, { split: false });
+
+      const texts = ['100000000000000000000', '0.000001234567890123456', '-0.1234567890123456', '5', '1234567.890123456'];
+      const rows = texts.map((text, i) => `(${i}, ${write(dialect, text)})`);
+      const insert = (some: string[]) => `INSERT INTO ${ref} (${id('id')}, ${id('d')}) VALUES ${some.join(', ')}`;
+      for (const statement of dialect.multiRowInsert ? [insert(rows)] : dialect.statementBlocks(rows.map(row => insert([row]))))
+         await client.raw(statement, { split: false });
+      const { rows: read } = await client.raw(`SELECT ${id('d')} FROM ${ref} ORDER BY ${id('id')}`, { split: false });
+      expect(read.map(({ d }: { d: unknown }) => Number(d))).toEqual(texts.map(Number));
    });
 
    it.runIf(name === 'pg')('keep the short form of the reals', async () => {

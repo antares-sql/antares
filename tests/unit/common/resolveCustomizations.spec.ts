@@ -28,7 +28,6 @@ describe('filterDataTypes', () => {
 describe('applyVersion', () => {
    const base: Customizations = {
       elementsWrapper: '"',
-      stringsWrapper: '\'',
       tableCheck: true,
       routines: false,
       dataTypes: catalog,
@@ -217,7 +216,7 @@ const STATIC_KEYS = [
    'fileConnection', 'readOnlyMode', 'showTableSizeOption', 'singleConnectionMode', 'sshConnection', 'sslConnection',
    'connectionIcon', 'preview',
    // common/libs/sqlUtils, routineCalls, renderer/libs/tableFilters, WorkspaceTabTableFilters
-   'stringsWrapper', 'stringsPrefix', 'blobLiteral', 'elementsWrapper', 'procedureCall', 'functionCall', 'operators',
+   'elementsWrapper', 'procedureCall', 'functionCall', 'operators',
    // ModalHistory, ScratchpadNote
    'sqlDialect',
    // Resolved before the overrides are applied

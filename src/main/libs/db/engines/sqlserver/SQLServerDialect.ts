@@ -1,5 +1,5 @@
 import * as antares from 'common/interfaces/antares';
-import { doubleLiteral } from 'common/libs/exactDouble';
+import { literalsOf } from 'common/libs/sqlLiterals';
 
 import { QueryDialect } from '../../core/QueryDialect';
 
@@ -11,36 +11,11 @@ const MAX_INSERT_ROWS = 1000;
  * TOP (n) instead of LIMIT and OFFSET ... FETCH for pages (which requires an ORDER BY).
  */
 export class SQLServerDialect extends QueryDialect {
+   readonly literals = literalsOf('mssql');
    protected readonly refusesInvalidNumbers = false; // A sign alone is 0
 
    quoteIdentifier (name: string) {
       return `[${name.replaceAll(']', ']]')}]`;
-   }
-
-   /** N'...': plain literals are converted to the database code page and lose non-Latin characters */
-   quoteString (value: string) {
-      return `N'${value.replaceAll('\'', '\'\'')}'`;
-   }
-
-   doubleLiteral (text: string) {
-      return doubleLiteral(text, true);
-   }
-
-   blobLiteral (data: Buffer) {
-      return `0x${data.toString('hex')}`;
-   }
-
-   /** BIT columns hold 0/1 (the UI may send a bit string or a boolean) */
-   bitLiteral (bits: string) {
-      if (bits === 'true' || bits === 'false')
-         return bits === 'true' ? '1' : '0';
-      if (!/^[01]+$/.test(bits))
-         throw new Error(`Invalid bit value: ${bits}`);
-      return /1/.test(bits) ? '1' : '0';
-   }
-
-   booleanLiteral (value: string | boolean) {
-      return String(value) === 'true' || String(value) === '1' ? '1' : '0';
    }
 
    protected whereClauses (clauses: string[]) {

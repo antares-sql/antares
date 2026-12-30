@@ -1,13 +1,11 @@
 import { isUtf8 } from 'buffer';
 import * as exporter from 'common/interfaces/exporter';
-import { doubleLiteral } from 'common/libs/exactDouble';
 import * as firebird from 'node-firebird';
 
 import { FirebirdSQLClient } from '../../clients/FirebirdSQLClient';
-import { binaryLiteral, textBlobLiteral } from '../../db/engines/firebird/blobLiterals';
 import { dropReferencedTable } from '../../db/engines/firebird/dropReferencedTable';
 import { BLOB_TYPE, FIELD_TYPE_COLUMNS, FieldType, INTEGER_TYPES, triggerEvent, typeSql } from '../../db/engines/firebird/fieldTypes';
-import { DataColumn, NUMERIC_LITERAL, SqlExporter, ValueFormatter } from './SqlExporter';
+import { DataColumn, SqlExporter, ValueFormatter } from './SqlExporter';
 
 interface ColumnInfo extends FieldType {
    name: string;
@@ -494,26 +492,26 @@ END`]);
       const isUnknownText = column.charset === 'NONE' && (isTextBlob || TEXT_TYPES.includes(column.type));
       const isBinary = column.charset === 'OCTETS' && TEXT_TYPES.includes(column.type);
 
-      return value => {
-         if (value === null || value === undefined) return 'NULL';
+      const { literals } = this._client.dialect;
 
-         if (isNumber && typeof value === 'string' && NUMERIC_LITERAL.test(value)) return value;
+      return value => {
+         if (isNumber && typeof value === 'string') return literals.number(value);
 
          if (Buffer.isBuffer(value) && (isBinary || (isBlob && !isTextBlob)))
-            return binaryLiteral(value, isBlob);
+            return literals.blob(value, isBlob);
 
          if (isUnknownText && Buffer.isBuffer(value) && !isUtf8(value))
-            return binaryLiteral(value, isBlob);
+            return literals.blob(value, isBlob);
 
          if ((isTextBlob || isUnknownText) && Buffer.isBuffer(value))
             value = value.toString('utf8');
 
          if (typeof value === 'string')
-            return isBlob ? textBlobLiteral(value, text => this.quoteString(text)) : this.quoteString(value);
+            return isBlob ? literals.longText(value) : this.quoteString(value);
 
-         if (typeof value === 'number') return doubleLiteral(String(value), true);
+         if (typeof value === 'number') return literals.double(String(value));
 
-         return this.formatValue(value, v => this.quoteString(v), data => binaryLiteral(data, isBlob));
+         return literals.of(value);
       };
    }
 

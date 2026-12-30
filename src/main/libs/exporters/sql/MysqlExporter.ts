@@ -6,7 +6,7 @@ import { MySQLClient } from '../../clients/MySQLClient';
 import { whileConnected } from '../../db/core/whileConnected';
 import { MySQLField, readDouble } from '../../db/engines/mysql/MySQLValues';
 import { portableCollations, portableConditionalComments, portableSqlMode, stripDefiner } from './mysqlCompat';
-import { DataColumn, NUMERIC_LITERAL, SqlExporter, ValueFormatter } from './SqlExporter';
+import { DataColumn, SqlExporter, ValueFormatter } from './SqlExporter';
 
 const NUMERIC_TYPES = new Set([...NUMBER, ...FLOAT]);
 /** SQL mode set by the dump header: restored after each object created with its own mode */
@@ -35,20 +35,6 @@ const typeCast = (field: MySQLField, next: () => unknown) => {
       default:
          return next();
    }
-};
-
-// eslint-disable-next-line no-control-regex
-const CHARS_TO_ESCAPE = /[\0\b\t\n\r\x1a"'\\]/g;
-const CHARS_ESCAPE_MAP: Record<string, string> = {
-   '\0': '\\0',
-   '\b': '\\b',
-   '\t': '\\t',
-   '\n': '\\n',
-   '\r': '\\r',
-   '\x1a': '\\Z',
-   '"': '\\"',
-   '\'': '\\\'',
-   '\\': '\\\\'
 };
 
 export default class MysqlExporter extends SqlExporter {
@@ -214,22 +200,18 @@ ${footer}
    }
 
    private _formatter (type: string): ValueFormatter {
-      const quote = (value: string) => this.escapeAndQuote(value);
-      const blob = (data: Buffer) => this._client.dialect.blobLiteral(data);
+      const { literals } = this._client.dialect;
 
       if (type === 'BIT') {
          return value => value instanceof Uint8Array
-            ? `b'${Array.from(value, byte => byte.toString(2).padStart(8, '0')).join('')}'`
-            : this.formatValue(value, quote, blob);
+            ? literals.bits(Array.from(value, byte => byte.toString(2).padStart(8, '0')).join(''))
+            : literals.of(value);
       }
 
-      if (NUMERIC_TYPES.has(type)) {
-         return value => typeof value === 'string' && NUMERIC_LITERAL.test(value)
-            ? value
-            : this.formatValue(value, quote, blob);
-      }
+      if (NUMERIC_TYPES.has(type))
+         return value => typeof value === 'string' ? literals.number(value, type) : literals.of(value);
 
-      return value => this.formatValue(value, quote, blob);
+      return value => literals.of(value);
    }
 
    async * streamRows (tableName: string, columns: DataColumn[]): AsyncIterable<unknown[]> {
@@ -471,6 +453,6 @@ ${footer}
 
    /** MySQL string literal (backslash escapes) */
    escapeAndQuote (val: string) {
-      return `'${val.replace(CHARS_TO_ESCAPE, char => CHARS_ESCAPE_MAP[char])}'`;
+      return this._client.dialect.quoteString(val);
    }
 }

@@ -1,5 +1,5 @@
 import * as antares from 'common/interfaces/antares';
-import { doubleLiteral } from 'common/libs/exactDouble';
+import { literalsOf } from 'common/libs/sqlLiterals';
 
 import { QueryDialect } from '../../core/QueryDialect';
 
@@ -8,17 +8,10 @@ import { QueryDialect } from '../../core/QueryDialect';
  * and has no multi-row INSERT ... VALUES.
  */
 export class FirebirdDialect extends QueryDialect {
+   readonly literals = literalsOf('firebird');
+
    quoteIdentifier (name: string) {
       return `"${name.replaceAll('"', '""')}"`;
-   }
-
-   doubleLiteral (text: string) {
-      return doubleLiteral(text, true);
-   }
-
-   dateTimeLiteral (value: string) {
-      const precisionLimitedValue = value.replace(/(\d{2}:\d{2}:\d{2}\.)(\d{4})\d+/, '$1$2');
-      return this.quoteString(precisionLimitedValue);
    }
 
    protected tableRef (query: antares.QueryBuilderObject) {

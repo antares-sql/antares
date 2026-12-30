@@ -12,7 +12,7 @@ const fields = [
 describe('filterRowToSql', () => {
    it('escapes quotes in string values (MySQL)', () => {
       expect(filterRowToSql(newFilterRow('name', '=', 'O\'Brien "x"'), 'VARCHAR', 'mysql'))
-         .toBe('`name` = "O\\\'Brien \\"x\\""');
+         .toBe('`name` = \'O\\\'Brien "x"\'');
    });
 
    it('doubles quotes in string values (PostgreSQL)', () => {

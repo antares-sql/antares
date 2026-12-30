@@ -117,12 +117,10 @@ export function toSqlRow (
 
       if (isManual(params.row[key]) || isForeign(params.row[key])) // Typed values (existing foreign keys too)
          row[key] = formatValue(dialect, type, value, { readFile }).sql;
-      else if (typeof value === 'string')
-         row[key] = dialect.quoteString(value);
-      else if ([...DATE, ...DATETIME].includes(type))
-         row[key] = `'${formatDateTime(value as Date | number, 'YYYY-MM-DD HH:mm:ss.SSSSSS')}'`;
+      else if (typeof value !== 'string' && [...DATE, ...DATETIME].includes(type))
+         row[key] = dialect.literals.dateTime(formatDateTime(value as Date | number, 'YYYY-MM-DD HH:mm:ss.SSSSSS'), type);
       else
-         row[key] = value as number | boolean;
+         row[key] = dialect.literals.of(value);
    }
 
    return row;

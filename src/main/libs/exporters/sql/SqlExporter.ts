@@ -14,9 +14,6 @@ export interface DataColumn {
    format: ValueFormatter;
 }
 
-/** Plain numbers can be written without quotes */
-export const NUMERIC_LITERAL = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
-
 /** What ends a comment for at least one engine */
 export const LINE_BREAK = /\r\n|[\r\n\u2028\u2029]/;
 
@@ -315,30 +312,6 @@ export abstract class SqlExporter extends BaseExporter {
    // eslint-disable-next-line @typescript-eslint/no-unused-vars
    getAfterTableData (_tableName: string) {
       return '';
-   }
-
-   /**
-    * Generic literal of a value, by its JavaScript type. Strings are written as read: dates and times
-    * keep the server format, precision and time zone.
-    */
-   formatValue (value: unknown, quoteString: (value: string) => string, blobLiteral: (data: Buffer) => string): string {
-      if (value === null || value === undefined) return 'NULL';
-
-      switch (typeof value) {
-         case 'string':
-            return quoteString(value);
-         case 'number':
-            return Number.isFinite(value) ? String(value) : quoteString(String(value));
-         case 'bigint':
-            return String(value);
-         case 'boolean':
-            return value ? 'TRUE' : 'FALSE';
-      }
-
-      if (value instanceof Uint8Array) return blobLiteral(Buffer.from(value.buffer, value.byteOffset, value.byteLength));
-      if (value instanceof Date) return quoteString(formatDateTime(value, 'YYYY-MM-DD HH:mm:ss.SSS'));
-
-      return quoteString(JSON.stringify(value));
    }
 
    /** Names can have any line break: the rest of the line would be run */

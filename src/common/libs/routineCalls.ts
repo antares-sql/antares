@@ -1,8 +1,7 @@
 import customizations from 'common/customizations';
 import { FLOAT, NUMBER } from 'common/fieldTypes';
 import { ClientCode, FunctionParam } from 'common/interfaces/antares';
-
-import { escapeAndQuote } from './sqlUtils';
+import { literalsOf } from 'common/libs/sqlLiterals';
 
 /** Fills a call template ({schema}, {name}, {params}) from customizations */
 const fill = (template: string, name: string, params: string[], schema = '') => template
@@ -26,7 +25,7 @@ const isNumeric = (type: string | null, value: string) => type
 
 /** A routine argument typed by the user: numbers as they are, anything else as a quoted string literal */
 export const formatRoutineArgument = (client: ClientCode, type: string | null, value: string) =>
-   isNumeric(type, String(value)) ? value : escapeAndQuote(String(value), client);
+   isNumeric(type, String(value)) ? value : literalsOf(client).string(String(value));
 
 /**
  * Arguments of a call. `values` has the ones typed by the user, in the order of the parameters: the others are left

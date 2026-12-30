@@ -1,5 +1,5 @@
 import { formatRows } from 'common/libs/exportRows';
-import { valueToSqlString } from 'common/libs/sqlUtils';
+import { literalsOf } from 'common/libs/sqlLiterals';
 import * as pg from 'pg';
 import { describe, expect, it } from 'vitest';
 
@@ -25,7 +25,7 @@ const quoted = (text: string) => `'${text.replaceAll('\'', '\'\'')}'`;
 describe('PostgreSQL arrays', () => {
    it.each(cases)('are written as PostgreSQL reads them: %s', (_, value, text) => {
       // From the grid, that knows the column, and from the export of all the rows, that has only the type of the result
-      expect(valueToSqlString({ val: value, client: 'pg', field: { type: 'ARRAY', isArray: true } })).toBe(quoted(text));
+      expect(literalsOf('pg').ofColumn(value, { type: 'ARRAY', isArray: true })).toBe(quoted(text));
       expect(formatRows({ type: 'sql', content: [{ a: value }], table: 't', client: 'pg', fields: { a: { type: 'text', datePrecision: undefined } } }))
          .toBe(`INSERT INTO "t" ("a") VALUES (${quoted(text)});`);
       expect(columnValues([value], 'sql', { type: 'ARRAY' }, 'pg').text).toBe(quoted(text));
@@ -33,11 +33,11 @@ describe('PostgreSQL arrays', () => {
    });
 
    it('of types the driver does not know stay as the server writes them', () => {
-      expect(valueToSqlString({ val: '{"[x]",it\'s}', client: 'pg', field: { type: 'ARRAY', isArray: true } })).toBe('\'{"[x]",it\'\'s}\'');
+      expect(literalsOf('pg').ofColumn('{"[x]",it\'s}', { type: 'ARRAY', isArray: true })).toBe('\'{"[x]",it\'\'s}\'');
    });
 
    it('in a JSON column are JSON', () => {
-      expect(valueToSqlString({ val: [1, 'a'], client: 'pg', field: { type: 'JSONB' } })).toBe('\'[1,"a"]\'');
+      expect(literalsOf('pg').ofColumn([1, 'a'], { type: 'JSONB' })).toBe('\'[1,"a"]\'');
    });
 
    it('keep the decimals and dates of the server', () => {

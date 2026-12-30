@@ -1,8 +1,7 @@
-import { BINARY, BIT, BLOB, FLOAT, NUMBER, SPATIAL, STRUCTURED_TEXT } from 'common/fieldTypes';
+import { BINARY, BIT, BLOB, FLOAT, NUMBER, SPATIAL } from 'common/fieldTypes';
 import { ClientCode } from 'common/interfaces/antares';
-import { pgArrayText } from 'common/libs/pgArrays';
 import { plainNumber } from 'common/libs/plainNumber';
-import { escapeAndQuote, numberToSql, valueToSqlString } from 'common/libs/sqlUtils';
+import { literalsOf } from 'common/libs/sqlLiterals';
 
 import { formatCellValue } from './cellText';
 
@@ -23,10 +22,8 @@ export const canCopyValues = (type = '', values: unknown[]) => {
 };
 
 const sqlLiteral = (value: unknown, field: ColumnField, client: ClientCode): string => {
-   if ([...NUMBER, ...FLOAT].includes(field.type.toUpperCase()) && ['number', 'bigint', 'string'].includes(typeof value))
-      return numberToSql(typeof value === 'number' ? plainNumber(value) : value, client, field.type);
-   if (Array.isArray(value) && !STRUCTURED_TEXT.includes(field.type.toUpperCase())) return escapeAndQuote(pgArrayText(value), client);
-   return String(plainNumber(valueToSqlString({ val: value, client, field })));
+   const isNumeric = [...NUMBER, ...FLOAT].includes(field.type.toUpperCase());
+   return literalsOf(client).ofColumn(isNumeric ? plainNumber(value) : value, field);
 };
 
 /** The values of a column as text, and how many they are */

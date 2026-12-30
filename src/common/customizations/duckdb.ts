@@ -82,7 +82,6 @@ export const customizations: Customizations = {
    exportByChunks: true,
    // Misc
    elementsWrapper: '"',
-   stringsWrapper: '\'',
    currentDefaults: {
       DATE: 'current_date',
       TIME: 'current_localtime()',

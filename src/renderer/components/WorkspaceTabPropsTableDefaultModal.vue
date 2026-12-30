@@ -161,8 +161,7 @@ const props = defineProps({
 
 const emit = defineEmits(['confirm', 'hide']);
 
-// As escapeAndQuote(): servers with double-quoted strings (MySQL, MariaDB) read backslashes as escapes
-const backslashEscapes = props.customizations.stringsWrapper === '"';
+const backslashEscapes = !!props.customizations.backslashEscapes;
 
 // Built on every opening: closing without confirming drops the changes
 const draft: Ref<DefaultDraft> = ref(draftFromField(props.field, props.storages, backslashEscapes));

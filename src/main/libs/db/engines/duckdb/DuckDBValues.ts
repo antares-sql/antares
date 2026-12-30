@@ -1,5 +1,5 @@
 import type { DuckDBType, DuckDBValue } from '@duckdb/node-api';
-import { quoteWithNul } from 'common/libs/quoteWithNul';
+import { literalsOf } from 'common/libs/sqlLiterals';
 
 /**
  * Type ids of DuckDBTypeId used here. Copied: importing the enum would load the native library (60+ MB)
@@ -112,7 +112,8 @@ export function convertValue (value: DuckDBValue, typeId: number): unknown {
    return valueText(value);
 }
 
-const quote = (text: string) => quoteWithNul(text, 'chr(0)');
+const literals = literalsOf('duckdb');
+const quote = (text: string) => literals.string(text);
 
 /**
  * SQL literal that gives back the same value when inserted in a column of its type (SQL dumps).
@@ -138,7 +139,7 @@ export function valueLiteral (value: DuckDBValue, isNested = false): string {
    const nested = value as unknown as Record<string, unknown>;
 
    if (nested.bytes instanceof Uint8Array)
-      return `X'${Buffer.from(nested.bytes).toString('hex').toUpperCase()}'`;
+      return literals.blob(Buffer.from(nested.bytes));
 
    if (Array.isArray(nested.items)) // LIST, ARRAY
       return `[${(nested.items as DuckDBValue[]).map(item => valueLiteral(item, true)).join(', ')}]`;

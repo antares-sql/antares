@@ -10,7 +10,7 @@ import { canSeePolicies, readPolicies } from '../../db/engines/sqlserver/securit
 import { SQLServerDdl } from '../../db/engines/sqlserver/SQLServerDdl';
 import { moveModule, movePredicate } from '../../db/engines/sqlserver/SQLServerParsers';
 import { convertRow } from '../../db/engines/sqlserver/SQLServerValues';
-import { DataColumn, NUMERIC_LITERAL, SqlExporter } from './SqlExporter';
+import { DataColumn, SqlExporter } from './SqlExporter';
 
 /** A column read for the INSERT statements */
 interface ColumnInfo {
@@ -23,6 +23,7 @@ interface ColumnInfo {
 /** Read as text: the driver would turn them into JavaScript numbers, losing digits */
 const EXACT_NUMBERS = ['decimal', 'numeric', 'money', 'smallmoney', 'bigint', 'float', 'real'];
 const NUMBERS = [...EXACT_NUMBERS, 'int', 'smallint', 'tinyint', 'bit'];
+const DATES = ['datetime', 'smalldatetime', 'datetime2', 'datetimeoffset'];
 /** CLR types and sql_variant are dumped as their binary/text value */
 const AS_BINARY = ['hierarchyid', 'geography', 'geometry'];
 
@@ -244,6 +245,7 @@ export default class SQLServerExporter extends SqlExporter {
 
    async getDataColumns (tableName: string): Promise<DataColumn[]> {
       const columns = await this._tableColumns(tableName);
+      const { literals } = this._client.dialect;
 
       return columns.map(column => {
          const quoted = this.quoteName(column.name);
@@ -262,10 +264,8 @@ export default class SQLServerExporter extends SqlExporter {
             name: column.name,
             select,
             format: NUMBERS.includes(column.type)
-               ? (value: unknown) => value === null || value === undefined
-                  ? 'NULL'
-                  : NUMERIC_LITERAL.test(String(value)) ? String(value) : this.quoteString(String(value))
-               : (value: unknown) => this.formatValue(value, v => this.quoteString(v), data => this._client.dialect.blobLiteral(data))
+               ? (value: unknown) => value === null || value === undefined ? 'NULL' : literals.number(String(value))
+               : (value: unknown) => typeof value === 'string' && DATES.includes(column.type) ? literals.dateTime(value, column.type.toUpperCase()) : literals.of(value)
          };
       });
    }

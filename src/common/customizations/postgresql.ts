@@ -44,7 +44,6 @@ export const customizations: Customizations = {
    userTypes: true,
    // Misc
    elementsWrapper: '"',
-   stringsWrapper: '\'',
    currentDefaults: {
       'TIMESTAMP WITHOUT TIME ZONE': 'CURRENT_TIMESTAMP',
       'TIMESTAMP WITH TIME ZONE': 'CURRENT_TIMESTAMP',
@@ -52,7 +51,6 @@ export const customizations: Customizations = {
       'TIME WITHOUT TIME ZONE': 'CURRENT_TIME',
       'TIME WITH TIME ZONE': 'CURRENT_TIME'
    },
-   blobLiteral: 'decode(\'{hex}\', \'hex\')',
    tableAdd: true,
    dataImport: DATA_FILE_TYPES,
    parquetExport: true,

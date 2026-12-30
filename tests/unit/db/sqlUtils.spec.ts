@@ -1,50 +1,51 @@
-import { escapeAndQuote, querySplitter, removeComments, valueToSqlString } from 'common/libs/sqlUtils';
+import { literalsOf } from 'common/libs/sqlLiterals';
+import { querySplitter, removeComments } from 'common/libs/sqlUtils';
 import { describe, expect, it } from 'vitest';
 
 const tricky = 'it\'s "quoted" \\ back\nslash';
 
-describe('escapeAndQuote', () => {
+describe('string literals', () => {
    it('uses backslash escapes for MySQL/MariaDB', () => {
-      expect(escapeAndQuote(tricky, 'mysql')).toBe('"it\\\'s \\"quoted\\" \\\\ back\\nslash"');
-      expect(escapeAndQuote('plain', 'maria')).toBe('"plain"');
+      expect(literalsOf('mysql').string(tricky)).toBe('\'it\\\'s "quoted" \\\\ back\\nslash\'');
+      expect(literalsOf('maria').string('plain')).toBe('\'plain\'');
    });
 
    it.each(['pg', 'sqlite', 'firebird'] as const)('uses standard SQL quoting for %s (backslash is literal)', client => {
-      expect(escapeAndQuote(tricky, client)).toBe('\'it\'\'s "quoted" \\ back\nslash\'');
+      expect(literalsOf(client).string(tricky)).toBe('\'it\'\'s "quoted" \\ back\nslash\'');
    });
 });
 
-describe('valueToSqlString', () => {
+describe('values read from a column', () => {
    it('quotes text values for the dump of each engine', () => {
-      expect(valueToSqlString({ val: tricky, client: 'pg', field: { type: 'CHARACTER VARYING' } })).toBe('\'it\'\'s "quoted" \\ back\nslash\'');
-      expect(valueToSqlString({ val: 'x', client: 'mysql', field: { type: 'VARCHAR' } })).toBe('"x"');
-      expect(valueToSqlString({ val: null, client: 'pg', field: { type: 'TEXT' } })).toBe('NULL');
+      expect(literalsOf('pg').ofColumn(tricky, { type: 'CHARACTER VARYING' })).toBe('\'it\'\'s "quoted" \\ back\nslash\'');
+      expect(literalsOf('mysql').ofColumn('x', { type: 'VARCHAR' })).toBe('\'x\'');
+      expect(literalsOf('pg').ofColumn(null, { type: 'TEXT' })).toBe('NULL');
    });
 
    it('writes binary, BIT and Unicode values with the literals of each engine', () => {
       const bytes = new Uint8Array([0, 255]);
-      expect(valueToSqlString({ val: bytes, client: 'mysql', field: { type: 'BLOB' } })).toBe('X\'00FF\'');
-      expect(valueToSqlString({ val: bytes, client: 'pg', field: { type: 'BYTEA' } })).toBe('decode(\'00FF\', \'hex\')');
-      expect(valueToSqlString({ val: bytes, client: 'mssql', field: { type: 'VARBINARY(MAX)' } })).toBe('0x00FF');
-      expect(valueToSqlString({ val: 1, client: 'mssql', field: { type: 'BIT' } })).toBe('1');
-      expect(escapeAndQuote('it\'s ✓', 'mssql')).toBe('N\'it\'\'s ✓\'');
+      expect(literalsOf('mysql').ofColumn(bytes, { type: 'BLOB' })).toBe('0x00ff');
+      expect(literalsOf('pg').ofColumn(bytes, { type: 'BYTEA' })).toBe('decode(\'00ff\', \'hex\')');
+      expect(literalsOf('mssql').ofColumn(bytes, { type: 'VARBINARY(MAX)' })).toBe('0x00ff');
+      expect(literalsOf('mssql').ofColumn(1, { type: 'BIT' })).toBe('1');
+      expect(literalsOf('mssql').string('it\'s ✓')).toBe('N\'it\'\'s ✓\'');
    });
 
    // #667: a Julian day was formatted as milliseconds since 1970
    it('keeps numeric SQLite dates as numbers', () => {
-      expect(valueToSqlString({ val: 2459067.57491964, client: 'sqlite', field: { type: 'DATETIME' } })).toBe('2459067.57491964');
-      expect(valueToSqlString({ val: 1596671273, client: 'sqlite', field: { type: 'DATE' } })).toBe('1596671273');
-      expect(valueToSqlString({ val: '2020-08-06 01:47:53', client: 'sqlite', field: { type: 'DATETIME' } })).toBe('\'2020-08-06 01:47:53\'');
+      expect(literalsOf('sqlite').ofColumn(2459067.57491964, { type: 'DATETIME' })).toBe('2459067.57491964');
+      expect(literalsOf('sqlite').ofColumn(1596671273, { type: 'DATE' })).toBe('1596671273');
+      expect(literalsOf('sqlite').ofColumn('2020-08-06 01:47:53', { type: 'DATETIME' })).toBe('\'2020-08-06 01:47:53\'');
    });
 
    it('keeps the microseconds of DATETIME(6) values (moment truncated them to milliseconds)', () => {
       const field = { type: 'DATETIME', datePrecision: 6 };
-      expect(valueToSqlString({ val: '2024-01-05 10:20:30.123456', client: 'pg', field })).toBe('\'2024-01-05 10:20:30.123456\'');
-      expect(valueToSqlString({ val: '2024-01-05 10:20:30.123456', client: 'pg', field: { ...field, datePrecision: 3 } })).toBe('\'2024-01-05 10:20:30.123\'');
+      expect(literalsOf('pg').ofColumn('2024-01-05 10:20:30.123456', field)).toBe('\'2024-01-05 10:20:30.123456\'');
+      expect(literalsOf('pg').ofColumn('2024-01-05 10:20:30.123456', { ...field, datePrecision: 3 })).toBe('\'2024-01-05 10:20:30.123\'');
    });
 
    it('writes numbers with the digits they were read with', () => {
-      const sql = (val: unknown, type: string, client: 'mysql' | 'pg' | 'sqlite' = 'pg') => valueToSqlString({ val, client, field: { type } });
+      const sql = (val: unknown, type: string, client: 'mysql' | 'pg' | 'sqlite' = 'pg') => literalsOf(client).ofColumn(val, { type });
       expect(sql('12345678901234567890.0123456789', 'DECIMAL', 'mysql')).toBe('12345678901234567890.0123456789');
       expect(sql('1.50', 'DECIMAL', 'mysql')).toBe('1.50');
       expect(sql(0.1, 'DOUBLE PRECISION')).toBe('0.1');
@@ -53,7 +54,7 @@ describe('valueToSqlString', () => {
    });
 
    it('quotes what is not a number in a numeric column', () => {
-      const sql = (val: unknown, type: string, client: 'pg' | 'sqlite') => valueToSqlString({ val, client, field: { type } });
+      const sql = (val: unknown, type: string, client: 'pg' | 'sqlite') => literalsOf(client).ofColumn(val, { type });
       expect(sql('$1,234.50', 'MONEY', 'pg')).toBe('\'$1,234.50\'');
       expect(sql(NaN, 'DOUBLE PRECISION', 'pg')).toBe('\'NaN\'');
       expect(sql('NaN', 'NUMERIC', 'pg')).toBe('\'NaN\'');
@@ -63,9 +64,9 @@ describe('valueToSqlString', () => {
       expect(sql('Infinity', 'REAL', 'sqlite')).toBe('\'Infinity\'');
    });
 
-   it('leaves zero and impossible dates as they are', () => {
-      expect(valueToSqlString({ val: '0000-00-00', client: 'pg', field: { type: 'DATE' } })).toBe('0000-00-00');
-      expect(valueToSqlString({ val: '0000-00-00 00:00:00', client: 'pg', field: { type: 'DATETIME' } })).toBe('\'0000-00-00 00:00:00\'');
+   it('leaves zero and impossible dates as they are, quoted', () => {
+      expect(literalsOf('pg').ofColumn('0000-00-00', { type: 'DATE' })).toBe('\'0000-00-00\'');
+      expect(literalsOf('pg').ofColumn('0000-00-00 00:00:00', { type: 'DATETIME' })).toBe('\'0000-00-00 00:00:00\'');
    });
 });
 

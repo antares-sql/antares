@@ -2,7 +2,7 @@ import customizations from 'common/customizations';
 import { FLOAT, NUMBER } from 'common/fieldTypes';
 import { ClientCode, TableField } from 'common/interfaces/antares';
 import { TableFilterClausole, TableFilterOperator, TableFilterState } from 'common/interfaces/tableApis';
-import { escapeAndQuote } from 'common/libs/sqlUtils';
+import { literalsOf, PLAIN_NUMBER } from 'common/libs/sqlLiterals';
 
 /** Operators that take no value */
 export const NO_VALUE_OPERATORS: TableFilterOperator[] = ['IS NULL', 'IS NOT NULL'];
@@ -45,13 +45,14 @@ const quoteIdentifier = (name: string, client: ClientCode) => {
 /** One condition as SQL: string values are escaped by the engine rules, numbers are checked */
 export const filterRowToSql = (row: TableFilterClausole, fieldType: string, client: ClientCode) => {
    const isNumeric = [...NUMBER, ...FLOAT].includes(fieldType) && !NON_NUMERIC_OPERATORS.includes(row.op);
+   const literals = literalsOf(client);
    const literal = (val: string) => {
       if (isNumeric) {
          const trimmed = String(val ?? '').trim();
          // An invalid number matches nothing, as an empty string does
-         return trimmed !== '' && !isNaN(Number(trimmed)) ? trimmed : escapeAndQuote('', client);
+         return PLAIN_NUMBER.test(trimmed) ? literals.number(trimmed, fieldType) : literals.string('');
       }
-      return escapeAndQuote(String(val ?? ''), client);
+      return literals.string(String(val ?? ''));
    };
 
    let value: string;
@@ -65,7 +66,7 @@ export const filterRowToSql = (row: TableFilterClausole, fieldType: string, clie
          const isNumericField = [...NUMBER, ...FLOAT].includes(fieldType);
          const list = String(row.value ?? '').split(',').map(val => {
             val = val.trim();
-            return isNumericField && val !== '' && !isNaN(Number(val)) ? val : escapeAndQuote(val, client);
+            return isNumericField ? literals.number(val, fieldType) : literals.string(val);
          });
          value = `(${list.join(', ')})`;
          break;
@@ -76,7 +77,7 @@ export const filterRowToSql = (row: TableFilterClausole, fieldType: string, clie
          break;
       case 'LIKE':
       case 'NOT LIKE':
-         value = escapeAndQuote(`%${row.value ?? ''}%`, client);
+         value = literals.string(`%${row.value ?? ''}%`);
          break;
       default:
          value = literal(row.value);

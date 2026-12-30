@@ -24,17 +24,17 @@ describe.each(dialects)('%s literals', (_name, dialect) => {
    });
 
    it('renders blobs', () => {
-      expect(dialect.blobLiteral(Buffer.from([0, 1, 255, 104, 105]))).toMatchSnapshot();
-      expect(dialect.blobLiteral(Buffer.alloc(0))).toMatchSnapshot();
+      expect(dialect.literals.blob(Buffer.from([0, 1, 255, 104, 105]))).toMatchSnapshot();
+      expect(dialect.literals.blob(Buffer.alloc(0))).toMatchSnapshot();
    });
 
    it('renders bits and rejects invalid ones', () => {
-      expect(dialect.bitLiteral('0101')).toBe('b\'0101\'');
-      expect(() => dialect.bitLiteral('01\' OR 1=1')).toThrow(/Invalid bit value/);
+      expect(dialect.literals.bits('0101')).toBe('b\'0101\'');
+      expect(() => dialect.literals.bits('01\' OR 1=1')).toThrow(/Invalid bit value/);
    });
 
    it('renders booleans', () => {
-      expect([dialect.booleanLiteral('true'), dialect.booleanLiteral('false')]).toMatchSnapshot();
+      expect([dialect.literals.boolean('true'), dialect.literals.boolean('false')]).toMatchSnapshot();
    });
 
    it('compares JSON', () => {

@@ -277,7 +277,7 @@ import { rowsWithNestedJson } from 'common/libs/exactJson';
 import { fakeValue as generateFakeValue } from 'common/libs/fakerCustom';
 import { isNumericType } from 'common/libs/numericType';
 import { plainNumber } from 'common/libs/plainNumber';
-import { escapeAndQuote } from 'common/libs/sqlUtils';
+import { literalsOf } from 'common/libs/sqlLiterals';
 import { uidGen } from 'common/libs/uidGen';
 import { ipcRenderer } from 'electron';
 import * as json2php from 'json2php';
@@ -782,24 +782,10 @@ const buildForeignKeyQuery = (fk: QueryForeign, value: any): string => {
 
    const quotedField = escapeIdentifier(wrapper, field);
 
-   // Format the value for the WHERE clause
-   let formattedValue: string;
    if (value === null)
       return `SELECT * FROM ${quotedTable} WHERE ${quotedField} IS NULL`;
 
-   else if (typeof value === 'string')
-      formattedValue = escapeAndQuote(value, workspaceClient.value);
-
-   else if (typeof value === 'number' || typeof value === 'bigint')
-      formattedValue = String(value);
-
-   else if (typeof value === 'boolean')
-      formattedValue = value ? 'TRUE' : 'FALSE';
-
-   else
-      formattedValue = escapeAndQuote(String(value), workspaceClient.value);
-
-   return `SELECT * FROM ${quotedTable} WHERE ${quotedField} = ${formattedValue}`;
+   return `SELECT * FROM ${quotedTable} WHERE ${quotedField} = ${literalsOf(workspaceClient.value).of(value)}`;
 };
 
 const goToForeignKey = (fk: QueryForeign) => {

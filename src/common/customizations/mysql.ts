@@ -61,7 +61,7 @@ export const customizations: Customizations = {
    schedulers: true,
    // Settings
    elementsWrapper: '`',
-   stringsWrapper: '"',
+   backslashEscapes: true,
    tableAdd: true,
    dataImport: DATA_FILE_TYPES,
    parquetExport: true,

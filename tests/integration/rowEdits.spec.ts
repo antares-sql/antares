@@ -60,7 +60,7 @@ for (const engine of getTestEngines().filter(e => binaryKey[e.name])) {
          await client.raw(`DROP TABLE ${table()}`).catch((): null => null);
          await client.raw(`CREATE TABLE ${table()} (${q('id')} ${binaryKey[engine.name]} NOT NULL PRIMARY KEY, ${q('label')} VARCHAR(20))`);
          for (const [i, id] of ids.entries())
-            await client.raw(`INSERT INTO ${table()} (${q('id')}, ${q('label')}) VALUES (${client.dialect.blobLiteral(id)}, 'row${i}')`);
+            await client.raw(`INSERT INTO ${table()} (${q('id')}, ${q('label')}) VALUES (${client.dialect.literals.blob(id)}, 'row${i}')`);
       });
 
       afterAll(async () => {

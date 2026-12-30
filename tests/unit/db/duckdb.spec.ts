@@ -76,7 +76,7 @@ describe('DuckDB values', () => {
       expect(valueLiteral({ items: ['it\'s', null, 1] } as never)).toBe('[\'it\'\'s\', NULL, 1]');
       expect(valueLiteral({ entries: { 'a b': true } } as never)).toBe('{\'a b\': TRUE}');
       expect(valueLiteral({ entries: [{ key: 'k', value: 2n }] } as never)).toBe('MAP {\'k\': 2}');
-      expect(valueLiteral({ bytes: Uint8Array.from([0, 255]) } as never)).toBe('X\'00FF\'');
+      expect(valueLiteral({ bytes: Uint8Array.from([0, 255]) } as never)).toBe('X\'00ff\'');
    });
 
    it('writes the type of the nested numbers that are not whole', () => {
