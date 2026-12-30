@@ -4,7 +4,7 @@
  */
 import customizations from 'common/customizations';
 import { BINARY, BLOB } from 'common/fieldTypes';
-import { binaryValue } from 'common/libs/binaryValue';
+import { binaryValue, bytesText } from 'common/libs/binaryValue';
 import { formatRows } from 'common/libs/exportRows';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -151,6 +151,19 @@ for (const engine of getTestEngines()) {
                   (found[/^Error: |^row not found$/.test(String(after)) ? 'refused' : 'changed'] ??= []).push(way);
                }
                expect(found, JSON.stringify({ before, after: values }, null, 3)).toEqual(known);
+
+               // Nothing reads these ones again: they must have the value of the grid
+               await reset();
+               for (const format of ['php', 'md']) await exportRows(format);
+               const [php, md] = ['php', 'md'].map(format => fs.readFileSync(file(format), 'utf8'));
+               const cell = row.v instanceof Uint8Array ? bytesText(row.v) : row.v;
+               const phpValue = php.slice(php.indexOf('\'v\' => ') + 7, php.lastIndexOf(',\n\t\t\'label\''));
+               const mdValue = md.split('\n')[2].replace(/^\| +1 \| /, '').replace(/ +\| old +\|$/, '');
+               if (typeof cell === 'string') {
+                  if (!/^JSON/.test(type)) expect(phpValue).toBe(`'${cell.replace(/[\\']/g, '\\$&')}'`);
+                  expect(mdValue).toBe(cell.replaceAll('|', '\\|').replace(/\r\n|\r|\n/g, '<br>').trimEnd());
+               }
+               else if (typeof cell === 'number') expect([Number(phpValue), Number(mdValue)]).toEqual([cell, cell]);
             }
             finally {
                await run(`DROP TABLE ${table()}`);
