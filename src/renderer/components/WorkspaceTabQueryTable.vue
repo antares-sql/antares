@@ -273,6 +273,7 @@ import { BLOB, DATE, DATETIME, LONG_TEXT, STRUCTURED_TEXT, TEXT, TIME } from 'co
 import { QueryForeign, QueryResult, TableField } from 'common/interfaces/antares';
 import { TableRowsUpdateParams, TableUpdateParams } from 'common/interfaces/tableApis';
 import { dateTimePattern, formatDateTime, isValidDateTime } from 'common/libs/dates';
+import { rowsWithNestedJson } from 'common/libs/exactJson';
 import { fakeValue as generateFakeValue } from 'common/libs/fakerCustom';
 import { isNumericType } from 'common/libs/numericType';
 import { plainNumber } from 'common/libs/plainNumber';
@@ -896,6 +897,12 @@ const copiedTable = () => resultSets.value[resultsetIndex.value]?.fields?.find(f
 
 const rowsCopied = (n: number) => t('database.rowsCopied', { n }, n);
 
+/** One row as an object, more of them as a list */
+const copiedJson = (content: object | object[]) => {
+   const rows = rowsWithNestedJson([content].flat(), fieldsObj.value, workspaceClient.value);
+   return JSON.stringify(Array.isArray(content) ? rows : rows[0]);
+};
+
 const copyRow = (format: string) => {
    const message = rowsCopied(selectedRows.value.length);
 
@@ -930,7 +937,7 @@ const copyRow = (format: string) => {
    }
 
    if (format === 'json')
-      copyText(JSON.stringify(contentToCopy), message);
+      copyText(copiedJson(contentToCopy), message);
    else if (format === 'html') {
       const arrayContent = new Array<string[]>();
       if (!Array.isArray(contentToCopy)) contentToCopy = [contentToCopy];

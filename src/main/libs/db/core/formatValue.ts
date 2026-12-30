@@ -108,7 +108,7 @@ function rowValueCondition (dialect: QueryDialect, value: unknown, column: Colum
    if (value === null || value === undefined) return 'IS NULL';
    if (Array.isArray(value)) return dialect.arrayEquals(withBinaryTexts(value), column);
    if (typeof value === 'object' && !binaryValue(value)) return dialect.jsonEquals(value, column);
-   if (typeof value === 'string') return dialect.textEquals(value);
+   if (typeof value === 'string') return dialect.textEquals(value, column);
    return `= ${rowValueLiteral(dialect, value)}`;
 }
 

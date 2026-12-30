@@ -1,6 +1,7 @@
 /** Rows serialized as CSV, JSON, SQL INSERT, PHP array or Markdown: by the grid for the rows shown, by main for all of them */
 import { ClientCode } from 'common/interfaces/antares';
 import { formatDateTime } from 'common/libs/dates';
+import { rowsWithJsonValues, rowsWithNestedJson } from 'common/libs/exactJson';
 import { plainNumber } from 'common/libs/plainNumber';
 import { jsonToSqlInsert } from 'common/libs/sqlUtils';
 import * as json2php from 'json2php';
@@ -166,11 +167,11 @@ export const formatRows = (args: ExportRowsArgs): string => {
          });
       case 'php': {
          const printer = json2php.make({ linebreak: '\n', indent: '\t', shortArraySyntax: true });
-         const content = printer(args.content);
+         const content = printer(rowsWithJsonValues(args.content, args.fields, args.client));
          return `<?php\n$${phpVariable(args)} = ${content};`;
       }
       case 'json':
-         return JSON.stringify(args.content, null, 3);
+         return JSON.stringify(rowsWithNestedJson(args.content, args.fields, args.client), null, 3);
       case 'md':
          return rowsToMarkdown(args.content);
       default:

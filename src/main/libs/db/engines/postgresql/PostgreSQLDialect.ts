@@ -1,4 +1,5 @@
 import * as antares from 'common/interfaces/antares';
+import { isJsonText, isValidJson } from 'common/libs/exactJson';
 import { pgArrayText } from 'common/libs/pgArrays';
 
 import { ColumnRef, QueryDialect } from '../../core/QueryDialect';
@@ -28,8 +29,11 @@ export class PostgreSQLDialect extends QueryDialect {
    }
 
    /** The = of boxes compares their areas, the one of paths the number of points, and polygons have none: as text */
-   textEquals (value: string) {
-      return GEOMETRY_TEXT.test(value) ? `::text = ${this.quoteString(value)}` : super.textEquals(value);
+   textEquals (value: string, column?: ColumnRef) {
+      if (GEOMETRY_TEXT.test(value)) return `::text = ${this.quoteString(value)}`;
+      // JSON has no =. The column can also be a text: format() gives it as it is, a cast would take away the last spaces of a CHAR
+      if (column && isJsonText(value)) return `IS NOT NULL AND pg_catalog.format('%s', ${this.quoteIdentifier(column.name)}) = ${this.quoteString(value)}`;
+      return super.textEquals(value);
    }
 
    /** By value: the text of the server can have other spaces, or 1.50 where JavaScript reads 1.5 */
@@ -54,7 +58,12 @@ export class PostgreSQLDialect extends QueryDialect {
 
       const column = this.quoteIdentifier(name);
       const record = `json_populate_record(NULL::${this.quoteIdentifier(schema)}.${this.quoteIdentifier(table)}, ${this.quoteString(JSON.stringify({ [name]: value }))})`;
-      return `::text IN ((SELECT (${record}).${column}::text), ${this._sameJson(value, name)})`;
+      // The elements of json[] and jsonb[] are texts too, that the record would take for JSON texts
+      const elements = value.flat(Infinity).filter(element => element !== null);
+      const jsons = elements.length && elements.every(element => typeof element === 'string' && isValidJson(element))
+         ? `, ${this.quoteString(pgArrayText(value))}::json[]::text`
+         : '';
+      return `::text IN ((SELECT (${record}).${column}::text), ${this._sameJson(value, name)}${jsons})`;
    }
 
    /** The text of the column if its value is the same JSON, for a column that can also be of another type */

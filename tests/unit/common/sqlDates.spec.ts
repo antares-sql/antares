@@ -22,4 +22,15 @@ describe('dates written as SQL', () => {
       expect(formatRows({ type: 'sql', content: [{ at: val }], table: 't', client: 'pg', fields: { at: field } }))
          .toBe(`INSERT INTO "t" ("at") VALUES ('${text}');`);
    });
+
+   // Converted to the local time and without the offset, they would be another instant
+   it.each([
+      ['mssql', 'DATETIMEOFFSET', 7, '2024-05-01 10:30:00.1234567 +00:00', 'N\'2024-05-01 10:30:00.1234567 +00:00\''],
+      ['mssql', 'DATETIMEOFFSET', undefined, '2024-05-01 10:30:00 +05:30', 'N\'2024-05-01 10:30:00 +05:30\''],
+      ['pg', 'TIMESTAMP WITH TIME ZONE', 6, '2024-05-01 10:30:00.1234+00', '\'2024-05-01 10:30:00.1234+00\''],
+      ['duckdb', 'TIMESTAMP WITH TIME ZONE', null, '2024-05-01 10:30:00-03:30', '\'2024-05-01 10:30:00-03:30\''],
+      ['sqlite', 'DATETIME', null, '2024-05-01T10:30:00.5Z', '\'2024-05-01T10:30:00.5Z\'']
+   ] as const)('keep their offset (%s %s, precision %s, %s)', (client, type, datePrecision, val, sql) => {
+      expect(valueToSqlString({ val, client, field: { type, datePrecision } })).toBe(sql);
+   });
 });

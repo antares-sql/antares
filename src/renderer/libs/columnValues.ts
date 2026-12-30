@@ -2,7 +2,7 @@ import { BINARY, BIT, BLOB, FLOAT, NUMBER, SPATIAL, STRUCTURED_TEXT } from 'comm
 import { ClientCode } from 'common/interfaces/antares';
 import { pgArrayText } from 'common/libs/pgArrays';
 import { plainNumber } from 'common/libs/plainNumber';
-import { escapeAndQuote, valueToSqlString } from 'common/libs/sqlUtils';
+import { escapeAndQuote, numberToSql, valueToSqlString } from 'common/libs/sqlUtils';
 
 import { formatCellValue } from './cellText';
 
@@ -22,14 +22,9 @@ export const canCopyValues = (type = '', values: unknown[]) => {
    return BIT.includes(type) || !values.some(value => value instanceof Uint8Array);
 };
 
-const isNumber = (text: string) => /^[+-]?\d+(\.\d+)?(e[+-]?\d+)?$/i.test(text);
-
 const sqlLiteral = (value: unknown, field: ColumnField, client: ClientCode): string => {
-   if ([...NUMBER, ...FLOAT].includes(field.type.toUpperCase()) && ['number', 'bigint', 'string'].includes(typeof value)) {
-      // As they are, decimals would lose digits; not everything is a number there: '$1.50', NaN, texts in SQLite
-      const text = String(plainNumber(value));
-      return isNumber(text) ? text : escapeAndQuote(text, client);
-   }
+   if ([...NUMBER, ...FLOAT].includes(field.type.toUpperCase()) && ['number', 'bigint', 'string'].includes(typeof value))
+      return numberToSql(Number.isFinite(value) ? plainNumber(value) : value, client);
    if (Array.isArray(value) && !STRUCTURED_TEXT.includes(field.type.toUpperCase())) return escapeAndQuote(pgArrayText(value), client);
    return String(plainNumber(valueToSqlString({ val: value, client, field })));
 };

@@ -1,4 +1,5 @@
 import { ClientCode } from 'common/interfaces/antares';
+import { rowsWithJsonValues, rowsWithNestedJson } from 'common/libs/exactJson';
 import { csvLines, csvTerminator, DEFAULT_CSV_OPTIONS, ExportFormat, ExportRowsArgs, formatRows, markdownHead, MarkdownLayout, markdownLayout, markdownLines, phpVariable } from 'common/libs/exportRows';
 import * as json2php from 'json2php';
 
@@ -42,10 +43,10 @@ export async function * formatBatches (batches: AsyncIterable<RowsBatch>, option
             yield (first ? '' : csvTerminator(csvOptions)) + csvLines(rows, csvOptions, first).join(csvTerminator(csvOptions));
             break;
          case 'json':
-            yield (first ? '[' : ',') + rows.map(row => `\n   ${JSON.stringify(row, null, 3).replace(/\n/g, '\n   ')}`).join(',');
+            yield (first ? '[' : ',') + rowsWithNestedJson(rows, fields, options.client).map(row => `\n   ${JSON.stringify(row, null, 3).replace(/\n/g, '\n   ')}`).join(',');
             break;
          case 'php':
-            yield (first ? `<?php\n$${phpVariable(options)} = [\n\t` : ',\n\t') + rows.map(row => printer(row).replace(/\n/g, '\n\t')).join(',\n\t');
+            yield (first ? `<?php\n$${phpVariable(options)} = [\n\t` : ',\n\t') + rowsWithJsonValues(rows, fields, options.client).map(row => printer(row).replace(/\n/g, '\n\t')).join(',\n\t');
             break;
          case 'sql':
             yield (first ? '' : '\n') + formatRows({ type: 'sql', content: rows, table: options.table, client: options.client, fields, sqlOptions: options.sqlOptions });

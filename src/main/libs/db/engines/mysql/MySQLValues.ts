@@ -12,9 +12,20 @@ export const readDouble = (field: Pick<MySQLField, 'string'>) => {
    return text === null ? null : Number(text);
 };
 
+/** MariaDB has JSON as a text with a format */
+const isJson = (field: MySQLField) => field.type === 'JSON' || field.extendedFormat === 'json';
+
+/** The text of the server: parsed by the driver, its numbers would lose digits. Only a number alone is one, if it loses nothing */
+const readJson = (field: MySQLField) => {
+   const text = field.string('utf8');
+   return text !== null && String(Number(text)) === text && Number.isFinite(Number(text)) ? Number(text) : text;
+};
+
 /**
  * `typeCast` of the queries that read rows. To be given to each query, not to the connection: the driver
  * doesn't find that one when it reads again a result with the same columns, and it can't be sent to a worker
  */
-export const exactDoubles = (field: MySQLField, next: () => unknown) =>
-   field.type === 'DOUBLE' || field.type === 'FLOAT' ? readDouble(field) : next();
+export const exactValues = (field: MySQLField, next: () => unknown) => {
+   if (isJson(field)) return readJson(field);
+   return field.type === 'DOUBLE' || field.type === 'FLOAT' ? readDouble(field) : next();
+};

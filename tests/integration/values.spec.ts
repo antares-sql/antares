@@ -7,7 +7,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { formatValue, rowValueLiteral } from '../../src/main/libs/db/core/formatValue';
+import { formatValue, rowConditions, rowValueLiteral } from '../../src/main/libs/db/core/formatValue';
 import { EngineName, getTestEngines } from './helpers/engines';
 
 const TABLE = 'it_values';
@@ -109,6 +109,20 @@ for (const engine of getTestEngines()) {
          await write('doc', cols.doc[1], JSON.stringify(doc));
          await client.update({ txt: '= \'json-hit\'' }).schema(schema).from(TABLE).where({ doc: client.dialect.jsonEquals(doc).trim() }).limit(1).run();
          expect(await read('txt')).toBe('json-hit');
+      });
+
+      it('finds a JSON read from a row, and not one that differs only in the case of a letter', async ({ skip }) => {
+         if (!cols.doc) skip();
+         await write('doc', cols.doc[1], '{"id": 76561198012345679, "a": "X"}');
+         const text = String((await client.raw(`SELECT * FROM ${client.dialect.quoteIdentifier(schema)}.${client.dialect.quoteIdentifier(TABLE)}`)).rows[0].doc);
+         const count = async (doc: string) => {
+            const where = rowConditions(client.dialect, { schema, table: TABLE }, { doc });
+            return (await client.select('*').schema(schema).from(TABLE).where(where).run()).rows.length;
+         };
+         expect(text).toContain('76561198012345679');
+         expect(await count(text)).toBe(1);
+         // A plain text in SQL Server, compared with the collation of the column
+         if (engine.name !== 'mssql') expect(await count(text.replace('X', 'x'))).toBe(0);
       });
 
       // #997: BIGINT primary keys beyond 2^53 must not be rounded, or edits hit the wrong row

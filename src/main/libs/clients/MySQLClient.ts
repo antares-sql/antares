@@ -18,7 +18,7 @@ import { MySQLDdl } from '../db/engines/mysql/MySQLDdl';
 import { MariaDBDialect, MySQLDialect } from '../db/engines/mysql/MySQLDialect';
 import { ColumnRow, mapColumn, mergeMySQLVariables, mysqlErrorHints, parameterLength, parseCreateTableColumns, parseEvent, parseReturnType, parseRoutine, parseTrigger, parseViewAlgorithm, ShowVariablesRow, vectorToText } from '../db/engines/mysql/MySQLParsers';
 import { MySQLUsers } from '../db/engines/mysql/MySQLUsers';
-import { exactDoubles } from '../db/engines/mysql/MySQLValues';
+import { exactValues } from '../db/engines/mysql/MySQLValues';
 import { BaseClient } from './BaseClient';
 EncodingToCharset.utf8mb3 = 192; // To fix https://github.com/sidorares/node-mysql2/issues/1398 until not included in mysql2
 
@@ -73,7 +73,7 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
       this._connections = new MySQLConnections(this._params, this._poolSize);
    }
 
-   private _getType (field: mysql.FieldPacket & { columnType?: number; columnLength?: number }) {
+   private _getType (field: mysql.FieldPacket & { columnType?: number; columnLength?: number; extendedFormat?: string }) {
       let name = this.types[field.columnType];
       let length = field.columnLength;
 
@@ -114,6 +114,8 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
                name = field.charsetNr === 63 ? 'BLOB' : 'TEXT';
          }
       }
+
+      if (field.extendedFormat === 'json') name = 'JSON'; // MariaDB
 
       return { name, length };
    }
@@ -1347,7 +1349,7 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
          // eslint-disable-next-line @typescript-eslint/no-explicit-any
          const resultSets = await new Promise<any[]>((resolve, reject) => {
             // Nested results are read as arrays: object rows would lose columns with the same name
-            const queryOptions = { sql: query, rowsAsArray: args.nest, typeCast: exactDoubles };
+            const queryOptions = { sql: query, rowsAsArray: args.nest, typeCast: exactValues };
             const truncatedRows = new WeakSet<unknown[]>();
             (args.maxRows
                ? this._queryLimited(connection, queryOptions, args.maxRows, truncatedRows)
@@ -1434,7 +1436,7 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
                         remappedFields = remappedFields.map(field => {
                            const detailedField = columns.find(f => f.name === field.name);
                            if (detailedField && field.orgTable === paramObj.table && field.schema === paramObj.schema)
-                              field = { ...field, ...detailedField };
+                              field = { ...field, ...detailedField, ...(field.type === 'JSON' ? { type: 'JSON' } : {}) }; // A LONGTEXT in MariaDB
                            return field;
                         });
 
@@ -1482,7 +1484,7 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const connection = lease.connection as any;
       const core = connection.connection;
-      const running = core.query({ sql: query, rowsAsArray: true, typeCast: exactDoubles });
+      const running = core.query({ sql: query, rowsAsArray: true, typeCast: exactValues });
       let packets: mysql.FieldPacket[] = [];
       running.on('fields', (fields: mysql.FieldPacket[]) => {
          packets = fields ?? [];
