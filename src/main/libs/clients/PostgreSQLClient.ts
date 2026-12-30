@@ -45,15 +45,25 @@ const REAL_ARRAY = 1021 as TypeId; // _float4
 const parseRealArray = pg.types.getTypeParser(REAL_ARRAY);
 const shortestReals = (value: unknown): unknown => Array.isArray(value) ? value.map(shortestReals) : value === null ? null : parseReal(String(value));
 pg.types.setTypeParser(REAL_ARRAY, value => shortestReals(parseRealArray(value)));
-// Last, over the parsers above: float4, float8, point, circle and the arrays of float4, float8 and point
-for (const oid of [700, 701, 600, 718, REAL_ARRAY, 1022, 1017] as TypeId[]) {
+// As text, like the other geometric types: that is what the server reads back
+pg.types.setTypeParser(600 as TypeId, pgToString); // point
+pg.types.setTypeParser(718, pgToString); // circle
+// Last, over the parsers above: float4, float8 and their arrays
+for (const oid of [700, 701, REAL_ARRAY, 1022] as TypeId[]) {
    const parse = pg.types.getTypeParser(oid);
    pg.types.setTypeParser(oid, value => nonFiniteAsText(parse(value)));
 }
-// The elements of numeric[], timestamp[], date[], timestamptz[], json[] and jsonb[] as text, like the same types outside of an array
+// The elements of numeric[], timestamp[], date[], timestamptz[], json[], jsonb[] and point[] as text, like the same types outside of an array
 const textArray = pg.types.getTypeParser(1009 as Parameters<typeof pg.types.getTypeParser>[0]); // _text
-for (const oid of [1231, 1115, 1182, 1185, 199, 3807])
+for (const oid of [1231, 1115, 1182, 1185, 199, 3807, 1017])
    pg.types.setTypeParser(oid as Parameters<typeof pg.types.getTypeParser>[0], textArray);
+/** Every array type with a parser of its own: the other ones are read as text */
+const ARRAY_TYPES = [651, 1000, 1001, 1005, 1007, 1028, 1016, 1017, REAL_ARRAY, 1022, 1231, 1014, 1015, 1008, TEXT_ARRAY, 1040, 1041, 1115, 1182, 1185, INTERVAL_ARRAY, 199, 3807, 3907, 2951, 791, 1183, 1270] as TypeId[];
+for (const oid of ARRAY_TYPES) {
+   const parse = pg.types.getTypeParser(oid);
+   // With bounds of its own, [0:1]={1,2}, that a list doesn't have: the text of the server
+   pg.types.setTypeParser(oid, value => String(value).startsWith('[') ? value : parse(value));
+}
 
 // from pg-types
 type builtinsTypes =

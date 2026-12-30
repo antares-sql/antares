@@ -15,9 +15,9 @@ describe('NaN and the infinities', () => {
          expect(['NaN', 'Infinity', '-Infinity', '1.5'].map(text => read(oid, text))).toEqual(['NaN', 'Infinity', '-Infinity', 1.5]);
       for (const oid of [1021, 1022])
          expect(read(oid, '{{NaN,1.5},{NULL,-Infinity}}')).toEqual([['NaN', 1.5], [null, '-Infinity']]);
-      expect(read(600, '(NaN,1)')).toEqual({ x: 'NaN', y: 1 });
-      expect(read(718, '<(1,Infinity),2>')).toEqual({ x: 1, y: 'Infinity', radius: 2 });
-      expect(read(1017, '{"(1,NaN)"}')).toEqual([{ x: 1, y: 'NaN' }]);
+      expect(read(600, '(NaN,1)')).toBe('(NaN,1)');
+      expect(read(718, '<(1,Infinity),2>')).toBe('<(1,Infinity),2>');
+      expect(read(1017, '{"(1,NaN)"}')).toEqual(['(1,NaN)']);
    });
 
    it('are never NULL in an export', () => {

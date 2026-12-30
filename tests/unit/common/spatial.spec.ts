@@ -36,11 +36,11 @@ describe('spatial values as text', () => {
    });
 
    it('are drawn on the map', () => {
-      expect(spatialGeoJson({ x: 1, y: 2 })).toEqual({ type: 'Point', coordinates: [1, 2] });
+      expect(spatialGeoJson('(1,2)')).toEqual({ type: 'Point', coordinates: [1, 2] });
       expect(spatialGeoJson('SRID=4326;MULTIPOINT((0 0),(1 2))')).toEqual({ type: 'MultiPoint', coordinates: [[0, 0], [1, 2]] });
       expect(spatialGeoJson('GEOMETRYCOLLECTION(POINT(1 2),LINESTRING(0 0,1 1))')).toEqual({
          type: 'GeometryCollection', geometries: [{ type: 'Point', coordinates: [1, 2] }, { type: 'LineString', coordinates: [[0, 0], [1, 1]] }]
       });
-      for (const value of [null, '', '((0,0),(1,1))', 'POLYGON EMPTY', 'CIRCULARSTRING(0 0, 1 1, 2 0)', { x: 'NaN', y: 1 }]) expect(spatialGeoJson(value)).toBeNull();
+      for (const value of [null, '', '((0,0),(1,1))', 'POLYGON EMPTY', 'CIRCULARSTRING(0 0, 1 1, 2 0)', '(NaN,1)']) expect(spatialGeoJson(value)).toBeNull();
    });
 });

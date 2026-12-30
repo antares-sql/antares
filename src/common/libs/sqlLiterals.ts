@@ -193,30 +193,9 @@ class MariaDBLiterals extends MySQLLiterals {
    }
 }
 
-/** Text of a point or a circle, that the driver reads as { x, y } and { x, y, radius }. A JSON column can have the same objects */
-export function pgGeometryText (value: unknown): string | null {
-   const keys = value && typeof value === 'object' ? Object.keys(value).join() : '';
-   if (keys !== 'x,y' && keys !== 'x,y,radius') return null;
-
-   const { x, y, radius } = value as Record<string, unknown>;
-   // NaN and Infinity are read as text
-   if (![x, y, radius ?? 0].every(number => typeof number === 'number' || ['NaN', 'Infinity', '-Infinity'].includes(number as string))) return null;
-
-   return keys === 'x,y' ? `(${x},${y})` : `<(${x},${y}),${radius}>`;
-}
-
-/** Points of an array, that have objects as elements */
-const withGeometryTexts = (values: unknown[]): unknown[] => values.map(value => Array.isArray(value) ? withGeometryTexts(value) : pgGeometryText(value) ?? value);
-
 class PostgreSQLLiterals extends SqlLiterals {
    blob (data: Buffer) {
       return `decode('${data.toString('hex')}', 'hex')`;
-   }
-
-   ofColumn (value: unknown, field: LiteralField) {
-      if (STRUCTURED_TEXT.includes(field.type?.toUpperCase()) && !field.isArray) return super.ofColumn(value, field);
-      // Circles are not among the spatial types
-      return super.ofColumn(Array.isArray(value) ? withGeometryTexts(value) : pgGeometryText(value) ?? value, field);
    }
 }
 

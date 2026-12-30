@@ -36,7 +36,9 @@ export const valueCases: Record<EngineName, [string, string][]> = {
       ['BIT(12)', 'B\'101000000001\''], ['UUID', '\'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11\''], ['JSON', JSON_TEXT], ['JSONB', JSON_TEXT], ...jsons('JSON'), ...jsons('JSONB'),
       ['JSONB[]', `ARRAY[${JSON_TEXT}, NULL, '"a"']::jsonb[]`],
       ['BIGINT[]', 'ARRAY[9223372036854775807]'], ['NUMERIC(30,10)[]', `ARRAY[${DIGITS}]`], ['DOUBLE PRECISION[]', 'ARRAY[0.1234567890123456]'],
-      ['TEXT[]', 'ARRAY[\'a,b\', \'"c"\', NULL, \'NULL\', \'\\\']'], ...texts('VARCHAR(200)')
+      ['TEXT[]', 'ARRAY[\'a,b\', \'"c"\', NULL, \'NULL\', \'\\\']'],
+      ['INTEGER[]', '\'{{1,2},{3,NULL}}\''], ['INTEGER[]', '\'{}\''], ['INTEGER[]', '\'[0:1]={1,2}\''], ['BYTEA[]', `ARRAY['\\x${BYTES}', NULL, '\\x']::bytea[]`], ['BOOLEAN[]', 'ARRAY[true, false]'], ['DATE[]', '\'{2024-05-01}\''], ['TIMESTAMP[]', '\'{"2024-05-01 10:30:00.123456"}\''], ['INTERVAL[]', '\'{"1 day 00:00:00.123456"}\''], ['UUID[]', '\'{a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11}\''],
+      ['POINT', '\'(0.1234567890123456,-2)\''], ['CIRCLE', '\'<(1.5,-2),3>\''], ['POINT[]', '\'{"(1.5,-2)","(3,4)"}\''], ['BOX', '\'(3,4),(1,2)\''], ['POLYGON', '\'((0,0),(1,1),(1,0))\''], ['INET', '\'10.0.0.1/8\''], ['INT4RANGE', '\'[1,5)\''], ['TSVECTOR', '\'\'\'a b\'\':1 c:2\''], ['XML', '\'<a b="1">x &amp; y</a>\''], ...texts('VARCHAR(200)')
    ],
    sqlite: [
       ['BLOB', `X'${BYTES}'`], ['BLOB', 'X\'07\''], ['BLOB', 'X\'\''],

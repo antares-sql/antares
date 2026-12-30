@@ -14,25 +14,18 @@ export interface ValueBug { changed?: string[]; refused?: string[] }
 export const knownValueBugs: Partial<Record<EngineName, Record<string, ValueBug>>> = {
    mysql: {
       'JSON \'null\'': { changed: ['json'] },
-      'FLOAT 0.1': { refused: ['find'] },
-      'BIT(12) b\'101000000001\'': { refused: ['parquet'] }
+      'FLOAT 0.1': { refused: ['find'] }
    },
    maria: {
       'JSON \'null\'': { changed: ['json'] },
-      'FLOAT 0.1': { refused: ['find'] },
-      'BIT(12) b\'101000000001\'': { refused: ['parquet'] }
+      'FLOAT 0.1': { refused: ['find'] }
    },
    pg: {
       'JSON \'null\'': { changed: ['json'] },
       'JSONB \'null\'': { changed: ['json'] },
       'JSON \'12\'': { refused: ['find'] },
-      'JSONB[] ARRAY[\'{"id": 76561198012345679, "n": 0.12345678901234567890}\', NULL, \'"a"\']::jsonb[]': { refused: ['csv', 'json', 'parquet'] },
       'REAL 0.1': { refused: ['find'] },
-      'BIGINT[] ARRAY[9223372036854775807]': { refused: ['csv', 'json', 'parquet'] },
-      'NUMERIC(30,10)[] ARRAY[12345678901234567890.0123456789]': { refused: ['csv', 'json', 'parquet'] },
-      'DOUBLE PRECISION[] ARRAY[0.1234567890123456]': { refused: ['csv', 'json', 'parquet'] },
-      'DOUBLE PRECISION[] ARRAY[\'NaN\', \'-Infinity\', 1.5]::float8[]': { refused: ['csv', 'json', 'parquet'] },
-      'TEXT[] ARRAY[\'a,b\', \'"c"\', NULL, \'NULL\', \'\\\']': { refused: ['csv', 'json', 'parquet'] }
+      'XML \'<a b="1">x &amp; y</a>\'': { refused: ['find'] }
    },
    sqlite: {
       'REAL \'NaN\'': { changed: ['parquet'] },

@@ -1,11 +1,11 @@
 import * as antares from 'common/interfaces/antares';
 import { isJsonText, isValidJson } from 'common/libs/exactJson';
 import { pgArrayText } from 'common/libs/pgArrays';
-import { literalsOf, pgGeometryText } from 'common/libs/sqlLiterals';
+import { literalsOf } from 'common/libs/sqlLiterals';
 
 import { ColumnRef, QueryDialect } from '../../core/QueryDialect';
 
-/** Numbers in brackets, as the server writes boxes, paths, polygons, lines, segments and their arrays (and ranges) */
+/** Numbers in brackets, as the server writes points, circles, boxes, paths, polygons, lines, segments and their arrays (and ranges) */
 const GEOMETRY_TEXT = /^[([<{][-+\d.,;e()[\]<>{}"InfityNa]*[)\]>}]$/;
 
 export class PostgreSQLDialect extends QueryDialect {
@@ -16,7 +16,7 @@ export class PostgreSQLDialect extends QueryDialect {
       return `"${name.replaceAll('"', '""')}"`;
    }
 
-   /** The = of boxes compares their areas, the one of paths the number of points, and polygons have none: as text */
+   /** The = of boxes and circles compares their areas, the one of paths the number of points, points and polygons have none: as text */
    textEquals (value: string, column?: ColumnRef) {
       if (GEOMETRY_TEXT.test(value)) return `::text = ${this.quoteString(value)}`;
       // JSON has no =. The column can also be a text: format() gives it as it is, a cast would take away the last spaces of a CHAR
@@ -25,13 +25,7 @@ export class PostgreSQLDialect extends QueryDialect {
    }
 
    /** By value: the text of the server can have other spaces, or 1.50 where JavaScript reads 1.5 */
-   jsonEquals (value: unknown, column?: ColumnRef) {
-      const geometry = pgGeometryText(value);
-      if (geometry && column) {
-         // As text: points have no =, and the one of circles compares their areas
-         const type = geometry.startsWith('<') ? 'circle' : 'point';
-         return `::text IN (${this.quoteString(geometry)}::${type}::text, ${this._sameJson(value, column.name)})`;
-      }
+   jsonEquals (value: unknown) {
       return `::jsonb = ${this.quoteString(JSON.stringify(value))}::jsonb`;
    }
 
@@ -40,10 +34,6 @@ export class PostgreSQLDialect extends QueryDialect {
     * here: with `=` '1 mon' is the same as '30 days'. JSON is compared by value, as in jsonEquals
     */
    arrayEquals (value: unknown[], { schema, table, name }: ColumnRef) {
-      const points = value.map(pgGeometryText);
-      if (points.some(Boolean) && points.every((point, i) => point?.startsWith('(') || value[i] === null))
-         return `::text IN (${this.quoteString(pgArrayText(points))}::point[]::text, ${this._sameJson(value, name)})`;
-
       const column = this.quoteIdentifier(name);
       const record = `json_populate_record(NULL::${this.quoteIdentifier(schema)}.${this.quoteIdentifier(table)}, ${this.quoteString(JSON.stringify({ [name]: value }))})`;
       // The elements of json[] and jsonb[] are texts too, that the record would take for JSON texts

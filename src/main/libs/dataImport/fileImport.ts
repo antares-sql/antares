@@ -1,9 +1,10 @@
 import customizations from 'common/customizations';
-import { BINARY, BIT, BLOB, BOOLEAN, DATE, DATETIME, FLOAT, LONG_TEXT, NUMBER, TEXT, TIME } from 'common/fieldTypes';
+import { ARRAY, BINARY, BIT, BLOB, BOOLEAN, DATE, DATETIME, FLOAT, LONG_TEXT, NUMBER, TEXT, TIME } from 'common/fieldTypes';
 import { FileImportParams, InsertRowsParams } from 'common/interfaces/tableApis';
 import { TaskProgress } from 'common/interfaces/tasks';
-import { textBytes } from 'common/libs/binaryValue';
+import { binaryValue, textBytes } from 'common/libs/binaryValue';
 import { bitText } from 'common/libs/bitText';
+import { exactJsonValue } from 'common/libs/exactJson';
 import { isSpatialType, PLAIN_NUMBER } from 'common/libs/sqlLiterals';
 import * as fs from 'fs';
 
@@ -31,6 +32,19 @@ const isFileColumn = (column: InsertRowsParams['row'][string]) => column.group =
 const TRUE = /^(?:true|t|1|yes|y)$/i;
 const FALSE = /^(?:false|f|0|no|n)$/i;
 
+/** Text of a point or a circle of PostgreSQL, that the old versions exported as { x, y } and { x, y, radius } */
+const geometryText = ({ x, y, radius, ...others }: Record<string, unknown>): string | null => x === undefined || y === undefined || Object.keys(others).length
+   ? null
+   : radius === undefined ? `(${x},${y})` : `<(${x},${y}),${radius}>`;
+
+/** Elements of an array written as JSON in a file: the bytes are objects there */
+const arrayElements = (values: unknown[]): unknown[] => values.map(value => {
+   if (Array.isArray(value)) return arrayElements(value);
+   if (!value || typeof value !== 'object') return value;
+   const plain = JSON.parse(JSON.stringify(value));
+   return binaryValue(plain) ?? geometryText(plain) ?? value;
+});
+
 /**
  * A value of the file (text) as an SQL literal. Unlike the values typed in the app, nothing is written unquoted unless
  * it's a plain number or a boolean, and no value is taken for the path of a file to read: a file can come from anyone.
@@ -40,11 +54,25 @@ export function fileValueSql (dialect: QueryDialect, type: string, value: string
    if (value === null) return 'NULL';
    // Bytes of the file, in hexadecimal: as bytes into a binary column, as their hexadecimal text elsewhere
    const isBinary = [...BLOB, ...BINARY].includes(type);
-   if (hexBytes) return isBinary ? dialect.literals.blob(Buffer.from(value, 'hex'), true) : dialect.quoteString(value);
+   if (hexBytes) {
+      if (BIT.includes(type)) return dialect.literals.bits(bitText([...Buffer.from(value, 'hex')]));
+      return isBinary ? dialect.literals.blob(Buffer.from(value, 'hex'), true) : dialect.quoteString(value);
+   }
    const text = value.trim();
    // Bytes written in a text file. Any other text goes in the column as it is
    const bytes = isBinary || BIT.includes(type) ? textBytes(text) : null;
    if (bytes) return isBinary ? dialect.literals.blob(bytes, true) : dialect.literals.bits(bitText([...bytes]));
+
+   if (ARRAY.includes(type) && text.startsWith('[')) {
+      const values = exactJsonValue(text); // Not the text of an array with its bounds: [0:1]={1,2}
+      if (Array.isArray(values)) return dialect.literals.ofColumn(arrayElements(values), { type, isArray: true });
+   }
+
+   if (['POINT', 'CIRCLE'].includes(type) && text.startsWith('{')) {
+      const geometry = exactJsonValue(text);
+      const shape = geometry && typeof geometry === 'object' && geometryText(geometry as Record<string, unknown>);
+      if (shape) return dialect.quoteString(shape);
+   }
 
    if ([...NUMBER, ...FLOAT].includes(type)) {
       if (PLAIN_NUMBER.test(text)) return dialect.numberLiteral(text, type);

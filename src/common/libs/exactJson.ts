@@ -24,6 +24,9 @@ const parse = (text: string, readNumber: NumberReader): unknown => {
 const shortNumber: NumberReader = (source, value) =>
    Number.isFinite(value) && source.replace(/e.*$/i, '').replace(/\D/g, '').replace(/^0+/, '').length <= 15 ? value : source;
 
+/** The value of a JSON text, whose numbers JSON.stringify() writes with all their digits; the text itself if it's not valid */
+export const exactJsonValue = (text: string) => parse(text, source => rawJSON(source));
+
 export const isValidJson = (text: string) => {
    try {
       JSON.parse(text);

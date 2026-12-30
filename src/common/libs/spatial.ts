@@ -150,12 +150,10 @@ export function mysqlSpatialBytes ({ srid, wkt }: SpatialText): Buffer | null {
    }
 }
 
-/** Value of a cell for the map: a spatial text, or a point as the driver of PostgreSQL gives it. Null if there is nothing to draw */
+/** Value of a cell for the map: a spatial text, or a point of PostgreSQL: (1.5,-2). Null if there is nothing to draw */
 export function spatialGeoJson (value: unknown): Geometry | null {
-   if (value && typeof value === 'object') {
-      const { x, y } = value as Record<string, unknown>;
-      return typeof x === 'number' && typeof y === 'number' ? { type: 'Point', coordinates: [x, y] } : null;
-   }
+   const point = typeof value === 'string' ? /^\(([^(),]+),([^(),]+)\)$/.exec(value)?.slice(1).map(Number) : null;
+   if (point) return point.every(Number.isFinite) ? { type: 'Point', coordinates: point as Position } : null;
 
    const text = typeof value === 'string' ? splitSpatialText(value) : null;
    const convert = ({ type, coordinates, geometries }: Shape): Geometry => geometries
