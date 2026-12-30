@@ -1061,20 +1061,10 @@ watch(() => props.tab.content, () => {
       queryEditor.value.setValue(query.value);
 });
 
-watch(isChanged, (val) => {
-   changedBesideEdits = val;
-   setUnsavedChanges({ uid: props.connection.uid, tUid: props.tabUid, isChanged: val || editsCount.value > 0 });
-});
-
 /** Cells of the results changed and not saved yet: reading the rows again would lose them */
 const editsCount = ref(0);
-/** The tab has other unsaved changes: its file, or a transaction to commit */
-let changedBesideEdits = false;
 
 const onEditsChange = (count: number) => {
-   if (count && !editsCount.value) changedBesideEdits = !!props.tab.isChanged;
-   if (!!count !== !!editsCount.value)
-      setUnsavedChanges({ uid: props.connection.uid, tUid: props.tabUid, isChanged: !!count || changedBesideEdits });
    editsCount.value = count;
 };
 
@@ -1083,6 +1073,13 @@ let isScriptTransaction = false;
 
 /** The connection of the tab, with manual commit, has a transaction to end. When the server can't tell, it might have one */
 const hasTransaction = ref(false);
+
+/** What the tab would lose if it were closed: its file, the changed cells or a transaction to end */
+const hasUnsaved = computed(() => !!isChanged.value || editsCount.value > 0 || hasTransaction.value);
+
+watch(hasUnsaved, val => {
+   setUnsavedChanges({ uid: props.connection.uid, tUid: props.tabUid, isChanged: val });
+});
 
 const checkTransaction = async () => {
    if (autocommit.value) {
@@ -1133,8 +1130,6 @@ const transactionEnded = () => {
       isScriptTransaction = false;
       autocommit.value = true;
    }
-   changedBesideEdits = !!isChanged.value; // The file of the tab
-   setUnsavedChanges({ uid: props.connection.uid, tUid: props.tabUid, isChanged: changedBesideEdits || editsCount.value > 0 });
 };
 
 /**
@@ -1213,9 +1208,6 @@ const runQuery = async (query: string, { rerun = false, sort, exact = false }: {
          announce(affectedCount.value !== null && !resultSets.value.length
             ? t('application.queryDoneAffected', { affected: affectedCount.value, duration: durationsCount.value / 1000 })
             : t('application.queryDone', { rows: resultsCount.value, duration: durationsCount.value / 1000 }));
-
-         if (!autocommit.value)
-            setUnsavedChanges({ uid: props.connection.uid, tUid: props.tabUid, isChanged: true });
 
          if (!rerun) {
             saveHistory(params);
@@ -1477,7 +1469,6 @@ const explainQuery = async ({ analyze = false, query: given = null as string, co
       explainedQuery.value = query;
       showNewPlan(response);
       setResultView('plan');
-      if (analyze && !autocommit.value) setUnsavedChanges({ uid: props.connection.uid, tUid: props.tabUid, isChanged: true });
       // From the keyboard the next step is the plan: its costliest step gets the focus
       if (byKeyboard) nextTick(() => queryPlan.value?.focusCostliest());
    }
