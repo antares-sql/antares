@@ -108,7 +108,7 @@ for (const engine of getTestEngines()) {
                   // The cell read from the table is changed only if it's still the same: every value must be told as such
                   replace: async () => {
                      await save('id', row, 'v', field.type, null);
-                     const { rows: [{ n }] } = await run(`SELECT COUNT(${q('v')}) AS ${q('n')} FROM ${table()}`);
+                     const { rows: [{ n }] } = await run(`SELECT COUNT(*) AS ${q('n')} FROM ${table()} WHERE ${q('v')} IS NOT NULL`);
                      return Number(n) === 0 ? before : 'not changed';
                   },
                   // Another cell of a row found by its values, without a key
