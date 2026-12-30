@@ -31,7 +31,7 @@ export const valueCases: Record<EngineName, [string, string][]> = {
       ['DOUBLE PRECISION', '0.1234567890123456'], ['DOUBLE PRECISION', '1.7976931348623157e308'], ['REAL', '0.1'],
       ['NUMERIC', '\'NaN\''], ['DOUBLE PRECISION', '\'NaN\''], ['DOUBLE PRECISION', '\'-Infinity\''], ['REAL', '\'Infinity\''], ['DOUBLE PRECISION[]', 'ARRAY[\'NaN\', \'-Infinity\', 1.5]::float8[]'],
       ['TIME(6)', '\'10:30:00.123456\''], ['TIME WITH TIME ZONE', '\'10:30:00.123456+05:30\''],
-      ['TIMESTAMP', '\'2024-05-01 10:30:00.123456\''], ['TIMESTAMP', '\'infinity\''], ['TIMESTAMP WITH TIME ZONE', '\'2024-05-01 10:30:00.123456+05:30\''],
+      ['TIMESTAMP', '\'2024-05-01 10:30:00.123456\''], ['TIMESTAMP', '\'infinity\''], ['TIMESTAMP', '\'0044-03-15 10:30:00 BC\''], ['TIMESTAMP WITH TIME ZONE', '\'2024-05-01 10:30:00.123456+05:30\''],
       ['DATE', '\'9999-12-31\''], ['DATE', '\'infinity\''], ['DATE', '\'0044-03-15 BC\''], ['INTERVAL', '\'1 day 00:00:00.123456\''], ['BOOLEAN', 'true'],
       ['BIT(12)', 'B\'101000000001\''], ['UUID', '\'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11\''], ['JSON', JSON_TEXT], ['JSONB', JSON_TEXT], ...jsons('JSON'), ...jsons('JSONB'),
       ['JSONB[]', `ARRAY[${JSON_TEXT}, NULL, '"a"']::jsonb[]`],
@@ -40,9 +40,9 @@ export const valueCases: Record<EngineName, [string, string][]> = {
    ],
    sqlite: [
       ['BLOB', `X'${BYTES}'`], ['BLOB', 'X\'07\''], ['BLOB', 'X\'\''],
-      ['INTEGER', '9223372036854775807'], ['BIGINT', '9223372036854775807'], ['REAL', '0.1234567890123456'], ['REAL', '-9e999'], ['REAL', '9e999'], ['REAL', '\'Infinity\''], ['REAL', '\'NaN\''], ['INTEGER', '\'1); DROP TABLE x; --\''], ['REAL', '\'1 or 2\''],
+      ['INTEGER', '9223372036854775807'], ['BIGINT', '9223372036854775807'], ['REAL', '0.1234567890123456'], ['REAL', '-9e999'], ['REAL', '9e999'], ['REAL', '\'Infinity\''], ['REAL', '\'NaN\''], ['INTEGER', '\'1); DROP TABLE x; --\''], ['REAL', '\'1 or 2\''], ['INTEGER', '1.5'], ['DECIMAL(30,10)', '1e-7'], ['BOOLEAN', '\'yes\''],
       ['DECIMAL(30,10)', '0.1234567890123456'], ['DATETIME', '\'2024-05-01 10:30:00.123456\''], ['DATETIME', '\'2024-05-01T10:30:00.5Z\''], ['DATETIME', '1596671273'],
-      ['DATETIME', '2459067.57491964'], ['DATE', '\'2024-05-01\''], ...texts('TEXT')
+      ['DATETIME', '2459067.57491964'], ['DATE', '\'2024-05-01\''], ['DATE', '\'2024-05-01 10:30:00\''], ['DATETIME', '\'2024-05-01\''], ...texts('TEXT')
    ],
    firebird: [
       ...['CHAR(16) CHARACTER SET OCTETS', 'VARCHAR(20) CHARACTER SET OCTETS', 'BLOB SUB_TYPE BINARY'].map((type): [string, string] => [type, `X'${BYTES}'`]), ['VARCHAR(20) CHARACTER SET OCTETS', 'X\'07\''], ['BLOB SUB_TYPE BINARY', 'X\'\''],
@@ -56,15 +56,15 @@ export const valueCases: Record<EngineName, [string, string][]> = {
       ['BIGINT', '9223372036854775807'], ['DECIMAL(30,10)', DIGITS], ['NUMERIC(38,18)', '12345678901234567890.012345678901234567'], ['MONEY', '922337203685477.5807'], ['MONEY', '-922337203685477.5808'],
       ['DECIMAL(38,0)', '99999999999999999999999999999999999999'], ['DECIMAL(5,2)', '-0.05'], ['SQL_VARIANT', `CAST(${DIGITS} AS DECIMAL(30,10))`],
       ['SMALLMONEY', '214748.3647'], ['SMALLMONEY', '-214748.3648'], ['FLOAT', '0.1234567890123456'], ['FLOAT', '1.7976931348623157e308'], ['FLOAT', '-2.5e-300'], ['REAL', '0.1'], ['TIME(7)', '\'10:30:00.1234567\''],
-      ['DATETIME', '\'2024-05-01T10:30:00.123\''], ['DATETIME2', '\'2024-05-01 10:30:00.1234567\''], ['DATETIMEOFFSET', '\'2024-05-01 10:30:00.1234567 +00:00\''],
+      ['DATETIME', '\'2024-05-01T10:30:00.123\''], ['DATETIME2', '\'2024-05-01 10:30:00.1234567\''], ['DATETIME2', '\'9999-12-31 23:59:59.9999999\''], ['DATETIMEOFFSET', '\'2024-05-01 10:30:00.1234567 +00:00\''],
       ['DATE', '\'9999-12-31\''], ['BIT', '1'], ['GEOMETRY', 'geometry::STGeomFromText(\'POINT(1.5 -2)\', 3857)'], ['GEOGRAPHY', 'geography::STGeomFromText(\'POINT(9.19 45.46)\', 4326)'], ['UNIQUEIDENTIFIER', '\'A0EEBC99-9C0B-4EF8-BB6D-6BB9BD380A11\''], ...texts('NVARCHAR(200)', 'N')
    ],
    duckdb: [
       ['BLOB', `from_hex('${BYTES}')`], ['BLOB', 'from_hex(\'07\')'], ['BLOB', 'from_hex(\'\')'],
-      ['BIGINT', '9223372036854775807'], ['UBIGINT', '18446744073709551615'], ['HUGEINT', '170141183460469231731687303715884105727'],
+      ['BIGINT', '9223372036854775807'], ['UBIGINT', '18446744073709551615'], ['HUGEINT', '170141183460469231731687303715884105727'], ['HUGEINT', '12345678901234567890123'],
       ['DECIMAL(30,10)', DIGITS], ['DOUBLE', '0.1234567890123456'], ['FLOAT', '0.1'], ['DOUBLE', '\'NaN\''], ['DOUBLE', '\'-Infinity\''], ['FLOAT', '\'Infinity\''],
       ['TIME', '\'10:30:00.123456\''], ['TIMESTAMP', '\'2024-05-01 10:30:00.123456\''], ['TIMESTAMP', '\'infinity\''], ['TIMESTAMP_NS', '\'2024-05-01 10:30:00.123456789\''],
-      ['TIMESTAMP WITH TIME ZONE', '\'2024-05-01 10:30:00.123456+05:30\''], ['DATE', '\'9999-12-31\''], ['INTERVAL', '\'1 day 00:00:00.123456\''], ['BOOLEAN', 'true'],
+      ['TIMESTAMP WITH TIME ZONE', '\'2024-05-01 10:30:00.123456+05:30\''], ['DATE', '\'9999-12-31\''], ['INTERVAL', '\'1 day 00:00:00.123456\''], ['INTERVAL', '\'-1 day -00:00:01\''], ['TIME WITH TIME ZONE', '\'10:30:00.123456+05:30\''], ['TIME_NS', '\'10:30:00.123456789\''], ['BOOLEAN', 'true'],
       ['JSON', JSON_TEXT], ['BIGINT[]', '[9223372036854775807]'], ['DECIMAL(30,10)[]', `[${DIGITS}]`], ...texts('VARCHAR')
    ]
 };

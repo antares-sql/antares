@@ -21,6 +21,7 @@ import { dataFileSource } from '../db/engines/duckdb/DuckDBDataFiles';
 import { CopyByLevel, CurrentTable, DuckDBDdl, SequenceUser, TableDefinition } from '../db/engines/duckdb/DuckDBDdl';
 import { DuckDBDialect, SchemaRef } from '../db/engines/duckdb/DuckDBDialect';
 import { DuckDBFileInspector } from '../db/engines/duckdb/DuckDBFileInspector';
+import { parquetTypes } from '../db/engines/duckdb/DuckDBParquet';
 import { duckdbErrorHints, isTableMacro, MacroParam, macroSql, mapDuckDBSettings, outsideRead, parseCollations, parseColumnType, parseGeneratedExpression, parseIndexExpression, parseMacroDefaults, parseOrigin, parseTriggerBody, parseViewSelect, replaceSequences, resolveColumns, SettingRow, summaryQuery, uniqueConstraintNames, unwrapParentheses, usesSequence, withoutCascadeHint } from '../db/engines/duckdb/DuckDBParsers';
 import { convertValue, hasTime, resultType } from '../db/engines/duckdb/DuckDBValues';
 import { fileIdentity } from '../misc/fileIdentity';
@@ -630,10 +631,31 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
 
    /** DuckDB writes a temporary file first: after an error, or if cancelled, the one that was there is still whole */
    async exportParquet ({ query, file, ...args }: { query: string; file: string } & antares.QueryParams) {
-      const sql = `COPY (\n${query}\n) TO ${this._str(file)} (FORMAT parquet)`;
-      await this._checkSyntax(sql);
-      const { report } = await this.raw(sql, { ...args, split: false });
+      const copy = (query: string) => `COPY (\n${query}\n) TO ${this._str(file)} (FORMAT parquet)`;
+      await this._checkSyntax(copy(query));
+      const { report } = await this.raw(copy(await this._parquetQuery(query, args)), { ...args, split: false });
       return report.affectedRows;
+   }
+
+   /** The query with the columns Parquet would change written with a type that keeps them */
+   private async _parquetQuery (query: string, args: antares.QueryParams): Promise<string> {
+      const { rows: columns } = await this.raw(`DESCRIBE\n${query}`, { ...args, split: false });
+      const types = columns.map(column => parquetTypes(column.column_type));
+      if (types.every(([type], i) => type === columns[i].column_type)) return query;
+
+      const source = `(\n${query}\n) AS t(${columns.map((_, i) => `c${i}`).join(', ')})`;
+      // The largest integers don't fit in a DECIMAL. Looked for before: an error would abort the transaction of the tab
+      const checked = types.flatMap((list, i) => list.length > 1 ? [i] : []);
+      if (checked.length) {
+         const fits = checked.map(i => `bool_and(TRY_CAST(c${i} AS ${types[i][0]})::VARCHAR IS NOT DISTINCT FROM c${i}::VARCHAR) AS f${i}`);
+         const { rows: [row] } = await this.raw(`SELECT ${fits.join(', ')} FROM ${source}`, { ...args, split: false });
+         for (const i of checked)
+            if (row[`f${i}`] === false) types[i].shift();
+      }
+
+      const select = columns.map(({ column_name: name, column_type: type }, i) =>
+         `${types[i][0] === type ? `c${i}` : `CAST(c${i} AS ${types[i][0]})`} AS ${this._dialect.quoteIdentifier(name)}`);
+      return `SELECT ${select.join(', ')} FROM ${source}`;
    }
 
    async getDataSummary ({ query, ...args }: { query: string } & antares.QueryParams): Promise<DataSummary> {

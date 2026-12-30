@@ -15,10 +15,10 @@ describe('typeCandidates', () => {
       expect(typeCandidates('BOOL')).toEqual(['BOOLEAN', 'VARCHAR']);
       expect(typeCandidates('BIT')).toEqual(['BOOLEAN', 'VARCHAR']);
       expect(typeCandidates('DATE')).toEqual(['DATE', 'VARCHAR']);
-      expect(typeCandidates('TIME')).toEqual(['TIME', 'VARCHAR']);
-      expect(typeCandidates('TIMETZ')).toEqual(['TIMETZ', 'VARCHAR']);
-      expect(typeCandidates('DATETIME')).toEqual(['TIMESTAMP', 'VARCHAR']);
-      expect(typeCandidates('DATETIME2')).toEqual(['TIMESTAMP', 'VARCHAR']);
+      expect(typeCandidates('TIME')).toEqual(['TIME', 'TIME_NS', 'VARCHAR']);
+      expect(typeCandidates('TIMETZ')).toEqual(['VARCHAR']);
+      expect(typeCandidates('DATETIME')).toEqual(['TIMESTAMP', 'TIMESTAMP_NS', 'VARCHAR']);
+      expect(typeCandidates('DATETIME2')).toEqual(['TIMESTAMP', 'TIMESTAMP_NS', 'VARCHAR']);
       expect(typeCandidates('TIMESTAMPTZ')).toEqual(['TIMESTAMPTZ', 'VARCHAR']);
       expect(typeCandidates('DATETIMEOFFSET')).toEqual(['TIMESTAMPTZ', 'VARCHAR']);
       expect(typeCandidates('JSONB')).toEqual(['JSON', 'VARCHAR']);

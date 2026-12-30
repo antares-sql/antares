@@ -114,12 +114,53 @@ describe('writeParquet', () => {
       expect(result.rows[0][3]).toBe('{"a":[1,2]}');
    });
 
+   // DuckDB casts all of these, to another value
+   it('takes a type only if it keeps the values as they are', async () => {
+      const cases: [string, string, string][] = [
+         ['INTEGER', '1.5', 'VARCHAR'], ['INTEGER', '-7', 'BIGINT'],
+         ['DECIMAL', '1e-7', 'VARCHAR'], ['DECIMAL', '-0.05', 'DECIMAL(3,2)'],
+         ['DOUBLE', '1e400', 'VARCHAR'], ['DOUBLE', '1e-7', 'DOUBLE'], ['DOUBLE', '-Infinity', 'DOUBLE'], ['DOUBLE', 'NaN', 'DOUBLE'],
+         ['BOOLEAN', 'yes', 'VARCHAR'], ['BOOLEAN', '1', 'BOOLEAN'],
+         ['DATE', '2024-05-01 10:30:00', 'VARCHAR'], ['DATE', '2024-05-01', 'DATE'],
+         ['TIME', '10:30:00.1234560', 'TIME'], ['TIME', '10:30:00.1234567', 'TIME_NS'], ['TIMETZ', '10:30:00+02', 'VARCHAR'],
+         ['DATETIME2', '2024-05-01 10:30:00.1234560', 'TIMESTAMP'], ['DATETIME2', '2024-05-01 10:30:00.1234567', 'TIMESTAMP_NS'],
+         ['DATETIME2', '9999-12-31 23:59:59.9999999', 'VARCHAR'], ['DATETIME', '2024-05-01T10:30:00Z', 'VARCHAR'],
+         ['TIMESTAMP', '0044-03-15 10:30:00 BC', 'VARCHAR'], ['TIMESTAMP', 'infinity', 'TIMESTAMP'],
+         ['TIMESTAMPTZ', '2024-05-01 10:30:00', 'VARCHAR'], ['TIMESTAMPTZ', '2024-05-01 10:30:00.5+05:30', 'TIMESTAMP WITH TIME ZONE']
+      ];
+      const { types } = await write('kept', [{ fields: cases.map(([type], i) => ({ name: `c${i}`, type })), rows: [cases.map(([, value]) => value)] }]);
+      expect(types).toEqual(cases.map(([, , type], i) => `c${i} ${type}`));
+   });
+
    it('writes the columns of an empty result', async () => {
       const result = await write('empty', [{ fields: [{ name: 'id', type: 'INT' }, { name: 'name', type: 'VARCHAR' }], rows: [] }]);
       expect(result.count).toBe(0);
       expect(result.types).toEqual(['id BIGINT', 'name VARCHAR']);
    });
 });
+
+for (const engine of getTestEngines().filter(({ name }) => name === 'duckdb')) {
+   it('writes the types Parquet does not have as a decimal or a text, also when nested', async () => {
+      const client = await engine.connect();
+      const file = path.join(dir, 'native.parquet');
+      try {
+         const query = `SELECT SUM(i) AS total, SUM(i) AS total, 170141183460469231731687303715884105727 AS huge, INTERVAL '-1 day' AS wait,
+            {'INTERVAL': 1, 'at': '10:30:00+05:30'::TIMETZ, 'HUGEINT': 2::HUGEINT} AS nested, [INTERVAL '0.123456 seconds'] AS list, MAX(i) AS n
+            FROM range(4) t(i) -- the end`;
+         expect(await client.exportParquet({ query, file, schema: engine.schema })).toBe(1);
+         const { types, rows } = await readAll(file);
+         expect(types).toEqual([
+            'total DECIMAL(38,0)', 'total_1 DECIMAL(38,0)', 'huge VARCHAR', 'wait VARCHAR', 'nested STRUCT("INTERVAL" INTEGER, "at" VARCHAR, HUGEINT DECIMAL(38,0))', 'list VARCHAR[]', 'n BIGINT'
+         ]);
+         expect(rows[0]).toEqual([
+            '6', '6', '170141183460469231731687303715884105727', '-1 day', { INTERVAL: 1, at: '10:30:00+05:30', HUGEINT: '2' }, ['00:00:00.123456'], '3'
+         ]);
+      }
+      finally {
+         await client.destroy();
+      }
+   });
+}
 
 for (const engine of getTestEngines()) {
    describe.sequential(`${engine.name} Parquet export`, () => {

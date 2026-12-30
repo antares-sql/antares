@@ -7,7 +7,7 @@ import * as path from 'path';
 import { RowsBatch } from '../db/core/contracts';
 import { uniqueColumnNames } from '../db/core/resultRows';
 import { loadDuckDB } from '../db/engines/duckdb/DuckDBConnections';
-import { cellText, decimalType, typeCandidates } from './parquetColumns';
+import { cellText, decimalType, keepsValue, typeCandidates } from './parquetColumns';
 
 export interface ParquetWriteOptions {
    /** Rows written so far, after each block */
@@ -31,7 +31,7 @@ const firstRow = async (connection: DuckDBConnection, sql: string) => (await con
 
 /**
  * Writes the rows of any engine to a Parquet file, block by block: DuckDB keeps them in a database file of its own
- * (not in memory), as text, then writes the file with the type of each column that reads back all its values.
+ * (not in memory), as text, then writes the file with the type of each column that keeps all its values.
  * The file is written next to the target and renamed at the end: a failed or cancelled export leaves the target as it was.
  */
 export async function writeParquet (batches: AsyncIterable<RowsBatch>, file: string, options: ParquetWriteOptions = {}): Promise<number> {
@@ -97,7 +97,7 @@ export async function writeParquet (batches: AsyncIterable<RowsBatch>, file: str
    }
 }
 
-/** The first type of each column that reads back every value of it: the last candidate is always text */
+/** The first type of each column that keeps every value of it: the last candidate is always text */
 async function columnTypes (connection: DuckDBConnection, candidates: string[][]): Promise<string[]> {
    // DECIMAL as wide as the values: digits before and after the point of the widest ones
    const decimals = candidates.flatMap((list, i) => list[0] === 'DECIMAL' ? [i] : []);
@@ -117,7 +117,7 @@ async function columnTypes (connection: DuckDBConnection, candidates: string[][]
       const checked = chosen.flatMap((list, i) => list.length > 1 && list[0] !== 'BLOB' ? [i] : []);
       if (!checked.length) break;
       const failures = await firstRow(connection, `SELECT ${checked
-         .map(i => `count(*) FILTER (WHERE ${column(i)} IS NOT NULL AND TRY_CAST(${column(i)} AS ${chosen[i][0]}) IS NULL)`)
+         .map(i => `count(*) FILTER (WHERE ${column(i)} IS NOT NULL AND NOT (${keepsValue(column(i), chosen[i][0])}))`)
          .join(', ')} FROM rows`);
       let changed = false;
       checked.forEach((i, n) => {
