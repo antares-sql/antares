@@ -9,7 +9,8 @@ const indexPath = path.resolve(__dirname, 'index.html');
 /** Whether a page is the given file. The URL has the path encoded: with the app in "My Apps", it is "My%20Apps" there */
 export function isPage (url: string, file: string) {
    try {
-      return fileURLToPath(url) === file;
+      // Electron leaves a % of the path as it is ("100%"), and it can't be decoded
+      return fileURLToPath(url.replace(/%(?![0-9a-f]{2})/gi, '%25')) === file;
    }
    catch { // Not the URL of a local file
       return false;
