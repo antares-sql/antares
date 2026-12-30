@@ -170,7 +170,7 @@
             </div>
          </template>
          <template #body>
-            <BaseMap :points="editingContent" :is-multi-spatial="isMultiSpatial" />
+            <BaseMap :geometry="mapGeometry" />
          </template>
       </ConfirmModal>
       <ConfirmModal
@@ -255,7 +255,6 @@ import {
    FLOAT,
    HAS_TIMEZONE,
    IS_BIGINT,
-   IS_MULTI_SPATIAL,
    LONG_TEXT,
    NUMBER,
    SPATIAL,
@@ -271,7 +270,9 @@ import { langDetector } from 'common/libs/langDetector';
 import { mimeFromHex } from 'common/libs/mimeFromHex';
 import { isNumericType } from 'common/libs/numericType';
 import { plainNumber } from 'common/libs/plainNumber';
+import { spatialGeoJson } from 'common/libs/spatial';
 import { webUtils } from 'electron';
+import type { Geometry } from 'geojson';
 import { storeToRefs } from 'pinia';
 import { computed, nextTick, onBeforeUnmount, onMounted, Prop, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -321,7 +322,7 @@ const isInlineEditor: Ref<any> = ref({});
 const isTextareaEditor = ref(false);
 const isBlobEditor = ref(false);
 const isMapModal = ref(false);
-const isMultiSpatial = ref(false);
+const mapGeometry: Ref<Geometry> = ref(null);
 const willBeDeleted = ref(false);
 const originalContent = ref(null);
 const editingContent = ref(null);
@@ -476,11 +477,8 @@ const editON = async (field: string) => {
    }
 
    if (SPATIAL.includes(type)) {
-      if (content) {
-         isMultiSpatial.value = IS_MULTI_SPATIAL.includes(type);
-         isMapModal.value = true;
-         editingContent.value = formatCellValue(content, type);
-      }
+      mapGeometry.value = spatialGeoJson(content);
+      isMapModal.value = !!mapGeometry.value;
       emit('start-editing', field);
       return;
    }
@@ -568,7 +566,6 @@ const hideEditorModal = () => {
    isTextareaEditor.value = false;
    isBlobEditor.value = false;
    isMapModal.value = false;
-   isMultiSpatial.value = false;
    emit('stop-editing', editingField.value);
 };
 

@@ -7,7 +7,7 @@ export interface ValueBug { changed?: string[]; refused?: string[] }
  * Bugs still to fix, by "type value" and way (see valueIntegrity.spec.ts). The test fails also when one is fixed: take it away.
  * The causes: a null of a JSON file is NULL, also for a JSON column;
  * the text Infinity typed or imported in a numeric column of SQLite is taken for the number, as written by the other engines;
- * a sql_variant with a number is never equal to a text.
+ * a sql_variant with a number is never equal to a text, and a spatial value of SQL Server can't be compared with one.
  */
 export const knownValueBugs: Partial<Record<EngineName, Record<string, ValueBug>>> = {
    mysql: {
@@ -39,6 +39,8 @@ export const knownValueBugs: Partial<Record<EngineName, Record<string, ValueBug>
       'DATETIME \'2024-05-01T10:30:00.5Z\'': { changed: ['json', 'parquet'] }
    },
    mssql: {
+      'GEOMETRY geometry::STGeomFromText(\'POINT(1.5 -2)\', 3857)': { refused: ['find'] },
+      'GEOGRAPHY geography::STGeomFromText(\'POINT(9.19 45.46)\', 4326)': { refused: ['find'] },
       'SQL_VARIANT CAST(12345678901234567890.0123456789 AS DECIMAL(30,10))': { refused: ['find'] },
       'TIME(7) \'10:30:00.1234567\'': { changed: ['parquet'] },
       'DATETIME2 \'2024-05-01 10:30:00.1234567\'': { changed: ['parquet'] }

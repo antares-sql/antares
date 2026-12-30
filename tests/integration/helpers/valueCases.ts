@@ -7,7 +7,7 @@ const JSON_TEXT = '\'{"id": 76561198012345679, "n": 0.12345678901234567890}\'';
 const jsons = (type: string) => ['null', '"a"', 'true', '12', '[76561198012345679, 1.5]'].map((json): [string, string] => [type, `'${json}'`]);
 
 /** Texts that look like something else, or with characters that files and SQL treat in their own way */
-const TEXTS = ['007', '1e5', '1.50', ' x ', 'NULL', 'null', 'true', '2024-05-01', '2024-05-01T10:30:00Z', '12345678901234567890', 'NaN', 'a;b,"c" it\'\'s | \\ back\\n è 日本 😀'];
+const TEXTS = ['POINT(1 2)', '007', '1e5', '1.50', ' x ', 'NULL', 'null', 'true', '2024-05-01', '2024-05-01T10:30:00Z', '12345678901234567890', 'NaN', 'a;b,"c" it\'\'s | \\ back\\n è 日本 😀'];
 const texts = (type: string, prefix = '') => TEXTS.map((text): [string, string] => [type, `${prefix}'${text}'`]);
 const mysqlTexts = texts('VARCHAR(200)').map(([type, sql]): [string, string] => [type, sql.replaceAll('\\', '\\\\')]);
 
@@ -15,7 +15,7 @@ const mysql: [string, string][] = [
    ['BIGINT', '9223372036854775807'], ['BIGINT UNSIGNED', '18446744073709551615'], ['DECIMAL(30,10)', DIGITS],
    ['DOUBLE', '0.1234567890123456'], ['DOUBLE', '1.7976931348623157e308'], ['DOUBLE', '-2.5e-300'], ['FLOAT', '0.1'], ['TIME(6)', '\'-838:59:58.123456\''],
    ['DATETIME(6)', '\'2024-05-01 10:30:00.123456\''], ['TIMESTAMP(6) NULL', '\'2024-05-01 10:30:00.123456\''], ['DATE', '\'9999-12-31\''], ['YEAR', '1901'],
-   ['BIT(12)', 'b\'101000000001\''], ['JSON', JSON_TEXT], ...jsons('JSON'), ...mysqlTexts
+   ['BIT(12)', 'b\'101000000001\''], ['JSON', JSON_TEXT], ['POINT', 'ST_GeomFromText(\'POINT(1.5 -2)\')'], ['GEOMETRY', 'ST_GeomFromText(\'MULTIPOINT(0 0, 1 2)\', 3857)'], ...jsons('JSON'), ...mysqlTexts
 ];
 
 /** Values with all the digits of their type, or easy to take for another: type of the column and SQL of the value */
@@ -50,7 +50,7 @@ export const valueCases: Record<EngineName, [string, string][]> = {
       ['DECIMAL(38,0)', '99999999999999999999999999999999999999'], ['DECIMAL(5,2)', '-0.05'], ['SQL_VARIANT', `CAST(${DIGITS} AS DECIMAL(30,10))`],
       ['SMALLMONEY', '214748.3647'], ['SMALLMONEY', '-214748.3648'], ['FLOAT', '0.1234567890123456'], ['FLOAT', '1.7976931348623157e308'], ['FLOAT', '-2.5e-300'], ['REAL', '0.1'], ['TIME(7)', '\'10:30:00.1234567\''],
       ['DATETIME', '\'2024-05-01T10:30:00.123\''], ['DATETIME2', '\'2024-05-01 10:30:00.1234567\''], ['DATETIMEOFFSET', '\'2024-05-01 10:30:00.1234567 +00:00\''],
-      ['DATE', '\'9999-12-31\''], ['BIT', '1'], ['UNIQUEIDENTIFIER', '\'A0EEBC99-9C0B-4EF8-BB6D-6BB9BD380A11\''], ...texts('NVARCHAR(200)', 'N')
+      ['DATE', '\'9999-12-31\''], ['BIT', '1'], ['GEOMETRY', 'geometry::STGeomFromText(\'POINT(1.5 -2)\', 3857)'], ['GEOGRAPHY', 'geography::STGeomFromText(\'POINT(9.19 45.46)\', 4326)'], ['UNIQUEIDENTIFIER', '\'A0EEBC99-9C0B-4EF8-BB6D-6BB9BD380A11\''], ...texts('NVARCHAR(200)', 'N')
    ],
    duckdb: [
       ['BIGINT', '9223372036854775807'], ['UBIGINT', '18446744073709551615'], ['HUGEINT', '170141183460469231731687303715884105727'],
@@ -61,16 +61,19 @@ export const valueCases: Record<EngineName, [string, string][]> = {
    ]
 };
 
+const mysqlText = (column: string, type: string) => type.startsWith('BIT') ? `BIN(${column})` : /^(POINT|GEOMETRY)$/.test(type) ? `HEX(${column})` : `CAST(${column} AS CHAR)`;
+
 /** Exact text of a value, by the server */
 export const valueText: Record<EngineName, (column: string, type: string) => string> = {
-   mysql: (column, type) => type.startsWith('BIT') ? `BIN(${column})` : `CAST(${column} AS CHAR)`,
-   maria: (column, type) => type.startsWith('BIT') ? `BIN(${column})` : `CAST(${column} AS CHAR)`,
+   mysql: mysqlText,
+   maria: mysqlText,
    pg: column => `${column}::text`,
    sqlite: column => `typeof(${column}) || ' ' || CASE WHEN typeof(${column}) = 'text' THEN '' ELSE printf('%!.17g', ${column}) END || ' ' || ${column}`,
    firebird: column => `CAST(${column} AS VARCHAR(200))`,
    mssql: (column, type) => {
       if (/^(FLOAT|REAL)$/.test(type)) return `CONVERT(VARCHAR(80), ${column}, 3)`;
       if (/MONEY$/.test(type)) return `CONVERT(VARCHAR(80), ${column}, 2)`;
+      if (/^GEO/.test(type)) return `CONVERT(VARCHAR(200), CAST(${column} AS VARBINARY(200)), 2)`;
       if (/^(DATE|TIME)/.test(type)) return `CONVERT(VARCHAR(80), ${column}, 121)`;
       return `CONVERT(NVARCHAR(200), ${column})`;
    },

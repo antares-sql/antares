@@ -1,5 +1,6 @@
 import { BIT, BLOB, BOOLEAN, DATE, DATETIME, FLOAT, LONG_TEXT, NUMBER, TIME, VECTOR } from 'common/fieldTypes';
 import { binaryValue } from 'common/libs/binaryValue';
+import { isSpatialType } from 'common/libs/sqlLiterals';
 
 import { ColumnRef, QueryDialect } from './QueryDialect';
 
@@ -51,6 +52,9 @@ export function formatValue (
 
    if (VECTOR.includes(type))
       return { sql: dialect.literals.vector(String(value)), reload: false };
+
+   if (isSpatialType(type))
+      return { sql: dialect.literals.spatial(String(value), type), reload: false };
 
    // Texts, JSON, arrays ({1,2,3}), types with their own syntax
    return { sql: dialect.quoteString(String(value)), reload: false };

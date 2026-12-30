@@ -2,7 +2,7 @@ import customizations from 'common/customizations';
 import { BINARY, BIT, BLOB, BOOLEAN, DATE, DATETIME, FLOAT, LONG_TEXT, NUMBER, TEXT, TIME } from 'common/fieldTypes';
 import { FileImportParams, InsertRowsParams } from 'common/interfaces/tableApis';
 import { TaskProgress } from 'common/interfaces/tasks';
-import { PLAIN_NUMBER } from 'common/libs/sqlLiterals';
+import { isSpatialType, PLAIN_NUMBER } from 'common/libs/sqlLiterals';
 import * as fs from 'fs';
 
 import { DatabaseClient, hasCapability, tableHasTransactions } from '../db/core/contracts';
@@ -48,6 +48,7 @@ export function fileValueSql (dialect: QueryDialect, type: string, value: string
    if (BOOLEAN.includes(type) && (TRUE.test(text) || FALSE.test(text))) return dialect.literals.boolean(TRUE.test(text));
    if (BIT.includes(type) && /^[01]+$/.test(text)) return dialect.literals.bits(text);
    if ([...DATE, ...DATETIME, ...TIME].includes(type)) return dialect.literals.dateTime(value, type);
+   if (isSpatialType(type)) return dialect.literals.spatial(value, type);
    if (LONG_TEXT.includes(type)) return dialect.literals.longText(value);
    return dialect.quoteString(value);
 }

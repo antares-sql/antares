@@ -157,12 +157,3 @@ export const SPATIAL = [
    'GEOMCOLLECTION',
    'GEOMETRYCOLLECTION'
 ];
-
-// Used to check multi spatial fields only
-export const IS_MULTI_SPATIAL = [
-   'MULTIPOINT',
-   'MULTILINESTRING',
-   'MULTIPOLYGON',
-   'GEOMCOLLECTION',
-   'GEOMETRYCOLLECTION'
-];

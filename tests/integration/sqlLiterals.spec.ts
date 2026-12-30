@@ -28,24 +28,34 @@ interface Case {
 }
 
 const same = (column: string) => column;
+const spatialHex = (column: string) => `CONVERT(VARCHAR(MAX), CAST(${column} AS VARBINARY(MAX)), 2)`;
 const mysqlHex = (column: string) => `CONCAT('=', HEX(${column}))`;
 const bytes = '00017F80FF0A';
 
-/** The driver reads spatial values without their SRID: MySQL gives them the 4326 of GeoJSON */
-const mysqlCases = (lost?: string): Case[] => [
+/** In a column of any shape, all of them must stay the same: a list of points is not a line */
+const spatial = [
+   'POINT(0.1234567890123456 -1.7976931348623157e308)',
+   'LINESTRING(0 0, 1.5 2)',
+   'POLYGON((0 0, 4 0, 4 4, 0 0), (1 0.5, 2 0.5, 2 1, 1 0.5))',
+   'MULTIPOINT(0 0, 1 2)',
+   'MULTILINESTRING((0 0, 1 1), (2 2, 3 3))',
+   'MULTIPOLYGON(((0 0, 4 0, 4 4, 0 0)), ((9 9, 10 9, 10 10, 9 9)))',
+   'GEOMETRYCOLLECTION(POINT(1 2), LINESTRING(0 0, 1 1))'
+];
+
+const mysqlCases = (spatialSql: (wkt: string, srid: number) => string): Case[] => [
    { type: 'VARBINARY(20)', value: `X'${bytes}'`, text: mysqlHex },
    { type: 'BINARY(16)', value: `X'${bytes}'`, text: mysqlHex },
    { type: 'BLOB', value: '\'\'', text: mysqlHex },
-   { type: 'POINT', value: 'POINT(1.5, -2)', text: mysqlHex, lost },
-   { type: 'GEOMETRY', value: 'ST_GeomFromText(\'LINESTRING(0 0, 1.5 2)\')', text: mysqlHex, lost },
-   { type: 'POLYGON', value: 'ST_GeomFromText(\'POLYGON((0 0, 4 0, 4 4, 0 0))\')', text: mysqlHex, lost },
-   { type: 'MULTIPOINT', value: 'ST_GeomFromText(\'MULTIPOINT(0 0, 1 2)\')', text: mysqlHex, lost: 'written as a collection' },
+   ...spatial.flatMap(wkt => [0, 4326, 3857].map(srid => ({ type: 'GEOMETRY', value: spatialSql(wkt, srid), text: mysqlHex }))),
+   { type: 'POINT', value: 'ST_GeomFromText(\'POINT(1.5 -2)\')', text: mysqlHex },
+   { type: 'MULTIPOINT', value: `ST_GeomFromText('${spatial[3]}')`, text: mysqlHex },
    { type: 'TEXT', value: '\'it\'\'s "q" \\\\ b\\nn\'', text: mysqlHex, session: 'SET SESSION sql_mode = CONCAT(@@sql_mode, \',ANSI_QUOTES\')' }
 ];
 
 const cases: Record<EngineName, Case[]> = {
-   mysql: mysqlCases('SRID'),
-   maria: mysqlCases(),
+   mysql: mysqlCases((wkt, srid) => srid === 4326 ? `ST_GeomFromText('${wkt.replace('-1.7976931348623157e308', '-89.98765432109876')}', ${srid}, 'axis-order=long-lat')` : `ST_GeomFromText('${wkt}', ${srid})`),
+   maria: mysqlCases((wkt, srid) => `ST_GeomFromText('${wkt}', ${srid})`),
    pg: [
       { type: 'BYTEA', value: `'\\x${bytes}'`, text: column => `${column}::text` },
       { type: 'POINT', value: '\'(1.5,-2)\'', text: column => `${column}::text` },
@@ -80,7 +90,13 @@ const cases: Record<EngineName, Case[]> = {
       { type: 'VARBINARY(20)', value: `0x${bytes}`, text: column => `CONVERT(VARCHAR(80), ${column}, 2)` },
       { type: 'BINARY(16)', value: `0x${bytes}`, text: column => `CONVERT(VARCHAR(80), ${column}, 2)` },
       { type: 'VARBINARY(MAX)', value: '0x', text: column => `CONCAT('=', CONVERT(VARCHAR(80), ${column}, 2))` },
-      { type: 'GEOMETRY', value: 'geometry::STGeomFromText(\'POINT (1.5 -2)\', 0)', text: column => `${column}.ToString()`, lost: 'read as an object of the driver' },
+      ...[
+         ...spatial.map(wkt => wkt.replace('-1.7976931348623157e308', '-1.7976931348623157e200')), 'POINT EMPTY', 'POLYGON EMPTY', 'GEOMETRYCOLLECTION EMPTY', 'POINT(1 2 3 4)', 'POINT(1 2 NULL 4)', 'LINESTRING(0 0 1, 1 1 2)',
+         'LINESTRING(0 0, 2 2, 2 0, 0 2)', 'CIRCULARSTRING(0 0, 1 1, 2 0, 3 -1, 4 0)', 'COMPOUNDCURVE((0 0, 1 0, 1 1), CIRCULARSTRING(1 1, 2 2, 3 1), (3 1, 5 5))',
+         'COMPOUNDCURVE(CIRCULARSTRING(0 0, 1 1, 2 0), CIRCULARSTRING(2 0, 3 -1, 4 0))', 'CURVEPOLYGON(CIRCULARSTRING(0 0, 4 0, 4 4, 0 4, 0 0), (1 1, 2 1, 2 2, 1 1))',
+         'CURVEPOLYGON(COMPOUNDCURVE(CIRCULARSTRING(0 0, 2 2, 4 0), (4 0, 0 0)))', 'GEOMETRYCOLLECTION(POINT EMPTY, MULTIPOINT(1 1, 2 2), GEOMETRYCOLLECTION(POINT(1 2), COMPOUNDCURVE((0 0, 1 0), CIRCULARSTRING(1 0, 2 2, 3 1))), POLYGON((0 0, 4 0, 4 4, 0 0)))'
+      ].flatMap(wkt => [0, 4326].map(srid => ({ type: 'GEOMETRY', value: `geometry::STGeomFromText('${wkt}', ${srid})`, text: spatialHex }))),
+      ...['POINT(9.191383 45.464211)', 'POLYGON((0 0, 4 0, 4 4, 0 0))', 'FULLGLOBE'].flatMap(wkt => [4326, 4258].map(srid => ({ type: 'GEOGRAPHY', value: `geography::STGeomFromText('${wkt}', ${srid})`, text: spatialHex }))),
       { type: 'HIERARCHYID', value: '\'/1/2/\'', text: column => `${column}.ToString()` },
       { type: 'XML', value: 'N\'<a b="è">it\'\'s</a>\'', text: column => `CONVERT(NVARCHAR(MAX), ${column})` },
       // The languages with the day before the month read 2024-05-12 as December 5
@@ -118,7 +134,7 @@ for (const engine of getTestEngines()) {
       });
 
       for (const { type, value, text, session, lost } of cases[name]) {
-         (lost ? it.fails : it)(`${type} ${value.slice(0, 60)}${session ? ` (${session})` : ''}`, async () => {
+         (lost ? it.fails : it)(`${type} ${value.slice(0, 90)}${session ? ` (${session})` : ''}`, async () => {
             const tabUid = 'it-literals';
             const file = path.join(os.tmpdir(), `antares-it-literals-${name}-${process.pid}.sql`);
             const read = async () => Object.values((await run(`SELECT ${text(q('v'))} AS ${q('t')} FROM ${table()}`)).rows[0] ?? {})[0];

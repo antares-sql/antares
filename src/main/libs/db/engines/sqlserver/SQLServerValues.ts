@@ -5,6 +5,8 @@
  * in `nanosecondsDelta` (seconds).
  */
 
+import { isSpatial, sqlServerSpatialText } from './spatialText';
+
 type TediousDate = Date & { nanosecondsDelta?: number };
 
 const pad = (value: number, length = 2) => String(value).padStart(length, '0');
@@ -47,6 +49,7 @@ export function convertRow (row: unknown[], columns: { type: string; scale?: num
    return row.map((value, i) => {
       if (value instanceof Date) return formatTemporal(value, columns[i]?.type, columns[i]?.scale);
       if (typeof value === 'boolean') return value ? 1 : 0;
+      if (isSpatial(value)) return sqlServerSpatialText(value);
       return value;
    });
 }

@@ -13,8 +13,16 @@ export class MySQLDialect extends QueryDialect {
       return `\`${name.replaceAll('`', '``')}\``;
    }
 
+   /** A spatial value is read as a text, but it's equal only to its bytes. The column can also be a text */
+   protected _spatialEquals (value: string, column?: ColumnRef) {
+      const [text, bytes] = [this.quoteString(value), this.literals.spatial(value)];
+      return column && bytes !== text ? `IS NOT NULL AND HEX(${this.quoteIdentifier(column.name)}) IN (HEX(${text}), HEX(${bytes}))` : null;
+   }
+
    /** A JSON column is never equal to a text: compared as the text of the server, by bytes. The column can also be a text */
    textEquals (value: string, column?: ColumnRef) {
+      const spatial = this._spatialEquals(value, column);
+      if (spatial) return spatial;
       return column && isJsonText(value)
          ? `IS NOT NULL AND CAST(${this.quoteIdentifier(column.name)} AS CHAR) = CAST(${this.quoteString(value)} AS BINARY)`
          : super.textEquals(value);
@@ -29,8 +37,8 @@ export class MySQLDialect extends QueryDialect {
 export class MariaDBDialect extends MySQLDialect {
    readonly literals = literalsOf('maria');
 
-   textEquals (value: string) {
-      return `= ${this.quoteString(value)}`;
+   textEquals (value: string, column?: ColumnRef) {
+      return this._spatialEquals(value, column) ?? `= ${this.quoteString(value)}`;
    }
 
    jsonEquals (value: unknown) {

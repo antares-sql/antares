@@ -3,16 +3,15 @@
  * copies to another engine. One class for each engine, without state: the window uses them as they are (`literalsOf()`),
  * main through the dialect of the client (`client.dialect.literals`).
  */
-import { lineString, point, polygon } from '@turf/helpers';
-import { BINARY, BIT, BLOB, DATE, DATETIME, DOUBLE, FLOAT, IS_MULTI_SPATIAL, LONG_TEXT, NUMBER, SPATIAL, STRUCTURED_TEXT, VECTOR } from 'common/fieldTypes';
+import { BINARY, BIT, BLOB, DATE, DATETIME, DOUBLE, FLOAT, LONG_TEXT, NUMBER, SPATIAL, STRUCTURED_TEXT, VECTOR } from 'common/fieldTypes';
 import { ClientCode } from 'common/interfaces/antares';
 import { binaryValue } from 'common/libs/binaryValue';
 import { bitText } from 'common/libs/bitText';
 import { dateTimePattern, formatDateTime, fractionDigits, hasUtcOffset, isValidDateTime } from 'common/libs/dates';
 import { doubleLiteral } from 'common/libs/exactDouble';
-import { getArrayDepth } from 'common/libs/getArrayDepth';
 import { pgArrayText } from 'common/libs/pgArrays';
 import { quoteWithNul } from 'common/libs/quoteWithNul';
+import { mysqlSpatialBytes, splitSpatialText } from 'common/libs/spatial';
 
 /** A number as every engine reads it, without quotes */
 export const PLAIN_NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
@@ -24,19 +23,8 @@ export interface LiteralField {
    isArray?: boolean;
 }
 
-/** A spatial value of the MySQL driver ({ x, y } and arrays of them) as GeoJSON */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const objectToGeoJSON = (val: any) => {
-   if (Array.isArray(val)) {
-      if (getArrayDepth(val) === 1)
-         return lineString(val.reduce((acc, curr) => [...acc, [curr.x, curr.y]], []));
-      else
-         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-         return polygon(val.map(arr => arr.reduce((acc: any, curr: any) => [...acc, [curr.x, curr.y]], [])));
-   }
-   else
-      return point([val.x, val.y]);
-};
+/** GEOGRAPHY has no map in the grid: SPATIAL are the types that open it */
+export const isSpatialType = (type: string) => SPATIAL.includes(type) || type === 'GEOGRAPHY';
 
 export class SqlLiterals {
    /** The engine rounds the digits it reads for a double: see exactDouble() */
@@ -97,13 +85,10 @@ export class SqlLiterals {
       return this.string(text);
    }
 
-   /** Spatial value as the driver gives it */
-   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-   protected _geometry (value: any, type: string): string {
-      const geoJson = IS_MULTI_SPATIAL.includes(type)
-         ? { type: 'FeatureCollection', features: [...value].map(objectToGeoJSON) }
-         : objectToGeoJSON(value);
-      return `ST_GeomFromGeoJSON('${JSON.stringify(geoJson)}')`;
+   /** Spatial value from its text, e.g. SRID=4326;POINT(9.19 45.46) (see common/libs/spatial.ts), for a column of the given type */
+   // eslint-disable-next-line @typescript-eslint/no-unused-vars
+   spatial (text: string, _type?: string): string {
+      return this.string(text);
    }
 
    /** A value by its JavaScript type alone. Texts are written as read: dates keep their format, precision and time zone */
@@ -141,7 +126,7 @@ export class SqlLiterals {
       }
 
       // The export of all the rows has only the type of the result, that doesn't tell the arrays
-      if (field.isArray || (Array.isArray(value) && ![...STRUCTURED_TEXT, ...SPATIAL].includes(type)))
+      if (field.isArray || (Array.isArray(value) && !STRUCTURED_TEXT.includes(type)))
          return this.string(Array.isArray(value) ? pgArrayText(value) : String(value));
 
       if (BIT.includes(type))
@@ -152,7 +137,7 @@ export class SqlLiterals {
       if (bytes) return this.blob(bytes, BLOB.includes(type));
 
       if ([...NUMBER, ...FLOAT].includes(type)) return this.number(String(value), type);
-      if (SPATIAL.includes(type) && typeof value === 'object') return this._geometry(value, type);
+      if (isSpatialType(type) && typeof value === 'string') return this.spatial(value, type);
       if (VECTOR.includes(type)) return this.vector(String(value));
 
       switch (typeof value) {
@@ -188,6 +173,13 @@ class MySQLLiterals extends SqlLiterals {
 
    blob (data: Buffer) {
       return data.length ? `0x${data.toString('hex')}` : '\'\'';
+   }
+
+   /** Its bytes: the functions of each version read a text, and the order of its axes, in their own way */
+   spatial (text: string) {
+      const parts = splitSpatialText(text);
+      const bytes = parts && mysqlSpatialBytes(parts);
+      return bytes ? this.blob(bytes) : this.string(text);
    }
 
    vector (text: string) {
@@ -303,6 +295,13 @@ class SQLServerLiterals extends SqlLiterals {
 
    blob (data: Buffer) {
       return `0x${data.toString('hex')}`;
+   }
+
+   /** From a text alone the SRID would be the default one */
+   spatial (text: string, type?: string) {
+      const parts = splitSpatialText(text);
+      if (!parts || !['GEOMETRY', 'GEOGRAPHY'].includes(type)) return this.string(text);
+      return `${type.toLowerCase()}::STGeomFromText(${this.string(parts.wkt)}, ${parts.srid ?? (type === 'GEOGRAPHY' ? 4326 : 0)})`;
    }
 
    /** BIT columns hold 0/1 (the UI may send a bit string or a boolean) */
