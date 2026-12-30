@@ -5,7 +5,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 import { ConnectionLease, createLease } from '../../core/ConnectionLease';
-import { ScriptTransactions } from '../../core/scriptTransactions';
+import { ScriptTransactions, startsTransaction } from '../../core/scriptTransactions';
 import { DuckDBDialect } from './DuckDBDialect';
 import { skipSystemOpenSslConfig } from './openSslConfig';
 
@@ -257,7 +257,7 @@ export class DuckDBConnections {
    }
 
    /** The connection of the tab, in a transaction when autocommit is off; without a tab, one of the app queries */
-   async acquire (args: antares.QueryParams = {}): Promise<ConnectionLease<DuckDBConnection>> {
+   async acquire (args: antares.QueryParams = {}, statement?: string): Promise<ConnectionLease<DuckDBConnection>> {
       if (!this._instance) throw new Error('The connection is closed');
       if (!args.tabUid) return this._acquireShared(args.schema);
 
@@ -266,7 +266,7 @@ export class DuckDBConnections {
       if (args.autocommit !== false) return lease;
 
       try {
-         await this._begin(lease.connection);
+         await this.begin(lease.connection, statement);
          return lease;
       }
       catch (err) {
@@ -276,8 +276,8 @@ export class DuckDBConnections {
    }
 
    /** Starts a transaction unless there is one (the user can also start or end it with a statement) */
-   private async _begin (connection: DuckDBConnection) {
-      if (!await this._inTransaction(connection))
+   async begin (connection: DuckDBConnection, statement = '') {
+      if (!await this._inTransaction(connection) && !startsTransaction([statement], 'duckdb'))
          await connection.run('BEGIN TRANSACTION');
    }
 

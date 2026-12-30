@@ -166,7 +166,8 @@ export class SQLServerConnections {
          if (!connection) {
             connection = await this.createPool(1);
             this._keepSession(connection, args.tabUid);
-            if (!this.scripts.has(args.tabUid)) await connection.request().batch('BEGIN TRANSACTION');
+            // As BEGIN TRANSACTION, but another one starts by itself after a COMMIT of the user
+            if (!this.scripts.has(args.tabUid)) await connection.request().batch('SET IMPLICIT_TRANSACTIONS ON');
             this._tabConnections.set(args.tabUid, connection);
          }
       }
@@ -174,7 +175,7 @@ export class SQLServerConnections {
          if (!this._main || this._broken.has(this._main) || (!this._main.connected && !this._main.connecting)) {
             this._main?.close().catch((): null => null);
             this._main = await this.createPool(this._poolSize || 1);
-         }
+               }
          connection = this._main;
       }
 
@@ -225,7 +226,8 @@ export class SQLServerConnections {
    async commitTab (tabUid: string) {
       const connection = this._tabConnections.get(tabUid);
       if (connection) {
-         await connection.request().batch('IF @@TRANCOUNT > 0 COMMIT TRANSACTION');
+         // A BEGIN of the user is nested in the transaction of the tab: one COMMIT would not save anything
+         await connection.request().batch('WHILE @@TRANCOUNT > 0 COMMIT TRANSACTION');
          this.closeTab(tabUid);
       }
    }

@@ -6,7 +6,7 @@ import { ConnectionOptions } from 'tls';
 import { LostConnectionError, readableError, TCP_KEEPALIVE_DELAY_MS } from '../../core/connectionHealth';
 import { ConnectionLease, createLease, NestedLeases } from '../../core/ConnectionLease';
 import { RunningQueries } from '../../core/RunningQueries';
-import { ScriptTransactions } from '../../core/scriptTransactions';
+import { ScriptTransactions, startsTransaction } from '../../core/scriptTransactions';
 import { SshTunnel, TUNNEL_HOST } from '../../core/SshTunnel';
 
 export type PostgreSQLParams = pg.ClientConfig & {
@@ -129,15 +129,15 @@ export class PostgreSQLConnections {
     * Connection for a query run: the tab client when autocommit is off,
     * otherwise a pooled client (or the single client).
     */
-   acquire (args: antares.QueryParams = {}): Promise<ConnectionLease<PostgreSQLConnection>> {
+   acquire (args: antares.QueryParams = {}, statement?: string): Promise<ConnectionLease<PostgreSQLConnection>> {
       const isPooled = this.isPool && !this.scripts.usesTab(args);
-      const borrow = () => this.borrow(args).catch(err => {
+      const borrow = () => this.borrow(args, statement).catch(err => {
          throw readableError(err);
       });
       return isPooled && (args.nest || args.details) ? this._nested.acquire(borrow) : borrow();
    }
 
-   private async borrow (args: antares.QueryParams): Promise<ConnectionLease<PostgreSQLConnection>> {
+   private async borrow (args: antares.QueryParams, statement?: string): Promise<ConnectionLease<PostgreSQLConnection>> {
       await this._tunnel?.ready();
       let connection: PostgreSQLConnection;
       let fromPool = false;
@@ -150,10 +150,10 @@ export class PostgreSQLConnections {
          }
          if (!connection) {
             const tabConnection = await this.createConnection();
-            if (!this.scripts.has(args.tabUid)) await tabConnection.query('START TRANSACTION');
             this._tabConnections.set(args.tabUid, tabConnection);
             connection = tabConnection;
          }
+         await this.begin(connection, args, statement);
       }
       else if (this.isPool) {
          connection = await (this._main as pg.Pool).connect();
@@ -174,6 +174,12 @@ export class PostgreSQLConnections {
          if (fromPool) this.giveBack(connection as pg.PoolClient);
          endRun?.();
       });
+   }
+
+   /** With manual commit, a transaction for the next statement: also after the one that the user ended with a COMMIT */
+   async begin (connection: PostgreSQLConnection, args: antares.QueryParams, statement = '') {
+      if (args.autocommit || !args.tabUid || this.scripts.has(args.tabUid)) return;
+      if (connection.getTransactionStatus() === 'I' && !startsTransaction([statement], 'pg')) await connection.query('START TRANSACTION');
    }
 
    /** A failed script with a transaction leaves it aborted: on that client any other query would fail */

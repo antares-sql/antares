@@ -690,7 +690,7 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
          ? this._querySplitter(sql, 'sqlite')
          : [sql];
 
-      const { connection } = this._connections.acquire(args);
+      const { connection } = this._connections.acquire(args, queries.find(query => query));
       const undoScript = this._connections.beforeScript(connection);
 
       // Statements of the script, to tell where it stopped if one fails
@@ -700,6 +700,7 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
       for (const query of queries) {
          if (!query) continue;
          statementIndex++;
+         if (statementIndex > 1) this._connections.begin(connection, args, query);
          const timeStart = new Date();
          let timeStop;
          const keysArr: antares.QueryForeign[] = [];

@@ -15,7 +15,7 @@ import { AttachDatabasesCapability, CancelQueriesCapability, DatabaseClient, Dat
 import { errorMessage } from '../db/core/errorLocation';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
-import { startsTransaction } from '../db/core/scriptTransactions';
+import { endsTransaction, startsTransaction } from '../db/core/scriptTransactions';
 import { attachedSchemaNames, attachFile, attachServer, checkAttachedName, isServerType, isSystemSchema, isSystemTable, serverCount, serverQuery } from '../db/engines/duckdb/DuckDBAttached';
 import { DuckDBConnections, DuckDBParams } from '../db/engines/duckdb/DuckDBConnections';
 import { dataFileSource } from '../db/engines/duckdb/DuckDBDataFiles';
@@ -1214,13 +1214,14 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
 
       const queries = (args.split ? this._querySplitter(sql, 'duckdb') : [sql]).filter(query => query.trim());
       const resultsArr: antares.QueryResult[] = [];
-      const lease = await this._connections.acquire(args);
+      const lease = await this._connections.acquire(args, queries[0]);
       const { connection } = lease;
       const startsTransaction = args.autocommit && queries.some(query => /^\s*(?:BEGIN|START)\b/i.test(removeComments(query, 'duckdb')));
 
       try {
          for (const [index, query] of queries.entries()) {
             const onError = failedStatement(query, index + 1, queries.length, resultsArr, { client: 'duckdb', hints: duckdbErrorHints });
+            if (!args.autocommit && args.tabUid && index && endsTransaction(queries[index - 1], 'duckdb')) await this._connections.begin(connection, query);
             const timeStart = Date.now();
             const isRead = this._isRead(query);
 

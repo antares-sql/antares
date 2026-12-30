@@ -10,6 +10,10 @@ export const startsTransaction = (statements: string[], client: ClientCode) =>
       return client === 'mssql' ? /\bBEGIN\s+TRAN/i.test(sql) : STARTS.test(sql);
    });
 
+/** Whether a statement ends the transaction of a tab with manual commit: the next one needs another */
+export const endsTransaction = (statement: string, client: ClientCode) =>
+   /^\s*(?:COMMIT|ROLLBACK(?!\s+(?:(?:WORK|TRANSACTION)\s+)?TO\b)|END|ABORT)\b/i.test(removeComments(statement, client));
+
 /**
  * Transactions started by the scripts of the tabs with autocommit. The connections of the app are shared: one left there
  * would take in the changes of the other tabs, lost with it at the disconnection. Such a script has a connection of its

@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import sqlite = require('better-sqlite3');
 
 import { ConnectionLease, createLease } from '../../core/ConnectionLease';
-import { ScriptTransactions } from '../../core/scriptTransactions';
+import { ScriptTransactions, startsTransaction } from '../../core/scriptTransactions';
 
 export interface SQLiteParams {
    databasePath: string;
@@ -81,18 +81,24 @@ export class SQLiteConnections {
    }
 
    /** The tab handle when autocommit is off, otherwise the main handle */
-   acquire (args: antares.QueryParams = {}): ConnectionLease<sqlite.Database> {
+   acquire (args: antares.QueryParams = {}, statement?: string): ConnectionLease<sqlite.Database> {
       if (this.scripts.usesTab(args)) {
          let connection = this._tabConnections.get(args.tabUid);
          if (!connection) {
             connection = this.open();
-            if (!this.scripts.has(args.tabUid)) connection.prepare('BEGIN TRANSACTION').run();
             this._tabConnections.set(args.tabUid, connection);
          }
+         this.begin(connection, args, statement);
          return createLease(connection);
       }
 
       return createLease(this._main);
+   }
+
+   /** With manual commit, a transaction for the next statement: also after the one that the user ended with a COMMIT */
+   begin (connection: sqlite.Database, args: antares.QueryParams, statement = '') {
+      if (args.autocommit || !args.tabUid || this.scripts.has(args.tabUid)) return;
+      if (!connection.inTransaction && !startsTransaction([statement], 'sqlite')) connection.prepare('BEGIN TRANSACTION').run();
    }
 
    /**
@@ -112,7 +118,7 @@ export class SQLiteConnections {
    commitTab (tabUid: string) {
       const connection = this._tabConnections.get(tabUid);
       if (connection) {
-         connection.prepare('COMMIT').run();
+         if (connection.inTransaction) connection.prepare('COMMIT').run();
          this.closeTab(tabUid);
       }
    }
@@ -120,7 +126,7 @@ export class SQLiteConnections {
    rollbackTab (tabUid: string) {
       const connection = this._tabConnections.get(tabUid);
       if (connection) {
-         connection.prepare('ROLLBACK').run();
+         if (connection.inTransaction) connection.prepare('ROLLBACK').run();
          this.closeTab(tabUid);
       }
    }

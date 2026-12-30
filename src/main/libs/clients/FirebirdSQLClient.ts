@@ -2,7 +2,7 @@ import { FLOAT, NUMBER } from 'common/fieldTypes';
 import * as antares from 'common/interfaces/antares';
 import { ExplainParams, QueryPlan } from 'common/interfaces/explain';
 import { parseFirebirdPlan } from 'common/libs/explain/firebird';
-import { removeOuterComments } from 'common/libs/sqlUtils';
+import { removeComments, removeOuterComments } from 'common/libs/sqlUtils';
 import * as firebird from 'node-firebird';
 import * as path from 'path';
 
@@ -1059,13 +1059,14 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
          ? this._querySplitter(sql, 'firebird')
          : [sql];
 
-      const lease = await this._connections.acquire(args);
-      const connection = lease.connection;
+      let lease = await this._connections.acquire(args);
+      let connection = lease.connection;
 
       try {
          // Statements of the script, to tell where it stopped if one fails
          const statementCount = queries.filter(statement => statement).length;
          let statementIndex = 0;
+         let isEnded = false;
 
          for (const query of queries) {
             if (!query) continue;
@@ -1075,6 +1076,21 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
             if (args.autocommit && /^\s*COMMIT(\s+WORK)?\s*;?\s*$/i.test(query)) {
                resultsArr.push({ rows: false, report: null, fields: [], keys: [], duration: 0 });
                continue;
+            }
+
+            // The driver has its own way to end the transaction of a tab: the next statement gets another
+            const end = !args.autocommit && args.tabUid && /^\s*(COMMIT|ROLLBACK)(?:\s+WORK)?\s*;?\s*$/i.exec(removeComments(query, 'firebird'))?.[1];
+            if (end) {
+               lease.release();
+               await (end.toUpperCase() === 'COMMIT' ? this._connections.commitTab(args.tabUid) : this._connections.rollbackTab(args.tabUid));
+               resultsArr.push({ rows: false, report: null, fields: [], keys: [], duration: 0 });
+               isEnded = true;
+               continue;
+            }
+            if (isEnded) {
+               lease = await this._connections.acquire(args);
+               connection = lease.connection;
+               isEnded = false;
             }
 
             const timeStart = new Date();

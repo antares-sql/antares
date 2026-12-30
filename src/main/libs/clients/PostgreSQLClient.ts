@@ -1626,7 +1626,7 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
          ? this._querySplitter(sql, 'pg')
          : [sql];
 
-      const lease = await this._connections.acquire(args);
+      const lease = await this._connections.acquire(args, queries.find(query => query));
       const connection = lease.connection;
 
       try {
@@ -1640,6 +1640,7 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
          for (const query of queries) {
             if (!query) continue;
             statementIndex++;
+            if (statementIndex > 1) await this._connections.begin(connection, args, query);
 
             const timeStart = new Date();
             let timeStop: Date;

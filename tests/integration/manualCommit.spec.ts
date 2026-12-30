@@ -48,5 +48,33 @@ for (const engine of getTestEngines()) {
          await client.destroyConnectionToCommit('a');
          expect(await count()).toBe(1);
       });
+
+      it.each(['COMMIT', 'ROLLBACK'])('is still manual after a %s of the user', async end => {
+         const saved = end === 'COMMIT' ? 1 : 0;
+         await run(`INSERT INTO ${table} VALUES (1)`, 'a');
+         await run(end, 'a');
+         await run(`INSERT INTO ${table} VALUES (2)`, 'a');
+         expect(await client.isTabInTransaction('a')).toBe(true);
+         await client.rollbackTab('a');
+         await client.destroyConnectionToCommit('a');
+         expect(await count()).toBe(saved);
+      });
+
+      it('is still manual after a COMMIT in the middle of a script', async () => {
+         const go = engine.name === 'mssql' ? '\nGO\n' : ';\n';
+         await run([`INSERT INTO ${table} VALUES (1)`, 'COMMIT', `INSERT INTO ${table} VALUES (2)`].join(go), 'a');
+         expect(await client.isTabInTransaction('a')).toBe(true);
+         await client.rollbackTab('a');
+         await client.destroyConnectionToCommit('a');
+         expect(await count()).toBe(1);
+      });
+
+      it.skipIf(engine.name === 'firebird')('commits everything also after a BEGIN of the user', async () => {
+         await run(engine.name === 'mssql' ? 'BEGIN TRANSACTION' : 'BEGIN', 'a');
+         await run(`INSERT INTO ${table} VALUES (1)`, 'a');
+         await client.commitTab('a');
+         await client.destroyConnectionToCommit('a');
+         expect(await count()).toBe(1);
+      });
    });
 }
