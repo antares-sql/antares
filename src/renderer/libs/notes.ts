@@ -47,5 +47,5 @@ export const renderNoteMarkdown = (text: string, searchTerm: string): string => 
  * Tab a saved query is inserted into: the selected tab when it is a query tab,
  * otherwise null, meaning a new query tab (also when the connection has no tabs)
  */
-export const queryTargetTab = (selectedTab?: { uid: string; type: string } | null): string | null =>
+export const queryTargetTab = (selectedTab?: { uid: string; type?: string } | null): string | null =>
    selectedTab?.type === 'query' ? selectedTab.uid : null;

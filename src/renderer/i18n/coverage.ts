@@ -1,7 +1,7 @@
-type Messages = Record<string, Record<string, unknown>>;
+type Messages = Record<string, object>;
 
 /** Strings of the reference language (en-US) present in a translation: the missing ones are shown in English */
-export const translationCoverage = (reference: Messages, translation: Messages) => {
+export const translationCoverage = (reference: Messages, translation: { [group: string]: object }) => {
    let total = 0;
    let present = 0;
 

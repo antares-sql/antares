@@ -192,7 +192,7 @@
                      </th>
                      <template v-if="change.status !== 'change'">
                         <td v-for="side of shownSides" :key="side">
-                           <code v-if="change[side]">{{ itemText(section.kind, change[side]) }}</code>
+                           <code v-if="change[side]">{{ itemText(section.kind as Exclude<typeof section.kind, 'table'>, change[side]) }}</code>
                            <span v-else class="diff-none">{{ t('database.comparison.missing') }}</span>
                         </td>
                      </template>
@@ -226,7 +226,7 @@
                   <tr v-if="isRisky(change)" :class="{ 'diff-joined': change.properties.length }">
                      <td :colspan="shownSides.length + 1">
                         <WorkspaceTabSchemaDiffRisk
-                           :risk="change.risk"
+                           :risk="change.risk as Exclude<DiffRisk, 'safe'>"
                            :reasons="change.reasons"
                            :checks="checksOf(change)"
                         />
@@ -257,7 +257,7 @@
 
 <script setup lang="ts">
 import { Customizations } from 'common/interfaces/customizations';
-import { ColumnFill, DataChecks, DiffChange, DiffObject, DiffOptions, SchemaDiff, SnapshotObject } from 'common/interfaces/schemaDiff';
+import { ColumnFill, DataChecks, DiffChange, DiffObject, DiffOptions, DiffRisk, SchemaDiff, SnapshotObject } from 'common/interfaces/schemaDiff';
 import { changeKey, MigrationItem, objectKey } from 'common/libs/schemaDiff/migrationItems';
 import { computed, PropType, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -284,7 +284,7 @@ const props = defineProps({
    options: { type: Object as PropType<DiffOptions>, required: true },
    customizations: { type: Object as PropType<Customizations>, required: true },
    /** Of the object, what can be in the migration script. Nothing where there is no script */
-   items: { type: Array as PropType<MigrationItem[]>, default: () => [] },
+   items: { type: Array as PropType<MigrationItem[]>, default: (): MigrationItem[] => [] },
    /** Keys of what is in it */
    selected: { type: Set as PropType<Set<string>>, required: true },
    fills: { type: Object as PropType<Record<string, ColumnFill>>, required: true },

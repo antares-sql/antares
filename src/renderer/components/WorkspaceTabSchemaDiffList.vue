@@ -194,7 +194,7 @@ const allState = computed((): SelectionState => {
 });
 const ariaChecked = (key: string) => {
    const state = props.states?.get(key)?.state;
-   return state && ({ all: 'true', some: 'mixed', none: 'false' } as const)[state];
+   return state ? ({ all: 'true', some: 'mixed', none: 'false' } as const)[state] : undefined;
 };
 
 const toggle = (status: DiffStatus) => emit('update:statuses', props.statuses.includes(status)

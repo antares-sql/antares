@@ -130,6 +130,7 @@
 
 <script setup lang="ts">
 import { TableField } from 'common/interfaces/antares';
+import { Customizations } from 'common/interfaces/customizations';
 import { computed, PropType, Ref, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -153,7 +154,7 @@ const props = defineProps({
    field: { type: Object as PropType<TableField>, required: true },
    /** Data type group of the column (integer, string, time...) */
    group: { type: String, default: '' },
-   customizations: { type: Object, required: true },
+   customizations: { type: Object as PropType<Customizations>, required: true },
    canAutoincrement: Boolean,
    /** Storages of generated columns the server supports: the first is the default */
    storages: { type: Array as PropType<string[]>, default: (): string[] => [] }

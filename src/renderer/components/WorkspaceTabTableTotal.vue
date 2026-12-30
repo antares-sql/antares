@@ -13,7 +13,7 @@
          :disabled="disabled || (isCounting && !isCancelable)"
          :title="action"
          :aria-label="`${spokenTotal}: ${action}`"
-         @click="emit(isCounting ? 'cancel' : 'count')"
+         @click="isCounting ? emit('cancel') : emit('count')"
       >
          <BaseIcon
             v-if="isCounting"

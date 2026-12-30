@@ -534,7 +534,7 @@ const locales = computed(() => {
 /** Percentage of the interface translated in each language, rounded down: 100% only when nothing is missing */
 const localesCoverage = Object.fromEntries(Object.keys(localesNames).map(locale => [
    locale,
-   Math.floor(translationCoverage(i18n.global.messages.value['en-US'], i18n.global.messages.value[locale as AvailableLocale]).percentage)
+   Math.floor(translationCoverage(i18n.global.messages.value['en-US'] as Record<string, object>, i18n.global.messages.value[locale as AvailableLocale] as Record<string, object>).percentage)
 ]));
 
 const copyTypes = computed(() => [

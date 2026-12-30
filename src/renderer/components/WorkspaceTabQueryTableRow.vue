@@ -274,7 +274,7 @@ import { spatialGeoJson } from 'common/libs/spatial';
 import { webUtils } from 'electron';
 import type { Geometry } from 'geojson';
 import { storeToRefs } from 'pinia';
-import { computed, nextTick, onBeforeUnmount, onMounted, Prop, Ref, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, Prop, PropType, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ConfirmModal from '@/components/BaseConfirmModal.vue';
@@ -308,11 +308,11 @@ const props = defineProps({
    selected: { type: Boolean, default: false },
    selectedCell: { type: String, default: null },
    /** Cells of the row changed and not saved yet */
-   edits: { type: Object as Prop<RowEdits>, default: null },
+   edits: { type: Object as PropType<RowEdits>, default: null },
    /** Number shown in the first column, null without row numbers */
    rowNumber: { type: Number, default: null },
    /** Keys of the hidden columns */
-   hiddenKeys: { type: Set as Prop<Set<string>>, default: () => new Set() }
+   hiddenKeys: { type: Set as PropType<Set<string>>, default: () => new Set() }
 });
 
 const emit = defineEmits(['update-field', 'select-row', 'contextmenu', 'start-editing', 'stop-editing', 'ctrl-click-cell']);

@@ -172,7 +172,7 @@ const { t } = useI18n();
 const props = defineProps({
    localChecks: Array,
    /** Of the saved table: Restore goes back to it */
-   savedChecks: { type: Array, default: () => [] },
+   savedChecks: { type: Array, default: (): unknown[] => [] },
    table: String,
    workspace: Object
 });

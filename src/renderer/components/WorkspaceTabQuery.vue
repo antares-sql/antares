@@ -1220,7 +1220,7 @@ const showResults = (list: QueryResult[]) => {
    durationsCount.value = list.reduce((acc, curr) => acc + curr.duration, 0);
    affectedCount.value = list
       .filter(result => result.report !== null)
-      .reduce((acc, curr) => {
+      .reduce<number | null>((acc, curr) => {
          if (acc === null) acc = 0;
          return acc + (curr.report ? curr.report.affectedRows : 0);
       }, null);

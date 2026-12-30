@@ -75,7 +75,7 @@
                                  <template #option="{ option }">
                                     <span class="client-option">
                                        <BaseIcon
-                                          :icon-name="customizations[option.value]?.connectionIcon"
+                                          :icon-name="customizations[option.value as ClientCode]?.connectionIcon"
                                           :stroke-width="THIN_STROKE"
                                           :size="18"
                                        />
@@ -407,7 +407,7 @@
 
 <script setup lang="ts">
 import customizations from 'common/customizations';
-import { ConnectionParams } from 'common/interfaces/antares';
+import { ClientCode, ConnectionParams } from 'common/interfaces/antares';
 import { authFields, AuthType, authTypeLabels } from 'common/libs/connectionAuth';
 import { isMemoryDatabase } from 'common/libs/fileDatabases';
 import { isSocketHost } from 'common/libs/socketHost';
@@ -574,7 +574,7 @@ const continueTest = async (credentials: { user: string; password: string }) => 
 
    try {
       if (isConnecting.value) {
-         await connectWorkspace(params, { signal: abortController.value.signal }).catch(() => undefined);
+         await connectWorkspace(params, { signal: abortController.value.signal }).catch((): void => undefined);
          isConnecting.value = false;
       }
       else {

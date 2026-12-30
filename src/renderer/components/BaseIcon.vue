@@ -45,16 +45,16 @@ const props = defineProps({
    },
    flip: {
       type: String as PropType<'horizontal' | 'vertical' | 'both' | null>,
-      default: () => null
+      default: (): null => null
    },
    rotate: {
       type: Number as PropType<number | null>,
-      default: () => null
+      default: (): null => null
    },
    /** Stroke width on the 24×24 grid (default: 2.25 for glyphs, THIN_STROKE for brand logos) */
    strokeWidth: {
       type: Number as PropType<number | null>,
-      default: () => null
+      default: (): null => null
    }
 });
 

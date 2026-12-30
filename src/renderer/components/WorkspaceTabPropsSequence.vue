@@ -214,7 +214,7 @@ const getSequenceData = async () => {
       }
       else {
          lastSequence.value = null; // Read again when the tab is shown
-         addNotification({ status: 'error', message: response });
+         addNotification({ status: 'error', message: String(response) });
       }
    }
    catch (err) {

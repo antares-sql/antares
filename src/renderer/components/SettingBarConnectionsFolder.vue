@@ -85,7 +85,7 @@
                   :class="[getStatusBadge(element)]"
                >
                   <BaseIcon
-                     :icon-name="getConnectionOrderByUid(element).icon || customizations[getConnectionOrderByUid(element).client]?.connectionIcon"
+                     :icon-name="getConnectionOrderByUid(element).icon || customizations[getConnectionOrderByUid(element).client as ClientCode]?.connectionIcon"
                      :stroke-width="THIN_STROKE"
                      :type="getConnectionOrderByUid(element).icon && getConnectionOrderByUid(element).hasCustomIcon ? 'custom' : 'icon'"
                      :size="36"
@@ -124,6 +124,7 @@
 </template>
 <script setup lang="ts">
 import customizations from 'common/customizations';
+import { ClientCode } from 'common/interfaces/antares';
 import { storeToRefs } from 'pinia';
 import { computed, inject, PropType, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';

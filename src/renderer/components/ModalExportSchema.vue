@@ -713,7 +713,7 @@ const startCopy = async (replace: string[] = []) => {
       else {
          endStatus.value = t('tasks.failed');
          stoppedNotice.value = { text: String(response), isError: true };
-         useConsoleStore().putLog('debug', { level: 'error', process: 'worker', message: response, date: new Date() });
+         useConsoleStore().putLog('debug', { level: 'error', process: 'worker', message: String(response), date: new Date() });
       }
       if (isNewSchema) refreshStructure(targetUid);
       else if (!newFile) refreshSchema({ uid: targetUid, schema: targetSchema });

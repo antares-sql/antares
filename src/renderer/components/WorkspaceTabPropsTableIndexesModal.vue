@@ -201,7 +201,7 @@ const { t } = useI18n();
 const props = defineProps({
    localIndexes: Array,
    /** Of the saved table: Restore goes back to it */
-   savedIndexes: { type: Array, default: () => [] },
+   savedIndexes: { type: Array, default: (): unknown[] => [] },
    table: String,
    fields: Array as Prop<TableField[]>,
    workspace: Object,

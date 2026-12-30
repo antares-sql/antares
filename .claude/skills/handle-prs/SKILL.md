@@ -61,7 +61,7 @@ git commit -m "Merge pull request #<n> from <owner>/<branch>" -m "<PR title>"
 ```
 
 Fixes to code go in a commit of their own after the merge (`fix(scope): ...`). Then, before pushing:
-`npm run lint`, `npx tsc --noEmit -p .`, `npm test`, and the integration tests of what the PR touches.
+`npm run lint`, `npm run typecheck`, `npm test`, and the integration tests of what the PR touches.
 
 ## 4. Contributor
 

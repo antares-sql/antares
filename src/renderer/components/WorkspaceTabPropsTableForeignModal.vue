@@ -258,7 +258,7 @@ const { t } = useI18n();
 const props = defineProps({
    localKeyUsage: Array,
    /** Of the saved table: Restore goes back to it */
-   savedKeyUsage: { type: Array, default: () => [] },
+   savedKeyUsage: { type: Array, default: (): unknown[] => [] },
    connection: Object,
    table: String,
    schema: String,

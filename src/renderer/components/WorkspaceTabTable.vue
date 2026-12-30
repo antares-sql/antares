@@ -468,7 +468,7 @@ const getTableData = async () => {
       limit: limit.value,
       page: page.value,
       sortParams: { ...sortParams.value },
-      where: [...filters.value] || []
+      where: [...filters.value]
    });
    let params = getParams();
    // The sort was changed while these rows were loading: they are read again, and not shown in the old order

@@ -137,6 +137,7 @@
 
 <script setup lang="ts">
 import customizations from 'common/customizations';
+import { ClientCode } from 'common/interfaces/antares';
 import { storeToRefs } from 'pinia';
 import { computed, onBeforeUnmount, PropType, Ref, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -266,7 +267,7 @@ const { trapRef } = useFocusTrap();
 const firstInput: Ref<HTMLInputElement> = ref(null);
 const localConnection: Ref<SidebarElement> = ref(unproxify(props.connection));
 
-const defaultIcon = computed(() => customizations[props.connection.client]?.connectionIcon);
+const defaultIcon = computed(() => customizations[props.connection.client as ClientCode]?.connectionIcon);
 const previewIcon = computed(() => localConnection.value.icon || defaultIcon.value);
 const previewName = computed(() => localConnection.value.name || getConnectionName(localConnection.value.uid));
 

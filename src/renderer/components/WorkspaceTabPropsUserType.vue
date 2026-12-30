@@ -485,7 +485,7 @@ const getTypeData = async () => {
          localType.value = JSON.parse(JSON.stringify(originalType.value));
       }
       else
-         addNotification({ status: 'error', message: response });
+         addNotification({ status: 'error', message: String(response) });
    }
    catch (err) {
       addNotification({ status: 'error', message: err.stack });

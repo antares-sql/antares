@@ -63,7 +63,7 @@
                         :class="[getStatusBadge(element.uid)]"
                      >
                         <BaseIcon
-                           :icon-name="element.icon || customizations[element.client]?.connectionIcon"
+                           :icon-name="element.icon || customizations[element.client as ClientCode]?.connectionIcon"
                            :stroke-width="THIN_STROKE"
                            :type="element.icon && element.hasCustomIcon ? 'custom' : 'icon'"
                            :size="36"
@@ -98,6 +98,7 @@
 </template>
 <script setup lang="ts">
 import customizations from 'common/customizations';
+import { ClientCode } from 'common/interfaces/antares';
 import { storeToRefs } from 'pinia';
 import { computed, inject, PropType, Ref, ref, watch } from 'vue';
 import * as Draggable from 'vuedraggable';
@@ -123,7 +124,7 @@ const isExpanded = inject<Ref<boolean>>('settingbarExpanded', ref(false));
 const props = defineProps({
    modelValue: {
       type: Array as PropType<SidebarElement[]>,
-      default: () => []
+      default: (): SidebarElement[] => []
    }
 });
 

@@ -63,7 +63,7 @@ module.exports = { // Main
             exclude: /node_modules/,
             loader: 'ts-loader',
             options: {
-               transpileOnly: true // types are checked by `tsc --noEmit` (CI)
+               transpileOnly: true // types are checked by `npm run typecheck` (CI)
             }
          },
          {

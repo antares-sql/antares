@@ -283,7 +283,7 @@ import { uidGen } from 'common/libs/uidGen';
 import { ipcRenderer } from 'electron';
 import * as json2php from 'json2php';
 import { storeToRefs } from 'pinia';
-import { Component, computed, nextTick, onMounted, onUnmounted, onUpdated, Prop, Ref, ref, watch } from 'vue';
+import { Component, computed, nextTick, onMounted, onUnmounted, onUpdated, Prop, PropType, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseColumnResizer from '@/components/BaseColumnResizer.vue';
@@ -344,12 +344,12 @@ const props = defineProps({
    /** Query mode: the query can be run again sorted by a column (a single SELECT) */
    isSortableQuery: { type: Boolean, default: true },
    /** Table mode: names of the hidden columns (v-model). Null where columns can't be hidden (query tabs) */
-   hiddenColumns: { type: Array as Prop<string[]>, default: null },
+   hiddenColumns: { type: Array as PropType<string[]>, default: null },
    /**
     * Table mode: rows of the table beyond the ones of the grid, null when the grid holds them all.
     * In query mode it comes from the shown result, read only in part when `truncated`
     */
-   total: { type: Object as Prop<ExportTotal>, default: null }
+   total: { type: Object as PropType<ExportTotal>, default: null }
 });
 
 const emit = defineEmits<{(e: 'update-field' | 'delete-selected' | 'hard-sort' | 'duplicate-row' | 'filter-by-value', payload: any): void;
@@ -373,7 +373,7 @@ const cellEdits: Ref<Record<string, RowEdits>> = ref({});
 const previewParams: Ref<TableRowsUpdateParams> = ref(null);
 /** What the user asked for and would lose the changed cells, until they confirm it */
 const guardedAction: Ref<() => void> = ref(null);
-const localResults: Ref<QueryResult<any>[]> = ref([]);
+const localResults: Ref<Record<string, any>[]> = ref([]);
 const isContext = ref(false);
 /** Rendered rows, in no particular order */
 const tableRows = ref<InstanceType<typeof WorkspaceTabQueryTableRow>[]>([]);
@@ -385,7 +385,7 @@ const selectedCell = ref(null);
 const selectedRows = ref([]);
 const currentSort: Ref<{field: string; dir: 'asc' | 'desc'; position?: number}[]> = ref([]);
 const resultsetIndex = ref(0);
-const scrollElement = ref(null);
+const scrollElement = ref<HTMLDivElement>(null);
 const rowHeight = ref(23);
 const selectedField = ref(null);
 const isEditingRow = ref(false);
@@ -952,7 +952,7 @@ const createHtmlTable = (tableData: Array<string[]>) => {
 };
 
 const fillCell = (event: { name: string; group: string; type: string }) => {
-   let fakeValue;
+   let fakeValue: any;
    let datePrecision = '';
 
    if (['datetime', 'time'].includes(event.group)) {
@@ -1029,7 +1029,7 @@ const selectAllRows = (e: KeyboardEvent) => {
    if ((e.target as HTMLElement).classList.contains('editable-field')) return;
 
    selectedField.value = 0;
-   selectedRows.value = localResults.value.reduce((acc, curr: any) => {
+   selectedRows.value = localResults.value.reduce<string[]>((acc, curr) => {
       acc.push(curr._antares_id);
       return acc;
    }, []);
@@ -1244,7 +1244,7 @@ const onKey = async (e: KeyboardEvent) => {
          else if (selectedRows.value.length > 1 && copyType === 'cell')
             copyRow('html');
          else
-            copyRow(copyType);
+            copyRow(copyType as ExportFormat);
       }
    }
 

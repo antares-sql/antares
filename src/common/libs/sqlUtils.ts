@@ -15,7 +15,7 @@ export { querySplitter, removeComments, removeOuterComments } from './sqlScanner
 export const jsonToSqlInsert = (args: {
    json: Record<string, any>[];
    client: ClientCode;
-   fields: Record<string, { type: string; datePrecision: number }>;
+   fields: Record<string, { type: string; datePrecision?: number }>;
    table: string;
    options?: { sqlInsertAfter: number; sqlInsertDivider: 'bytes' | 'rows' };
 }) => {

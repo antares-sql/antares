@@ -25,7 +25,7 @@ export function useFilters () {
          return number.toLocaleString(i18n.global.locale.value); // UI language, not the OS one
    };
 
-   const wrapNumber = (num: number) => {
+   const wrapNumber = (num: number | string) => {
       if (!num) return '';
       return `(${num})`;
    };

@@ -155,7 +155,7 @@
 
 <script setup lang="ts">
 import customizations from 'common/customizations';
-import { ClientCode, TableField, Workspace } from 'common/interfaces/antares';
+import { ClientCode, TableField } from 'common/interfaces/antares';
 import { TableFilterOperator, TableFilterState } from 'common/interfaces/tableApis';
 import { computed, nextTick, onMounted, Prop, Ref, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -165,6 +165,7 @@ import BaseSelect from '@/components/BaseSelect.vue';
 import QueryEditor from '@/components/QueryEditor.vue';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { newFilterRow, NO_VALUE_OPERATORS } from '@/libs/tableFilters';
+import { Workspace } from '@/stores/workspaces';
 
 const { t } = useI18n();
 

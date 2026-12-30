@@ -288,7 +288,7 @@ const exportData = () => {
       if (includes.tabs)
          backup.tabs = exportTabs(uid => workspacesStore.getStoredTabs(uid), connectionsUidMap);
       if (includes.settings) {
-         backup.settings = exportSettings(unproxify(settingsStore.$state));
+         backup.settings = exportSettings(unproxify(settingsStore.$state) as unknown as Record<string, unknown>);
          backup.shortcuts = unproxify(settingsStore.shortcuts);
       }
       if (includes.theme)

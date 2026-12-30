@@ -199,7 +199,7 @@ const { t } = useI18n();
 const props = defineProps({
    localParameters: {
       type: Array,
-      default: () => []
+      default: (): unknown[] => []
    },
    routine: String,
    workspace: Object

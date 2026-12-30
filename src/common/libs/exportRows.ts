@@ -16,7 +16,7 @@ export interface ExportRowsArgs {
    page?: number;
    client?: ClientCode;
    fields?: {
-      [key: string]: {type: string; datePrecision: number};
+      [key: string]: {type: string; datePrecision?: number};
    };
    sqlOptions?: {
       sqlInsertAfter: number;

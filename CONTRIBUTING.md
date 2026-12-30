@@ -159,7 +159,7 @@ The project includes [ESLint](https://eslint.org/) and [Stylelint](https://style
 ```console
 npm run lint                 # check the style rules
 npm run lint:fix             # fix what can be fixed automatically
-npx tsc --noEmit -p .        # type check
+npm run typecheck            # type check (.ts and .vue)
 ```
 
 ### Electron

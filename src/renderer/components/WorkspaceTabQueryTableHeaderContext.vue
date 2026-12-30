@@ -115,9 +115,9 @@ defineProps<{
    /** False for the last visible column */
    canHide: boolean;
    hasHidden: boolean;
-   hasRows: boolean;
+   hasRows?: boolean;
    /** False for binary and spatial columns */
-   canCopyValues: boolean;
+   canCopyValues?: boolean;
 }>();
 
 const emit = defineEmits(['close-context', 'action', 'copy-values']);

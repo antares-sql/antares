@@ -423,7 +423,7 @@ const getDiagram = async () => {
             resetLayout();
       }
       else
-         addNotification({ status: 'error', message: response });
+         addNotification({ status: 'error', message: String(response) });
    }
    catch (err) {
       addNotification({ status: 'error', message: err.stack });

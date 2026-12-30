@@ -579,13 +579,13 @@ function clone<T> (value: T): T {
 
 const loadInfo = async () => {
    const { status, response } = await Users.getUsersManagementInfo(uid.value);
-   if (status !== 'success') throw new Error(response);
+   if (status !== 'success') throw new Error(String(response));
    info.value = response;
 };
 
 const loadUsers = async () => {
    const { status, response } = await Users.getUsersList(uid.value);
-   if (status !== 'success') throw new Error(response);
+   if (status !== 'success') throw new Error(String(response));
    users.value = response;
 };
 
@@ -613,7 +613,7 @@ const selectUser = async (user: UserAccount) => {
          if (!tabs.value.some(tab => tab.name === selectedTab.value)) selectedTab.value = 'account';
       }
       else {
-         addNotification({ status: 'error', message: response });
+         addNotification({ status: 'error', message: String(response) });
          resetEditor();
       }
    }

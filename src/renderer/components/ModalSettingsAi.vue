@@ -308,7 +308,7 @@ const test = async (agent: AiAgentConfig) => {
 };
 
 const resultText = (result: TestResult) => {
-   if (result.ok) {
+   if (result.ok === true) {
       const who = [result.info.name, result.info.version].filter(Boolean).join(' ');
       return result.info.mcpHttp
          ? t('ai.testOk', { agent: who || t('ai.agentLabel') })

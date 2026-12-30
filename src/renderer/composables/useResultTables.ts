@@ -2,6 +2,7 @@ import { TableDeleteParams, TableRowsUpdateParams } from 'common/interfaces/tabl
 import { Component, Ref, ref } from 'vue';
 
 import { useBusyElements } from '@/composables/useBusyElements';
+import { RowsExportFormat } from '@/composables/useRowsExport';
 import Tables from '@/ipc-api/Tables';
 import { ExportFormat } from '@/libs/exportRows';
 import { useNotificationsStore } from '@/stores/notifications';
@@ -26,7 +27,7 @@ export function useResultTables (uid: string, reloadTable: () => void) {
       resetSort: () => void;
       resizeResults: () => void;
       refreshScroller: () => void;
-      downloadTable: (format: ExportFormat, fileName: string) => void;
+      downloadTable: (format: RowsExportFormat, fileName: string) => void;
       copyTable: (format: ExportFormat) => void;
       resultsetIndex: number;
       applyUpdate: (change: CellChange) => void;

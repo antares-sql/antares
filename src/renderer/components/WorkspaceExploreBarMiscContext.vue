@@ -434,7 +434,7 @@ const runFunctionCheck = async () => {
 const runFunction = (params?: string[]) => {
    if (!params) params = [];
 
-   const sql = buildFunctionCall(workspace.value.client, localElement.value.name, params, props.selectedSchema, localElement.value.returns === 'TABLE');
+   const sql = buildFunctionCall(workspace.value.client, localElement.value.name, params, props.selectedSchema, (localElement.value as FunctionInfos).returns === 'TABLE');
 
    newTab({
       uid: workspace.value.uid,

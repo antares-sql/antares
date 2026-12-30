@@ -325,6 +325,7 @@
 
 <script setup lang="ts">
 import { TableField, TableIndex, TypesGroup } from 'common/interfaces/antares';
+import { Customizations } from 'common/interfaces/customizations';
 import { storeToRefs } from 'pinia';
 import { computed, nextTick, onMounted, Prop, PropType, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -344,11 +345,11 @@ const props = defineProps({
    row: Object as Prop<TableField>,
    dataTypes: {
       type: Array as PropType<TypesGroup[]>,
-      default: () => []
+      default: (): TypesGroup[] => []
    },
    indexes: Array as Prop<TableIndex[]>,
    foreigns: Array as Prop<string[]>,
-   customizations: Object,
+   customizations: Object as Prop<Customizations>,
    /** Unsaved changes of the field, if any */
    marks: { type: Object as PropType<FieldMarks>, default: undefined }
 });

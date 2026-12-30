@@ -270,7 +270,7 @@ const entry = ref('');
 const createError = ref('');
 
 const targetOptions = computed(() => {
-   const { choice, schemas } = fileSchemas.value ?? { choice: 'any', schemas: [] };
+   const { choice, schemas } = fileSchemas.value ?? { choice: 'any', schemas: [] as string[] };
    return [
       ...(['fixed', 'replaceable'].includes(choice)
          ? [{ value: FILE_SCHEMAS, label: t('database.schemaOfFile', { schemas: schemas.join(', ') }, schemas.length) }]

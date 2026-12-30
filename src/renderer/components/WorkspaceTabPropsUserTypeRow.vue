@@ -106,7 +106,7 @@ const props = defineProps({
    item: { type: Object as PropType<UserTypeItem>, required: true },
    order: Number,
    columns: { type: Array as PropType<UserTypeColumn[]>, required: true },
-   dataTypes: { type: Array as PropType<TypesGroup[]>, default: () => [] },
+   dataTypes: { type: Array as PropType<TypesGroup[]>, default: (): TypesGroup[] => [] },
    isSortable: Boolean,
    /** Row just added: its name is edited at once */
    editOnMount: Boolean,

@@ -123,7 +123,7 @@ npm run test:release         # test:packaged + tests/release (needs test DBs, Wi
                              # gh CLI); test:release-dry reuses build/. Before a release: .claude/skills/release-check
 node scripts/appDriver.js start --build   # drive the compiled app like a user (isolated profile; see .claude/skills/run-app)
                              # seed, open "Docker PostgreSQL", click, type, F5, ss; a11y: walk [n] [--shift], focus, ax-audit
-npx tsc --noEmit -p .        # type check .ts only (.vue checked only by the Vue VS Code extension)
+npm run typecheck            # type check of .ts and .vue (vue-tsc), also in the CI: webpack only transpiles
 ```
 
 VS Code debugging: run `npm run debug`, then the **Electron: All** compound in [.vscode/launch.json](.vscode/launch.json) (attaches to 9222 main + 9223 renderer).

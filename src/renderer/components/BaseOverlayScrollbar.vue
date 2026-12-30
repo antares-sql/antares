@@ -11,7 +11,7 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, Prop, ref } from 'vue';
+import { onBeforeUnmount, onMounted, PropType, ref } from 'vue';
 
 import { scrollThumb, thumbDragScroll } from '@/libs/scrollThumb';
 
@@ -22,7 +22,7 @@ import { scrollThumb, thumbDragScroll } from '@/libs/scrollThumb';
  */
 const props = defineProps({
    /** Gives the scrolling element, read once mounted */
-   target: { type: Function as Prop<() => HTMLElement>, required: true }
+   target: { type: Function as PropType<() => HTMLElement>, required: true }
 });
 
 const thumb = ref<{ size: number; offset: number }>(null);

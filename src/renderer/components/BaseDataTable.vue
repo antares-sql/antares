@@ -89,7 +89,7 @@ const { cutText } = useFilters();
 const { dataTypeColors, numberAlignment } = storeToRefs(useSettingsStore());
 
 const isNumeric = (column: DataTableColumn) => column.isNumeric ?? isNumericType(column.type);
-const toCell = (cell: string | null | DataTableCell): DataTableCell => cell === null || typeof cell === 'string' ? { text: cell } : cell;
+const toCell = (cell: string | null | DataTableCell): DataTableCell => cell === null || typeof cell === 'string' ? { text: cell as string } : cell;
 </script>
 
 <style lang="scss">
