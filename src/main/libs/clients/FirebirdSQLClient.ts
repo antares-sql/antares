@@ -93,7 +93,8 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
       this._connections = new FirebirdConnections(this._params, this._poolSize);
    }
 
-   private _getType (type: string, subType?: number) {
+   /** `isOctets`: a text column with the character set of the bytes. In the results the sub type of a text is its character set */
+   private _getType (type: string, subType?: number, isOctets = subType === 1) {
       let fieldType = type?.trim() ?? 'UNKNOWN';
 
       if (SCALED_TYPES.includes(fieldType)) {
@@ -108,9 +109,9 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
             fieldType = 'BLOB-TEXT';
       }
 
-      if (fieldType === 'CHAR') {
-         if (subType === 1)
-            fieldType = 'CHAR-BINARY';
+      if (isOctets) {
+         if (fieldType === 'CHAR') fieldType = 'CHAR-BINARY';
+         else if (fieldType === 'VARCHAR') fieldType = 'VARBINARY';
       }
 
       return fieldType;
@@ -369,7 +370,7 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
 
       return fields.map(field => {
          const defaultValue = field.DEFAULT_SOURCE ? field.DEFAULT_SOURCE.replace('DEFAULT ', '') : null;
-         const fieldType = this._getType(field.FIELD_TYPE, field.SUBTYPE);
+         const fieldType = this._getType(field.FIELD_TYPE, field.SUBTYPE, field.CHARSET?.trim() === 'OCTETS');
 
          return {
             name: field.FIELD_NAME.trim(),
@@ -1127,9 +1128,7 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
                            if (res) {
                               for (const row of res) {
                                  for (const key in row) {
-                                    if (Buffer.isBuffer(row[key]))
-                                       row[key] = row[key].toString('binary');
-                                    else if (typeof row[key] === 'function') {
+                                    if (typeof row[key] === 'function') { // A BLOB, read on demand
                                        const result = await new Promise((resolve, reject) => {
                                           // eslint-disable-next-line @typescript-eslint/no-explicit-any
                                           row[key]((err: any, _name: string, event: any) => {
@@ -1312,13 +1311,10 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
             let hasRows = false;
             for await (const rows of batchRows<unknown[]>(stream)) {
                hasRows = true;
-               // As raw(): octets as binary strings, BLOBs as bytes (read here by the driver, or on demand)
-               const blobs = fields.map(field => /BLOB/.test(field.type ?? ''));
                for (const row of rows) {
                   for (let i = 0; i < row.length; i++) {
                      const value = row[i];
-                     if (Buffer.isBuffer(value)) row[i] = blobs[i] ? value : value.toString('binary');
-                     else if (typeof value === 'function') row[i] = await this._readBlob(value as Parameters<FirebirdSQLClient['_readBlob']>[0]);
+                     if (typeof value === 'function') row[i] = await this._readBlob(value as Parameters<FirebirdSQLClient['_readBlob']>[0]);
                   }
                }
                yield { fields, rows };

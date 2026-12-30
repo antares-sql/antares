@@ -153,7 +153,7 @@ const firebird: Record<string, Describe> = {
    'DOUBLE PRECISION': float(),
    CHAR: field => isOctets(field) ? binary(field) : char(field),
    VARCHAR: field => isOctets(field) ? binary(field) : varchar(field),
-   'CHAR-BINARY': binary,
+   ...each(['CHAR-BINARY', 'VARBINARY'], binary),
    'BLOB-TEXT': text(),
    BLOB: blob,
    DATE: kind('date'),

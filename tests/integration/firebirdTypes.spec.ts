@@ -115,6 +115,56 @@ for (const engine of getTestEngines().filter(e => e.name === 'firebird')) {
          expect((await columnTypes()).D16B).toBe('DECFLOAT(16)');
       });
 
+      it('creates binary columns and texts, that stay so when they are changed', async () => {
+         const name = 'it_fb_binary';
+         const uuid = '00017F80FF0A275CC3A8112233445566';
+         const read = async () => {
+            const columns: { name: string; type: string; charLength: number }[] = await client.getTableColumns({ schema, table: name });
+            const { rows: [row], fields } = await client.raw(`SELECT * FROM "${name}"`);
+            return {
+               columns: columns.map(({ name, type, charLength }) => [name, type, charLength]),
+               fields: fields.map(({ name, type }: { name: string; type: string }) => [name, type]),
+               values: Object.values(row).map(value => Buffer.isBuffer(value) ? value.toString('hex').toUpperCase() : value)
+            };
+         };
+         await client.raw(`DROP TABLE "${name}"`).catch((): null => null);
+         await client.createTable({
+            schema,
+            fields: [field('ID', 'CHAR-BINARY', { numLength: 16 }), field('HASH', 'VARBINARY', { numLength: 20 }), field('NOTE', 'BLOB-TEXT')],
+            indexes: [],
+            foreigns: [],
+            checks: [],
+            options: { name }
+         });
+         try {
+            await client.raw(`INSERT INTO "${name}" VALUES (X'${uuid}', X'0001FF', 'note')`);
+            const types = [['ID', 'CHAR-BINARY'], ['HASH', 'VARBINARY'], ['NOTE', 'BLOB-TEXT']];
+            const before = await read();
+            expect(before).toMatchObject({ fields: types, values: [uuid, '0001FF', 'note'] });
+            expect(before.columns.map(([name, type]) => [name, type])).toEqual(types);
+            expect(before.columns.slice(0, 2).map(([, , length]) => length)).toEqual([16, 20]);
+
+            const fields = await client.getTableColumns({ schema, table: name });
+            const changes = fields.slice(0, 2).map((column: { name: string }) => ({ ...column, orgName: column.name, name: `${column.name}2` }));
+            await client.alterTable({
+               schema,
+               table: name,
+               additions: [],
+               changes,
+               deletions: [],
+               tableStructure: { name, fields: [...changes, fields[2]], foreigns: [], indexes: [] },
+               indexChanges: { additions: [], changes: [], deletions: [] },
+               foreignChanges: { additions: [], changes: [], deletions: [] },
+               checkChanges: { additions: [], changes: [], deletions: [] },
+               options: {}
+            });
+            expect(await read()).toMatchObject({ fields: [['ID2', 'CHAR-BINARY'], ['HASH2', 'VARBINARY'], ['NOTE', 'BLOB-TEXT']], values: before.values });
+         }
+         finally {
+            await client.raw(`DROP TABLE "${name}"`);
+         }
+      });
+
       it('reads TIME values as text', async () => {
          const { rows } = await client.raw('SELECT CAST(\'10:20:30.1234\' AS TIME) AS T FROM RDB$DATABASE');
          expect(rows[0].T).toBe('10:20:30.1234');

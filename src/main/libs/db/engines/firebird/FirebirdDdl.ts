@@ -4,6 +4,13 @@ import * as antares from 'common/interfaces/antares';
 import { DdlGenerator, droppedForeigns, groupForeigns } from '../../core/DdlGenerator';
 import { FirebirdDialect } from './FirebirdDialect';
 
+/** Types with a name of the app. The binary ones are texts with the character set of the bytes: BINARY and VARBINARY exist only since 4.0 */
+const SQL_TYPES: Record<string, [name: string, attributes: string]> = {
+   'CHAR-BINARY': ['CHAR', ' CHARACTER SET OCTETS'],
+   'BLOB-TEXT': ['BLOB', ' SUB_TYPE TEXT'],
+   VARBINARY: ['VARCHAR', ' CHARACTER SET OCTETS']
+};
+
 /**
  * Builds DDL statements. Pure: returns SQL, never executes it.
  */
@@ -16,6 +23,11 @@ export class FirebirdDdl extends DdlGenerator {
 
    private _q (name: string) {
       return this._dialect.quoteIdentifier(name);
+   }
+
+   private _type (type: string, size = '') {
+      const [name, attributes] = SQL_TYPES[type.toUpperCase()] ?? [type.toUpperCase(), ''];
+      return `${name}${size}${attributes}`;
    }
 
    createTable (params: antares.CreateTableParams): string {
@@ -42,7 +54,7 @@ export class FirebirdDdl extends DdlGenerator {
          }
 
          newColumns.push(`${this._q(field.name)}
-            ${field.type.toUpperCase()}${length ? `(${length})` : ''}
+            ${this._type(field.type, length ? `(${length})` : '')}
             ${field.default !== null ? `DEFAULT ${field.default || '\'\''}` : ''}
             ${field.nullable ? '' : 'NOT NULL'}`);
       });
@@ -119,7 +131,7 @@ export class FirebirdDdl extends DdlGenerator {
          }
 
          alterColumns.push(`ADD ${this._q(addition.name)}
-            ${addition.type.toUpperCase()}${length ? `(${length})` : ''} 
+            ${this._type(addition.type, length ? `(${length})` : '')} 
             ${addition.default !== null ? `DEFAULT ${addition.default || '\'\''}` : ''}
             ${addition.nullable ? '' : 'NOT NULL'}`);
       });
@@ -162,11 +174,11 @@ export class FirebirdDdl extends DdlGenerator {
             alterColumns.push(`ALTER COLUMN ${this._q(change.orgName)} TO ${this._q(change.name)}`);
 
          if (change.generated) {
-            alterColumns.push(`ALTER COLUMN ${this._q(change.name)} TYPE ${change.type.toUpperCase()}${length ? `(${length}${change.numScale ? `,${change.numScale}` : ''})` : ''} COMPUTED BY (${change.generated})`);
+            alterColumns.push(`ALTER COLUMN ${this._q(change.name)} TYPE ${this._type(change.type, length ? `(${length}${change.numScale ? `,${change.numScale}` : ''})` : '')} COMPUTED BY (${change.generated})`);
             return;
          }
 
-         alterColumns.push(`ALTER COLUMN ${this._q(change.name)} TYPE ${change.type.toUpperCase()}${length ? `(${length}${change.numScale ? `,${change.numScale}` : ''})` : ''}`);
+         alterColumns.push(`ALTER COLUMN ${this._q(change.name)} TYPE ${this._type(change.type, length ? `(${length}${change.numScale ? `,${change.numScale}` : ''})` : '')}`);
 
          if (change.default !== null)
             alterColumns.push(`ALTER COLUMN ${this._q(change.name)} SET DEFAULT ${change.default || '\'\''}`);
@@ -244,7 +256,7 @@ export class FirebirdDdl extends DdlGenerator {
    private _computedColumn (field: antares.TableField): string {
       const typeInfo = this.getTypeInfo(field.type);
       const length = typeInfo.length ? field.numLength || field.charLength || field.datePrecision : false;
-      const type = field.type ? ` ${field.type.toUpperCase()}${length ? `(${length}${field.numScale ? `,${field.numScale}` : ''})` : ''}` : '';
+      const type = field.type ? ` ${this._type(field.type, length ? `(${length}${field.numScale ? `,${field.numScale}` : ''})` : '')}` : '';
       return `${this._q(field.name)}${type} COMPUTED BY (${field.generated})`;
    }
 

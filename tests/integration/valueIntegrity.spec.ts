@@ -3,6 +3,7 @@
  * the text the server gives of it must be the same. Never compared as JS values, that would hide the lost digits.
  */
 import customizations from 'common/customizations';
+import { BINARY, BLOB } from 'common/fieldTypes';
 import { formatRows } from 'common/libs/exportRows';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -18,7 +19,7 @@ import { unproxify } from '../../src/renderer/libs/unproxify';
 import { fakeIpc } from '../helpers/fakeIpc';
 import { getTestEngines } from './helpers/engines';
 import { knownValueBugs, ValueBug } from './helpers/knownValueBugs';
-import { valueCases, valueText } from './helpers/valueCases';
+import { BYTES, valueCases, valueText } from './helpers/valueCases';
 
 const TABLE = 'it_value_integrity';
 
@@ -70,7 +71,10 @@ for (const engine of getTestEngines()) {
                expect(before).toEqual(expect.any(String));
                const { rows: [row], fields } = structuredClone(await invoke('get-table-data', { limit: 10, page: 1 }));
                const field = fields.find((field: { name: string }) => field.name === 'v');
-               const shown = String(formatCellValue(row.v, field.type, field.length));
+               // Bytes are given as the path of a file, everything else as the text of the cell
+               const isBinary = [...BLOB, ...BINARY].includes(field.type);
+               if (isBinary) fs.writeFileSync(path.join(dir, 'bytes.bin'), Buffer.from(BYTES, 'hex'));
+               const shown = isBinary ? path.join(dir, 'bytes.bin') : String(formatCellValue(row.v, field.type, field.length));
                // eslint-disable-next-line @typescript-eslint/no-explicit-any
                const byKey: any = Object.fromEntries(fields.map((field: { name: string }) => [field.name, field]));
                /** The changes of a cell as the grid saves them */
@@ -132,6 +136,8 @@ for (const engine of getTestEngines()) {
                // An old MariaDB doesn't tell a JSON from a text: exported as a text, it comes back the same
                const isPlainText = name === 'maria' && type === 'JSON' && field.type !== 'JSON';
                const known = isPlainText ? {} : knownValueBugs[name]?.[`${type} ${value}`] ?? {};
+               // The cells of these ones have no editor
+               if (BINARY.includes(field.type)) ['edit', 'insert'].forEach(way => delete ways[way]);
                const found: ValueBug = {};
                const values: Record<string, unknown> = {};
                for (const way in ways) {

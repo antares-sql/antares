@@ -13,6 +13,7 @@ import { formatValue } from '../../src/main/libs/db/core/formatValue';
 import { TaskRegistry } from '../../src/main/libs/tasks/TaskRegistry';
 import { fakeIpc } from '../helpers/fakeIpc';
 import { EngineName, getTestEngines } from './helpers/engines';
+import { firebirdBytes } from './helpers/valueCases';
 
 const TABLE = 'it_sql_literals';
 
@@ -23,8 +24,6 @@ interface Case {
    text: (column: string) => string;
    /** Statement of the session where the rows are inserted again */
    session?: string;
-   /** Bug still to fix, of who reads the value: what arrives here is already another one */
-   lost?: string;
 }
 
 const same = (column: string) => column;
@@ -72,8 +71,10 @@ const cases: Record<EngineName, Case[]> = {
       { type: 'BOOLEAN', value: '1', text: same }
    ],
    firebird: [
-      { type: 'VARCHAR(20) CHARACTER SET OCTETS', value: `X'${bytes}'`, text: column => `CAST(HEX_ENCODE(${column}) AS VARCHAR(80))`, lost: 'read as a text' },
-      { type: 'BLOB SUB_TYPE BINARY', value: `X'${bytes}'`, text: column => `CAST(HEX_ENCODE(${column}) AS VARCHAR(80))` },
+      ...['VARCHAR(20)', 'CHAR(16)', 'VARCHAR(20000)'].map(type => ({
+         type: `${type} CHARACTER SET OCTETS`, value: `X'${bytes}'`, text: firebirdBytes
+      })),
+      { type: 'BLOB SUB_TYPE BINARY', value: `X'${bytes}'`, text: firebirdBytes },
       // Longer than a literal can be
       {
          type: 'BLOB SUB_TYPE TEXT',
@@ -83,7 +84,7 @@ const cases: Record<EngineName, Case[]> = {
       {
          type: 'BLOB SUB_TYPE BINARY',
          value: `CAST(RPAD('', 8000, 'a1') AS BLOB SUB_TYPE BINARY)${' || RPAD(\'\', 8000, \'x2\')'.repeat(2)}`,
-         text: column => `OCTET_LENGTH(${column}) || ' ' || HASH(${column})`
+         text: firebirdBytes
       }
    ],
    mssql: [
@@ -133,8 +134,8 @@ for (const engine of getTestEngines()) {
          await client?.destroy();
       });
 
-      for (const { type, value, text, session, lost } of cases[name]) {
-         (lost ? it.fails : it)(`${type} ${value.slice(0, 90)}${session ? ` (${session})` : ''}`, async () => {
+      for (const { type, value, text, session } of cases[name]) {
+         it(`${type} ${value.slice(0, 90)}${session ? ` (${session})` : ''}`, async () => {
             const tabUid = 'it-literals';
             const file = path.join(os.tmpdir(), `antares-it-literals-${name}-${process.pid}.sql`);
             const read = async () => Object.values((await run(`SELECT ${text(q('v'))} AS ${q('t')} FROM ${table()}`)).rows[0] ?? {})[0];

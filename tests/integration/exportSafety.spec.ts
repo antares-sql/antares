@@ -159,7 +159,7 @@ for (const engine of getTestEngines()) {
             ? `SELECT ${q('id')}, CAST(${q('s')} AS VARCHAR(10) CHARACTER SET OCTETS) AS S, CAST(CAST(${q('b')} AS BLOB SUB_TYPE BINARY) AS VARCHAR(10) CHARACTER SET OCTETS) AS B FROM ${ref('raw')} ORDER BY 1`
             : `SELECT id, hex(s) AS s, hex(b) AS b FROM ${ref('raw')} ORDER BY 1`)).rows;
          const before = await read();
-         expect(JSON.stringify(before)).toMatch(isFirebird ? /aéb.*aéb/ : /61E962.*61E962/);
+         expect(JSON.stringify(before)).toMatch(isFirebird ? /97,233,98.*97,233,98/ : /61E962.*61E962/);
          expect(await run(createExporter('raw') as never)).toBeUndefined();
          expect(await load()).toEqual([]);
          expect(await read()).toEqual(before);

@@ -29,11 +29,6 @@ const SQL_FORMS: Partial<Record<ClientCode, Record<string, string>>> = {
    }
 };
 
-/** Types a copy writes that the app doesn't offer for the tables, by group */
-const ADDED: Partial<Record<ClientCode, Record<string, TypeInformations[]>>> = {
-   firebird: { binary: [{ name: 'VARBINARY', length: true, scale: false, collation: false, unsigned: false, zerofill: false }] }
-};
-
 /** Enough for most texts, when nothing tells how long the values are */
 const DEFAULT_LENGTH = 255;
 /** Digits of the integers, by their bytes */
@@ -52,9 +47,8 @@ export class TypeChooser {
       this._rules = rulesOf(_target);
       this._forms = SQL_FORMS[_target.client] ?? {};
       const hidden = NOT_OFFERED[_target.client] ?? [];
-      const added = ADDED[_target.client] ?? {};
       this.groups = this._rules.dataTypes
-         .map(group => ({ ...group, types: [...group.types.filter(({ name }) => !hidden.includes(name)), ...added[group.group] ?? []] }))
+         .map(group => ({ ...group, types: group.types.filter(({ name }) => !hidden.includes(name)) }))
          .filter(({ types }) => types.length);
       this._types = new Map(this.groups.flatMap(({ types }) => types).map(type => [type.name, type]));
    }

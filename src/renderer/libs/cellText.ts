@@ -30,6 +30,10 @@ export const formatCellValue = (val: string | number | Date | number[], type: st
       return isValidDateTime(val as Date) ? formatDateTime(val as Date, dateTimePattern(precision)) : val;
    }
 
+   // The ones with a fixed length are mostly keys (UUID): their bytes say more than their size
+   if ([...BINARY, 'CHAR-BINARY'].includes(type))
+      return typeof val === 'string' ? val : Buffer.from(val as number[]).toString('hex');
+
    if (BLOB.includes(type)) {
       if (typeof val === 'string') return val;
 
@@ -45,9 +49,6 @@ export const formatCellValue = (val: string | number | Date | number[], type: st
       if (typeof val !== 'object') val = [Number(val)];
       return bitText(val as number[]).replace(/^0+(?=\d)/, '').padStart(Number(precision), '0');
    }
-
-   if (BINARY.includes(type))
-      return Buffer.from(val as number[]).toString('hex');
 
    if (ARRAY.includes(type))
       return Array.isArray(val) ? pgArrayText(val) : val;

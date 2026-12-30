@@ -124,7 +124,14 @@ export default [
          },
          {
             name: 'CHAR-BINARY',
-            length: false,
+            length: true,
+            collation: false,
+            unsigned: false,
+            zerofill: false
+         },
+         {
+            name: 'VARBINARY',
+            length: true,
             collation: false,
             unsigned: false,
             zerofill: false

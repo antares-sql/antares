@@ -11,12 +11,13 @@ import { EngineName, getTestEngines } from './helpers/engines';
 
 const TABLE = 'it_row_edits';
 
-/** Binary key column per engine (Firebird returns binary strings, not bytes) */
-const binaryKey: Partial<Record<EngineName, string>> = {
+/** Binary key column per engine */
+const binaryKey: Record<EngineName, string> = {
    mysql: 'BINARY(16)',
    maria: 'BINARY(16)',
    pg: 'BYTEA',
    sqlite: 'BLOB',
+   firebird: 'CHAR(16) CHARACTER SET OCTETS',
    mssql: 'BINARY(16)',
    duckdb: 'BLOB'
 };
@@ -34,7 +35,7 @@ const structuredColumns: Record<EngineName, Record<string, string>> = {
 
 const asRendererSendsIt = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 
-for (const engine of getTestEngines().filter(e => binaryKey[e.name])) {
+for (const engine of getTestEngines()) {
    describe.sequential(`${engine.name} row edits`, () => {
       const { schema } = engine;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -42,7 +43,7 @@ for (const engine of getTestEngines().filter(e => binaryKey[e.name])) {
       const uid = 'conn';
       const ipc = fakeIpc();
       const q = (id: string) => client.dialect.quoteIdentifier(id);
-      const table = () => `${q(schema)}.${q(TABLE)}`;
+      const table = () => engine.name === 'firebird' ? q(TABLE) : `${q(schema)}.${q(TABLE)}`;
       const ids = [Buffer.from('00112233445566778899aabbccddeeff', 'hex'), Buffer.from('ffeeddccbbaa99887766554433221100', 'hex')];
 
       /** Rows as the query tab receives them */
@@ -79,6 +80,16 @@ for (const engine of getTestEngines().filter(e => binaryKey[e.name])) {
 
          expect(result).toMatchObject({ status: 'success' });
          expect(await labels()).toEqual(['edited', 'row0']);
+      });
+
+      it('updates a row found by all its values, some binary', async () => {
+         const orgRow = byColumn((await readRows())[0]);
+         const result = await ipc.invoke('update-table-rows', {
+            uid, schema, table: TABLE, rows: [{ orgRow, cells: [{ field: 'label', type: 'VARCHAR', content: 'edited too' }] }]
+         });
+
+         expect(result).toMatchObject({ status: 'success' });
+         expect(await labels()).toEqual(['edited too', 'row0']);
       });
 
       it('deletes a row with a binary primary key', async () => {
