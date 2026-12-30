@@ -5,6 +5,11 @@
  */
 export const TCP_KEEPALIVE_DELAY_MS = 30 * 1000;
 
+/** The error of a refused connection has no message of its own when the host has more addresses */
+export const readableError = (error: unknown): unknown => error instanceof AggregateError
+   ? new Error([...new Set(error.errors.map(({ message }) => message))].join(' | '))
+   : error;
+
 /** The dedicated connection of a query tab (autocommit off) was closed while its transaction was open */
 export class LostConnectionError extends Error {
    constructor () {

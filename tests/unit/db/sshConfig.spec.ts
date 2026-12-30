@@ -410,7 +410,7 @@ describe('SshTunnel with jump hosts', () => {
 });
 
 describe('SshTunnel through different jump hosts', () => {
-   it('never shares the connection of the same address behind different jump hosts', async () => {
+   it('never shares its connection: closing one would close the tunnels of the others', async () => {
       const ids: string[] = [];
       const client: SshClient = { addTunnel: vi.fn(async () => ({ localPort: 40003 })), closeTunnel: vi.fn(), close: vi.fn() };
       const factory = (configs: unknown) => {
@@ -426,9 +426,8 @@ describe('SshTunnel through different jump hosts', () => {
             jumps: [{ host: bastion, port: 22, username: 'u', password: '' }]
          }, factory, null).open('127.0.0.1', 3306);
       }
-      expect(ids[0]).toBeTruthy();
-      expect(ids[0]).not.toBe(ids[1]);
-      expect(ids[1]).toBe(ids[2]);
+      expect(ids.every(id => !!id)).toBe(true);
+      expect(new Set(ids).size).toBe(3);
    });
 });
 

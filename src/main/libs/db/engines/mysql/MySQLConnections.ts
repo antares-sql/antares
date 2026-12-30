@@ -2,7 +2,7 @@ import SSHConfig from '@fabio286/ssh2-promise/lib/sshConfig';
 import * as antares from 'common/interfaces/antares';
 import * as mysql from 'mysql2/promise';
 
-import { LostConnectionError, TCP_KEEPALIVE_DELAY_MS } from '../../core/connectionHealth';
+import { LostConnectionError, readableError, TCP_KEEPALIVE_DELAY_MS } from '../../core/connectionHealth';
 import { ConnectionLease, createLease, NestedLeases } from '../../core/ConnectionLease';
 import { RunningQueries } from '../../core/RunningQueries';
 import { ScriptTransactions } from '../../core/scriptTransactions';
@@ -153,6 +153,7 @@ export class MySQLConnections {
 
    private async borrow (args: antares.QueryParams, retry = false): Promise<ConnectionLease<MySQLConnection>> {
       try {
+         await this._tunnel?.ready();
          let connection: MySQLConnection;
          let fromPool = false;
 
@@ -207,10 +208,8 @@ export class MySQLConnections {
             await this.reconnect();
             return this.borrow(args, true);
          }
-         else if (error instanceof AggregateError)
-            throw new Error(error.errors.reduce((acc, curr) => acc + ' | ' + curr.message, ''));
          else
-            throw new Error(error.message);
+            throw new Error((readableError(error) as Error).message);
       }
    }
 

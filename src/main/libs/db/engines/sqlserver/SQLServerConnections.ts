@@ -154,6 +154,7 @@ export class SQLServerConnections {
     * The request is created by the caller with `connection.request()` and registered with `track()`.
     */
    async acquire (args: antares.QueryParams = {}): Promise<ConnectionLease<SQLServerConnection>> {
+      await this._tunnel?.ready();
       let connection: sql.ConnectionPool;
 
       if (this.scripts.usesTab(args)) {
@@ -164,6 +165,7 @@ export class SQLServerConnections {
          }
          if (!connection) {
             connection = await this.createPool(1);
+            this._keepSession(connection, args.tabUid);
             if (!this.scripts.has(args.tabUid)) await connection.request().batch('BEGIN TRANSACTION');
             this._tabConnections.set(args.tabUid, connection);
          }
@@ -179,6 +181,31 @@ export class SQLServerConnections {
       return createLease(connection, () => {
          if (args.tabUid) this._runningRequests.delete(args.tabUid);
       });
+   }
+
+   /**
+    * The pool of a tab replaces a lost session with a new one, without a word: its transaction is gone, and what comes next
+    * would be saved at once. That session is refused
+    */
+   private _keepSession (pool: sql.ConnectionPool, tabUid: string) {
+      const internals = pool as unknown as { _poolCreate: () => Promise<unknown> };
+      const create = internals._poolCreate.bind(pool);
+      let isCreated = false;
+      internals._poolCreate = async () => {
+         if (isCreated) {
+            // The next query of the tab starts from a new session
+            if (this._tabConnections.get(tabUid) === pool) {
+               this._tabConnections.delete(tabUid);
+               this.scripts.delete(tabUid);
+            }
+            // Closed at once, the pool would answer with an error of its own
+            setImmediate(() => pool.close().catch((): null => null));
+            throw new LostConnectionError();
+         }
+         const session = await create();
+         isCreated = true;
+         return session;
+      };
    }
 
    /** Remembers the request running in a tab, to cancel it */

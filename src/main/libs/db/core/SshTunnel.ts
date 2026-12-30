@@ -5,7 +5,10 @@ import { ProxyCommandBridge } from './ProxyCommandBridge';
 import { getHostKeyVerifier, HostKeyVerifier } from './sshHostKeys';
 
 export interface SshClient {
-   addTunnel (options: { remoteAddr: string; remotePort: number }): Promise<{ localPort: number }>;
+   addTunnel (options: { remoteAddr: string; remotePort: number; localPort?: number }): Promise<{ localPort: number }>;
+   on? (event: 'ssh', listener: (status: string) => void): unknown;
+   /** The connections of the hops */
+   deregister?: { sshConnection: { config: SSHConfig } }[];
    closeTunnel (): unknown;
    close (): unknown;
 }
@@ -40,10 +43,16 @@ const defaultFactory: SshClientFactory = config => new SSH2Promise(config as SSH
 
 const defaultBridgeFactory: ProxyBridgeFactory = command => new ProxyCommandBridge(command);
 
+/** A dead session (computer suspended, other network) is noticed after about 45 seconds */
+const KEEPALIVE = { keepaliveInterval: 15 * 1000, keepaliveCountMax: 3 };
+
+let lastTunnel = 0;
+
 /**
  * One SSH tunnel per database connection.
  * `open()` is idempotent: every connection of the client (pool, query tabs, export/import workers)
- * goes through the same local port, and `close()` tears it down.
+ * goes through the same local port, and `close()` tears it down. A tunnel that drops is opened again by `ready()`, on
+ * the same port: the pools already have it in their configuration.
  */
 export class SshTunnel {
    private readonly _config: SshHopConfig;
@@ -55,6 +64,9 @@ export class SshTunnel {
    private _ssh?: SshClient;
    private _opening?: Promise<number>;
    private _tunnelOpen = false;
+   /** What `open()` was asked for, until `close()` */
+   private _remote?: { addr: string; port: number };
+   private _localPort?: number;
 
    /** `verifier`: checks the server's host key (default: the one registered by main, if any) */
    constructor (
@@ -78,12 +90,18 @@ export class SshTunnel {
    /** Opens the tunnel (once) and returns the local port forwarding to remoteAddr:remotePort */
    open (remoteAddr: string, remotePort: number): Promise<number> {
       if (!this._opening) {
-         this._opening = this._open(remoteAddr, remotePort).catch(err => {
-            this._opening = undefined;
+         const opening = this._open(remoteAddr, remotePort).catch(err => {
+            if (this._opening === opening) this._opening = undefined;
             throw err;
          });
+         this._opening = opening;
       }
       return this._opening;
+   }
+
+   /** To call before using a connection of the tunnel: opens it again if it dropped */
+   async ready () {
+      if (this._remote) await this.open(this._remote.addr, this._remote.port);
    }
 
    private async _open (remoteAddr: string, remotePort: number) {
@@ -105,9 +123,11 @@ export class SshTunnel {
             const sshConfig: SshHopConfig = { ...config };
             delete sshConfig.proxyCommand;
             return {
+               ...KEEPALIVE,
                ...sshConfig,
                ...(connectTo ?? {}),
-               reconnect: true,
+               // Opened again for a query that waits: the network is back or it isn't, the next one will try again
+               reconnect: !this._localPort,
                reconnectTries: 3,
                // The next hop goes through a forwarded channel (like ssh -W), no program needed on the jump host
                ...(last ? {} : { hoppingTool: 'native' }),
@@ -144,25 +164,34 @@ export class SshTunnel {
             connectTo = { host: '127.0.0.1', port: await this._bridge.start() };
          }
          const configs = hops.map((config, i) => hop(config, i === hops.length - 1, i === 0 ? connectTo : undefined));
-         // The SSH library shares the connections with the same id, by default user@host:port: behind another
-         // jump host the same (private) address is another server
-         for (let i = 1; i < configs.length; i++) {
-            configs[i].uniqueId = configs.slice(0, i + 1)
-               .map(({ username, host, port }) => `${username}@${host}:${port ?? 22}`)
-               .join(' > ');
-         }
-         this._ssh = this._factory(configs.length > 1 ? configs : configs[0]);
+         // The SSH library shares the connections with the same id, by default user@host:port: closing one would close
+         // the tunnels of every database behind the same server
+         const id = ++lastTunnel;
+         configs.forEach((config, i) => {
+            config.uniqueId ??= `antares-${id}-${i}`;
+         });
+         const ssh = this._factory(configs.length > 1 ? configs : configs[0]);
+         this._ssh = ssh;
+         ssh.on?.('ssh', status => {
+            if (status === 'disconnect' && this._ssh === ssh && this._tunnelOpen) this._reset();
+         });
 
-         const adding = this._ssh.addTunnel({ remoteAddr, remotePort });
+         const adding = ssh.addTunnel({ remoteAddr, remotePort, ...(this._localPort ? { localPort: this._localPort } : {}) });
          adding.catch((): void => undefined); // after a refusal it fails later, in the background
          const tunnel = await Promise.race([adding, refused]);
          this._tunnelOpen = true;
+         // From now on it's opened again by ready(): the library would open a session that nobody uses
+         for (const { sshConnection } of ssh.deregister ?? []) sshConnection.config.reconnect = false;
+         this._remote = { addr: remoteAddr, port: remotePort };
+         this._localPort = tunnel.localPort;
          return tunnel.localPort;
       }
       catch (err) {
          // What the command printed (e.g. an expired AWS session) says more than the SSH error
          const failure = this._bridge?.failure;
-         this.close();
+         this._reset();
+         if (!err) // The library gives nothing when the server closes the connection before its greeting
+            throw new Error('The SSH server closed the connection');
          if (failure && !String(err?.message).startsWith('ProxyCommand failed'))
             throw new Error(`ProxyCommand failed: ${failure}${err?.message ? ` (${err.message})` : ''}`);
          throw err;
@@ -170,11 +199,18 @@ export class SshTunnel {
    }
 
    close () {
+      this._remote = undefined;
+      this._localPort = undefined;
+      this._reset();
+   }
+
+   private _reset () {
       if (this._ssh) {
          // closeTunnel() of ssh2-promise connects first: on a connection that failed it would retry and
          // reject. Only a tunnel that opened is closed, and closing errors are not unhandled rejections
-         if (this._tunnelOpen) closeQuietly(() => this._ssh.closeTunnel());
-         closeQuietly(() => this._ssh.close());
+         const ssh = this._ssh;
+         if (this._tunnelOpen) closeQuietly(() => ssh.closeTunnel());
+         closeQuietly(() => ssh.close());
       }
       this._bridge?.close();
       this._bridge = undefined;

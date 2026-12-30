@@ -3,7 +3,7 @@ import * as antares from 'common/interfaces/antares';
 import * as pg from 'pg';
 import { ConnectionOptions } from 'tls';
 
-import { LostConnectionError, TCP_KEEPALIVE_DELAY_MS } from '../../core/connectionHealth';
+import { LostConnectionError, readableError, TCP_KEEPALIVE_DELAY_MS } from '../../core/connectionHealth';
 import { ConnectionLease, createLease, NestedLeases } from '../../core/ConnectionLease';
 import { RunningQueries } from '../../core/RunningQueries';
 import { ScriptTransactions } from '../../core/scriptTransactions';
@@ -129,10 +129,14 @@ export class PostgreSQLConnections {
     */
    acquire (args: antares.QueryParams = {}): Promise<ConnectionLease<PostgreSQLConnection>> {
       const isPooled = this.isPool && !this.scripts.usesTab(args);
-      return isPooled && (args.nest || args.details) ? this._nested.acquire(() => this.borrow(args)) : this.borrow(args);
+      const borrow = () => this.borrow(args).catch(err => {
+         throw readableError(err);
+      });
+      return isPooled && (args.nest || args.details) ? this._nested.acquire(borrow) : borrow();
    }
 
    private async borrow (args: antares.QueryParams): Promise<ConnectionLease<PostgreSQLConnection>> {
+      await this._tunnel?.ready();
       let connection: PostgreSQLConnection;
       let fromPool = false;
 
