@@ -24,8 +24,11 @@ export default (ipc: IpcMainLike = ipcMain) => {
       mainWindow = event;
       if (process.windowsStore || (process.platform === 'linux' && !process.env.APPIMAGE))
          mainWindow.reply('no-auto-update');
-      else if (isMacOS) { // Temporary solution on MacOS for unsigned app updates
+      else if (isMacOS) { // The app is not signed, so it can't update itself: the user gets a link to the download page
          autoUpdater.autoDownload = false;
+         autoUpdater.checkForUpdates().catch(() => {
+            mainWindow.reply('check-failed');
+         });
       }
       else {
          autoUpdater.checkForUpdatesAndNotify().catch(() => {
