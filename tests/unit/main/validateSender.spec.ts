@@ -42,8 +42,30 @@ describe('sender of the IPC calls', () => {
       expect(isPage(url, file('My Apps'))).toBe(false);
    });
 
-   // validateSender accepts every sender on Windows (TEMP HOTFIX)
-   it.skipIf(isWindows)('is accepted from the dev server and refused from other sites', () => {
+   // Path of the app, and how Electron writes it in the URL of the window
+   it.runIf(isWindows).each([
+      ['C:\\Program Files\\WindowsApps\\62514FabioDiStasio.Antares\\app\\index.html', 'file:///C:/Program%20Files/WindowsApps/62514FabioDiStasio.Antares/app/index.html'],
+      ['C:\\Users\\ANNARO~1\\AppData\\Local\\Temp\\index.html', 'file:///C:/Users/ANNARO~1/AppData/Local/Temp/index.html'],
+      ['c:\\My Apps\\index.html', 'file:///C:/My%20Apps/index.html'],
+      ['\\\\SERVER\\My Apps\\index.html', 'file://server/My%20Apps/index.html'],
+      ['\\\\server\\100%\\index.html', 'file://server/100%/index.html']
+   ])('is the page of the app in any path of Windows: %s', (file, url) => {
+      expect(isPage(url, file)).toBe(true);
+   });
+
+   it.runIf(isWindows).each([
+      'file:///D:/My%20Apps/index.html',
+      'file://server/C:/My%20Apps/index.html',
+      'file://server/My%20Apps/index.html'
+   ])('is not the page of another disk or server: %s', (url) => {
+      expect(isPage(url, 'C:\\My Apps\\index.html')).toBe(false);
+   });
+
+   it('is refused when its frame is gone', () => {
+      expect(validateSender(null)).toBe(false);
+   });
+
+   it('is accepted from the dev server and refused from other sites', () => {
       const from = (url: string) => validateSender({ url } as WebFrameMain);
       expect(from(`http://localhost:${process.env.ANTARES_DEV_PORT || 9080}/`)).toBe(true);
       expect(from('https://example.com/')).toBe(false);

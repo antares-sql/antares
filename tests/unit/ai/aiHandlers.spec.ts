@@ -203,8 +203,7 @@ describe('AI session manager and IPC', () => {
       expect(await invoke('ai-cancel', 'w1')).toEqual({ status: 'success' });
    });
 
-   // validateSender accepts every sender on Windows (TEMP HOTFIX)
-   it.skipIf(process.platform === 'win32')('foreign sender rejected', async () => {
+   it('foreign sender rejected', async () => {
       const { ipc, factory } = setup();
       const result = await ipc.invokeFrom(foreignEvent, 'ai-prompt', { workspaceUid: 'w1', agent, connection: connection(dev), schema: null, prompt: [{ type: 'text', text: 'hi' }] });
       expect(result).toEqual({ status: 'error', response: 'Unauthorized process' });

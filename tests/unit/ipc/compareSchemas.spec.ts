@@ -58,8 +58,7 @@ describe('compare-schemas', () => {
       expect(send).toHaveBeenCalledWith('compare-schemas-progress', { taskId: 'x', side: 'target', done: 1, total: 4 });
    });
 
-   // `validateSender` accepts every sender on Windows
-   it.skipIf(process.platform === 'win32')('refuses any other page', async () => {
+   it('refuses any other page', async () => {
       await expect(ipc.invokeFrom(foreignEvent, 'compare-schemas', params)).resolves.toMatchObject({ status: 'error' });
    });
 
@@ -112,8 +111,7 @@ describe('write-migration', () => {
       await expect(running).resolves.toEqual({ status: 'success', response: { cancelled: true } });
    });
 
-   // `validateSender` accepts every sender on Windows
-   it.skipIf(process.platform === 'win32')('refuses any other page', async () => {
+   it('refuses any other page', async () => {
       await expect(ipc.invokeFrom(foreignEvent, 'write-migration', wanted)).resolves.toMatchObject({ status: 'error' });
    });
 });
@@ -149,8 +147,7 @@ describe('check-rows', () => {
       await expect(running).resolves.toEqual({ status: 'success', response: { cancelled: true } });
    });
 
-   // `validateSender` accepts every sender on Windows
-   it.skipIf(process.platform === 'win32')('refuses any other page', async () => {
+   it('refuses any other page', async () => {
       await expect(ipc.invokeFrom(foreignEvent, 'check-rows', wanted)).resolves.toMatchObject({ status: 'error' });
    });
 });

@@ -209,8 +209,7 @@ describe('IPC handlers', () => {
       expect(result.response).toContain('store');
    });
 
-   // validateSender accepts every sender on Windows (TEMP HOTFIX in libs/misc/validateSender.ts)
-   it.skipIf(process.platform === 'win32')('rejects unauthorized senders on handlers with custom logic too', async () => {
+   it('rejects unauthorized senders on handlers with custom logic too', async () => {
       const { ipc } = setup();
       await expect(ipc.invokeFrom(foreignEvent, 'disconnect', 'my')).resolves.toEqual({ status: 'error', response: 'Unauthorized process' });
       expect(appEvent.senderFrame.url).toContain('localhost:9080');
