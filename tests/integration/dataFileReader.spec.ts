@@ -7,9 +7,10 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import * as zlib from 'zlib';
 
 import tables from '../../src/main/ipc-handlers/tables';
-import { DataFileReader, dataFileReader } from '../../src/main/libs/dataImport/DataFileReader';
+import { DataFileReader, dataFileReader, ReadOptions } from '../../src/main/libs/dataImport/DataFileReader';
 import { fakeIpc } from '../helpers/fakeIpc';
 import { createClient } from '../helpers/loadedEngines';
 import { getTestEngines } from './helpers/engines';
@@ -136,6 +137,70 @@ describe.runIf(hasDuckDB)('data file reader', () => {
          } });
       await expect(reading).rejects.toThrow(/abort/i);
       expect(calls).toBe(1);
+   });
+
+   describe('JSON files', () => {
+      const readJson = async (file: string, targets?: ReadOptions['targets'], blockSize?: number) => {
+         const rows: (string | null)[][] = [];
+         const { columns } = await reader.read({ file, nestedAsJson: true }, { targets,
+            blockSize,
+            onBlock: async block => {
+               rows.push(...block);
+            } });
+         return { columns: columns.map(({ name }) => name), rows };
+      };
+
+      it('gives the values as written: digits, spaces, and only the keys of each row', async () => {
+         const file = write('exact.json', `[
+            {"n": 0.12345678901234567890, "list": [76561198012345679, 1.50], "doc": {"id": 1, "v": 1}, "at": "2024-05-01T10:30:00Z"},
+            {"n": 12345678901234567890123, "list": null, "doc": {"z": "}]\\"{"}}
+         ]`);
+         const { rows } = await readJson(file, ['n', 'list', 'doc', 'at'].map(column => ({ column, type: 'TEXT' })));
+         expect(rows).toEqual([
+            ['0.12345678901234567890', '[76561198012345679, 1.50]', '{"id": 1, "v": 1}', '2024-05-01T10:30:00Z'],
+            ['12345678901234567890123', null, '{"z": "}]\\"{"}', null]
+         ]);
+      });
+
+      it('converts the dates of other formats for a column of dates, and leaves them in a text', async () => {
+         const file = write('dates.json', '[{"d": "13-05-2024", "t": "2024-05-01T10:30:00.1234567"}, {"d": "31-12-2024", "t": null}]');
+         const { rows } = await readJson(file, [{ column: 'd', type: 'DATE' }, { column: 'd', type: 'VARCHAR' }, { column: 't', type: 'DATETIME' }]);
+         expect(rows).toEqual([['2024-05-13', '13-05-2024', '2024-05-01 10:30:00.1234567'], ['2024-12-31', '31-12-2024', null]]);
+      });
+
+      it('finds the keys and the types that come after many rows', async () => {
+         const file = write('late.json', JSON.stringify([...Array.from({ length: 30000 }, (_, a) => ({ a })), { a: 'text', late: 'here' }]));
+         const { columns, rows } = await readJson(file, undefined, 1000);
+         expect(columns).toEqual(['a', 'late']);
+         expect(rows.length).toBe(30001);
+         expect(rows[29999]).toEqual(['29999', null]);
+         expect(rows[30000]).toEqual(['text', 'here']);
+      });
+
+      it.each([
+         ['lines.jsonl', '{"a": 1.10}\n{"a": 2}\n', ['a'], [['1.10'], ['2']]],
+         ['lines.json.gz', zlib.gzipSync('{"a": 1}\r\n{"b": "è"}'), ['a', 'b'], [['1', null], [null, 'è']]],
+         ['rows.json.zst', zlib.zstdCompressSync(Buffer.from('[{"a": 1.10}]')), ['a'], [['1.10']]],
+         ['one.json', '{"a": true}', ['a'], [['true']]],
+         ['empty.json', '[]', ['json'], []],
+         ['nulls.json', '[null, {}, {"a": 1}]', ['a'], [[null], [null], ['1']]],
+         ['numbers.json', '[1.10, 2]', ['json'], [['1.10'], ['2']]],
+         ['lists.jsonl', '[1.10]\n[2]', ['json'], [['[1.10]'], ['[2]']]],
+         ['mixed.json', '[{"a": 1.10}, 5]', ['json'], [['{"a": 1.10}'], ['5']]],
+         ['key.json', '[{"json": 1.10}, {}]', ['json'], [['1.10'], [null]]],
+         ['case.json', '[{"Id": 1, "id": 2}, {"id": 3}]', ['Id', 'id_1'], [['1', '2'], [null, '3']]],
+         ['escaped.json', '[{"a b\\"c": 1, "\\u00e8": 2}]', ['a b"c', 'è'], [['1', '2']]]
+      ] as [string, string | Buffer, string[], (string | null)[][]][])('reads %s', async (name, content, columns, rows) => {
+         const file = write(name, content);
+         expect(await readJson(file)).toEqual({ columns, rows });
+         expect((await reader.preview({ file, nestedAsJson: true })).rows).toEqual(rows);
+         expect(await reader.count({ file })).toBe(rows.length);
+      });
+
+      it('refuses a key written twice in an object, and a file cut', async () => {
+         await expect(readJson(write('twice.json', '[{"a": 1, "a": 2}]'))).rejects.toThrow(/"a" twice/);
+         await expect(readJson(write('cut.json', '[{"a": 1}, {"a": '))).rejects.toThrow();
+      });
    });
 
    it('a missing file: an error', async () => {

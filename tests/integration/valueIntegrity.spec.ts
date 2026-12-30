@@ -138,6 +138,8 @@ for (const engine of getTestEngines()) {
                   await reset();
                   const after = await ways[way]().catch(err => `Error: ${err.message}`);
                   if (after === before) continue;
+                  // Nested in a JSON file, a JSON is indented with it
+                  if (way === 'json' && /^JSON/.test(type) && typeof after === 'string' && after.replace(/\s/g, '') === before.replace(/\s/g, '')) continue;
                   values[way] = after;
                   (found[/^Error: |^row not found$/.test(String(after)) ? 'refused' : 'changed'] ??= []).push(way);
                }

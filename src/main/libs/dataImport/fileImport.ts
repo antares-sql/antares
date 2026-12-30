@@ -1,3 +1,4 @@
+import customizations from 'common/customizations';
 import { BINARY, BIT, BLOB, BOOLEAN, DATE, DATETIME, FLOAT, LONG_TEXT, NUMBER, TEXT, TIME } from 'common/fieldTypes';
 import { FileImportParams, InsertRowsParams } from 'common/interfaces/tableApis';
 import { TaskProgress } from 'common/interfaces/tasks';
@@ -109,11 +110,17 @@ export async function importFile (client: DatabaseClient, params: FileImportPara
       await reader.read(params.file, {
          blockSize,
          signal,
+         targets: fileKeys.map(key => ({
+            column: params.row[key].params?.column as string,
+            type: params.fields[key],
+            nestedJson: customizations[client._client].nestedJsonExport
+         })),
          onBlock: async (block, columns: DataFileColumn[]) => {
             if (!indexes) {
-               indexes = fileKeys.map(key => {
+               indexes = fileKeys.map((key, i) => {
                   const name = params.row[key].params?.column;
-                  const index = columns.findIndex(column => column.name === name);
+                  // The columns are the ones asked for, or all of the file
+                  const index = columns[i]?.name === name ? i : columns.findIndex(column => column.name === name);
                   if (index < 0) throw new Error(`The file has no column "${name}"`);
                   return index;
                });
