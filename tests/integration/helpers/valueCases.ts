@@ -40,7 +40,7 @@ export const valueCases: Record<EngineName, [string, string][]> = {
    ],
    sqlite: [
       ['BLOB', `X'${BYTES}'`], ['BLOB', 'X\'07\''], ['BLOB', 'X\'\''],
-      ['INTEGER', '9223372036854775807'], ['BIGINT', '9223372036854775807'], ['REAL', '0.1234567890123456'], ['REAL', '-9e999'], ['REAL', '9e999'], ['REAL', '\'Infinity\''], ['REAL', '\'NaN\''], ['INTEGER', '\'1); DROP TABLE x; --\''], ['REAL', '\'1 or 2\''], ['INTEGER', '1.5'], ['DECIMAL(30,10)', '1e-7'], ['BOOLEAN', '\'yes\''],
+      ['INTEGER', '9223372036854775807'], ['BIGINT', '9223372036854775807'], ['REAL', '0.1234567890123456'], ['REAL', '-9e999'], ['REAL', '9e999'], ['REAL', '\'Infinity\''], ['REAL', '\'NaN\''], ['INTEGER', '\'1); DROP TABLE x; --\''], ['REAL', '\'1 or 2\''], ['INTEGER', '1.5'], ['DECIMAL(30,10)', '1e-7'], ['BOOLEAN', '\'yes\''], ['BOOLEAN', '1'], ['BOOLEAN', '5'],
       ['DECIMAL(30,10)', '0.1234567890123456'], ['DATETIME', '\'2024-05-01 10:30:00.123456\''], ['DATETIME', '\'2024-05-01T10:30:00.5Z\''], ['DATETIME', '1596671273'],
       ['DATETIME', '2459067.57491964'], ['DATE', '\'2024-05-01\''], ['DATE', '\'2024-05-01 10:30:00\''], ['DATETIME', '\'2024-05-01\''], ['DATETIME', '\'2024-05-01T10:30:00\''], ['DATETIME', '\'2024-05-01 10:30\''], ['DATETIME', '\'2024-05-01 10:30:00.500\''], ['DATE', '\'2024-05\''], ['TIME', '\'10:30\''], ...texts('TEXT')
    ],

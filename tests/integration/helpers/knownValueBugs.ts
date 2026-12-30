@@ -8,7 +8,7 @@ export interface ValueBug { changed?: string[]; refused?: string[] }
  * The causes: a null of a JSON file is NULL, also for a JSON column;
  * the text Infinity typed or imported in a numeric column of SQLite is taken for the number, as written by the other engines;
  * the zeros at the end of the seconds are lost in a timestamp of Parquet, that is the same instant;
- * a text in a BOOLEAN column of SQLite is written as 0 or 1;
+ * yes and no of a file are booleans for a BOOLEAN column, also in SQLite that could have them as texts;
  * a sql_variant with a number is never equal to a text, and a spatial value of SQL Server can't be compared with one.
  */
 export const knownValueBugs: Partial<Record<EngineName, Record<string, ValueBug>>> = {
@@ -38,7 +38,7 @@ export const knownValueBugs: Partial<Record<EngineName, Record<string, ValueBug>
       'REAL \'NaN\'': { changed: ['parquet'] },
       'REAL \'Infinity\'': { changed: ['edit', 'insert', 'csv', 'json', 'parquet'] },
       'DATETIME \'2024-05-01 10:30:00.500\'': { changed: ['parquet'] },
-      'BOOLEAN \'yes\'': { changed: ['edit', 'insert', 'csv', 'json', 'parquet'] }
+      'BOOLEAN \'yes\'': { changed: ['csv', 'json', 'parquet'] }
    },
    mssql: {
       'GEOMETRY geometry::STGeomFromText(\'POINT(1.5 -2)\', 3857)': { refused: ['find'] },

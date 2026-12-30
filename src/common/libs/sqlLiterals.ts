@@ -233,9 +233,11 @@ class SQLiteLiterals extends SqlLiterals {
       return infinity ? `${infinity[1]}9e999` : this.string(value);
    }
 
-   /** No boolean type: stored as 0/1 */
+   /** No boolean type: stored as 0/1. The column can also have other numbers and texts, written as they are */
    boolean (value: string | boolean) {
-      return String(Number(value === 'true' || value === true));
+      const text = String(value);
+      if (text === 'true' || text === 'false') return String(Number(text === 'true'));
+      return PLAIN_NUMBER.test(text) ? text : this.string(text);
    }
 }
 
