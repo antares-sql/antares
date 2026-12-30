@@ -29,12 +29,12 @@ const MAX_PLAIN = 30;
  * are written in another way. Without exponent they are a decimal: MySQL cuts a long one to 65 digits, or to 0, and
  * SQL Server refuses it. `roundsDoubles`: the engine is one of those of exactDouble()
  */
-export function doubleLiteral (text: string, roundsDoubles = false): string {
+export function doubleLiteral (text: string, roundsDoubles = false, maxPlain = MAX_PLAIN): string {
    const value = Number(text);
    if (roundsDoubles && value && Number.isFinite(value)) {
       const exact = exactDouble(text);
-      if (exact.includes('POWER') || text.length > MAX_PLAIN) return exact;
+      if (exact.includes('POWER') || (text.length > maxPlain && !/e/i.test(text))) return exact;
    }
-   if (/e/i.test(text) || text.length <= MAX_PLAIN) return text;
+   if (/e/i.test(text) || text.length <= maxPlain) return text;
    return Number.isFinite(value) ? String(value) : `${text}e0`; // Out of range: refused, not cut
 }

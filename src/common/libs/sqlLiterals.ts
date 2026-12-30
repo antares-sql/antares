@@ -232,6 +232,11 @@ const FIREBIRD_CHUNK = 8000;
 class FirebirdLiterals extends SqlLiterals {
    readonly roundsDoubles = true;
 
+   /** Firebird 3 refuses a number without exponent that doesn't fit in 64 bits */
+   double (text: string) {
+      return doubleLiteral(text, true, 18);
+   }
+
    /** Ten-thousandths of a second at most */
    dateTime (value: string) {
       return this.string(value.replace(/(\d{2}:\d{2}:\d{2}\.)(\d{4})\d+/, '$1$2'));

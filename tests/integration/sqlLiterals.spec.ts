@@ -53,7 +53,7 @@ const mysqlCases = (spatialSql: (wkt: string, srid: number) => string): Case[] =
 ];
 
 const cases: Record<EngineName, Case[]> = {
-   mysql: mysqlCases((wkt, srid) => srid === 4326 ? `ST_GeomFromText('${wkt.replace('-1.7976931348623157e308', '-89.98765432109876')}', ${srid}, 'axis-order=long-lat')` : `ST_GeomFromText('${wkt}', ${srid})`),
+   mysql: mysqlCases((wkt, srid) => srid === 4326 ? `ST_GeomFromText('${wkt.replace('-1.7976931348623157e308', '-89.98765432109876')}', ${srid} /*!80000 , 'axis-order=long-lat' */)` : `ST_GeomFromText('${wkt}', ${srid})`),
    maria: mysqlCases((wkt, srid) => `ST_GeomFromText('${wkt}', ${srid})`),
    pg: [
       { type: 'BYTEA', value: `'\\x${bytes}'`, text: column => `${column}::text` },

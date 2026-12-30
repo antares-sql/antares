@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { doubleLiteral, exactDouble } from '../../../src/common/libs/exactDouble';
+import { literalsOf } from '../../../src/common/libs/sqlLiterals';
 
 /** What the engine computes, with exact numbers and powers of two */
 const valueOf = (sql: string) => {
@@ -43,6 +44,8 @@ describe('digits of a double in a statement', () => {
          expect(doubleLiteral(text)).toBe(text);
          expect(doubleLiteral(text, true)).toMatch(text === '1e300' ? /POWER/ : new RegExp(`^${text.replace('.', '\\.')}$`));
       }
+      // 64 bits in Firebird 3
+      expect(literalsOf('firebird').double('841624875048160000000')).toContain('e0');
       expect(doubleLiteral('0.23970861584022018')).toBe('0.23970861584022018');
       expect(doubleLiteral('0.23970861584022018', true)).toBe('1079551632975513e0*POWER(2e0,-52)');
    });

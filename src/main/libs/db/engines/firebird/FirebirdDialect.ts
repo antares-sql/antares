@@ -22,6 +22,11 @@ export class FirebirdDialect extends QueryDialect {
       return clauses.map(clause => clause.replace(/= null$/i, 'IS NULL'));
    }
 
+   /** Only the exact form: Firebird 3 refuses the plain one of some doubles (2.3e-308), and it compares decimals and doubles right */
+   numberEquals (value: number | bigint) {
+      return `= ${typeof value === 'number' ? this.literals.double(String(value)) : value}`;
+   }
+
    readonly multiRowInsert = false;
 
    /** EXECUTE BLOCKs under 64 KB (length of a statement in Firebird 3) and 255 tables (each INSERT is a context) */
