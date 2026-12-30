@@ -1150,6 +1150,7 @@ defineExpose({ selectSchema, schemaAccordion });
     &::after {
       font-weight: 400;
       font-size: 0.5rem;
+      line-height: 1.2; // Not the one of the row, taller for a schema
     }
 
     .pie {
