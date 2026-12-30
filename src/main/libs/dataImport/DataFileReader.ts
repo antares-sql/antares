@@ -20,11 +20,11 @@ export interface ReadOptions {
 
 const dialect = new DuckDBDialect();
 
-/** Each column as text: bytes in hexadecimal (`isBinaryColumn`), nested values as JSON if asked */
+/** Each column as text: bytes in hexadecimal (`isBinaryColumn`), nested values as JSON if asked, JSON as it's written */
 const textColumns = (columns: DataFileColumn[], nestedAsJson?: boolean) => columns.map(({ name, type }) => {
    const column = dialect.quoteIdentifier(name);
    if (isBinaryColumn(type)) return `hex(${column})`;
-   return nestedAsJson && isNestedType(type) ? `to_json(${column})::VARCHAR` : `${column}::VARCHAR`;
+   return nestedAsJson && isNestedType(type) && type !== 'JSON' ? `to_json(${column})::VARCHAR` : `${column}::VARCHAR`;
 });
 
 /** Columns of bytes (e.g. of a Parquet file): the reader gives their values in hexadecimal */

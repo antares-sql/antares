@@ -178,6 +178,8 @@ export interface Customizations {
    schemaDrop?: boolean;
    schemaExport?: boolean;
    exportByChunks?: boolean;
+   /** The JSON columns are nested in the rows exported as JSON and PHP: elsewhere they are texts, as the engine has them */
+   nestedJsonExport?: boolean;
    /** Schema export can write a dump for other server versions (option compatibility) */
    exportCompatibility?: boolean;
    /** The dump can create its schema (option includeSchema) */

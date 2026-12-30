@@ -86,8 +86,8 @@ export class PostgreSQLSnapshotReader extends SnapshotReader<PostgreSQLClient> {
          foreigns: `
             SELECT c.relname AS tab, con.conname AS name, rn.nspname AS ref_schema, r.relname AS ref_table, ${ACTIONS.replace('$', 'con.confupdtype')} AS on_update, ${ACTIONS.replace('$', 'con.confdeltype')} AS on_delete,
                con.confmatchtype = 'f' AS match_full, con.condeferrable AS deferrable, con.condeferred AS deferred, con.convalidated AS validated,
-               (SELECT json_agg(a.attname ORDER BY k.position) FROM unnest(con.conkey) WITH ORDINALITY AS k(attnum, position) JOIN pg_catalog.pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = k.attnum) AS columns,
-               (SELECT json_agg(a.attname ORDER BY k.position) FROM unnest(con.confkey) WITH ORDINALITY AS k(attnum, position) JOIN pg_catalog.pg_attribute a ON a.attrelid = con.confrelid AND a.attnum = k.attnum) AS ref_columns
+               (SELECT array_agg(a.attname::text ORDER BY k.position) FROM unnest(con.conkey) WITH ORDINALITY AS k(attnum, position) JOIN pg_catalog.pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = k.attnum) AS columns,
+               (SELECT array_agg(a.attname::text ORDER BY k.position) FROM unnest(con.confkey) WITH ORDINALITY AS k(attnum, position) JOIN pg_catalog.pg_attribute a ON a.attrelid = con.confrelid AND a.attnum = k.attnum) AS ref_columns
             FROM pg_catalog.pg_constraint con
             JOIN pg_catalog.pg_class c ON c.oid = con.conrelid
             JOIN pg_catalog.pg_class r ON r.oid = con.confrelid

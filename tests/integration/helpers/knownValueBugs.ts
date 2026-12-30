@@ -5,25 +5,38 @@ export interface ValueBug { changed?: string[]; refused?: string[] }
 
 /**
  * Bugs still to fix, by "type value" and way (see valueIntegrity.spec.ts). The test fails also when one is fixed: take it away.
- * The causes: SQL Server decimals, Firebird times and JSON are read by the drivers as JS values; the DuckDB that reads the
- * files guesses the types of the texts of a JSON; NaN and Infinity are written unquoted by formatValue().
+ * The causes: SQL Server decimals and Firebird times are read by the drivers as JS values; the DuckDB that reads the
+ * files guesses the types of the texts of a JSON, and reads its long decimals as doubles; NaN and Infinity are written unquoted by formatValue().
  */
 export const knownValueBugs: Partial<Record<EngineName, Record<string, ValueBug>>> = {
    mysql: {
+      'JSON \'null\'': { changed: ['json'] },
+      'JSON \'"a"\'': { refused: ['json'] },
+      'JSON \'[76561198012345679, 1.5]\'': { changed: ['json'] },
       'DOUBLE 1.7976931348623157e308': { changed: ['csv'] },
       'FLOAT 0.1': { refused: ['find'] },
       'BIT(12) b\'101000000001\'': { refused: ['csv', 'json', 'parquet'] },
-      'JSON \'{"id": 76561198012345679, "n": 0.12345678901234567890}\'': { changed: ['edit', 'insert', 'sql', 'grid', 'csv', 'parquet'], refused: ['find', 'json'] },
       'VARCHAR(200) \'2024-05-01T10:30:00Z\'': { changed: ['json'] }
    },
    maria: {
+      'JSON \'null\'': { changed: ['json'] },
+      'JSON \'"a"\'': { refused: ['json'] },
+      'JSON \'[76561198012345679, 1.5]\'': { changed: ['json'] },
       'DOUBLE 1.7976931348623157e308': { changed: ['csv'] },
       'FLOAT 0.1': { refused: ['find'] },
       'BIT(12) b\'101000000001\'': { refused: ['csv', 'json', 'parquet'] },
-      'JSON \'{"id": 76561198012345679, "n": 0.12345678901234567890}\'': { changed: ['edit', 'insert', 'sql', 'grid', 'csv', 'parquet'], refused: ['find', 'json'] },
+      'JSON \'{"id": 76561198012345679, "n": 0.12345678901234567890}\'': { changed: ['json'] },
       'VARCHAR(200) \'2024-05-01T10:30:00Z\'': { changed: ['json'] }
    },
    pg: {
+      'JSON \'null\'': { changed: ['json'] },
+      'JSON \'"a"\'': { refused: ['json'] },
+      'JSON \'[76561198012345679, 1.5]\'': { changed: ['json'] },
+      'JSONB \'null\'': { changed: ['json'] },
+      'JSONB \'"a"\'': { refused: ['json'] },
+      'JSONB \'[76561198012345679, 1.5]\'': { changed: ['json'] },
+      'JSON \'12\'': { refused: ['find'] },
+      'JSONB[] ARRAY[\'{"id": 76561198012345679, "n": 0.12345678901234567890}\', NULL, \'"a"\']::jsonb[]': { refused: ['csv', 'json', 'parquet'] },
       'MONEY \'92233720368547758.07\'::money': { refused: ['edit', 'insert'] },
       'REAL 0.1': { refused: ['find'] },
       'NUMERIC \'NaN\'': { refused: ['edit', 'insert'] },
@@ -33,8 +46,8 @@ export const knownValueBugs: Partial<Record<EngineName, Record<string, ValueBug>
       'DATE \'infinity\'': { refused: ['sql', 'grid'] },
       'DATE \'0044-03-15 BC\'': { refused: ['sql', 'grid'] },
       'BIT(12) B\'101000000001\'': { refused: ['edit', 'insert', 'sql', 'grid'] },
-      'JSON \'{"id": 76561198012345679, "n": 0.12345678901234567890}\'': { changed: ['edit', 'insert', 'sql', 'grid', 'csv', 'parquet'], refused: ['find', 'json'] },
-      'JSONB \'{"id": 76561198012345679, "n": 0.12345678901234567890}\'': { changed: ['edit', 'insert', 'sql', 'grid', 'csv', 'parquet'], refused: ['find', 'json'] },
+      'JSON \'{"id": 76561198012345679, "n": 0.12345678901234567890}\'': { changed: ['json'] },
+      'JSONB \'{"id": 76561198012345679, "n": 0.12345678901234567890}\'': { changed: ['json'] },
       'BIGINT[] ARRAY[9223372036854775807]': { refused: ['csv', 'json', 'parquet'] },
       'NUMERIC(30,10)[] ARRAY[12345678901234567890.0123456789]': { refused: ['csv', 'json', 'parquet'] },
       'DOUBLE PRECISION[] ARRAY[0.1234567890123456]': { refused: ['csv', 'json', 'parquet'] },

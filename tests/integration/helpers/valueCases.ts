@@ -3,6 +3,9 @@ import { EngineName } from './engines';
 const DIGITS = '12345678901234567890.0123456789';
 const JSON_TEXT = '\'{"id": 76561198012345679, "n": 0.12345678901234567890}\'';
 
+/** Values that JavaScript would take for something else: a null that is not NULL, a text without its quotes */
+const jsons = (type: string) => ['null', '"a"', 'true', '12', '[76561198012345679, 1.5]'].map((json): [string, string] => [type, `'${json}'`]);
+
 /** Texts that look like something else, or with characters that files and SQL treat in their own way */
 const TEXTS = ['007', '1e5', '1.50', ' x ', 'NULL', 'null', 'true', '2024-05-01', '2024-05-01T10:30:00Z', '12345678901234567890', 'NaN', 'a;b,"c" it\'\'s | \\ back\\n è 日本 😀'];
 const texts = (type: string, prefix = '') => TEXTS.map((text): [string, string] => [type, `${prefix}'${text}'`]);
@@ -11,8 +14,8 @@ const mysqlTexts = texts('VARCHAR(200)').map(([type, sql]): [string, string] => 
 const mysql: [string, string][] = [
    ['BIGINT', '9223372036854775807'], ['BIGINT UNSIGNED', '18446744073709551615'], ['DECIMAL(30,10)', DIGITS],
    ['DOUBLE', '0.1234567890123456'], ['DOUBLE', '1.7976931348623157e308'], ['FLOAT', '0.1'], ['TIME(6)', '\'-838:59:58.123456\''],
-   ['DATETIME(6)', '\'2024-05-01 10:30:00.123456\''], ['TIMESTAMP(6)', '\'2024-05-01 10:30:00.123456\''], ['DATE', '\'9999-12-31\''], ['YEAR', '1901'],
-   ['BIT(12)', 'b\'101000000001\''], ['JSON', JSON_TEXT], ...mysqlTexts
+   ['DATETIME(6)', '\'2024-05-01 10:30:00.123456\''], ['TIMESTAMP(6) NULL', '\'2024-05-01 10:30:00.123456\''], ['DATE', '\'9999-12-31\''], ['YEAR', '1901'],
+   ['BIT(12)', 'b\'101000000001\''], ['JSON', JSON_TEXT], ...jsons('JSON'), ...mysqlTexts
 ];
 
 /** Values with all the digits of their type, or easy to take for another: type of the column and SQL of the value */
@@ -26,7 +29,8 @@ export const valueCases: Record<EngineName, [string, string][]> = {
       ['TIME(6)', '\'10:30:00.123456\''], ['TIME WITH TIME ZONE', '\'10:30:00.123456+05:30\''],
       ['TIMESTAMP', '\'2024-05-01 10:30:00.123456\''], ['TIMESTAMP', '\'infinity\''], ['TIMESTAMP WITH TIME ZONE', '\'2024-05-01 10:30:00.123456+05:30\''],
       ['DATE', '\'9999-12-31\''], ['DATE', '\'infinity\''], ['DATE', '\'0044-03-15 BC\''], ['INTERVAL', '\'1 day 00:00:00.123456\''], ['BOOLEAN', 'true'],
-      ['BIT(12)', 'B\'101000000001\''], ['UUID', '\'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11\''], ['JSON', JSON_TEXT], ['JSONB', JSON_TEXT],
+      ['BIT(12)', 'B\'101000000001\''], ['UUID', '\'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11\''], ['JSON', JSON_TEXT], ['JSONB', JSON_TEXT], ...jsons('JSON'), ...jsons('JSONB'),
+      ['JSONB[]', `ARRAY[${JSON_TEXT}, NULL, '"a"']::jsonb[]`],
       ['BIGINT[]', 'ARRAY[9223372036854775807]'], ['NUMERIC(30,10)[]', `ARRAY[${DIGITS}]`], ['DOUBLE PRECISION[]', 'ARRAY[0.1234567890123456]'],
       ['TEXT[]', 'ARRAY[\'a,b\', \'"c"\', NULL, \'NULL\', \'\\\']'], ...texts('VARCHAR(200)')
    ],

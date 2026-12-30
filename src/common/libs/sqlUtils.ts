@@ -180,6 +180,8 @@ export const valueToSqlString = (args: {
 
       parsedValue = `ST_GeomFromGeoJSON('${JSON.stringify(geoJson)}')`;
    }
+   else if (typeof val === 'number' && STRUCTURED_TEXT.includes(field.type))
+      parsedValue = escapeAndQuote(String(val), client); // A JSON that is only a number
    else if (val === '') parsedValue = `${sw}${sw}`;
    else {
       parsedValue = typeof val === 'string'

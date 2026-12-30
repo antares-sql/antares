@@ -66,7 +66,8 @@ export abstract class QueryDialect {
    }
 
    /** Equality condition on a value read as text, appended to the column name */
-   textEquals (value: string): string {
+   // eslint-disable-next-line @typescript-eslint/no-unused-vars
+   textEquals (value: string, _column?: ColumnRef): string {
       return `= ${this.quoteString(value)}`;
    }
 

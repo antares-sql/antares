@@ -2,6 +2,7 @@
  * What goes in must come out: every value goes through all the ways the app reads and writes the rows of a table, then
  * the text the server gives of it must be the same. Never compared as JS values, that would hide the lost digits.
  */
+import customizations from 'common/customizations';
 import { formatRows } from 'common/libs/exportRows';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -88,7 +89,7 @@ for (const engine of getTestEngines()) {
                const fromFile = (format: string) => async () => {
                   await exportRows(format);
                   await run(`DELETE FROM ${table()}`);
-                  await invoke('import-table-file', { locale: 'en', fields: types, row: { id: fileColumn('id'), v: fileColumn('v') }, file: { file: file(format) }, taskId: `it-import-${format}-${i}` });
+                  await invoke('import-table-file', { locale: 'en', fields: types, row: { id: fileColumn('id'), v: fileColumn('v') }, file: { file: file(format), nestedAsJson: !!customizations[name].importTypes?.json }, taskId: `it-import-${format}-${i}` });
                   return await text(1);
                };
 
@@ -128,6 +129,9 @@ for (const engine of getTestEngines()) {
                   parquet: fromFile('parquet')
                };
 
+               // An old MariaDB doesn't tell a JSON from a text: exported as a text, it comes back the same
+               const isPlainText = name === 'maria' && type === 'JSON' && field.type !== 'JSON';
+               const known = isPlainText ? {} : knownValueBugs[name]?.[`${type} ${value}`] ?? {};
                const found: ValueBug = {};
                const values: Record<string, unknown> = {};
                for (const way in ways) {
@@ -137,7 +141,7 @@ for (const engine of getTestEngines()) {
                   values[way] = after;
                   (found[/^Error: |^row not found$/.test(String(after)) ? 'refused' : 'changed'] ??= []).push(way);
                }
-               expect(found, JSON.stringify({ before, after: values }, null, 3)).toEqual(knownValueBugs[name]?.[`${type} ${value}`] ?? {});
+               expect(found, JSON.stringify({ before, after: values }, null, 3)).toEqual(known);
             }
             finally {
                await run(`DROP TABLE ${table()}`);

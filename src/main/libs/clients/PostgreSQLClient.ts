@@ -34,6 +34,9 @@ pg.types.setTypeParser(1184, pgToString); // timestamptz
 pg.types.setTypeParser(1266, pgToString); // timetz
 pg.types.setTypeParser(1186, pgToString); // interval
 pg.types.setTypeParser(700, parseReal); // float4
+// As text: parsed, its numbers would lose the digits that JavaScript doesn't have
+pg.types.setTypeParser(114, pgToString); // json
+pg.types.setTypeParser(3802, pgToString); // jsonb
 type TypeId = Parameters<typeof pg.types.getTypeParser>[0];
 const INTERVAL_ARRAY = 1187 as TypeId; // _interval
 const TEXT_ARRAY = 1009 as TypeId; // _text
@@ -42,9 +45,9 @@ const REAL_ARRAY = 1021 as TypeId; // _float4
 const parseRealArray = pg.types.getTypeParser(REAL_ARRAY);
 const shortestReals = (value: unknown): unknown => Array.isArray(value) ? value.map(shortestReals) : value === null ? null : parseReal(String(value));
 pg.types.setTypeParser(REAL_ARRAY, value => shortestReals(parseRealArray(value)));
-// The elements of numeric[], timestamp[], date[] and timestamptz[] as text, like the same types outside of an array
+// The elements of numeric[], timestamp[], date[], timestamptz[], json[] and jsonb[] as text, like the same types outside of an array
 const textArray = pg.types.getTypeParser(1009 as Parameters<typeof pg.types.getTypeParser>[0]); // _text
-for (const oid of [1231, 1115, 1182, 1185])
+for (const oid of [1231, 1115, 1182, 1185, 199, 3807])
    pg.types.setTypeParser(oid as Parameters<typeof pg.types.getTypeParser>[0], textArray);
 
 // from pg-types

@@ -62,6 +62,7 @@ export const defaults: Customizations = {
    schemaDrop: false,
    schemaExport: false,
    exportByChunks: false,
+   nestedJsonExport: false,
    exportCompatibility: false,
    exportSchemaCreation: false,
    exportTargetSchema: false,

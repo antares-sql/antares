@@ -97,6 +97,7 @@ export const customizations: Customizations = {
    schemaExport: true,
    exportSchemaCreation: true,
    exportByChunks: true,
+   nestedJsonExport: true,
    exportCompatibility: true,
    schemaImport: true,
    schemaCompare: true,
