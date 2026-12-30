@@ -26,8 +26,9 @@ interface SQLServerRows {
 
 const MODULE_TYPES: Record<string, SnapshotObjectType> = { V: 'view', P: 'procedure', TR: 'trigger', FN: 'function', IF: 'function', TF: 'function' };
 
+/** The CLR types of the server (GEOMETRY, HIERARCHYID) have no name for their system type */
 const typeColumns = (alias: string) => `
-   CASE WHEN t.is_user_defined = 1 AND t.is_table_type = 0 THEN t.name ELSE TYPE_NAME(${alias}.system_type_id) END AS type_name, CASE WHEN t.is_user_defined = 1 THEN SCHEMA_NAME(t.schema_id) END AS type_schema`;
+   CASE WHEN t.is_user_defined = 1 AND t.is_table_type = 0 THEN t.name ELSE COALESCE(TYPE_NAME(${alias}.system_type_id), t.name) END AS type_name, CASE WHEN t.is_user_defined = 1 THEN SCHEMA_NAME(t.schema_id) END AS type_schema`;
 
 export class SQLServerSnapshotReader extends SnapshotReader<SQLServerClient> {
    private _type (row: TypeRow, isBase = false) {

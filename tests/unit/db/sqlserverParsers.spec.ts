@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { withExactNumbers } from '../../../src/main/libs/db/engines/sqlserver/exactNumbers';
+import { withExactValues } from '../../../src/main/libs/db/engines/sqlserver/exactValues';
 import { SQLServerDialect } from '../../../src/main/libs/db/engines/sqlserver/SQLServerDialect';
 import { moduleBody, moveModule, movePredicate, parseVersion, predicateObjects, referentialAction, returnsClause, typeLength, unwrapDefault } from '../../../src/main/libs/db/engines/sqlserver/SQLServerParsers';
 import { formatTemporal } from '../../../src/main/libs/db/engines/sqlserver/SQLServerValues';
@@ -104,10 +104,31 @@ describe('SQL Server temporal values', () => {
    });
 });
 
+describe('SQL Server dates read by the driver', () => {
+   /** What the reader of the driver gives for these bytes: here only the ones that are read again count */
+   const read = (name: string, bytes: number[], scale?: number) =>
+      withExactValues(() => ({ value: new Date('2024-05-01T08:30:00.120Z'), offset: bytes.length }) as never)(Buffer.from(bytes), 0, { type: { name }, scale } as never, {} as never).value;
+
+   it('keep the offset of a DATETIMEOFFSET', () => {
+      expect(read('DateTimeOffset', [8, 0, 0, 0, 0, 0, 0, 120, 0], 2)).toBe('2024-05-01 10:30:00.12 +02:00');
+      expect(read('DateTimeOffset', [8, 0, 0, 0, 0, 0, 0, 0x2E, 0xFF], 0)).toBe('2024-05-01 05:00:00 -03:30');
+   });
+
+   it('keep in a sql_variant the type and the scale of the value', () => {
+      const variant = (code: number, ...properties: number[]) => read('Variant', [0, 0, 0, 0, code, properties.length, ...properties, 120, 0]);
+      expect(variant(0x28)).toBe('2024-05-01');
+      expect(variant(0x29, 1)).toBe('08:30:00.1');
+      expect(variant(0x2A, 3)).toBe('2024-05-01 08:30:00.120');
+      expect(variant(0x2B, 2)).toBe('2024-05-01 10:30:00.12 +02:00');
+      expect(variant(0x3A)).toBe('2024-05-01 08:30:00');
+      expect(variant(0x3D)).toBe('2024-05-01 08:30:00.120');
+   });
+});
+
 describe('SQL Server exact numeric values', () => {
    /** What the reader of the driver gives for these bytes, all of one value */
    const read = (name: string, bytes: number[], value: number, scale?: number) =>
-      withExactNumbers(() => ({ value, offset: bytes.length }) as never)(Buffer.from(bytes), 0, { type: { name }, scale } as never, {} as never).value;
+      withExactValues(() => ({ value, offset: bytes.length }) as never)(Buffer.from(bytes), 0, { type: { name }, scale } as never, {} as never).value;
    const le = (value: bigint, length: number) => Array.from({ length }, (_, i) => Number((value >> BigInt(8 * i)) & 255n));
 
    it('have all their digits, with the scale of the column', () => {

@@ -38,19 +38,18 @@ describe('decimalType', () => {
 
 describe('cellText', () => {
    it('writes every value as text DuckDB reads back exactly', () => {
-      expect(cellText(null, false)).toBe(null);
-      expect(cellText(undefined, false)).toBe(null);
-      expect(cellText('9.90', false)).toBe('9.90');
-      expect(cellText(12.5, false)).toBe('12.5');
-      expect(cellText(9007199254740993n, false)).toBe('9007199254740993');
-      expect(cellText(true, false)).toBe('true');
-      expect(cellText(new Date(2024, 4, 1, 10, 30, 0, 250), false)).toBe('2024-05-01 10:30:00.250');
-      expect(cellText([1, 'a'], false)).toBe('[1,"a"]');
-      expect(cellText({ big: 1n }, false)).toBe('{"big":"1"}');
+      expect(cellText(null)).toBe(null);
+      expect(cellText(undefined)).toBe(null);
+      expect(cellText('9.90')).toBe('9.90');
+      expect(cellText(12.5)).toBe('12.5');
+      expect(cellText(9007199254740993n)).toBe('9007199254740993');
+      expect(cellText(true)).toBe('true');
+      expect(cellText(new Date(2024, 4, 1, 10, 30, 0, 250))).toBe('2024-05-01 10:30:00.250');
+      expect(cellText([1, 'a'])).toBe('[1,"a"]');
+      expect(cellText({ big: 1n })).toBe('{"big":"1"}');
    });
 
-   it('writes bytes as hexadecimal in a binary column', () => {
-      expect(cellText(Buffer.from([0, 15, 255]), true)).toBe('000fff');
-      expect(cellText('ab', true)).toBe('6162');
+   it('writes bytes as in the other files', () => {
+      expect(cellText(Buffer.from([0, 15, 255]))).toBe('0x000FFF');
    });
 });

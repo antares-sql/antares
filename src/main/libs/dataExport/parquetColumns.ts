@@ -3,6 +3,8 @@
  * the first type of its candidates that keeps every value as it is; text is always the last one.
  */
 
+import { bytesText } from 'common/libs/binaryValue';
+
 const INTEGERS = new Set([
    'INT', 'INTEGER', 'TINYINT', 'SMALLINT', 'MEDIUMINT', 'BIGINT', 'INT2', 'INT4', 'INT8', 'SERIAL', 'SMALLSERIAL', 'BIGSERIAL',
    'INT64', 'UTINYINT', 'USMALLINT', 'UINTEGER', 'UBIGINT', 'HUGEINT', 'UHUGEINT', 'YEAR'
@@ -81,13 +83,10 @@ const dateText = (date: Date) =>
 
 const bigintsAsText = (_key: string, value: unknown) => typeof value === 'bigint' ? value.toString() : value;
 
-/** Text of a value as DuckDB reads it back; bytes (or anything, in a binary column) as hexadecimal */
-export function cellText (value: unknown, binary: boolean): string | null {
+/** Text of a value as DuckDB reads it back; bytes as in the other files (0x…) */
+export function cellText (value: unknown): string | null {
    if (value === null || value === undefined) return null;
-   if (binary) {
-      const bytes = Buffer.isBuffer(value) || value instanceof Uint8Array ? Buffer.from(value) : Buffer.from(String(value));
-      return bytes.toString('hex');
-   }
+   if (value instanceof Uint8Array) return bytesText(value);
    if (typeof value === 'string') return value;
    if (value instanceof Date) return dateText(value);
    if (typeof value === 'object') return JSON.stringify(value, bigintsAsText);

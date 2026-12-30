@@ -5,6 +5,7 @@ import type { SQLServerClient } from '../../../clients/SQLServerClient';
 import { TableRef } from '../../core/contracts';
 import { IndexRow, SchemaReader } from '../../core/SchemaReader';
 import { typeName } from './SQLServerValues';
+import { variantText } from './variants';
 
 const ROW_INDEXES = ['CLUSTERED', 'NONCLUSTERED'];
 
@@ -54,7 +55,9 @@ export class SQLServerSchemaReader extends SchemaReader<SQLServerClient> {
          case 'timestamp': return `CONVERT(varchar(30), ${column}, 121)`;
          case 'timestamptz': return `CONVERT(varchar(34), SWITCHOFFSET(${column}, 0), 121)`;
          case 'json': return `CONVERT(nvarchar(max), ${column})`;
-         case 'other': return ['HIERARCHYID', 'GEOMETRY', 'GEOGRAPHY'].includes(baseType) ? `${column}.ToString()` : `CONVERT(nvarchar(max), ${column})`;
+         case 'other':
+            if (baseType === 'SQL_VARIANT') return variantText(column);
+            return ['HIERARCHYID', 'GEOMETRY', 'GEOGRAPHY'].includes(baseType) ? `${column}.ToString()` : `CONVERT(nvarchar(max), ${column})`;
          default: return column;
       }
    }

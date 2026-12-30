@@ -21,8 +21,8 @@ function fraction (date: TediousDate, scale: number): string {
 const datePart = (date: Date) => `${pad(date.getUTCFullYear(), 4)}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
 const timePart = (date: Date) => `${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())}`;
 
-/** Text of a date/time value of the given SQL Server type (lower case, as in the column metadata) */
-export function formatTemporal (value: Date, type: string, scale?: number): string {
+/** Text of a date/time value of the given SQL Server type (lower case, as in the column metadata). `offset` in minutes: tedious gives the UTC time */
+export function formatTemporal (value: Date, type: string, scale?: number, offset = 0): string {
    const date = value as TediousDate;
    // Fractional digits: datetime has 3 (rounded to 1/300 s), the others their column scale (default 7)
    const digits = scale ?? 7;
@@ -36,15 +36,17 @@ export function formatTemporal (value: Date, type: string, scale?: number): stri
          return `${datePart(date)} ${timePart(date)}`;
       case 'datetime':
          return `${datePart(date)} ${timePart(date)}${fraction(date, 3)}`;
-      case 'datetimeoffset':
-         // tedious converts the value to UTC: the original offset is lost, the instant is the same
-         return `${datePart(date)} ${timePart(date)}${fraction(date, digits)} +00:00`;
+      case 'datetimeoffset': {
+         const local = new Date(date.getTime() + offset * 60000);
+         const minutes = Math.abs(offset);
+         return `${datePart(local)} ${timePart(local)}${fraction(date, digits)} ${offset < 0 ? '-' : '+'}${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
+      }
       default: // datetime2
          return `${datePart(date)} ${timePart(date)}${fraction(date, digits)}`;
    }
 }
 
-/** Row values ready for the renderer: dates as text in the SQL Server format, BIT as 0/1. Decimals are texts already (exactNumbers.ts) */
+/** Row values ready for the renderer: dates as text in the SQL Server format, BIT as 0/1. Decimals and offsets are texts already (exactValues.ts) */
 export function convertRow (row: unknown[], columns: { type: string; scale?: number }[]): unknown[] {
    return row.map((value, i) => {
       if (value instanceof Date) return formatTemporal(value, columns[i]?.type, columns[i]?.scale);

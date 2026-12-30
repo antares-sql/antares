@@ -1,3 +1,5 @@
+import { variantText } from 'src/main/libs/db/engines/sqlserver/variants';
+
 import { EngineName } from './engines';
 
 const DIGITS = '12345678901234567890.0123456789';
@@ -58,8 +60,8 @@ export const valueCases: Record<EngineName, [string, string][]> = {
       ['BIGINT', '9223372036854775807'], ['DECIMAL(30,10)', DIGITS], ['NUMERIC(38,18)', '12345678901234567890.012345678901234567'], ['MONEY', '922337203685477.5807'], ['MONEY', '-922337203685477.5808'],
       ['DECIMAL(38,0)', '99999999999999999999999999999999999999'], ['DECIMAL(5,2)', '-0.05'], ['SQL_VARIANT', `CAST(${DIGITS} AS DECIMAL(30,10))`],
       ['SMALLMONEY', '214748.3647'], ['SMALLMONEY', '-214748.3648'], ['FLOAT', '0.1234567890123456'], ['FLOAT', '1.7976931348623157e308'], ['FLOAT', '-2.5e-300'], ['REAL', '0.1'], ['TIME(7)', '\'10:30:00.1234567\''],
-      ['DATETIME', '\'2024-05-01T10:30:00.123\''], ['DATETIME2', '\'2024-05-01 10:30:00.1234567\''], ['DATETIME2', '\'9999-12-31 23:59:59.9999999\''], ['DATETIMEOFFSET', '\'2024-05-01 10:30:00.1234567 +00:00\''],
-      ['DATE', '\'9999-12-31\''], ['BIT', '1'], ['SQL_VARIANT', '12'], ['SQL_VARIANT', 'N\'a \'\'b\''], ['SQL_VARIANT', 'CAST(\'2024-05-01 10:30:00.1234567\' AS DATETIME2)'], ['SQL_VARIANT', 'CAST(0.1 AS FLOAT)'], ['XML', '\'<a b="1">x &amp; y</a>\''], ['NTEXT', 'N\'è 日本\''], ['TEXT', '\'abc\''], ['IMAGE', `0x${BYTES}`], ['HIERARCHYID', '\'/1/2/\''], ['SMALLDATETIME', '\'2024-05-01T10:30:00\''], ['NCHAR(5)', 'N\'a\''], ['REAL', '16777216'], ['GEOMETRY', 'geometry::STGeomFromText(\'POINT(1.5 -2)\', 3857)'], ['GEOGRAPHY', 'geography::STGeomFromText(\'POINT(9.19 45.46)\', 4326)'], ['UNIQUEIDENTIFIER', '\'A0EEBC99-9C0B-4EF8-BB6D-6BB9BD380A11\''], ...texts('NVARCHAR(200)', 'N')
+      ['DATETIME', '\'2024-05-01T10:30:00.123\''], ['DATETIME2', '\'2024-05-01 10:30:00.1234567\''], ['DATETIME2', '\'9999-12-31 23:59:59.9999999\''], ['DATETIMEOFFSET', '\'2024-05-01 10:30:00.1234567 +00:00\''], ['DATETIMEOFFSET(3)', '\'2024-05-01 00:30:00.123 -03:30\''],
+      ['DATE', '\'9999-12-31\''], ['BIT', '1'], ['SQL_VARIANT', '12'], ['SQL_VARIANT', 'N\'a \'\'b\''], ['SQL_VARIANT', 'CAST(\'2024-05-01 10:30:00.1234567\' AS DATETIME2)'], ['SQL_VARIANT', 'CAST(0.1 AS FLOAT)'], ['SQL_VARIANT', 'CAST(0.1234567890123456 AS FLOAT)'], ['SQL_VARIANT', 'CAST(1.2345 AS MONEY)'], ['SQL_VARIANT', `CAST(0x${BYTES} AS VARBINARY(20))`], ['SQL_VARIANT', 'CAST(\'2024-05-01T10:30:00.123\' AS DATETIME)'], ['SQL_VARIANT', 'CAST(\'2024-05-01 10:30:00.1234567 +02:00\' AS DATETIMEOFFSET)'], ['SQL_VARIANT', 'CAST(\'2024-05-01\' AS DATE)'], ['SQL_VARIANT', 'CAST(\'10:30:00.12\' AS TIME(2))'], ['SQL_VARIANT', 'CAST(\'2024-05-01T10:30:00\' AS SMALLDATETIME)'], ['SQL_VARIANT', 'CAST(922337203685477.5807 AS MONEY)'], ['XML', '\'<a b="1">x &amp; y</a>\''], ['NTEXT', 'N\'è 日本\''], ['TEXT', '\'abc\''], ['IMAGE', `0x${BYTES}`], ['HIERARCHYID', '\'/1/2/\''], ['SMALLDATETIME', '\'2024-05-01T10:30:00\''], ['NCHAR(5)', 'N\'a\''], ['REAL', '16777216'], ['GEOMETRY', 'geometry::STGeomFromText(\'POINT(1.5 -2)\', 3857)'], ['GEOGRAPHY', 'geography::STGeomFromText(\'POINT(9.19 45.46)\', 4326)'], ['UNIQUEIDENTIFIER', '\'A0EEBC99-9C0B-4EF8-BB6D-6BB9BD380A11\''], ...texts('NVARCHAR(200)', 'N')
    ],
    duckdb: [
       ['BLOB', `from_hex('${BYTES}')`], ['BLOB', 'from_hex(\'07\')'], ['BLOB', 'from_hex(\'\')'],
@@ -87,7 +89,8 @@ export const valueText: Record<EngineName, (column: string, type: string) => str
    mssql: (column, type) => {
       if (/^(FLOAT|REAL)$/.test(type)) return `CONVERT(VARCHAR(80), ${column}, 3)`;
       if (/MONEY$/.test(type)) return `CONVERT(VARCHAR(80), ${column}, 2)`;
-      if (type === 'SQL_VARIANT') return `COALESCE(TRY_CONVERT(NVARCHAR(200), ${column}, 121), CONVERT(NVARCHAR(200), ${column}))`;
+      if (type === 'SQL_VARIANT') // A FLOAT with the digits that JavaScript writes, the shortest
+         return `CASE WHEN SQL_VARIANT_PROPERTY(${column}, 'BaseType') = 'float' THEN REPLACE(RTRIM(REPLACE(CONVERT(DECIMAL(20,16), CONVERT(FLOAT, ${column})), '0', ' ')), ' ', '0') ELSE ${variantText(column)} END`;
       if (type === 'IMAGE') return `CONVERT(VARCHAR(80), CONVERT(VARBINARY(40), ${column}), 2)`;
       if (/BINARY/.test(type)) return `CONVERT(VARCHAR(80), ${column}, 2)`;
       if (/^GEO/.test(type)) return `CONVERT(VARCHAR(200), CAST(${column} AS VARBINARY(200)), 2)`;

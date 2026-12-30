@@ -56,7 +56,7 @@ export function fileValueSql (dialect: QueryDialect, type: string, value: string
    const isBinary = [...BLOB, ...BINARY, ...BYTES_OR_TEXT].includes(type);
    if (hexBytes) {
       if (BIT.includes(type)) return dialect.literals.bits(bitText([...Buffer.from(value, 'hex')]));
-      return isBinary ? dialect.literals.blob(Buffer.from(value, 'hex'), true) : dialect.quoteString(value);
+      return isBinary || type === 'SQL_VARIANT' ? dialect.literals.blob(Buffer.from(value, 'hex'), true) : dialect.quoteString(value);
    }
    const text = value.trim();
    // Bytes written in a text file. Any other text goes in the column as it is

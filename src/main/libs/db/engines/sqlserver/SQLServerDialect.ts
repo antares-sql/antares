@@ -2,6 +2,7 @@ import * as antares from 'common/interfaces/antares';
 import { literalsOf } from 'common/libs/sqlLiterals';
 
 import { ColumnRef, QueryDialect } from '../../core/QueryDialect';
+import { variantText } from './variants';
 
 /** SQL Server accepts at most 1000 rows in a single INSERT ... VALUES */
 const MAX_INSERT_ROWS = 1000;
@@ -30,8 +31,8 @@ export class SQLServerDialect extends QueryDialect {
          case 'GEOMETRY':
          case 'GEOGRAPHY':
             return `IS NOT NULL AND CAST(${column} AS VARBINARY(MAX)) = CAST(${this.literals.spatial(value, type)} AS VARBINARY(MAX))`;
-         case 'SQL_VARIANT': // 121: the dates as they are read
-            return `IS NOT NULL AND ${text} IN (CONVERT(NVARCHAR(4000), ${column}), TRY_CONVERT(NVARCHAR(4000), ${column}, 121))`;
+         case 'SQL_VARIANT':
+            return `IS NOT NULL AND ${variantText(column)} = ${text}`;
          case 'TEXT':
          case 'NTEXT':
          case 'XML':

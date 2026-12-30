@@ -88,7 +88,7 @@ for (const engine of getTestEngines().filter(e => e.name === 'mssql')) {
             happened: '2024-02-29 23:59:58.1234567',
             day: '2024-02-29',
             moment: '10:11:12.345',
-            offset: '2024-01-01 08:00:00.5000000 +00:00'
+            offset: '2024-01-01 10:00:00.5000000 +02:00'
          });
       });
 

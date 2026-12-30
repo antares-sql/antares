@@ -132,6 +132,14 @@ describe('writeParquet', () => {
       expect(types).toEqual(cases.map(([, , type], i) => `c${i} ${type}`));
    });
 
+   it('writes bytes as such only if the column has nothing else', async () => {
+      const [bytes, text] = [Buffer.from([0, 15, 255]), '0fé'];
+      const fields = ['bytes', 'mixed', 'mixed_after'].map(name => ({ name, type: 'BLOB' }));
+      const { types, rows } = await write('mixed', [{ fields, rows: [[bytes, bytes, text], [null, text, bytes]] }]);
+      expect(types).toEqual(['bytes BLOB', 'mixed VARCHAR', 'mixed_after VARCHAR']);
+      expect(rows.map(row => row.slice(1))).toEqual([['0x000FFF', text], [text, '0x000FFF']]);
+   });
+
    it('writes the columns of an empty result', async () => {
       const result = await write('empty', [{ fields: [{ name: 'id', type: 'INT' }, { name: 'name', type: 'VARCHAR' }], rows: [] }]);
       expect(result.count).toBe(0);

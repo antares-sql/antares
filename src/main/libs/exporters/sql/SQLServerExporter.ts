@@ -10,6 +10,7 @@ import { canSeePolicies, readPolicies } from '../../db/engines/sqlserver/securit
 import { SQLServerDdl } from '../../db/engines/sqlserver/SQLServerDdl';
 import { moveModule, movePredicate } from '../../db/engines/sqlserver/SQLServerParsers';
 import { convertRow } from '../../db/engines/sqlserver/SQLServerValues';
+import { typedVariant, variantLiteral } from '../../db/engines/sqlserver/variants';
 import { DataColumn, SqlExporter } from './SqlExporter';
 
 /** A column read for the INSERT statements */
@@ -24,7 +25,7 @@ interface ColumnInfo {
 const EXACT_NUMBERS = ['decimal', 'numeric', 'money', 'smallmoney', 'bigint', 'float', 'real'];
 const NUMBERS = [...EXACT_NUMBERS, 'int', 'smallint', 'tinyint', 'bit'];
 const DATES = ['datetime', 'smalldatetime', 'datetime2', 'datetimeoffset'];
-/** CLR types and sql_variant are dumped as their binary/text value */
+/** CLR types are dumped as their binary value */
 const AS_BINARY = ['hierarchyid', 'geography', 'geometry'];
 
 /** Created as in the table editor, the others with statements of their own */
@@ -258,14 +259,16 @@ export default class SQLServerExporter extends SqlExporter {
          else if (AS_BINARY.includes(column.type))
             select = `CAST(${quoted} AS varbinary(max))`;
          else if (column.type === 'sql_variant')
-            select = `CAST(${quoted} AS nvarchar(max))`;
+            select = typedVariant(quoted);
 
          return {
             name: column.name,
             select,
-            format: NUMBERS.includes(column.type)
-               ? (value: unknown) => value === null || value === undefined ? 'NULL' : literals.number(String(value))
-               : (value: unknown) => typeof value === 'string' && DATES.includes(column.type) ? literals.dateTime(value, column.type.toUpperCase()) : literals.of(value)
+            format: column.type === 'sql_variant'
+               ? variantLiteral
+               : NUMBERS.includes(column.type)
+                  ? (value: unknown) => value === null || value === undefined ? 'NULL' : literals.number(String(value))
+                  : (value: unknown) => typeof value === 'string' && DATES.includes(column.type) ? literals.dateTime(value, column.type.toUpperCase()) : literals.of(value)
          };
       });
    }

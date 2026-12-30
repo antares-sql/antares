@@ -1,8 +1,11 @@
 /**
- * tedious reads the DECIMAL and the MONEY as JavaScript numbers, that don't have all their digits, and has no option for
- * it: here its reader gives them as text. After its update valueIntegrity.spec.ts tells if this still works.
+ * tedious reads the DECIMAL and the MONEY as JavaScript numbers, that don't have all their digits, gives the DATETIMEOFFSET
+ * without their offset and the dates of a sql_variant without their type, and has no option for it: here its reader gives
+ * them as text. After its update valueIntegrity.spec.ts tells if this still works.
  */
 import valueParser = require('tedious/lib/value-parser');
+
+import { formatTemporal } from './SQLServerValues';
 
 type ReadValue = typeof valueParser.readValue;
 
@@ -30,6 +33,7 @@ const MONEY = ['SmallMoney', 'Money', 'MoneyN'];
 /** Codes of the types in a sql_variant */
 const VARIANT_DECIMALS = [0x6A, 0x6C];
 const VARIANT_MONEY = [0x3C, 0x7A];
+const VARIANT_DATES: Record<number, string> = { 0x28: 'date', 0x29: 'time', 0x2A: 'datetime2', 0x2B: 'datetimeoffset', 0x3A: 'smalldatetime', 0x3D: 'datetime' };
 
 /** The number in the bytes of a value, null for the other types */
 function exactNumber (bytes: Buffer, type: string, scale: number): string | null {
@@ -49,7 +53,16 @@ const withoutLoss = (text: string, value: number, type: string, scale: number) =
    return DECIMALS.includes(type) && !scale && Number.isSafeInteger(value) ? value : text;
 };
 
-export const withExactNumbers = (readValue: ReadValue): ReadValue => (buf, offset, metadata, options) => {
+/** Text of a date the driver loses something of, null for the others: they are formatted with the type of their column */
+function exactDate (bytes: Buffer, value: Date, type: string, scale: number): string | null {
+   const name = type === 'Variant' ? VARIANT_DATES[bytes[4]] : type === 'DateTimeOffset' ? 'datetimeoffset' : null;
+   if (!name) return null;
+   // In a sql_variant the scale is the first of the properties; the offset, in minutes, is always at the end
+   const digits = type === 'Variant' ? bytes[6] : scale;
+   return formatTemporal(value, name, digits, name === 'datetimeoffset' ? bytes.readInt16LE(bytes.length - 2) : 0);
+}
+
+export const withExactValues = (readValue: ReadValue): ReadValue => (buf, offset, metadata, options) => {
    // It checks that the bytes are all there, and tells where they end
    const result = readValue(buf, offset, metadata, options);
    if (typeof result.value === 'number') {
@@ -57,14 +70,18 @@ export const withExactNumbers = (readValue: ReadValue): ReadValue => (buf, offse
       const text = exactNumber(buf.subarray(offset, result.offset), type, metadata.scale);
       if (text !== null) result.value = withoutLoss(text, result.value, type, metadata.scale);
    }
+   else if (result.value instanceof Date) {
+      const text = exactDate(buf.subarray(offset, result.offset), result.value, metadata.type.name, metadata.scale);
+      if (text !== null) result.value = text;
+   }
    return result;
 };
 
 let isInstalled = false;
 
 /** Before the first query */
-export function readExactNumbers () {
+export function readExactValues () {
    if (isInstalled) return;
    isInstalled = true;
-   valueParser.readValue = withExactNumbers(valueParser.readValue);
+   valueParser.readValue = withExactValues(valueParser.readValue);
 }

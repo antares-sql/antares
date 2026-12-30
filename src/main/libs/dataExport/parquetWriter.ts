@@ -45,8 +45,8 @@ export async function writeParquet (batches: AsyncIterable<RowsBatch>, file: str
    try {
       let fields: RowsBatch['fields'] = null;
       let names: string[] = [];
-      // A column is binary when its first value is bytes: then all its values are written as hexadecimal
-      let binary: (boolean | null)[] = [];
+      // A column is binary when all its values are bytes: with texts too (SQLite, SQL_VARIANT) it's a text
+      let kinds: { bytes: boolean; others: boolean }[] = [];
       let appender: Awaited<ReturnType<DuckDBConnection['createAppender']>> = null;
       let count = 0;
 
@@ -55,7 +55,7 @@ export async function writeParquet (batches: AsyncIterable<RowsBatch>, file: str
             fields = batch.fields;
             if (!fields.length) throw new Error('The query returns no rows to export');
             names = uniqueColumnNames(fields.map((field, i) => field.name || `column${i + 1}`));
-            binary = fields.map((): boolean | null => null);
+            kinds = fields.map(() => ({ bytes: false, others: false }));
             await connection.run(`CREATE TABLE rows (${fields.map((_f, i) => `${column(i)} VARCHAR`).join(', ')})`);
             appender = await connection.createAppender('rows');
          }
@@ -63,11 +63,12 @@ export async function writeParquet (batches: AsyncIterable<RowsBatch>, file: str
          for (const row of batch.rows) {
             for (let i = 0; i < fields.length; i++) {
                const value = row[i];
-               if (binary[i] === null && value !== null && value !== undefined)
-                  binary[i] = Buffer.isBuffer(value) || value instanceof Uint8Array;
-               const text = cellText(value, binary[i] === true);
+               const text = cellText(value);
                if (text === null) appender.appendNull();
-               else appender.appendVarchar(text);
+               else {
+                  kinds[i][value instanceof Uint8Array ? 'bytes' : 'others'] = true;
+                  appender.appendVarchar(text);
+               }
             }
             appender.endRow();
          }
@@ -79,9 +80,9 @@ export async function writeParquet (batches: AsyncIterable<RowsBatch>, file: str
       appender?.closeSync();
       if (!fields) throw new Error('The query returns no rows to export');
 
-      const types = await columnTypes(connection, fields.map((field, i) => binary[i] ? ['BLOB'] : typeCandidates(field.type)));
+      const types = await columnTypes(connection, fields.map((field, i) => kinds[i].bytes ? [kinds[i].others ? 'VARCHAR' : 'BLOB'] : typeCandidates(field.type)));
       const select = types.map((type, i) => {
-         const expression = type === 'BLOB' ? `from_hex(${column(i)})` : type === 'VARCHAR' ? column(i) : `CAST(${column(i)} AS ${type})`;
+         const expression = type === 'BLOB' ? `from_hex(substr(${column(i)}, 3))` : type === 'VARCHAR' ? column(i) : `CAST(${column(i)} AS ${type})`;
          return `${expression} AS ${quoteName(names[i])}`;
       });
       await connection.run(`COPY (SELECT ${select.join(', ')} FROM rows) TO ${quoteString(partial)} (FORMAT parquet)`);
