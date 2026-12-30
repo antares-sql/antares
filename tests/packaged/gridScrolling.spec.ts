@@ -226,6 +226,40 @@ test('the keyboard works after a row being edited is gone', async () => {
    await expect(page.locator('.workspace-query-results .td.selected >> visible=true')).toHaveText('name 306');
 });
 
+const changeCell = async () => {
+   await scrollToRow(0);
+   await cell(5).dblclick();
+   await page.locator('.editable-field').fill('changed');
+   await page.keyboard.press('Enter');
+   await page.locator('.row-changes-bar').waitFor();
+};
+
+test('a text copied from the preview of the changes is not replaced by the cell', async () => {
+   await changeCell();
+   await page.locator('.row-changes-bar button').first().click();
+   await page.locator('.row-changes-preview .code-preview-code').first().waitFor();
+   await page.locator('.row-changes-preview').evaluate(element => window.getSelection().selectAllChildren(element));
+   const text = await copied();
+   await page.keyboard.press('Escape');
+   await page.locator('.row-changes-bar button').nth(1).click();
+   expect(text).toContain('UPDATE');
+});
+
+test('a text copied from a field is not replaced by the cell changed before', async () => {
+   await changeCell();
+   const field = page.getByPlaceholder('Search schemas and elements').locator('visible=true').first();
+   await field.fill('searched');
+   await field.selectText();
+   const text = await copied();
+   await page.keyboard.press('Enter');
+   const isEditing = await page.locator('.editable-field').count();
+   await field.fill('');
+   await page.keyboard.press('Escape');
+   await page.locator('.row-changes-bar button').nth(1).click();
+   expect(text).toBe('searched');
+   expect(isEditing).toBe(0);
+});
+
 test('a tab shown again keeps its scroll and its rows', async () => {
    await scrollToRow(500);
    await openTable('others');

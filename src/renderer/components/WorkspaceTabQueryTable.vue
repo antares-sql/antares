@@ -300,6 +300,7 @@ import WorkspaceTabQueryTableRow from '@/components/WorkspaceTabQueryTableRow.vu
 import { useColumnWidths } from '@/composables/useColumnWidths';
 import { useFillHeight } from '@/composables/useFillHeight';
 import { RowsExportFormat, RowsExportOptions } from '@/composables/useRowsExport';
+import { isGridKey } from '@/libs/a11y/gridKeys';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { autoIncrementColumns, generatedColumns } from '@/libs/autoIncrement';
 import { cellText } from '@/libs/cellText';
@@ -1227,7 +1228,7 @@ const onKey = async (e: KeyboardEvent) => {
    if (!props.isActive)
       return;
 
-   if (!hasFocus.value)
+   if (!hasFocus.value || !isGridKey(tableWrapper.value))
       return;
 
    if (isEditingRow.value)

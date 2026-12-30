@@ -1,5 +1,6 @@
 <template>
    <div
+      ref="rowElement"
       class="tr"
       role="row"
       :aria-selected="selected"
@@ -285,6 +286,7 @@ import TextEditor from '@/components/BaseTextEditor.vue';
 import ForeignKeySelect from '@/components/ForeignKeySelect.vue';
 import { useBusyElements } from '@/composables/useBusyElements';
 import { useFilters } from '@/composables/useFilters';
+import { isGridKey } from '@/libs/a11y/gridKeys';
 import { CELL_TEXT_LENGTH, formatCellValue } from '@/libs/cellText';
 import { columnTypeClass } from '@/libs/columnType';
 import { areRowsEditable, RowEdits } from '@/libs/rowEdits';
@@ -315,6 +317,7 @@ const props = defineProps({
    hiddenKeys: { type: Set as PropType<Set<string>>, default: () => new Set() }
 });
 
+const rowElement = ref<HTMLDivElement>(null);
 const emit = defineEmits(['update-field', 'select-row', 'contextmenu', 'start-editing', 'stop-editing', 'ctrl-click-cell']);
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -649,8 +652,10 @@ const openContext = (event: MouseEvent, payload: {
 const onKey = (e: KeyboardEvent) => {
    e.stopPropagation();
 
-   if (!editingField.value && e.key === 'Enter')
-      return editON(props.selectedCell);
+   if (!editingField.value && e.key === 'Enter') {
+      if (isGridKey(rowElement.value?.closest('.vscroll'))) editON(props.selectedCell);
+      return;
+   }
 
    if (editingField.value && e.key === 'Enter' && !isBaseSelectField.value && !isTextareaEditor.value)
       return editOFF();
