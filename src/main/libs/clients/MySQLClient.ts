@@ -246,7 +246,6 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
 
       const tablesArr: ShowTableResult[] = [];
       const triggersArr: ShowTriggersResult[] = [];
-      let schemaSize = 0;
 
       const showTableSize = !!this._params.showTableSize;
 
@@ -318,7 +317,6 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
                }
 
                const tableSize = Number(table.DATA_LENGTH) + Number(table.INDEX_LENGTH);
-               schemaSize += tableSize;
 
                return {
                   name: table.TABLE_NAME,
@@ -395,7 +393,7 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
 
             return {
                name: db.Database,
-               size: schemaSize,
+               size: remappedTables.reduce((total, { size }) => total + (Number(size) || 0), 0),
                tables: remappedTables,
                functions: remappedFunctions,
                procedures: remappedProcedures,

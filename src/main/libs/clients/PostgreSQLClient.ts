@@ -283,7 +283,6 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
 
       const tablesArr: ShowTableResult[] = [];
       const triggersArr: ShowTriggersResult[] = [];
-      let schemaSize = 0;
 
       for (const db of databases) {
          if (!schemas.has(db.database)) continue;
@@ -360,7 +359,6 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
             // TABLES
             const remappedTables = tablesArr.filter(table => table.Db === db.database).map(table => {
                const tableSize = Number(table.data_length) + Number(table.index_length);
-               schemaSize += tableSize;
 
                return {
                   name: table.table_name,
@@ -418,7 +416,7 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
 
             return {
                name: db.database,
-               size: schemaSize,
+               size: remappedTables.reduce((total, { size }) => total + (Number(size) || 0), 0), // A materialized view has none
                tables: remappedTables,
                functions: remappedFunctions,
                procedures: remappedProcedures,

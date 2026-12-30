@@ -867,7 +867,7 @@
       "output": [
         {
           "name": "antares_fixtures",
-          "size": null,
+          "size": 0,
           "tables": [
             {
               "name": "categories",
