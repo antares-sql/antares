@@ -6,6 +6,9 @@ import { LostConnectionError } from '../../core/connectionHealth';
 import { ConnectionLease, createLease } from '../../core/ConnectionLease';
 import { ClientConnectionParams } from '../../core/connectionParams';
 import { SshTunnel } from '../../core/SshTunnel';
+import { readExactNumbers } from './exactNumbers';
+
+readExactNumbers();
 
 export type SQLServerParams = ClientConnectionParams & {
    /** Server name checked in the TLS certificate when the host is the local end of an SSH tunnel */

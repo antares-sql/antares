@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
+import { withExactNumbers } from '../../../src/main/libs/db/engines/sqlserver/exactNumbers';
 import { SQLServerDialect } from '../../../src/main/libs/db/engines/sqlserver/SQLServerDialect';
 import { moduleBody, moveModule, movePredicate, parseVersion, predicateObjects, referentialAction, returnsClause, typeLength, unwrapDefault } from '../../../src/main/libs/db/engines/sqlserver/SQLServerParsers';
-import { convertRow, formatTemporal } from '../../../src/main/libs/db/engines/sqlserver/SQLServerValues';
+import { formatTemporal } from '../../../src/main/libs/db/engines/sqlserver/SQLServerValues';
 
 describe('SQL Server moduleBody', () => {
    it('returns the body after AS', () => {
@@ -104,22 +105,25 @@ describe('SQL Server temporal values', () => {
 });
 
 describe('SQL Server exact numeric values', () => {
-   it('keeps the digits of the column scale, as SQL Server shows them', () => {
-      expect(convertRow([110277.3, 5, -0.1], [
-         { type: 'decimal', scale: 2 },
-         { type: 'numeric', scale: 3 },
-         { type: 'decimal', scale: 4 }
-      ])).toEqual(['110277.30', '5.000', '-0.1000']);
-      expect(convertRow([12.5, 3], [{ type: 'money' }, { type: 'smallmoney' }])).toEqual(['12.5000', '3.0000']);
+   /** What the reader of the driver gives for these bytes, all of one value */
+   const read = (name: string, bytes: number[], value: number, scale?: number) =>
+      withExactNumbers(() => ({ value, offset: bytes.length }) as never)(Buffer.from(bytes), 0, { type: { name }, scale } as never, {} as never).value;
+   const le = (value: bigint, length: number) => Array.from({ length }, (_, i) => Number((value >> BigInt(8 * i)) & 255n));
+
+   it('have all their digits, with the scale of the column', () => {
+      expect(read('DecimalN', [17, 1, ...le(123456789012345678900123456789n, 16)], 1.2e19, 10)).toBe('12345678901234567890.0123456789');
+      expect(read('NumericN', [5, 0, ...le(5n, 4)], -0.05, 2)).toBe('-0.05');
+      expect(read('NumericN', [5, 1, ...le(5000n, 4)], 5, 3)).toBe('5.000');
+      expect(read('DecimalN', [5, 0, ...le(0n, 4)], -0, 2)).toBe('0.00');
+      expect(read('MoneyN', [4, ...le(-1n, 4)], -0.0001)).toBe('-0.0001');
+      expect(read('MoneyN', [8, ...le(0x7FFFFFFFn, 4), ...le(0xFFFFFFFFn, 4)], 9.2e14)).toBe('922337203685477.5807');
+      expect(read('Money', [...le(-0x80000000n, 4), ...le(0n, 4)], -9.2e14)).toBe('-922337203685477.5808');
    });
 
-   it('leaves the other values as they are', () => {
-      expect(convertRow([7, 1.5, null, '42'], [
-         { type: 'decimal', scale: 0 },
-         { type: 'float' },
-         { type: 'decimal', scale: 2 },
-         { type: 'decimal', scale: 2 }
-      ])).toEqual([7, 1.5, null, '42']);
+   it('stay numbers without a scale, up to where a number is exact', () => {
+      expect(read('DecimalN', [5, 1, ...le(7n, 4)], 7, 0)).toBe(7);
+      expect(read('DecimalN', [9, 1, ...le(76561198012345679n, 8)], 76561198012345680, 0)).toBe('76561198012345679');
+      expect(read('FloatN', [8, 0, 0, 0, 0, 0, 0, 0, 0], 1.5)).toBe(1.5);
    });
 });
 

@@ -33,7 +33,7 @@ module.exports = { // Main
       __dirname: isDevMode,
       __filename: isDevMode
    },
-   externals: externals.filter((d) => !whiteListedModules.includes(d)),
+   externals: externals.filter((d) => !whiteListedModules.includes(d)).concat('tedious/lib/value-parser'), // The one of the driver, not a copy
    resolve: {
       extensions: ['.js', '.json', '.ts'],
       alias: {

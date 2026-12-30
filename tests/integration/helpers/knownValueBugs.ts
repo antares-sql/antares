@@ -5,8 +5,9 @@ export interface ValueBug { changed?: string[]; refused?: string[] }
 
 /**
  * Bugs still to fix, by "type value" and way (see valueIntegrity.spec.ts). The test fails also when one is fixed: take it away.
- * The causes: SQL Server decimals and Firebird times are read by the drivers as JS values; a null of a JSON file is NULL,
- * also for a JSON column; NaN and Infinity are written unquoted by formatValue().
+ * The causes: Firebird times are read by the driver as JS values; a null of a JSON file is NULL,
+ * also for a JSON column; NaN and Infinity are written unquoted by formatValue();
+ * a sql_variant with a number is never equal to a text.
  */
 export const knownValueBugs: Partial<Record<EngineName, Record<string, ValueBug>>> = {
    mysql: {
@@ -51,9 +52,7 @@ export const knownValueBugs: Partial<Record<EngineName, Record<string, ValueBug>
       'DATE \'9999-12-31\'': { refused: ['find', 'csv', 'json'] }
    },
    mssql: {
-      'DECIMAL(30,10) 12345678901234567890.0123456789': { changed: ['edit', 'insert', 'sql', 'grid', 'csv', 'json', 'parquet'], refused: ['find'] },
-      'NUMERIC(38,18) 12345678901234567890.012345678901234567': { changed: ['edit', 'insert', 'sql', 'grid', 'csv', 'json', 'parquet'], refused: ['find'] },
-      'MONEY 922337203685477.5807': { refused: ['edit', 'find', 'insert', 'sql', 'grid', 'csv', 'json', 'parquet'] },
+      'SQL_VARIANT CAST(12345678901234567890.0123456789 AS DECIMAL(30,10))': { refused: ['find'] },
       'FLOAT 1.7976931348623157e308': { refused: ['csv'] },
       'TIME(7) \'10:30:00.1234567\'': { changed: ['parquet'] },
       'DATETIME2 \'2024-05-01 10:30:00.1234567\'': { changed: ['parquet'] }
