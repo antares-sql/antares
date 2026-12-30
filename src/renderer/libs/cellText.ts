@@ -20,12 +20,13 @@ export const formatCellValue = (val: string | number | Date | number[], type: st
    if (typeof val === 'number' && [...DATE, ...DATETIME].includes(type))
       return val;
 
-   if (DATE.includes(type))
-      return isValidDateTime(val as Date | string) ? formatDateTime(val as Date | string, 'YYYY-MM-DD') : val;
-
-   if (DATETIME.includes(type)) {
+   if ([...DATE, ...DATETIME].includes(type)) {
+      // As the database has it: a DATE of SQLite can have a time
       if (typeof val === 'string')
          return val;
+
+      if (DATE.includes(type))
+         return isValidDateTime(val as Date) ? formatDateTime(val as Date, 'YYYY-MM-DD') : val;
 
       return isValidDateTime(val as Date) ? formatDateTime(val as Date, dateTimePattern(precision)) : val;
    }

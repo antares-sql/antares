@@ -372,8 +372,11 @@ const inputProps = computed(() => {
       return { type: 'text', mask: timeMask };
    }
 
-   if (DATE.includes(editingType.value))
-      return { type: 'text', mask: '####-##-##' };
+   if (DATE.includes(editingType.value)) {
+      const mask = '####-##-##';
+      // With a time (SQLite) the mask would leave it out of reach
+      return { type: 'text', mask: String(originalContent.value ?? '').length > mask.length ? false : mask };
+   }
 
    if (DATETIME.includes(editingType.value)) {
       let datetimeMask = '####-##-## ##:##:##';

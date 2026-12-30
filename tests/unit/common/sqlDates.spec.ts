@@ -7,13 +7,14 @@ describe('dates written as SQL', () => {
       // Precision of the column, value, SQL
       [undefined, '2024-05-01 10:30:00', '2024-05-01 10:30:00'],
       [undefined, '2024-05-01 10:30:00.123456', '2024-05-01 10:30:00.123456'],
-      [undefined, '2024-05-01 10:30:00.050', '2024-05-01 10:30:00.05'],
+      [undefined, '2024-05-01 10:30:00.050', '2024-05-01 10:30:00.050'],
       [undefined, '2024-05-01 10:30:00.123456789', '2024-05-01 10:30:00.123456789'],
       [undefined, new Date(2024, 4, 1, 10, 30), '2024-05-01 10:30:00'],
       [undefined, new Date(2024, 4, 1, 10, 30, 0, 250), '2024-05-01 10:30:00.25'],
       [null, '2024-05-01 10:30:00.123456', '2024-05-01 10:30:00.123456'],
       [0, '2024-05-01 10:30:00', '2024-05-01 10:30:00'],
-      [3, '2024-05-01 10:30:00.5', '2024-05-01 10:30:00.500'],
+      [3, '2024-05-01 10:30:00.500', '2024-05-01 10:30:00.500'],
+      [3, new Date(2024, 4, 1, 10, 30, 0, 500), '2024-05-01 10:30:00.500'],
       [6, '2024-05-01 10:30:00.123456', '2024-05-01 10:30:00.123456'],
       [undefined, 'infinity', 'infinity']
    ])('keep the digits of the seconds (precision %s, %s)', (datePrecision, val, text) => {
@@ -21,6 +22,13 @@ describe('dates written as SQL', () => {
       expect(literalsOf('pg').ofColumn(val, field)).toBe(`'${text}'`);
       expect(formatRows({ type: 'sql', content: [{ at: val }], table: 't', client: 'pg', fields: { at: field } }))
          .toBe(`INSERT INTO "t" ("at") VALUES ('${text}');`);
+   });
+
+   // SQLite has the text that was written, whatever the type of the column
+   it.each([
+      ['DATE', '2024-05-01 10:30:00'], ['DATE', '2024-05'], ['DATETIME', '2024-05-01'], ['DATETIME', '2024-05-01T10:30:00'], ['DATETIME', '2024-05-01 10:30:00.500']
+   ])('keep their text (%s %s)', (type, val) => {
+      expect(literalsOf('sqlite').ofColumn(val, { type })).toBe(`'${val}'`);
    });
 
    // Converted to the local time and without the offset, they would be another instant

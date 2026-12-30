@@ -15,6 +15,8 @@ export interface FileTarget {
    type?: string;
    /** The JSON of the file is the one of the column: its texts keep their quotes. Elsewhere a JSON is written in a text */
    nestedJson?: boolean;
+   /** The ISO dates are kept as written, with their T and their offset */
+   datesAsText?: boolean;
 }
 
 type Cell = string | null;
@@ -24,6 +26,7 @@ const dialect = new DuckDBDialect();
 const TEMPORAL = /^(?:DATE|TIME|TIMESTAMP)\b|^TIMESTAMP_/;
 /** Every engine reads them as they are: no zone, year first */
 const PLAIN_DATE = /^(?:\d{4}-\d\d-\d\d(?:[ T]\d\d:\d\d(?::\d\d(?:\.\d+)?)?)?|\d\d:\d\d(?::\d\d(?:\.\d+)?)?)$/;
+const DATE_WITH_OFFSET = /^\d{4}-\d\d-\d\d[ T]\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d(?::?\d\d)?)$/;
 
 export const isJsonFile = (file: string) => /\.(?:json|jsonl|ndjson)(?:\.\w+)?$/i.test(file);
 
@@ -128,6 +131,7 @@ export async function * jsonRows (
                const text = cellText(written.get(target.column), target);
                const other = converted[i] ? fromDuckDB[position++] : text;
                const isDate = isTemporalTarget(target) || (converted[i] && TEMPORAL.test(typeOf.get(target.column).type));
+               if (isDate && target.datesAsText && text !== null && (PLAIN_DATE.test(text) || DATE_WITH_OFFSET.test(text))) return text;
                return isDate && text !== null && PLAIN_DATE.test(text) ? text.replace('T', ' ') : other;
             }));
          }

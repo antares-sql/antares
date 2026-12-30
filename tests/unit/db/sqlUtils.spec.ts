@@ -41,7 +41,6 @@ describe('values read from a column', () => {
    it('keeps the microseconds of DATETIME(6) values (moment truncated them to milliseconds)', () => {
       const field = { type: 'DATETIME', datePrecision: 6 };
       expect(literalsOf('pg').ofColumn('2024-01-05 10:20:30.123456', field)).toBe('\'2024-01-05 10:20:30.123456\'');
-      expect(literalsOf('pg').ofColumn('2024-01-05 10:20:30.123456', { ...field, datePrecision: 3 })).toBe('\'2024-01-05 10:20:30.123\'');
    });
 
    it('writes numbers with the digits they were read with', () => {

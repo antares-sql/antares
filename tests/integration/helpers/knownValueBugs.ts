@@ -7,7 +7,8 @@ export interface ValueBug { changed?: string[]; refused?: string[] }
  * Bugs still to fix, by "type value" and way (see valueIntegrity.spec.ts). The test fails also when one is fixed: take it away.
  * The causes: a null of a JSON file is NULL, also for a JSON column;
  * the text Infinity typed or imported in a numeric column of SQLite is taken for the number, as written by the other engines;
- * the dates and booleans of SQLite are written with the format of their type, also when the text in the table has another;
+ * the zeros at the end of the seconds are lost in a timestamp of Parquet, that is the same instant;
+ * a text in a BOOLEAN column of SQLite is written as 0 or 1;
  * a sql_variant with a number is never equal to a text, and a spatial value of SQL Server can't be compared with one.
  */
 export const knownValueBugs: Partial<Record<EngineName, Record<string, ValueBug>>> = {
@@ -36,9 +37,7 @@ export const knownValueBugs: Partial<Record<EngineName, Record<string, ValueBug>
    sqlite: {
       'REAL \'NaN\'': { changed: ['parquet'] },
       'REAL \'Infinity\'': { changed: ['edit', 'insert', 'csv', 'json', 'parquet'] },
-      'DATETIME \'2024-05-01T10:30:00.5Z\'': { changed: ['json'] },
-      'DATE \'2024-05-01 10:30:00\'': { changed: ['edit', 'insert', 'sql', 'grid'] },
-      'DATETIME \'2024-05-01\'': { changed: ['sql', 'grid'] },
+      'DATETIME \'2024-05-01 10:30:00.500\'': { changed: ['parquet'] },
       'BOOLEAN \'yes\'': { changed: ['edit', 'insert', 'csv', 'json', 'parquet'] }
    },
    mssql: {

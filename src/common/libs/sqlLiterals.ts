@@ -7,7 +7,7 @@ import { BINARY, BIT, BLOB, DATE, DATETIME, DOUBLE, FLOAT, LONG_TEXT, NUMBER, SP
 import { ClientCode } from 'common/interfaces/antares';
 import { binaryValue } from 'common/libs/binaryValue';
 import { bitText } from 'common/libs/bitText';
-import { dateTimePattern, formatDateTime, fractionDigits, hasUtcOffset, isValidDateTime } from 'common/libs/dates';
+import { dateTimePattern, formatDateTime, fractionDigits, isValidDateTime } from 'common/libs/dates';
 import { doubleLiteral } from 'common/libs/exactDouble';
 import { pgArrayText } from 'common/libs/pgArrays';
 import { quoteWithNul } from 'common/libs/quoteWithNul';
@@ -119,8 +119,8 @@ export class SqlLiterals {
 
       if ([...DATE, ...DATETIME].includes(type)) {
          if (typeof value === 'number') return String(value); // Numeric SQLite dates (Julian day, Unix time), not milliseconds
-         // With an offset it's written as it is: the local time without it would be another instant where it's read
-         if (!isValidDateTime(value) || (DATETIME.includes(type) && hasUtcOffset(value))) return this.dateTime(String(value), type);
+         // The text of the database is written as it is: in SQLite a DATE can have a time, and any of them an offset
+         if (typeof value === 'string' || !isValidDateTime(value)) return this.dateTime(String(value), type);
          // Not every driver tells the precision of a column: without it, the value keeps the digits it has
          return this.dateTime(formatDateTime(value, DATE.includes(type) ? 'YYYY-MM-DD' : dateTimePattern(field.datePrecision ?? fractionDigits(value))), type);
       }

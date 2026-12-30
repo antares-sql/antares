@@ -122,7 +122,8 @@ export async function importFile (client: DatabaseClient, params: FileImportPara
          targets: fileKeys.map(key => ({
             column: params.row[key].params?.column as string,
             type: params.fields[key],
-            nestedJson: customizations[client._client].nestedJsonExport
+            nestedJson: customizations[client._client].nestedJsonExport,
+            datesAsText: customizations[client._client].datesAsText
          })),
          onBlock: async (block, columns: DataFileColumn[]) => {
             if (!indexes) {

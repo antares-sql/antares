@@ -110,9 +110,6 @@ export const parseDateTime = (value?: DateTimeInput): DateTimeParts | null => {
    return isNaN(date.getTime()) ? null : fromDate(date);
 };
 
-/** The text of a date with its UTC offset ('2024-05-01 10:30:00+02', '2024-05-01T10:30:00Z'): formatDateTime() would make it local */
-export const hasUtcOffset = (value: unknown) => typeof value === 'string' && !!isoRegex.exec(value.trim())?.[10];
-
 export const isValidDateTime = (value?: DateTimeInput) => parseDateTime(value) !== null;
 
 const pad = (n: number, length = 2) => String(n).padStart(length, '0');

@@ -60,6 +60,7 @@ export const defaults: Customizations = {
    schemaExport: false,
    exportByChunks: false,
    nestedJsonExport: false,
+   datesAsText: false,
    exportCompatibility: false,
    exportSchemaCreation: false,
    exportTargetSchema: false,

@@ -177,6 +177,8 @@ export interface Customizations {
    exportByChunks?: boolean;
    /** The JSON columns are nested in the rows exported as JSON and PHP: elsewhere they are texts, as the engine has them */
    nestedJsonExport?: boolean;
+   /** The dates are texts, kept as they are written: with the T, an offset, or a time in a DATE */
+   datesAsText?: boolean;
    /** Schema export can write a dump for other server versions (option compatibility) */
    exportCompatibility?: boolean;
    /** The dump can create its schema (option includeSchema) */

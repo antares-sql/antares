@@ -35,6 +35,7 @@ export const customizations: Customizations = {
    },
    tableAdd: true,
    dataImport: DATA_FILE_TYPES,
+   datesAsText: true,
    parquetExport: true,
    attachDatabases: ['sqlite'],
    editAttached: true,
