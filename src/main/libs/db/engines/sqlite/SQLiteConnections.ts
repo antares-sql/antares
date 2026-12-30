@@ -1,4 +1,5 @@
 import * as antares from 'common/interfaces/antares';
+import { removeComments } from 'common/libs/sqlUtils';
 import * as fs from 'fs';
 
 import sqlite = require('better-sqlite3');
@@ -10,6 +11,9 @@ export interface SQLiteParams {
    databasePath: string;
    readonly: boolean;
 }
+
+/** SQLite ignores it, without an error, inside a transaction */
+const setsForeignKeys = (statement: string) => /^\s*PRAGMA\s+(?:\S+\s*\.\s*)?foreign_keys\b/i.test(removeComments(statement, 'sqlite'));
 
 /** Databases attached to a handle, by Antares or by a statement: 0 is the main one, 1 the temporary one */
 const attachedTo = (connection: sqlite.Database) =>
@@ -98,7 +102,8 @@ export class SQLiteConnections {
    /** With manual commit, a transaction for the next statement: also after the one that the user ended with a COMMIT */
    begin (connection: sqlite.Database, args: antares.QueryParams, statement = '') {
       if (args.autocommit || !args.tabUid || this.scripts.has(args.tabUid)) return;
-      if (!connection.inTransaction && !startsTransaction([statement], 'sqlite')) connection.prepare('BEGIN TRANSACTION').run();
+      if (connection.inTransaction || startsTransaction([statement], 'sqlite') || setsForeignKeys(statement)) return;
+      connection.prepare('BEGIN TRANSACTION').run();
    }
 
    /**

@@ -69,6 +69,15 @@ for (const engine of getTestEngines()) {
          expect(await count()).toBe(1);
       });
 
+      it.runIf(engine.name === 'sqlite')('lets the foreign keys be turned off after a COMMIT', async () => {
+         await run('COMMIT', 'a');
+         await run('PRAGMA foreign_keys = OFF', 'a');
+         await run('BEGIN IMMEDIATE', 'a');
+         const { rows } = await client.raw('PRAGMA foreign_keys', { autocommit: false, tabUid: 'a' });
+         expect(Object.values(rows[0])).toEqual([0]);
+         await client.rollbackTab('a');
+      });
+
       it.skipIf(engine.name === 'firebird')('commits everything also after a BEGIN of the user', async () => {
          await run(engine.name === 'mssql' ? 'BEGIN TRANSACTION' : 'BEGIN', 'a');
          await run(`INSERT INTO ${table} VALUES (1)`, 'a');
