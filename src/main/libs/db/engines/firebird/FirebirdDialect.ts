@@ -1,4 +1,5 @@
 import * as antares from 'common/interfaces/antares';
+import { doubleLiteral } from 'common/libs/exactDouble';
 
 import { QueryDialect } from '../../core/QueryDialect';
 
@@ -9,6 +10,10 @@ import { QueryDialect } from '../../core/QueryDialect';
 export class FirebirdDialect extends QueryDialect {
    quoteIdentifier (name: string) {
       return `"${name.replaceAll('"', '""')}"`;
+   }
+
+   doubleLiteral (text: string) {
+      return doubleLiteral(text, true);
    }
 
    dateTimeLiteral (value: string) {

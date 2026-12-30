@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { exactDouble } from '../../../src/main/libs/db/core/exactDouble';
+import { doubleLiteral, exactDouble } from '../../../src/common/libs/exactDouble';
 
 /** What the engine computes, with exact numbers and powers of two */
 const valueOf = (sql: string) => {
@@ -32,5 +32,27 @@ describe('exact doubles', () => {
          expect(valueOf(exactDouble(String(value)))).toBe(value);
          expect(valueOf(exactDouble(value.toPrecision(17)))).toBe(value);
       }
+   });
+});
+
+describe('digits of a double in a statement', () => {
+   const [big, small] = [`1${'0'.repeat(300)}`, `0.${'0'.repeat(299)}1`];
+
+   it('stay as they are written, unless an engine would change them', () => {
+      for (const text of ['1.50', '-0.1', '1e300', '0.1234567890123456', '0']) {
+         expect(doubleLiteral(text)).toBe(text);
+         expect(doubleLiteral(text, true)).toMatch(text === '1e300' ? /POWER/ : new RegExp(`^${text.replace('.', '\\.')}$`));
+      }
+      expect(doubleLiteral('0.23970861584022018')).toBe('0.23970861584022018');
+      expect(doubleLiteral('0.23970861584022018', true)).toBe('1079551632975513e0*POWER(2e0,-52)');
+   });
+
+   it('have an exponent when they are too many', () => {
+      expect([big, small].map(text => doubleLiteral(text))).toEqual(['1e+300', '1e-300']);
+      expect([big, small].map(text => Number(valueOf(doubleLiteral(text, true))))).toEqual([1e300, 1e-300]);
+   });
+
+   it('out of range are left to the engine, that refuses them', () => {
+      expect(doubleLiteral(`${big}${'0'.repeat(100)}`)).toBe(`${big}${'0'.repeat(100)}e0`);
    });
 });

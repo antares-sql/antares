@@ -70,6 +70,7 @@ export const customizations: Customizations = {
    // Settings
    elementsWrapper: '"',
    stringsWrapper: '\'',
+   roundsDoubles: true,
    currentDefaults: {
       DATE: 'CURRENT_DATE',
       TIME: 'CURRENT_TIME',

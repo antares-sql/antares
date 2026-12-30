@@ -85,6 +85,7 @@ export const customizations: Customizations = {
    },
    stringsPrefix: 'N',
    blobLiteral: '0x{hex}',
+   roundsDoubles: true,
    tableAdd: true,
    dataImport: DATA_FILE_TYPES,
    parquetExport: true,

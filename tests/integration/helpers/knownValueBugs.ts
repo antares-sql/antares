@@ -12,13 +12,11 @@ export interface ValueBug { changed?: string[]; refused?: string[] }
 export const knownValueBugs: Partial<Record<EngineName, Record<string, ValueBug>>> = {
    mysql: {
       'JSON \'null\'': { changed: ['json'] },
-      'DOUBLE 1.7976931348623157e308': { changed: ['csv'] },
       'FLOAT 0.1': { refused: ['find'] },
       'BIT(12) b\'101000000001\'': { refused: ['csv', 'json', 'parquet'] }
    },
    maria: {
       'JSON \'null\'': { changed: ['json'] },
-      'DOUBLE 1.7976931348623157e308': { changed: ['csv'] },
       'FLOAT 0.1': { refused: ['find'] },
       'BIT(12) b\'101000000001\'': { refused: ['csv', 'json', 'parquet'] }
    },
@@ -45,7 +43,6 @@ export const knownValueBugs: Partial<Record<EngineName, Record<string, ValueBug>
    },
    mssql: {
       'SQL_VARIANT CAST(12345678901234567890.0123456789 AS DECIMAL(30,10))': { refused: ['find'] },
-      'FLOAT 1.7976931348623157e308': { refused: ['csv'] },
       'TIME(7) \'10:30:00.1234567\'': { changed: ['parquet'] },
       'DATETIME2 \'2024-05-01 10:30:00.1234567\'': { changed: ['parquet'] }
    },

@@ -1,6 +1,6 @@
 import { ConvertedIndex, ConvertedTable } from 'common/interfaces/conversion';
+import { exactDouble } from 'common/libs/exactDouble';
 
-import { exactDouble } from '../../core/exactDouble';
 import { SchemaWriter } from '../../core/SchemaWriter';
 import { binaryLiteral, textBlobLiteral } from './blobLiterals';
 import { dropReferencedTable } from './dropReferencedTable';

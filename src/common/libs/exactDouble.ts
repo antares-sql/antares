@@ -20,3 +20,21 @@ export function exactDouble (text: string): string {
    for (; !Number.isInteger(mantissa); power--) mantissa *= 2;
    return `${sign}${mantissa}e0*POWER(2e0,${power})`;
 }
+
+/** Characters of a number without exponent that every engine reads as it is: with more, a decimal has no room for its digits */
+const MAX_PLAIN = 30;
+
+/**
+ * The digits of a value for a FLOAT, DOUBLE or REAL column, as written or shown: only the ones the engine would change
+ * are written in another way. Without exponent they are a decimal: MySQL cuts a long one to 65 digits, or to 0, and
+ * SQL Server refuses it. `roundsDoubles`: the engine is one of those of exactDouble()
+ */
+export function doubleLiteral (text: string, roundsDoubles = false): string {
+   const value = Number(text);
+   if (roundsDoubles && value && Number.isFinite(value)) {
+      const exact = exactDouble(text);
+      if (exact.includes('POWER') || text.length > MAX_PLAIN) return exact;
+   }
+   if (/e/i.test(text) || text.length <= MAX_PLAIN) return text;
+   return Number.isFinite(value) ? String(value) : `${text}e0`; // Out of range: refused, not cut
+}

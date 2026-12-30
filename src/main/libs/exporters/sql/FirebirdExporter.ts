@@ -1,5 +1,6 @@
 import { isUtf8 } from 'buffer';
 import * as exporter from 'common/interfaces/exporter';
+import { doubleLiteral } from 'common/libs/exactDouble';
 import * as firebird from 'node-firebird';
 
 import { FirebirdSQLClient } from '../../clients/FirebirdSQLClient';
@@ -509,6 +510,8 @@ END`]);
 
          if (typeof value === 'string')
             return isBlob ? textBlobLiteral(value, text => this.quoteString(text)) : this.quoteString(value);
+
+         if (typeof value === 'number') return doubleLiteral(String(value), true);
 
          return this.formatValue(value, v => this.quoteString(v), data => binaryLiteral(data, isBlob));
       };

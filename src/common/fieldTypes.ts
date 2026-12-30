@@ -72,6 +72,9 @@ export const FLOAT = [
    'SMALLMONEY'
 ];
 
+/** Approximate numbers: the digits of the others are written as they are */
+export const DOUBLE = ['FLOAT', 'DOUBLE', 'REAL', 'DOUBLE PRECISION', 'FLOAT4', 'FLOAT8'];
+
 export const IS_BIGINT = [
    'BIGINT',
    'BIGSERIAL',

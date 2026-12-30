@@ -19,6 +19,11 @@ export class SQLiteDialect extends QueryDialect {
       return infinity ? `${infinity[1]}9e999` : this.quoteString(value);
    }
 
+   /** An integer literal is compared digit by digit: past 2^53 a number is a REAL, the integers are read as text */
+   numberEquals (value: number | bigint) {
+      return Number.isInteger(value) && !Number.isSafeInteger(value) && !String(value).includes('e') ? `= ${value}.0` : super.numberEquals(value);
+   }
+
    /** An infinity is read as `9e999`: a column without a type of numbers would compare it as a text */
    textEquals (value: string, column?: ColumnRef) {
       return column && /^-?9e999$/.test(value)

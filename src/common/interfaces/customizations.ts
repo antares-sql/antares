@@ -154,6 +154,8 @@ export interface Customizations {
    stringsPrefix?: string;
    /** Binary literal of generated SQL: {hex} is the data in hexadecimal */
    blobLiteral?: string;
+   /** The engine rounds while reading the digits of a double: see `doubleLiteral()` */
+   roundsDoubles?: boolean;
    tableAdd?: boolean;
    tableSettings?: boolean;
    tableDuplicate?: boolean;

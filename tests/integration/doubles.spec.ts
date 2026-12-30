@@ -1,9 +1,18 @@
 /** Doubles written by a copy, and read by it and by the grids, keep every bit: some engines and drivers round the digits they read */
 import customizations from 'common/customizations';
 import { ConvertedColumn } from 'common/interfaces/conversion';
+import { numberToPlainString } from 'common/libs/plainNumber';
+import { valueToSqlString } from 'common/libs/sqlUtils';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { fileValueSql } from '../../src/main/libs/dataImport/fileImport';
+import { formatValue, rowConditions } from '../../src/main/libs/db/core/formatValue';
+import { QueryDialect } from '../../src/main/libs/db/core/QueryDialect';
 import { loadScriptEngine } from '../../src/main/libs/db/EngineRegistry';
+import { createClient, getEngine } from '../helpers/loadedEngines';
 import { EngineName, getTestEngines } from './helpers/engines';
 import { openPlace, Place } from './helpers/places';
 import { readRows } from './helpers/readRows';
@@ -17,7 +26,7 @@ const values = (() => {
    let seed = 1;
    const random = () => (seed = seed * 48271 % 2147483647) / 2147483647;
    const list = [0, 0.1, -81551.54, 1.7976931348623157e308, 2.3e-308, 0.23970861584022018];
-   while (list.length < 1000) list.push((random() + random() / 2 ** 31) * 10 ** (list.length % 3 ? Math.floor(random() * 40) - 20 : 0));
+   while (list.length < 1000) list.push((random() + random() / 2 ** 31) * 10 ** (list.length % 3 ? Math.floor(random() * (list.length % 5 ? 40 : 580)) - (list.length % 5 ? 20 : 290) : 0));
    return list;
 })();
 
@@ -69,6 +78,65 @@ describe.each(getTestEngines())('doubles of $name', testEngine => {
       for await (const { rows } of client.streamRows({ query }))
          streamed.push(...rows.map((row: unknown[]) => ({ id: row[0], d: row[1] })));
       check(streamed);
+
+      // The dump gives them back too
+      const file = path.join(os.tmpdir(), `antares-it-doubles-${name}-${process.pid}.sql`);
+      const errors: string[] = [];
+      try {
+         const tables = [{ table: 'doubles', includeStructure: true, includeContent: true, includeDropStatement: true }];
+         const exporter = await getEngine(name).createExporter(client as never, tables as never, {
+            schema, tables, includes: {}, outputFormat: 'sql', outputFile: file, sqlInsertAfter: 250, sqlInsertDivider: 'rows'
+         });
+         exporter.on('error', (error: unknown) => errors.push(String(error)));
+         await exporter.run();
+         const target = createClient({ client: name, params: { ...await client.getDbConfig(), schema }, poolSize: 1 } as never);
+         const importer = await getEngine(name).createImporter(target as never, { uid: 'x', destination: 'file', schema, type: name, file } as never);
+         for (const event of ['query-error', 'error']) importer.on(event, (error: unknown) => errors.push(String(error)));
+         await importer.run();
+      }
+      finally {
+         fs.rmSync(file, { force: true });
+      }
+      expect(errors).toEqual([]);
+      check((await client.raw(query, { split: false })).rows);
+   });
+
+   it('are found again by their value', async () => {
+      const { client, schema } = place;
+      const table = { schema, table: 'doubles' };
+      const id = (text: string) => client.dialect.quoteIdentifier(text);
+      const missing: number[] = [];
+      const { rows } = await client.raw(`SELECT ${id('id')}, ${id('d')} FROM ${name === 'firebird' ? '' : `${id(schema)}.`}${id('doubles')}`, { split: false });
+      for (const row of rows.slice(0, 200)) {
+         const { rows: [found] } = await client.select('COUNT(*) AS n').schema(schema).from('doubles').where(rowConditions(client.dialect, table, row)).run();
+         if (Number(Object.values(found)[0]) !== 1) missing.push(row.d);
+      }
+      expect(missing).toEqual([]);
+   });
+
+   // The files and the grid write them without exponent
+   it.each([
+      ['typed in a cell', (dialect, text) => formatValue(dialect, TYPES[name], text, { readFile: null }).sql],
+      ['imported from a file', (dialect, text) => fileValueSql(dialect, TYPES[name], text)],
+      ['copied as SQL', (_, text) => valueToSqlString({ val: Number(text), client: name, field: { type: TYPES[name] } })]
+   ] as [string, (dialect: QueryDialect, text: string) => string][])('are the same when %s', async (_, write) => {
+      const { client, schema } = place;
+      const { dialect } = client;
+      const id = (text: string) => dialect.quoteIdentifier(text);
+      const ref = `${name === 'firebird' ? '' : `${id(schema)}.`}${id('typed')}`;
+      await client.raw(`DROP TABLE ${ref}`, { split: false }).catch((): null => null);
+      await client.raw(`CREATE TABLE ${ref} (${id('id')} INT NOT NULL PRIMARY KEY, ${id('d')} ${TYPES[name]})`, { split: false });
+
+      const texts = values.flatMap(value => [String(value), numberToPlainString(value)]);
+      const refused: string[] = [];
+      for (let from = 0; from < texts.length; from += 100) {
+         const statements = texts.slice(from, from + 100).map((text, i) => `INSERT INTO ${ref} (${id('id')}, ${id('d')}) VALUES (${from + i}, ${write(dialect, text)})`);
+         for (const statement of dialect.statementBlocks(statements))
+            await client.raw(statement, { split: false }).catch((err: Error) => refused.push(`${statement.slice(0, 200)}: ${err.message}`));
+      }
+      const { rows } = await client.raw(`SELECT ${id('id')}, ${id('d')} FROM ${ref}`, { split: false });
+      const wrong = rows.filter(({ id, d }: { id: number; d: unknown }) => Number(d) !== values[Math.floor(id / 2)]).map(({ id, d }: { id: number; d: unknown }) => `${texts[id].slice(0, 40)} -> ${d}`);
+      expect({ rows: rows.length, wrongs: wrong.length, wrong: wrong.slice(0, 10), refused: refused.slice(0, 3) }).toEqual({ rows: texts.length, wrongs: 0, wrong: [], refused: [] });
    });
 
    it.runIf(name === 'pg')('keep the short form of the reals', async () => {

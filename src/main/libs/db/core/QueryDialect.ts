@@ -1,4 +1,6 @@
+import { DOUBLE } from 'common/fieldTypes';
 import * as antares from 'common/interfaces/antares';
+import { doubleLiteral } from 'common/libs/exactDouble';
 
 /** A clause passed to the builder: raw string/number, array of raw strings or `{ column: 'expression' }` object */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -47,13 +49,24 @@ export abstract class QueryDialect {
       return this.quoteString(value);
    }
 
+   /** Digits for an approximate column, see `doubleLiteral()` of common/libs/exactDouble.ts */
+   doubleLiteral (text: string): string {
+      return doubleLiteral(text);
+   }
+
+   /** Equality condition on a number read from a row, appended to the column name. Its type is not known */
+   numberEquals (value: number | bigint): string {
+      const texts = [...new Set([String(value), typeof value === 'number' ? this.doubleLiteral(String(value)) : String(value)])];
+      return texts.length > 1 ? `IN (${texts.join(', ')})` : `= ${texts[0]}`;
+   }
+
    /**
-    * Value of a numeric column: never run as SQL when it's not a number. The server knows the other ones it accepts
+    * Value of a numeric column of the given type: never run as SQL when it's not a number. The server knows the other ones it accepts
     * (NaN, Infinity, an amount with its currency)
     */
-   numberLiteral (value: string): string {
+   numberLiteral (value: string, type?: string): string {
       const text = value.trim();
-      if (PLAIN_NUMBER.test(text)) return text;
+      if (PLAIN_NUMBER.test(text)) return DOUBLE.includes(type) ? this.doubleLiteral(text) : text;
       if (!text || !this.refusesInvalidNumbers) throw new Error(`Invalid number: ${text || '(empty)'}`);
       return this.numberTextLiteral(value);
    }

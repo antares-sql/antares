@@ -1,9 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /* eslint-disable no-useless-escape */
 import { lineString, point, polygon } from '@turf/helpers';
-import { BIT, BLOB, DATE, DATETIME, FLOAT, IS_MULTI_SPATIAL, NUMBER, SPATIAL, STRUCTURED_TEXT, TEXT_SEARCH } from 'common/fieldTypes';
+import { BIT, BLOB, DATE, DATETIME, DOUBLE, FLOAT, IS_MULTI_SPATIAL, NUMBER, SPATIAL, STRUCTURED_TEXT, TEXT_SEARCH } from 'common/fieldTypes';
 import { ClientCode } from 'common/interfaces/antares';
 import { dateTimePattern, formatDateTime, fractionDigits, hasUtcOffset, isValidDateTime } from 'common/libs/dates';
+import { doubleLiteral } from 'common/libs/exactDouble';
 import { pgArrayText } from 'common/libs/pgArrays';
 import { quoteWithNul } from 'common/libs/quoteWithNul';
 
@@ -103,9 +104,10 @@ export const escapeAndQuote = (val: string, client: ClientCode) => {
  * A value of a numeric column with the digits it was read with: as a JS number a DECIMAL would lose some.
  * Not everything is a number there ('$1.50', NaN, the texts of SQLite): the rest is quoted.
  */
-export const numberToSql = (value: unknown, client: ClientCode): string => {
+export const numberToSql = (value: unknown, client: ClientCode, type?: string): string => {
    const text = String(value);
-   if (/^[+-]?\d+(\.\d+)?(e[+-]?\d+)?$/i.test(text)) return text;
+   if (/^[+-]?\d+(\.\d+)?(e[+-]?\d+)?$/i.test(text))
+      return DOUBLE.includes(type?.toUpperCase()) ? doubleLiteral(text, customizations[client].roundsDoubles) : text;
    return escapeAndQuote(text, client);
 };
 
@@ -160,7 +162,7 @@ export const valueToSqlString = (args: {
       parsedValue = customizations[client].blobLiteral.replaceAll('{hex}', () => buffer.toString('hex').toUpperCase());
    }
    else if ([...NUMBER, ...FLOAT].includes(field.type))
-      parsedValue = numberToSql(val, client);
+      parsedValue = numberToSql(val, client, field.type);
    else if (SPATIAL.includes(field.type)) {
       let geoJson;
       if (IS_MULTI_SPATIAL.includes(field.type)) {
@@ -187,7 +189,7 @@ export const valueToSqlString = (args: {
          : typeof val === 'object'
             ? escapeAndQuote(JSON.stringify(val), client)
             : typeof val === 'number'
-               ? numberToSql(val, client) // Types with another name in the result of a query, as FLOAT8
+               ? numberToSql(val, client, field.type) // Types with another name in the result of a query, as FLOAT8
                : val;
    }
 

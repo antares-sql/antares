@@ -29,7 +29,7 @@ export function formatValue (
       return { sql: 'NULL', reload: false };
 
    if ([...NUMBER, ...FLOAT].includes(type))
-      return { sql: dialect.numberLiteral(String(value)), reload: false };
+      return { sql: dialect.numberLiteral(String(value), type), reload: false };
 
    if ([...TEXT, ...LONG_TEXT, ...STRUCTURED_TEXT].includes(type))
       return { sql: dialect.quoteString(String(value)), reload: false };
@@ -109,6 +109,7 @@ function rowValueCondition (dialect: QueryDialect, value: unknown, column: Colum
    if (Array.isArray(value)) return dialect.arrayEquals(withBinaryTexts(value), column);
    if (typeof value === 'object' && !binaryValue(value)) return dialect.jsonEquals(value, column);
    if (typeof value === 'string') return dialect.textEquals(value, column);
+   if (typeof value === 'number' || typeof value === 'bigint') return dialect.numberEquals(value);
    return `= ${rowValueLiteral(dialect, value)}`;
 }
 

@@ -1,4 +1,5 @@
 import * as antares from 'common/interfaces/antares';
+import { doubleLiteral } from 'common/libs/exactDouble';
 
 import { QueryDialect } from '../../core/QueryDialect';
 
@@ -19,6 +20,10 @@ export class SQLServerDialect extends QueryDialect {
    /** N'...': plain literals are converted to the database code page and lose non-Latin characters */
    quoteString (value: string) {
       return `N'${value.replaceAll('\'', '\'\'')}'`;
+   }
+
+   doubleLiteral (text: string) {
+      return doubleLiteral(text, true);
    }
 
    blobLiteral (data: Buffer) {

@@ -40,7 +40,7 @@ export function fileValueSql (dialect: QueryDialect, type: string, value: string
    const text = value.trim();
 
    if ([...NUMBER, ...FLOAT].includes(type)) {
-      if (PLAIN_NUMBER.test(text)) return text;
+      if (PLAIN_NUMBER.test(text)) return dialect.numberLiteral(text, type);
       if (/^(?:true|false)$/i.test(text)) return /^true$/i.test(text) ? '1' : '0'; // Booleans of the engines without them
       return dialect.numberTextLiteral(value);
    }

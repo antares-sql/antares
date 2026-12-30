@@ -1,6 +1,6 @@
 import { ConvertedTable } from 'common/interfaces/conversion';
+import { exactDouble } from 'common/libs/exactDouble';
 
-import { exactDouble } from '../../core/exactDouble';
 import { SchemaWriter } from '../../core/SchemaWriter';
 import { SQLServerDdl } from './SQLServerDdl';
 
