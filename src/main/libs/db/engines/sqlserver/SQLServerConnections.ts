@@ -6,7 +6,7 @@ import { LostConnectionError } from '../../core/connectionHealth';
 import { ConnectionLease, createLease } from '../../core/ConnectionLease';
 import { ClientConnectionParams } from '../../core/connectionParams';
 import { ScriptTransactions } from '../../core/scriptTransactions';
-import { SshTunnel } from '../../core/SshTunnel';
+import { SshTunnel, TUNNEL_HOST } from '../../core/SshTunnel';
 import { readExactValues } from './exactValues';
 
 readExactValues();
@@ -78,7 +78,7 @@ export class SQLServerConnections {
          this._tunnel ??= new SshTunnel(params.ssh);
          params.port = await this._tunnel.open(params.host, params.port);
          params.tlsServerName = params.host;
-         params.host = '127.0.0.1';
+         params.host = TUNNEL_HOST;
          params.ssh = undefined;
       }
 

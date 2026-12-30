@@ -5,7 +5,7 @@ import { ProxyCommandBridge } from './ProxyCommandBridge';
 import { getHostKeyVerifier, HostKeyVerifier } from './sshHostKeys';
 
 export interface SshClient {
-   addTunnel (options: { remoteAddr: string; remotePort: number; localPort?: number }): Promise<{ localPort: number }>;
+   addTunnel (options: { remoteAddr: string; remotePort: number; localPort: { port: number; host: string } }): Promise<{ localPort: number }>;
    on? (event: 'ssh', listener: (status: string) => void): unknown;
    /** The connections of the hops */
    deregister?: { sshConnection: { config: SSHConfig } }[];
@@ -45,6 +45,9 @@ const defaultBridgeFactory: ProxyBridgeFactory = command => new ProxyCommandBrid
 
 /** A dead session (computer suspended, other network) is noticed after about 45 seconds */
 const KEEPALIVE = { keepaliveInterval: 15 * 1000, keepaliveCountMax: 3 };
+
+/** Where the tunnels listen: only this computer can use them. Not `localhost`, that would be tried as ::1 first */
+export const TUNNEL_HOST = '127.0.0.1';
 
 let lastTunnel = 0;
 
@@ -176,7 +179,9 @@ export class SshTunnel {
             if (status === 'disconnect' && this._ssh === ssh && this._tunnelOpen) this._reset();
          });
 
-         const adding = ssh.addTunnel({ remoteAddr, remotePort, ...(this._localPort ? { localPort: this._localPort } : {}) });
+         // The library gives it to listen() as it is: with the port alone the database would be reachable from the network
+         const localPort = { port: this._localPort ?? 0, host: TUNNEL_HOST };
+         const adding = ssh.addTunnel({ remoteAddr, remotePort, localPort });
          adding.catch((): void => undefined); // after a refusal it fails later, in the background
          const tunnel = await Promise.race([adding, refused]);
          this._tunnelOpen = true;

@@ -25,7 +25,7 @@ describe('SshTunnel', () => {
 
       expect(ports).toEqual([41000, 41000, 41000]);
       expect(factory).toHaveBeenCalledTimes(1);
-      expect(client.addTunnel).toHaveBeenCalledWith({ remoteAddr: 'db', remotePort: 3306 });
+      expect(client.addTunnel).toHaveBeenCalledWith({ remoteAddr: 'db', remotePort: 3306, localPort: { port: 0, host: '127.0.0.1' } });
       expect(tunnel.isOpen).toBe(true);
    });
 

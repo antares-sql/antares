@@ -4,6 +4,7 @@
  */
 import { getTestDatabases, getTestProfile, getTestSsh, TestEngineName } from 'common/libs/testConnections';
 import * as net from 'net';
+import * as os from 'os';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { getTestEngines } from './helpers/engines';
@@ -104,6 +105,18 @@ describe.skipIf(!engines.length)('SSH tunnels that drop', () => {
             proxy.restore();
             await expect(inTime(client.raw('SELECT 1 AS n', tab))).rejects.toThrow(/connection.*lost/i);
             await expect(inTime(client.raw('SELECT 1 AS n', tab))).resolves.toBeDefined();
+         });
+
+         it('are reachable only from this computer', async () => {
+            const { port: localPort } = await client._connections.getDbConfig();
+            const addresses = Object.values(os.networkInterfaces()).flat().filter(({ family, internal }) => family === 'IPv4' && !internal);
+            const answers = await Promise.all(addresses.map(({ address }) => new Promise<boolean>(resolve => {
+               const socket = net.connect({ host: address, port: localPort, timeout: 2000 }, () => resolve(true));
+               socket.on('error', () => resolve(false));
+               socket.on('timeout', () => resolve(false));
+               socket.on('connect', () => socket.destroy());
+            })));
+            expect(answers).not.toContain(true);
          });
 
          it('are not closed with the ones of other connections to the same server', async () => {

@@ -6,7 +6,7 @@ import { LostConnectionError, readableError, TCP_KEEPALIVE_DELAY_MS } from '../.
 import { ConnectionLease, createLease, NestedLeases } from '../../core/ConnectionLease';
 import { RunningQueries } from '../../core/RunningQueries';
 import { ScriptTransactions } from '../../core/scriptTransactions';
-import { SshTunnel } from '../../core/SshTunnel';
+import { SshTunnel, TUNNEL_HOST } from '../../core/SshTunnel';
 
 export type MySQLParams = mysql.ConnectionOptions & {
    schema: string;
@@ -77,7 +77,7 @@ export class MySQLConnections {
 
       if (this._params.ssh) {
          this._tunnel ??= new SshTunnel(this._params.ssh);
-         dbConfig.host = undefined;
+         dbConfig.host = TUNNEL_HOST;
          dbConfig.port = await this._tunnel.open(this._params.host, this._params.port);
       }
 
