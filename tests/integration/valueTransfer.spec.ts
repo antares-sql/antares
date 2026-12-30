@@ -1,6 +1,7 @@
 /**
  * The values of valueIntegrity.spec.ts through the ways that move a whole table: a dump imported again, a copy to another
- * schema and a migration script. The text the server gives of each one must stay the same.
+ * schema and a migration script. The text the server gives of each one must stay the same. The values of a type are in one
+ * column: the rows of an INSERT can get a common type.
  */
 import * as fs from 'fs';
 import * as os from 'os';
@@ -26,7 +27,9 @@ const run = (task: any) => new Promise<void>((resolve, reject) => {
 for (const engine of getTestEngines()) {
    describe.sequential(`${engine.name} values moved with their table`, () => {
       const { name } = engine;
-      const cases = valueCases[name];
+      const types = [...new Set(valueCases[name].map(([type]) => type))];
+      const valuesOf = (type: string) => valueCases[name].filter(([other]) => other === type).map(([, value]) => value);
+      const rowCount = Math.max(...types.map(type => valuesOf(type).length));
       const file = path.join(os.tmpdir(), `antares-it-values-${name}-${process.pid}.sql`);
       let source: Place;
       let target: Place;
@@ -41,8 +44,9 @@ for (const engine of getTestEngines()) {
          : valueText[name](column, type);
       /** The text of each value, with its case to tell which one changed */
       const texts = async (place: Place) => {
-         const { rows: [row] } = await query(place, `SELECT ${cases.map(([type], i) => `${textOf(q(`c${i}`), type)} AS ${q(`t${i}`)}`).join(', ')} FROM ${tableOf(place)}`);
-         return Object.fromEntries(cases.map(([type, value], i) => [`${i} ${type} ${value}`, row[`t${i}`]]));
+         const { rows } = await query(place, `SELECT ${types.map((type, i) => `${textOf(q(`c${i}`), type)} AS ${q(`t${i}`)}`).join(', ')} FROM ${tableOf(place)} ORDER BY ${q('id')}`);
+         expect(rows).toHaveLength(rowCount);
+         return Object.fromEntries(rows.flatMap((row: Record<string, unknown>, n: number) => types.map((type, i) => [`${type} ${valuesOf(type)[n] ?? `NULL ${n}`}`, row[`t${i}`]])));
       };
 
       beforeAll(async () => {
@@ -50,8 +54,9 @@ for (const engine of getTestEngines()) {
          target = await openPlace(engine, 'it_values_dst');
          await source.reset();
          await target.reset();
-         await query(source, `CREATE TABLE ${tableOf(source)} (${q('id')} INTEGER NOT NULL PRIMARY KEY, ${cases.map(([type], i) => `${q(`c${i}`)} ${type}`).join(', ')}, ${q('label')} VARCHAR(10))`);
-         await query(source, `INSERT INTO ${tableOf(source)} (${q('id')}, ${cases.map((_, i) => q(`c${i}`)).join(', ')}) VALUES (1, ${cases.map(([, value]) => value).join(', ')})`);
+         await query(source, `CREATE TABLE ${tableOf(source)} (${q('id')} INTEGER NOT NULL PRIMARY KEY, ${types.map((type, i) => `${q(`c${i}`)} ${type}`).join(', ')}, ${q('label')} VARCHAR(10))`);
+         for (let n = 0; n < rowCount; n++)
+            await query(source, `INSERT INTO ${tableOf(source)} (${q('id')}, ${types.map((_, i) => q(`c${i}`)).join(', ')}) VALUES (${n + 1}, ${types.map(type => valuesOf(type)[n] ?? 'NULL').join(', ')})`);
          before = await texts(source);
       }, 120000);
 
@@ -64,7 +69,7 @@ for (const engine of getTestEngines()) {
       it('in a dump', async () => {
          const tables = [{ table: TABLE, includeStructure: true, includeContent: true, includeDropStatement: true }];
          await run(getEngine(name).createExporter(source.client, tables, {
-            schema: source.schema, tables, includes: {}, outputFormat: 'sql', outputFile: file, sqlInsertAfter: 1, sqlInsertDivider: 'rows', targetSchema: target.schema
+            schema: source.schema, tables, includes: {}, outputFormat: 'sql', outputFile: file, sqlInsertAfter: 250, sqlInsertDivider: 'rows', targetSchema: target.schema
          } as never));
 
          const client = ['sqlite', 'firebird'].includes(name)
