@@ -4,7 +4,7 @@
       :confirm-text="t('general.run')"
       :confirm-disabled="!confirmed"
       :disable-autofocus="required.kind === 'type'"
-      :destructive="info.destructive"
+      :destructive="infos.some(info => info.destructive)"
       @confirm="emit('confirm')"
       @hide="emit('close')"
    >
