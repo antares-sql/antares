@@ -4,6 +4,9 @@
 import { resultColumns, sortedQuery, withWrittenColumns } from 'common/libs/sortedQuery';
 import { describe, expect, it } from 'vitest';
 
+import { formatBatches } from '../../src/main/libs/dataExport/rowsFormat';
+import { fieldForKey } from '../../src/renderer/libs/charts/chartFields';
+import { exportedNames } from '../../src/renderer/libs/exportRows';
 import { getTestEngines } from './helpers/engines';
 
 interface Field { name: string; alias: string; table: string }
@@ -30,6 +33,29 @@ for (const engine of getTestEngines()) {
             expect(values).toEqual([1, 2, 3]);
          }
          finally {
+            await client.destroy();
+         }
+      });
+
+      it('names the columns of the exported rows of the grid as the export of all the rows', async () => {
+         const client = await engine.connect();
+         const q = (id: string) => client.dialect.quoteIdentifier(id);
+         const table = engine.name === 'firebird' ? q('it_export_names') : `${q(engine.schema)}.${q('it_export_names')}`;
+         try {
+            await client.raw(`DROP TABLE ${table}`).catch((): null => null);
+            await client.raw(`CREATE TABLE ${table} (${q('id')} INTEGER, ${q('price.eur')} INTEGER)`);
+            await client.raw(`INSERT INTO ${table} VALUES (1, 2)`);
+            const query = `SELECT a.*, b.${q('id')}, 1 AS ${q('n')}, a.${q('id')} AS ${q('x')} FROM ${table} a, ${table} b`;
+            const { rows, fields } = await client.raw(query, { nest: true, details: true, schema: engine.schema, autocommit: true });
+            const names = exportedNames(Object.fromEntries(Object.keys(rows[0]).map(key => [key, fieldForKey(fields, key)])));
+            expect([...names.values()]).toEqual(['id', 'price.eur', 'id_2', 'n', 'x']);
+
+            let text = '';
+            for await (const part of formatBatches(client.streamRows({ query, schema: engine.schema }), { type: 'csv', table: 't', client: engine.name })) text += part;
+            expect(text.split('\n')[0].split(';')).toEqual([...names.values()]);
+         }
+         finally {
+            await client.raw(`DROP TABLE ${table}`).catch((): null => null);
             await client.destroy();
          }
       });

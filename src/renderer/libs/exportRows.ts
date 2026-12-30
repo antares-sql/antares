@@ -1,4 +1,6 @@
+import { TableField } from 'common/interfaces/antares';
 import { ExportFormat, ExportRowsArgs, formatRows } from 'common/libs/exportRows';
+import { uniqueColumnNames } from 'common/libs/uniqueColumnNames';
 
 export type { ExportFormat, ExportRowsArgs } from 'common/libs/exportRows';
 export { DEFAULT_CSV_OPTIONS, formatRows } from 'common/libs/exportRows';
@@ -19,6 +21,20 @@ export const rowsFormats = (phpArray: string): { value: ExportFormat; label: str
    { value: 'sql', label: 'SQL INSERT' },
    { value: 'md', label: 'Markdown' }
 ];
+
+/**
+ * Names of the columns by key of the result rows, where the key of a query has the table too (users.id, or .n for a computed
+ * column): the names the export of all the rows gives them
+ */
+export const exportedNames = (fieldsByKey: Record<string, TableField>): Map<string, string> => {
+   const keys = Object.keys(fieldsByKey);
+   const names = uniqueColumnNames(keys.map(key => fieldsByKey[key]?.alias || fieldsByKey[key]?.name || key));
+   return new Map(keys.map((key, i) => [key, names[i]]));
+};
+
+/** An object by key of the result rows (a row, or their fields) by name of the column */
+export const withNames = <T>(byKey: Record<string, T>, names: Map<string, string>): Record<string, T> =>
+   Object.fromEntries(Object.entries(byKey).map(([key, value]) => [names.get(key) ?? key, value]));
 
 /**
  * Serializes rows in the given format and downloads them as a file

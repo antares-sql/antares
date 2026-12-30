@@ -272,8 +272,9 @@ import { faker } from '@faker-js/faker';
 import { BLOB, DATE, DATETIME, LONG_TEXT, STRUCTURED_TEXT, TEXT, TIME } from 'common/fieldTypes';
 import { QueryForeign, QueryResult, TableField } from 'common/interfaces/antares';
 import { TableRowsUpdateParams } from 'common/interfaces/tableApis';
+import { bytesText } from 'common/libs/binaryValue';
 import { formatDateTime } from 'common/libs/dates';
-import { rowsWithNestedJson } from 'common/libs/exactJson';
+import { rowsWithJsonValues, rowsWithNestedJson } from 'common/libs/exactJson';
 import { fakeValue as generateFakeValue } from 'common/libs/fakerCustom';
 import { isNumericType } from 'common/libs/numericType';
 import { plainNumber } from 'common/libs/plainNumber';
@@ -313,7 +314,7 @@ import { useNotificationsStore } from '@/stores/notifications';
 import { useSettingsStore } from '@/stores/settings';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
-import { ExportChoice, ExportFormat, exportRows, ExportTotal, formatRows, isLargeExport } from '../libs/exportRows';
+import { ExportChoice, exportedNames, ExportFormat, exportRows, ExportTotal, formatRows, isLargeExport, withNames } from '../libs/exportRows';
 
 const { t } = useI18n();
 
@@ -871,65 +872,41 @@ const copiedTable = () => resultSets.value[resultsetIndex.value]?.fields?.find(f
 
 const rowsCopied = (n: number) => t('database.rowsCopied', { n }, n);
 
-/** One row as an object, more of them as a list */
-const copiedJson = (content: object | object[]) => {
-   const rows = rowsWithNestedJson([content].flat(), fieldsObj.value, workspaceClient.value);
-   return JSON.stringify(Array.isArray(content) ? rows : rows[0]);
-};
+const copyRow = (format: ExportFormat | 'html') => {
+   const rows = localResults.value.filter((row: any) => selectedRowsSet.value.has(row._antares_id));
+   const message = rowsCopied(rows.length);
 
-const copyRow = (format: string) => {
-   const message = rowsCopied(selectedRows.value.length);
-
-   if (format === 'csv' || format === 'sql' || format === 'md') {
-      // As the exports: the JSON conversion below would break the binary values
-      copyText(formatRows({
-         type: format,
-         content: getFormatRows(format, localResults.value.filter((row: any) => selectedRowsSet.value.has(row._antares_id))),
-         fields: getExportableFields(),
-         client: workspaceClient.value,
-         table: copiedTable(),
-         csvOptions: csvOptions.value
-      }), message);
+   if (format === 'html') {
+      const cells = getExportableRows(rows).map(row => Object.values(row).map((value: any) => {
+         if (value instanceof Uint8Array) return bytesText(value);
+         return value !== null && typeof value === 'object' ? JSON.stringify(value) : plainNumber(value);
+      }));
+      const htmlBlob = new Blob([createHtmlTable(cells).outerHTML], { type: 'text/html' });
+      const textBlob = new Blob([cells.map(row => row.join('\t')).join('\n')], { type: 'text/plain' });
+      copyItem({ 'text/plain': textBlob, 'text/html': htmlBlob }, message);
       return;
    }
 
-   let contentToCopy;
-
-   if (selectedRows.value.length === 1) {
-      const row = localResults.value.find((row: any) => selectedRowsSet.value.has(row._antares_id));
-      const rowToCopy = unproxify(row);
-      // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-      // @ts-ignore
-      delete rowToCopy._antares_id;
-      contentToCopy = omitColumns([rowToCopy], hiddenKeys.value)[0];
+   const content = getFormatRows(format, rows);
+   if (format === 'json') {
+      // One row as an object, more of them as a list
+      const nested = rowsWithNestedJson(content, getExportableFields(), workspaceClient.value);
+      copyText(JSON.stringify(nested.length === 1 ? nested[0] : nested), message);
+      return;
    }
-   else {
-      contentToCopy = omitColumns(unproxify(localResults.value).filter((row: any) => selectedRowsSet.value.has(row._antares_id)).map((row: any) => {
-         delete row._antares_id;
-         return row;
-      }), hiddenKeys.value);
+   if (format === 'php') {
+      const values = rowsWithJsonValues(content, getExportableFields(), workspaceClient.value);
+      copyText(json2php.make({ linebreak: '\n', indent: '\t', shortArraySyntax: true })(values), message);
+      return;
    }
-
-   if (format === 'json')
-      copyText(copiedJson(contentToCopy), message);
-   else if (format === 'html') {
-      const arrayContent = new Array<string[]>();
-      if (!Array.isArray(contentToCopy)) contentToCopy = [contentToCopy];
-
-      for (const row of contentToCopy)
-         arrayContent.push(Object.values(row).map(plainNumber));
-
-      const htmlContent = createHtmlTable(arrayContent);
-      const htmlBlob = new Blob([htmlContent.outerHTML], { type: 'text/html' });
-      const textBlob = new Blob([arrayContent.map(row => row.join('\t')).join('\n')], { type: 'text/plain' });
-      copyItem({ 'text/plain': textBlob, 'text/html': htmlBlob }, message);
-   }
-   else if (format === 'php') {
-      if (!Array.isArray(contentToCopy)) contentToCopy = [contentToCopy];
-      const printer = json2php.make({ linebreak: '\n', indent: '\t', shortArraySyntax: true });
-      const phpString = printer(contentToCopy);
-      copyText(phpString, message);
-   }
+   copyText(formatRows({
+      type: format,
+      content,
+      fields: getExportableFields(),
+      client: workspaceClient.value,
+      table: copiedTable(),
+      csvOptions: csvOptions.value
+   }), message);
 };
 
 /** Key of the field in the rows */
@@ -1164,11 +1141,13 @@ const getExportableRows = (rows: any[] = sortedResults.value) => rows.map((row: 
 /** Columns of the exports, in the order of the result */
 const exportedFields = computed(() => fields.value.filter(field => !hiddenSet.value.has(field.name)));
 
-/** Rows in the given format: a SQL INSERT can't hold the generated columns. `omitted`: positions of other columns left out */
+const columnNames = computed(() => exportedNames(fieldsObj.value));
+
+/** Rows in the given format, with the names of the columns: a SQL INSERT can't hold the generated columns. `omitted`: positions of other columns left out */
 const getFormatRows = (format: ExportFormat, rows?: any[], omitted: number[] = []) => {
    const omittedFields = omittedColumns(format, omitted).map(position => exportedFields.value[position]);
    const keys = new Set(Object.keys(fieldsObj.value).filter(key => omittedFields.includes(fieldsObj.value[key])));
-   return omitColumns(getExportableRows(rows), keys);
+   return omitColumns(getExportableRows(rows), keys).map(row => withNames(row, columnNames.value));
 };
 
 const omittedColumns = (format: RowsExportFormat, omitted: number[]) => format === 'sql'
@@ -1176,11 +1155,8 @@ const omittedColumns = (format: RowsExportFormat, omitted: number[]) => format =
    : omitted;
 
 const getExportableFields = () => {
-   const exportable = JSON.parse(JSON.stringify(fieldsObj.value)) as {
-      [key: string]: { type: string; datePrecision: number };
-   };
-   for (const key of hiddenKeys.value) delete exportable[key];
-   return exportable;
+   const [exportable] = omitColumns([fieldsObj.value], hiddenKeys.value);
+   return withNames(exportable, columnNames.value);
 };
 
 const copyTable = async (format: ExportFormat) => {

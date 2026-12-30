@@ -1,7 +1,8 @@
+import { TableField } from 'common/interfaces/antares';
 import { describe, expect, it } from 'vitest';
 
 import { DEFAULT_CSV_OPTIONS, isCsvOptions } from '../../../src/common/libs/exportRows';
-import { formatRows, isLargeExport, LARGE_EXPORT_ROWS } from '../../../src/renderer/libs/exportRows';
+import { exportedNames, formatRows, isLargeExport, LARGE_EXPORT_ROWS, withNames } from '../../../src/renderer/libs/exportRows';
 
 describe('formatRows', () => {
    const content = [{ id: 1, value: 1e-7, big: 1.5e21 }];
@@ -87,6 +88,27 @@ describe('isLargeExport', () => {
       expect(isLargeExport({ count: LARGE_EXPORT_ROWS - 1, estimate: true, capped: false })).toBe(false);
       expect(isLargeExport({ count: LARGE_EXPORT_ROWS, estimate: true, capped: false })).toBe(true);
       expect(isLargeExport({ count: null, estimate: true, capped: false })).toBe(true);
+   });
+});
+
+describe('names of the exported columns', () => {
+   const names = (fields: Record<string, string>) => exportedNames(Object.fromEntries(Object.entries(fields).map(([key, name]) => [key, name ? { name } as TableField : undefined])));
+
+   it('leaves out the table of the keys, also when a computed column has none', () => {
+      expect([...names({ 'users.id': 'id', '.n': 'n', total: 'total' }).values()]).toEqual(['id', 'n', 'total']);
+   });
+
+   it('keeps every column when tables have the same names', () => {
+      const columns = names({ 'a.id': 'id', 'b.id': 'id', 'b.id_2': 'id_2' });
+      expect(withNames({ 'a.id': 1, 'b.id': 2, 'b.id_2': 3 }, columns)).toEqual({ id: 1, id_3: 2, id_2: 3 });
+   });
+
+   it('keeps the names with a dot, also in SQL', () => {
+      const columns = names({ 'items.price.eur': 'price.eur', unknown: undefined });
+      expect([...columns.values()]).toEqual(['price.eur', 'unknown']);
+      const content = [withNames({ 'items.price.eur': 1 }, columns)];
+      expect(formatRows({ type: 'sql', content, table: 'items', client: 'mysql', fields: { 'price.eur': { type: 'INT', datePrecision: null } } }))
+         .toBe('INSERT INTO `items` (`price.eur`) VALUES (1);');
    });
 });
 

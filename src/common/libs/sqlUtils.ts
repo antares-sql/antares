@@ -25,7 +25,7 @@ export const jsonToSqlInsert = (args: {
    const { elementsWrapper: ew } = customizations[client];
    const literals = literalsOf(client);
    const quote = (name: string) => `${ew}${name.replaceAll(ew, ew + ew)}${ew}`;
-   const fieldNames = Object.keys(json[0]).map(key => quote(key.split('.').pop()));
+   const fieldNames = Object.keys(json[0]).map(quote);
    let insertStmt = `INSERT INTO ${quote(table)} (${fieldNames.join(', ')}) VALUES `;
    let insertsString = '';
    let queryLength = 0;
