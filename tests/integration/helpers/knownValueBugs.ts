@@ -5,8 +5,9 @@ export interface ValueBug { changed?: string[]; refused?: string[] }
 
 /**
  * Bugs still to fix, by "type value" and way (see valueIntegrity.spec.ts). The test fails also when one is fixed: take it away.
- * The causes: a null of a JSON file is NULL, also for a JSON column; NaN and Infinity are written unquoted by
- * formatValue(); a sql_variant with a number is never equal to a text.
+ * The causes: a null of a JSON file is NULL, also for a JSON column;
+ * the text Infinity in a numeric column of SQLite is taken for the number, that is shown and written the same way;
+ * a sql_variant with a number is never equal to a text.
  */
 export const knownValueBugs: Partial<Record<EngineName, Record<string, ValueBug>>> = {
    mysql: {
@@ -26,11 +27,7 @@ export const knownValueBugs: Partial<Record<EngineName, Record<string, ValueBug>
       'JSONB \'null\'': { changed: ['json'] },
       'JSON \'12\'': { refused: ['find'] },
       'JSONB[] ARRAY[\'{"id": 76561198012345679, "n": 0.12345678901234567890}\', NULL, \'"a"\']::jsonb[]': { refused: ['csv', 'json', 'parquet'] },
-      'MONEY \'92233720368547758.07\'::money': { refused: ['edit', 'insert'] },
       'REAL 0.1': { refused: ['find'] },
-      'NUMERIC \'NaN\'': { refused: ['edit', 'insert'] },
-      'DOUBLE PRECISION \'NaN\'': { changed: ['json'], refused: ['edit', 'insert'] },
-      'DOUBLE PRECISION \'-Infinity\'': { changed: ['json'], refused: ['edit', 'insert'] },
       'TIME WITH TIME ZONE \'10:30:00.123456+05:30\'': { changed: ['parquet'] },
       'DATE \'infinity\'': { refused: ['sql', 'grid'] },
       'DATE \'0044-03-15 BC\'': { refused: ['sql', 'grid'] },
@@ -38,11 +35,12 @@ export const knownValueBugs: Partial<Record<EngineName, Record<string, ValueBug>
       'BIGINT[] ARRAY[9223372036854775807]': { refused: ['csv', 'json', 'parquet'] },
       'NUMERIC(30,10)[] ARRAY[12345678901234567890.0123456789]': { refused: ['csv', 'json', 'parquet'] },
       'DOUBLE PRECISION[] ARRAY[0.1234567890123456]': { refused: ['csv', 'json', 'parquet'] },
+      'DOUBLE PRECISION[] ARRAY[\'NaN\', \'-Infinity\', 1.5]::float8[]': { refused: ['csv', 'json', 'parquet'] },
       'TEXT[] ARRAY[\'a,b\', \'"c"\', NULL, \'NULL\', \'\\\']': { refused: ['csv', 'json', 'parquet'] }
    },
    sqlite: {
-      'REAL -9e999': { changed: ['csv', 'json', 'parquet'], refused: ['edit', 'find', 'insert'] },
-      'REAL \'1 or 2\'': { changed: ['edit', 'insert'] },
+      'REAL \'NaN\'': { changed: ['parquet'] },
+      'REAL \'Infinity\'': { changed: ['edit', 'insert', 'csv', 'json', 'parquet'] },
       'DATETIME \'2024-05-01T10:30:00.5Z\'': { changed: ['json', 'parquet'] }
    },
    mssql: {
@@ -53,8 +51,6 @@ export const knownValueBugs: Partial<Record<EngineName, Record<string, ValueBug>
    },
    duckdb: {
       'HUGEINT 170141183460469231731687303715884105727': { refused: ['parquet'] },
-      'DOUBLE \'NaN\'': { refused: ['edit', 'insert'] },
-      'DOUBLE \'-Infinity\'': { refused: ['edit', 'insert'] },
       'INTERVAL \'1 day 00:00:00.123456\'': { changed: ['parquet'] }
    }
 };

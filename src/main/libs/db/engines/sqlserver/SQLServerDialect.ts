@@ -10,6 +10,8 @@ const MAX_INSERT_ROWS = 1000;
  * TOP (n) instead of LIMIT and OFFSET ... FETCH for pages (which requires an ORDER BY).
  */
 export class SQLServerDialect extends QueryDialect {
+   protected readonly refusesInvalidNumbers = false; // A sign alone is 0
+
    quoteIdentifier (name: string) {
       return `[${name.replaceAll(']', ']]')}]`;
    }

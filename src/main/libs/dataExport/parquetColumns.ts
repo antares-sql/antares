@@ -1,3 +1,5 @@
+import { nonFiniteAsText } from 'common/libs/finiteValues';
+
 /**
  * Columns of a Parquet file written from any engine: the values are first written as text, then each column takes
  * the first type of its candidates that reads back every value; text is always the last one.
@@ -48,7 +50,8 @@ const dateText = (date: Date) =>
    `${pad(date.getFullYear(), 4)}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ` +
    `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.${pad(date.getMilliseconds(), 3)}`;
 
-const bigintsAsText = (_key: string, value: unknown) => typeof value === 'bigint' ? value.toString() : value;
+/** What JSON doesn't have, as text */
+const jsonReplacer = (key: string, value: unknown) => typeof value === 'bigint' ? value.toString() : nonFiniteAsText(key, value);
 
 /** Text of a value as DuckDB reads it back; bytes (or anything, in a binary column) as hexadecimal */
 export function cellText (value: unknown, binary: boolean): string | null {
@@ -59,6 +62,6 @@ export function cellText (value: unknown, binary: boolean): string | null {
    }
    if (typeof value === 'string') return value;
    if (value instanceof Date) return dateText(value);
-   if (typeof value === 'object') return JSON.stringify(value, bigintsAsText);
+   if (typeof value === 'object') return JSON.stringify(value, jsonReplacer);
    return String(value);
 }

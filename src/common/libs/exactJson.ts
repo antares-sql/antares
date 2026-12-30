@@ -1,5 +1,6 @@
 import customizations from 'common/customizations';
 import { ClientCode } from 'common/interfaces/antares';
+import { finiteValues } from 'common/libs/finiteValues';
 
 type Row = Record<string, unknown>;
 type Fields = Record<string, { type: string }>;
@@ -37,6 +38,7 @@ export const isValidJson = (text: string) => {
 export const isJsonText = (text: string) => /^\s*[[{"tfn]/.test(text) && isValidJson(text);
 
 const withParsedColumns = (rows: object[], fields: Fields | undefined, client: ClientCode | undefined, readNumber: NumberReader): object[] => {
+   rows = finiteValues(rows);
    if (!fields || !client || !customizations[client].nestedJsonExport) return rows;
    const keys = Object.keys(fields).filter(key => ['JSON', 'JSONB'].includes(fields[key]?.type?.toUpperCase()));
    if (!keys.length) return rows;
@@ -49,7 +51,7 @@ const withParsedColumns = (rows: object[], fields: Fields | undefined, client: C
    });
 };
 
-/** Rows for JSON.stringify(): the JSON columns, read as text, are part of the output, with all the digits of their numbers */
+/** Rows for JSON.stringify(), NaN and the infinities as text: the JSON columns, read as text, are part of the output, with all the digits of their numbers */
 export const rowsWithNestedJson = (rows: object[], fields?: Fields, client?: ClientCode) =>
    withParsedColumns(rows, fields, client, source => rawJSON(source));
 

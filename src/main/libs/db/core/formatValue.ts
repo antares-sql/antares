@@ -29,7 +29,7 @@ export function formatValue (
       return { sql: 'NULL', reload: false };
 
    if ([...NUMBER, ...FLOAT].includes(type))
-      return { sql: String(value), reload: false };
+      return { sql: dialect.numberLiteral(String(value)), reload: false };
 
    if ([...TEXT, ...LONG_TEXT, ...STRUCTURED_TEXT].includes(type))
       return { sql: dialect.quoteString(String(value)), reload: false };

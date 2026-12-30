@@ -5,6 +5,8 @@ import { ColumnRef, QueryDialect } from '../../core/QueryDialect';
 
 /** MySQL */
 export class MySQLDialect extends QueryDialect {
+   protected readonly refusesInvalidNumbers = false; // Without the strict mode
+
    quoteIdentifier (name: string) {
       return `\`${name.replaceAll('`', '``')}\``;
    }

@@ -4,6 +4,9 @@ import * as antares from 'common/interfaces/antares';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Clause = string | number | string[] | Record<string, any>;
 
+/** A number as every engine reads it, without quotes */
+export const PLAIN_NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+
 export interface ColumnRef {
    schema: string;
    table: string;
@@ -17,6 +20,9 @@ export interface ColumnRef {
 export abstract class QueryDialect {
    /** One INSERT writes several rows; false: one statement per row (see `statementBlocks`) */
    readonly multiRowInsert: boolean = true;
+
+   /** The server refuses a text that is not a number in a numeric column; false: it can write 0 in its place */
+   protected readonly refusesInvalidNumbers: boolean = true;
 
    /** Statements of many rows grouped to run in fewer round trips: each alone by default */
    statementBlocks (statements: string[]): string[] {
@@ -35,6 +41,22 @@ export abstract class QueryDialect {
 
    /** Date/time string literal */
    dateTimeLiteral (value: string): string {
+      return this.quoteString(value);
+   }
+
+   /**
+    * Value of a numeric column: never run as SQL when it's not a number. The server knows the other ones it accepts
+    * (NaN, Infinity, an amount with its currency)
+    */
+   numberLiteral (value: string): string {
+      const text = value.trim();
+      if (PLAIN_NUMBER.test(text)) return text;
+      if (!text || !this.refusesInvalidNumbers) throw new Error(`Invalid number: ${text || '(empty)'}`);
+      return this.numberTextLiteral(value);
+   }
+
+   /** What is not a plain number, in a numeric column */
+   numberTextLiteral (value: string): string {
       return this.quoteString(value);
    }
 

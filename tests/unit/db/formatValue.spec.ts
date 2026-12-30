@@ -57,6 +57,27 @@ describe('formatValue', () => {
       expect(format('NUMERIC', 1.5)).toEqual({ sql: '1.5', reload: false });
    });
 
+   it('never runs the text of a number as SQL', () => {
+      const number = (d: QueryDialect, value: unknown) => formatValue(d, 'DOUBLE', value, { readFile }).sql;
+      for (const [, d] of [...dialects, ['mssql', new SQLServerDialect()] as [string, QueryDialect]]) {
+         for (const plain of ['-1.5e-3', '.5', '+7', 1e21, 0]) expect(number(d, plain)).toBe(String(plain));
+         expect(() => number(d, ' ')).toThrow('Invalid number');
+      }
+      expect(number(dialect, 'NaN')).toBe('\'NaN\'');
+      expect(number(dialect, '1 or 2')).toBe('\'1 or 2\'');
+      // Quoted, they could become 0
+      expect(() => number(new MySQLDialect(), '1 or 2')).toThrow('Invalid number: 1 or 2');
+      expect(() => number(new SQLServerDialect(), '-')).toThrow('Invalid number: -');
+   });
+
+   it('writes the infinities of SQLite as numbers, and finds them again', () => {
+      const sqlite = new SQLiteDialect();
+      expect(['Infinity', -Infinity, 'inf', 'NaN'].map(value => formatValue(sqlite, 'REAL', value, { readFile }).sql))
+         .toEqual(['9e999', '-9e999', '9e999', '\'NaN\'']);
+      expect(sqlite.textEquals('-Infinity', { schema: 'main', table: 't', name: 'v' }))
+         .toBe('IN (\'-Infinity\', CASE typeof("v") WHEN \'real\' THEN -9e999 END)');
+   });
+
    it('quotes text with the dialect', () => {
       expect(format('VARCHAR', 'it\'s').sql).toBe('\'it\'\'s\'');
       expect(format('TEXT', 'x').sql).toBe('\'x\'');

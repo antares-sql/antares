@@ -5,7 +5,7 @@ import { TaskProgress } from 'common/interfaces/tasks';
 import * as fs from 'fs';
 
 import { DatabaseClient, hasCapability, tableHasTransactions } from '../db/core/contracts';
-import { QueryDialect } from '../db/core/QueryDialect';
+import { PLAIN_NUMBER, QueryDialect } from '../db/core/QueryDialect';
 import { DataFileColumn } from '../db/engines/duckdb/DuckDBDataFiles';
 import { generateRowValues, loadForeignSamples, toSqlRow } from '../fakeRows';
 import { insertRows, refusedRow } from './blockInsert';
@@ -25,7 +25,6 @@ export const IMPORT_BLOCK_ROWS = 500;
 
 const isFileColumn = (column: InsertRowsParams['row'][string]) => column.group === 'file';
 
-const NUMERIC = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
 const TRUE = /^(?:true|t|1|yes|y)$/i;
 const FALSE = /^(?:false|f|0|no|n)$/i;
 
@@ -41,8 +40,9 @@ export function fileValueSql (dialect: QueryDialect, type: string, value: string
    const text = value.trim();
 
    if ([...NUMBER, ...FLOAT].includes(type)) {
-      if (NUMERIC.test(text)) return text;
+      if (PLAIN_NUMBER.test(text)) return text;
       if (/^(?:true|false)$/i.test(text)) return /^true$/i.test(text) ? '1' : '0'; // Booleans of the engines without them
+      return dialect.numberTextLiteral(value);
    }
    if (BOOLEAN.includes(type) && (TRUE.test(text) || FALSE.test(text))) return dialect.booleanLiteral(TRUE.test(text));
    if (BIT.includes(type) && /^[01]+$/.test(text)) return dialect.bitLiteral(text);

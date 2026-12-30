@@ -25,7 +25,7 @@ export const valueCases: Record<EngineName, [string, string][]> = {
    pg: [
       ['BIGINT', '9223372036854775807'], ['NUMERIC(30,10)', DIGITS], ['NUMERIC', `${DIGITS}0123456789`], ['MONEY', '\'92233720368547758.07\'::money'],
       ['DOUBLE PRECISION', '0.1234567890123456'], ['DOUBLE PRECISION', '1.7976931348623157e308'], ['REAL', '0.1'],
-      ['NUMERIC', '\'NaN\''], ['DOUBLE PRECISION', '\'NaN\''], ['DOUBLE PRECISION', '\'-Infinity\''],
+      ['NUMERIC', '\'NaN\''], ['DOUBLE PRECISION', '\'NaN\''], ['DOUBLE PRECISION', '\'-Infinity\''], ['REAL', '\'Infinity\''], ['DOUBLE PRECISION[]', 'ARRAY[\'NaN\', \'-Infinity\', 1.5]::float8[]'],
       ['TIME(6)', '\'10:30:00.123456\''], ['TIME WITH TIME ZONE', '\'10:30:00.123456+05:30\''],
       ['TIMESTAMP', '\'2024-05-01 10:30:00.123456\''], ['TIMESTAMP', '\'infinity\''], ['TIMESTAMP WITH TIME ZONE', '\'2024-05-01 10:30:00.123456+05:30\''],
       ['DATE', '\'9999-12-31\''], ['DATE', '\'infinity\''], ['DATE', '\'0044-03-15 BC\''], ['INTERVAL', '\'1 day 00:00:00.123456\''], ['BOOLEAN', 'true'],
@@ -35,7 +35,7 @@ export const valueCases: Record<EngineName, [string, string][]> = {
       ['TEXT[]', 'ARRAY[\'a,b\', \'"c"\', NULL, \'NULL\', \'\\\']'], ...texts('VARCHAR(200)')
    ],
    sqlite: [
-      ['INTEGER', '9223372036854775807'], ['BIGINT', '9223372036854775807'], ['REAL', '0.1234567890123456'], ['REAL', '-9e999'], ['REAL', '\'1 or 2\''],
+      ['INTEGER', '9223372036854775807'], ['BIGINT', '9223372036854775807'], ['REAL', '0.1234567890123456'], ['REAL', '-9e999'], ['REAL', '9e999'], ['REAL', '\'Infinity\''], ['REAL', '\'NaN\''], ['INTEGER', '\'1); DROP TABLE x; --\''], ['REAL', '\'1 or 2\''],
       ['DECIMAL(30,10)', '0.1234567890123456'], ['DATETIME', '\'2024-05-01 10:30:00.123456\''], ['DATETIME', '\'2024-05-01T10:30:00.5Z\''], ['DATETIME', '1596671273'],
       ['DATETIME', '2459067.57491964'], ['DATE', '\'2024-05-01\''], ...texts('TEXT')
    ],
@@ -54,7 +54,7 @@ export const valueCases: Record<EngineName, [string, string][]> = {
    ],
    duckdb: [
       ['BIGINT', '9223372036854775807'], ['UBIGINT', '18446744073709551615'], ['HUGEINT', '170141183460469231731687303715884105727'],
-      ['DECIMAL(30,10)', DIGITS], ['DOUBLE', '0.1234567890123456'], ['FLOAT', '0.1'], ['DOUBLE', '\'NaN\''], ['DOUBLE', '\'-Infinity\''],
+      ['DECIMAL(30,10)', DIGITS], ['DOUBLE', '0.1234567890123456'], ['FLOAT', '0.1'], ['DOUBLE', '\'NaN\''], ['DOUBLE', '\'-Infinity\''], ['FLOAT', '\'Infinity\''],
       ['TIME', '\'10:30:00.123456\''], ['TIMESTAMP', '\'2024-05-01 10:30:00.123456\''], ['TIMESTAMP', '\'infinity\''], ['TIMESTAMP_NS', '\'2024-05-01 10:30:00.123456789\''],
       ['TIMESTAMP WITH TIME ZONE', '\'2024-05-01 10:30:00.123456+05:30\''], ['DATE', '\'9999-12-31\''], ['INTERVAL', '\'1 day 00:00:00.123456\''], ['BOOLEAN', 'true'],
       ['JSON', JSON_TEXT], ['BIGINT[]', '[9223372036854775807]'], ['DECIMAL(30,10)[]', `[${DIGITS}]`], ...texts('VARCHAR')
