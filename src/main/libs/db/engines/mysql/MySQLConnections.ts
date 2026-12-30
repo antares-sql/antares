@@ -177,8 +177,8 @@ export class MySQLConnections {
             fromPool = true;
          }
          else {
-            if (!this._main || this.isBroken(this._main as mysql.Connection))
-               await this.reconnect();
+            if (!this._main) await this.connect(); // Kept by a tab with its transaction: the tunnel is still in use
+            else if (this.isBroken(this._main as mysql.Connection)) await this.reconnect();
             connection = this._main;
          }
 
@@ -245,6 +245,38 @@ export class MySQLConnections {
       if (!connection || this.isBroken(connection)) return false;
       const [{ serverStatus }] = await connection.query<mysql.ResultSetHeader & { serverStatus: number }>('DO 0');
       return !!(serverStatus & 1);
+   }
+
+   /** Whether the script of a tab leaves something to end: a transaction, or autocommit off, where every statement starts one */
+   async isScriptOpen (tabUid: string) {
+      const connection = this._tabConnections.get(tabUid);
+      return !!connection && !this.isBroken(connection) && this.isOpen(connection);
+   }
+
+   private async isOpen (connection: MySQLConnection) {
+      const [{ serverStatus }] = await connection.query<mysql.ResultSetHeader & { serverStatus: number }>('DO 0');
+      return !!(serverStatus & 1) || !(serverStatus & 2);
+   }
+
+   /**
+    * A shared connection left with a transaction open (by a procedure, XA...) becomes the one of the tab: true if it did.
+    * The pool replaces it, the single connection is opened again
+    */
+   async keepTransaction (tabUid: string, lease: ConnectionLease<MySQLConnection>) {
+      const connection = lease.connection as mysql.Connection;
+      if (this.isBroken(connection) || !await this.isOpen(connection).catch(() => false)) return false;
+
+      if (lease.pooled) {
+         // eslint-disable-next-line @typescript-eslint/no-explicit-any
+         (connection as any).connection._removeFromPool();
+         connection.on('error', () => this._broken.add(connection));
+         connection.on('end', () => this._broken.add(connection));
+      }
+      else this._main = undefined;
+
+      this._tabConnections.set(tabUid, connection);
+      this.scripts.add(tabUid);
+      return true;
    }
 
    closeTab (tabUid: string) {

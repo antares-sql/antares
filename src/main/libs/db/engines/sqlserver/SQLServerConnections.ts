@@ -63,6 +63,10 @@ export class SQLServerConnections {
    /** Transactions started by the scripts of the tabs with autocommit */
    readonly scripts = new ScriptTransactions();
 
+   get main () {
+      return this._main;
+   }
+
    get isPool () {
       return !!this._poolSize;
    }
@@ -128,6 +132,7 @@ export class SQLServerConnections {
 
    async connect () {
       this._main = await this.createPool(this._poolSize || 1);
+      this._refuseOpenTransactions(this._main);
    }
 
    /** A new pool with `size` connections (1 = a single session, e.g. for the exporter) */
@@ -175,7 +180,8 @@ export class SQLServerConnections {
          if (!this._main || this._broken.has(this._main) || (!this._main.connected && !this._main.connecting)) {
             this._main?.close().catch((): null => null);
             this._main = await this.createPool(this._poolSize || 1);
-               }
+            this._refuseOpenTransactions(this._main);
+         }
          connection = this._main;
       }
 
@@ -245,6 +251,27 @@ export class SQLServerConnections {
       if (!connection?.connected || this._broken.has(connection)) return false;
       const { recordset } = await connection.request().batch<{ n: number }>('SELECT @@TRANCOUNT AS n');
       return recordset[0].n > 0;
+   }
+
+   /** Whether the script of a tab leaves something to end: a transaction, or the mode where every statement starts one */
+   async isScriptOpen (tabUid: string) {
+      const connection = this._tabConnections.get(tabUid);
+      if (!connection?.connected || this._broken.has(connection)) return false;
+      const { recordset } = await connection.request().batch<{ n: number }>('SELECT @@TRANCOUNT + (@@OPTIONS & 2) AS n');
+      return recordset[0].n > 0;
+   }
+
+   /**
+    * A procedure can leave its transaction open (error 266): the connection can't go back to the pool with it, or the
+    * changes of the other tabs would end there. Closed, the server undoes it
+    */
+   private _refuseOpenTransactions (pool: sql.ConnectionPool) {
+      const internals = pool as unknown as { release: (connection: { inTransaction: boolean; close: () => void }) => unknown };
+      const release = internals.release.bind(pool);
+      internals.release = connection => {
+         if (connection.inTransaction) connection.close();
+         return release(connection);
+      };
    }
 
    closeTab (tabUid: string) {

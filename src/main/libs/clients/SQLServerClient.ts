@@ -9,7 +9,7 @@ import { STREAM_BATCH_SIZE } from '../db/core/batchRows';
 import { CancelQueriesCapability, DatabaseClient, DatabasesCapability, DbConfigCapability, ExplainCapability, FunctionsCapability, RoutinesCapability, RowsBatch, SchemaIdentityCapability, SchemasCapability, StreamRowsCapability, TableCheckCapability, TableDdlCapability, TriggerToggleCapability, UsersCapability } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
-import { startsTransaction } from '../db/core/scriptTransactions';
+import { startsTransaction, withRollbackNote } from '../db/core/scriptTransactions';
 import { maskSecrets } from '../db/core/users';
 import { SQLServerConnections, SQLServerParams } from '../db/engines/sqlserver/SQLServerConnections';
 import { SQLServerDdl } from '../db/engines/sqlserver/SQLServerDdl';
@@ -1066,7 +1066,7 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
       const { tabUid } = params;
       const starts = params.autocommit && !!tabUid && startsTransaction(params.split === false ? [sql] : this._querySplitter(sql, 'mssql'), 'mssql');
       return scripts.run(tabUid, starts, () => this._raw<T>(sql, args), {
-         isOpen: () => this._connections.isInTransaction(tabUid),
+         isOpen: () => this._connections.isScriptOpen(tabUid),
          close: () => this._connections.closeTab(tabUid)
       });
    }
@@ -1175,6 +1175,10 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
                });
             }
          }
+      }
+      catch (err) {
+         // Left open by a procedure on a shared connection, that is closed with it
+         throw !session && pool === this._connections.main && (err as sql.RequestError)?.number === 266 ? withRollbackNote(err) : err;
       }
       finally {
          lease.release();

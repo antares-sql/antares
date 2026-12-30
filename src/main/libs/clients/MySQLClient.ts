@@ -3,6 +3,7 @@ import * as antares from 'common/interfaces/antares';
 import { ExplainParams, QueryPlan } from 'common/interfaces/explain';
 import { parseMySQLJsonPlan } from 'common/libs/explain/mysql';
 import { parseMySQLTreePlan } from 'common/libs/explain/mysqlTree';
+import { onlyReads } from 'common/libs/sqlStatementSummary';
 import { removeOuterComments } from 'common/libs/sqlUtils';
 import * as mysql from 'mysql2/promise';
 
@@ -11,7 +12,7 @@ import { batchRows, STREAM_BATCH_SIZE } from '../db/core/batchRows';
 import { CancelQueriesCapability, DatabaseClient, DatabaseCollationCapability, DbConfigCapability, ExplainCapability, FunctionsCapability, RoutinesCapability, RowsBatch, SchedulersCapability, SchemaIdentityCapability, SchemasCapability, StreamRowsCapability, StrictWritesCapability, TableCheckCapability, TableDdlCapability, TableTransactionsCapability, UsersCapability } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
-import { startsTransaction } from '../db/core/scriptTransactions';
+import { startsTransaction, withRollbackNote } from '../db/core/scriptTransactions';
 import { maskSecrets } from '../db/core/users';
 import { whileConnected } from '../db/core/whileConnected';
 import { MySQLConnection, MySQLConnections, MySQLParams } from '../db/engines/mysql/MySQLConnections';
@@ -1320,7 +1321,7 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
       const { tabUid } = params;
       const starts = params.autocommit && !!tabUid && startsTransaction(params.split === false ? [sql] : this._querySplitter(sql, 'mysql'), 'mysql');
       return scripts.run(tabUid, starts, () => this._raw<T>(sql, args), {
-         isOpen: () => this._connections.isInTransaction(tabUid),
+         isOpen: () => this._connections.isScriptOpen(tabUid),
          close: () => this._connections.closeTab(tabUid)
       });
    }
@@ -1352,6 +1353,8 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
 
       const lease = await this._connections.acquire(args);
       const connection = lease.connection;
+      // On a shared connection: only the server knows if a procedure left a transaction open
+      const canLeaveTransaction = args.autocommit && !!args.tabUid && !this._connections.scripts.has(args.tabUid) && !onlyReads(sql, 'mysql');
 
       try {
          // Statements of the script, to tell where it stopped if one fails
@@ -1486,6 +1489,14 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
 
             resultsArr.push(...resultSets);
          }
+         if (canLeaveTransaction) await this._connections.keepTransaction(args.tabUid, lease);
+      }
+      catch (err) {
+         if (canLeaveTransaction && await this._connections.keepTransaction(args.tabUid, lease)) {
+            this._connections.closeTab(args.tabUid);
+            throw withRollbackNote(err);
+         }
+         throw err;
       }
       finally {
          lease.release();

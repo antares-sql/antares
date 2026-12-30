@@ -15,7 +15,7 @@ import { AttachDatabasesCapability, CancelQueriesCapability, DatabaseClient, Dat
 import { errorMessage } from '../db/core/errorLocation';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
-import { endsTransaction, startsTransaction } from '../db/core/scriptTransactions';
+import { endsTransaction, startsTransaction, withRollbackNote } from '../db/core/scriptTransactions';
 import { attachedSchemaNames, attachFile, attachServer, checkAttachedName, isServerType, isSystemSchema, isSystemTable, serverCount, serverQuery } from '../db/engines/duckdb/DuckDBAttached';
 import { DuckDBConnections, DuckDBParams } from '../db/engines/duckdb/DuckDBConnections';
 import { dataFileSource } from '../db/engines/duckdb/DuckDBDataFiles';
@@ -1284,7 +1284,7 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
       }
       catch (err) {
          // Aborted by the error: nothing else could run on the connection
-         if (startsTransaction) await connection.run('ROLLBACK').catch((): null => null);
+         if (startsTransaction) await connection.run('ROLLBACK').then(() => withRollbackNote(err), (): null => null);
          throw err;
       }
       finally {

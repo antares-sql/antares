@@ -79,7 +79,7 @@ for (const engine of getTestEngines().filter(({ name }) => name !== 'firebird'))
       it('leaves nothing open when the script commits, or fails', async () => {
          await run('a', begin, insert(1), 'COMMIT');
          expect(client.hasOpenTransaction('a')).toBe(false);
-         await expect(run('a', begin, insert(2), 'SELECT * FROM it_missing_table')).rejects.toThrow();
+         await expect(run('a', begin, insert(2), 'SELECT * FROM it_missing_table')).rejects.toThrow(/rolled back/);
          expect(client.hasOpenTransaction('a')).toBe(false);
          await run('b', insert(3));
          expect(await saved()).toEqual([1, 3]);
@@ -91,6 +91,82 @@ for (const engine of getTestEngines().filter(({ name }) => name !== 'firebird'))
          expect(client.hasOpenTransaction('a')).toBe(true);
          await client.rollbackTab('a');
          expect(await saved()).toEqual([]);
+      });
+   });
+}
+
+/** Transactions that the text of the script doesn't tell */
+const hidden: Record<string, { name: string; start: string; end: string }[]> = {
+   mysql: [
+      { name: 'a procedure', start: 'CALL it_script_begin()', end: 'COMMIT' },
+      { name: 'an executable comment', start: '/*!40000 BEGIN */', end: 'COMMIT' },
+      { name: 'XA', start: 'XA START \'it_script\'', end: 'XA END \'it_script\'; XA ROLLBACK \'it_script\'' },
+      { name: 'autocommit off', start: 'SET autocommit=0', end: 'COMMIT; SET autocommit=1' }
+   ],
+   mssql: [
+      { name: 'implicit transactions', start: 'SET IMPLICIT_TRANSACTIONS ON', end: 'COMMIT; SET IMPLICIT_TRANSACTIONS OFF' },
+      { name: 'the ANSI defaults', start: 'SET ANSI_DEFAULTS ON', end: 'COMMIT; SET IMPLICIT_TRANSACTIONS OFF' }
+   ]
+};
+hidden.maria = hidden.mysql;
+
+for (const engine of getTestEngines().filter(({ name }) => hidden[name])) {
+   describe.sequential(`${engine.name} transactions not written in the scripts`, () => {
+      const table = `${engine.schema}.it_script_tx`;
+      const isMssql = engine.name === 'mssql';
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      let client: any;
+      const run = (tabUid: string, ...statements: string[]) =>
+         client.raw(statements.join(isMssql ? '\nGO\n' : ';\n'), { schema: engine.schema, autocommit: true, tabUid });
+      const insertOthers = async () => {
+         for (const id of [10, 11, 12, 13, 14, 15]) await run('b', `INSERT INTO ${table} VALUES (${id})`);
+      };
+      const saved = async () => {
+         await client.destroy();
+         client = await engine.connect();
+         return (await client.raw(`SELECT id FROM ${table} ORDER BY id`)).rows.map(({ id }: { id: number }) => Number(id));
+      };
+      const create = (body: string) => client.raw(`CREATE PROCEDURE ${engine.schema}.it_script_begin ${body}`, { schema: engine.schema, split: false });
+
+      beforeEach(async () => {
+         client = await engine.connect();
+         await client.raw(`DROP TABLE IF EXISTS ${table}`);
+         await client.raw(`DROP PROCEDURE IF EXISTS ${engine.schema}.it_script_begin`);
+         await client.raw(`CREATE TABLE ${table} (id INTEGER)`);
+         await create(isMssql ? 'AS BEGIN TRANSACTION' : '() BEGIN START TRANSACTION; END');
+      });
+
+      afterEach(async () => {
+         await client.raw(`DROP TABLE IF EXISTS ${table}`);
+         await client.raw(`DROP PROCEDURE IF EXISTS ${engine.schema}.it_script_begin`);
+         await client.destroy();
+      });
+
+      it.each(hidden[engine.name])('$name: the tab keeps it, and the changes of the others are saved', async ({ start, end }) => {
+         await run('a', start, `INSERT INTO ${table} VALUES (1)`);
+         expect(client.hasOpenTransaction('a')).toBe(true);
+         await insertOthers();
+         expect(client.hasOpenTransaction('b')).toBe(false);
+         await run('a', ...end.split('; '));
+         expect(client.hasOpenTransaction('a')).toBe(false);
+         expect((await saved()).filter((id: number) => id >= 10)).toEqual([10, 11, 12, 13, 14, 15]);
+      });
+
+      it.each(hidden[engine.name].filter(({ start }) => start.startsWith('SET')))('$name: the setting holds for the next queries', async ({ start }) => {
+         await run('a', start);
+         expect(client.hasOpenTransaction('a')).toBe(true);
+         await run('a', `INSERT INTO ${table} VALUES (1)`);
+         await client.rollbackTab('a');
+         expect(client.hasOpenTransaction('a')).toBe(false);
+         expect(await saved()).toEqual([]);
+      });
+
+      it('is undone, and told, when the script fails', async () => {
+         const script = isMssql ? ['EXEC it_script_begin'] : ['CALL it_script_begin()', `INSERT INTO ${table} VALUES (1)`, 'SELECT * FROM it_missing_table'];
+         await expect(run('a', ...script)).rejects.toThrow(/rolled back/);
+         expect(client.hasOpenTransaction('a')).toBe(false);
+         await insertOthers();
+         expect(await saved()).toEqual([10, 11, 12, 13, 14, 15]);
       });
    });
 }

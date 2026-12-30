@@ -11,7 +11,7 @@ import { batchRows } from '../db/core/batchRows';
 import { AttachDatabasesCapability, DatabaseClient, DbConfigCapability, ExplainCapability, RowsBatch, SchemaIdentityCapability, StreamRowsCapability, TableDdlCapability } from '../db/core/contracts';
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
-import { startsTransaction } from '../db/core/scriptTransactions';
+import { startsTransaction, withRollbackNote } from '../db/core/scriptTransactions';
 import { SQLiteConnections, SQLiteParams } from '../db/engines/sqlite/SQLiteConnections';
 import { SQLiteDdl } from '../db/engines/sqlite/SQLiteDdl';
 import { SQLiteDialect } from '../db/engines/sqlite/SQLiteDialect';
@@ -834,7 +834,7 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
                });
             })();
          }).catch(err => {
-            undoScript();
+            if (undoScript()) withRollbackNote(err);
             return failedStatement(query, statementIndex, statementCount, resultsArr, { client: 'sqlite', hints: sqliteErrorHints })(err);
          });
 

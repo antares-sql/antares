@@ -103,14 +103,16 @@ export class SQLiteConnections {
 
    /**
     * To call after an error: the handle is also the one of the app, so a transaction that the script started can't stay
-    * open, nor the settings that it would have given back at its end
+    * open, nor the settings that it would have given back at its end. Tells whether a transaction was undone
     */
-   beforeScript (connection: sqlite.Database): () => void {
-      if (connection.inTransaction) return () => undefined; // The user's one, or of the tab
+   beforeScript (connection: sqlite.Database): () => boolean {
+      if (connection.inTransaction) return () => false; // The user's one, or of the tab
       const settings = ['foreign_keys', 'legacy_alter_table'].map(name => [name, connection.pragma(name, { simple: true })]);
       return () => {
-         if (connection.inTransaction) connection.prepare('ROLLBACK').run();
+         const isUndone = connection.inTransaction;
+         if (isUndone) connection.prepare('ROLLBACK').run();
          for (const [name, value] of settings) connection.pragma(`${name} = ${value}`);
+         return isUndone;
       };
    }
 
