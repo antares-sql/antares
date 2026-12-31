@@ -22,6 +22,8 @@ interface SharedInstance {
    users: number;
    /** Database files attached to this one, by name */
    attached: Map<string, string>;
+   /** End of the last read of the triggers: see `readTriggers()` */
+   triggersRead: Promise<unknown>;
 }
 
 /**
@@ -66,7 +68,7 @@ async function openInstance (params: DuckDBParams): Promise<DuckDBInstance> {
          // eslint-disable-next-line camelcase
          duckdb.DuckDBInstance.create(databasePath, { access_mode: readonly ? 'READ_ONLY' : 'READ_WRITE' })
       );
-      shared = { instance, readonly: !!readonly, users: 0, attached: new Map() };
+      shared = { instance, readonly: !!readonly, users: 0, attached: new Map(), triggersRead: Promise.resolve() };
       instances.set(key, shared);
    }
 
@@ -173,6 +175,20 @@ export class DuckDBConnections {
    private _useSql (name: string) {
       const { catalog, schema } = this._dialect.schemaRef(name);
       return `USE ${this._dialect.quoteIdentifier(catalog)}.${this._dialect.quoteIdentifier(schema)}`;
+   }
+
+   /**
+    * Runs a query on duckdb_triggers(), one at a time for all the connections to the same database. To write the text of
+    * a trigger with VALUES, DuckDB changes for a moment its definition, that is shared: another query that reads the
+    * triggers meanwhile, even only their names, gets a wrong text.
+    */
+   async readTriggers<T> (read: () => Promise<T>): Promise<T> {
+      const shared = this._instance && instances.get(instanceKey(this._params));
+      if (!shared) return read();
+
+      const result = shared.triggersRead.then(read);
+      shared.triggersRead = result.catch((): null => null);
+      return result;
    }
 
    /** Refuses a file open for writing by another connection: only one can open it, unless they all only read */

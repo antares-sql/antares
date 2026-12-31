@@ -367,6 +367,29 @@ describe.runIf(getTestEngines().some(engine => engine.name === 'duckdb'))('duckd
       });
    });
 
+   it('reads the triggers as they are while another connection reads them', async () => {
+      const COUNT = 200;
+      const other = await connect(false, 'it-triggers');
+      try {
+         await client.createSchema({ name: 'many_triggers' });
+         await client.raw('CREATE TABLE many_triggers.log (id INTEGER)', { split: false });
+         await client.raw('CREATE TABLE many_triggers.t (id INTEGER)', { split: false });
+         for (let i = 0; i < COUNT; i++)
+            await client.raw(`CREATE TRIGGER tr${i} AFTER INSERT ON many_triggers.t FOR EACH STATEMENT INSERT INTO many_triggers.log (id) VALUES (60)`, { split: false });
+
+         const texts = new Set<string>();
+         for (let i = 0; i < 250; i++) {
+            const reads = await Promise.all([client, other, client, other, client, other].map(reader => reader.getTriggers('many_triggers')));
+            for (const { sql } of reads.flat()) texts.add(sql);
+         }
+         expect([...texts]).toEqual(['FOR EACH STATEMENT INSERT INTO many_triggers.log (id) (VALUES (60))']);
+      }
+      finally {
+         await other.destroy();
+         await client.dropSchema({ database: 'many_triggers' });
+      }
+   });
+
    it('reads nested values as text that gives back the same value when written', async () => {
       const values = {
          list: '[\'it\'\'s\', \'a, b\', \'q"x\', \'back\\slash\', NULL, \'NULL\', \'\', \' sp \', \'[x]\', \'new\nline\']',

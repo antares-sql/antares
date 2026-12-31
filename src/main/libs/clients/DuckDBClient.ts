@@ -107,13 +107,15 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
     */
    async catalogRows<T> (sql: string): Promise<T[]> {
       const hasAttached = this._attached.length > 0;
+      const run = async () => (await this.raw<antares.QueryResult<T>>(sql)).rows;
+      const read = () => sql.includes('duckdb_triggers()') ? this._connections.readTriggers(run) : run();
       try {
-         return (await this.raw<antares.QueryResult<T>>(sql)).rows;
+         return await read();
       }
       catch (err) {
          if (!hasAttached) throw err;
          await this._detachUnreachable();
-         return (await this.raw<antares.QueryResult<T>>(sql)).rows;
+         return await read();
       }
    }
 
