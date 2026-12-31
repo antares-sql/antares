@@ -159,7 +159,7 @@
          <template #header>
             <div class="d-flex">
                <BaseIcon
-                  icon-name="server+minus"
+                  icon-name="trash"
                   class="mr-1"
                   :size="24"
                /> {{ t('connection.deleteConnection') }}

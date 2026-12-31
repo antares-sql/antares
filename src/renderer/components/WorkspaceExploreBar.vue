@@ -66,7 +66,7 @@
                            @click="isNewDatabaseModal = true"
                         >
                            <BaseIcon
-                              icon-name="database+plus"
+                              icon-name="server+plus"
                               :size="18"
                               class="mr-1"
                            />

@@ -118,7 +118,7 @@
             <div class="d-flex">
                <BaseIcon
                   class="mr-1"
-                  :icon-name="contextConnection.isFolder ? 'folder+minus' : 'server+minus'"
+                  icon-name="trash"
                   :size="24"
                /> {{ t(contextConnection.isFolder ? 'application.deleteFolder' : 'connection.deleteConnection') }}
             </div>

@@ -11,7 +11,7 @@
                <div class="modal-title h6">
                   <div class="d-flex">
                      <BaseIcon
-                        icon-name="database+plus"
+                        icon-name="server+plus"
                         class="mr-1"
                         :size="24"
                      />
