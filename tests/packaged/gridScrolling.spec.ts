@@ -209,6 +209,53 @@ test('the arrows go back to the selection scrolled away', async () => {
    await expect(page.locator('.workspace-query-results .td.selected >> visible=true')).toHaveText('name 6');
 });
 
+test('the arrows never leave the selected cell under the header or the row numbers', async () => {
+   const seed = await invoke(page, 'raw-query', {
+      uid: UID,
+      schema: 'main',
+      query: `CREATE TABLE "wide" AS WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 200)
+         SELECT ${Array.from({ length: 15 }, (_, c) => `'cell ' || i || ' ${c}' AS "a_long_column_${c}"`).join(', ')} FROM n`
+   });
+   expect(seed.status, JSON.stringify(seed.response)).toBe('success');
+   await openTable('wide');
+
+   /** Pixels of the selected cell out of sight on each side: covered, or out of the grid */
+   const hidden = () => page.locator('.workspace-query-results .vscroll >> visible=true').evaluate(grid => {
+      const cell = grid.querySelector('.td.selected').getBoundingClientRect();
+      const area = grid.getBoundingClientRect();
+      const top = grid.querySelector('.th:not(.row-number)').getBoundingClientRect().bottom;
+      const left = grid.querySelector('.th.row-number')?.getBoundingClientRect().right ?? area.left;
+      return [top - cell.top, cell.bottom - area.top - grid.clientHeight, left - cell.left, cell.right - area.left - grid.clientWidth]
+         .map(pixels => Math.max(0, Math.round(pixels)));
+   });
+
+   try {
+      for (const isOn of [false, true]) {
+         await withStores(page, (stores, isOn) => {
+            stores.get('settings').changeShowColumnTypes(isOn);
+            stores.get('settings').changeShowRowNumbers(isOn);
+         }, isOn);
+         await scrollToRow(0);
+         await page.locator('.workspace-query-results .tbody .cell-content >> visible=true').getByText('cell 3 0', { exact: true }).click();
+
+         for (const [key, times] of [['ArrowDown', 40], ['ArrowUp', 35], ['ArrowRight', 14], ['ArrowLeft', 14]] as const) {
+            for (let i = 0; i < times; i++) {
+               await page.keyboard.press(key);
+               await page.waitForTimeout(20);
+               expect(await hidden(), `${key} ${i + 1}, types and row numbers ${isOn}`).toEqual([0, 0, 0, 0]);
+            }
+         }
+         await expect(page.locator('.workspace-query-results .td.selected >> visible=true')).toHaveText('cell 8 0');
+      }
+   }
+   finally {
+      await withStores(page, stores => {
+         stores.get('settings').changeShowColumnTypes(false);
+         stores.get('settings').changeShowRowNumbers(false);
+      });
+   }
+});
+
 test('a cell being edited keeps its text when scrolled out of sight', async () => {
    await cell(5).dblclick();
    await page.locator('.editable-field').fill('changed');

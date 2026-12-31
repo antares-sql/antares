@@ -1357,24 +1357,33 @@ const revealSelectedCell = async () => {
    scrollToCell(selectedCellElement());
 };
 
+/** How much to scroll for `start`-`end` to be between `from` and `to`: from its start, if it's longer */
+const scrollNeeded = (start: number, end: number, from: number, to: number) => {
+   if (start < from) return start - from;
+   return end > to ? Math.min(end - to, start - from) : 0;
+};
+
 const scrollToCell = (el: HTMLElement) => {
    if (!el) return;
-   const visYMin = scrollElement.value.scrollTop;
-   const visYMax = scrollElement.value.scrollTop + scrollElement.value.clientHeight - el.clientHeight;
-   const visXMin = scrollElement.value.scrollLeft;
-   const visXMax = scrollElement.value.scrollLeft + scrollElement.value.clientWidth - el.clientWidth;
+   const grid = scrollElement.value;
+   const cell = el.getBoundingClientRect();
+   const area = grid.getBoundingClientRect();
+   const top = area.top + grid.clientTop;
+   let left = area.left + grid.clientLeft;
+   let right = left + grid.clientWidth;
 
-   if (el.offsetTop < visYMin)
-      scrollElement.value.scrollTop = el.offsetTop;
+   // The titles and the row numbers stay in place over the cells
+   const titles = grid.querySelector('.data-grid .thead .th')?.getBoundingClientRect();
+   const rowNumbers = grid.querySelector('.data-grid .th.row-number')?.getBoundingClientRect();
+   if (rowNumbers) {
+      if (document.documentElement.dir === 'rtl') right = rowNumbers.left;
+      else left = rowNumbers.right;
+   }
 
-   else if (el.offsetTop >= visYMax)
-      scrollElement.value.scrollTop = el.offsetTop - scrollElement.value.clientHeight + el.clientHeight;
-
-   if (el.offsetLeft < visXMin)
-      scrollElement.value.scrollLeft = el.offsetLeft;
-
-   else if (el.offsetLeft >= visXMax)
-      scrollElement.value.scrollLeft = el.offsetLeft - scrollElement.value.clientWidth + el.clientWidth;
+   grid.scrollBy(
+      scrollNeeded(cell.left, cell.right, left, right),
+      scrollNeeded(cell.top, cell.bottom, titles?.bottom ?? top, top + grid.clientHeight)
+   );
 };
 
 defineExpose({
