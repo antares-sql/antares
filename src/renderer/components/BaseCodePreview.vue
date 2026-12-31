@@ -33,11 +33,15 @@ const lines = computed(() => highlightSql(props.code.replace(/\s+$/, ''), props.
 </script>
 
 <style lang="scss" scoped>
-// SQL shown as in the code editor: its colors and font, a gutter with the line numbers
+// SQL shown as in the code editor: its colors and font, a gutter with the line numbers.
+// Left-to-right in every language, as the editor
+/*! rtl:begin:ignore */
 .code-preview {
   --gutter-width: 2.4em;
   overflow: auto;
   padding: 0.3rem 0;
+  direction: ltr;
+  text-align: left;
 
   // The gutter color runs over the padding too
   &.with-gutter {
@@ -72,4 +76,5 @@ const lines = computed(() => highlightSql(props.code.replace(/\s+$/, ''), props.
   word-break: break-word;
   user-select: text;
 }
+/*! rtl:end:ignore */
 </style>

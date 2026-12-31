@@ -4,7 +4,7 @@
       class="workspace-table-columns"
       role="dialog"
       :aria-label="t('database.columnsVisibility')"
-      :style="{ left: `${left}px` }"
+      :style="{ insetInlineStart: `${start}px` }"
       @keydown.esc="onEscape"
    >
       <input
@@ -77,7 +77,8 @@ const props = defineProps({
    id: String,
    fields: Array as Prop<TableField[]>,
    /** Distance from the left edge of the anchor, to open under the toggle */
-   left: { type: Number, default: 0 }
+   /** Distance from the side where the lines start (the right one in RTL) */
+   start: { type: Number, default: 0 }
 });
 
 const hidden = defineModel<string[]>({ required: true });

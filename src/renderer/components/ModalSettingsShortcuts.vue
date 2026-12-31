@@ -45,8 +45,7 @@
                      {{ t(shortcutEvents[shortcut.event].i18n, {param: shortcutEvents[shortcut.event].i18nParam}) }}
                   </div>
                   <div
-                     class="td py-1"
-                     style="border-right: 0;"
+                     class="td py-1 shortcut-keys"
                      v-html="parseKeys(shortcut.keys)"
                   />
                   <div class="td py-1 pr-2">
@@ -327,6 +326,10 @@ const deleteShortcut = () => {
       .td {
         border-right: 3px solid;
         border-bottom: 3px solid;
+
+        &.shortcut-keys {
+          border-right: 0;
+        }
       }
 
       &:hover {

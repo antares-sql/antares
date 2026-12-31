@@ -463,12 +463,6 @@ option:checked {
   }
 }
 
-/*! rtl:begin:ignore */
-[dir="rtl"] .modal .modal-header > .btn-clear {
-  margin-inline-end: $unit-1;
-}
-/*! rtl:end:ignore */
-
 #wrapper:not(.no-blur) {
   .modal-overlay {
     backdrop-filter: blur(4px);
@@ -798,7 +792,6 @@ button.file-uploader {
 // Icons have some empty space around the drawing (2 to 5px of 24): added to the padding, the label looked
 // pushed to the right. Taken back on average, so both sides look the same
 .connection-panel .panel-footer .btn:has(> .antares-icon:first-child) {
-  padding-right: $control-padding-x; // both sides, or RTL would reset the other one
   padding-left: calc(#{$control-padding-x} - 0.15rem);
 }
 

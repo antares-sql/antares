@@ -14,22 +14,9 @@ const parsedContributors = contributors.reduce((acc, c) => {
 }, []).join(',');
 
 const isDevMode = process.env.NODE_ENV !== 'production';
-// Right-to-left languages: adds [dir="rtl"] overrides that mirror the direction-dependent declarations
-// (margins, paddings, positions, floats, text alignment...); the left-to-right CSS stays unchanged.
-// The prefix is wrapped in :where() so an override has the specificity of the rule it mirrors
-// and doesn't beat rules that win over that one in LTR (e.g. `[dir="rtl"] ul` over `.tab`).
 const rtlCssLoader = {
    loader: 'postcss-loader',
-   options: {
-      postcssOptions: {
-         plugins: [require('postcss-rtlcss')({
-            mode: require('postcss-rtlcss/options').Mode.override,
-            prefixSelectorTransformer: (prefix, selector) => /^(html|:root)(?=\W|$)/.test(selector)
-               ? undefined // Default handling: html[dir="rtl"]
-               : `:where(${prefix}) ${selector}`
-         })]
-      }
-   }
+   options: { postcssOptions: { plugins: [require('./scripts/rtlCss')()] } }
 };
 
 const whiteListedModules = ['.bin'];

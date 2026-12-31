@@ -169,7 +169,7 @@
             ref="columnsPopover"
             v-model="hiddenColumns"
             :fields="knownFields"
-            :left="columnsPopoverLeft"
+            :start="columnsPopoverStart"
             @close="closeColumnsPopover"
          />
       </div>
@@ -402,7 +402,7 @@ const focusFilterRow: Ref<number> = ref(null);
 /** Column visibility popover, opened under its toggle */
 const columnsPopup = useAnchoredPopover('table-columns');
 const { id: columnsPopoverId, isOpen: isColumnsOpen, popover: columnsPopover } = columnsPopup;
-const columnsPopoverLeft = ref(0);
+const columnsPopoverStart = ref(0);
 const popoverAnchor: Ref<HTMLDivElement> = ref(null);
 /** Names of the hidden columns */
 const hiddenColumns: Ref<string[]> = ref([]);
@@ -716,8 +716,11 @@ const toggleColumnsPopover = () => {
    if (toggle && popoverAnchor.value) {
       const anchorRect = popoverAnchor.value.getBoundingClientRect();
       const popoverWidth = 320;
-      const left = toggle.getBoundingClientRect().left - anchorRect.left;
-      columnsPopoverLeft.value = Math.max(0, Math.min(left, anchorRect.width - popoverWidth));
+      const toggleRect = toggle.getBoundingClientRect();
+      const start = document.documentElement.dir === 'rtl'
+         ? anchorRect.right - toggleRect.right
+         : toggleRect.left - anchorRect.left;
+      columnsPopoverStart.value = Math.max(0, Math.min(start, anchorRect.width - popoverWidth));
    }
    columnsPopup.open();
 };

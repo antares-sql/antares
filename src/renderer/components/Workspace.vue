@@ -1004,8 +1004,8 @@ const addWheelEvent = (group: TabGroup) => {
    bar.addEventListener('wheel', (e: WheelEvent) => {
       if (e.deltaX !== 0) return; // If trackpad horizontal scroll
 
-      if (e.deltaY > 0) bar.scrollLeft += 50;
-      else bar.scrollLeft -= 50;
+      const step = e.deltaY > 0 ? 50 : -50;
+      bar.scrollLeft += isRtl() ? -step : step; // Negative in RTL, where the tabs go on to the left
    });
    wheelBars.add(bar);
 };
@@ -1331,6 +1331,15 @@ body.is-resizing-tab-groups {
   }
 }
 
+/*! rtl:begin:ignore */
+@keyframes tab-name-cut {
+  from,
+  to {
+    mask-image: linear-gradient(var(--name-cut-to), #000 calc(100% - 2 * var(--name-fade)), transparent calc(100% - var(--name-fade)));
+  }
+}
+/*! rtl:end:ignore */
+
 // The tabs shrink as they grow in number, down to a minimum width: only then the bar scrolls.
 // The room of the close button goes first, then the name is cut and the number stays. On hover the button
 // comes back and takes the room of the number, if there isn't enough for both
@@ -1387,6 +1396,21 @@ body.is-resizing-tab-groups {
       &:dir(rtl) {
         /*! rtl:ignore */
         mask-image: linear-gradient(to left, #000 calc(100% - var(--name-fade)), transparent);
+      }
+
+      // A name written the other way ends next to the icon: it fades over the gap of the icon,
+      // and the empty space stays on the side of the close button
+      :root[dir="rtl"] &:dir(ltr),
+      :root[dir="ltr"] &:dir(rtl) {
+        margin-inline: var(--name-fade) calc(-1 * var(--name-fade));
+        // Only for a cut name (without overflow the timeline is inactive): it ends before the gap of the icon
+        --name-cut-to: to right;
+        animation: tab-name-cut linear both;
+        animation-timeline: scroll(self inline);
+      }
+
+      :root[dir="ltr"] &:dir(rtl) {
+        --name-cut-to: to left;
       }
     }
 

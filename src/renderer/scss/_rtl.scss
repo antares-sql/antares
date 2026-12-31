@@ -1,6 +1,6 @@
 /*
  * Right-to-left languages (Arabic, Hebrew): App.vue sets dir="rtl" on <html> and postcss-rtlcss
- * (webpack.renderer.config.js) mirrors every direction-dependent declaration with [dir="rtl"] overrides.
+ * (webpack.renderer.config.js) mirrors every direction-dependent declaration in a [dir="rtl"] rule.
  * Here only what the automatic mirroring can't know: exceptions are excluded from it.
  */
 
@@ -29,8 +29,20 @@
     unicode-bidi: isolate;
   }
 
-  .cm-editor {
+  .cm-editor,
+  .console-log-sql {
     text-align: left;
+  }
+
+  .console-log-sql,
+  .history-sql {
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
+
+  // One line of a list: next to its time, cut at the end of the query
+  .history-sql {
+    text-align: right;
   }
 }
 /*! rtl:end:ignore */
