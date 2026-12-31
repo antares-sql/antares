@@ -205,7 +205,7 @@ option:checked {
   .column-resizable {
     overflow: hidden;
 
-    > .table-column-title {
+    .table-column-title {
       display: flex;
       align-items: center;
 
@@ -240,6 +240,16 @@ option:checked {
         width: calc(18px + 0.2rem);
         margin: 0;
       }
+    }
+
+    // Setting "Column types"
+    .table-column-type {
+      overflow: hidden;
+      font-size: 0.6rem;
+      font-weight: 400;
+      line-height: 1.2;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
   }
 }

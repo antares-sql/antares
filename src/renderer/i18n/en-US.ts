@@ -1149,6 +1149,8 @@ export const enUS = {
       showRowNumbers: 'Row numbers',
       showRowNumbersHint: 'Shows the number of each row in a first column.',
       rowNumber: 'Row number',
+      showColumnTypes: 'Column types',
+      showColumnTypesHint: 'Shows the type of each column under its name.',
       dataTypeColors: 'Colors by data type',
       dataTypeColorsHint: 'Strings, numbers, dates... each in its own color. NULL stays recognizable.',
       numberAlignment: 'Numbers alignment',

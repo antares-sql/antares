@@ -79,6 +79,7 @@ export const PORTABLE_SETTINGS = [
    'dataTypeColors',
    'confirmRowEdits',
    'showRowNumbers',
+   'showColumnTypes',
    'numberAlignment',
    'queryResultsLimit',
    'queryHistorySize',

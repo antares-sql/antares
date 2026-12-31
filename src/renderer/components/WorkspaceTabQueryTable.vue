@@ -115,29 +115,38 @@
                      >
                         <div
                            v-button
-                           class="table-column-title"
+                           class="table-column-header"
                            @click="sort(field)"
                            @contextmenu.prevent="openHeaderContext($event, field)"
                         >
-                           <div
-                              v-if="columnKeyTypes(field).length"
-                              class="table-column-key mr-1"
-                           >
-                              <TableKeys :field="field" />
+                           <div class="table-column-title">
+                              <div
+                                 v-if="columnKeyTypes(field).length"
+                                 class="table-column-key mr-1"
+                              >
+                                 <TableKeys :field="field" />
+                              </div>
+                              <span class="table-column-name">{{ field.alias || field.name }}</span>
+                              <BaseIcon
+                                 v-if="isSortedBy(field)"
+                                 :icon-name="currentSort[resultsetIndex].dir === 'asc' ? 'sort-asc' : 'sort-desc'"
+                                 :size="18"
+                                 class="sort-icon ml-1"
+                              />
+                              <BaseIcon
+                                 v-else
+                                 icon-name="minus"
+                                 :size="18"
+                                 class="sort-icon d-invisible"
+                              />
                            </div>
-                           <span class="table-column-name">{{ field.alias || field.name }}</span>
-                           <BaseIcon
-                              v-if="isSortedBy(field)"
-                              :icon-name="currentSort[resultsetIndex].dir === 'asc' ? 'sort-asc' : 'sort-desc'"
-                              :size="18"
-                              class="sort-icon ml-1"
-                           />
-                           <BaseIcon
-                              v-else
-                              icon-name="minus"
-                              :size="18"
-                              class="sort-icon d-invisible"
-                           />
+                           <div
+                              v-if="showColumnTypes && field.type"
+                              class="table-column-type"
+                              :class="dataTypeColors ? columnTypeClass(field.type) : ''"
+                           >
+                              {{ cutText(field.type, 30) }}
+                           </div>
                         </div>
                      </div>
                      <button
@@ -294,6 +303,7 @@ import WorkspaceTabQueryTableRow from '@/components/WorkspaceTabQueryTableRow.vu
 import TableKeys from '@/components/WorkspaceTabTableKeys.vue';
 import { useColumnWidths } from '@/composables/useColumnWidths';
 import { useFillHeight } from '@/composables/useFillHeight';
+import { useFilters } from '@/composables/useFilters';
 import { RowsExportFormat, RowsExportOptions } from '@/composables/useRowsExport';
 import { isGridKey } from '@/libs/a11y/gridKeys';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
@@ -301,6 +311,7 @@ import { autoIncrementColumns, generatedColumns } from '@/libs/autoIncrement';
 import { cellText } from '@/libs/cellText';
 import { fieldForKey } from '@/libs/charts/chartFields';
 import { columnKeyLines, columnKeyTypes } from '@/libs/columnKeys';
+import { columnTypeClass } from '@/libs/columnType';
 import { canCopyValues, columnValues, ColumnValuesFormat } from '@/libs/columnValues';
 import { copyItem, copyText } from '@/libs/copyText';
 import { shownResultSets } from '@/libs/resultSets';
@@ -314,13 +325,14 @@ import { useWorkspacesStore } from '@/stores/workspaces';
 import { ExportChoice, exportedNames, ExportFormat, exportRows, ExportTotal, formatRows, isLargeExport, withNames } from '../libs/exportRows';
 
 const { t } = useI18n();
+const { cutText } = useFilters();
 
 const settingsStore = useSettingsStore();
 const workspacesStore = useWorkspacesStore();
 const { getWorkspace, newTab } = workspacesStore;
 const { addNotification } = useNotificationsStore();
 
-const { dataTabLimit, defaultCopyType, csvOptions, dataTypeColors, showRowNumbers, numberAlignment, confirmRowEdits } = storeToRefs(settingsStore);
+const { dataTabLimit, defaultCopyType, csvOptions, dataTypeColors, showRowNumbers, showColumnTypes, numberAlignment, confirmRowEdits } = storeToRefs(settingsStore);
 
 const props = defineProps({
    results: Array as Prop<QueryResult[]>,
@@ -592,7 +604,8 @@ const { columnWidths, setColumnWidth, fitColumn, fitNewResults } = useColumnWidt
       const key = fieldsObj.value[keys[index]] === field ? keys[index] : keys.find(key => fieldsObj.value[key] === field);
       return key ? row => cellText(row[key], field) : null;
    },
-   hidden: hiddenSet
+   hidden: hiddenSet,
+   titleContent: showColumnTypes
 });
 
 const { refresh: resizeResults } = useFillHeight(tableWrapper, height => {

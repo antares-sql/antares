@@ -14,6 +14,8 @@ interface ColumnWidthsOptions<Column, Row> {
    cellReader: (column: Column, index: number) => ((row: Row) => string) | null;
    /** Names of the hidden columns */
    hidden?: Ref<Set<string>>;
+   /** Something else drawn in the titles: when it changes, the columns the user never resized are measured again */
+   titleContent?: Ref<unknown>;
    /** Widest a column gets on its own. The last one, that can take the room left, stops at MAX_AUTO_WIDTH */
    maxAutoWidth?: number;
 }
@@ -24,7 +26,7 @@ interface ColumnWidthsOptions<Column, Row> {
  * new rows of the same columns (refresh, page, order) can only widen the ones the user never resized.
  */
 export function useColumnWidths<Column, Row> ({
-   table, wrapper, columns, rows, columnId, cellReader, hidden, maxAutoWidth = MAX_AUTO_WIDTH
+   table, wrapper, columns, rows, columnId, cellReader, hidden, titleContent, maxAutoWidth = MAX_AUTO_WIDTH
 }: ColumnWidthsOptions<Column, Row>) {
    /** By position; missing until the column is measured (hidden columns and grids can't be) */
    const columnWidths: Ref<number[]> = ref([]);
@@ -115,6 +117,11 @@ export function useColumnWidths<Column, Row> ({
    watch([rows, columns], measure, { flush: 'post' });
    watch(() => hidden?.value, () => {
       mayWiden = true; // The marker of the hidden columns takes room in the titles
+      measure();
+   }, { flush: 'post' });
+
+   watch(() => titleContent?.value, () => {
+      columnWidths.value = columnWidths.value.map((width, index) => chosen.value.has(index) ? width : undefined);
       measure();
    }, { flush: 'post' });
 

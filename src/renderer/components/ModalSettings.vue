@@ -267,6 +267,22 @@
                                  <div class="form-group column col-12">
                                     <div class="col-5 col-sm-12">
                                        <label class="form-label">
+                                          {{ t('application.showColumnTypes') }}
+                                       </label>
+                                    </div>
+                                    <div class="col-3 col-sm-12">
+                                       <label class="form-switch d-inline-block" @click.prevent="changeShowColumnTypes(!showColumnTypes)">
+                                          <input type="checkbox" :checked="showColumnTypes">
+                                          <i class="form-icon" />
+                                       </label>
+                                    </div>
+                                    <div class="col-4 col-sm-12 px-2 p-vcentered">
+                                       <small class="d-block text-gray settings-hint">{{ t('application.showColumnTypesHint') }}</small>
+                                    </div>
+                                 </div>
+                                 <div class="form-group column col-12">
+                                    <div class="col-5 col-sm-12">
+                                       <label class="form-label">
                                           {{ t('application.dataTypeColors') }}
                                        </label>
                                     </div>
@@ -458,6 +474,7 @@ const {
    dataTypeColors,
    confirmRowEdits,
    showRowNumbers,
+   showColumnTypes,
    numberAlignment,
    restoreTabs
 } = storeToRefs(settingsStore);
@@ -474,6 +491,7 @@ const {
    changeDataTypeColors,
    changeConfirmRowEdits,
    changeShowRowNumbers,
+   changeShowColumnTypes,
    changeNumberAlignment
 } = settingsStore;
 const {

@@ -60,6 +60,8 @@ export const useSettingsStore = defineStore('settings', {
       confirmRowEdits: settingsStore.get('confirm_row_edits', true) as boolean,
       /** Results grids show the number of each row in a first column */
       showRowNumbers: settingsStore.get('show_row_numbers', false) as boolean,
+      /** Results grids show the type of each column under its name */
+      showColumnTypes: settingsStore.get('show_column_types', false) as boolean,
       /** Alignment of the values of numeric columns in the results grids */
       numberAlignment: (isNumberAlignment(storedNumberAlignment) ? storedNumberAlignment : 'right') as NumberAlignment,
       /** Rows kept of each result of the query tabs (0 = all): a whole huge result exceeds the memory of the app */
@@ -138,6 +140,10 @@ export const useSettingsStore = defineStore('settings', {
       changeShowRowNumbers (enabled: boolean) {
          this.showRowNumbers = enabled;
          settingsStore.set('show_row_numbers', this.showRowNumbers);
+      },
+      changeShowColumnTypes (enabled: boolean) {
+         this.showColumnTypes = enabled;
+         settingsStore.set('show_column_types', this.showColumnTypes);
       },
       changeNumberAlignment (val: NumberAlignment) {
          this.numberAlignment = isNumberAlignment(val) ? val : 'right';
@@ -317,6 +323,7 @@ export const useSettingsStore = defineStore('settings', {
             dataTypeColors: this.changeDataTypeColors,
             confirmRowEdits: this.changeConfirmRowEdits,
             showRowNumbers: this.changeShowRowNumbers,
+            showColumnTypes: this.changeShowColumnTypes,
             numberAlignment: this.changeNumberAlignment,
             queryResultsLimit: this.changeQueryResultsLimit,
             queryHistorySize: this.changeQueryHistorySize,

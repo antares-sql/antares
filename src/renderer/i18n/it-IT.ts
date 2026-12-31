@@ -1134,6 +1134,8 @@ export const itIT = {
       showRowNumbers: 'Numeri di riga',
       showRowNumbersHint: 'Mostra il numero di ogni riga in una prima colonna.',
       rowNumber: 'Numero di riga',
+      showColumnTypes: 'Tipi delle colonne',
+      showColumnTypesHint: 'Mostra il tipo di ogni colonna sotto al suo nome.',
       dataTypeColors: 'Colori per tipo di dato',
       dataTypeColorsHint: 'Testi, numeri, date... ognuno col suo colore. NULL resta riconoscibile.',
       numberAlignment: 'Allineamento numeri',
