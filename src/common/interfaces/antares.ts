@@ -95,6 +95,8 @@ export interface ConnectionParams {
    key?: string;
    ca?: string;
    connString?: string;
+   /** `database` was chosen after connecting: it wins over the one of the connection string */
+   isDatabaseSwitched?: boolean;
    untrustedConnection: boolean;
    ciphers?: string;
    ssh: boolean;

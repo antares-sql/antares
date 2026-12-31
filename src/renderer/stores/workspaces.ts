@@ -733,7 +733,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
       },
       async switchConnection (connection: ConnectionParams & { connString?: string }) {
          await Connection.disconnect(connection.uid);
-         return this.connectWorkspace(connection, { mode: 'switch' });
+         return this.connectWorkspace({ ...connection, isDatabaseSwitched: true }, { mode: 'switch' });
       },
       addWorkspace (uid: string) {
          const workspace: Workspace = {

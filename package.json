@@ -212,6 +212,7 @@
     "mysql2": "~3.23.4",
     "node-firebird": "~2.21.0",
     "pg": "~8.23.1",
+    "pg-connection-string": "~2.14.1",
     "pg-copy-streams": "~7.0.0",
     "pg-query-stream": "~4.17.1",
     "pgsql-ast-parser": "~7.2.1",

@@ -37,6 +37,8 @@ export interface ClientConnectionParams {
    /** Loads table sizes in getStructure() (MySQL/MariaDB) */
    showTableSize: boolean;
    connectionString?: string;
+   /** `database` wins over the one of the connection string */
+   isDatabaseSwitched?: boolean;
    database: string;
    schema: string;
    databasePath: string;
@@ -72,6 +74,7 @@ export function buildClientParams (
       readonly: conn.readonly,
       showTableSize: !!conn.showTableSize,
       connectionString: conn.connString,
+      ...(conn.isDatabaseSwitched ? { isDatabaseSwitched: true } : {}),
       database: conn.database || '',
       schema: conn.schema || '',
       databasePath: conn.databasePath || '',

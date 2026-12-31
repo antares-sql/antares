@@ -1,6 +1,7 @@
 import SSHConfig from '@fabio286/ssh2-promise/lib/sshConfig';
 import * as antares from 'common/interfaces/antares';
 import * as pg from 'pg';
+import { parse } from 'pg-connection-string';
 import { ConnectionOptions } from 'tls';
 
 import { LostConnectionError, readableError, TCP_KEEPALIVE_DELAY_MS } from '../../core/connectionHealth';
@@ -14,6 +15,7 @@ export type PostgreSQLParams = pg.ClientConfig & {
    ssl?: ConnectionOptions;
    ssh?: SSHConfig;
    readonly: boolean;
+   isDatabaseSwitched?: boolean;
 };
 
 export type PostgreSQLConnection = pg.Client | pg.PoolClient;
@@ -75,6 +77,10 @@ export class PostgreSQLConnections {
          // The name the certificate is checked with, that can't be an address
          if (dbConfig.ssl) dbConfig.ssl = { ...dbConfig.ssl, servername: 'localhost' };
       }
+
+      // The driver gives the values of the string priority over the others, also over the database chosen later
+      if (dbConfig.connectionString && this._params.isDatabaseSwitched)
+         return { ...dbConfig, ...parse(dbConfig.connectionString) as unknown as pg.ClientConfig, connectionString: undefined as string, database: dbConfig.database };
 
       return dbConfig;
    }

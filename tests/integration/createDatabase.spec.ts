@@ -1,6 +1,7 @@
 /**
  * New database from the tools menu, against the real servers: created with any name, listed, and connected to.
  */
+import { getTestDatabases } from 'common/libs/testConnections';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { getTestEngines } from './helpers/engines';
@@ -31,6 +32,15 @@ for (const engine of getTestEngines().filter(e => e.customizations.databaseAdd))
 
          const other = await engine.connect({ overrides: { database: NAME } });
          const { rows } = await other.raw(engine.name === 'mssql' ? 'SELECT DB_NAME() AS name' : 'SELECT current_database() AS name');
+         await other.destroy();
+         expect(rows[0].name).toBe(NAME);
+      });
+
+      it.runIf(engine.name === 'pg')('is opened also with a connection string that has another database', async () => {
+         const { user, password, host, port } = getTestDatabases().pg;
+         const connectionString = `postgres://${user}:${password}@${host}:${port}/postgres`;
+         const other = await engine.connect({ overrides: { connectionString, database: NAME, isDatabaseSwitched: true } });
+         const { rows } = await other.raw('SELECT current_database() AS name');
          await other.destroy();
          expect(rows[0].name).toBe(NAME);
       });
