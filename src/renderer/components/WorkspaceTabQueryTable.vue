@@ -93,7 +93,7 @@
                      :class="{ 'is-numeric': isNumericType(field.type) }"
                      role="columnheader"
                      :aria-sort="ariaSort(field)"
-                     :title="`${field.alias || field.name}\n${field.type} ${fieldLength(field) ? `(${fieldLength(field)})` : ''}`"
+                     :title="headerTitle(field)"
                   >
                      <button
                         v-if="hiddenRuns.before[field.name]"
@@ -120,16 +120,10 @@
                            @contextmenu.prevent="openHeaderContext($event, field)"
                         >
                            <div
-                              v-if="field.key"
-                              class="table-column-key"
-                              :title="keyName(field.key)"
+                              v-if="columnKeyTypes(field).length"
+                              class="table-column-key mr-1"
                            >
-                              <BaseIcon
-                                 icon-name="key"
-                                 :size="14"
-                                 class="column-key c-help mr-1"
-                                 :class="`key-${field.key}`"
-                              />
+                              <TableKeys :field="field" />
                            </div>
                            <span class="table-column-name">{{ field.alias || field.name }}</span>
                            <BaseIcon
@@ -297,6 +291,7 @@ import TableChanges from '@/components/WorkspaceTabQueryTableChanges.vue';
 import TableContext from '@/components/WorkspaceTabQueryTableContext.vue';
 import HeaderContext from '@/components/WorkspaceTabQueryTableHeaderContext.vue';
 import WorkspaceTabQueryTableRow from '@/components/WorkspaceTabQueryTableRow.vue';
+import TableKeys from '@/components/WorkspaceTabTableKeys.vue';
 import { useColumnWidths } from '@/composables/useColumnWidths';
 import { useFillHeight } from '@/composables/useFillHeight';
 import { RowsExportFormat, RowsExportOptions } from '@/composables/useRowsExport';
@@ -305,6 +300,7 @@ import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { autoIncrementColumns, generatedColumns } from '@/libs/autoIncrement';
 import { cellText } from '@/libs/cellText';
 import { fieldForKey } from '@/libs/charts/chartFields';
+import { columnKeyLines, columnKeyTypes } from '@/libs/columnKeys';
 import { canCopyValues, columnValues, ColumnValuesFormat } from '@/libs/columnValues';
 import { copyItem, copyText } from '@/libs/copyText';
 import { shownResultSets } from '@/libs/resultSets';
@@ -531,19 +527,9 @@ const fieldLength = (field: TableField) => {
    return field.length;
 };
 
-const keyName = (key: string) => {
-   switch (key) {
-      case 'pri':
-         return 'PRIMARY';
-      case 'uni':
-         return 'UNIQUE';
-      case 'mul':
-         return 'INDEX';
-      case 'fk':
-         return 'REFERENCES';
-      default:
-         return 'UNKNOWN ' + key;
-   }
+const headerTitle = (field: TableField) => {
+   const length = fieldLength(field);
+   return [field.alias || field.name, `${field.type}${length ? ` (${length})` : ''}`, ...columnKeyLines(field)].join('\n');
 };
 
 const getTable = (index: number) => {

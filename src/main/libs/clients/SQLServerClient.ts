@@ -2,7 +2,7 @@ import * as antares from 'common/interfaces/antares';
 import { ExplainParams, QueryPlan } from 'common/interfaces/explain';
 import { parseSQLServerPlan } from 'common/libs/explain/sqlserver';
 import { removeOuterComments } from 'common/libs/sqlUtils';
-import { groupTableIndexes } from 'common/libs/tableIndexes';
+import { columnKeys, groupTableIndexes } from 'common/libs/tableIndexes';
 import sql = require('mssql');
 
 import { STREAM_BATCH_SIZE } from '../db/core/batchRows';
@@ -1007,21 +1007,19 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
       for (const ref of tables) {
          const columns = await this.getTableColumns(ref);
          const indexes = await this.getTableIndexes(ref);
-         keys = [...keys, ...await this.getKeyUsage(ref) as antares.QueryForeign[]];
+         const foreigns = await this.getKeyUsage(ref) as antares.QueryForeign[];
+         keys = [...keys, ...foreigns];
 
          fields = fields.map(field => {
             if (field.schema !== ref.schema || field.orgTable !== ref.table) return field;
 
             const detailed = columns.find(column => column.name === field.orgName);
-            // A column can be in several indexes: the strongest key wins
-            const types = indexes.filter(index => index.column === field.orgName).map(index => index.type);
-            const key = types.includes('PRIMARY') ? 'pri' : types.includes('UNIQUE') ? 'uni' : types.length ? 'mul' : undefined;
 
             if (detailed) {
                const length = detailed.numPrecision || detailed.charLength || detailed.datePrecision || null;
                field = { ...field, ...detailed, name: field.name, alias: field.alias, schema: field.schema, table: field.table, length };
             }
-            return key ? { ...field, key } : field;
+            return { ...field, ...columnKeys(field.orgName, indexes, foreigns) };
          });
       }
 

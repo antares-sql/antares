@@ -164,6 +164,20 @@ export interface TableInfos {
 
 export type TableOptions = Partial<TableInfos>;
 
+/** An index of the table of a result, in the columns that are part of it */
+export interface ColumnIndex {
+   name: string;
+   type: string;
+   fields: string[];
+}
+
+export interface ColumnForeign {
+   constraintName: string;
+   refSchema: string;
+   refTable: string;
+   refField: string;
+}
+
 export interface TableField {
    // eslint-disable-next-line camelcase
    _antares_id?: string;
@@ -209,7 +223,10 @@ export interface TableField {
    alias: string;
    tableAlias: string;
    orgTable: string;
-   key?: 'pri' | 'uni' | '';
+   key?: 'pri' | 'uni' | 'mul' | 'fk' | '';
+   /** Column of a result: the indexes of its table that have it, and the foreign keys it's part of */
+   indexes?: ColumnIndex[];
+   foreigns?: ColumnForeign[];
 }
 
 export interface TableIndex {
@@ -251,7 +268,7 @@ export interface TableForeign {
 export interface SchemaDiagramField {
    name: string;
    type: string;
-   key?: 'pri' | 'uni' | '';
+   key?: TableField['key'];
    nullable?: boolean;
 }
 

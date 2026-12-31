@@ -5,6 +5,7 @@ import { parseMySQLJsonPlan } from 'common/libs/explain/mysql';
 import { parseMySQLTreePlan } from 'common/libs/explain/mysqlTree';
 import { onlyReads } from 'common/libs/sqlStatementSummary';
 import { removeOuterComments } from 'common/libs/sqlUtils';
+import { columnKeys, TableIndexRow } from 'common/libs/tableIndexes';
 import * as mysql from 'mysql2/promise';
 
 import EncodingToCharset = require('../../../../node_modules/mysql2/lib/constants/encoding_charset.js');
@@ -1430,7 +1431,9 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
                            tableAlias: field.table,
                            orgTable: field.orgTable,
                            type: type.name,
-                           length: type.length
+                           length: type.length,
+                           indexes: undefined as antares.ColumnIndex[],
+                           foreigns: undefined as antares.ColumnForeign[]
                         };
                      }).filter(Boolean)
                      : [];
@@ -1452,16 +1455,18 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
 
                            // Column details
                            const columns = await this.getTableColumns(paramObj);
+                           const foreigns = await this.getKeyUsage(paramObj);
+                           keysArr = keysArr ? [...keysArr, ...foreigns] : foreigns;
+                           // It fails where the others find nothing (a temporary table, that only its connection sees)
+                           const indexRows = await this.getTableIndexes(paramObj).catch((): TableIndexRow[] => []);
                            remappedFields = remappedFields.map(field => {
                               const detailedField = columns.find(f => f.name === field.name);
-                              if (detailedField && field.orgTable === paramObj.table && field.schema === paramObj.schema)
-                                 field = { ...field, ...detailedField, ...(field.type === 'JSON' ? { type: 'JSON' } : {}) }; // A LONGTEXT in MariaDB
+                              if (detailedField && field.orgTable === paramObj.table && field.schema === paramObj.schema) {
+                                 const { indexes, foreigns: columnForeigns } = columnKeys(field.orgName, indexRows, foreigns);
+                                 field = { ...field, ...detailedField, ...(field.type === 'JSON' ? { type: 'JSON' } : {}), indexes, foreigns: columnForeigns }; // A LONGTEXT in MariaDB
+                              }
                               return field;
                            });
-
-                           // Key usage (foreign keys)
-                           const keyUsage = await this.getKeyUsage(paramObj);
-                           keysArr = keysArr ? [...keysArr, ...keyUsage] : keyUsage;
                         }
                      }
                   }

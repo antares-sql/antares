@@ -20,7 +20,7 @@
             v-for="field in shownFields"
             :key="field.name"
             class="form-checkbox workspace-table-columns-item"
-            :title="`${field.name} (${field.type})`"
+            :title="[`${field.name} (${field.type})`, ...columnKeyLines(field)].join('\n')"
          >
             <input
                type="checkbox"
@@ -28,13 +28,9 @@
                :disabled="!hiddenSet.has(field.name) && visibleCount === 1"
                @change="toggle(field.name)"
             ><i class="form-icon" />
-            <BaseIcon
-               v-if="field.key"
-               icon-name="key"
-               :size="14"
-               class="column-key mr-1"
-               :class="`key-${field.key}`"
-            />
+            <span v-if="columnKeyTypes(field).length" class="d-flex mr-1">
+               <TableKeys :field="field" />
+            </span>
             <span class="cut-text">{{ field.name }}</span>
             <small class="workspace-table-columns-type" :class="columnTypeClass(field.type)">{{ field.type }}</small>
          </label>
@@ -68,8 +64,9 @@ import { TableField } from 'common/interfaces/antares';
 import { computed, onMounted, Prop, Ref, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import BaseIcon from '@/components/BaseIcon.vue';
+import TableKeys from '@/components/WorkspaceTabTableKeys.vue';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
+import { columnKeyLines, columnKeyTypes } from '@/libs/columnKeys';
 import { columnTypeClass } from '@/libs/columnType';
 import { columnsToHideAll } from '@/libs/tableColumns';
 

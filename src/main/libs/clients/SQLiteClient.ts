@@ -5,6 +5,7 @@ import { AttachDatabaseParams, AttachedDatabase } from 'common/interfaces/attach
 import { ExplainParams, QueryPlan } from 'common/interfaces/explain';
 import { parseSQLitePlan, SQLitePlanRow } from 'common/libs/explain/sqlite';
 import { removeOuterComments } from 'common/libs/sqlUtils';
+import { columnKeys } from 'common/libs/tableIndexes';
 import * as fs from 'fs';
 
 import { batchRows } from '../db/core/batchRows';
@@ -799,26 +800,20 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
 
                      try {
                         const indexes = await this.getTableIndexes(paramObj);
+                        const foreigns = await this.getKeyUsage(paramObj) as unknown as antares.QueryForeign[];
+                        keysArr.push(...foreigns);
                         // Generated columns are read only in the results
                         const generated = (await this.getTableColumns(paramObj)).filter(column => column.generated);
 
                         remappedFields = remappedFields.map(field => {
-                           // A column can be in several indexes: the strongest key wins
-                           const types = indexes.filter(index => index.column === field.name).map(index => index.type);
                            if (field.table === paramObj.table && field.schema === paramObj.schema) {
                               const column = generated.find(c => c.name === field.orgName);
                               if (column) field = { ...field, generated: column.generated, generatedStorage: column.generatedStorage };
-                              if (types.length) {
-                                 const key = types.includes('PRIMARY') ? 'pri' : types.includes('UNIQUE') ? 'uni' : 'mul';
-                                 field = { ...field, key };
-                              }
+                              field = { ...field, ...columnKeys(field.orgName, indexes, foreigns) };
                            }
 
                            return field;
                         });
-
-                        // Key usage (foreign keys)
-                        keysArr.push(...await this.getKeyUsage(paramObj) as unknown as antares.QueryForeign[]);
                      }
                      catch (err) {
                         reject(err);

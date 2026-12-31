@@ -51,7 +51,7 @@
                <BaseIcon
                   class="d-inline-block c-help"
                   icon-name="key+arrow"
-                  :size="16"
+                  :size="14"
                />
             </div>
          </div>

@@ -3,6 +3,7 @@ import * as antares from 'common/interfaces/antares';
 import { ExplainParams, QueryPlan } from 'common/interfaces/explain';
 import { parseFirebirdPlan } from 'common/libs/explain/firebird';
 import { removeComments, removeOuterComments } from 'common/libs/sqlUtils';
+import { columnKeys } from 'common/libs/tableIndexes';
 import * as firebird from 'node-firebird';
 import * as path from 'path';
 
@@ -1216,32 +1217,17 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
 
                               try { // Column details
                                  const indexes = await this.getTableIndexes(paramObj);
+                                 const foreigns = await this.getKeyUsage(paramObj);
+                                 keysArr = keysArr ? [...keysArr, ...foreigns] : foreigns;
                                  // Computed columns are read only in the results
                                  const computed = (await this.getTableColumns(paramObj)).filter(column => column.generated);
                                  remappedFields = remappedFields.map(field => {
-                                    const column = field.orgTable === paramObj.table && computed.find(c => c.name === field.orgName);
+                                    if (field.orgTable !== paramObj.table) return field;
+
+                                    const column = computed.find(c => c.name === field.orgName);
                                     if (column) field = { ...field, generated: column.generated, generatedStorage: column.generatedStorage };
-                                    // A column can be in several indexes: the strongest key wins
-                                    const types = indexes.filter(i => i.column === field.name).map(i => i.type);
-                                    if (types.length) {
-                                       const key = types.includes('PRIMARY')
-                                          ? 'pri'
-                                          : types.includes('UNIQUE')
-                                             ? 'uni'
-                                             : types.includes('FOREIGN KEY') ? 'fk' : 'mul';
-                                       field = { ...field, key };
-                                    }
-
-                                    return field;
+                                    return { ...field, ...columnKeys(field.orgName, indexes, foreigns) };
                                  });
-                              }
-                              catch (err) {
-                                 reject(err);
-                              }
-
-                              try { // Key usage (foreign keys)
-                                 const response = await this.getKeyUsage(paramObj);
-                                 keysArr = keysArr ? [...keysArr, ...response] : response;
                               }
                               catch (err) {
                                  reject(err);

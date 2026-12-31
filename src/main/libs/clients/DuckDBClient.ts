@@ -7,6 +7,7 @@ import { ExplainParams, QueryPlan } from 'common/interfaces/explain';
 import { LoadExtensionParams, SavedExtension, ServerExtension } from 'common/interfaces/extensions';
 import { parseDuckDBPlan } from 'common/libs/explain/duckdb';
 import { removeComments, removeOuterComments } from 'common/libs/sqlUtils';
+import { columnKeys } from 'common/libs/tableIndexes';
 import { uidGen } from 'common/libs/uidGen';
 import { existsSync } from 'fs';
 
@@ -1175,11 +1176,7 @@ export class DuckDBClient extends BaseClient implements DatabaseClient, SchemasC
             const detailed = field.orgTable && columns.find(column => column.name === field.orgName);
             if (!detailed) return field;
 
-            // A column can be in several indexes: the strongest key wins
-            const types = indexes.filter(index => index.column === field.orgName).map(index => index.type);
-            const key = types.includes('PRIMARY') ? 'pri' : types.includes('UNIQUE') ? 'uni' : types.length ? 'mul' : undefined;
-
-            return { ...field, ...detailed, key, name: field.name, alias: field.alias, length: field.length };
+            return { ...field, ...detailed, ...columnKeys(field.orgName, indexes, keys), name: field.name, alias: field.alias, length: field.length };
          })
       };
    }

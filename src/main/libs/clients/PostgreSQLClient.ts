@@ -3,6 +3,7 @@ import { ExplainParams, QueryPlan } from 'common/interfaces/explain';
 import { parsePostgreSQLPlan } from 'common/libs/explain/postgresql';
 import { pgTypeIdentifier } from 'common/libs/pgIdentifiers';
 import { removeOuterComments } from 'common/libs/sqlUtils';
+import { columnKeys } from 'common/libs/tableIndexes';
 import { pgVersionFromNum } from 'common/libs/versionUtils';
 import * as pg from 'pg';
 import QueryStream = require('pg-query-stream');
@@ -1739,35 +1740,23 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
                               try { // Column details
                                  const columns = await this.getTableColumns(paramObj, false);
                                  const indexes = await this.getTableIndexes(paramObj);
+                                 const foreigns = await this.getKeyUsage(paramObj);
+                                 keysArr = keysArr ? [...keysArr, ...foreigns] : foreigns;
 
                                  remappedFields = remappedFields.map(field => {
                                     const detailedField = columns.find(f => f.name === field.name);
-                                    // A column can be in several indexes: the strongest key wins
-                                    const types = indexes.filter(index => index.column === field.name).map(index => index.type);
                                     if (field.table === paramObj.table && field.schema === paramObj.schema) {
                                        if (detailedField) {
                                           const length = detailedField.numPrecision || detailedField.charLength || detailedField.datePrecision || null;
                                           field = { ...field, ...detailedField, length };
                                        }
                                        // The name in the result can be the one of another column: SELECT manager_id AS id
-                                       field = { ...field, orgName: columns.find(column => column.order === field.columnID)?.name };
-
-                                       if (types.length) {
-                                          const key = types.includes('PRIMARY') ? 'pri' : types.includes('UNIQUE') ? 'uni' : 'mul';
-                                          field = { ...field, key };
-                                       }
+                                       const orgName = columns.find(column => column.order === field.columnID)?.name;
+                                       field = { ...field, orgName, ...columnKeys(orgName, indexes, foreigns) };
                                     }
 
                                     return field;
                                  });
-                              }
-                              catch (err) {
-                                 reject(err);
-                              }
-
-                              try { // Key usage (foreign keys)
-                                 const response = await this.getKeyUsage(paramObj);
-                                 keysArr = keysArr ? [...keysArr, ...response] : response;
                               }
                               catch (err) {
                                  reject(err);
