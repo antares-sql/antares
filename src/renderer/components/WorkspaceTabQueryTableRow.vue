@@ -794,6 +794,12 @@ input.editable-field.form-input {
 
   .th.row-number {
     z-index: 2;
+
+    // Flush with the numbers
+    > div {
+      padding-left: 0.3rem;
+      padding-right: 0.3rem;
+    }
   }
 
   .td.row-number {
