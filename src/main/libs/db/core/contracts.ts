@@ -112,6 +112,11 @@ export interface DatabasesCapability {
    getDatabases (): unknown;
 }
 
+/** Engines whose connection opens one database of the server, with its schemas */
+export interface DatabaseCreationCapability {
+   createDatabase (params: { name: string }): Promise<unknown>;
+}
+
 export interface DatabaseCollationCapability {
    getDatabaseCollation (params: { database: string }): Promise<unknown>;
 }
@@ -283,6 +288,7 @@ export interface StrictWritesCapability {
 export interface Capabilities {
    schemas: SchemasCapability;
    databases: DatabasesCapability;
+   databaseCreation: DatabaseCreationCapability;
    databaseCollation: DatabaseCollationCapability;
    dbConfig: DbConfigCapability;
    cancelQueries: CancelQueriesCapability;
@@ -316,6 +322,7 @@ export type Capability = keyof Capabilities;
 export const capabilityMethods: { [K in Capability]: (keyof Capabilities[K])[] } = {
    schemas: ['createSchema', 'alterSchema', 'dropSchema'],
    databases: ['getDatabases'],
+   databaseCreation: ['createDatabase'],
    databaseCollation: ['getDatabaseCollation'],
    dbConfig: ['getDbConfig'],
    cancelQueries: ['killTabQuery'],

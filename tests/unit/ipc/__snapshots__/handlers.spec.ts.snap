@@ -24,6 +24,7 @@ exports[`IPC handlers > registers every channel once 1`] = `
   "compare-schemas",
   "connect",
   "copy-schema",
+  "create-database",
   "create-database-file",
   "create-function",
   "create-materialized-view",

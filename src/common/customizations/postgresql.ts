@@ -30,6 +30,7 @@ export const customizations: Customizations = {
    cancelQueries: true,
    cancelAbortsTransaction: true,
    // Tools
+   databaseAdd: true,
    processesList: true,
    usersManagement: true,
    // Structure

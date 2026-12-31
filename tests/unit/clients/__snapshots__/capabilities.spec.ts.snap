@@ -58,6 +58,7 @@ exports[`client capabilities > mssql capabilities 1`] = `
 [
   "schemas",
   "databases",
+  "databaseCreation",
   "dbConfig",
   "cancelQueries",
   "tableCheck",
@@ -96,6 +97,7 @@ exports[`client capabilities > pg capabilities 1`] = `
 [
   "schemas",
   "databases",
+  "databaseCreation",
   "dbConfig",
   "cancelQueries",
   "tableDdl",

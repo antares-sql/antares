@@ -314,6 +314,10 @@ export class SQLServerDdl extends DdlGenerator {
       return `SELECT * INTO ${this._ref(params.schema, `${params.table}_copy`)} FROM ${this._ref(params.schema, params.table)} WHERE 1 = 0`;
    }
 
+   createDatabase (params: { name: string }): string {
+      return `CREATE DATABASE ${this._q(params.name)}`;
+   }
+
    createSchema (params: { name: string }): string {
       return `CREATE SCHEMA ${this._q(params.name)}`;
    }

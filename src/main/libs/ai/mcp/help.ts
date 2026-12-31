@@ -135,6 +135,7 @@ function shortcutsHelp (env: HelpEnvironment) {
 /** Engine features worth telling the user about, by customization flag */
 const FEATURES: [keyof Customizations, string][] = [
    ['schemas', 'Schemas'],
+   ['databaseAdd', 'Create a new database on the server: "Create new database…" in the tools menu above the database explorer, which then switches to it'],
    ['tables', 'Tables'],
    ['views', 'Views'],
    ['triggers', 'Triggers'],

@@ -60,6 +60,7 @@ const operations: Record<string, Operation> = {
    },
 
    // Schemas
+   createDatabase: { method: 'createDatabase', run: c => c.createDatabase({ name: 'new_database' }) },
    createSchema: { method: 'createSchema', run: c => c.createSchema({ name: 'new_schema', collation: 'utf8mb4_general_ci' }) },
    alterSchema: { method: 'alterSchema', run: c => c.alterSchema({ name: 'new_schema', collation: 'utf8mb4_bin' }) },
    dropSchema: { method: 'dropSchema', run: c => c.dropSchema({ database: 'new_schema' }) },

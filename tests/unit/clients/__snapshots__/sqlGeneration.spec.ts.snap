@@ -1141,6 +1141,16 @@ exports[`mssql client SQL generation > alterView 1`] = `
 }
 `;
 
+exports[`mssql client SQL generation > createDatabase 1`] = `
+{
+  "queries": [
+    {
+      "sql": "CREATE DATABASE [new_database]",
+    },
+  ],
+}
+`;
+
 exports[`mssql client SQL generation > createFunction 1`] = `
 {
   "queries": [
@@ -1912,6 +1922,16 @@ exports[`pg client SQL generation > alterView 1`] = `
   "queries": [
     {
       "sql": "CREATE OR REPLACE VIEW "test_schema"."old_expensive_products" AS SELECT * FROM products WHERE price > 100; ALTER VIEW "test_schema"."old_expensive_products" RENAME TO "expensive_products"",
+    },
+  ],
+}
+`;
+
+exports[`pg client SQL generation > createDatabase 1`] = `
+{
+  "queries": [
+    {
+      "sql": "CREATE DATABASE "new_database"",
     },
   ],
 }

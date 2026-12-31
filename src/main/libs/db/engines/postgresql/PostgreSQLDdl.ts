@@ -77,6 +77,10 @@ export class PostgreSQLDdl extends DdlGenerator {
       return `CREATE ${index.type === 'UNIQUE' ? 'UNIQUE ' : ''}INDEX ${this._q(index.name)} ON ${this._q(schema)}.${this._q(table)} (${fields})${where}`;
    }
 
+   createDatabase (params: { name: string }): string {
+      return `CREATE DATABASE ${this._q(params.name)}`;
+   }
+
    createSchema (params: {name: string}): string {
       return `CREATE SCHEMA ${this._q(params.name)}`;
    }

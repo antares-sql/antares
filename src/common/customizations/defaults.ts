@@ -27,6 +27,7 @@ export const defaults: Customizations = {
    singleConnectionMode: false,
    showTableSizeOption: false,
    // Tools
+   databaseAdd: false,
    processesList: false,
    usersManagement: false,
    variables: true,

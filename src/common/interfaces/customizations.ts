@@ -132,6 +132,8 @@ export interface Customizations {
    /** Per-connection option to load table sizes in the structure */
    showTableSizeOption?: boolean;
    // Tools
+   /** New databases on the server (the connection opens one of them) */
+   databaseAdd?: boolean;
    processesList?: boolean;
    usersManagement?: boolean;
    variables?: boolean;

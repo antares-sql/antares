@@ -57,6 +57,22 @@
                      <BaseIcon icon-name="tools" :size="18" />
                   </a>
                   <ul class="menu text-left" role="menu">
+                     <li v-if="canAddDatabase" class="menu-item">
+                        <a
+                           v-button
+                           role="menuitem"
+                           tabindex="-1"
+                           class="c-hand p-vcentered"
+                           @click="isNewDatabaseModal = true"
+                        >
+                           <BaseIcon
+                              icon-name="database+plus"
+                              :size="18"
+                              class="mr-1"
+                           />
+                           <span>{{ t('database.createNewDatabase') }}…</span>
+                        </a>
+                     </li>
                      <li v-if="customizations.usersManagement" class="menu-item">
                         <a
                            v-button
@@ -275,6 +291,12 @@
          @close="hideNewDBModal"
          @reload="refresh"
       />
+      <ModalNewDatabase
+         v-if="isNewDatabaseModal"
+         :uid="connection.uid"
+         @close="isNewDatabaseModal = false"
+         @created="onDatabaseCreated"
+      />
       <ConfirmModal
          v-if="databaseToConfirm"
          :confirm-text="t('database.switchAnyway')"
@@ -370,6 +392,7 @@ import { useI18n } from 'vue-i18n';
 import ConfirmModal from '@/components/BaseConfirmModal.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
+import ModalNewDatabase from '@/components/ModalNewDatabase.vue';
 import ModalNewSchema from '@/components/ModalNewSchema.vue';
 import ModalTableFromFile from '@/components/ModalTableFromFile.vue';
 import WorkspaceExploreBarDetached from '@/components/WorkspaceExploreBarDetached.vue';
@@ -450,6 +473,7 @@ const databases: Ref<string[]> = ref([]);
 const schema: Ref<Component & { selectSchema: (name: string) => void; $refs: {schemaAccordion: HTMLDetailsElement} }[]> = ref(null);
 const isRefreshing = ref(false);
 const isNewDBModal = ref(false);
+const isNewDatabaseModal = ref(false);
 /** Database to switch to, once the user accepts to lose the open transactions */
 const databaseToConfirm = ref<string>(null);
 const localWidth = ref(null);
@@ -579,6 +603,11 @@ const loadDatabases = async () => {
    }
 };
 
+const onDatabaseCreated = async (database: string) => {
+   await loadDatabases();
+   await chooseDatabase(database);
+};
+
 localWidth.value = explorebarSize.value;
 
 onMounted(async () => {
@@ -616,9 +645,11 @@ const refresh = async () => {
 };
 
 const canImport = computed(() => customizations.value?.schemaImport && !getConnectionByUid(props.connection.uid)?.readonly);
+const canAddDatabase = computed(() => customizations.value?.databaseAdd && !getConnectionByUid(props.connection.uid)?.readonly);
 const importBusy = computed(() => importReason(props.connection.uid));
 
 const hasTools = computed(() => canImport.value ||
+   canAddDatabase.value ||
    customizations.value?.processesList ||
    customizations.value?.usersManagement ||
    customizations.value?.attachDatabases ||
@@ -728,6 +759,9 @@ const paletteListeners: [string, () => void][] = [
    ['refresh-structure', () => refresh()],
    ['disconnect-workspace', disconnect],
    ['create-new-schema', showNewDBModal],
+   ['create-new-database', () => {
+      isNewDatabaseModal.value = true;
+   }],
    ['open-data-file', () => emit('open-data-file')],
    ['open-schema-diagram', () => currentSchema() && openSchemaDiagramTab(currentSchema())],
    ['open-schema-comparison', () => currentSchema() && openSchemaComparisonTab(currentSchema())],

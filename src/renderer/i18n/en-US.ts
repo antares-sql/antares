@@ -287,7 +287,7 @@ export const enUS = {
       confirmToDeleteRows: 'Do you want to delete one row? | Do you want to delete {count} rows?',
       addNewRow: 'Add new row',
       affectedRows: 'Affected rows',
-      createNewDatabase: 'Create new Database',
+      createNewDatabase: 'Create new database',
       databaseName: 'Database name',
       serverDefault: 'Server default',
       deleteDatabase: 'Delete database',

@@ -37,6 +37,7 @@ export const customizations: Customizations = {
    singleConnectionMode: true,
    authTypes: ['sql', 'ntlm', 'entra-default', 'entra-service-principal'],
    // Tools
+   databaseAdd: true,
    processesList: true,
    usersManagement: true,
    // Structure

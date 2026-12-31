@@ -12,6 +12,9 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
       return await requireCapability(connections[uid], 'databases').getDatabases();
    });
 
+   handle('create-database', ({ uid, name }: { uid: string; name: string }) =>
+      requireCapability(connections[uid], 'databaseCreation').createDatabase({ name }));
+
    handle('get-attached-databases', (uid: string) => requireCapability(connections[uid], 'attachDatabases').getAttachedDatabases());
 
    handle('attach-database', ({ uid, ...params }: { uid: string } & AttachDatabaseParams) =>

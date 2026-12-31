@@ -630,6 +630,10 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
       return JSON.stringify([rows[0], schema.toLowerCase()]);
    }
 
+   async createDatabase (params: { name: string }) {
+      return await this.raw(this._ddl.createDatabase(params));
+   }
+
    async createSchema (params: { name: string }) {
       return await this.raw(this._ddl.createSchema(params));
    }

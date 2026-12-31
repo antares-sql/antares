@@ -10,6 +10,10 @@ export default class {
       return ipcRenderer.invoke('get-databases', unproxify(params));
    }
 
+   static createDatabase (params: { uid: string; name: string }): Promise<IpcResponse> {
+      return ipcRenderer.invoke('create-database', unproxify(params));
+   }
+
    static getAttachedDatabases (uid: string): Promise<IpcResponse<AttachedDatabase[]>> {
       return ipcRenderer.invoke('get-attached-databases', uid);
    }

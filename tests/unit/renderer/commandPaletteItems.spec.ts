@@ -36,7 +36,7 @@ const ctx = (fields: Partial<PaletteContext> = {}): PaletteContext => ({
       schema: 'public',
       isAttachedSchema: false,
       isReadOnlySchema: false,
-      explorer: { schemas: true, schemaExport: true, schemaImport: true, schemaCompare: true, dataFiles: true },
+      explorer: { schemas: true, databaseAdd: true, schemaExport: true, schemaImport: true, schemaCompare: true, dataFiles: true },
       creatable: ['table', 'view', 'trigger-function']
    },
    notes: [],
@@ -104,11 +104,14 @@ describe('command palette items', () => {
       expect(noSchema).toContain('import-schema');
 
       expect(all).toContain('create-table-from-file');
+      expect(all).toContain('create-new-database');
+      expect(commandsWith({ readonly: true })).not.toContain('create-new-database');
       expect(commandsWith({ readonly: true })).not.toContain('import-schema');
       expect(commandsWith({ readonly: true })).not.toContain('create-table-from-file');
       const limited = commandsWith({ explorer: { schemas: false, schemaExport: false, schemaImport: false, schemaCompare: false, dataFiles: false } });
       expect(limited).not.toContain('open-schema-comparison');
       expect(limited).not.toContain('create-new-schema');
+      expect(limited).not.toContain('create-new-database');
       expect(limited).not.toContain('open-data-file');
       expect(limited).not.toContain('export-schema');
       expect(limited).not.toContain('import-schema');

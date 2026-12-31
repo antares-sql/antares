@@ -176,6 +176,7 @@ const context = computed((): PaletteContext => {
             isReadOnlySchema: workspacesStore.isReadOnlySchema(workspace.uid, workspace.breadcrumbs?.schema),
             explorer: {
                schemas: !!workspace.customizations?.schemas,
+               databaseAdd: !!workspace.customizations?.databaseAdd,
                schemaExport: !!workspace.customizations?.schemaExport,
                schemaImport: !!workspace.customizations?.schemaImport,
                schemaCompare: !!workspace.customizations?.schemaCompare,

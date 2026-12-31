@@ -1092,6 +1092,10 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
       return JSON.stringify([rows[0].started, rows[0].database, schema]);
    }
 
+   async createDatabase (params: { name: string }) {
+      return await this.raw(this._ddl.createDatabase(params));
+   }
+
    async createSchema (params: {name: string}) {
       return await this.raw(this._ddl.createSchema(params));
    }
