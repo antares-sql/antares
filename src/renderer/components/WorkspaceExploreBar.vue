@@ -982,6 +982,7 @@ const duplicateTable = async (payload: { schema: string; table: { name: string }
       margin-right: 5px;
       margin-left: -4px;
       height: 24px;
+      text-transform: none; // the header is uppercase, the names are shown as they are
 
       .form-select.select-sm {
          font-size: 0.6rem;
