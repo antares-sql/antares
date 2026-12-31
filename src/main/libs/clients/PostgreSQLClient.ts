@@ -1742,7 +1742,8 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
 
                                  remappedFields = remappedFields.map(field => {
                                     const detailedField = columns.find(f => f.name === field.name);
-                                    const fieldIndex = indexes.find(i => i.column === field.name);
+                                    // A column can be in several indexes: the strongest key wins
+                                    const types = indexes.filter(index => index.column === field.name).map(index => index.type);
                                     if (field.table === paramObj.table && field.schema === paramObj.schema) {
                                        if (detailedField) {
                                           const length = detailedField.numPrecision || detailedField.charLength || detailedField.datePrecision || null;
@@ -1751,8 +1752,8 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
                                        // The name in the result can be the one of another column: SELECT manager_id AS id
                                        field = { ...field, orgName: columns.find(column => column.order === field.columnID)?.name };
 
-                                       if (fieldIndex) {
-                                          const key = fieldIndex.type === 'PRIMARY' ? 'pri' : fieldIndex.type === 'UNIQUE' ? 'uni' : 'mul';
+                                       if (types.length) {
+                                          const key = types.includes('PRIMARY') ? 'pri' : types.includes('UNIQUE') ? 'uni' : 'mul';
                                           field = { ...field, key };
                                        }
                                     }

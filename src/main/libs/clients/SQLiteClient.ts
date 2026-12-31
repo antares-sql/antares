@@ -803,12 +803,13 @@ export class SQLiteClient extends BaseClient implements DatabaseClient, DbConfig
                         const generated = (await this.getTableColumns(paramObj)).filter(column => column.generated);
 
                         remappedFields = remappedFields.map(field => {
-                           const fieldIndex = indexes.find(i => i.column === field.name);
+                           // A column can be in several indexes: the strongest key wins
+                           const types = indexes.filter(index => index.column === field.name).map(index => index.type);
                            if (field.table === paramObj.table && field.schema === paramObj.schema) {
                               const column = generated.find(c => c.name === field.orgName);
                               if (column) field = { ...field, generated: column.generated, generatedStorage: column.generatedStorage };
-                              if (fieldIndex) {
-                                 const key = fieldIndex.type === 'PRIMARY' ? 'pri' : fieldIndex.type === 'UNIQUE' ? 'uni' : 'mul';
+                              if (types.length) {
+                                 const key = types.includes('PRIMARY') ? 'pri' : types.includes('UNIQUE') ? 'uni' : 'mul';
                                  field = { ...field, key };
                               }
                            }
