@@ -30,6 +30,9 @@ git diff <tag>..HEAD -- src/renderer/stores src/renderer/libs src/main src/commo
 Every migration or change of a persisted format must have a case in `tests/release/upgrade.spec.ts`
 (see the show_table_size and editor theme tests). Missing → report it as a gap and offer to add the case.
 
+**Translations**: `npm run translation:check -- all`, and the English texts changed since the last tag. This check
+doesn't commit, so report what is missing and offer the `translate-new-texts` skill, to run before the release.
+
 ## 2. Prerequisites
 
 - Docker running, then `npm run test:db:up` (waits until healthy).
@@ -85,4 +88,5 @@ In chat:
   broken core flow = blocked).
 - Issues found, with severity and evidence (test name, screenshot path, steps).
 - Storage changes without an upgrade case (step 1).
+- Texts still to translate (step 1).
 - What was not verified (e.g. upgrade skipped off Windows, engines not running).

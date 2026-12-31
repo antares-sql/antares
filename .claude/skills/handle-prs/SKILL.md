@@ -37,8 +37,10 @@ Green CI is not a review: it runs on Linux, on the base the PR started from. Rea
 
 Suspected bug: write the failing test first, then fix it.
 
-**Translations**: our updated texts win.
-- Conflict on a string we changed: keep ours, plus the new strings of the PR around it.
+**Translations**: a text written by the contributor wins over an automatic one (languages in `partiallyAutomaticLocales`,
+`supported-locales.ts`; `git blame` tells who wrote a text). If a speaker reviewed the whole language, remove it from there.
+Otherwise our updated texts win.
+- Conflict on a string whose English we changed: keep ours, plus the new strings of the PR around it.
 - No conflict doesn't mean up to date: list the texts changed since the PR started, and align the PR's translation
   of each one with the new English meaning (see how `it-IT` was updated). Remove the keys no longer in `en-US.ts`.
 

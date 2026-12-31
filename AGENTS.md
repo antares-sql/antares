@@ -103,7 +103,7 @@ npm run compile              # production webpack builds into dist/
 npm run build                # compile + electron-builder (output in build/)
 npm run build:linux:docker   # Linux deb + AppImage in a container from any OS (extra args → electron-builder)
 npm run lint / lint:fix      # eslint + stylelint (also husky pre-commit)
-npm run translation:check -- it-IT   # missing keys vs en-US
+npm run translation:check -- it-IT   # missing keys vs en-US (`all` = every language)
 npm test                     # unit tests (= test:unit; test:unit:watch)
 npm run test:db:up / down    # start (waits healthy, loads missing sample DBs; ANTARES_TEST_NO_SAMPLES=1 skips, as CI) / remove test DBs
 npm run test:db:samples      # (re)load samples (sakila, pagila, chinook...) + SQLite and DuckDB files in docker/samples
@@ -178,7 +178,7 @@ VS Code debugging: run `npm run debug`, then the **Electron: All** compound in [
 - IPC events kebab-case; Vue files PascalCase with `Base`/`The`/coupled-name prefixes.
 - Conventional Commits (commitlint: `feat|fix|docs|chore|style|refactor|build|ci|test|revert|perf`, subject not upper/Pascal/Start case). Scopes: `UI, core, MySQL, PostgreSQL, SQLite, Firebird SQL, SQL Server, DuckDB, Windows, Linux, MacOS, translation, deps, Flatpak`.
 - Work on `develop`; `master` is the release branch. Releases via `standard-version` (`npm run release` / `release:beta`).
-- New UI strings go in `src/renderer/i18n/en-US.ts` first; other locales fall back to English.
+- New UI strings go in `src/renderer/i18n/en-US.ts` first; other locales fall back to English until the release, when the skill `translate-new-texts` fills them (`partiallyAutomaticLocales`: the settings tell it).
 - **After a change users can see** in the renderer, run the UX check ([.claude/skills/ux-check](.claude/skills/ux-check/SKILL.md)) in the real app before calling it done: usability and simplicity are what Antares is chosen for.
 
 ## Accessibility

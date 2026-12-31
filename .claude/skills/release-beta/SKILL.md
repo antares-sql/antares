@@ -23,6 +23,8 @@ gh run list --workflow build-beta.yml --limit 3       # none in progress: the bu
 ```
 
 - `develop` behind origin: `git pull --ff-only` on it. Ahead: show the commits and ask whether to push them first.
+- `npm run translation:check -- all`: if a language misses some texts, use the `translate-new-texts` skill before
+  anything else. Its commit puts `develop` ahead of origin: push it with the question of the point above.
 - If `release-check` was not run on these commits, say it in one line and go on: whether to run it is the user's choice.
 
 ## 2. Release on beta
