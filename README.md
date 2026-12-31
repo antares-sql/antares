@@ -70,7 +70,7 @@ Antares is still under active development and new features arrive with every rel
 - Customizable keyboard shortcuts.
 - Dark and light themes, and a [gallery of themes](https://github.com/antares-sql/themes) for the whole interface, code editor included, to install from the settings. You can also make your own with the [web theme editor](https://antares-sql.app/theme-editor).
 - Usable with the keyboard alone and with screen readers, with high contrast and color-blind safe themes in the gallery.
-- Available in 21 languages, some of them partially translated.
+- Available in 21 languages, some of them with a partially automatic translation.
 
 ## Philosophy
 
