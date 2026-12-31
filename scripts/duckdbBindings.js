@@ -1,6 +1,6 @@
 /**
  * electron-builder `beforePack` hook: npm installs the DuckDB library (@duckdb/node-bindings-<platform>-<arch>) only
- * for the machine that runs it, while some packages are built for another architecture (Linux and macOS arm64 + x64).
+ * for the machine that runs it, while some packages are built for another architecture (arm64 + x64).
  * Downloads the missing one, at the version and with the hash of package-lock.json, into node_modules.
  * The libraries of the other targets are left out by `build.files` in package.json.
  */
