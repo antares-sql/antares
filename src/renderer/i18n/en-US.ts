@@ -386,6 +386,8 @@ export const enUS = {
       processInfo: 'Process info',
       manageUsers: 'Manage users',
       createNewSchema: 'Create new schema',
+      switchDatabaseTransactions: 'There are open transactions in the query tabs. Switching to {database} undoes the changes not committed yet.',
+      switchAnyway: 'Switch anyway',
       openDataFile: 'Query data files…',
       exportFormat: 'Export rows to {format}',
       shownRows: 'Shown row ({rows}) | Shown rows ({rows})',

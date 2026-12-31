@@ -16,11 +16,12 @@
                :title="t('database.switchDatabase')"
             >
                <BaseSelect
-                  v-model="selectedDatabase"
+                  :model-value="selectedDatabase"
                   :options="databases"
                   class="form-select select-sm text-bold my-0"
                   @keypress.stop=""
                   @keydown.stop=""
+                  @update:model-value="chooseDatabase"
                />
             </div>
             <span v-else class="workspace-explorebar-title">{{ connectionName }}</span>
@@ -274,6 +275,26 @@
          @close="hideNewDBModal"
          @reload="refresh"
       />
+      <ConfirmModal
+         v-if="databaseToConfirm"
+         :confirm-text="t('database.switchAnyway')"
+         :disable-autofocus="true"
+         @confirm="switchDatabase(databaseToConfirm)"
+         @hide="databaseToConfirm = null"
+      >
+         <template #header>
+            <div class="d-flex">
+               <BaseIcon
+                  icon-name="alert-triangle"
+                  class="mr-1 text-warning"
+                  :size="24"
+               /> {{ t('database.switchDatabase') }}
+            </div>
+         </template>
+         <template #body>
+            <p>{{ t('database.switchDatabaseTransactions', { database: databaseToConfirm }) }}</p>
+         </template>
+      </ConfirmModal>
       <ModalTableFromFile
          v-if="tableFile"
          :uid="connection.uid"
@@ -346,6 +367,7 @@ import { storeToRefs } from 'pinia';
 import { Component, computed, nextTick, onBeforeUnmount, onMounted, Prop, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import ConfirmModal from '@/components/BaseConfirmModal.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import ModalNewSchema from '@/components/ModalNewSchema.vue';
@@ -362,6 +384,7 @@ import { useDataFiles } from '@/composables/useDataFiles';
 import { useTreeNavigation } from '@/composables/useTreeNavigation';
 import Application from '@/ipc-api/Application';
 import Databases from '@/ipc-api/Databases';
+import Schema from '@/ipc-api/Schema';
 import Tables from '@/ipc-api/Tables';
 import Views from '@/ipc-api/Views';
 import { announce } from '@/libs/a11y/announce';
@@ -427,6 +450,8 @@ const databases: Ref<string[]> = ref([]);
 const schema: Ref<Component & { selectSchema: (name: string) => void; $refs: {schemaAccordion: HTMLDetailsElement} }[]> = ref(null);
 const isRefreshing = ref(false);
 const isNewDBModal = ref(false);
+/** Database to switch to, once the user accepts to lose the open transactions */
+const databaseToConfirm = ref<string>(null);
 const localWidth = ref(null);
 const explorebarWidthInterval = ref(null);
 const searchTermInterval = ref(null);
@@ -509,10 +534,50 @@ watch(searchTerm, () => {
 
 watch(searchRegex, applySearch);
 
-watch(selectedDatabase, (val, oldVal) => {
-   if (oldVal)
-      switchConnection({ ...props.connection, database: selectedDatabase.value });
-});
+/** Asks first if background tasks are using the connection, as disconnecting does */
+const switchDatabase = (database: string) => {
+   databaseToConfirm.value = null;
+   useTasksStore().confirmDisconnect(props.connection.uid, () => {
+      selectedDatabase.value = database;
+      switchConnection({ ...props.connection, database });
+   });
+};
+
+/** Another database is another connection: the transactions left open in the tabs would be lost without a word */
+const hasOpenTransactions = async () => {
+   const { uid } = props.connection;
+   const answers = await Promise.all(workspace.value.tabs
+      .filter(tab => tab.type === 'query')
+      .map(tab => Schema.isTabInTransaction({ uid, tabUid: tab.uid })));
+   // When the server can't tell, there might be one
+   return answers.some(({ status, response }) => status !== 'success' || !!response);
+};
+
+const chooseDatabase = async (database: string) => {
+   const current = selectedDatabase.value;
+   if (database === current) return;
+
+   // The select shows its choice at once: back to the connected database until the switch is sure
+   selectedDatabase.value = database;
+   await nextTick();
+   selectedDatabase.value = current;
+
+   if (await hasOpenTransactions()) databaseToConfirm.value = database;
+   else switchDatabase(database);
+};
+
+const loadDatabases = async () => {
+   try {
+      const { status, response } = await Databases.getDatabases(props.connection.uid);
+      if (status === 'success') databases.value = response;
+      else addNotification({ status: 'error', message: response });
+      return status === 'success';
+   }
+   catch (err) {
+      addNotification({ status: 'error', message: err.stack });
+      return false;
+   }
+};
 
 localWidth.value = explorebarSize.value;
 
@@ -536,22 +601,9 @@ onMounted(async () => {
       schema.value[0].$refs.schemaAccordion.open = true;
    }
 
-   if (customizations.value.database) {
-      try {
-         const { status, response } = await Databases.getDatabases(props.connection.uid);
-         if (status === 'success') {
-            databases.value = response;
-            if (!selectedDatabase.value) { // '' or missing in connections saved without a database (#781)
-               selectedDatabase.value = response[0];
-               setDatabase(selectedDatabase.value);
-            }
-         }
-         else
-            addNotification({ status: 'error', message: response });
-      }
-      catch (err) {
-         addNotification({ status: 'error', message: err.stack });
-      }
+   if (customizations.value.database && await loadDatabases() && !selectedDatabase.value) { // '' or missing in connections saved without a database (#781)
+      selectedDatabase.value = databases.value[0];
+      setDatabase(selectedDatabase.value);
    }
 });
 

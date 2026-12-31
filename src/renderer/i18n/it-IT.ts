@@ -367,6 +367,8 @@ export const itIT = {
       processInfo: 'Info processo',
       manageUsers: 'Gestisci utenti',
       createNewSchema: 'Crea nuovo schema',
+      switchDatabaseTransactions: 'Ci sono transazioni aperte nelle schede query. Passando a {database} le modifiche non ancora confermate vengono annullate.',
+      switchAnyway: 'Cambia comunque',
       openDataFile: 'Interroga file di dati…',
       exportFormat: 'Esporta righe in {format}',
       shownRows: 'Riga mostrata ({rows}) | Righe mostrate ({rows})',
