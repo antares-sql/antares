@@ -118,7 +118,7 @@ const paletteKeys = computed(() => shortcuts.value
 const aiAvailable = computed(() => aiEnabled.value && getWorkspace(selectedWorkspace.value)?.connectionStatus === 'connected');
 
 const appIcon = require('@/images/logo.svg');
-const w = ref(getCurrentWindow());
+// Never keep the window in a variable: main can release the remote objects of a page still open
 const isMaximized = ref(getCurrentWindow().isMaximized());
 const isDevelopment = ref(process.env.NODE_ENV === 'development');
 const isMacOS = process.platform === 'darwin';
@@ -137,22 +137,22 @@ const windowTitle = computed(() => {
 });
 
 const openDevTools = () => {
-   w.value.webContents.openDevTools();
+   getCurrentWindow().webContents.openDevTools();
 };
 
 const reload = () => {
-   w.value.reload();
+   getCurrentWindow().reload();
 };
 
 const minimize = () => {
-   w.value.minimize();
+   getCurrentWindow().minimize();
 };
 
 const toggleFullScreen = () => {
    if (isMaximized.value)
-      w.value.unmaximize();
+      getCurrentWindow().unmaximize();
    else
-      w.value.maximize();
+      getCurrentWindow().maximize();
 };
 
 const closeApp = () => {
@@ -160,7 +160,7 @@ const closeApp = () => {
 };
 
 const onResize = () => {
-   isMaximized.value = w.value.isMaximized();
+   isMaximized.value = getCurrentWindow().isMaximized();
 };
 
 watch(windowTitle, (val) => {

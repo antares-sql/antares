@@ -218,7 +218,6 @@ const contextEvent: Ref<MouseEvent> = ref(null);
 const filter = ref('');
 /** Per tab: keep the log scrolled to the latest entry (off while the user reads older entries) */
 const follow = reactive<Record<LogType, boolean>>({ query: true, debug: true });
-const w = ref(getCurrentWindow());
 const isDevelopment = ref(process.env.NODE_ENV === 'development');
 
 /** Highlighted SQL, computed once per log record */
@@ -371,11 +370,11 @@ const onKeydown = (e: KeyboardEvent) => {
 };
 
 const openDevTools = () => {
-   w.value.webContents.openDevTools();
+   getCurrentWindow().webContents.openDevTools();
 };
 
 const reload = () => {
-   w.value.reload();
+   getCurrentWindow().reload();
 };
 
 watch(() => workspaceQueryLogs.value.length, async () => {
