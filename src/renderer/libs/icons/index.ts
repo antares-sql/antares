@@ -22,7 +22,7 @@ export const resolveIconName = (name: string): string => {
 };
 
 export const parseIconName = (name: string) => {
-   const [glyph, modifier] = resolveIconName(name).split('+');
+   const [glyph, modifier] = (resolveIconName(name) ?? '').split('+');
    return { glyph, modifier };
 };
 
@@ -34,6 +34,11 @@ export const hasIcon = (name: string): boolean => {
    if (!(glyph in glyphs)) return false;
    return !modifier || modifier === 'off' || modifier in badges;
 };
+
+// Glyphs that mean "previous" or "next", not a fixed side: mirrored in right-to-left languages (scss/_rtl.scss)
+const directionalGlyphs = ['arrow-left', 'arrow-right', 'chevron-right', 'skip-next', 'skip-previous'];
+
+export const isDirectionalIcon = (name: string): boolean => directionalGlyphs.includes(parseIconName(name).glyph);
 
 /**
  * Inner markup of the 24×24 `<svg>` of an icon (empty string for unknown names).

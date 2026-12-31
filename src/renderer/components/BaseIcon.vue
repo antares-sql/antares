@@ -9,7 +9,7 @@
    <svg
       v-else
       class="antares-icon"
-      :class="iconFlip"
+      :class="[iconFlip, { 'icon-directional': isDirectionalIcon(iconName) }]"
       viewBox="0 0 24 24"
       :width="remSize"
       :height="remSize"
@@ -22,7 +22,7 @@
 <script setup lang="ts">
 import { computed, PropType, useId } from 'vue';
 
-import { iconContent } from '@/libs/icons';
+import { iconContent, isDirectionalIcon } from '@/libs/icons';
 import { sanitizeSvg } from '@/libs/sanitize';
 import { useConnectionsStore } from '@/stores/connections';
 import { uiFontSizes } from '@/stores/settings';

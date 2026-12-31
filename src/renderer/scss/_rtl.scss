@@ -5,6 +5,11 @@
  */
 
 /*! rtl:begin:ignore */
+/* Arrows of "previous", "next" and submenus. No specificity: the icons that are also rotated have their own rules */
+:where([dir="rtl"] .icon-directional) {
+  transform: scaleX(-1);
+}
+
 [dir="rtl"] {
   /* Closed accordions (database explorer) point to the start side, open ones down */
   .accordion .accordion-header > .icon:first-child {

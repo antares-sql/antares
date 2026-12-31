@@ -3,7 +3,7 @@ import { join } from 'path';
 import { describe, expect, it } from 'vitest';
 
 import { legacyConnectionIcons } from '@/libs/icons/aliases';
-import { badges, brands, glyphs, hasIcon, iconContent, iconMarkup, iconMasksMarkup } from '@/libs/icons/index';
+import { badges, brands, glyphs, hasIcon, iconContent, iconMarkup, iconMasksMarkup, isDirectionalIcon } from '@/libs/icons/index';
 
 const sourceFiles = (dir: string): string[] => readdirSync(dir).flatMap(name => {
    const path = join(dir, name);
@@ -64,6 +64,13 @@ describe('icons', () => {
    it('maps every legacy connection icon code', () => {
       for (const [code, name] of Object.entries(legacyConnectionIcons))
          expect(hasIcon(name), `${code} -> ${name}`).toBe(true);
+   });
+
+   it('mirrors in right-to-left languages only the icons with a reading direction', () => {
+      for (const name of ['skip-previous', 'skip-next', 'chevron-right', 'arrow-left', 'arrow-right'])
+         expect(isDirectionalIcon(name), name).toBe(true);
+      for (const name of ['chevron-down', 'play', 'table+cog', 'brand:docker', ''])
+         expect(isDirectionalIcon(name), name).toBe(false);
    });
 
    it('every icon name used in the renderer exists', () => {
