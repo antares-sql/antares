@@ -1,6 +1,7 @@
 <template>
    <div
       id="titlebar"
+      :class="{ 'has-controls-right': isWindows, 'has-controls-left': isMacOS }"
       @dblclick="toggleFullScreen"
    >
       <div class="titlebar-resizer" />
@@ -55,7 +56,6 @@
          >
             <BaseIcon icon-name="chat+spark" :size="18" />
          </div>
-         <div v-if="isWindows" :style="'width: 140px;'" />
          <div v-if="isLinux" class="d-flex">
             <div
                v-button="t('application.minimize')"
@@ -184,6 +184,17 @@ onUnmounted(() => {
     -webkit-app-region: drag;
     user-select: none;
     z-index: 9999;
+
+    // Space of the window buttons drawn by the system: they stay on their side in RTL too
+    &.has-controls-right {
+      /*! rtl:ignore */
+      padding-right: 140px;
+    }
+
+    &.has-controls-left {
+      /*! rtl:ignore */
+      padding-left: 76px;
+    }
 
     .titlebar-resizer {
       position: absolute;
