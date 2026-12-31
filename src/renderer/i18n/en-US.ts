@@ -1111,6 +1111,7 @@ export const enUS = {
       always: 'Always',
       never: 'Never',
       missingOrIncompleteTranslation: 'Missing or incomplete translation?',
+      partiallyAutomaticTranslation: 'Partially automatic translation: can you improve it?',
       findOutHowToContribute: 'Find out how to contribute',
       reportABug: 'Report a bug',
       nextTab: 'Next tab',

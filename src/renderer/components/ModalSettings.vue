@@ -97,7 +97,7 @@
                                     </div>
                                     <div class="col-4 col-sm-12 px-2 p-vcentered">
                                        <small class="d-block" :style="'line-height: 1.1; font-size: 70%;'">
-                                          {{ t('application.missingOrIncompleteTranslation') }}<br>
+                                          {{ t(partiallyAutomaticLocales.includes(localLocale) ? 'application.partiallyAutomaticTranslation' : 'application.missingOrIncompleteTranslation') }}<br>
                                           <a
                                              v-button
                                              role="link"
@@ -447,7 +447,7 @@ import { useFocusTrap } from '@/composables/useFocusTrap';
 import { AvailableLocale, i18n } from '@/i18n';
 import { translationCoverage } from '@/i18n/coverage';
 import { localeFlag } from '@/i18n/locale-flags';
-import { localesNames } from '@/i18n/supported-locales';
+import { localesNames, partiallyAutomaticLocales } from '@/i18n/supported-locales';
 import { SETTINGS_TABS } from '@/libs/settingsTabs';
 import { useApplicationStore } from '@/stores/application';
 import { NumberAlignment, useSettingsStore } from '@/stores/settings';
