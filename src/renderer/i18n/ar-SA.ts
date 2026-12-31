@@ -3,7 +3,7 @@ export const arSA = {
       edit: 'تعديل',
       save: 'حفظ',
       close: 'إغلاق',
-      delete: 'حفظ',
+      delete: 'حذف',
       confirm: 'تأكيد',
       cancel: 'إلغاء',
       send: 'إرسال',
@@ -20,7 +20,7 @@ export const arSA = {
       properties: 'خصائص',
       insert: 'أدرج',
       seconds: 'ثواني',
-      deleteConfirm: 'هل أنت متأكد من حذف الإتصال؟',
+      deleteConfirm: 'هل تريد حذف',
       uploadFile: 'رفع ملف',
       click: 'انقر'
    },
@@ -51,7 +51,7 @@ export const arSA = {
       unableEditFieldWithoutPrimary: 'لا يمكن تعديل الخانة بدون وجود مفتاح رئيسي في النتائج',
       editCell: 'تعديل الخلية',
       deleteRows: 'حذف صف | حذف {count} صفوف',
-      confirmToDeleteRows: 'هل أنت متأكد من حذف صف واحد؟? | هل أنت متأكد من حذف {count} صف?',
+      confirmToDeleteRows: 'هل أنت متأكد من حذف صف واحد؟ | هل أنت متأكد من حذف {count} صف؟',
       addNewRow: 'إضافة صف جديد',
       goToForeignKey: 'انتقل إلى صف المفتاح الخارجي'
    },
