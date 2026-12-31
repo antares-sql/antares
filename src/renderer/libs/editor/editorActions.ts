@@ -1,5 +1,10 @@
-import { Extension } from '@codemirror/state';
+import { Extension, Facet } from '@codemirror/state';
 import { EditorView, ViewPlugin } from '@codemirror/view';
+
+/** Formats the content of the editor: set only where the "format" action is offered, also read by its context menu */
+export const formatAction = Facet.define<() => void, (() => void) | null>({
+   combine: actions => actions[0] ?? null
+});
 
 /**
  * Small toolbar floating in the bottom right corner of the editor (format, clear, ...), away from the search widget

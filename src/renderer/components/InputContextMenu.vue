@@ -63,6 +63,20 @@
                :size="18"
             /> {{ t('general.selectAll') }}</span>
       </div>
+      <div
+         v-if="format"
+         class="context-element"
+         :class="{ 'disabled': !canFormat }"
+         @mousedown.prevent
+         @click.stop="canFormat && runFormat()"
+      >
+         <span class="d-flex">
+            <BaseIcon
+               class="mt-1 mr-1"
+               icon-name="brush"
+               :size="18"
+            /> {{ t('general.format') }}</span>
+      </div>
    </BaseContextMenu>
 </template>
 
@@ -74,6 +88,7 @@ import { useI18n } from 'vue-i18n';
 
 import BaseContextMenu from '@/components/BaseContextMenu.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
+import { formatAction } from '@/libs/editor/editorActions';
 
 const { t } = useI18n();
 const slots = useSlots();
@@ -111,6 +126,10 @@ const canCut = canCopy && isEditable;
 const canPaste = isEditable && !!clipboard.readText();
 const hasText = editor ? editor.state.doc.length > 0 : isField ? !!field.value : !!props.target.textContent;
 
+// Only the editors with the "format" button have it
+const format = editor?.state.facet(formatAction) ?? null;
+const canFormat = hasText && !editor?.state.readOnly;
+
 const closeContext = () => {
    emit('close-context');
 };
@@ -123,6 +142,12 @@ const run = (command: 'cut' | 'copy' | 'paste' | 'selectAll') => {
       editor.dispatch({ selection: { anchor: 0, head: editor.state.doc.length } });
    else
       getCurrentWebContents()[command]();
+};
+
+const runFormat = () => {
+   closeContext();
+   props.target.focus();
+   format();
 };
 </script>
 

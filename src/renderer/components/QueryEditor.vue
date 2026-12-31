@@ -34,7 +34,7 @@ import BaseIcon from '@/components/BaseIcon.vue';
 import Tables from '@/ipc-api/Tables';
 import { breakpoints } from '@/libs/editor/breakpoints';
 import { changedLines, setOriginal } from '@/libs/editor/changedLines';
-import { editorActions } from '@/libs/editor/editorActions';
+import { editorActions, formatAction } from '@/libs/editor/editorActions';
 import { flashLines as flashEditorLines, flashLinesExtension } from '@/libs/editor/flashLines';
 import { indentationExtension } from '@/libs/editor/indentation';
 import { autoCloseBracketsExtension, baseSetup } from '@/libs/editor/setup';
@@ -71,7 +71,7 @@ const props = defineProps({
    readOnly: { type: Boolean, default: false },
    height: { type: Number, default: 200 },
    editorClasses: { type: String, default: '' },
-   /** Shows the "format" action in the editor */
+   /** Shows the "format" action in the editor and in its context menu */
    formattable: { type: Boolean, default: false },
    /** Thin top border, to tell the editor apart from a background of the same color */
    bordered: { type: Boolean, default: false }
@@ -240,6 +240,7 @@ onMounted(() => {
                lineMarks: props.original === undefined ? [] : changedLines(props.original)
             }),
             hasActions.value ? editorActions(actionsEl) : [],
+            props.formattable ? formatAction.of(format) : [],
             dialectDefinition.value.dialect,
             completion.of(buildCompletion()),
             theme.of(buildEditorTheme(editorTheme.value)),
