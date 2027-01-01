@@ -123,6 +123,10 @@ export function attachServer (dialect: DuckDBDialect, name: string, saved: Conne
    const type = isPostgres ? 'postgres' : 'mysql';
    const secret = dialect.quoteIdentifier(`antares_${name}`);
 
+   // Nothing tells the library of MySQL that there is no password: it would send the one of another server
+   if (!isPostgres && !connection.password && env.MYSQL_PWD)
+      throw new Error('The connection has no password, and the one of the environment variable MYSQL_PWD would be used: write the password in the connection, or start Antares without the variable');
+
    // An empty field must be told, or the libraries take it from the environment (PGHOST, PGPASSWORD, MYSQL_HOST...)
    const options = Object.entries({
       ...(socket?.socketPath

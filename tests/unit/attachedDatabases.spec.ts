@@ -109,6 +109,12 @@ describe('databases attached to duckdb', () => {
          .toContain('ATTACH \'connect_timeout=10 sslmode=\'\'verify-full\'\' sslcert=\'\'\'\' sslrootcert=\'\'/ca.pem\'\'\' AS');
    });
 
+   it('refuses MYSQL_PWD instead of a missing password', () => {
+      const attach = (password: string) => attachServer(dialect, 'x', connection({ client: 'mysql', password }), undefined, { MYSQL_PWD: 'other' });
+      expect(() => attach('')).toThrow(/MYSQL_PWD/);
+      expect(() => attach('mine')).not.toThrow();
+   });
+
    it('the empty fields are told too, or the libraries would take them from the environment', () => {
       for (const client of ['pg', 'mysql'] as const) {
          const { createSecret } = attachServer(dialect, 'x', connection({ client, host: '', user: '', password: '' }));
