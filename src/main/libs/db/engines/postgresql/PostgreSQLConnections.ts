@@ -9,6 +9,7 @@ import { ConnectionLease, createLease, NestedLeases } from '../../core/Connectio
 import { RunningQueries } from '../../core/RunningQueries';
 import { ScriptTransactions, startsTransaction } from '../../core/scriptTransactions';
 import { SshTunnel, TUNNEL_HOST } from '../../core/SshTunnel';
+import { IsolatedPgClient } from './IsolatedPgClient';
 
 export type PostgreSQLParams = pg.ClientConfig & {
    schema: string;
@@ -92,7 +93,7 @@ export class PostgreSQLConnections {
    /** A new standalone client (the exporter streams on its own client) */
    async createConnection () {
       const dbConfig = await this.getDbConfig();
-      const client = new pg.Client(dbConfig);
+      const client = new IsolatedPgClient(dbConfig);
       // Errors of an idle client (server restart, network drop) would be unhandled errors of the
       // main process: mark the client, it is replaced on the next acquire
       client.on('error', () => this._broken.add(client));
@@ -117,6 +118,7 @@ export class PostgreSQLConnections {
       const dbConfig = await this.getDbConfig();
       const pool = new pg.Pool({
          ...dbConfig,
+         Client: IsolatedPgClient,
          max: this._poolSize,
          idleTimeoutMillis: 0,
          onConnect: client => this._setUp(client)
