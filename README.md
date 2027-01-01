@@ -234,6 +234,7 @@ Thanks goes to these wonderful people ([emoji key](https://allcontributors.org/d
     </tr>
     <tr>
       <td align="center"><a href="https://github.com/himavanthkar"><img src="https://avatars.githubusercontent.com/u/68898044?v=4?s=100" width="100px;" alt="Himavanth-Karpurapu"/><br /><sub><b>Himavanth-Karpurapu</b></sub></a><br /><a href="https://github.com/antares-sql/antares/commits?author=himavanthkar" title="Code">💻</a></td>
+      <td align="center"><a href="https://github.com/kim-fung"><img src="https://avatars.githubusercontent.com/u/28962234?v=4?s=100" width="100px;" alt="Kim Fung"/><br /><sub><b>Kim Fung</b></sub></a><br /><a href="#platform-kim-fung" title="Packaging/porting to new platform">📦</a></td>
     </tr>
   </tbody>
 </table>
