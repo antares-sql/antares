@@ -193,7 +193,7 @@
     "@codemirror/search": "~6.7.2",
     "@codemirror/state": "~6.7.6",
     "@codemirror/view": "~6.43.15",
-    "@duckdb/node-api": "2.0.1-r.1",
+    "@duckdb/node-api": "2.0.1-r.2",
     "@electron/remote": "~2.1.4",
     "@fabio286/ssh2-promise": "~1.0.4-b",
     "@faker-js/faker": "~10.6.0",
