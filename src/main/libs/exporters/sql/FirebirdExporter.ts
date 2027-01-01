@@ -5,7 +5,7 @@ import * as firebird from 'node-firebird';
 import { FirebirdSQLClient } from '../../clients/FirebirdSQLClient';
 import { dropReferencedTable } from '../../db/engines/firebird/dropReferencedTable';
 import { BLOB_TYPE, FIELD_TYPE_COLUMNS, FieldType, INTEGER_TYPES, triggerEvent, typeSql } from '../../db/engines/firebird/fieldTypes';
-import { DataColumn, SqlExporter, ValueFormatter } from './SqlExporter';
+import { DataColumn, SqlExporter, TableReference, ValueFormatter } from './SqlExporter';
 
 interface ColumnInfo extends FieldType {
    name: string;
@@ -126,6 +126,17 @@ export default class FirebirdExporter extends SqlExporter {
    /** PSQL statements, terminated by ^ */
    private _psql (statements: string[]) {
       return statements.length ? `SET TERM ^ ;\n\n${statements.join('^\n\n')}^\n\nSET TERM ; ^\n` : '';
+   }
+
+   protected _readReferences () {
+      return this._query<TableReference>(`
+         SELECT DISTINCT TRIM(rc.RDB$RELATION_NAME) AS "table", TRIM(uq.RDB$RELATION_NAME) AS "refTable"
+         FROM RDB$RELATION_CONSTRAINTS rc
+         JOIN RDB$REF_CONSTRAINTS ref ON ref.RDB$CONSTRAINT_NAME = rc.RDB$CONSTRAINT_NAME
+         JOIN RDB$RELATION_CONSTRAINTS uq ON uq.RDB$CONSTRAINT_NAME = ref.RDB$CONST_NAME_UQ
+         WHERE rc.RDB$CONSTRAINT_TYPE = 'FOREIGN KEY'
+         ORDER BY 1, 2
+      `);
    }
 
    async getSqlHeader () {

@@ -10,7 +10,7 @@ import { PostgreSQLClient } from '../../clients/PostgreSQLClient';
 import { whileConnected } from '../../db/core/whileConnected';
 import { unqualifiedRoutine } from '../../db/engines/postgresql/PostgreSQLParsers';
 import { PostgreSQLTypes } from '../../db/engines/postgresql/PostgreSQLTypes';
-import { DataColumn, SqlExporter, ValueFormatter } from './SqlExporter';
+import { DataColumn, SqlExporter, TableReference, ValueFormatter } from './SqlExporter';
 
 interface ColumnInfo {
    name: string;
@@ -173,6 +173,28 @@ export default class PostgreSQLExporter extends SqlExporter {
    private async _query<T = any> (sql: string, params: unknown[] = []): Promise<T[]> {
       const { rows } = await this._connection.query(sql, params);
       return rows;
+   }
+
+   /** The rows of a partitioned table are in its partitions: they are the ones that refer, and that are referred to */
+   protected _readReferences () {
+      return this._query<TableReference>(`
+         WITH RECURSIVE referenced (root, oid) AS (
+            SELECT confrelid, confrelid FROM pg_catalog.pg_constraint WHERE contype = 'f'
+            UNION
+            SELECT r.root, i.inhrelid
+            FROM referenced r
+            JOIN pg_catalog.pg_class p ON p.oid = r.oid AND p.relkind = 'p'
+            JOIN pg_catalog.pg_inherits i ON i.inhparent = r.oid
+         )
+         SELECT DISTINCT t.relname AS table, rt.relname AS "refTable"
+         FROM pg_catalog.pg_constraint c
+         JOIN pg_catalog.pg_class t ON t.oid = c.conrelid AND t.relkind <> 'p'
+         JOIN pg_catalog.pg_namespace n ON n.oid = t.relnamespace
+         JOIN referenced r ON r.root = c.confrelid
+         JOIN pg_catalog.pg_class rt ON rt.oid = r.oid AND rt.relkind <> 'p' AND rt.relnamespace = t.relnamespace
+         WHERE c.contype = 'f' AND n.nspname = $1
+         ORDER BY 1, 2
+      `, [this.schemaName]);
    }
 
    async getSqlHeader () {

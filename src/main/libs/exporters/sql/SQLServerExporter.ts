@@ -11,7 +11,7 @@ import { SQLServerDdl } from '../../db/engines/sqlserver/SQLServerDdl';
 import { moveModule, movePredicate } from '../../db/engines/sqlserver/SQLServerParsers';
 import { convertRow } from '../../db/engines/sqlserver/SQLServerValues';
 import { typedVariant, variantLiteral } from '../../db/engines/sqlserver/variants';
-import { DataColumn, SqlExporter } from './SqlExporter';
+import { DataColumn, SqlExporter, TableReference } from './SqlExporter';
 
 /** A column read for the INSERT statements */
 interface ColumnInfo {
@@ -86,6 +86,18 @@ export default class SQLServerExporter extends SqlExporter {
       const pool = this._pool;
       this._pool = undefined;
       await pool?.close().catch((): null => null);
+   }
+
+   protected async _readReferences () {
+      const { rows } = await this._client.raw<antares.QueryResult<TableReference>>(`
+         SELECT DISTINCT t.name AS [table], rt.name AS [refTable]
+         FROM sys.foreign_keys fk
+         JOIN sys.tables t ON t.object_id = fk.parent_object_id
+         JOIN sys.tables rt ON rt.object_id = fk.referenced_object_id AND rt.schema_id = t.schema_id
+         WHERE fk.is_disabled = 0 AND t.schema_id = SCHEMA_ID(${this.quoteString(this.schemaName)})
+         ORDER BY 1, 2
+      `);
+      return rows;
    }
 
    async getSqlHeader () {

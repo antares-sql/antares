@@ -1,3 +1,4 @@
+import { sortByReferences } from 'common/libs/conversion/foreignKeys';
 import { formatDateTime } from 'common/libs/dates';
 
 import { BaseClient } from '../../clients/BaseClient';
@@ -16,6 +17,9 @@ export interface DataColumn {
 
 /** What ends a comment for at least one engine */
 export const LINE_BREAK = /\r\n|[\r\n\u2028\u2029]/;
+
+/** A foreign key between two tables of the exported schema */
+export interface TableReference { table: string; refTable: string }
 
 export type ExtraItem = 'functions' | 'views' | 'triggers' | 'routines' | 'schedulers';
 
@@ -112,10 +116,41 @@ export abstract class SqlExporter extends BaseExporter {
       return undefined;
    }
 
+   /**
+    * Foreign keys between the tables of the schema, that the destination checks while it gets the rows.
+    * None for the engines whose dumps turn the checks off, or sort the tables by themselves.
+    */
+   protected async _readReferences (): Promise<TableReference[]> {
+      return [];
+   }
+
+   /**
+    * Tables without their structure go in the ones of the destination, that already have their foreign keys: the referenced
+    * ones come first. Answers with a comment about the keys that no order satisfies.
+    */
+   private async _sortByReferences () {
+      const withRows = this._tables.filter(({ includeContent }) => includeContent).map(({ table }) => table);
+      const checked = new Set(this._tables.filter(({ includeContent, includeStructure }) => includeContent && !includeStructure).map(({ table }) => table));
+      if (!checked.size) return '';
+
+      const references = (await this._readReferences()).filter(({ table, refTable }) => checked.has(table) && withRows.includes(refTable));
+      const { sorted, cut } = sortByReferences(this._tables.map(item => ({ name: item.table, item })), references);
+      this._tables = sorted.map(({ item }) => item);
+
+      const unsolved = [...cut, ...references.filter(({ table, refTable }) => table === refTable)];
+      if (!unsolved.length) return '';
+      return `\n\n${[
+         'The rows of these tables refer to each other, or to other rows of the same table: no order of the tables satisfies',
+         'their foreign keys. If the import refuses some rows, disable these foreign keys while it runs:',
+         ...unsolved.map(({ table, refTable }) => `  ${table} -> ${refTable}`)
+      ].map(line => this.buildComment(line)).join('\n')}`;
+   }
+
    async dump () {
       // Before anything else: prepare() and the catalog queries depend on it
       await this._loadServerVersion();
       await this.prepare();
+      const orderNotes = await this._sortByReferences();
 
       const { includes } = this._options;
       const extraItems = this._extraItemsOrder.filter(key => includes[key]);
@@ -133,7 +168,7 @@ export abstract class SqlExporter extends BaseExporter {
 
       const header = await this.getSqlHeader();
       await this.writeString(header);
-      await this.writeString('\n\n\n');
+      await this.writeString(`${orderNotes}\n\n\n`);
 
       for (const item of this._tables) {
          // user abort operation
