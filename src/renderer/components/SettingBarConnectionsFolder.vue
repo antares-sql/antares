@@ -530,7 +530,7 @@ emit('folder-sort');// To apply changes on component key change
       display: flex;
       align-items: center;
       justify-content: center;
-      margin: 4px;
+      margin: 0 4px; // as tall as the connections around it, or the list would move
       position: relative;
       transition: opacity .2s;
 
@@ -568,6 +568,17 @@ emit('folder-sort');// To apply changes on component key change
          white-space: nowrap;
          text-overflow: ellipsis;
          line-height: 1.02;
+      }
+
+      // Dragged out of the folder: icon and name where they will be once dropped, as in .settingbar-element
+      &:not(.folder-container > *) {
+         flex-direction: column;
+
+         .folder-element-name {
+            position: static;
+            max-width: calc($settingbar-width - 15px);
+            line-height: 1.1;
+         }
       }
    }
 }

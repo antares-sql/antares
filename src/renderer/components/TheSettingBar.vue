@@ -398,6 +398,17 @@ if (!connectionsArr.value.length)
          opacity: 0;
       }
 
+      // A connection dragged out of a folder: icon and name where they will be once dropped
+      .folder-element.ghost:not(.folder-container > *) {
+         padding-right: calc(#{$settingbar-expansion} + 4px); // its own padding
+
+         .settingbar-element-label {
+            left: calc(#{$settingbar-width} - 4px); // its margin
+            bottom: 0.57rem;
+            height: auto;
+         }
+      }
+
       // Folders: the closed one keeps its size (its label is on the right), the open one widens
       // with its icons anchored to the column they have in the narrow bar
       .folder-container:not(.opened) {
