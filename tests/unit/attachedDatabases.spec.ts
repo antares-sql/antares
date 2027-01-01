@@ -93,8 +93,29 @@ describe('databases attached to duckdb', () => {
       expect(pipe.createSecret).toContain('HOST \'.\', SOCKET \'MySQL\'');
 
       const pg = attachServer(dialect, 'x', connection({ host: '/var/run/postgresql', ssl: true, password: '' }), deps);
-      expect(pg.createSecret).toBe('CREATE OR REPLACE TEMPORARY SECRET "antares_x" (TYPE postgres, HOST \'/var/run/postgresql\', PORT \'5432\', USER \'me\', DATABASE \'postgres\')');
+      expect(pg.createSecret).toBe('CREATE OR REPLACE TEMPORARY SECRET "antares_x" (TYPE postgres, HOST \'/var/run/postgresql\', PORT \'5432\', USER \'me\', PASSWORD \'\', DATABASE \'postgres\')');
       expect(pg.attach).not.toContain('sslmode');
+   });
+
+   it('the variables of psql are not used instead of the connection', () => {
+      const attach = (fields: Partial<ConnectionParams>, env: NodeJS.ProcessEnv) => attachServer(dialect, 'x', connection(fields), undefined, env);
+
+      // Nothing more in the string, that is shown in the errors, when there is nothing to cancel
+      expect(attach({}, { PATH: '/bin' }).attach).toContain('ATTACH \'connect_timeout=10\' AS');
+      expect(attach({}, { PGHOSTADDR: '10.0.0.1', PGOPTIONS: '-c search_path=x', PGSSLMODE: 'require' }).attach)
+         .toContain('ATTACH \'connect_timeout=10 hostaddr=\'\'\'\' options=\'\'\'\' sslmode=\'\'prefer\'\'\' AS');
+      // What the connection says wins
+      expect(attach({ ssl: true, ca: '/ca.pem' }, { PGSSLMODE: 'disable', PGSSLROOTCERT: '/other.pem', PGSSLCERT: '/other.crt' }).attach)
+         .toContain('ATTACH \'connect_timeout=10 sslmode=\'\'verify-full\'\' sslcert=\'\'\'\' sslrootcert=\'\'/ca.pem\'\'\' AS');
+   });
+
+   it('the empty fields are told too, or the libraries would take them from the environment', () => {
+      for (const client of ['pg', 'mysql'] as const) {
+         const { createSecret } = attachServer(dialect, 'x', connection({ client, host: '', user: '', password: '' }));
+         expect(createSecret).toContain('HOST \'localhost\'');
+         expect(createSecret).toMatch(/USER '[^']+'/);
+      }
+      expect(attachServer(dialect, 'x', connection({ password: '' })).createSecret).toContain('PASSWORD \'\'');
    });
 
    it('files are attached to read only, counts run on the server', () => {

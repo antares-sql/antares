@@ -1,4 +1,5 @@
 import { ConnectionParams } from 'common/interfaces/antares';
+import * as os from 'os';
 
 import { SocketDeps, socketParams } from '../../core/socketParams';
 import { DuckDBDialect, SchemaRef } from './DuckDBDialect';
@@ -44,9 +45,48 @@ export function checkAttachedName (name: string, taken: string[]) {
       throw new Error(`"${name}" is already the name of a database or of a schema: choose another one`);
 }
 
+/**
+ * Variables that libpq uses for what the connection doesn't tell, and the option with the value it has without them.
+ * Not here: PGSERVICE, that no option cancels (a service that exists gives only what is missing), and the formats of the session
+ */
+export const PG_VARIABLES: Record<string, [option: string, value: string]> = {
+   PGHOSTADDR: ['hostaddr', ''],
+   PGOPTIONS: ['options', ''],
+   PGAPPNAME: ['application_name', 'DuckDB'],
+   PGCLIENTENCODING: ['client_encoding', 'UTF8'],
+   PGSSLMODE: ['sslmode', 'prefer'],
+   PGREQUIRESSL: ['sslmode', 'prefer'],
+   PGSSLNEGOTIATION: ['sslnegotiation', 'postgres'],
+   PGSSLCERT: ['sslcert', ''],
+   PGSSLKEY: ['sslkey', ''],
+   PGSSLROOTCERT: ['sslrootcert', ''],
+   PGSSLCERTMODE: ['sslcertmode', 'allow'],
+   PGCHANNELBINDING: ['channel_binding', 'prefer'],
+   PGREQUIREAUTH: ['require_auth', 'password,md5,gss,sspi,scram-sha-256,oauth,none'],
+   PGREQUIREPEER: ['requirepeer', ''],
+   PGGSSENCMODE: ['gssencmode', 'prefer'],
+   PGTARGETSESSIONATTRS: ['target_session_attrs', 'any'],
+   PGMINPROTOCOLVERSION: ['min_protocol_version', '3.0']
+};
+
+const withoutPgVariables = (env: NodeJS.ProcessEnv) => Object.fromEntries(Object.entries(PG_VARIABLES)
+   .filter(([name]) => env[name] !== undefined)
+   .map(([, option]) => option));
+
+/** User of the computer: the one the libraries use when there is none */
+function localUser () {
+   try {
+      return os.userInfo().username;
+   }
+   catch (_) {
+      return '';
+   }
+}
+
+const withoutEmpty = (values: Record<string, string>) => Object.fromEntries(Object.entries(values).filter(([, value]) => value));
+
 /** Connection string of libpq */
 const connectionString = (values: Record<string, string>) => Object.entries(values)
-   .filter(([, value]) => value)
    .map(([key, value]) => `${key}='${value.replaceAll('\\', '\\\\').replaceAll('\'', '\\\'')}'`)
    .join(' ');
 
@@ -75,7 +115,7 @@ const mysqlSocket = (socketPath: string) => socketPath.startsWith('\\')
  * Statements to attach the server of a saved connection. The credentials are in a secret, needed only to attach: the
  * connection string ends in the errors and in duckdb_databases().
  */
-export function attachServer (dialect: DuckDBDialect, name: string, saved: ConnectionParams, socketDeps?: SocketDeps) {
+export function attachServer (dialect: DuckDBDialect, name: string, saved: ConnectionParams, socketDeps?: SocketDeps, env: NodeJS.ProcessEnv = process.env) {
    const socket = socketParams(saved, socketDeps);
    // Nothing to encrypt on a local socket
    const connection = socket ? { ...saved, ...socket, ssl: false } : saved;
@@ -83,20 +123,22 @@ export function attachServer (dialect: DuckDBDialect, name: string, saved: Conne
    const type = isPostgres ? 'postgres' : 'mysql';
    const secret = dialect.quoteIdentifier(`antares_${name}`);
 
+   // An empty field must be told, or the libraries take it from the environment (PGHOST, PGPASSWORD, MYSQL_HOST...)
    const options = Object.entries({
       ...(socket?.socketPath
          ? mysqlSocket(socket.socketPath)
-         : { HOST: connection.host, PORT: String(+connection.port) }),
-      USER: connection.user,
+         : { HOST: connection.host || 'localhost', PORT: String(+connection.port) }),
+      USER: connection.user || localUser(),
       PASSWORD: connection.password,
       // Without a database every function would fail on a connection that uses a MySQL schema: this one is always there
       ...(isPostgres ? { DATABASE: connection.database || 'postgres' } : { DATABASE: 'information_schema', ...mysqlSsl(connection) })
    })
-      .filter(([, value]) => value)
-      .map(([key, value]) => `, ${key} ${dialect.quoteString(value)}`)
+      .filter(([key, value]) => value || (isPostgres && key === 'PASSWORD'))
+      .map(([key, value]) => `, ${key} ${dialect.quoteString(value ?? '')}`)
       .join('');
 
-   const path = `connect_timeout=${CONNECT_TIMEOUT} ${isPostgres ? connectionString(postgresSsl(connection)) : ''}`.trim();
+   const pgOptions = isPostgres ? { ...withoutPgVariables(env), ...withoutEmpty(postgresSsl(connection)) } : {};
+   const path = `connect_timeout=${CONNECT_TIMEOUT} ${connectionString(pgOptions)}`.trim();
 
    return {
       createSecret: `CREATE OR REPLACE TEMPORARY SECRET ${secret} (TYPE ${type}${options})`,

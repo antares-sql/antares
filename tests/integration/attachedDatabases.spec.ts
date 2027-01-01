@@ -6,11 +6,12 @@ import * as fs from 'fs';
 import * as net from 'net';
 import * as os from 'os';
 import * as path from 'path';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import database from '../../src/main/ipc-handlers/database';
 import { clientStructureReader } from '../../src/main/libs/ai/mcp/structureReader';
 import { DuckDBClient } from '../../src/main/libs/clients/DuckDBClient';
+import { PG_VARIABLES } from '../../src/main/libs/db/engines/duckdb/DuckDBAttached';
 import { fakeIpc } from '../helpers/fakeIpc';
 import { createClient } from '../helpers/loadedEngines';
 import { getTestEngines } from './helpers/engines';
@@ -209,6 +210,18 @@ describe.runIf(hasEngine('duckdb'))('databases attached to duckdb', () => {
       await db.attachDatabase({ name: 'mysql_server', connection: server('mysql', 33306, 'root') });
       expect((await db.getAttachedDatabases()).map(({ type }) => type)).toEqual(['mysql', 'postgres']);
       expect(await rows('SELECT * FROM postgres_query(\'pg_server\', \'SELECT 1 AS a\'), mysql_query(\'mysql_server\', \'SELECT 2 AS b\')')).toHaveLength(1);
+   });
+
+   // The library has its own copy of the environment: this checks that it accepts what cancels the variables
+   it.runIf(hasEngine('pg'))('a server is attached also with the variables of psql set', async () => {
+      for (const name of Object.keys(PG_VARIABLES)) vi.stubEnv(name, 'other');
+      try {
+         await db.attachDatabase({ name: 'pg_env', connection: server('pg', 55432, 'postgres', { database: 'antares_test' }) });
+      }
+      finally {
+         vi.unstubAllEnvs();
+      }
+      expect(await rows('SELECT * FROM postgres_query(\'pg_env\', \'SELECT current_database()::text AS name\')')).toEqual([{ name: 'antares_test' }]);
    });
 
    describe.each([
