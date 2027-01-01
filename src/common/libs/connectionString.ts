@@ -1,3 +1,5 @@
+import customizations from 'common/customizations';
+import { ConnectionParams } from 'common/interfaces/antares';
 import { parse } from 'pg-connection-string';
 
 /** What a connection string can say instead of the fields of the connection */
@@ -34,4 +36,11 @@ export function connectionStringValues (text: string | null | undefined): Connec
    catch (_) {
       return {};
    }
+}
+
+/** The connection with the values it really uses: to show where it goes, never to save it */
+export function withConnectionString <T extends ConnectionParams> (connection: T): T {
+   if (!customizations[connection.client]?.connectionString) return connection;
+   const { database, ...values } = connectionStringValues(connection.connString);
+   return { ...connection, ...values, ...(database && !connection.isDatabaseSwitched ? { database } : {}) };
 }

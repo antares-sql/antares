@@ -1,5 +1,6 @@
 import customizations from 'common/customizations';
 import { ConnectionParams } from 'common/interfaces/antares';
+import { withConnectionString } from 'common/libs/connectionString';
 import { isMemoryDatabase } from 'common/libs/fileDatabases';
 import { DEBUG_CONNECTION_PREFIX, DebugFolder, getDebugFolders } from 'common/libs/testConnections';
 import { uidGen } from 'common/libs/uidGen';
@@ -165,9 +166,10 @@ export const useConnectionsStore = defineStore('connections', {
    getters: {
       getConnectionByUid: state => (uid:string) => state.connections.find(connection => connection.uid === uid),
       getConnectionName: state => (uid: string) => {
-         const connection = state.connections.find(connection => connection.uid === uid);
+         const saved = state.connections.find(connection => connection.uid === uid);
          let connectionName = '';
-         if (connection) {
+         if (saved) {
+            const connection = withConnectionString(saved);
             if (connection.name)
                connectionName = connection.name;
             else if (connection.ask)

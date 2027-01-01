@@ -229,7 +229,6 @@ import Application from '@/ipc-api/Application';
 import Schema from '@/ipc-api/Schema';
 import { FILE_SCHEMAS, importDestination, initialImportSchema, isNewSchemaTaken, NEW_SCHEMA, proposedTarget, schemaTablesCount, SQL_FILES, targetSchemas } from '@/libs/importTarget';
 import { aimAtTasksIcon, taskLabel } from '@/libs/tasks';
-import { useConnectionsStore } from '@/stores/connections';
 import { useConsoleStore } from '@/stores/console';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useTasksStore } from '@/stores/tasks';
@@ -242,7 +241,6 @@ const { trapRef } = useFocusTrap({ disableAutofocus: true });
 const { addNotification } = useNotificationsStore();
 const tasksStore = useTasksStore();
 const { getWorkspace, refreshSchema, refreshStructure, ensureSchemaLoaded } = useWorkspacesStore();
-const { getConnectionByUid } = useConnectionsStore();
 const { importReason } = useBusyElements();
 
 /** One dialog of the tasks store: it asks where to import `file` (`schema` is the proposed one), then runs the import */
@@ -298,7 +296,7 @@ const notices = computed(() => {
    if (!fileSchemas.value) return [];
    const { choice, databases } = fileSchemas.value;
    const schemas = fileSchemas.value.schemas.join(', ');
-   const connected = getConnectionByUid(props.uid)?.database;
+   const connected = workspace.value.database;
    const others = databases.filter(name => name !== connected);
    return [
       ...(choice === 'fixed' ? [t('database.fileDecidesSchema', { schemas })] : []),

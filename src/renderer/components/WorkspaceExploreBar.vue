@@ -384,6 +384,7 @@
 
 <script setup lang="ts">
 import { ConnectionParams } from 'common/interfaces/antares';
+import { withConnectionString } from 'common/libs/connectionString';
 import { ipcRenderer } from 'electron';
 import { storeToRefs } from 'pinia';
 import { Component, computed, nextTick, onBeforeUnmount, onMounted, Prop, Ref, ref, watch } from 'vue';
@@ -486,7 +487,7 @@ const isMiscFolderContext = ref(false);
 const databaseContextEvent = ref(null);
 const tableContextEvent = ref(null);
 const miscContextEvent = ref(null);
-const selectedDatabase = ref(props.connection.database);
+const selectedDatabase = ref(withConnectionString(props.connection).database);
 const selectedSchema = ref('');
 const selectedTable = ref(null);
 const selectedMisc = ref(null);

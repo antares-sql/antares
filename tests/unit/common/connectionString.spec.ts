@@ -1,5 +1,20 @@
-import { connectionStringValues, isConnectionString } from 'common/libs/connectionString';
+import { ConnectionParams } from 'common/interfaces/antares';
+import { connectionStringValues, isConnectionString, withConnectionString } from 'common/libs/connectionString';
 import { describe, expect, it, vi } from 'vitest';
+
+describe('withConnectionString', () => {
+   const connection = { client: 'pg', host: 'form-host', port: 1, user: 'form-user', database: 'form-db', connString: 'postgres://me@db:5433/shop' } as unknown as ConnectionParams;
+
+   it('gives what the connection really uses', () => {
+      expect(withConnectionString(connection)).toMatchObject({ host: 'db', port: 5433, user: 'me', database: 'shop' });
+      expect(withConnectionString({ ...connection, connString: '' })).toMatchObject({ host: 'form-host', database: 'form-db' });
+      expect(withConnectionString({ ...connection, client: 'mysql' })).toMatchObject({ host: 'form-host', database: 'form-db' });
+   });
+
+   it('keeps the database chosen later', () => {
+      expect(withConnectionString({ ...connection, isDatabaseSwitched: true })).toMatchObject({ host: 'db', database: 'form-db' });
+   });
+});
 
 describe('connectionStringValues', () => {
    it.each([

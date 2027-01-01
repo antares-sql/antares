@@ -21,6 +21,7 @@ import { Customizations } from 'common/interfaces/customizations';
 import { SavedExtension } from 'common/interfaces/extensions';
 import { TableFilterState } from 'common/interfaces/tableApis';
 import { lostDatabases, resolveAttachedSource } from 'common/libs/attachedDatabases';
+import { withConnectionString } from 'common/libs/connectionString';
 import { pgTypeIdentifier } from 'common/libs/pgIdentifiers';
 import { uidGen } from 'common/libs/uidGen';
 import { featuresVersion } from 'common/libs/versionUtils';
@@ -152,6 +153,8 @@ export interface Workspace {
 }
 
 const persistentStore = new Store({ name: 'tabs' });
+/** Connections whose tabs have the database of the connection string, beside the tabs of each one */
+const CONVERTED_DATABASES = 'convertedDatabases';
 const tabIndex: Record<string, number> = {};
 
 export const useWorkspacesStore = defineStore('workspaces', {
@@ -275,6 +278,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
       },
       /** `isAutomatic`: not opened by the user, so it's not the last one used until they go to it */
       async connectWorkspace (connection: ConnectionParams & { connString?: string }, args?: {mode?: string; signal?: AbortSignal; isAutomatic?: boolean}) {
+         const { database } = withConnectionString(connection);
          this.workspaces = (this.workspaces as Workspace[]).map(workspace => workspace.uid === connection.uid
             ? {
                ...workspace,
@@ -283,7 +287,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
                loadedSchemas: new Set(),
                // When switching database the workspace stays 'connected' and its tabs mounted: change the database
                // (which mounts the tabs of the new one) only once the new client exists in main, see below
-               database: args?.mode === 'switch' ? workspace.database : connection.database,
+               database: args?.mode === 'switch' ? workspace.database : database,
                connectionStatus: args?.mode === 'switch' ? 'connected' : 'connecting'
             }
             : workspace);
@@ -381,6 +385,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
                         return resolve(false);
                      }
 
+                     this._convertSavedDatabase(connection.uid);
                      const cachedTabs: WorkspaceTab[] = settingsStore.restoreTabs ? restoreTabs(persistentStore.get(connection.uid, []) as WorkspaceTab[]) : [];
 
                      if (cachedTabs.length) {
@@ -391,8 +396,8 @@ export const useWorkspacesStore = defineStore('workspaces', {
                      }
 
                      const selectedTab = cachedTabs.length
-                        ? connection.database
-                           ? cachedTabs.filter(tab => tab.type === 'query' || tab.database === connection.database)[0]?.uid
+                        ? database
+                           ? cachedTabs.filter(tab => tab.type === 'query' || tab.database === database)[0]?.uid
                            : cachedTabs[0].uid
                         : null;
 
@@ -403,7 +408,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
                            dataTypes,
                            indexTypes,
                            customizations: clientCustomizations,
-                           database: connection.database,
+                           database,
                            structure,
                            connectionStatus: 'connected',
                            tabs: cachedTabs,
@@ -426,6 +431,26 @@ export const useWorkspacesStore = defineStore('workspaces', {
                }
             })();
          });
+      },
+      /**
+       * Until 1.1.0-beta.3 the tabs and the favorites of a connection with a connection string had the database of its
+       * form, and not the one they were really in: converted once, as later they can be of both
+       */
+      _convertSavedDatabase (uid: string) {
+         const connectionsStore = useConnectionsStore();
+         const connection = connectionsStore.getConnectionByUid(uid);
+         const converted = persistentStore.get(CONVERTED_DATABASES, []) as string[];
+         if (!connection?.connString || converted.includes(uid)) return;
+
+         const { database } = withConnectionString(connection);
+         const convert = <T extends { database?: string }>(items: T[]) =>
+            items.map(item => (item.database || null) === (connection.database || null) ? { ...item, database } : item);
+
+         if (database !== connection.database) {
+            persistentStore.set(uid, convert(persistentStore.get(uid, []) as WorkspaceTab[]));
+            if (connection.favorites?.length) connectionsStore.editConnection({ ...connection, favorites: convert(connection.favorites) });
+         }
+         persistentStore.set(CONVERTED_DATABASES, [...converted, uid]);
       },
       /** `sessionUid`: the open connection to load them in, if it's not the one of the workspace */
       async loadSavedExtensions (uid: string, sessionUid = uid) {

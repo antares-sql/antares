@@ -178,6 +178,7 @@
 import customizations from 'common/customizations';
 import { ConnectionParams } from 'common/interfaces/antares';
 import { clientNames } from 'common/libs/clientNames';
+import { withConnectionString } from 'common/libs/connectionString';
 import { storeToRefs } from 'pinia';
 import { computed, nextTick, onBeforeUnmount, Ref, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -247,7 +248,7 @@ const connectionDetails = (c: ConnectionParams) => {
 };
 
 const listedConnections = computed<ListedConnection[]>(() => {
-   return connections.value.map(c => {
+   return connections.value.map(withConnectionString).map(c => {
       const order = connectionsOrder.value.find(co => co.uid === c.uid);
       return {
          ...c,

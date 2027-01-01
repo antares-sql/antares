@@ -15,6 +15,7 @@
 </template>
 
 <script setup lang="ts">
+import { withConnectionString } from 'common/libs/connectionString';
 import { computed } from 'vue';
 
 import BaseIcon from '@/components/BaseIcon.vue';
@@ -29,5 +30,5 @@ const props = defineProps({
 const { getConnectionByUid } = useConnectionsStore();
 
 const connection = computed(() => getConnectionByUid(props.uid));
-const address = computed(() => connection.value ? connectionAddress(connection.value) : '');
+const address = computed(() => connection.value ? connectionAddress(withConnectionString(connection.value)) : '');
 </script>
