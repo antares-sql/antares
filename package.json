@@ -82,7 +82,13 @@
     ],
     "win": {
       "target": [
-        "nsis",
+        {
+          "target": "nsis",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        },
         "portable"
       ]
     },
@@ -142,7 +148,8 @@
       "installerHeader": "assets/icon.ico",
       "oneClick": false,
       "perMachine": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "buildUniversalInstaller": false
     },
     "portable": {
       "artifactName": "${productName}-${version}-portable.exe"

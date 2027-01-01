@@ -11,6 +11,7 @@
    <zip-file>
       <pe-file-set product-name="Antares" product-version="${version}">
          <include path="Antares-${version}-win_x64.exe" />
+         <include path="Antares-${version}-win_arm64.exe" />
          <include path="Antares-${version}-portable.exe" />
          <for-each>
             <authenticode-sign />

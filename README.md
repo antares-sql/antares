@@ -89,7 +89,7 @@ Download and run the `.AppImage`, install the `.deb` package, or install Antares
 
 ### Windows
 
-Install Antares from the Microsoft Store, or download the `.exe` from our [website](https://antares-sql.app/downloads) or from the [GitHub releases](https://github.com/antares-sql/antares/releases/latest). The `.exe` files downloaded outside the Microsoft Store are not signed yet: signing is coming with an upcoming release (see the [code signing policy](#code-signing-policy)). If SmartScreen shows its warning, click "More info" and then "Run anyway".
+Install Antares from the Microsoft Store, or download the `.exe` for your PC (`arm64` for Windows on Arm, `x64` for all the others) from our [website](https://antares-sql.app/downloads) or from the [GitHub releases](https://github.com/antares-sql/antares/releases/latest). The `.exe` files downloaded outside the Microsoft Store are not signed yet: signing is coming with an upcoming release (see the [code signing policy](#code-signing-policy)). If SmartScreen shows its warning, click "More info" and then "Run anyway".
 
 ### macOS
 
