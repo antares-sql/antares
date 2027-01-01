@@ -1,5 +1,6 @@
 import SSHConfig from '@fabio286/ssh2-promise/lib/sshConfig';
 import * as antares from 'common/interfaces/antares';
+import { connectionStringValues, isConnectionString } from 'common/libs/connectionString';
 import { isSocketHost } from 'common/libs/socketHost';
 import { isIP } from 'net';
 import * as pg from 'pg';
@@ -23,6 +24,19 @@ export type PostgreSQLParams = pg.ClientConfig & {
 };
 
 export type PostgreSQLConnection = pg.Client | pg.PoolClient;
+
+type SslOptions = ConnectionOptions & { isAnyNameAccepted?: boolean };
+
+/** The configuration goes to the workers too, that can't receive functions: the one of the string accepts any name in the certificate */
+function withoutFunctions (ssl: unknown): unknown {
+   if (!ssl || typeof ssl !== 'object') return ssl;
+   const { checkServerIdentity, ...options } = ssl as SslOptions;
+   return checkServerIdentity ? { ...options, isAnyNameAccepted: true } : options;
+}
+
+const withFunctions = <T extends { ssl: SslOptions }>(config: T): T => config.ssl?.isAnyNameAccepted
+   ? { ...config, ssl: { ...config.ssl, checkServerIdentity: (): undefined => undefined } }
+   : config;
 
 /**
  * Connections of a PostgreSQL client: main pool (or single client), the dedicated
@@ -77,13 +91,25 @@ export class PostgreSQLConnections {
       // The name the certificate is checked with through a tunnel, that can't be an address
       let servername = 'localhost';
 
-      // The driver gives the values of the string priority over the others, also over the tunnel and the database chosen later
-      if (dbConfig.connectionString && (this._params.ssh || this._params.isDatabaseSwitched)) {
-         const values = parse(dbConfig.connectionString);
-         const database = this._params.isDatabaseSwitched ? dbConfig.database : values.database || values.user || undefined;
-         Object.assign(dbConfig, values, { connectionString: undefined, database });
+      // Never given to the driver: it would put the string before the tunnel and the database chosen later, and
+      // the empty parts of it before the fields of the connection
+      if (dbConfig.connectionString?.trim()) {
+         const connectionString = dbConfig.connectionString.trim();
+         if (!isConnectionString(connectionString)) throw new Error('The connection string is not valid: it must start with "postgres://"');
+         const { ssl, ...options } = parse(connectionString);
+         const values = connectionStringValues(connectionString);
+         Object.assign(dbConfig, options, {
+            host: this._params.host,
+            port: this._params.port,
+            user: this._params.user,
+            password: this._params.password,
+            ...values,
+            database: (!this._params.isDatabaseSwitched && values.database) || dbConfig.database,
+            ...(ssl === undefined ? {} : { ssl: withoutFunctions(ssl) })
+         });
          if (values.host && !isIP(values.host)) servername = values.host;
       }
+      dbConfig.connectionString = undefined;
 
       if (this._params.ssh) {
          if (isSocketHost(dbConfig.host)) throw new Error(SOCKET_WITH_SSH);
@@ -103,7 +129,7 @@ export class PostgreSQLConnections {
    /** A new standalone client (the exporter streams on its own client) */
    async createConnection () {
       const dbConfig = await this.getDbConfig();
-      const client = new IsolatedPgClient(dbConfig);
+      const client = new IsolatedPgClient(withFunctions(dbConfig));
       // Errors of an idle client (server restart, network drop) would be unhandled errors of the
       // main process: mark the client, it is replaced on the next acquire
       client.on('error', () => this._broken.add(client));
@@ -127,7 +153,7 @@ export class PostgreSQLConnections {
    async createPool () {
       const dbConfig = await this.getDbConfig();
       const pool = new pg.Pool({
-         ...dbConfig,
+         ...withFunctions(dbConfig),
          Client: IsolatedPgClient,
          max: this._poolSize,
          idleTimeoutMillis: 0,

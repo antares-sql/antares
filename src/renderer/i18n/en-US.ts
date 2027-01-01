@@ -142,6 +142,7 @@ export const enUS = {
       sshTrustAndConnect: 'Trust and connect',
       sshTrustNewKey: 'Trust the new key and connect',
       connectionString: 'Connection string',
+      setByConnectionString: 'Set by the connection string',
       addConnection: 'Add connection',
       createConnection: 'Create connection',
       createNewConnection: 'Create new connection',

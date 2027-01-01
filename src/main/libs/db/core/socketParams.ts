@@ -1,5 +1,6 @@
 import customizations from 'common/customizations';
 import { ConnectionParams } from 'common/interfaces/antares';
+import { connectionStringValues } from 'common/libs/connectionString';
 import { isSocketHost } from 'common/libs/socketHost';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -38,8 +39,8 @@ export function socketParams (
    deps: SocketDeps = nodeSocketDeps()
 ): SocketParams | null {
    const { socketConnection } = customizations[conn.client];
-   // The connection string replaces the host
-   if (!socketConnection || !isSocketHost(conn.host) || conn.connString) return null;
+   // The host of the connection string replaces the one of the connection
+   if (!socketConnection || !isSocketHost(conn.host) || (customizations[conn.client].connectionString && connectionStringValues(conn.connString).host)) return null;
    if (conn.ssh)
       throw new Error(SOCKET_WITH_SSH);
 

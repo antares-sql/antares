@@ -105,7 +105,9 @@
                         </div>
                         <div class="column col-7 col-sm-12">
                            <input
-                              v-model="localConnection.host"
+                              v-model="fields.host"
+                              :readonly="'host' in fromString"
+                              :title="titleOf('host')"
                               class="form-input"
                               type="text"
                            >
@@ -125,13 +127,14 @@
                         </div>
                         <div class="column col-7 col-sm-12">
                            <input
-                              v-model="localConnection.port"
+                              v-model="fields.port"
+                              :readonly="'port' in fromString"
                               class="form-input"
                               type="number"
                               min="1"
                               max="65535"
                               :disabled="isPortUnused"
-                              :title="isPortUnused ? t('connection.portNotUsed') : ''"
+                              :title="isPortUnused ? t('connection.portNotUsed') : titleOf('port')"
                            >
                         </div>
                      </div>
@@ -141,7 +144,9 @@
                         </div>
                         <div class="column col-7 col-sm-12">
                            <input
-                              v-model="localConnection.database"
+                              v-model="fields.database"
+                              :readonly="'database' in fromString"
+                              :title="titleOf('database')"
                               class="form-input"
                               type="text"
                               :placeholder="clientCustomizations.defaultDatabase"
@@ -191,7 +196,9 @@
                         </div>
                         <div class="column col-7 col-sm-12">
                            <input
-                              v-model="localConnection.user"
+                              v-model="fields.user"
+                              :readonly="'user' in fromString"
+                              :title="titleOf('user')"
                               class="form-input"
                               type="text"
                               :disabled="localConnection.ask"
@@ -204,7 +211,9 @@
                         </div>
                         <div class="column col-7 col-sm-12">
                            <input
-                              v-model="localConnection.password"
+                              v-model="fields.password"
+                              :readonly="'password' in fromString"
+                              :title="titleOf('password')"
                               class="form-input"
                               type="password"
                               :disabled="localConnection.ask"
@@ -449,6 +458,7 @@
 import customizations from 'common/customizations';
 import { ClientCode, ConnectionParams } from 'common/interfaces/antares';
 import { authFields, AuthType, authTypeLabels } from 'common/libs/connectionAuth';
+import { ConnectionStringValues } from 'common/libs/connectionString';
 import { isMemoryDatabase } from 'common/libs/fileDatabases';
 import { isSocketHost } from 'common/libs/socketHost';
 import { webUtils } from 'electron';
@@ -463,6 +473,7 @@ import ConnectionDatabaseFile from '@/components/ConnectionDatabaseFile.vue';
 import ConnectionSshSettings from '@/components/ConnectionSshSettings.vue';
 import ModalAskCredentials from '@/components/ModalAskCredentials.vue';
 import WorkspaceConnectionAiSettings from '@/components/WorkspaceConnectionAiSettings.vue';
+import { useConnectionFields } from '@/composables/useConnectionFields';
 import Connection from '@/ipc-api/Connection';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { THIN_STROKE } from '@/libs/icons';
@@ -509,6 +520,11 @@ const selectedTab = ref('general');
 const clientCustomizations = computed(() => {
    return customizations[localConnection.value.client];
 });
+
+const { fields, fromString } = useConnectionFields(localConnection);
+
+/** Why a field can't be edited */
+const titleOf = (name: keyof ConnectionStringValues) => name in fromString.value ? t('connection.setByConnectionString') : '';
 
 /** The path of the socket is all a connection needs */
 const isPortUnused = computed(() => clientCustomizations.value.socketConnection === 'file' && isSocketHost(localConnection.value.host));

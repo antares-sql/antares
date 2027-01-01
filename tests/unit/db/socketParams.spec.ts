@@ -22,6 +22,7 @@ describe('socketParams', () => {
       expect(socketParams(conn({ host: undefined }), deps())).toBe(null);
       expect(socketParams(conn({ client: 'mssql', host: '/tmp/x.sock' }), deps())).toBe(null);
       expect(socketParams(conn({ client: 'pg', host: '/tmp', connString: 'postgres://db' }), deps())).toBe(null);
+      expect(socketParams(conn({ client: 'pg', host: '/tmp', port: 5432, connString: 'postgres:///shop' }), deps())).toEqual({ host: '/tmp', port: 5432 });
    });
 
    it('gives the path of the socket to MySQL and MariaDB', () => {

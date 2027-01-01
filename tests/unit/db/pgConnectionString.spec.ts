@@ -27,11 +27,11 @@ describe('connection string through an SSH tunnel', () => {
       expect(config.connectionString).toBeUndefined();
    });
 
-   it('has the defaults of the driver for what the string leaves out', async () => {
-      expect(await configOf('postgres://me@db.internal')).toMatchObject({ user: 'me', database: 'me' });
-      expect(open).toHaveBeenLastCalledWith('db.internal', 5432);
+   it('has the fields of the connection for what the string leaves out', async () => {
+      expect(await configOf('postgres://me@db.internal', { database: 'field-db' })).toMatchObject({ user: 'me', password: 'field-password', database: 'field-db' });
+      expect(open).toHaveBeenLastCalledWith('db.internal', 1111);
       await configOf('postgres:///shop');
-      expect(open).toHaveBeenLastCalledWith('localhost', 5432);
+      expect(open).toHaveBeenLastCalledWith('field-host', 1111);
    });
 
    it('opens the database chosen later', async () => {
@@ -52,9 +52,21 @@ describe('connection string through an SSH tunnel', () => {
       expect(open).not.toHaveBeenCalled();
    });
 
-   it('is left to the driver without a tunnel', async () => {
-      const connectionString = 'postgres://me@db.internal/shop';
-      expect(await configOf(connectionString, { ssh: undefined })).toMatchObject({ connectionString });
+   it('is read in the same way without a tunnel, with its other options', async () => {
+      const config = await configOf('postgres://db.internal/shop?options=-c%20geqo%3Doff&sslmode=disable', { ssh: undefined, ssl: {} });
+      expect(config).toMatchObject({ host: 'db.internal', port: 1111, user: 'field-user', password: 'field-password', database: 'shop', options: '-c geqo=off', ssl: false });
+      expect(config.connectionString).toBeUndefined();
       expect(open).not.toHaveBeenCalled();
+   });
+
+   it('can be given to the workers, also when it accepts any name in the certificate', async () => {
+      const config = await configOf('postgres://db.internal/shop?sslmode=no-verify&uselibpqcompat=false', { ssh: undefined });
+      expect(config.ssl).toEqual({ rejectUnauthorized: false });
+      const any = await configOf(`postgres://db.internal/shop?uselibpqcompat=true&sslmode=require&sslrootcert=${encodeURIComponent(__filename)}`, { ssh: undefined });
+      expect(structuredClone(any).ssl).toMatchObject({ isAnyNameAccepted: true });
+   });
+
+   it('refuses what is not a connection string', async () => {
+      await expect(configOf('localhost:5432/shop')).rejects.toThrow(/postgres:\/\//);
    });
 });

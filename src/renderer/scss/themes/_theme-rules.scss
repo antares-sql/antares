@@ -202,6 +202,12 @@
     cursor: default;
   }
 
+  // Fields set by the connection string, among others that can be edited: they must look different
+  .connection-panel .form-input[readonly] {
+    background-color: transparent;
+    color: var(--text-muted);
+  }
+
   .select {
     &__list-wrapper {
       border-color: var(--border-subtle);

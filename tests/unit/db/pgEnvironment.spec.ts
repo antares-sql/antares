@@ -85,7 +85,7 @@ describe.each([['single connection', undefined], ['pool', 2]])('PG* variables of
 
    it('do not fill what a connection string leaves out', async () => {
       const config = await connectWith({ password: '', connectionString: 'postgres://you@string-host' }, poolSize);
-      expect(config).toMatchObject({ host: 'string-host', port: 5432, user: 'you', database: 'you', ssl: false });
+      expect(config).toMatchObject({ host: 'string-host', port: 5433, user: 'you', database: 'shop', ssl: false });
       expect(config.password).toBeFalsy();
    });
 
