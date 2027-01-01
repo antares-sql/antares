@@ -223,7 +223,7 @@
     "pg-copy-streams": "~7.0.0",
     "pg-query-stream": "~4.17.1",
     "pgsql-ast-parser": "~7.2.1",
-    "pinia": "~4.1.0",
+    "pinia": "~4.1.1",
     "sql-formatter": "~15.10.1",
     "tedious": "~20.4.3",
     "vue": "~3.5.45",
