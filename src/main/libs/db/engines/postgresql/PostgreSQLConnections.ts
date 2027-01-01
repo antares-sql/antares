@@ -1,5 +1,7 @@
 import SSHConfig from '@fabio286/ssh2-promise/lib/sshConfig';
 import * as antares from 'common/interfaces/antares';
+import { isSocketHost } from 'common/libs/socketHost';
+import { isIP } from 'net';
 import * as pg from 'pg';
 import { parse } from 'pg-connection-string';
 import { ConnectionOptions } from 'tls';
@@ -8,6 +10,7 @@ import { LostConnectionError, readableError, TCP_KEEPALIVE_DELAY_MS } from '../.
 import { ConnectionLease, createLease, NestedLeases } from '../../core/ConnectionLease';
 import { RunningQueries } from '../../core/RunningQueries';
 import { ScriptTransactions, startsTransaction } from '../../core/scriptTransactions';
+import { SOCKET_WITH_SSH } from '../../core/socketParams';
 import { SshTunnel, TUNNEL_HOST } from '../../core/SshTunnel';
 import { IsolatedPgClient } from './IsolatedPgClient';
 
@@ -71,17 +74,24 @@ export class PostgreSQLConnections {
 
       if (this._params.ssl) dbConfig.ssl = this._params.ssl;
 
-      if (this._params.ssh) {
-         this._tunnel ??= new SshTunnel(this._params.ssh);
-         dbConfig.host = TUNNEL_HOST;
-         dbConfig.port = await this._tunnel.open(this._params.host, this._params.port);
-         // The name the certificate is checked with, that can't be an address
-         if (dbConfig.ssl) dbConfig.ssl = { ...dbConfig.ssl, servername: 'localhost' };
+      // The name the certificate is checked with through a tunnel, that can't be an address
+      let servername = 'localhost';
+
+      // The driver gives the values of the string priority over the others, also over the tunnel and the database chosen later
+      if (dbConfig.connectionString && (this._params.ssh || this._params.isDatabaseSwitched)) {
+         const values = parse(dbConfig.connectionString);
+         const database = this._params.isDatabaseSwitched ? dbConfig.database : values.database || values.user || undefined;
+         Object.assign(dbConfig, values, { connectionString: undefined, database });
+         if (values.host && !isIP(values.host)) servername = values.host;
       }
 
-      // The driver gives the values of the string priority over the others, also over the database chosen later
-      if (dbConfig.connectionString && this._params.isDatabaseSwitched)
-         return { ...dbConfig, ...parse(dbConfig.connectionString) as unknown as pg.ClientConfig, connectionString: undefined as string, database: dbConfig.database };
+      if (this._params.ssh) {
+         if (isSocketHost(dbConfig.host)) throw new Error(SOCKET_WITH_SSH);
+         this._tunnel ??= new SshTunnel(this._params.ssh);
+         dbConfig.port = await this._tunnel.open(dbConfig.host || 'localhost', +dbConfig.port || 5432);
+         dbConfig.host = TUNNEL_HOST;
+         if (dbConfig.ssl) dbConfig.ssl = { ...dbConfig.ssl, servername };
+      }
 
       return dbConfig;
    }

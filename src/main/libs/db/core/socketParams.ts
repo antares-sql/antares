@@ -28,6 +28,8 @@ export interface SocketParams {
    socketPath?: string;
 }
 
+export const SOCKET_WITH_SSH = 'The host is a local socket: it can\'t be reached through the SSH tunnel. Turn off the tunnel, or use the host name and port of the server';
+
 const POSTGRES_SOCKET = /^(.*)\/\.s\.PGSQL\.(\d+)$/;
 
 /** Host and port of a connection to a local socket. Null when the host is a server */
@@ -39,7 +41,7 @@ export function socketParams (
    // The connection string replaces the host
    if (!socketConnection || !isSocketHost(conn.host) || conn.connString) return null;
    if (conn.ssh)
-      throw new Error('The host is a local socket: it can\'t be reached through the SSH tunnel. Turn off the tunnel, or use the host name and port of the server');
+      throw new Error(SOCKET_WITH_SSH);
 
    const host = conn.host.trim().replace(/^~(?=\/)/, () => deps.home);
    let params: SocketParams;

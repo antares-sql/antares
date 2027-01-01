@@ -328,6 +328,29 @@ describe.skipIf(sshTargets.length === 0)('SSH tunnels', () => {
          expect(sshSessions()).toBe(before);
       });
    }
+
+   const target = sshTargets.find(({ engine }) => engine.customizations.connectionString);
+
+   // The server must see the address of the SSH server, not the one of this computer
+   it.runIf(target)('a connection string goes through the tunnel too, also in exports and imports', async () => {
+      const { user, password, database } = getTestDatabases().pg;
+      const [host, port] = target.remote;
+      const connectionString = `postgres://${user}:${password}@${host}:${port}/${database}`;
+      const address = async (client: { raw: (sql: string) => Promise<{ rows: { address: string }[] }> }) =>
+         (await client.raw('SELECT host(inet_client_addr()) AS address')).rows[0].address;
+
+      const byFields = await target.engine.connect({ overrides: { host, port, ssh: getTestSsh() } });
+      const byString = await target.engine.connect({ overrides: { host: '127.0.0.1', port: 1, connectionString, ssh: getTestSsh() } });
+      const worker = await target.engine.connect({ overrides: { ...await byString.getDbConfig() } });
+      try {
+         const expected = await address(byFields);
+         expect(await address(byString)).toBe(expected);
+         expect(await address(worker)).toBe(expected);
+      }
+      finally {
+         for (const client of [worker, byString, byFields]) await client.destroy();
+      }
+   });
 });
 
 // Host key verification against the real SSH server (the verifier main registers runs in the ssh2 handshake)
