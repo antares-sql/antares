@@ -10,7 +10,7 @@
 [![Latest release](https://img.shields.io/github/v/release/antares-sql/antares?label=release)](https://github.com/antares-sql/antares/releases/latest) [![Latest beta](https://img.shields.io/github/v/release/antares-sql/antares?include_prereleases&label=beta)](https://github.com/antares-sql/antares/releases) [![Tests](https://img.shields.io/github/actions/workflow/status/antares-sql/antares/test.yml?branch=develop&label=tests)](https://github.com/antares-sql/antares/actions/workflows/test.yml) [![GitHub downloads](https://img.shields.io/github/downloads/antares-sql/antares/total?label=downloads)](https://github.com/antares-sql/antares/releases) [![Flathub installs](https://img.shields.io/flathub/downloads/it.fabiodistasio.AntaresSQL?label=flathub)](https://flathub.org/apps/it.fabiodistasio.AntaresSQL) [![License](https://img.shields.io/github/license/antares-sql/antares)](LICENSE) [![Mastodon Follow](https://img.shields.io/mastodon/follow/110860460902482117?domain=fosstodon.org&style=social)](https://fosstodon.org/@AntaresSQL)
 
 Antares is a free and open source SQL client built with [Electron.js](https://github.com/electron/electron) and [Vue.js](https://github.com/vuejs/vue), designed above all with developers in mind.  
-It currently supports **MySQL/MariaDB, PostgreSQL, SQLite, Firebird SQL, SQL Server and DuckDB (preview)**, and runs on Windows, Linux and macOS. Our goal is to support as many databases and platforms as possible, including ARM.
+It currently supports **MySQL/MariaDB, PostgreSQL, SQLite, Firebird SQL, SQL Server and DuckDB (preview)**, and runs on Windows, Linux and macOS, on both x64 and ARM. Our goal is to support as many databases and platforms as possible.
 
 Antares is still under active development and new features arrive with every release, but it already covers everything you need for day-to-day database work. Give it a try and let us know what you think: your feedback really helps.
 
@@ -89,7 +89,7 @@ Download and run the `.AppImage`, install the `.deb` package, or install Antares
 
 ### Windows
 
-Install Antares from the Microsoft Store, or download the `.exe` for your PC (`arm64` for Windows on Arm, `x64` for all the others) from our [website](https://antares-sql.app/downloads) or from the [GitHub releases](https://github.com/antares-sql/antares/releases/latest). The `.exe` files downloaded outside the Microsoft Store are not signed yet: signing is coming with an upcoming release (see the [code signing policy](#code-signing-policy)). If SmartScreen shows its warning, click "More info" and then "Run anyway".
+Install Antares from the Microsoft Store, or download the `.exe` for your PC (`arm64` for Windows on ARM, `x64` for all the others) from our [website](https://antares-sql.app/downloads) or from the [GitHub releases](https://github.com/antares-sql/antares/releases/latest). The portable and Microsoft Store versions are x64 only. The `.exe` files downloaded outside the Microsoft Store are not signed yet: signing is coming with an upcoming release (see the [code signing policy](#code-signing-policy)). If SmartScreen shows its warning, click "More info" and then "Run anyway".
 
 ### macOS
 
@@ -104,7 +104,7 @@ Download the `.dmg` for your Mac (`arm64` for Apple Silicon, `x64` for Intel) an
 
 Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 
-This applies to the Windows installer and the portable version published in the [GitHub releases](https://github.com/antares-sql/antares/releases). They are built from the source code in this repository by [GitHub Actions](https://github.com/antares-sql/antares/actions), and every release is approved by hand before it is signed.
+This applies to the Windows installers (x64 and ARM) and the portable version published in the [GitHub releases](https://github.com/antares-sql/antares/releases). They are built from the source code in this repository by [GitHub Actions](https://github.com/antares-sql/antares/actions), and every release is approved by hand before it is signed.
 
 - Committers and reviewers: [Fabio286](https://github.com/Fabio286)
 - Approvers: [Fabio286](https://github.com/Fabio286)
@@ -140,7 +140,7 @@ Older server versions may connect, but some features may not work (Antares shows
 
 #### • ARM
 
-- [ ] Windows
+- [x] Windows
 - [x] Linux
 - [x] MacOS
 
