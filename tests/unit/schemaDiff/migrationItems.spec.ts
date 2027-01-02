@@ -116,6 +116,7 @@ describe('what a script can\'t do', () => {
       expect(compare(table('T', { columns: [column('id'), column('N', 'INTEGER', identity)] }), table('T'))).toEqual([['table T column create N', 'notScriptable']]);
       expect(compare(table('T', { properties: { temporary: 'DELETE ROWS' } }), table('T'))).toEqual([['table T table change T', 'notScriptable']]);
       expect(obstacles(itemsOf([table('T', { properties: { temporary: 'DELETE ROWS' } })], [], { client: 'firebird' }))).toEqual([['table T', undefined]]);
+      expect(compare(table('T', { properties: { security: 'DEFINER' } }), table('T'))).toEqual([['table T table change T', undefined]]);
       const change = (to: string) => obstacles(itemsOf([], [], { client: 'firebird', from: [sequence(to)], to: [sequence('START WITH 1 INCREMENT BY 1')] }));
       expect(change('START WITH 1 INCREMENT BY 5')).toEqual([['sequence S', undefined]]);
       expect(change('START WITH 9 INCREMENT BY 1')).toEqual([['sequence S', 'notScriptable']]);

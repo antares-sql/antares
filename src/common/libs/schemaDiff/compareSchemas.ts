@@ -194,7 +194,7 @@ class Comparison {
          ...this._property('columnOrder', orderOf(common), orderOf(inTarget), undefined, 'columnOrder')
       ];
       if (!properties.length) return [];
-      return [{ kind: 'table', status: 'change', name: source.name, properties, ...worst([own.length ? mayFail('tableRebuilt') : null]) }];
+      return [{ kind: 'table', status: 'change', name: source.name, properties, ...worst([own.some(({ name }) => name !== 'security') ? mayFail('tableRebuilt') : null]) }];
    }
 
    /** `oldName`: of the column in the destination, if the user says it's the same one */

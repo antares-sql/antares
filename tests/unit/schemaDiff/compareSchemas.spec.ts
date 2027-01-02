@@ -210,6 +210,11 @@ describe('compareSchemas', () => {
          expect(only(objects([view('x', { properties: { state: 'disabled' } })], [view('x')])).properties).toEqual([{ name: 'state', source: 'disabled', target: null }]);
       });
 
+      it('the security of a table changes without creating it again', () => {
+         const risk = (source: Record<string, string>) => changes({ properties: source }, {}, { client: 'firebird' })[0].risk;
+         expect([{ security: 'DEFINER' }, { temporary: 'DELETE ROWS' }].map(risk)).toEqual(['safe', 'mayFail']);
+      });
+
       it('types used by the tables can\'t always be changed or removed', () => {
          const type = (definition: string): SnapshotObject => ({ type: 'type', name: 'mood', definition });
          expect(only(objects([type('ENUM (\'a\')')], [type('ENUM (\'a\', \'b\')')]))).toMatchObject({ status: 'change', risk: 'mayFail', reasons: ['inUse'] });

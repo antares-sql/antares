@@ -138,7 +138,8 @@ export class FirebirdMigrationWriter extends MigrationWriter {
       const { type, name, table, definition, comment, properties = {} } = after;
       const ref = this._ref(name);
       const isKept = before && !isReplaced;
-      const isSame = isKept && before.definition === definition && (before.properties?.state ?? '') === (properties.state ?? '');
+      const isSame = isKept && before.definition === definition && ['state', 'security'].every(property => (before.properties?.[property] ?? '') === (properties[property] ?? ''));
+      const security = properties.security && `SQL SECURITY ${properties.security}`;
       const isNew = !isKept || this._replacedTypes().includes(name);
       const comments = (isNew ? comment : (comment ?? '') !== (before.comment ?? '')) ? [this._comment(type.toUpperCase(), ref, comment)] : [];
       if (isSame) return comments;
@@ -150,7 +151,15 @@ export class FirebirdMigrationWriter extends MigrationWriter {
             case 'sequence': return [isKept ? `ALTER SEQUENCE ${ref} ${definition.replace(/^START WITH \S+ /, '')}` : `CREATE SEQUENCE ${ref} ${definition}`];
             case 'trigger': {
                const [, event, body] = /^(.*?)\n(.*)$/s.exec(definition);
-               return [`${words(`CREATE OR ALTER TRIGGER ${ref}`, table && `FOR ${this._ref(table)}`, properties.state ? 'INACTIVE' : 'ACTIVE', event)}\n${body}`];
+               return [
+                  // CREATE OR ALTER leaves the one it had
+                  ...(isKept && before.properties?.security && !security ? [`ALTER TRIGGER ${ref} DROP SQL SECURITY`] : []),
+                  `${words(`CREATE OR ALTER TRIGGER ${ref}`, table && `FOR ${this._ref(table)}`, properties.state ? 'INACTIVE' : 'ACTIVE', event, security)}\n${body}`
+               ];
+            }
+            case 'procedure': {
+               const [, parameters, body] = /^(.*?) AS\n(.*)$/s.exec(definition);
+               return [`${words(`CREATE OR ALTER PROCEDURE ${ref}`, parameters, security)} AS\n${body}`];
             }
             default: return [`CREATE OR ALTER ${type.toUpperCase()} ${ref} ${definition}`];
          }
@@ -240,7 +249,7 @@ export class FirebirdMigrationWriter extends MigrationWriter {
       return [
          words(
             'CREATE', properties.temporary && 'GLOBAL TEMPORARY', `TABLE ${this._ref(name)}`, properties.externalFile && `EXTERNAL FILE ${this._str(properties.externalFile)}`,
-            `(\n   ${lines.join(',\n   ')}\n)`, properties.temporary && `ON COMMIT ${properties.temporary}`
+            `(\n   ${lines.join(',\n   ')}\n)`, [properties.temporary && `ON COMMIT ${properties.temporary}`, properties.security && `SQL SECURITY ${properties.security}`].filter(Boolean).join(', ')
          ),
          ...indexes.filter(({ isConstraint }) => !isConstraint).flatMap(index => this._createIndex(name, index)),
          ...(comment ? [this._comment('TABLE', this._ref(name), comment).sql] : []),
@@ -325,6 +334,10 @@ export class FirebirdMigrationWriter extends MigrationWriter {
          }),
          ...addChecks.map((check): MigrationStatement => ({ sql: this._alter(name, `ADD ${this._check(check)}`), risks: riskOf(check) }))
       ];
+      if (properties.some(property => property.name === 'security')) {
+         const security = source.properties?.security;
+         statements.push({ sql: this._alter(name, security ? `ALTER SQL SECURITY ${security}` : 'DROP SQL SECURITY') });
+      }
       if (properties.some(property => property.name === 'comment')) statements.push(this._comment('TABLE', this._ref(name), source.comment));
       return [...statements, ...this._moveColumns(work)];
    }

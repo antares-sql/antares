@@ -94,6 +94,9 @@ export function parameterTypeSql (parameter: ParameterType, quote: (name: string
 /** Default value without the keyword the server keeps with it: DEFAULT 1, = 1 */
 export const defaultExpression = (source: string) => source.trim().replace(/^(?:DEFAULT\b|=)/i, '').trim();
 
+/** RDB$SQL_SECURITY (Firebird 4+) of procedures, triggers and tables: without a value nothing was declared */
+export const sqlSecurity = (value: boolean | null) => value === null || value === undefined ? undefined : value ? 'DEFINER' : 'INVOKER';
+
 /** BEFORE INSERT OR UPDATE, AFTER DELETE, ON CONNECT... from RDB$TRIGGER_TYPE */
 export function triggerEvent (type: number) {
    const databaseEvents: Record<number, string> = {

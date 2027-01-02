@@ -4,7 +4,7 @@ import * as firebird from 'node-firebird';
 
 import { FirebirdSQLClient } from '../../clients/FirebirdSQLClient';
 import { dropReferencedTable } from '../../db/engines/firebird/dropReferencedTable';
-import { BLOB_TYPE, FIELD_TYPE_COLUMNS, FieldType, INTEGER_TYPES, ParameterType, parameterTypeSql, triggerEvent, typeSql } from '../../db/engines/firebird/fieldTypes';
+import { BLOB_TYPE, FIELD_TYPE_COLUMNS, FieldType, INTEGER_TYPES, ParameterType, parameterTypeSql, sqlSecurity, triggerEvent, typeSql } from '../../db/engines/firebird/fieldTypes';
 import { DataColumn, SqlExporter, TableReference, ValueFormatter } from './SqlExporter';
 
 interface ColumnInfo extends FieldType {
@@ -22,6 +22,7 @@ interface ColumnInfo extends FieldType {
 
 interface TableInfo {
    relationType: number | null;
+   security: boolean | null;
    comment: string | null;
    columns: ColumnInfo[];
 }
@@ -300,9 +301,14 @@ END`]);
       return this._tableInfos.get(tableName);
    }
 
+   /** Of procedures, triggers and tables */
+   private get _securityColumn () {
+      return this._serverSince('4.0') ? 'RDB$SQL_SECURITY' : 'NULL';
+   }
+
    private async _readTableInfo (tableName: string): Promise<TableInfo> {
-      const [relation] = await this._query<{ relationType: number | null; comment: string | null }>(
-         'SELECT RDB$RELATION_TYPE AS "relationType", RDB$DESCRIPTION AS "comment" FROM RDB$RELATIONS WHERE RDB$RELATION_NAME = ?',
+      const [relation] = await this._query<Omit<TableInfo, 'columns'>>(
+         `SELECT RDB$RELATION_TYPE AS "relationType", ${this._securityColumn} AS "security", RDB$DESCRIPTION AS "comment" FROM RDB$RELATIONS WHERE RDB$RELATION_NAME = ?`,
          [tableName]
       );
       if (!relation) throw new Error(`Table "${tableName}" not found`);
@@ -340,7 +346,7 @@ END`]);
    }
 
    async getCreateTable (tableName: string) {
-      const { relationType, comment, columns } = await this._tableInfo(tableName);
+      const { relationType, security, comment, columns } = await this._tableInfo(tableName);
       const table = this.quoteName(tableName);
 
       const definitions = [];
@@ -419,6 +425,7 @@ END`]);
       const temporary = relationType === 4 || relationType === 5;
       let sql = `CREATE ${temporary ? 'GLOBAL TEMPORARY ' : ''}TABLE ${table} (\n   ${definitions.join(',\n   ')}\n)`;
       if (temporary) sql += ` ON COMMIT ${relationType === 4 ? 'PRESERVE' : 'DELETE'} ROWS`;
+      if (sqlSecurity(security)) sql += `${temporary ? ',' : ''} SQL SECURITY ${sqlSecurity(security)}`;
       sql += ';\n';
 
       if (comment) sql += `COMMENT ON TABLE ${table} IS ${this.quoteString(comment)};\n`;
@@ -607,12 +614,13 @@ END`]);
    }
 
    async getTriggers () {
-      const triggers = await this._query<{ name: string; table: string | null; type: number; position: number; inactive: number | null; source: string }>(`
+      const triggers = await this._query<{ name: string; table: string | null; type: number; position: number; inactive: number | null; security: boolean | null; source: string }>(`
          SELECT TRIM(t.RDB$TRIGGER_NAME) AS "name",
             TRIM(t.RDB$RELATION_NAME) AS "table",
             t.RDB$TRIGGER_TYPE AS "type",
             t.RDB$TRIGGER_SEQUENCE AS "position",
             t.RDB$TRIGGER_INACTIVE AS "inactive",
+            ${this._securityColumn} AS "security",
             t.RDB$TRIGGER_SOURCE AS "source"
          FROM RDB$TRIGGERS t
          WHERE COALESCE(t.RDB$SYSTEM_FLAG, 0) = 0
@@ -635,7 +643,8 @@ END`]);
             ? `CREATE OR ALTER TRIGGER ${this.quoteName(trigger.name)} FOR ${this.quoteName(trigger.table)}`
             : `CREATE OR ALTER TRIGGER ${this.quoteName(trigger.name)}`;
 
-         statements.push(`${header}\n${trigger.inactive ? 'INACTIVE' : 'ACTIVE'} ${event} POSITION ${trigger.position ?? 0}\n${trigger.source.trim()}`);
+         const security = sqlSecurity(trigger.security);
+         statements.push(`${header}\n${trigger.inactive ? 'INACTIVE' : 'ACTIVE'} ${event} POSITION ${trigger.position ?? 0}\n${security ? `SQL SECURITY ${security}\n` : ''}${trigger.source.trim()}`);
       }
 
       return skipped + this._psql(statements);
@@ -643,8 +652,8 @@ END`]);
 
    /** Procedures: empty ones here (see _extraItemsOrder), the real bodies after the views and triggers */
    async getRoutines () {
-      const procedures = await this._query<{ name: string; source: string | null; kind: number | null }>(`
-         SELECT TRIM(RDB$PROCEDURE_NAME) AS "name", RDB$PROCEDURE_SOURCE AS "source", RDB$PROCEDURE_TYPE AS "kind"
+      const procedures = await this._query<{ name: string; source: string | null; kind: number | null; security: boolean | null }>(`
+         SELECT TRIM(RDB$PROCEDURE_NAME) AS "name", RDB$PROCEDURE_SOURCE AS "source", RDB$PROCEDURE_TYPE AS "kind", ${this._securityColumn} AS "security"
          FROM RDB$PROCEDURES
          WHERE COALESCE(RDB$SYSTEM_FLAG, 0) = 0 ${this._serverSince('3.0') ? 'AND RDB$PACKAGE_NAME IS NULL' : ''}
          ORDER BY RDB$PROCEDURE_NAME
@@ -659,7 +668,8 @@ END`]);
             skipped += this._skippedObject('PROCEDURE', procedure.name);
             continue;
          }
-         const header = await this._procedureHeader(procedure.name);
+         const security = sqlSecurity(procedure.security);
+         const header = `${await this._procedureHeader(procedure.name)}${security ? `\nSQL SECURITY ${security}` : ''}`;
          const isSelectable = procedure.kind === 1;
 
          stubs.push(`${header}\nAS\nBEGIN\n   ${isSelectable ? 'SUSPEND;\n   ' : ''}EXIT;\nEND`);

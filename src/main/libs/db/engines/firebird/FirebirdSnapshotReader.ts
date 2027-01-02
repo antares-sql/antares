@@ -2,10 +2,10 @@ import { SnapshotObject } from 'common/interfaces/schemaDiff';
 
 import type { FirebirdSQLClient } from '../../../clients/FirebirdSQLClient';
 import { filled, noticesOf, SnapshotContent, SnapshotReader, TableSet, words } from '../../core/SnapshotReader';
-import { defaultExpression, FIELD_TYPE_COLUMNS, FieldType, ParameterType, parameterTypeSql, triggerEvent, typeSql } from './fieldTypes';
+import { defaultExpression, FIELD_TYPE_COLUMNS, FieldType, ParameterType, parameterTypeSql, sqlSecurity, triggerEvent, typeSql } from './fieldTypes';
 
 interface FirebirdRows {
-   tables: { name: string; kind: number | null; comment: string | null; view: string | null; external: string | null };
+   tables: { name: string; kind: number | null; comment: string | null; view: string | null; external: string | null; security: boolean | null };
    columns: FieldType & { tab: string; name: string; source: string; notnull: number | null; domainNotnull: number | null; default: string | null; computed: string | null; identity: number | null; increment: number | null; comment: string | null };
    indexes: { tab: string; name: string; constraint: string | null; kind: string | null; unique: number | null; descending: number | null; inactive: number | null; expression: string | null; condition: string | null; col: string | null };
    foreigns: { tab: string; name: string; col: string; refTable: string; refCol: string; onUpdate: string; onDelete: string };
@@ -13,8 +13,8 @@ interface FirebirdRows {
    domains: FieldType & { name: string; default: string | null; notnull: number | null; check: string | null; comment: string | null };
    sequences: { name: string; start: number | null; increment: number | null; comment: string | null };
    exceptions: { name: string; message: string | null; comment: string | null };
-   triggers: { name: string; tab: string | null; type: number; position: number | null; inactive: number | null; source: string | null; comment: string | null };
-   procedures: { name: string; source: string | null; comment: string | null };
+   triggers: { name: string; tab: string | null; type: number; position: number | null; inactive: number | null; security: boolean | null; source: string | null; comment: string | null };
+   procedures: { name: string; security: boolean | null; source: string | null; comment: string | null };
    parameters: ParameterType & { procedure: string; name: string; output: number; default: string | null };
    others: { code: 'functions' | 'packages'; name: string };
 }
@@ -50,9 +50,10 @@ export class FirebirdSnapshotReader extends SnapshotReader<FirebirdSQLClient> {
 
    protected async _read (): Promise<SnapshotContent> {
       const since = (minVersion: string) => this._client.isServerVersionInRange({ minVersion });
+      const security = since('4.0') ? 'RDB$SQL_SECURITY' : 'NULL';
       const rows = await this._all<FirebirdRows>({
          tables: `
-            SELECT TRIM(r.RDB$RELATION_NAME) AS "name", r.RDB$RELATION_TYPE AS "kind", r.RDB$DESCRIPTION AS "comment", r.RDB$VIEW_SOURCE AS "view", r.RDB$EXTERNAL_FILE AS "external"
+            SELECT TRIM(r.RDB$RELATION_NAME) AS "name", r.RDB$RELATION_TYPE AS "kind", r.RDB$DESCRIPTION AS "comment", r.RDB$VIEW_SOURCE AS "view", r.RDB$EXTERNAL_FILE AS "external", ${security} AS "security"
             FROM RDB$RELATIONS r WHERE ${isUser('r')} ORDER BY r.RDB$RELATION_NAME
          `,
          columns: `
@@ -109,11 +110,11 @@ export class FirebirdSnapshotReader extends SnapshotReader<FirebirdSQLClient> {
          `,
          triggers: `
             SELECT TRIM(t.RDB$TRIGGER_NAME) AS "name", TRIM(t.RDB$RELATION_NAME) AS "tab", t.RDB$TRIGGER_TYPE AS "type", t.RDB$TRIGGER_SEQUENCE AS "position", t.RDB$TRIGGER_INACTIVE AS "inactive",
-               t.RDB$TRIGGER_SOURCE AS "source", t.RDB$DESCRIPTION AS "comment"
+               ${security} AS "security", t.RDB$TRIGGER_SOURCE AS "source", t.RDB$DESCRIPTION AS "comment"
             FROM RDB$TRIGGERS t WHERE ${isUser('t')} AND NOT EXISTS (SELECT 1 FROM RDB$CHECK_CONSTRAINTS cc WHERE cc.RDB$TRIGGER_NAME = t.RDB$TRIGGER_NAME) ORDER BY t.RDB$TRIGGER_NAME
          `,
          procedures: `
-            SELECT TRIM(p.RDB$PROCEDURE_NAME) AS "name", p.RDB$PROCEDURE_SOURCE AS "source", p.RDB$DESCRIPTION AS "comment"
+            SELECT TRIM(p.RDB$PROCEDURE_NAME) AS "name", p.RDB$PROCEDURE_SOURCE AS "source", ${security} AS "security", p.RDB$DESCRIPTION AS "comment"
             FROM RDB$PROCEDURES p WHERE ${isUser('p')} AND p.RDB$PACKAGE_NAME IS NULL ORDER BY p.RDB$PROCEDURE_NAME
          `,
          parameters: `
@@ -134,7 +135,7 @@ export class FirebirdSnapshotReader extends SnapshotReader<FirebirdSQLClient> {
       const tables = new TableSet(rows.tables.filter(({ view }) => view === null).map(table => ({
          name: table.name,
          comment: table.comment ?? undefined,
-         properties: filled({ temporary: { 4: 'PRESERVE ROWS', 5: 'DELETE ROWS' }[table.kind], externalFile: table.external?.trim() })
+         properties: filled({ temporary: { 4: 'PRESERVE ROWS', 5: 'DELETE ROWS' }[table.kind], externalFile: table.external?.trim(), security: sqlSecurity(table.security) })
       })));
       this._addTableItems(tables, rows);
 
@@ -224,7 +225,8 @@ export class FirebirdSnapshotReader extends SnapshotReader<FirebirdSQLClient> {
                name: procedure.name,
                // The text of the server starts after AS, or with it
                definition: `(${parametersOf(procedure.name, false)})${outputs ? ` RETURNS (${outputs})` : ''} AS\n${withoutKeyword(procedure.source, /^AS\b/i)}`,
-               comment: comment(procedure)
+               comment: comment(procedure),
+               properties: filled({ security: sqlSecurity(procedure.security) })
             });
          }),
          ...rows.tables.filter(({ view }) => view !== null).map((view): SnapshotObject => filled({
@@ -239,7 +241,7 @@ export class FirebirdSnapshotReader extends SnapshotReader<FirebirdSQLClient> {
             table: trigger.tab ?? undefined,
             definition: `${triggerEvent(Number(trigger.type))} POSITION ${trigger.position ?? 0}\n${trigger.source.trim()}`,
             comment: comment(trigger),
-            properties: trigger.inactive ? { state: 'disabled' } : undefined
+            properties: filled({ state: trigger.inactive ? 'disabled' : undefined, security: sqlSecurity(trigger.security) })
          }))
       ];
    }
