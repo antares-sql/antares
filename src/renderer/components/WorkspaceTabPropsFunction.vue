@@ -123,7 +123,7 @@
                         v-model="localFunction.returns"
                         class="form-select text-uppercase"
                         :class="{'is-changed': isMarked('returns')}"
-                        :options="[...customizations.functionReturns.map(name => ({ name })), ...(workspace.dataTypes as any)]"
+                        :options="returnsOptions"
                         group-label="group"
                         group-values="types"
                         option-label="name"
@@ -252,6 +252,7 @@ import { useFillHeight } from '@/composables/useFillHeight';
 import Functions from '@/ipc-api/Functions';
 import { EditorApi } from '@/libs/editorApi';
 import { functionTermKey } from '@/libs/functionTerm';
+import { withUsedTypes } from '@/libs/selectValues';
 import { isCurrentTabLoad, isTabChanged } from '@/libs/tabGroups';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore } from '@/stores/workspaces';
@@ -307,6 +308,13 @@ const isChanged = computed(() => {
    return isTabChanged(hasLoaded.value, originalFunction.value, localFunction.value);
 });
 const { isMarked, windowTitle } = useFieldMarks(originalFunction, localFunction, () => hasLoaded.value);
+
+const returnsOptions = computed(() => {
+   const special = customizations.value.functionReturns;
+   const used = [originalFunction.value?.returns, localFunction.value.returns].filter(name => !special.includes(name));
+   // eslint-disable-next-line @typescript-eslint/no-explicit-any
+   return [...special.map(name => ({ name })), ...withUsedTypes(workspace.value.dataTypes as any, used)];
+});
 
 const isTableNameValid = computed(() => {
    return localFunction.value.name !== '';

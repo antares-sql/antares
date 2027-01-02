@@ -17,11 +17,12 @@ import { startsTransaction } from '../db/core/scriptTransactions';
 import { maskSecrets } from '../db/core/users';
 import { whileConnected } from '../db/core/whileConnected';
 import { PostgreSQLConnections, PostgreSQLParams } from '../db/engines/postgresql/PostgreSQLConnections';
-import { PostgreSQLDdl } from '../db/engines/postgresql/PostgreSQLDdl';
+import { PgRoutineDetails, PostgreSQLDdl } from '../db/engines/postgresql/PostgreSQLDdl';
 import { PostgreSQLDialect } from '../db/engines/postgresql/PostgreSQLDialect';
-import { mapPgSettings, nonFiniteAsText, parseFunctionDefinition, parseReal, pgErrorHints, PgSettingRow } from '../db/engines/postgresql/PostgreSQLParsers';
+import { mapPgSettings, nonFiniteAsText, parseReal, pgErrorHints, PgSettingRow } from '../db/engines/postgresql/PostgreSQLParsers';
 import { PostgreSQLTypes, typeKinds } from '../db/engines/postgresql/PostgreSQLTypes';
 import { databasePrivileges, PostgreSQLUsers, schemaPrivileges } from '../db/engines/postgresql/PostgreSQLUsers';
+import { changedRoutine, PgParameterRow, PgRoutineRow, routineInfos, routineParameters } from '../db/engines/postgresql/routineText';
 import { BaseClient } from './BaseClient';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1264,68 +1265,78 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
    }
 
    async getRoutineInformations ({ schema, routine }: { schema: string; routine: string }) {
-      const sql = `SELECT pg_get_functiondef((SELECT p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE p.proname = ${this.dialect.quoteString(routine)} AND n.nspname = ${this.dialect.quoteString(schema)} LIMIT 1));`;
-      const results = await this.raw(sql);
+      return await this._routineInformations('p', schema, routine);
+   }
 
-      return results.rows.map(async row => {
-         if (!row.pg_get_functiondef) {
-            return {
-               definer: null as null,
-               sql: '',
-               parameters: [] as null[],
-               name: routine,
-               comment: '',
-               security: 'DEFINER',
-               deterministic: false,
-               dataAccess: 'CONTAINS SQL'
-            };
-         }
+   /** Procedures ('p') and functions ('f'). With a signature it's the one of the routines with this name that has those parameters */
+   private async _readRoutine (kind: 'f' | 'p', schema: string, name: string, signature?: string) {
+      const { rows: [routine] } = await this.raw<antares.QueryResult<PgRoutineRow>>(`
+         SELECT p.oid::text AS oid, pg_get_functiondef(p.oid) AS definition, quote_ident(n.nspname) || '.' || quote_ident(p.proname) AS qualified, pg_get_function_arguments(p.oid) AS arguments,
+            pg_get_function_identity_arguments(p.oid) AS signature, pg_get_function_result(p.oid) AS result,
+            format_type(p.prorettype, NULL) AS return_type, t.typnamespace = 'pg_catalog'::regnamespace AS is_builtin_type, p.proretset AS returns_set, obj_description(p.oid, 'pg_proc') AS comment
+         FROM pg_catalog.pg_proc p
+         JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+         JOIN pg_catalog.pg_type t ON t.oid = p.prorettype
+         WHERE p.prokind IN (${kind === 'p' ? '\'p\'' : '\'f\', \'w\''}) AND p.proname = ${this._str(name)} AND n.nspname = ${this._str(schema)}
+            ${signature === undefined ? '' : `AND pg_get_function_identity_arguments(p.oid) = ${this._str(signature)}`}
+         ORDER BY p.oid LIMIT 1
+      `, { schema });
+      if (!routine) return null;
 
-         const sql = `SELECT proc.specific_schema AS procedure_schema,
-            proc.specific_name,
-            proc.routine_name AS procedure_name,
-            proc.external_language,
-            args.parameter_name,
-            args.parameter_mode,
-            args.data_type,
-            pg_get_function_arg_default(substring(args.specific_name FROM '[0-9]+$')::oid, args.ordinal_position::int) AS parameter_default
-         FROM information_schema.routines proc
-         LEFT JOIN information_schema.parameters args
-            ON proc.specific_schema = args.specific_schema
-            AND proc.specific_name = args.specific_name
-         WHERE proc.routine_schema not in ('pg_catalog', 'information_schema')
-            AND proc.routine_type = 'PROCEDURE'
-            AND proc.routine_name = ${this._str(routine)}
-            AND proc.specific_schema = ${this._str(schema)}
-            AND args.data_type IS NOT NULL
-         ORDER BY procedure_schema,
-            specific_name,
-            procedure_name,
-            args.ordinal_position
-         `;
+      const { rows: parameters } = await this.raw<antares.QueryResult<PgParameterRow>>(`
+         SELECT a.name AS parameter_name, COALESCE(a.mode, 'i') AS parameter_mode, format_type(a.type, NULL) AS data_type, t.typnamespace = 'pg_catalog'::regnamespace AS is_builtin_type,
+            pg_get_function_arg_default(p.oid, a.position::int) AS parameter_default
+         FROM pg_catalog.pg_proc p
+         CROSS JOIN LATERAL unnest(COALESCE(p.proallargtypes, p.proargtypes::oid[]), p.proargmodes, p.proargnames) WITH ORDINALITY AS a(type, mode, name, position)
+         JOIN pg_catalog.pg_type t ON t.oid = a.type
+         WHERE p.oid = ${routine.oid}
+         ORDER BY a.position
+      `, { schema });
+      return { routine, parameters: routineParameters(parameters) };
+   }
 
-         const results = await this.raw(sql);
-
-         const parameters = results.rows.map(row => {
-            return {
-               name: row.parameter_name,
-               type: row.data_type ? row.data_type.toUpperCase() : '',
-               length: '',
-               context: row.parameter_mode,
-               default: row.parameter_default ?? undefined
-            };
-         });
-
+   private async _routineInformations (kind: 'f' | 'p', schema: string, name: string) {
+      const found = await this._readRoutine(kind, schema, name);
+      if (!found) {
          return {
-            definer: '',
-            parameters: parameters || [],
-            name: routine,
+            definer: null as null,
+            sql: '',
+            parameters: [] as antares.FunctionParam[],
+            name,
             comment: '',
-            deterministic: null as null,
-            dataAccess: null as null,
-            ...parseFunctionDefinition(row.pg_get_functiondef)
+            security: 'DEFINER',
+            deterministic: false,
+            dataAccess: 'CONTAINS SQL'
          };
-      })[0];
+      }
+      return {
+         definer: '',
+         parameters: found.parameters,
+         name,
+         comment: found.routine.comment ?? '',
+         deterministic: null as null,
+         dataAccess: null as null,
+         ...routineInfos(found.routine)
+      };
+   }
+
+   /** Changes only the edited parts. It's one text, that the server runs as a transaction: if it's refused, all stays as it was */
+   private async _alterRoutine (kind: 'f' | 'p', routine: antares.AlterRoutineParams | antares.AlterFunctionParams) {
+      const { schema, name, oldName = name } = routine;
+      const found = await this._readRoutine(kind, schema, oldName, routine.signature);
+      if (!found) throw new Error(`"${oldName}" doesn't exist anymore, or its parameters are changed`);
+
+      const change = changedRoutine(found.routine, found.parameters, routine, name => this._id(name));
+      const { rows: [details] } = change.isReplaced
+         ? { rows: [null] }
+         : await this.raw<antares.QueryResult<PgRoutineDetails>>(`
+            SELECT CASE WHEN p.proowner <> (SELECT r.oid FROM pg_catalog.pg_roles r WHERE r.rolname = current_user) THEN p.proowner::regrole::text END AS owner,
+               p.proacl IS NOT NULL AS has_grants,
+               (SELECT string_agg(CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE a.grantee::regrole::text END || CASE WHEN a.is_grantable THEN ' WITH GRANT OPTION' ELSE '' END, E'\\n')
+                  FROM aclexplode(p.proacl) a) AS grants
+            FROM pg_catalog.pg_proc p WHERE p.oid = ${found.routine.oid}
+         `, { schema });
+      await this.raw(this._ddl.alterRoutine({ kind, routine, original: found.routine, change, details }), { schema, split: false });
    }
 
    async dropRoutine (params: { schema: string; routine: string }) {
@@ -1333,18 +1344,7 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
    }
 
    async alterRoutine ({ routine }: {routine: antares.AlterRoutineParams}) {
-      const tempProcedure = Object.assign({}, routine);
-      tempProcedure.name = `Antares_${tempProcedure.name}_tmp`;
-
-      try {
-         await this.createRoutine(tempProcedure);
-         await this.dropRoutine({ schema: routine.schema, routine: tempProcedure.name });
-         await this.dropRoutine({ schema: routine.schema, routine: routine.oldName });
-         await this.createRoutine(routine);
-      }
-      catch (err) {
-         return Promise.reject(err);
-      }
+      return await this._alterRoutine('p', routine);
    }
 
    async createRoutine (routine: antares.CreateRoutineParams) {
@@ -1354,80 +1354,7 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
    }
 
    async getFunctionInformations ({ schema, func }: { schema: string; func: string }) {
-      /* eslint-disable camelcase */
-      interface CreateFunctionResult {
-         pg_get_functiondef: string;
-      }
-
-      interface FunctionParamsResult {
-         parameter_mode: string;
-         parameter_name: string;
-         data_type: string;
-         parameter_default: string | null;
-      }
-      /* eslint-enable camelcase */
-
-      const sql = `SELECT pg_get_functiondef((SELECT p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE p.proname = ${this.dialect.quoteString(func)} AND n.nspname = ${this.dialect.quoteString(schema)} LIMIT 1));`;
-      const results = await this.raw<antares.QueryResult<CreateFunctionResult>>(sql);
-
-      return results.rows.map(async row => {
-         if (!row.pg_get_functiondef) {
-            return {
-               definer: null as null,
-               sql: '',
-               parameters: [] as null[],
-               name: func,
-               comment: '',
-               security: 'DEFINER',
-               deterministic: false,
-               dataAccess: 'CONTAINS SQL'
-            };
-         }
-
-         const sql = `SELECT proc.specific_schema AS procedure_schema,
-            proc.specific_name,
-            proc.routine_name AS procedure_name,
-            proc.external_language,
-            args.parameter_name,
-            args.parameter_mode,
-            args.data_type,
-            pg_get_function_arg_default(substring(args.specific_name FROM '[0-9]+$')::oid, args.ordinal_position::int) AS parameter_default
-         FROM information_schema.routines proc
-         LEFT JOIN information_schema.parameters args
-            ON proc.specific_schema = args.specific_schema
-            AND proc.specific_name = args.specific_name
-         WHERE proc.routine_schema not in ('pg_catalog', 'information_schema')
-            AND proc.routine_type = 'FUNCTION'
-            AND proc.routine_name = ${this._str(func)}
-            AND proc.specific_schema = ${this._str(schema)}
-         ORDER BY procedure_schema,
-            specific_name,
-            procedure_name,
-            args.ordinal_position
-         `;
-
-         const results = await this.raw<antares.QueryResult<FunctionParamsResult>>(sql);
-
-         const parameters = results.rows.filter(row => row.parameter_mode).map(row => {
-            return {
-               name: row.parameter_name,
-               type: row.data_type.toUpperCase(),
-               length: '',
-               context: row.parameter_mode,
-               default: row.parameter_default ?? undefined
-            };
-         });
-
-         return {
-            definer: '',
-            parameters: parameters || [],
-            name: func,
-            comment: '',
-            deterministic: null as null,
-            dataAccess: null as null,
-            ...parseFunctionDefinition(row.pg_get_functiondef)
-         };
-      })[0];
+      return await this._routineInformations('f', schema, func);
    }
 
    async dropFunction (params: { schema: string; func: string }) {
@@ -1441,18 +1368,7 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
     * @memberof PostgreSQLClient
     */
    async alterFunction ({ func }: { func: antares.AlterFunctionParams }) {
-      const tempProcedure = Object.assign({}, func);
-      tempProcedure.name = `Antares_${tempProcedure.name}_tmp`;
-
-      try {
-         await this.createFunction(tempProcedure);
-         await this.dropFunction({ schema: func.schema, func: tempProcedure.name });
-         await this.dropFunction({ schema: func.schema, func: func.oldName });
-         await this.createFunction(func);
-      }
-      catch (err) {
-         return Promise.reject(err);
-      }
+      return await this._alterRoutine('f', func);
    }
 
    async createFunction (func: antares.CreateFunctionParams) {
@@ -1461,10 +1377,8 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
       return await this.raw(this._ddl.createFunction(func), { split: false });
    }
 
-   async alterTriggerFunction (params: { func: antares.CreateFunctionParams}) {
-      if (params.func.schema !== 'public')
-         await this.use(params.func.schema);
-      return await this.raw(this._ddl.alterTriggerFunction(params), { split: false });
+   async alterTriggerFunction ({ func }: { func: antares.AlterFunctionParams}) {
+      return await this._alterRoutine('f', func);
    }
 
    async createTriggerFunction (func: antares.CreateFunctionParams) {

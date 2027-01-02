@@ -12,3 +12,11 @@ export function customValue (text: string | null | undefined, values: unknown[])
    const value = (text ?? '').trim();
    return value && !values.includes(value) ? value : null;
 }
+
+interface TypeGroup { group: string; types: { name: string }[] }
+
+/** Lists of types with the ones in use that aren't there (arrays, types of other schemas): without them the select would look empty */
+export function withUsedTypes (groups: TypeGroup[], used: (string | null | undefined)[]): (TypeGroup | { name: string })[] {
+   const known = new Set(groups.flatMap(({ types }) => types.map(({ name }) => name)));
+   return [...[...new Set(used)].filter(name => name && !known.has(name)).map(name => ({ name })), ...groups];
+}

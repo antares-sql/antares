@@ -1801,28 +1801,29 @@ exports[`pg client SQL generation > alterFunction 1`] = `
 {
   "queries": [
     {
-      "sql": "SET search_path TO "test_schema"",
+      "args": {
+        "schema": "test_schema",
+      },
+      "sql": "SELECT p.oid::text AS oid, pg_get_functiondef(p.oid) AS definition, quote_ident(n.nspname) || '.' || quote_ident(p.proname) AS qualified, pg_get_function_arguments(p.oid) AS arguments, pg_get_function_identity_arguments(p.oid) AS signature, pg_get_function_result(p.oid) AS result, format_type(p.prorettype, NULL) AS return_type, t.typnamespace = 'pg_catalog'::regnamespace AS is_builtin_type, p.proretset AS returns_set, obj_description(p.oid, 'pg_proc') AS comment FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace JOIN pg_catalog.pg_type t ON t.oid = p.prorettype WHERE p.prokind IN ('f', 'w') AND p.proname = 'product_price_old' AND n.nspname = 'test_schema' ORDER BY p.oid LIMIT 1",
     },
     {
       "args": {
-        "split": false,
+        "schema": "test_schema",
       },
-      "sql": "CREATE FUNCTION "test_schema"."Antares_product_price_tmp" (IN p_id INTEGER) RETURNS NUMERIC LANGUAGE plpgsql SECURITY INVOKER AS BEGIN RETURN (SELECT price FROM products WHERE id = p_id); END",
-    },
-    {
-      "sql": "DROP FUNCTION "test_schema"."Antares_product_price_tmp"",
-    },
-    {
-      "sql": "DROP FUNCTION "test_schema"."product_price_old"",
-    },
-    {
-      "sql": "SET search_path TO "test_schema"",
+      "sql": "SELECT a.name AS parameter_name, COALESCE(a.mode, 'i') AS parameter_mode, format_type(a.type, NULL) AS data_type, t.typnamespace = 'pg_catalog'::regnamespace AS is_builtin_type, pg_get_function_arg_default(p.oid, a.position::int) AS parameter_default FROM pg_catalog.pg_proc p CROSS JOIN LATERAL unnest(COALESCE(p.proallargtypes, p.proargtypes::oid[]), p.proargmodes, p.proargnames) WITH ORDINALITY AS a(type, mode, name, position) JOIN pg_catalog.pg_type t ON t.oid = a.type WHERE p.oid = 1 ORDER BY a.position",
     },
     {
       "args": {
+        "schema": "test_schema",
+      },
+      "sql": "SELECT CASE WHEN p.proowner <> (SELECT r.oid FROM pg_catalog.pg_roles r WHERE r.rolname = current_user) THEN p.proowner::regrole::text END AS owner, p.proacl IS NOT NULL AS has_grants, (SELECT string_agg(CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE a.grantee::regrole::text END || CASE WHEN a.is_grantable THEN ' WITH GRANT OPTION' ELSE '' END, E'\\n') FROM aclexplode(p.proacl) a) AS grants FROM pg_catalog.pg_proc p WHERE p.oid = 1",
+    },
+    {
+      "args": {
+        "schema": "test_schema",
         "split": false,
       },
-      "sql": "CREATE FUNCTION "test_schema"."product_price" (IN p_id INTEGER) RETURNS NUMERIC LANGUAGE plpgsql SECURITY INVOKER AS BEGIN RETURN (SELECT price FROM products WHERE id = p_id); END",
+      "sql": "DROP FUNCTION test_schema.product_price_old(); CREATE FUNCTION "test_schema"."product_price"(IN p_id INTEGER) RETURNS NUMERIC LANGUAGE plpgsql IMMUTABLE COST 7 AS BEGIN RETURN (SELECT price FROM products WHERE id = p_id); END; COMMENT ON FUNCTION "test_schema"."product_price"(IN INTEGER) IS 'Price of a product'; REVOKE ALL ON FUNCTION "test_schema"."product_price"(IN INTEGER) FROM PUBLIC; GRANT EXECUTE ON FUNCTION "test_schema"."product_price"(IN INTEGER) TO PUBLIC; GRANT EXECUTE ON FUNCTION "test_schema"."product_price"(IN INTEGER) TO somebody WITH GRANT OPTION",
     },
   ],
 }
@@ -1851,28 +1852,29 @@ exports[`pg client SQL generation > alterRoutine 1`] = `
 {
   "queries": [
     {
-      "sql": "SET search_path TO "test_schema"",
+      "args": {
+        "schema": "test_schema",
+      },
+      "sql": "SELECT p.oid::text AS oid, pg_get_functiondef(p.oid) AS definition, quote_ident(n.nspname) || '.' || quote_ident(p.proname) AS qualified, pg_get_function_arguments(p.oid) AS arguments, pg_get_function_identity_arguments(p.oid) AS signature, pg_get_function_result(p.oid) AS result, format_type(p.prorettype, NULL) AS return_type, t.typnamespace = 'pg_catalog'::regnamespace AS is_builtin_type, p.proretset AS returns_set, obj_description(p.oid, 'pg_proc') AS comment FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace JOIN pg_catalog.pg_type t ON t.oid = p.prorettype WHERE p.prokind IN ('p') AND p.proname = 'get_product_old' AND n.nspname = 'test_schema' ORDER BY p.oid LIMIT 1",
     },
     {
       "args": {
-        "split": false,
+        "schema": "test_schema",
       },
-      "sql": "CREATE PROCEDURE "test_schema"."Antares_get_product_tmp"(IN p_id INTEGER,OUT p_name CHARACTER VARYING) LANGUAGE plpgsql SECURITY DEFINER AS BEGIN SELECT name INTO p_name FROM products WHERE id = p_id; END",
-    },
-    {
-      "sql": "DROP PROCEDURE "test_schema"."Antares_get_product_tmp"",
-    },
-    {
-      "sql": "DROP PROCEDURE "test_schema"."get_product_old"",
-    },
-    {
-      "sql": "SET search_path TO "test_schema"",
+      "sql": "SELECT a.name AS parameter_name, COALESCE(a.mode, 'i') AS parameter_mode, format_type(a.type, NULL) AS data_type, t.typnamespace = 'pg_catalog'::regnamespace AS is_builtin_type, pg_get_function_arg_default(p.oid, a.position::int) AS parameter_default FROM pg_catalog.pg_proc p CROSS JOIN LATERAL unnest(COALESCE(p.proallargtypes, p.proargtypes::oid[]), p.proargmodes, p.proargnames) WITH ORDINALITY AS a(type, mode, name, position) JOIN pg_catalog.pg_type t ON t.oid = a.type WHERE p.oid = 1 ORDER BY a.position",
     },
     {
       "args": {
+        "schema": "test_schema",
+      },
+      "sql": "SELECT CASE WHEN p.proowner <> (SELECT r.oid FROM pg_catalog.pg_roles r WHERE r.rolname = current_user) THEN p.proowner::regrole::text END AS owner, p.proacl IS NOT NULL AS has_grants, (SELECT string_agg(CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE a.grantee::regrole::text END || CASE WHEN a.is_grantable THEN ' WITH GRANT OPTION' ELSE '' END, E'\\n') FROM aclexplode(p.proacl) a) AS grants FROM pg_catalog.pg_proc p WHERE p.oid = 1",
+    },
+    {
+      "args": {
+        "schema": "test_schema",
         "split": false,
       },
-      "sql": "CREATE PROCEDURE "test_schema"."get_product"(IN p_id INTEGER,OUT p_name CHARACTER VARYING) LANGUAGE plpgsql SECURITY DEFINER AS BEGIN SELECT name INTO p_name FROM products WHERE id = p_id; END",
+      "sql": "DROP PROCEDURE test_schema.get_product_old(); CREATE PROCEDURE "test_schema"."get_product"(IN p_id INTEGER, OUT p_name CHARACTER VARYING) LANGUAGE plpgsql SECURITY DEFINER IMMUTABLE COST 7 AS BEGIN SELECT name INTO p_name FROM products WHERE id = p_id; END; COMMENT ON PROCEDURE "test_schema"."get_product"(IN INTEGER, OUT CHARACTER VARYING) IS 'Fetch a product'; REVOKE ALL ON PROCEDURE "test_schema"."get_product"(IN INTEGER, OUT CHARACTER VARYING) FROM PUBLIC; GRANT EXECUTE ON PROCEDURE "test_schema"."get_product"(IN INTEGER, OUT CHARACTER VARYING) TO PUBLIC; GRANT EXECUTE ON PROCEDURE "test_schema"."get_product"(IN INTEGER, OUT CHARACTER VARYING) TO somebody WITH GRANT OPTION",
     },
   ],
 }
@@ -1926,13 +1928,29 @@ exports[`pg client SQL generation > alterTriggerFunction 1`] = `
 {
   "queries": [
     {
-      "sql": "SET search_path TO "test_schema"",
+      "args": {
+        "schema": "test_schema",
+      },
+      "sql": "SELECT p.oid::text AS oid, pg_get_functiondef(p.oid) AS definition, quote_ident(n.nspname) || '.' || quote_ident(p.proname) AS qualified, pg_get_function_arguments(p.oid) AS arguments, pg_get_function_identity_arguments(p.oid) AS signature, pg_get_function_result(p.oid) AS result, format_type(p.prorettype, NULL) AS return_type, t.typnamespace = 'pg_catalog'::regnamespace AS is_builtin_type, p.proretset AS returns_set, obj_description(p.oid, 'pg_proc') AS comment FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace JOIN pg_catalog.pg_type t ON t.oid = p.prorettype WHERE p.prokind IN ('f', 'w') AND p.proname = 'product_price_old' AND n.nspname = 'test_schema' ORDER BY p.oid LIMIT 1",
     },
     {
       "args": {
+        "schema": "test_schema",
+      },
+      "sql": "SELECT a.name AS parameter_name, COALESCE(a.mode, 'i') AS parameter_mode, format_type(a.type, NULL) AS data_type, t.typnamespace = 'pg_catalog'::regnamespace AS is_builtin_type, pg_get_function_arg_default(p.oid, a.position::int) AS parameter_default FROM pg_catalog.pg_proc p CROSS JOIN LATERAL unnest(COALESCE(p.proallargtypes, p.proargtypes::oid[]), p.proargmodes, p.proargnames) WITH ORDINALITY AS a(type, mode, name, position) JOIN pg_catalog.pg_type t ON t.oid = a.type WHERE p.oid = 1 ORDER BY a.position",
+    },
+    {
+      "args": {
+        "schema": "test_schema",
+      },
+      "sql": "SELECT CASE WHEN p.proowner <> (SELECT r.oid FROM pg_catalog.pg_roles r WHERE r.rolname = current_user) THEN p.proowner::regrole::text END AS owner, p.proacl IS NOT NULL AS has_grants, (SELECT string_agg(CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE a.grantee::regrole::text END || CASE WHEN a.is_grantable THEN ' WITH GRANT OPTION' ELSE '' END, E'\\n') FROM aclexplode(p.proacl) a) AS grants FROM pg_catalog.pg_proc p WHERE p.oid = 1",
+    },
+    {
+      "args": {
+        "schema": "test_schema",
         "split": false,
       },
-      "sql": "CREATE OR REPLACE FUNCTION "test_schema"."trg_fn" () RETURNS TRIGGER LANGUAGE plpgsql AS BEGIN RETURN (SELECT price FROM products WHERE id = p_id); END",
+      "sql": "DROP FUNCTION test_schema.product_price_old(); CREATE FUNCTION "test_schema"."trg_fn"(IN p_id INTEGER) RETURNS NUMERIC LANGUAGE plpgsql IMMUTABLE COST 7 AS BEGIN RETURN (SELECT price FROM products WHERE id = p_id); END; COMMENT ON FUNCTION "test_schema"."trg_fn"(IN INTEGER) IS 'Price of a product'; REVOKE ALL ON FUNCTION "test_schema"."trg_fn"(IN INTEGER) FROM PUBLIC; GRANT EXECUTE ON FUNCTION "test_schema"."trg_fn"(IN INTEGER) TO PUBLIC; GRANT EXECUTE ON FUNCTION "test_schema"."trg_fn"(IN INTEGER) TO somebody WITH GRANT OPTION",
     },
   ],
 }
@@ -1968,7 +1986,7 @@ exports[`pg client SQL generation > createFunction 1`] = `
       "args": {
         "split": false,
       },
-      "sql": "CREATE FUNCTION "test_schema"."product_price" (IN p_id INTEGER) RETURNS NUMERIC LANGUAGE plpgsql SECURITY INVOKER AS BEGIN RETURN (SELECT price FROM products WHERE id = p_id); END",
+      "sql": "CREATE FUNCTION "test_schema"."product_price" (IN p_id INTEGER) RETURNS NUMERIC LANGUAGE plpgsql SECURITY INVOKER AS BEGIN RETURN (SELECT price FROM products WHERE id = p_id); END; COMMENT ON FUNCTION "test_schema"."product_price"(IN INTEGER) IS 'Price of a product'",
     },
   ],
 }
@@ -1994,7 +2012,7 @@ exports[`pg client SQL generation > createRoutine 1`] = `
       "args": {
         "split": false,
       },
-      "sql": "CREATE PROCEDURE "test_schema"."get_product"(IN p_id INTEGER,OUT p_name CHARACTER VARYING) LANGUAGE plpgsql SECURITY DEFINER AS BEGIN SELECT name INTO p_name FROM products WHERE id = p_id; END",
+      "sql": "CREATE PROCEDURE "test_schema"."get_product"(IN p_id INTEGER,OUT p_name CHARACTER VARYING) LANGUAGE plpgsql SECURITY DEFINER AS BEGIN SELECT name INTO p_name FROM products WHERE id = p_id; END; COMMENT ON PROCEDURE "test_schema"."get_product"(IN INTEGER, OUT CHARACTER VARYING) IS 'Fetch a product'",
     },
   ],
 }
@@ -2046,7 +2064,7 @@ exports[`pg client SQL generation > createTriggerFunction 1`] = `
       "args": {
         "split": false,
       },
-      "sql": "CREATE FUNCTION "test_schema"."trg_fn" () RETURNS TRIGGER LANGUAGE plpgsql AS BEGIN RETURN (SELECT price FROM products WHERE id = p_id); END",
+      "sql": "CREATE FUNCTION "test_schema"."trg_fn" () RETURNS TRIGGER LANGUAGE plpgsql AS BEGIN RETURN (SELECT price FROM products WHERE id = p_id); END; COMMENT ON FUNCTION "test_schema"."trg_fn"() IS 'Price of a product'",
     },
   ],
 }

@@ -8523,28 +8523,165 @@
       ],
       "queries": [
         {
-          "sql": "SELECT pg_get_functiondef((SELECT p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE p.proname = 'touch_product' AND n.nspname = 'antares_fixtures' LIMIT 1));",
+          "sql": "SELECT p.oid::text AS oid, pg_get_functiondef(p.oid) AS definition, quote_ident(n.nspname) || '.' || quote_ident(p.proname) AS qualified, pg_get_function_arguments(p.oid) AS arguments, pg_get_function_identity_arguments(p.oid) AS signature, pg_get_function_result(p.oid) AS result, format_type(p.prorettype, NULL) AS return_type, t.typnamespace = 'pg_catalog'::regnamespace AS is_builtin_type, p.proretset AS returns_set, obj_description(p.oid, 'pg_proc') AS comment FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace JOIN pg_catalog.pg_type t ON t.oid = p.prorettype WHERE p.prokind IN ('p') AND p.proname = 'touch_product' AND n.nspname = 'antares_fixtures' ORDER BY p.oid LIMIT 1",
+          "args": {
+            "schema": "antares_fixtures"
+          },
           "result": {
             "rows": [
               {
-                "pg_get_functiondef": "CREATE OR REPLACE PROCEDURE antares_fixtures.touch_product(IN p_id integer, INOUT p_name text DEFAULT 'unnamed'::text)\n LANGUAGE plpgsql\nAS $procedure$ BEGIN UPDATE antares_fixtures.products SET created_at = now() WHERE id = p_id; END $procedure$\n"
+                "oid": "19863",
+                "definition": "CREATE OR REPLACE PROCEDURE antares_fixtures.touch_product(IN p_id integer, INOUT p_name text DEFAULT 'unnamed'::text)\n LANGUAGE plpgsql\nAS $procedure$ BEGIN UPDATE antares_fixtures.products SET created_at = now() WHERE id = p_id; END $procedure$\n",
+                "qualified": "antares_fixtures.touch_product",
+                "arguments": "IN p_id integer, INOUT p_name text DEFAULT 'unnamed'::text",
+                "signature": "IN p_id integer, INOUT p_name text",
+                "result": null,
+                "return_type": "record",
+                "is_builtin_type": true,
+                "returns_set": false,
+                "comment": null
               }
             ],
             "report": false,
             "fields": [
               {
-                "name": "pg_get_functiondef",
+                "name": "oid",
                 "tableID": 0,
                 "columnID": 0,
                 "dataTypeID": 25,
                 "dataTypeSize": -1,
                 "dataTypeModifier": -1,
                 "format": "text",
-                "alias": "pg_get_functiondef",
-                "schema": "antares_fixtures",
-                "table": null,
-                "tableAlias": null,
-                "orgTable": null,
+                "alias": "oid",
+                "schema": "pg_catalog",
+                "table": "pg_proc",
+                "orgTable": "pg_proc",
+                "type": "TEXT"
+              },
+              {
+                "name": "definition",
+                "tableID": 0,
+                "columnID": 0,
+                "dataTypeID": 25,
+                "dataTypeSize": -1,
+                "dataTypeModifier": -1,
+                "format": "text",
+                "alias": "definition",
+                "schema": "pg_catalog",
+                "table": "pg_proc",
+                "orgTable": "pg_proc",
+                "type": "TEXT"
+              },
+              {
+                "name": "qualified",
+                "tableID": 0,
+                "columnID": 0,
+                "dataTypeID": 25,
+                "dataTypeSize": -1,
+                "dataTypeModifier": -1,
+                "format": "text",
+                "alias": "qualified",
+                "schema": "pg_catalog",
+                "table": "pg_proc",
+                "orgTable": "pg_proc",
+                "type": "TEXT"
+              },
+              {
+                "name": "arguments",
+                "tableID": 0,
+                "columnID": 0,
+                "dataTypeID": 25,
+                "dataTypeSize": -1,
+                "dataTypeModifier": -1,
+                "format": "text",
+                "alias": "arguments",
+                "schema": "pg_catalog",
+                "table": "pg_proc",
+                "orgTable": "pg_proc",
+                "type": "TEXT"
+              },
+              {
+                "name": "signature",
+                "tableID": 0,
+                "columnID": 0,
+                "dataTypeID": 25,
+                "dataTypeSize": -1,
+                "dataTypeModifier": -1,
+                "format": "text",
+                "alias": "signature",
+                "schema": "pg_catalog",
+                "table": "pg_proc",
+                "orgTable": "pg_proc",
+                "type": "TEXT"
+              },
+              {
+                "name": "result",
+                "tableID": 0,
+                "columnID": 0,
+                "dataTypeID": 25,
+                "dataTypeSize": -1,
+                "dataTypeModifier": -1,
+                "format": "text",
+                "alias": "result",
+                "schema": "pg_catalog",
+                "table": "pg_proc",
+                "orgTable": "pg_proc",
+                "type": "TEXT"
+              },
+              {
+                "name": "return_type",
+                "tableID": 0,
+                "columnID": 0,
+                "dataTypeID": 25,
+                "dataTypeSize": -1,
+                "dataTypeModifier": -1,
+                "format": "text",
+                "alias": "return_type",
+                "schema": "pg_catalog",
+                "table": "pg_proc",
+                "orgTable": "pg_proc",
+                "type": "TEXT"
+              },
+              {
+                "name": "is_builtin_type",
+                "tableID": 0,
+                "columnID": 0,
+                "dataTypeID": 16,
+                "dataTypeSize": 1,
+                "dataTypeModifier": -1,
+                "format": "text",
+                "alias": "is_builtin_type",
+                "schema": "pg_catalog",
+                "table": "pg_proc",
+                "orgTable": "pg_proc",
+                "type": "BOOL"
+              },
+              {
+                "name": "returns_set",
+                "tableID": 1255,
+                "columnID": 14,
+                "dataTypeID": 16,
+                "dataTypeSize": 1,
+                "dataTypeModifier": -1,
+                "format": "text",
+                "alias": "returns_set",
+                "schema": "pg_catalog",
+                "table": "pg_proc",
+                "orgTable": "pg_proc",
+                "type": "BOOL"
+              },
+              {
+                "name": "comment",
+                "tableID": 0,
+                "columnID": 0,
+                "dataTypeID": 25,
+                "dataTypeSize": -1,
+                "dataTypeModifier": -1,
+                "format": "text",
+                "alias": "comment",
+                "schema": "pg_catalog",
+                "table": "pg_proc",
+                "orgTable": "pg_proc",
                 "type": "TEXT"
               }
             ],
@@ -8553,129 +8690,88 @@
           }
         },
         {
-          "sql": "SELECT proc.specific_schema AS procedure_schema, proc.specific_name, proc.routine_name AS procedure_name, proc.external_language, args.parameter_name, args.parameter_mode, args.data_type, pg_get_function_arg_default(substring(args.specific_name FROM '[0-9]+$')::oid, args.ordinal_position::int) AS parameter_default FROM information_schema.routines proc LEFT JOIN information_schema.parameters args ON proc.specific_schema = args.specific_schema AND proc.specific_name = args.specific_name WHERE proc.routine_schema not in ('pg_catalog', 'information_schema') AND proc.routine_type = 'PROCEDURE' AND proc.routine_name = 'touch_product' AND proc.specific_schema = 'antares_fixtures' AND args.data_type IS NOT NULL ORDER BY procedure_schema, specific_name, procedure_name, args.ordinal_position",
+          "sql": "SELECT a.name AS parameter_name, COALESCE(a.mode, 'i') AS parameter_mode, format_type(a.type, NULL) AS data_type, t.typnamespace = 'pg_catalog'::regnamespace AS is_builtin_type, pg_get_function_arg_default(p.oid, a.position::int) AS parameter_default FROM pg_catalog.pg_proc p CROSS JOIN LATERAL unnest(COALESCE(p.proallargtypes, p.proargtypes::oid[]), p.proargmodes, p.proargnames) WITH ORDINALITY AS a(type, mode, name, position) JOIN pg_catalog.pg_type t ON t.oid = a.type WHERE p.oid = 19863 ORDER BY a.position",
+          "args": {
+            "schema": "antares_fixtures"
+          },
           "result": {
             "rows": [
               {
-                "procedure_schema": "antares_fixtures",
-                "specific_name": "touch_product_16466",
-                "procedure_name": "touch_product",
-                "external_language": "PLPGSQL",
                 "parameter_name": "p_id",
-                "parameter_mode": "IN",
+                "parameter_mode": "i",
                 "data_type": "integer",
+                "is_builtin_type": true,
                 "parameter_default": null
               },
               {
-                "procedure_schema": "antares_fixtures",
-                "specific_name": "touch_product_16466",
-                "procedure_name": "touch_product",
-                "external_language": "PLPGSQL",
                 "parameter_name": "p_name",
-                "parameter_mode": "INOUT",
+                "parameter_mode": "b",
                 "data_type": "text",
+                "is_builtin_type": true,
                 "parameter_default": "'unnamed'::text"
               }
             ],
             "report": false,
             "fields": [
               {
-                "name": "procedure_schema",
-                "tableID": 13446,
-                "columnID": 2,
-                "dataTypeID": 19,
-                "dataTypeSize": 64,
-                "dataTypeModifier": -1,
-                "format": "text",
-                "alias": "procedure_schema",
-                "schema": "information_schema",
-                "table": "routines",
-                "orgTable": "routines",
-                "type": "text"
-              },
-              {
-                "name": "specific_name",
-                "tableID": 13446,
-                "columnID": 3,
-                "dataTypeID": 19,
-                "dataTypeSize": 64,
-                "dataTypeModifier": -1,
-                "format": "text",
-                "alias": "specific_name",
-                "schema": "information_schema",
-                "table": "routines",
-                "orgTable": "routines",
-                "type": "text"
-              },
-              {
-                "name": "procedure_name",
-                "tableID": 13446,
-                "columnID": 6,
-                "dataTypeID": 19,
-                "dataTypeSize": 64,
-                "dataTypeModifier": -1,
-                "format": "text",
-                "alias": "procedure_name",
-                "schema": "information_schema",
-                "table": "routines",
-                "orgTable": "routines",
-                "type": "text"
-              },
-              {
-                "name": "external_language",
-                "tableID": 13446,
-                "columnID": 40,
-                "dataTypeID": 1043,
-                "dataTypeSize": -1,
-                "dataTypeModifier": -1,
-                "format": "text",
-                "alias": "external_language",
-                "schema": "information_schema",
-                "table": "routines",
-                "orgTable": "routines",
-                "type": "VARCHAR"
-              },
-              {
                 "name": "parameter_name",
-                "tableID": 13403,
-                "columnID": 8,
-                "dataTypeID": 19,
-                "dataTypeSize": 64,
+                "tableID": 0,
+                "columnID": 0,
+                "dataTypeID": 25,
+                "dataTypeSize": -1,
                 "dataTypeModifier": -1,
                 "format": "text",
                 "alias": "parameter_name",
-                "schema": "information_schema",
-                "table": "routines",
-                "orgTable": "routines",
-                "type": "text"
+                "schema": "antares_fixtures",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "TEXT"
               },
               {
                 "name": "parameter_mode",
-                "tableID": 13403,
-                "columnID": 5,
-                "dataTypeID": 1043,
-                "dataTypeSize": -1,
+                "tableID": 0,
+                "columnID": 0,
+                "dataTypeID": 18,
+                "dataTypeSize": 1,
                 "dataTypeModifier": -1,
                 "format": "text",
                 "alias": "parameter_mode",
-                "schema": "information_schema",
-                "table": "routines",
-                "orgTable": "routines",
-                "type": "VARCHAR"
+                "schema": "antares_fixtures",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "CHAR"
               },
               {
                 "name": "data_type",
-                "tableID": 13403,
-                "columnID": 9,
-                "dataTypeID": 1043,
+                "tableID": 0,
+                "columnID": 0,
+                "dataTypeID": 25,
                 "dataTypeSize": -1,
                 "dataTypeModifier": -1,
                 "format": "text",
                 "alias": "data_type",
-                "schema": "information_schema",
-                "table": "routines",
-                "orgTable": "routines",
-                "type": "VARCHAR"
+                "schema": "antares_fixtures",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "TEXT"
+              },
+              {
+                "name": "is_builtin_type",
+                "tableID": 0,
+                "columnID": 0,
+                "dataTypeID": 16,
+                "dataTypeSize": 1,
+                "dataTypeModifier": -1,
+                "format": "text",
+                "alias": "is_builtin_type",
+                "schema": "antares_fixtures",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "BOOL"
               },
               {
                 "name": "parameter_default",
@@ -8686,14 +8782,15 @@
                 "dataTypeModifier": -1,
                 "format": "text",
                 "alias": "parameter_default",
-                "schema": "information_schema",
-                "table": "routines",
-                "orgTable": "routines",
+                "schema": "antares_fixtures",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
                 "type": "TEXT"
               }
             ],
             "keys": [],
-            "duration": 3
+            "duration": 2
           }
         }
       ],
@@ -8720,7 +8817,8 @@
         "dataAccess": null,
         "sql": "$procedure$ BEGIN UPDATE antares_fixtures.products SET created_at = now() WHERE id = p_id; END $procedure$",
         "security": "INVOKER",
-        "language": "plpgsql"
+        "language": "plpgsql",
+        "signature": "IN p_id integer, INOUT p_name text"
       }
     },
     {
@@ -8733,149 +8831,248 @@
       ],
       "queries": [
         {
-          "sql": "SELECT pg_get_functiondef((SELECT p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE p.proname = 'product_price' AND n.nspname = 'antares_fixtures' LIMIT 1));",
+          "sql": "SELECT p.oid::text AS oid, pg_get_functiondef(p.oid) AS definition, quote_ident(n.nspname) || '.' || quote_ident(p.proname) AS qualified, pg_get_function_arguments(p.oid) AS arguments, pg_get_function_identity_arguments(p.oid) AS signature, pg_get_function_result(p.oid) AS result, format_type(p.prorettype, NULL) AS return_type, t.typnamespace = 'pg_catalog'::regnamespace AS is_builtin_type, p.proretset AS returns_set, obj_description(p.oid, 'pg_proc') AS comment FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace JOIN pg_catalog.pg_type t ON t.oid = p.prorettype WHERE p.prokind IN ('f', 'w') AND p.proname = 'product_price' AND n.nspname = 'antares_fixtures' ORDER BY p.oid LIMIT 1",
+          "args": {
+            "schema": "antares_fixtures"
+          },
           "result": {
             "rows": [
               {
-                "pg_get_functiondef": "CREATE OR REPLACE FUNCTION antares_fixtures.product_price(p_id integer)\n RETURNS numeric\n LANGUAGE plpgsql\nAS $function$ BEGIN RETURN (SELECT price FROM antares_fixtures.products WHERE id = p_id); END $function$\n"
+                "oid": "19862",
+                "definition": "CREATE OR REPLACE FUNCTION antares_fixtures.product_price(p_id integer)\n RETURNS numeric\n LANGUAGE plpgsql\nAS $function$ BEGIN RETURN (SELECT price FROM antares_fixtures.products WHERE id = p_id); END $function$\n",
+                "qualified": "antares_fixtures.product_price",
+                "arguments": "p_id integer",
+                "signature": "p_id integer",
+                "result": "numeric",
+                "return_type": "numeric",
+                "is_builtin_type": true,
+                "returns_set": false,
+                "comment": null
               }
             ],
             "report": false,
             "fields": [
               {
-                "name": "pg_get_functiondef",
+                "name": "oid",
                 "tableID": 0,
                 "columnID": 0,
                 "dataTypeID": 25,
                 "dataTypeSize": -1,
                 "dataTypeModifier": -1,
                 "format": "text",
-                "alias": "pg_get_functiondef",
-                "schema": "antares_fixtures",
-                "table": null,
-                "tableAlias": null,
-                "orgTable": null,
+                "alias": "oid",
+                "schema": "pg_catalog",
+                "table": "pg_proc",
+                "orgTable": "pg_proc",
+                "type": "TEXT"
+              },
+              {
+                "name": "definition",
+                "tableID": 0,
+                "columnID": 0,
+                "dataTypeID": 25,
+                "dataTypeSize": -1,
+                "dataTypeModifier": -1,
+                "format": "text",
+                "alias": "definition",
+                "schema": "pg_catalog",
+                "table": "pg_proc",
+                "orgTable": "pg_proc",
+                "type": "TEXT"
+              },
+              {
+                "name": "qualified",
+                "tableID": 0,
+                "columnID": 0,
+                "dataTypeID": 25,
+                "dataTypeSize": -1,
+                "dataTypeModifier": -1,
+                "format": "text",
+                "alias": "qualified",
+                "schema": "pg_catalog",
+                "table": "pg_proc",
+                "orgTable": "pg_proc",
+                "type": "TEXT"
+              },
+              {
+                "name": "arguments",
+                "tableID": 0,
+                "columnID": 0,
+                "dataTypeID": 25,
+                "dataTypeSize": -1,
+                "dataTypeModifier": -1,
+                "format": "text",
+                "alias": "arguments",
+                "schema": "pg_catalog",
+                "table": "pg_proc",
+                "orgTable": "pg_proc",
+                "type": "TEXT"
+              },
+              {
+                "name": "signature",
+                "tableID": 0,
+                "columnID": 0,
+                "dataTypeID": 25,
+                "dataTypeSize": -1,
+                "dataTypeModifier": -1,
+                "format": "text",
+                "alias": "signature",
+                "schema": "pg_catalog",
+                "table": "pg_proc",
+                "orgTable": "pg_proc",
+                "type": "TEXT"
+              },
+              {
+                "name": "result",
+                "tableID": 0,
+                "columnID": 0,
+                "dataTypeID": 25,
+                "dataTypeSize": -1,
+                "dataTypeModifier": -1,
+                "format": "text",
+                "alias": "result",
+                "schema": "pg_catalog",
+                "table": "pg_proc",
+                "orgTable": "pg_proc",
+                "type": "TEXT"
+              },
+              {
+                "name": "return_type",
+                "tableID": 0,
+                "columnID": 0,
+                "dataTypeID": 25,
+                "dataTypeSize": -1,
+                "dataTypeModifier": -1,
+                "format": "text",
+                "alias": "return_type",
+                "schema": "pg_catalog",
+                "table": "pg_proc",
+                "orgTable": "pg_proc",
+                "type": "TEXT"
+              },
+              {
+                "name": "is_builtin_type",
+                "tableID": 0,
+                "columnID": 0,
+                "dataTypeID": 16,
+                "dataTypeSize": 1,
+                "dataTypeModifier": -1,
+                "format": "text",
+                "alias": "is_builtin_type",
+                "schema": "pg_catalog",
+                "table": "pg_proc",
+                "orgTable": "pg_proc",
+                "type": "BOOL"
+              },
+              {
+                "name": "returns_set",
+                "tableID": 1255,
+                "columnID": 14,
+                "dataTypeID": 16,
+                "dataTypeSize": 1,
+                "dataTypeModifier": -1,
+                "format": "text",
+                "alias": "returns_set",
+                "schema": "pg_catalog",
+                "table": "pg_proc",
+                "orgTable": "pg_proc",
+                "type": "BOOL"
+              },
+              {
+                "name": "comment",
+                "tableID": 0,
+                "columnID": 0,
+                "dataTypeID": 25,
+                "dataTypeSize": -1,
+                "dataTypeModifier": -1,
+                "format": "text",
+                "alias": "comment",
+                "schema": "pg_catalog",
+                "table": "pg_proc",
+                "orgTable": "pg_proc",
                 "type": "TEXT"
               }
             ],
             "keys": [],
-            "duration": 2
+            "duration": 1
           }
         },
         {
-          "sql": "SELECT proc.specific_schema AS procedure_schema, proc.specific_name, proc.routine_name AS procedure_name, proc.external_language, args.parameter_name, args.parameter_mode, args.data_type, pg_get_function_arg_default(substring(args.specific_name FROM '[0-9]+$')::oid, args.ordinal_position::int) AS parameter_default FROM information_schema.routines proc LEFT JOIN information_schema.parameters args ON proc.specific_schema = args.specific_schema AND proc.specific_name = args.specific_name WHERE proc.routine_schema not in ('pg_catalog', 'information_schema') AND proc.routine_type = 'FUNCTION' AND proc.routine_name = 'product_price' AND proc.specific_schema = 'antares_fixtures' ORDER BY procedure_schema, specific_name, procedure_name, args.ordinal_position",
+          "sql": "SELECT a.name AS parameter_name, COALESCE(a.mode, 'i') AS parameter_mode, format_type(a.type, NULL) AS data_type, t.typnamespace = 'pg_catalog'::regnamespace AS is_builtin_type, pg_get_function_arg_default(p.oid, a.position::int) AS parameter_default FROM pg_catalog.pg_proc p CROSS JOIN LATERAL unnest(COALESCE(p.proallargtypes, p.proargtypes::oid[]), p.proargmodes, p.proargnames) WITH ORDINALITY AS a(type, mode, name, position) JOIN pg_catalog.pg_type t ON t.oid = a.type WHERE p.oid = 19862 ORDER BY a.position",
+          "args": {
+            "schema": "antares_fixtures"
+          },
           "result": {
             "rows": [
               {
-                "procedure_schema": "antares_fixtures",
-                "specific_name": "product_price_16465",
-                "procedure_name": "product_price",
-                "external_language": "PLPGSQL",
                 "parameter_name": "p_id",
-                "parameter_mode": "IN",
+                "parameter_mode": "i",
                 "data_type": "integer",
+                "is_builtin_type": true,
                 "parameter_default": null
               }
             ],
             "report": false,
             "fields": [
               {
-                "name": "procedure_schema",
-                "tableID": 13446,
-                "columnID": 2,
-                "dataTypeID": 19,
-                "dataTypeSize": 64,
-                "dataTypeModifier": -1,
-                "format": "text",
-                "alias": "procedure_schema",
-                "schema": "information_schema",
-                "table": "routines",
-                "orgTable": "routines",
-                "type": "text"
-              },
-              {
-                "name": "specific_name",
-                "tableID": 13446,
-                "columnID": 3,
-                "dataTypeID": 19,
-                "dataTypeSize": 64,
-                "dataTypeModifier": -1,
-                "format": "text",
-                "alias": "specific_name",
-                "schema": "information_schema",
-                "table": "routines",
-                "orgTable": "routines",
-                "type": "text"
-              },
-              {
-                "name": "procedure_name",
-                "tableID": 13446,
-                "columnID": 6,
-                "dataTypeID": 19,
-                "dataTypeSize": 64,
-                "dataTypeModifier": -1,
-                "format": "text",
-                "alias": "procedure_name",
-                "schema": "information_schema",
-                "table": "routines",
-                "orgTable": "routines",
-                "type": "text"
-              },
-              {
-                "name": "external_language",
-                "tableID": 13446,
-                "columnID": 40,
-                "dataTypeID": 1043,
-                "dataTypeSize": -1,
-                "dataTypeModifier": -1,
-                "format": "text",
-                "alias": "external_language",
-                "schema": "information_schema",
-                "table": "routines",
-                "orgTable": "routines",
-                "type": "VARCHAR"
-              },
-              {
                 "name": "parameter_name",
-                "tableID": 13403,
-                "columnID": 8,
-                "dataTypeID": 19,
-                "dataTypeSize": 64,
+                "tableID": 0,
+                "columnID": 0,
+                "dataTypeID": 25,
+                "dataTypeSize": -1,
                 "dataTypeModifier": -1,
                 "format": "text",
                 "alias": "parameter_name",
-                "schema": "information_schema",
-                "table": "routines",
-                "orgTable": "routines",
-                "type": "text"
+                "schema": "antares_fixtures",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "TEXT"
               },
               {
                 "name": "parameter_mode",
-                "tableID": 13403,
-                "columnID": 5,
-                "dataTypeID": 1043,
-                "dataTypeSize": -1,
+                "tableID": 0,
+                "columnID": 0,
+                "dataTypeID": 18,
+                "dataTypeSize": 1,
                 "dataTypeModifier": -1,
                 "format": "text",
                 "alias": "parameter_mode",
-                "schema": "information_schema",
-                "table": "routines",
-                "orgTable": "routines",
-                "type": "VARCHAR"
+                "schema": "antares_fixtures",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "CHAR"
               },
               {
                 "name": "data_type",
-                "tableID": 13403,
-                "columnID": 9,
-                "dataTypeID": 1043,
+                "tableID": 0,
+                "columnID": 0,
+                "dataTypeID": 25,
                 "dataTypeSize": -1,
                 "dataTypeModifier": -1,
                 "format": "text",
                 "alias": "data_type",
-                "schema": "information_schema",
-                "table": "routines",
-                "orgTable": "routines",
-                "type": "VARCHAR"
+                "schema": "antares_fixtures",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "TEXT"
+              },
+              {
+                "name": "is_builtin_type",
+                "tableID": 0,
+                "columnID": 0,
+                "dataTypeID": 16,
+                "dataTypeSize": 1,
+                "dataTypeModifier": -1,
+                "format": "text",
+                "alias": "is_builtin_type",
+                "schema": "antares_fixtures",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "BOOL"
               },
               {
                 "name": "parameter_default",
@@ -8886,14 +9083,15 @@
                 "dataTypeModifier": -1,
                 "format": "text",
                 "alias": "parameter_default",
-                "schema": "information_schema",
-                "table": "routines",
-                "orgTable": "routines",
+                "schema": "antares_fixtures",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
                 "type": "TEXT"
               }
             ],
             "keys": [],
-            "duration": 3
+            "duration": 1
           }
         }
       ],
@@ -8914,6 +9112,7 @@
         "sql": "$function$ BEGIN RETURN (SELECT price FROM antares_fixtures.products WHERE id = p_id); END $function$",
         "security": "INVOKER",
         "language": "plpgsql",
+        "signature": "p_id integer",
         "returns": "NUMERIC"
       }
     },

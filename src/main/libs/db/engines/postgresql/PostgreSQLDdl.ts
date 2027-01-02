@@ -4,6 +4,27 @@ import { isVersionInRange } from 'common/libs/versionUtils';
 
 import { DdlGenerator, droppedForeigns, groupForeigns } from '../../core/DdlGenerator';
 import { PostgreSQLDialect } from './PostgreSQLDialect';
+import { PgRoutineRow, RoutineChange } from './routineText';
+
+/* eslint-disable camelcase */
+/** What a routine has besides its text */
+export interface PgRoutineDetails {
+   /** Only if it's not the user */
+   owner: string | null;
+   has_grants: boolean;
+   /** One on each line, with the option to grant it */
+   grants: string | null;
+}
+/* eslint-enable camelcase */
+
+export interface PgRoutineAlteration {
+   kind: 'f' | 'p';
+   routine: antares.AlterRoutineParams | antares.AlterFunctionParams;
+   original: PgRoutineRow;
+   change: RoutineChange;
+   /** Only if the routine has to be dropped */
+   details: PgRoutineDetails | null;
+}
 
 /**
  * Builds DDL statements. Pure: returns SQL, never executes it.
@@ -420,6 +441,11 @@ export class PostgreSQLDdl extends DdlGenerator {
       return `${context} ${name || ''} ${type}${defaultSql}`;
    }
 
+   private _newComment (type: 'FUNCTION' | 'PROCEDURE', { schema, name, comment, parameters = [] }: antares.CreateRoutineParams | antares.CreateFunctionParams) {
+      if (!comment) return '';
+      return `;\nCOMMENT ON ${type} ${this._q(schema)}.${this._q(name)}(${parameters.map(({ context, type }) => `${context} ${type}`).join(', ')}) IS ${this._str(comment)}`;
+   }
+
    createRoutine (routine: antares.CreateRoutineParams): string {
       const parameters = 'parameters' in routine
          ? routine.parameters.reduce((acc, curr) => {
@@ -433,7 +459,7 @@ export class PostgreSQLDdl extends DdlGenerator {
          SECURITY ${routine.security}
          AS ${routine.sql}`;
 
-      return sql;
+      return sql + this._newComment('PROCEDURE', routine);
    }
 
    dropFunction (params: { schema: string; func: string }): string {
@@ -457,18 +483,30 @@ export class PostgreSQLDdl extends DdlGenerator {
          SECURITY ${func.security}
          AS ${body}`;
 
-      return sql;
+      return sql + this._newComment('FUNCTION', func);
    }
 
-   alterTriggerFunction ({ func }: { func: antares.CreateFunctionParams}): string {
-      const body = func.returns ? func.sql : '$function$\n$function$';
-
-      const sql = `CREATE OR REPLACE FUNCTION ${this._q(func.schema)}.${this._q(func.name)} ()
-         RETURNS TRIGGER
-         LANGUAGE ${func.language}
-         AS ${body}`;
-
-      return sql;
+   /** Script that saves a routine. The ones that can't be replaced are dropped: what isn't in their text is written again */
+   alterRoutine ({ kind, routine, original, change, details }: PgRoutineAlteration): string {
+      const type = kind === 'p' ? 'PROCEDURE' : 'FUNCTION';
+      const old = `${original.qualified}(${original.signature})`;
+      const oldComment = original.comment ?? '';
+      const newComment = routine.comment ?? oldComment;
+      if (change.isReplaced) {
+         // Before the new name
+         const comments = newComment === oldComment ? [] : [`COMMENT ON ${type} ${old} IS ${newComment ? this._str(newComment) : 'NULL'}`];
+         const rename = routine.oldName && routine.oldName !== routine.name ? [`ALTER ${type} ${old} RENAME TO ${this._q(routine.name)}`] : [];
+         return [change.create, ...comments, ...rename].join(';\n');
+      }
+      const { owner, has_grants: hasGrants, grants } = details;
+      return [
+         `DROP ${type} ${old}`,
+         change.create,
+         ...(newComment ? [`COMMENT ON ${type} ${change.created} IS ${this._str(newComment)}`] : []),
+         ...(hasGrants ? [`REVOKE ALL ON ${type} ${change.created} FROM PUBLIC`] : []),
+         ...(grants?.split('\n') ?? []).map(grantee => `GRANT EXECUTE ON ${type} ${change.created} TO ${grantee}`),
+         ...(owner === null ? [] : [`ALTER ${type} ${change.created} OWNER TO ${owner}`])
+      ].join(';\n');
    }
 
    createTriggerFunction (func: antares.CreateFunctionParams): string {
@@ -479,7 +517,7 @@ export class PostgreSQLDdl extends DdlGenerator {
          LANGUAGE ${func.language}
          AS ${body}`;
 
-      return sql;
+      return sql + this._newComment('FUNCTION', { ...func, parameters: [] });
    }
 
    killProcess (id: number): string {

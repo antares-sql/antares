@@ -33,7 +33,7 @@ export const formatRoutineArgument = (client: ClientCode, type: string | null, v
  * out, and the ones that follow a left out default are passed by name. Where arguments have no name, that default is
  * written, or the keyword of the engine for it (the functions of SQL Server want it for the last arguments too).
  */
-export const buildRoutineArguments = (client: ClientCode, parameters: Pick<FunctionParam, 'name' | 'type' | 'default'>[], values: (string | undefined)[]): string[] => {
+export const buildRoutineArguments = (client: ClientCode, parameters: (Pick<FunctionParam, 'name' | 'type' | 'default'> & { context?: string })[], values: (string | undefined)[]): string[] => {
    const isOmitted = (i: number) => values[i] === undefined || (values[i] === '' && parameters[i].default !== undefined);
    const { namedArguments, omittedArgument } = customizations[client];
    const isWritten = (i: number) => !isOmitted(i) || (omittedArgument && parameters[i].default !== undefined);
@@ -41,7 +41,7 @@ export const buildRoutineArguments = (client: ClientCode, parameters: Pick<Funct
    const args: string[] = [];
    let isByName = false;
 
-   for (const [i, { name, type, default: defaultValue }] of parameters.slice(0, last + 1).entries()) {
+   for (const [i, { name, type, context, default: defaultValue }] of parameters.slice(0, last + 1).entries()) {
       if (isOmitted(i)) {
          if (defaultValue === undefined) args.push('NULL');
          else if (!namedArguments) args.push(omittedArgument ?? defaultValue);
@@ -49,7 +49,9 @@ export const buildRoutineArguments = (client: ClientCode, parameters: Pick<Funct
          continue;
       }
       const value = formatRoutineArgument(client, type, values[i]);
-      args.push(isByName ? `${/^[a-z_][a-z0-9_]*$/.test(name) ? name : `"${name}"`} := ${value}` : value);
+      // All its values are typed together, as an array
+      const prefix = context === 'VARIADIC' ? 'VARIADIC ' : '';
+      args.push(isByName ? `${prefix}${/^[a-z_][a-z0-9_]*$/.test(name) ? name : `"${name}"`} := ${value}` : `${prefix}${value}`);
    }
    return args;
 };

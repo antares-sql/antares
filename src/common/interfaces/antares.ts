@@ -433,6 +433,8 @@ export interface RoutineInfos {
    returnsLength?: number | string;
    /** The server doesn't give its code: it can't be changed */
    isUnreadable?: boolean;
+   /** Where more routines can have the same name: the parameters that tell this one from the others */
+   signature?: string;
 }
 
 export type FunctionInfos = RoutineInfos
@@ -453,6 +455,7 @@ export interface CreateRoutineParams {
 
 export interface AlterRoutineParams extends CreateRoutineParams {
    oldName?: string;
+   signature?: string;
 }
 
 export interface CreateFunctionParams {
@@ -472,6 +475,7 @@ export interface CreateFunctionParams {
 
 export interface AlterFunctionParams extends CreateFunctionParams {
    oldName?: string;
+   signature?: string;
 }
 
 // Events

@@ -125,7 +125,7 @@
                         <BaseSelect
                            v-model="selectedParamObj.type"
                            class="form-select text-uppercase"
-                           :options="workspace.dataTypes"
+                           :options="typeOptions"
                            group-label="group"
                            group-values="types"
                            option-label="name"
@@ -221,6 +221,7 @@ import BaseSelect from '@/components/BaseSelect.vue';
 import ModalDiscardChanges from '@/components/ModalDiscardChanges.vue';
 import { useUnconfirmedChanges } from '@/composables/useUnconfirmedChanges';
 import { columnTypeClass } from '@/libs/columnType';
+import { withUsedTypes } from '@/libs/selectValues';
 
 const { t } = useI18n();
 
@@ -252,6 +253,8 @@ const selectedParamObj = computed(() => {
 
 const { isUnsaved, isDiscardModal, isItemChanged, markConfirmed, requestHide } =
    useUnconfirmedChanges(() => props.localParameters as FunctionParam[], parametersProxy, () => emit('hide'), () => props.savedParameters as FunctionParam[]);
+
+const typeOptions = computed(() => withUsedTypes(props.workspace.dataTypes, [...props.savedParameters, ...parametersProxy.value].map((param: FunctionParam) => param.type)));
 
 const customizations = computed(() => {
    return props.workspace.customizations;

@@ -125,7 +125,7 @@
                         <BaseSelect
                            v-model="selectedParamObj.type"
                            class="form-select text-uppercase"
-                           :options="workspace.dataTypes"
+                           :options="typeOptions"
                            group-label="group"
                            group-values="types"
                            option-label="name"
@@ -189,6 +189,15 @@
                               name="context"
                            > <i class="form-icon" /> INOUT
                         </label>
+                        <!-- It can't be given to a parameter here, only taken away -->
+                        <label v-if="savedParameters.some((param: any) => param._antares_id === selectedParam && param.context === 'VARIADIC')" class="form-radio">
+                           <input
+                              v-model="selectedParamObj.context"
+                              type="radio"
+                              value="VARIADIC"
+                              name="context"
+                           > <i class="form-icon" /> VARIADIC
+                        </label>
                      </div>
                   </div>
                </form>
@@ -233,6 +242,7 @@ import BaseSelect from '@/components/BaseSelect.vue';
 import ModalDiscardChanges from '@/components/ModalDiscardChanges.vue';
 import { useUnconfirmedChanges } from '@/composables/useUnconfirmedChanges';
 import { columnTypeClass } from '@/libs/columnType';
+import { withUsedTypes } from '@/libs/selectValues';
 
 const { t } = useI18n();
 
@@ -264,6 +274,8 @@ const selectedParamObj = computed(() => {
 
 const { isUnsaved, isDiscardModal, isItemChanged, markConfirmed, requestHide } =
    useUnconfirmedChanges(() => props.localParameters as FunctionParam[], parametersProxy, () => emit('hide'), () => props.savedParameters as FunctionParam[]);
+
+const typeOptions = computed(() => withUsedTypes(props.workspace.dataTypes, [...props.savedParameters, ...parametersProxy.value].map((param: FunctionParam) => param.type)));
 
 const customizations = computed(() => {
    return props.workspace.customizations;

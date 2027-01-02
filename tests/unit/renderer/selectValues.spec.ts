@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { customValue, toggleSelection } from '../../../src/renderer/libs/selectValues';
+import { customValue, toggleSelection, withUsedTypes } from '../../../src/renderer/libs/selectValues';
 
 describe('multiple choice of a select', () => {
    it('adds a value at the end, so the ones already chosen keep their place', () => {
@@ -33,5 +33,12 @@ describe('custom value of a select', () => {
       expect(customValue('  ', ['db'])).toBeNull();
       expect(customValue(undefined, [])).toBeNull();
       expect(customValue('db', ['db'])).toBeNull();
+   });
+});
+
+describe('withUsedTypes', () => {
+   it('offers also the types in use that are not in the lists', () => {
+      const groups = [{ group: 'integer', types: [{ name: 'INTEGER' }] }];
+      expect(withUsedTypes(groups, ['INTEGER', 'INTEGER[]', null, undefined, 'INTEGER[]'])).toEqual([{ name: 'INTEGER[]' }, ...groups]);
    });
 });

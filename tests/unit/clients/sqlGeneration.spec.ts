@@ -121,6 +121,24 @@ const responder = (sql: string) => {
    }
    if (sql === 'PRAGMA foreign_keys') // SQLite alterTable restores its value
       return [{ foreign_keys: 1 }];
+   if (/pg_get_functiondef/.test(sql)) { // PostgreSQL changes only the edited parts of the text of a routine
+      const isProcedure = /prokind IN \('p'\)/.test(sql);
+      const name = /proname = '(\w+)'/.exec(sql)[1];
+      const qualified = `test_schema.${name}`;
+      return [{
+         oid: '1',
+         definition: `CREATE OR REPLACE ${isProcedure ? 'PROCEDURE' : 'FUNCTION'} ${qualified}()\n${isProcedure ? '' : ' RETURNS integer\n'} LANGUAGE sql\n IMMUTABLE COST 7\nAS $$SELECT 1$$\n`,
+         qualified,
+         arguments: '',
+         signature: '',
+         result: isProcedure ? null : 'integer',
+         return_type: isProcedure ? 'void' : 'integer',
+         is_builtin_type: true,
+         returns_set: false,
+         comment: 'It\'s a note'
+      }];
+   }
+   if (/aclexplode\(p\.proacl\)/.test(sql)) return [{ owner: null as string, has_grants: true, grants: 'PUBLIC\nsomebody WITH GRANT OPTION' }];
    return undefined;
 };
 

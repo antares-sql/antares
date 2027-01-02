@@ -166,7 +166,7 @@ export interface FunctionsCapability {
 
 export interface TriggerFunctionsCapability {
    createTriggerFunction (params: antares.CreateFunctionParams): Promise<unknown>;
-   alterTriggerFunction (params: { func: antares.CreateFunctionParams }): Promise<unknown>;
+   alterTriggerFunction (params: { func: antares.AlterFunctionParams }): Promise<unknown>;
 }
 
 export interface SchedulersCapability {

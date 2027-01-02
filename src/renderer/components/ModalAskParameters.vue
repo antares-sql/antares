@@ -77,7 +77,7 @@ const emit = defineEmits(['confirm', 'close']);
 const values: Ref<Record<string, string>> = ref({});
 
 const inParameters = computed(() => {
-   return props.localRoutine.parameters.filter(param => param.context === 'IN');
+   return props.localRoutine.parameters.filter(param => ['IN', 'VARIADIC'].includes(param.context));
 });
 
 const runRoutine = () => {

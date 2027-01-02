@@ -50,6 +50,12 @@ describe('buildRoutineArguments', () => {
       expect(buildRoutineArguments('duckdb', params, ['one', '', ''])).toEqual(['\'one\'']);
    });
 
+   it('passes the values of a VARIADIC parameter together', () => {
+      const variadic = [{ name: 'a', type: 'INTEGER', default: '1' }, { name: 'rest', type: 'INTEGER[]', context: 'VARIADIC' }];
+      expect(buildRoutineArguments('pg', variadic, ['5', '{1,2}'])).toEqual(['5', 'VARIADIC \'{1,2}\'']);
+      expect(buildRoutineArguments('pg', variadic, ['', '{1,2}'])).toEqual(['VARIADIC rest := \'{1,2}\'']);
+   });
+
    it('passes by name the ones after a default left out', () => {
       expect(buildRoutineArguments('duckdb', params, ['1', undefined, '7'])).toEqual(['1', '"c d" := 7']);
    });
