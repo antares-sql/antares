@@ -41,6 +41,7 @@
                   <input
                      v-model="localView.name"
                      class="form-input"
+                     :class="{'is-changed': isMarked('name')}"
                      type="text"
                   >
                </div>
@@ -54,6 +55,7 @@
                      :option-label="(user: any) => user.value === '' ? t('database.currentUser') : `${user.name}@${user.host}`"
                      :option-track-by="(user: any) => user.value === '' ? '' : `\`${user.name}\`@\`${user.host}\``"
                      class="form-select"
+                     :class="{'is-changed': isMarked('definer')}"
                   />
                </div>
             </div>
@@ -64,6 +66,7 @@
                      v-model="localView.security"
                      :options="['DEFINER', 'INVOKER']"
                      class="form-select"
+                     :class="{'is-changed': isMarked('security')}"
                   />
                </div>
             </div>
@@ -74,6 +77,7 @@
                      v-model="localView.algorithm"
                      :options="['UNDEFINED', 'MERGE', 'TEMPTABLE']"
                      class="form-select"
+                     :class="{'is-changed': isMarked('algorithm')}"
                   />
                </div>
             </div>
@@ -85,6 +89,7 @@
                      :option-track-by="(user: any) => user.value"
                      :options="[{label: 'None', value: ''}, {label: 'CASCADED', value: 'CASCADED'}, {label: 'LOCAL', value: 'LOCAL'}]"
                      class="form-select"
+                     :class="{'is-changed': isMarked('updateOption')}"
                   />
                </div>
             </div>
@@ -118,6 +123,7 @@ import BaseLoader from '@/components/BaseLoader.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import BaseToolbar from '@/components/BaseToolbar.vue';
 import QueryEditor from '@/components/QueryEditor.vue';
+import { useFieldMarks } from '@/composables/useFieldMarks';
 import { useFillHeight } from '@/composables/useFillHeight';
 import Views from '@/ipc-api/Views';
 import { EditorApi } from '@/libs/editorApi';
@@ -162,6 +168,7 @@ let loadRequestId = 0;
 
 const workspace = computed(() => getWorkspace(props.connection.uid));
 const isChanged = computed(() => isTabChanged(hasLoaded.value, originalView.value, localView.value));
+const { isMarked } = useFieldMarks(originalView, localView, () => hasLoaded.value);
 const isDefinerInUsers = computed(() => originalView.value ? workspace.value.users.some(user => originalView.value.definer === `\`${user.name}\`@\`${user.host}\``) : true);
 
 const users = computed(() => {

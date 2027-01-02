@@ -49,7 +49,8 @@
                   <button
                      v-if="!customizations.functionHeaderInSql"
                      class="btn btn-dark btn-sm"
-                     :title="t('database.parameters')"
+                     :class="{ badge: isMarked('parameters') }"
+                     :title="windowTitle(t('database.parameters'), isMarked('parameters'))"
                      :disabled="originalFunction?.isUnreadable"
                      @click="showParamsModal"
                   >
@@ -79,7 +80,7 @@
                      ref="firstInput"
                      v-model="localFunction.name"
                      class="form-input"
-                     :class="{'is-error': !isTableNameValid}"
+                     :class="{'is-error': !isTableNameValid, 'is-changed': isMarked('name')}"
                      type="text"
                   >
                </div>
@@ -93,6 +94,7 @@
                      v-model="localFunction.language"
                      :options="customizations.languages"
                      class="form-select"
+                     :class="{'is-changed': isMarked('language')}"
                   />
                </div>
             </div>
@@ -107,6 +109,7 @@
                      :option-label="(user: any) => user.value === '' ? user.name : `${user.name}@${user.host}`"
                      :option-track-by="(user: any) => user.value === '' ? '' : `\`${user.name}\`@\`${user.host}\``"
                      class="form-select"
+                     :class="{'is-changed': isMarked('definer')}"
                   />
                </div>
             </div>
@@ -119,6 +122,7 @@
                      <BaseSelect
                         v-model="localFunction.returns"
                         class="form-select text-uppercase"
+                        :class="{'is-changed': isMarked('returns')}"
                         :options="[...customizations.functionReturns.map(name => ({ name })), ...(workspace.dataTypes as any)]"
                         group-label="group"
                         group-values="types"
@@ -131,6 +135,7 @@
                         v-model="localFunction.returnsLength"
                         style="max-width: 150px;"
                         class="form-input"
+                        :class="{'is-changed': isMarked('returnsLength')}"
                         type="text"
                         :placeholder="t('database.length')"
                      >
@@ -145,6 +150,7 @@
                   <input
                      v-model="localFunction.comment"
                      class="form-input"
+                     :class="{'is-changed': isMarked('comment')}"
                      type="text"
                   >
                </div>
@@ -159,6 +165,7 @@
                      :options="customizations.routineSecurityValues"
                      :option-label="(value: string) => value || t('database.default')"
                      class="form-select"
+                     :class="{'is-changed': isMarked('security')}"
                   />
                </div>
             </div>
@@ -171,13 +178,14 @@
                      v-model="localFunction.dataAccess"
                      :options="['CONTAINS SQL', 'NO SQL', 'READS SQL DATA', 'MODIFIES SQL DATA']"
                      class="form-select"
+                     :class="{'is-changed': isMarked('dataAccess')}"
                   />
                </div>
             </div>
             <div v-if="customizations.functionDeterministic" class="column col-auto">
                <div class="form-group">
                   <label class="form-label d-invisible">.</label>
-                  <label class="form-checkbox form-inline">
+                  <label class="form-checkbox form-inline" :class="{'is-changed': isMarked('deterministic')}">
                      <input v-model="localFunction.deterministic" type="checkbox"><i class="form-icon" /> {{ t('database.deterministic') }}
                   </label>
                </div>
@@ -206,6 +214,7 @@
       <WorkspaceTabPropsFunctionParamsModal
          v-if="isParamsModal"
          :local-parameters="localFunction.parameters"
+         :saved-parameters="originalFunction?.parameters"
          :workspace="workspace"
          :func="localFunction.name"
          @hide="hideParamsModal"
@@ -238,6 +247,7 @@ import ModalAskParameters from '@/components/ModalAskParameters.vue';
 import QueryEditor from '@/components/QueryEditor.vue';
 import WorkspaceTabPropsFunctionParamsModal from '@/components/WorkspaceTabPropsFunctionParamsModal.vue';
 import WorkspaceUnreadableCode from '@/components/WorkspaceUnreadableCode.vue';
+import { useFieldMarks } from '@/composables/useFieldMarks';
 import { useFillHeight } from '@/composables/useFillHeight';
 import Functions from '@/ipc-api/Functions';
 import { EditorApi } from '@/libs/editorApi';
@@ -296,6 +306,7 @@ const customizations = computed(() => {
 const isChanged = computed(() => {
    return isTabChanged(hasLoaded.value, originalFunction.value, localFunction.value);
 });
+const { isMarked, windowTitle } = useFieldMarks(originalFunction, localFunction, () => hasLoaded.value);
 
 const isTableNameValid = computed(() => {
    return localFunction.value.name !== '';

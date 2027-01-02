@@ -34,7 +34,8 @@
                <div class="divider-vert py-3" />
                <button
                   class="btn btn-dark btn-sm"
-                  :title="t('database.timing')"
+                  :class="{ badge: isTimingChanged }"
+                  :title="windowTitle(t('database.timing'), isTimingChanged)"
                   @click="showTimingModal"
                >
                   <BaseIcon
@@ -55,6 +56,7 @@
                   <input
                      v-model="localScheduler.name"
                      class="form-input"
+                     :class="{'is-changed': isMarked('name')}"
                      type="text"
                   >
                </div>
@@ -68,6 +70,7 @@
                      :option-label="(user: any) => user.value === '' ? t('database.currentUser') : `${user.name}@${user.host}`"
                      :option-track-by="(user: any) => user.value === '' ? '' : `\`${user.name}\`@\`${user.host}\``"
                      class="form-select"
+                     :class="{'is-changed': isMarked('definer')}"
                   />
                </div>
             </div>
@@ -77,6 +80,7 @@
                   <input
                      v-model="localScheduler.comment"
                      class="form-input"
+                     :class="{'is-changed': isMarked('comment')}"
                      type="text"
                   >
                </div>
@@ -84,7 +88,7 @@
             <div class="column">
                <div class="form-group">
                   <label class="form-label mr-2">{{ t('database.state') }}</label>
-                  <label class="form-radio form-inline">
+                  <label class="form-radio form-inline" :class="{'is-changed': localScheduler.state === 'ENABLE' && isMarked('state')}">
                      <input
                         v-model="localScheduler.state"
                         type="radio"
@@ -92,7 +96,7 @@
                         value="ENABLE"
                      ><i class="form-icon" /> ENABLE
                   </label>
-                  <label class="form-radio form-inline">
+                  <label class="form-radio form-inline" :class="{'is-changed': localScheduler.state === 'DISABLE' && isMarked('state')}">
                      <input
                         v-model="localScheduler.state"
                         type="radio"
@@ -100,7 +104,7 @@
                         value="DISABLE"
                      ><i class="form-icon" /> DISABLE
                   </label>
-                  <label class="form-radio form-inline">
+                  <label class="form-radio form-inline" :class="{'is-changed': localScheduler.state === 'DISABLE ON SLAVE' && isMarked('state')}">
                      <input
                         v-model="localScheduler.state"
                         type="radio"
@@ -148,6 +152,7 @@ import BaseSelect from '@/components/BaseSelect.vue';
 import BaseToolbar from '@/components/BaseToolbar.vue';
 import QueryEditor from '@/components/QueryEditor.vue';
 import WorkspaceTabPropsSchedulerTimingModal from '@/components/WorkspaceTabPropsSchedulerTimingModal.vue';
+import { useFieldMarks } from '@/composables/useFieldMarks';
 import { useFillHeight } from '@/composables/useFillHeight';
 import Schedulers from '@/ipc-api/Schedulers';
 import { EditorApi } from '@/libs/editorApi';
@@ -198,6 +203,8 @@ const workspace = computed(() => {
 const isChanged = computed(() => {
    return isTabChanged(hasLoaded.value, originalScheduler.value, localScheduler.value);
 });
+const { isMarked, windowTitle } = useFieldMarks(originalScheduler, localScheduler, () => hasLoaded.value);
+const isTimingChanged = computed(() => isMarked('execution', 'every', 'starts', 'ends', 'at', 'preserve'));
 
 const isDefinerInUsers = computed(() => {
    return originalScheduler.value ? workspace.value.users.some(user => originalScheduler.value.definer === `\`${user.name}\`@\`${user.host}\``) : true;

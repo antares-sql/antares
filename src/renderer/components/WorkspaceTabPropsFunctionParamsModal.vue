@@ -3,8 +3,9 @@
       :confirm-text="t('general.confirm')"
       size="medium"
       class="options-modal"
+      :close-on-confirm="false"
       @confirm="confirmParametersChange"
-      @hide="$emit('hide')"
+      @hide="requestHide"
    >
       <template #header>
          <div class="d-flex">
@@ -33,7 +34,7 @@
                         <button
                            class="btn btn-dark btn-sm d-flex ml-2 mr-0"
                            :title="t('database.discardChanges')"
-                           :disabled="!isChanged"
+                           :disabled="!isUnsaved"
                            @click.prevent="clearChanges"
                         >
                            <BaseIcon
@@ -60,7 +61,10 @@
                         @click="selectParameter($event, param._antares_id)"
                      >
                         <div class="tile-icon">
-                           <div>
+                           <div
+                              :class="{ 'badge': isItemChanged(param) }"
+                              :title="isItemChanged(param) ? t('application.unsavedChanges') : null"
+                           >
                               <BaseIcon
                                  class="mt-2"
                                  icon-name="parameter"
@@ -207,11 +211,18 @@
                </div>
             </div>
          </div>
+         <ModalDiscardChanges
+            v-if="isDiscardModal"
+            :message="t('application.discardUnsavedWindowChanges')"
+            @confirm="emit('hide')"
+            @close="isDiscardModal = false"
+         />
       </template>
    </ConfirmModal>
 </template>
 
 <script setup lang="ts">
+import { FunctionParam } from 'common/interfaces/antares';
 import { uidGen } from 'common/libs/uidGen';
 import { computed, onMounted, onUnmounted, Ref, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -219,12 +230,19 @@ import { useI18n } from 'vue-i18n';
 import ConfirmModal from '@/components/BaseConfirmModal.vue';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
+import ModalDiscardChanges from '@/components/ModalDiscardChanges.vue';
+import { useUnconfirmedChanges } from '@/composables/useUnconfirmedChanges';
 import { columnTypeClass } from '@/libs/columnType';
 
 const { t } = useI18n();
 
 const props = defineProps({
    localParameters: {
+      type: Array,
+      default: (): unknown[] => []
+   },
+   /** Of the saved routine: Restore goes back to it */
+   savedParameters: {
       type: Array,
       default: (): unknown[] => []
    },
@@ -244,17 +262,18 @@ const selectedParamObj = computed(() => {
    return parametersProxy.value.find(param => param._antares_id === selectedParam.value);
 });
 
-const isChanged = computed(() => {
-   return JSON.stringify(props.localParameters) !== JSON.stringify(parametersProxy.value);
-});
+const { isUnsaved, isDiscardModal, isItemChanged, markConfirmed, requestHide } =
+   useUnconfirmedChanges(() => props.localParameters as FunctionParam[], parametersProxy, () => emit('hide'), () => props.savedParameters as FunctionParam[]);
 
 const customizations = computed(() => {
    return props.workspace.customizations;
 });
 
 const confirmParametersChange = () => {
+   markConfirmed();
    // Without a value there is no default: an empty one would make the argument look optional when the routine is run
    emit('parameters-update', parametersProxy.value.map(param => ({ ...param, default: param.default?.trim() || undefined })));
+   requestHide();
 };
 
 const selectParameter = (event: MouseEvent, uid: string) => {
@@ -296,10 +315,10 @@ const removeParameter = (uid: string) => {
 };
 
 const clearChanges = () => {
-   parametersProxy.value = JSON.parse(JSON.stringify(props.localParameters));
+   parametersProxy.value = JSON.parse(JSON.stringify(props.savedParameters));
    i.value = parametersProxy.value.length + 1;
 
-   if (!parametersProxy.value.some(param => param.name === selectedParam.value))
+   if (!parametersProxy.value.some(param => param._antares_id === selectedParam.value))
       resetSelectedID();
 };
 
@@ -329,6 +348,14 @@ onUnmounted(() => {
   opacity: 0.5;
   transition: background 0.2s;
   transition: opacity 0.2s;
+
+  // Unsaved changes dot on the corner of the icon, without moving the name
+  .tile-icon .badge::after {
+    position: absolute;
+    top: 4px;
+    right: -2px;
+    transform: none;
+  }
 
   .tile-action {
     opacity: 0;

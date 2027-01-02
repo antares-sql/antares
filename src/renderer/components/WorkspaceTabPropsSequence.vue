@@ -49,6 +49,7 @@
                         ref="firstInput"
                         v-model="localSequence.name"
                         class="form-input"
+                        :class="{'is-changed': isMarked('name')}"
                         type="text"
                      >
                   </div>
@@ -59,6 +60,7 @@
                      <input
                         v-model="localSequence.comment"
                         class="form-input"
+                        :class="{'is-changed': isMarked('comment')}"
                         type="text"
                      >
                   </div>
@@ -71,6 +73,7 @@
                      <input
                         v-model="localSequence.nextValue"
                         class="form-input"
+                        :class="{'is-changed': isMarked('nextValue')}"
                         type="text"
                         inputmode="numeric"
                         :placeholder="t('database.automatic')"
@@ -83,6 +86,7 @@
                      <input
                         v-model="localSequence.increment"
                         class="form-input"
+                        :class="{'is-changed': isMarked('increment')}"
                         type="text"
                         inputmode="numeric"
                      >
@@ -94,6 +98,7 @@
                      <input
                         v-model="localSequence.minValue"
                         class="form-input"
+                        :class="{'is-changed': isMarked('minValue')}"
                         type="text"
                         inputmode="numeric"
                         :placeholder="t('database.automatic')"
@@ -106,6 +111,7 @@
                      <input
                         v-model="localSequence.maxValue"
                         class="form-input"
+                        :class="{'is-changed': isMarked('maxValue')}"
                         type="text"
                         inputmode="numeric"
                         :placeholder="t('database.automatic')"
@@ -113,7 +119,7 @@
                   </div>
                </div>
             </div>
-            <label class="form-checkbox">
+            <label class="form-checkbox" :class="{'is-changed': isMarked('cycle')}">
                <input v-model="localSequence.cycle" type="checkbox"><i class="form-icon" /> {{ t('database.cycle') }}
             </label>
             <p v-if="localSequence.usedBy?.length" class="text-gray mt-2">
@@ -133,6 +139,7 @@ import { useI18n } from 'vue-i18n';
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseLoader from '@/components/BaseLoader.vue';
 import BaseToolbar from '@/components/BaseToolbar.vue';
+import { useFieldMarks } from '@/composables/useFieldMarks';
 import { useFillHeight } from '@/composables/useFillHeight';
 import Sequences from '@/ipc-api/Sequences';
 import { useConnectionsStore } from '@/stores/connections';
@@ -179,6 +186,7 @@ const lastSequence = ref(null);
 const isNew = computed(() => !props.sequence);
 const isReadonly = computed(() => !!getConnectionByUid(props.connection.uid)?.readonly);
 const isChanged = computed(() => JSON.stringify(originalSequence.value) !== JSON.stringify(localSequence.value));
+const { isMarked } = useFieldMarks(originalSequence, localSequence, () => !isNew.value);
 
 const emptySequence = (): SequenceDetails => ({
    schema: props.schema,

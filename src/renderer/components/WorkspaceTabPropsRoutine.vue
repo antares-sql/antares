@@ -48,7 +48,8 @@
                   </button>
                   <button
                      class="btn btn-dark btn-sm"
-                     :title="t('database.parameters')"
+                     :class="{ badge: isMarked('parameters') }"
+                     :title="windowTitle(t('database.parameters'), isMarked('parameters'))"
                      :disabled="originalRoutine?.isUnreadable"
                      @click="showParamsModal"
                   >
@@ -78,7 +79,7 @@
                      ref="firstInput"
                      v-model="localRoutine.name"
                      class="form-input"
-                     :class="{'is-error': !isTableNameValid}"
+                     :class="{'is-error': !isTableNameValid, 'is-changed': isMarked('name')}"
                      type="text"
                   >
                </div>
@@ -92,6 +93,7 @@
                      v-model="localRoutine.language"
                      :options="customizations.languages"
                      class="form-select"
+                     :class="{'is-changed': isMarked('language')}"
                   />
                </div>
             </div>
@@ -106,6 +108,7 @@
                      :option-label="(user: any) => user.value === '' ? user.name : `${user.name}@${user.host}`"
                      :option-track-by="(user: any) => user.value === '' ? '' : `\`${user.name}\`@\`${user.host}\``"
                      class="form-select"
+                     :class="{'is-changed': isMarked('definer')}"
                   />
                </div>
             </div>
@@ -117,6 +120,7 @@
                   <input
                      v-model="localRoutine.comment"
                      class="form-input"
+                     :class="{'is-changed': isMarked('comment')}"
                      type="text"
                   >
                </div>
@@ -131,6 +135,7 @@
                      :options="customizations.routineSecurityValues"
                      :option-label="(value: string) => value || t('database.default')"
                      class="form-select"
+                     :class="{'is-changed': isMarked('security')}"
                   />
                </div>
             </div>
@@ -143,13 +148,14 @@
                      v-model="localRoutine.dataAccess"
                      :options="['CONTAINS SQL', 'NO SQL', 'READS SQL DATA', 'MODIFIES SQL DATA']"
                      class="form-select"
+                     :class="{'is-changed': isMarked('dataAccess')}"
                   />
                </div>
             </div>
             <div v-if="customizations.procedureDeterministic" class="column col-auto">
                <div class="form-group">
                   <label class="form-label d-invisible">.</label>
-                  <label class="form-checkbox form-inline">
+                  <label class="form-checkbox form-inline" :class="{'is-changed': isMarked('deterministic')}">
                      <input v-model="localRoutine.deterministic" type="checkbox"><i class="form-icon" /> {{ t('database.deterministic') }}
                   </label>
                </div>
@@ -175,6 +181,7 @@
       <WorkspaceTabPropsRoutineParamsModal
          v-if="isParamsModal"
          :local-parameters="localRoutine.parameters"
+         :saved-parameters="originalRoutine?.parameters"
          :workspace="workspace"
          :routine="localRoutine.name"
          @hide="hideParamsModal"
@@ -207,6 +214,7 @@ import ModalAskParameters from '@/components/ModalAskParameters.vue';
 import QueryEditor from '@/components/QueryEditor.vue';
 import WorkspaceTabPropsRoutineParamsModal from '@/components/WorkspaceTabPropsRoutineParamsModal.vue';
 import WorkspaceUnreadableCode from '@/components/WorkspaceUnreadableCode.vue';
+import { useFieldMarks } from '@/composables/useFieldMarks';
 import { useFillHeight } from '@/composables/useFillHeight';
 import Routines from '@/ipc-api/Routines';
 import { EditorApi } from '@/libs/editorApi';
@@ -264,6 +272,7 @@ const customizations = computed(() => {
 const isChanged = computed(() => {
    return isTabChanged(hasLoaded.value, originalRoutine.value, localRoutine.value);
 });
+const { isMarked, windowTitle } = useFieldMarks(originalRoutine, localRoutine, () => hasLoaded.value);
 
 const isTableNameValid = computed(() => {
    return localRoutine.value.name !== '';

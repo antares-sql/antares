@@ -45,6 +45,7 @@
                   <input
                      v-model="localTrigger.name"
                      class="form-input"
+                     :class="{'is-changed': isMarked('name')}"
                      type="text"
                   >
                </div>
@@ -58,6 +59,7 @@
                      :option-label="(user: any) => user.value === '' ? t('database.currentUser') : `${user.name}@${user.host}`"
                      :option-track-by="(user: any) => user.value === '' ? '' : `\`${user.name}\`@\`${user.host}\``"
                      class="form-select"
+                     :class="{'is-changed': isMarked('definer')}"
                   />
                </div>
             </div>
@@ -72,6 +74,7 @@
                         option-label="name"
                         option-track-by="name"
                         class="form-select"
+                        :class="{'is-changed': isMarked('table')}"
                      />
                   </div>
                </div>
@@ -83,12 +86,14 @@
                            v-model="localTrigger.activation"
                            :options="customizations.triggerActivations"
                            class="form-select"
+                           :class="{'is-changed': isMarked('activation')}"
                         />
                         <BaseSelect
                            v-if="!customizations.triggerMultipleEvents"
                            v-model="localTrigger.event"
                            :options="Object.keys(localEvents)"
                            class="form-select"
+                           :class="{'is-changed': isMarked('event')}"
                         />
 
                         <div v-if="customizations.triggerMultipleEvents" class="px-4">
@@ -96,6 +101,7 @@
                               v-for="event in (Object.keys(localEvents) as ('INSERT' | 'UPDATE' | 'DELETE')[])"
                               :key="event"
                               class="form-checkbox form-inline"
+                              :class="{'is-changed': isEventMarked(event)}"
                               @change.prevent="changeEvents(event)"
                            >
                               <input :checked="localEvents[event]" type="checkbox"><i class="form-icon" /> {{ event }}
@@ -137,6 +143,7 @@ import BaseSelect from '@/components/BaseSelect.vue';
 import BaseToolbar from '@/components/BaseToolbar.vue';
 import QueryEditor from '@/components/QueryEditor.vue';
 import WorkspaceUnreadableCode from '@/components/WorkspaceUnreadableCode.vue';
+import { useFieldMarks } from '@/composables/useFieldMarks';
 import { useFillHeight } from '@/composables/useFillHeight';
 import { useSchemaTables } from '@/composables/useSchemaTables';
 import Triggers from '@/ipc-api/Triggers';
@@ -193,6 +200,9 @@ const customizations = computed(() => {
 const isChanged = computed(() => {
    return isTabChanged(hasLoaded.value, originalTrigger.value, localTrigger.value);
 });
+const { isMarked } = useFieldMarks(originalTrigger, localTrigger, () => hasLoaded.value);
+/** An event of the trigger, among more than one */
+const isEventMarked = (event: TriggerEventName) => isMarked('event') && !!originalTrigger.value.event?.includes(event) !== localEvents.value[event];
 
 const isDefinerInUsers = computed(() => {
    return originalTrigger.value ? workspace.value.users.some(user => originalTrigger.value.definer === `\`${user.name}\`@\`${user.host}\``) : true;

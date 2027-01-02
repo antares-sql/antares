@@ -44,6 +44,7 @@
                      v-model="localFunction.language"
                      :options="customizations.triggerFunctionlanguages"
                      class="form-select"
+                     :class="{'is-changed': isMarked('language')}"
                   />
                </div>
             </div>
@@ -58,6 +59,7 @@
                      :option-label="(user: any) => user.value === '' ? t('database.currentUser') : `${user.name}@${user.host}`"
                      :option-track-by="(user: any) => user.value === '' ? '' : `\`${user.name}\`@\`${user.host}\``"
                      class="form-select"
+                     :class="{'is-changed': isMarked('definer')}"
                   />
                </div>
             </div>
@@ -68,6 +70,7 @@
                <input
                   v-model="localFunction.comment"
                   class="form-input"
+                  :class="{'is-changed': isMarked('comment')}"
                   type="text"
                >
             </div>
@@ -102,6 +105,7 @@ import BaseLoader from '@/components/BaseLoader.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import BaseToolbar from '@/components/BaseToolbar.vue';
 import QueryEditor from '@/components/QueryEditor.vue';
+import { useFieldMarks } from '@/composables/useFieldMarks';
 import { useFillHeight } from '@/composables/useFillHeight';
 import Functions from '@/ipc-api/Functions';
 import { EditorApi } from '@/libs/editorApi';
@@ -147,6 +151,7 @@ let loadRequestId = 0;
 const workspace = computed(() => getWorkspace(props.connection.uid));
 const customizations = computed(() => workspace.value.customizations);
 const isChanged = computed(() => isTabChanged(hasLoaded.value, originalFunction.value, localFunction.value));
+const { isMarked } = useFieldMarks(originalFunction, localFunction, () => hasLoaded.value);
 
 const getFunctionData = async () => {
    const requestId = ++loadRequestId;

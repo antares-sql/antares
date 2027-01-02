@@ -197,6 +197,12 @@
     background-color: color-mix(in srgb, var(--warning) 18%, var(--input-bg)) !important; // over the one of the selects
   }
 
+  // Around the box: it has no room for a bar on its side
+  .form-checkbox.is-changed input:not(:focus-visible) + .form-icon,
+  .form-radio.is-changed input:not(:focus-visible) + .form-icon {
+    box-shadow: 0 0 0 2px var(--warning);
+  }
+
   .form-input[readonly] {
     background-color: var(--input-bg-readonly);
     cursor: default;
