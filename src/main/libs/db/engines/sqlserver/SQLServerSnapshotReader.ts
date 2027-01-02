@@ -205,6 +205,7 @@ export class SQLServerSnapshotReader extends SnapshotReader<SQLServerClient> {
             )
          })),
          ...rows.modules.filter(({ definition }) => definition !== null).map((module): SnapshotObject => filled({
+            indexComments: module.type === 'V' ? Object.fromEntries(rows.viewIndexes.filter(({ view }) => view === module.name).map(({ name, comment }) => [name, comment ?? ''])) : undefined,
             type: MODULE_TYPES[module.type],
             name: module.name,
             table: module.tab ?? undefined,

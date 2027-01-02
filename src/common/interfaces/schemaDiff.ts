@@ -90,6 +90,8 @@ export interface SnapshotObject {
    comment?: string;
    /** What is not in the definition: disabled, SQL mode, indexes of a materialized view... */
    properties?: Record<string, string>;
+   /** Comments of the indexes of a view, empty for the ones without. They are not compared: a script that creates the indexes again keeps them */
+   indexComments?: Record<string, string>;
 }
 
 export type SnapshotNoticeCode = 'partitions' | 'inheritance' | 'extensions' | 'foreignTables' | 'virtualTables' | 'rules' | 'policies' | 'functions' | 'packages' |

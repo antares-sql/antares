@@ -102,6 +102,9 @@ export class SQLServerMigrationWriter extends MigrationWriter {
          statements.push({ sql: this._module(after), isModule: true });
          // A view loses its indexes with every change
          if (properties.indexes) statements.push(...viewIndexesOfText(ref, properties.indexes).map(sql => ({ sql })));
+         // The comments are not compared: an index that was there keeps its own
+         for (const [index, comment] of Object.entries({ ...after.indexComments, ...before?.indexComments }))
+            if (comment && index in (after.indexComments ?? {})) statements.push({ sql: this._ddl.viewIndexComment(this._target.name, name, index, comment) });
       }
       const [wasDisabled, isDisabled] = [before?.properties?.state === 'disabled' && !isReplaced, properties.state === 'disabled'];
       if (type === 'trigger' && wasDisabled !== isDisabled) statements.push({ sql: `${isDisabled ? 'DISABLE' : 'ENABLE'} TRIGGER ${ref} ON ${this._ref(table)}` });

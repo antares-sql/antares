@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { getEngine } from '../helpers/loadedEngines';
 import { copy } from './helpers/copy';
 import { getTestEngines } from './helpers/engines';
-import { read } from './helpers/migrate';
+import { migrate, read } from './helpers/migrate';
 import { openPlace, Place } from './helpers/places';
 
 interface IndexRow {
@@ -100,6 +100,27 @@ for (const engine of getTestEngines().filter(({ name }) => name === 'mssql')) {
          const { source } = await read(place, { ...place, schema: 'dbo' });
          expect(source.objects.find(({ name }) => name === 'v').properties.indexes.split(';\n')).toHaveLength(5);
          expect(source.notices).toContainEqual(expect.objectContaining({ code: 'partitions', names: ['v'] }));
+      });
+
+      it('keep their comments in a migration script', async () => {
+         const target = await openPlace(engine, 'it_view_indexes_dst');
+         const comments = async () => (await indexes('v', target.schema) as unknown as { name: string; comment: string }[]).filter(({ comment }) => comment).map(({ name, comment }) => [name, comment]);
+         try {
+            await target.reset();
+            await copy(place, target);
+            await run(`DROP VIEW ${target.schema}.v`);
+            await migrate(place, target);
+            expect(await comments()).toEqual([['the]key', 'it\'s the key']]);
+
+            await run(`EXEC sys.sp_updateextendedproperty N'MS_Description', N'another', 'SCHEMA', '${target.schema}', 'VIEW', 'v', 'INDEX', 'the]key'`);
+            await run(`DROP INDEX ix_t ON ${target.schema}.v`);
+            await migrate(place, target);
+            expect(await indexes('v', target.schema)).toHaveLength(5);
+            expect(await comments()).toEqual([['the]key', 'another']]);
+         }
+         finally {
+            await target.close();
+         }
       });
 
       it('are in a dump, also of a view without them', async () => {

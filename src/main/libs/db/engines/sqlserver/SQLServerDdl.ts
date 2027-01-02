@@ -407,6 +407,10 @@ export class SQLServerDdl extends DdlGenerator {
       return header && changeView(text, header, { orAlter: true, name: this._ref(params.schema, params.name), sql: params.sql.trim() });
    }
 
+   viewIndexComment (schema: string, view: string, index: string, comment: string): string {
+      return `EXEC sys.sp_addextendedproperty N'MS_Description', ${this._str(comment)}, 'SCHEMA', ${this._str(schema)}, 'VIEW', ${this._str(view)}, 'INDEX', ${this._str(index)}`;
+   }
+
    /**
     * Statements of the indexes of a view, each with the name of its index. With `isPortable` they leave out what another
     * server or database may not have: filegroup, partitions and options of the last versions.
@@ -420,7 +424,7 @@ export class SQLServerDdl extends DdlGenerator {
                ? []
                : [{
                   index: index.name,
-                  sql: `EXEC sys.sp_addextendedproperty N'MS_Description', ${this._str(index.comment)}, 'SCHEMA', ${this._str(schema)}, 'VIEW', ${this._str(name)}, 'INDEX', ${this._str(index.name)}`
+                  sql: this.viewIndexComment(schema, name, index.name, index.comment)
                }])
          ]),
          // At the end, as no index can be created when the clustered one is disabled
