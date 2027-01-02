@@ -4,6 +4,7 @@ import { asComments, ColumnChange, MigrationInput, MigrationStatement, Migration
 import { SQLServerDdl } from './SQLServerDdl';
 import { SQLServerDialect } from './SQLServerDialect';
 import { moveModule } from './SQLServerParsers';
+import { viewIndexesOfText } from './viewIndexes';
 
 const GUARD = 'IF @@TRANCOUNT = 0 SET NOEXEC ON;';
 const isBound = (definition: string) => /\bSCHEMABINDING\b/i.test(definition);
@@ -100,10 +101,7 @@ export class SQLServerMigrationWriter extends MigrationWriter {
       if (isNew || before.definition !== definition || (properties.indexes ?? '') !== (before.properties?.indexes ?? '')) {
          statements.push({ sql: this._module(after), isModule: true });
          // A view loses its indexes with every change
-         for (const index of (properties.indexes ?? '').split(';\n').filter(Boolean)) {
-            const [, start, columns] = /^(.*? INDEX \[(?:[^\]]|\]\])*\]) (\(.*)$/s.exec(index) ?? [];
-            if (start) statements.push({ sql: `CREATE ${start} ON ${ref} ${columns}` });
-         }
+         if (properties.indexes) statements.push(...viewIndexesOfText(ref, properties.indexes).map(sql => ({ sql })));
       }
       const [wasDisabled, isDisabled] = [before?.properties?.state === 'disabled' && !isReplaced, properties.state === 'disabled'];
       if (type === 'trigger' && wasDisabled !== isDisabled) statements.push({ sql: `${isDisabled ? 'DISABLE' : 'ENABLE'} TRIGGER ${ref} ON ${this._ref(table)}` });

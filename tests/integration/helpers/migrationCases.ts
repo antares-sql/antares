@@ -166,6 +166,7 @@ export const migrationCases: Partial<Record<EngineName, MigrationCase>> = {
          'CREATE VIEW $w AS SELECT amount FROM $v',
          'CREATE VIEW $bound WITH SCHEMABINDING AS SELECT id, amount FROM $parent',
          'CREATE UNIQUE CLUSTERED INDEX ix_bound ON $bound (id)',
+         'CREATE INDEX also ON $bound (amount)',
          'CREATE TRIGGER $tr ON $child AFTER INSERT AS SET NOCOUNT ON',
          'INSERT INTO $parent (code, boss, old, amount) VALUES (\'x\', NULL, 5, 10), (\'y\', 1, 6, 20)',
          'INSERT INTO $child VALUES (1, 2, \'y\')',
@@ -198,6 +199,8 @@ export const migrationCases: Partial<Record<EngineName, MigrationCase>> = {
          'CREATE VIEW $a_first AS SELECT added FROM $w',
          'CREATE VIEW $bound WITH SCHEMABINDING AS SELECT id, amount FROM $parent',
          'CREATE UNIQUE CLUSTERED INDEX ix_bound ON $bound (id)',
+         'CREATE INDEX also ON $bound (amount DESC) INCLUDE (id)',
+         'ALTER INDEX also ON $bound DISABLE',
          'CREATE TRIGGER $tr ON $child AFTER INSERT AS\n-- a; comment\nBEGIN SET NOCOUNT ON; SELECT 1; END',
          'DISABLE TRIGGER $tr ON $child'
       ],

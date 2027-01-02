@@ -6,6 +6,7 @@ import { changeModule, changeTrigger, changeView, moduleHeader, triggerHeader, v
 import type { SecurityPolicy } from './securityPolicies';
 import { SQLServerDialect } from './SQLServerDialect';
 import { unwrapDefault } from './SQLServerParsers';
+import { createViewIndex, ViewIndex, viewIndexParts } from './viewIndexes';
 
 /** A column as it is in the database before an ALTER TABLE (from getTableColumns) */
 export type CurrentColumn = Pick<antares.TableField, 'name' | 'type' | 'charLength' | 'numLength' | 'numPrecision' | 'numScale' | 'datePrecision' | 'nullable' | 'default' | 'comment' | 'collation' | 'autoIncrement' | 'generated' | 'generatedStorage'>;
@@ -20,32 +21,6 @@ const COLLATABLE = ['CHAR', 'VARCHAR', 'NCHAR', 'NVARCHAR', 'VARCHAR(MAX)', 'NVA
  * Builds T-SQL DDL statements. Pure: returns SQL, never executes it.
  * Statements are joined in one batch: they run in order and stop at the first error.
  */
-/* eslint-disable camelcase */
-export interface ViewIndex {
-   name: string;
-   kind: string;
-   is_unique: boolean;
-   is_disabled: boolean;
-   is_padded: boolean;
-   fill_factor: number;
-   ignore_dup_key: boolean;
-   allow_row_locks: boolean;
-   allow_page_locks: boolean;
-   no_recompute: boolean;
-   /** Only since SQL Server 2019 */
-   optimize_for_sequential_key?: boolean;
-   /** Quoted columns, as in SQL */
-   keys: string | null;
-   included: string | null;
-   /** DATA_COMPRESSION options */
-   compression: string | null;
-   /** Filegroup or partition scheme */
-   space: string | null;
-   partition_column: string | null;
-   comment: string | null;
-}
-/* eslint-enable camelcase */
-
 export class SQLServerDdl extends DdlGenerator {
    private readonly _dialect = new SQLServerDialect();
 
@@ -418,36 +393,15 @@ export class SQLServerDdl extends DdlGenerator {
       return header && changeView(text, header, { orAlter, name: this._ref(params.schema, params.name), sql: params.sql.trim() });
    }
 
-   /** An index of a view, with the options that are not the default ones */
-   private _viewIndex (ref: string, index: ViewIndex): string {
-      const isColumnstore = index.kind.includes('COLUMNSTORE');
-      const options = [
-         index.is_padded && 'PAD_INDEX = ON',
-         index.fill_factor && `FILLFACTOR = ${index.fill_factor}`,
-         index.ignore_dup_key && 'IGNORE_DUP_KEY = ON',
-         index.no_recompute && 'STATISTICS_NORECOMPUTE = ON',
-         !isColumnstore && !index.allow_row_locks && 'ALLOW_ROW_LOCKS = OFF',
-         !isColumnstore && !index.allow_page_locks && 'ALLOW_PAGE_LOCKS = OFF',
-         index.optimize_for_sequential_key && 'OPTIMIZE_FOR_SEQUENTIAL_KEY = ON',
-         index.compression
-      ].filter(Boolean);
-      const columns = isColumnstore ? `(${index.included})` : `(${index.keys})${index.included ? ` INCLUDE (${index.included})` : ''}`;
-      const space = index.space ? ` ON ${this._q(index.space)}${index.partition_column ? `(${this._q(index.partition_column)})` : ''}` : '';
-      return `CREATE${index.is_unique ? ' UNIQUE' : ''} ${index.kind} INDEX ${this._q(index.name)} ON ${ref} ${columns}${options.length ? ` WITH (${options.join(', ')})` : ''}${space}`;
-   }
-
    /**
     * Statements of the indexes of a view, each with the name of its index. With `isPortable` they leave out what another
     * server or database may not have: filegroup, partitions and options of the last versions.
     */
    createViewIndexes ({ schema, name, indexes, isPortable }: { schema: string; name: string; indexes: ViewIndex[]; isPortable?: boolean }): { index: string; sql: string }[] {
       const ref = this._ref(schema, name);
-      const portable = (index: ViewIndex): ViewIndex => ({
-         ...index, space: null, compression: index.partition_column ? null : index.compression, optimize_for_sequential_key: false
-      });
       return [
          ...indexes.flatMap(index => [
-            { index: index.name, sql: this._viewIndex(ref, isPortable ? portable(index) : index) },
+            { index: index.name, sql: createViewIndex(ref, viewIndexParts(index, isPortable)) },
             ...(index.comment === null
                ? []
                : [{

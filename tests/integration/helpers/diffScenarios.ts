@@ -124,6 +124,10 @@ export const scenarios: Record<EngineName, Scenario> = {
          'CREATE SYNONYM $syn FOR sys.objects',
          'CREATE VIEW $stored WITH SCHEMABINDING AS SELECT c, COUNT_BIG(*) AS n FROM $typed GROUP BY c',
          'CREATE UNIQUE CLUSTERED INDEX ix_stored ON $stored (c)',
+         'CREATE INDEX covering ON $stored (n DESC) INCLUDE (c) WITH (FILLFACTOR = 70, DATA_COMPRESSION = ROW)',
+         'CREATE NONCLUSTERED COLUMNSTORE INDEX by_column ON $stored (c, n)',
+         'CREATE INDEX [;\n ]] off] ON $stored (n)',
+         'ALTER INDEX [;\n ]] off] ON $stored DISABLE',
          'DISABLE TRIGGER $tr ON $child'
       ],
       changes: [
@@ -134,12 +138,14 @@ export const scenarios: Record<EngineName, Scenario> = {
          'ALTER TABLE $child DROP CONSTRAINT named',
          'CREATE TABLE $only_there (id int)',
          'DROP VIEW $v_of_v',
-         'DROP FUNCTION $f'
+         'DROP FUNCTION $f',
+         'DROP INDEX covering ON $stored',
+         'CREATE INDEX covering ON $stored (n DESC) WITH (FILLFACTOR = 70, DATA_COMPRESSION = ROW)'
       ],
       expected: [
          'table parent change losesData', '  column name change mayFail type', '  column big create safe', '  column extra drop losesData', '  index uq_name create mayFail',
          'table child change mayFail', '  check named create mayFail',
-         'table only_there drop losesData', 'function f create safe', 'view v_of_v create safe'
+         'table only_there drop losesData', 'function f create safe', 'view stored change safe indexes', 'view v_of_v create safe'
       ]
    },
    sqlite: {

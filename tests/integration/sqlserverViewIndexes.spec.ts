@@ -7,6 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { getEngine } from '../helpers/loadedEngines';
 import { copy } from './helpers/copy';
 import { getTestEngines } from './helpers/engines';
+import { read } from './helpers/migrate';
 import { openPlace, Place } from './helpers/places';
 
 interface IndexRow {
@@ -93,6 +94,12 @@ for (const engine of getTestEngines().filter(({ name }) => name === 'mssql')) {
          finally {
             await target.close();
          }
+      });
+
+      it('are compared, and the partitions that are not are told', async () => {
+         const { source } = await read(place, { ...place, schema: 'dbo' });
+         expect(source.objects.find(({ name }) => name === 'v').properties.indexes.split(';\n')).toHaveLength(5);
+         expect(source.notices).toContainEqual(expect.objectContaining({ code: 'partitions', names: ['v'] }));
       });
 
       it('are in a dump, also of a view without them', async () => {

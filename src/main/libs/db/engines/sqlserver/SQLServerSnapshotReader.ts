@@ -3,6 +3,7 @@ import { SnapshotIndex, SnapshotObject, SnapshotObjectType } from 'common/interf
 import type { SQLServerClient } from '../../../clients/SQLServerClient';
 import { filled, noticesOf, SnapshotContent, SnapshotReader, TableSet, words } from '../../core/SnapshotReader';
 import { referentialAction, typeLength } from './SQLServerParsers';
+import { ViewIndex, viewIndexesQuery, viewIndexesText } from './viewIndexes';
 
 /* eslint-disable camelcase */
 interface TypeRow { type_name: string; type_schema: string | null; length: number; precision: number; scale: number }
@@ -15,6 +16,7 @@ interface SQLServerRows {
       sparse: boolean; rowguid: boolean; mask: string | null;
    };
    indexes: { tab: string; name: string; type: string; is_primary: boolean; is_unique: boolean; is_constraint: boolean; is_generated: boolean; is_disabled: boolean; predicate: string | null; col: string; descending: boolean; included: boolean };
+   viewIndexes: ViewIndex;
    foreigns: { tab: string; name: string; is_generated: boolean; is_disabled: boolean; col: string; ref_schema: string; ref_table: string; ref_col: string; on_update: string; on_delete: string };
    checks: { tab: string; name: string; is_generated: boolean; is_disabled: boolean; definition: string };
    modules: { name: string; type: string; definition: string | null; tab: string | null; is_disabled: boolean | null; comment: string | null };
@@ -70,8 +72,9 @@ export class SQLServerSnapshotReader extends SnapshotReader<SQLServerClient> {
             LEFT JOIN sys.key_constraints k ON k.parent_object_id = x.object_id AND k.unique_index_id = x.index_id
             LEFT JOIN sys.index_columns ic ON ic.object_id = x.object_id AND ic.index_id = x.index_id AND (ic.key_ordinal > 0 OR ic.is_included_column = 1 OR x.type NOT IN (1, 2))
             LEFT JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
-            WHERE o.schema_id = ${id} AND o.type IN ('U', 'V') AND o.is_ms_shipped = 0 AND x.type > 0 AND x.is_hypothetical = 0 ORDER BY o.name, x.name, ic.is_included_column, ic.key_ordinal, ic.index_column_id
+            WHERE o.schema_id = ${id} AND o.type = 'U' AND o.is_ms_shipped = 0 AND x.type > 0 AND x.is_hypothetical = 0 ORDER BY o.name, x.name, ic.is_included_column, ic.key_ordinal, ic.index_column_id
          `,
+         viewIndexes: viewIndexesQuery(`i.object_id IN (SELECT v.object_id FROM sys.views v WHERE v.schema_id = ${id})`),
          foreigns: `
             SELECT o.name AS tab, f.name, f.is_system_named AS is_generated, f.is_disabled, c.name AS col, SCHEMA_NAME(r.schema_id) AS ref_schema, r.name AS ref_table, rc.name AS ref_col,
                f.update_referential_action_desc AS on_update, f.delete_referential_action_desc AS on_delete
@@ -125,7 +128,10 @@ export class SQLServerSnapshotReader extends SnapshotReader<SQLServerClient> {
          tables: tables.list,
          objects: this._objects(rows),
          notices: noticesOf({
-            partitions: rows.tables.filter(({ is_partitioned: isPartitioned }) => isPartitioned).map(({ name }) => name),
+            partitions: [
+               ...rows.tables.filter(({ is_partitioned: isPartitioned }) => isPartitioned).map(({ name }) => name),
+               ...new Set(rows.viewIndexes.filter(({ partition_column: column }) => column !== null).map(({ view }) => view))
+            ],
             tableTypes: others('tableTypes').map(({ name }) => name),
             external: others('external').map(({ name }) => name),
             unreadable: rows.modules.filter(({ definition }) => definition === null).map(({ name }) => name)
@@ -189,15 +195,6 @@ export class SQLServerSnapshotReader extends SnapshotReader<SQLServerClient> {
    }
 
    private _objects (rows: { [K in keyof SQLServerRows]: SQLServerRows[K][] }): SnapshotObject[] {
-      /** Indexes of a view, that make it stored */
-      const indexesOf = (view: string) => {
-         const names = [...new Set(rows.indexes.filter(({ tab }) => tab === view).map(({ name }) => name))];
-         return names.map(name => {
-            const { type, method, parts } = this._index(rows.indexes.filter(row => row.tab === view && row.name === name));
-            return `${words(type === 'UNIQUE' && 'UNIQUE', method, 'INDEX', this._id(name))} (${parts.map(({ column, modifiers }) => words(this._id(column), modifiers)).join(', ')})`;
-         }).join(';\n');
-      };
-
       return [
          ...rows.types.map((type): SnapshotObject => ({ type: 'type', name: type.name, definition: `FROM ${this._type(type, true)} ${type.nullable ? 'NULL' : 'NOT NULL'}` })),
          ...rows.sequences.map((sequence): SnapshotObject => ({
@@ -213,7 +210,7 @@ export class SQLServerSnapshotReader extends SnapshotReader<SQLServerClient> {
             table: module.tab ?? undefined,
             definition: module.definition,
             comment: module.comment ?? undefined,
-            properties: module.is_disabled ? { state: 'disabled' } : module.type === 'V' ? filled({ indexes: indexesOf(module.name) }) : undefined
+            properties: module.is_disabled ? { state: 'disabled' } : module.type === 'V' ? filled({ indexes: viewIndexesText(rows.viewIndexes.filter(({ view }) => view === module.name)) }) : undefined
          })),
          ...rows.others.filter(({ code }) => code === 'synonym').map(({ name, definition }): SnapshotObject => ({ type: 'synonym', name, definition }))
       ];
