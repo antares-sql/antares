@@ -63,6 +63,7 @@
                         ref="firstInput"
                         v-model="localType.name"
                         class="form-input"
+                        :class="{'is-changed': isMarked('name')}"
                         type="text"
                         :aria-invalid="hasProblem(localType, 'name') || null"
                      >
@@ -81,6 +82,7 @@
                         option-track-by="value"
                         :disabled="!isNew"
                         class="form-select"
+                        :class="{'is-changed': isMarked('kind')}"
                      />
                   </div>
                </div>
@@ -126,6 +128,7 @@
                         <input
                            v-model="localType.default"
                            class="form-input"
+                           :class="{'is-changed': isMarked('default')}"
                            type="text"
                            :placeholder="t('database.expression')"
                         >
@@ -134,7 +137,7 @@
                   <div class="column col-auto">
                      <div class="form-group">
                         <label class="form-label">&nbsp;</label>
-                        <label class="form-checkbox">
+                        <label class="form-checkbox" :class="{'is-changed': isMarked('notNull')}">
                            <input v-model="localType.notNull" type="checkbox"><i class="form-icon" /> NOT NULL
                         </label>
                      </div>
@@ -146,6 +149,7 @@
                      <input
                         v-model="localType.comment"
                         class="form-input"
+                        :class="{'is-changed': isMarked('comment')}"
                         type="text"
                      >
                   </div>
@@ -239,6 +243,7 @@
                         :is-sortable="isSortable(element)"
                         :edit-on-mount="itemKey(element) === addedKey"
                         :problem="itemProblem(index)"
+                        :marks="itemMarks[index]"
                         @change="Object.assign(element, $event)"
                         @contextmenu="openContext($event, element)"
                      />
@@ -335,12 +340,14 @@ import BaseToolbar from '@/components/BaseToolbar.vue';
 import WorkspaceTabPropsUserTypeRow from '@/components/WorkspaceTabPropsUserTypeRow.vue';
 import HeaderContext from '@/components/WorkspaceTabQueryTableHeaderContext.vue';
 import { useConfirmValidation } from '@/composables/useConfirmValidation';
+import { useFieldMarks } from '@/composables/useFieldMarks';
 import { useFillHeight } from '@/composables/useFillHeight';
 import { useRenderedColumnWidths } from '@/composables/useRenderedColumnWidths';
 import UserTypes from '@/ipc-api/UserTypes';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { canMoveInList, moveInList, refocusCell } from '@/libs/moveInList';
 import { cleanLength, joinTypeLength, splitTypeLength, tidyTypeLength } from '@/libs/typeLength';
+import { userTypeMarks } from '@/libs/userTypeChanges';
 import { UserTypeColumn, UserTypeField, UserTypeItem } from '@/libs/userTypeItems';
 import { userTypeProblems } from '@/libs/userTypeProblems';
 import { useConnectionsStore } from '@/stores/connections';
@@ -391,6 +398,7 @@ const lastUserType = ref(null);
 const isNew = computed(() => !props.userType);
 const isReadonly = computed(() => !!getConnectionByUid(props.connection.uid)?.readonly);
 const isChanged = computed(() => JSON.stringify(originalType.value) !== JSON.stringify(localType.value));
+const { isMarked } = useFieldMarks(originalType, localType, () => !isNew.value);
 
 const kinds: { value: UserTypeKind; label: string }[] = [
    { value: 'enum', label: 'ENUM' },
@@ -501,6 +509,16 @@ const items = computed<UserTypeItem[]>(() => ({
    domain: localType.value?.checks,
    range: null as UserTypeItem[]
 })[localType.value?.kind]);
+
+/** Unsaved changes of each item: a new type has nothing to compare with */
+const itemMarks = computed(() => isNew.value || !items.value
+   ? []
+   : userTypeMarks({
+      enum: originalType.value.values,
+      composite: originalType.value.attributes,
+      domain: originalType.value.checks,
+      range: [] as UserTypeItem[]
+   }[localType.value.kind], items.value));
 
 const columns = computed<UserTypeColumn[]>(() => {
    switch (localType.value?.kind) {

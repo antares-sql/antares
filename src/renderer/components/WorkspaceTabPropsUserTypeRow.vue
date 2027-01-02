@@ -2,6 +2,8 @@
    <div
       ref="root"
       class="tr"
+      :class="{ 'is-added': marks?.isAdded, 'has-removed-above': marks?.removedAbove, 'has-removed-below': marks?.removedBelow }"
+      :title="removedItems.length ? t('database.removedItems', { names: removedItems.join(', ') }) : undefined"
       role="row"
       @contextmenu.prevent="!editing ? emit('contextmenu', $event) : null"
    >
@@ -24,6 +26,7 @@
          <div
             v-if="column.field === 'isArray'"
             class="td p-0"
+            :class="{ 'is-changed': marks?.cells.has('isArray') }"
             role="cell"
             tabindex="0"
          >
@@ -43,7 +46,8 @@
             :class="{
                'text-uppercase': column.field === 'type' && !isIdentifier,
                'type-int': column.field === 'length',
-               'is-error': problem === column.field
+               'is-error': problem === column.field,
+               'is-changed': marks?.cells.has(column.field)
             }"
             role="cell"
             tabindex="0"
@@ -94,13 +98,17 @@
 <script setup lang="ts">
 import { TypesGroup } from 'common/interfaces/antares';
 import { computed, nextTick, onMounted, PropType, Ref, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import { isKeyboardModality } from '@/libs/a11y/inputModality';
 import { columnTypeClass } from '@/libs/columnType';
 import { cleanLength, joinFullType, splitFullType } from '@/libs/typeLength';
+import { UserTypeItemMarks } from '@/libs/userTypeChanges';
 import { UserTypeColumn, UserTypeField, UserTypeItem } from '@/libs/userTypeItems';
+
+const { t } = useI18n();
 
 const props = defineProps({
    item: { type: Object as PropType<UserTypeItem>, required: true },
@@ -111,11 +119,15 @@ const props = defineProps({
    /** Row just added: its name is edited at once */
    editOnMount: Boolean,
    /** Cell that prevents saving, once the save has been refused */
-   problem: String as PropType<UserTypeField>
+   problem: String as PropType<UserTypeField>,
+   /** Unsaved changes of the item, if any */
+   marks: { type: Object as PropType<UserTypeItemMarks>, default: undefined }
 });
 
 /** `change` has the changed fields of the item */
 const emit = defineEmits(['contextmenu', 'change']);
+
+const removedItems = computed(() => [...props.marks?.removedAbove ?? [], ...props.marks?.removedBelow ?? []]);
 
 const root = ref<HTMLElement>(null);
 const editing: Ref<UserTypeField> = ref(null);
