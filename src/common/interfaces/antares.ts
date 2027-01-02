@@ -381,6 +381,8 @@ export interface TriggerInfos {
    created: Date;
    charset: string;
    enabled?: boolean;
+   /** Of a trigger of the whole database, that has no table: ON CONNECT, DDL... It can't be changed */
+   databaseEvent?: string;
 }
 
 export interface CreateTriggerParams {

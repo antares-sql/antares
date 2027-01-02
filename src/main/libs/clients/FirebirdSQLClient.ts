@@ -816,10 +816,13 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
       const results = await this.raw(sql);
 
       return results.rows.map(row => {
+         // The text of the server starts with AS: what is before BEGIN (variables, comments) is part of the code
+         const sql = (row.SQL ?? '').trim().replace(/^AS\b/i, '').trim();
+         // Of the database: it has no table
+         if (!row.RELATION) return { sql, name: trigger, databaseEvent: triggerEvent(Number(row.TYPE)) ?? 'DDL' };
          const [activation, ...events] = triggerEvent(Number(row.TYPE)).split(/ OR | /);
          return {
-            // The text of the server starts with AS: what is before BEGIN (variables, comments) is part of the code
-            sql: row.SQL.trim().replace(/^AS\b/i, '').trim(),
+            sql,
             name: trigger,
             table: row.RELATION.trim(),
             activation,
@@ -835,9 +838,10 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
    /** What the editor doesn't show */
    private async _triggerSettings (trigger: string) {
       const hasSecurity = await this._hasSystemColumn('RDB$TRIGGERS', 'RDB$SQL_SECURITY');
-      const { rows } = await this.raw<antares.QueryResult<{ RELATION: string | null; POS: number | null; INACTIVE: number | null; SECURITY: boolean | null; COMMENT: string | null }>>(`
+      const { rows } = await this.raw<antares.QueryResult<{ RELATION: string | null; KIND: number; POS: number | null; INACTIVE: number | null; SECURITY: boolean | null; COMMENT: string | null }>>(`
          SELECT
             TRIM(RDB$RELATION_NAME) AS RELATION,
+            RDB$TRIGGER_TYPE AS KIND,
             RDB$TRIGGER_SEQUENCE AS POS,
             RDB$TRIGGER_INACTIVE AS INACTIVE,
             ${hasSecurity ? 'RDB$SQL_SECURITY' : 'NULL'} AS SECURITY,
@@ -846,15 +850,18 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
          WHERE RDB$TRIGGER_NAME = ${this._str(trigger)}
       `);
       if (!rows.length) return undefined;
-      const [{ RELATION, POS, INACTIVE, SECURITY, COMMENT }] = rows;
-      return { table: RELATION, position: POS ?? 0, isInactive: !!INACTIVE, security: sqlSecurity(SECURITY), comment: COMMENT };
+      const [{ RELATION, KIND, POS, INACTIVE, SECURITY, COMMENT }] = rows;
+      return { table: RELATION, databaseEvent: RELATION ? undefined : triggerEvent(Number(KIND)) ?? 'DDL', position: POS ?? 0, isInactive: !!INACTIVE, security: sqlSecurity(SECURITY), comment: COMMENT };
    }
 
    async alterTrigger ({ trigger } : {trigger: antares.AlterTriggerParams}) {
       const { schema, name, oldName = name } = trigger;
       const settings = await this._triggerSettings(oldName);
       // One statement, that leaves the rest as it is. One that isn't there anymore is an error of the server
-      if (!settings || (name === oldName && trigger.table === settings.table)) return await this.raw(this._ddl.alterTrigger({ ...trigger, name: oldName }), { split: false });
+      if (!settings || (name === oldName && (settings.databaseEvent || trigger.table === settings.table)))
+         return await this.raw(this._ddl.alterTrigger({ ...trigger, name: oldName }, settings), { split: false });
+      // The catalog has its statements as the bits of a number
+      if (settings.databaseEvent === 'DDL') throw new Error('The name of a DDL trigger can\'t be changed here');
 
       // A trigger can't change its name or its table. The code is tried first, without running it twice
       const tempName = 'Antares_trigger_tmp';

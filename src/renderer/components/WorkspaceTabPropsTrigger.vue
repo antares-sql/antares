@@ -63,7 +63,22 @@
                   />
                </div>
             </div>
-            <fieldset class="column columns mb-0" :disabled="customizations.triggerOnlyRename">
+            <div v-if="originalTrigger?.databaseEvent" class="column col-auto">
+               <div class="form-group">
+                  <label class="form-label">{{ t('database.event') }}</label>
+                  <input
+                     :value="originalTrigger.databaseEvent"
+                     class="form-input"
+                     type="text"
+                     readonly
+                  >
+               </div>
+            </div>
+            <fieldset
+               v-else
+               class="column columns mb-0"
+               :disabled="customizations.triggerOnlyRename"
+            >
                <div class="column col-auto">
                   <div class="form-group">
                      <label class="form-label">{{ t('database.table') }}</label>
@@ -261,7 +276,7 @@ const getTriggerData = async () => {
          hasLoaded.value = true;
 
          if (customizations.value.triggerMultipleEvents) {
-            originalTrigger.value.event.forEach((event: TriggerEventName) => {
+            originalTrigger.value.event?.forEach((event: TriggerEventName) => {
                localEvents.value[event] = true;
             });
          }
@@ -343,7 +358,7 @@ const clearChanges = () => {
    });
 
    if (customizations.value.triggerMultipleEvents) {
-      originalTrigger.value.event.forEach((event: TriggerEventName) => {
+      originalTrigger.value.event?.forEach((event: TriggerEventName) => {
          localEvents.value[event] = true;
       });
    }

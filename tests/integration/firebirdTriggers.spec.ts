@@ -60,6 +60,28 @@ for (const engine of getTestEngines().filter(({ name }) => name === 'firebird'))
          expect((await info('new "name')).sql).toBe(BODY);
       });
 
+      it('of the whole database are opened and saved, without a table', async () => {
+         await run('CREATE TABLE LOGS (ID INTEGER)');
+         const DB_BODY = 'BEGIN INSERT INTO LOGS VALUES (1); END';
+         await run(`CREATE TRIGGER DB INACTIVE ON TRANSACTION START POSITION 3 ${security} AS ${DB_BODY}`);
+         await run('COMMENT ON TRIGGER DB IS \'a note\'');
+         await run(`CREATE TRIGGER DDL INACTIVE AFTER CREATE TABLE OR DROP VIEW POSITION 4 AS ${DB_BODY}`);
+         expect(await info('DB')).toEqual({ name: 'DB', databaseEvent: 'ON TRANSACTION START', sql: DB_BODY });
+         expect(await info('DDL')).toEqual({ name: 'DDL', databaseEvent: 'DDL', sql: DB_BODY });
+
+         const before = await stored();
+         for (const name of ['DB', 'DDL']) {
+            await save({ sql: DB_BODY.replace('1', '2') }, name);
+            expect((await info(name)).sql).toBe(DB_BODY.replace('1', '2'));
+         }
+         expect(await stored()).toEqual(before);
+         await save({ name: 'DB2' }, 'DB');
+         // eslint-disable-next-line @typescript-eslint/no-explicit-any
+         expect(await stored()).toEqual(before.map((row: any) => row.name === 'DB' ? { ...row, name: 'DB2' } : row));
+         await expect(save({ name: 'DDL2' }, 'DDL')).rejects.toThrow('DDL trigger');
+         expect((await info('DDL')).sql).toBe(DB_BODY.replace('1', '2'));
+      });
+
       it('stay as they were if the new code is wrong', async () => {
          for (const change of [{}, { name: 'NEW_NAME' }, { table: 'OTHER' }])
             await expect(save({ ...change, sql: 'BEGIN NEW.MISSING = 1; END' })).rejects.toThrow();

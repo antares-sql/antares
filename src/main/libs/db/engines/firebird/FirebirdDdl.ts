@@ -310,21 +310,21 @@ export class FirebirdDdl extends DdlGenerator {
    }
 
    /** `settings`: of the trigger it takes the place of */
-   createTrigger (params: antares.CreateTriggerParams, settings: { isInactive?: boolean; position?: number; security?: string } = {}): string {
-      const { isInactive, position, security } = settings;
+   createTrigger (params: antares.CreateTriggerParams, settings: { databaseEvent?: string; isInactive?: boolean; position?: number; security?: string } = {}): string {
+      const { databaseEvent, isInactive, position, security } = settings;
       const sql = `
-         CREATE TRIGGER ${this._q(params.name)} FOR ${this._q(params.table)}
-         ${isInactive ? 'INACTIVE ' : ''}${this._triggerEvent(params)}${position ? ` POSITION ${position}` : ''}${security ? ` SQL SECURITY ${security}` : ''}
+         CREATE TRIGGER ${this._q(params.name)}${databaseEvent ? '' : ` FOR ${this._q(params.table)}`}
+         ${isInactive ? 'INACTIVE ' : ''}${databaseEvent ?? this._triggerEvent(params)}${position ? ` POSITION ${position}` : ''}${security ? ` SQL SECURITY ${security}` : ''}
          AS ${params.sql}
       `;
       return sql;
    }
 
-   /** State, position, security and comment stay as they are */
-   alterTrigger (params: antares.CreateTriggerParams): string {
+   /** State, position, security and comment stay as they are, and the event of a trigger of the database, that can't change */
+   alterTrigger (params: antares.CreateTriggerParams, { databaseEvent }: { databaseEvent?: string } = {}): string {
       const sql = `
          ALTER TRIGGER ${this._q(params.name)}
-         ${this._triggerEvent(params)}
+         ${databaseEvent ? '' : this._triggerEvent(params)}
          AS ${params.sql}
       `;
       return sql;
