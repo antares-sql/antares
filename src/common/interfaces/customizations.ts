@@ -272,8 +272,11 @@ export interface Customizations {
    namedArguments?: boolean;
    /** Keyword written in a call for an argument that was left out and has a default value, also for the last ones */
    omittedArgument?: string;
-   /** INOUT parameters take a value in a call, and OUT ones of a procedure a placeholder */
-   outputArguments?: boolean;
+   /**
+    * What a procedure takes for its output parameters: the value of INOUT and NULL for OUT, returned as a row
+    * (`values`), or variables to select after the call, of the session or declared with their type
+    */
+   outputArguments?: 'values' | 'sessionVariables' | 'declaredVariables';
    languages?: string[];
    readOnlyMode?: boolean;
    /** Authentication methods offered by the connection panel (common/libs/connectionAuth.ts), the first is the default */

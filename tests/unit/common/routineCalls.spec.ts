@@ -1,11 +1,11 @@
 import customizations from 'common/customizations';
-import { buildFunctionCall, buildProcedureCall, buildRoutineArguments, callParameters, formatRoutineArgument, isAskedParameter } from 'common/libs/routineCalls';
+import { buildFunctionCall, buildProcedureCall, buildProcedureRun, buildRoutineArguments, callParameters, formatRoutineArgument, isAskedParameter } from 'common/libs/routineCalls';
 import { describe, expect, it } from 'vitest';
 
 describe('routine calls', () => {
    it.each([
-      ['mysql', 'CALL p(1,\'a\')', 'SELECT `f` (1,\'a\')'],
-      ['maria', 'CALL p(1,\'a\')', 'SELECT `f` (1,\'a\')'],
+      ['mysql', 'CALL `p`(1,\'a\')', 'SELECT `f` (1,\'a\')'],
+      ['maria', 'CALL `p`(1,\'a\')', 'SELECT `f` (1,\'a\')'],
       ['firebird', 'EXECUTE PROCEDURE "p"(1,\'a\')', 'SELECT `f` (1,\'a\')'],
       ['sqlite', 'CALL `p`(1,\'a\')', 'SELECT `f` (1,\'a\')']
    ] as const)('%s', (client, procedure, func) => {
@@ -104,7 +104,7 @@ describe('output parameters', () => {
    it('PostgreSQL wants a value for INOUT, and a placeholder for OUT in the procedures', () => {
       expect(names(callParameters('pg', params, true))).toBe('a,b,c');
       expect(names(callParameters('pg', params, false))).toBe('a,b');
-      expect(names(callParameters('pg', params, true).filter(isAskedParameter))).toBe('a,b');
+      expect(names(callParameters('pg', params, true).filter(param => isAskedParameter('pg', param)))).toBe('a,b');
       expect(buildRoutineArguments('pg', params, ['1', 'x'])).toEqual(['1', '\'x\'', 'NULL']);
       expect(buildRoutineArguments('pg', params, ['1'])).toEqual(['1', 'NULL', 'NULL']);
       expect(buildRoutineArguments('pg', params.map(param => ({ ...param, cast: 'text' })), ['1'])).toEqual(['1::text', 'NULL::text', 'NULL::text']);
@@ -115,9 +115,22 @@ describe('output parameters', () => {
       expect(buildRoutineArguments('pg', withDefault, ['1'])).toEqual(['1']);
    });
 
-   it('the other engines are called as before', () => {
-      for (const client of ['mysql', 'mssql', 'firebird'] as const)
-         expect(names(callParameters(client, params, true))).toBe('a');
+   it('MySQL wants variables of the session', () => {
+      expect(names(callParameters('mysql', params, true).filter(param => isAskedParameter('mysql', param)))).toBe('a,b');
+      expect(buildProcedureRun('mysql', 'p', params, ['1', 'x'])).toBe('SET @b = \'x\';\nCALL `p`(1,@b,@c);\nSELECT @b AS `b`, @c AS `c`;');
+      expect(buildProcedureRun('maria', 'p', [{ ...params[2], name: 'a`b c' }], [])).toBe('CALL `p`(@`a``b c`);\nSELECT @`a``b c` AS `a``b c`;');
+      expect(buildProcedureRun('mysql', 'p', params.slice(0, 1), ['1'])).toBe('CALL `p`(1)');
+   });
+
+   it('SQL Server wants variables with their type, and each one can have a value', () => {
+      const typed = [params[0], { name: 'b', type: 'NVARCHAR', length: 9, context: 'OUT', default: 'abc' }, { name: 'c', type: 'CODE', length: '', declared: { type: 'CODE', length: '', sql: 'dbo.code' }, context: 'OUT' }];
+      expect(names(typed.filter(param => isAskedParameter('mssql', param)))).toBe('a,b,c');
+      expect(buildProcedureRun('mssql', 'p', typed, ['1', undefined, 'x'], 's'))
+         .toBe('DECLARE @b NVARCHAR(9) = N\'abc\', @c dbo.code = N\'x\';\nEXEC [s].[p] 1,@b OUTPUT,@c OUTPUT;\nSELECT @b AS [b], @c AS [c];');
+   });
+
+   it('Firebird returns them by itself', () => {
+      expect(names(callParameters('firebird', params, true))).toBe('a');
    });
 });
 

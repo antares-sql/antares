@@ -54,7 +54,7 @@
 
 <script setup lang="ts">
 import { ClientCode, FunctionInfos, RoutineInfos } from 'common/interfaces/antares';
-import { buildRoutineArguments, callParameters, isAskedParameter } from 'common/libs/routineCalls';
+import { callParameters, isAskedParameter } from 'common/libs/routineCalls';
 import { computed, onBeforeUnmount, PropType, Ref, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -79,11 +79,11 @@ const values: Ref<Record<string, string>> = ref({});
 
 const parameters = computed(() => callParameters(props.client as ClientCode, props.localRoutine.parameters, props.isProcedure));
 /** With their position among the arguments */
-const askedParameters = computed(() => [...parameters.value.entries()].filter(([, param]) => isAskedParameter(param)));
+const askedParameters = computed(() => [...parameters.value.entries()].filter(([, param]) => isAskedParameter(props.client as ClientCode, param)));
 
 const runRoutine = () => {
    const typed = parameters.value.map((param, i) => values.value[`${i}-${param.name}`]);
-   emit('confirm', buildRoutineArguments(props.client as ClientCode, parameters.value, typed));
+   emit('confirm', typed);
 };
 
 const closeModal = () => emit('close');

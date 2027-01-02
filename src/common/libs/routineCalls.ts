@@ -28,7 +28,7 @@ const isNumeric = (type: string | null, value: string) => type
 export const formatRoutineArgument = (client: ClientCode, type: string | null, value: string) =>
    isNumeric(type, String(value)) ? value : literalsOf(client).string(String(value));
 
-type Parameter = Pick<FunctionParam, 'name' | 'type' | 'default' | 'cast'> & { context?: string };
+type Parameter = Pick<FunctionParam, 'name' | 'type' | 'default' | 'cast'> & Partial<Pick<FunctionParam, 'length' | 'declared'>> & { context?: string };
 
 /** Parameters that have an argument in a call */
 export const callParameters = <T extends Parameter>(client: ClientCode, parameters: T[], isProcedure: boolean): T[] => {
@@ -37,8 +37,9 @@ export const callParameters = <T extends Parameter>(client: ClientCode, paramete
    return parameters.filter(({ context }) => contexts.includes(context));
 };
 
-/** The ones the user gives a value to */
-export const isAskedParameter = ({ context }: { context?: string }) => context !== 'OUT';
+/** The ones the user gives a value to. In SQL Server every output parameter can have one */
+export const isAskedParameter = (client: ClientCode, { context }: { context?: string }) =>
+   context !== 'OUT' || customizations[client].outputArguments === 'declaredVariables';
 
 /**
  * Arguments of a call. `values` has the ones typed by the user, in the order of the parameters: the others are left
@@ -71,4 +72,45 @@ export const buildRoutineArguments = (client: ClientCode, parameters: Parameter[
       args.push(isByName ? `${prefix}${/^[a-z_][a-z0-9_]*$/.test(name) ? name : `"${name}"`} := ${value}` : `${prefix}${value}`);
    }
    return args;
+};
+
+/** Type as it was declared, if it wasn't changed */
+const declaredType = ({ type, length, declared }: Parameter) => declared?.type === type && String(declared.length ?? '') === String(length ?? '')
+   ? declared.sql
+   : `${type}${length ? `(${length})` : ''}`;
+
+/**
+ * SQL that runs a procedure with the values typed by the user, in the order of `parameters` (the ones of `callParameters`).
+ * Where the output parameters need variables, they are set before the call and shown after it.
+ */
+export const buildProcedureRun = (client: ClientCode, name: string, parameters: Parameter[], values: (string | undefined)[], schema?: string): string => {
+   const args = buildRoutineArguments(client, parameters, values);
+   const { outputArguments } = customizations[client];
+   const outputs = [...parameters.entries()].filter(([, { context }]) => ['OUT', 'INOUT'].includes(context));
+   if (!outputs.length || !outputArguments || outputArguments === 'values') return buildProcedureCall(client, name, args, schema);
+
+   const isSession = outputArguments === 'sessionVariables';
+   const variable = (parameter: Parameter) => isSession && !/^\w+$/.test(parameter.name)
+      ? `@\`${parameter.name.replaceAll('`', '``')}\``
+      : `@${parameter.name}`;
+   const alias = (parameter: Parameter) => isSession ? `\`${parameter.name.replaceAll('`', '``')}\`` : `[${parameter.name.replaceAll(']', ']]')}]`;
+   /** What it has before the call. A default value of SQL Server can be a word without quotes */
+   const initial = (i: number) => {
+      const { type, default: defaultValue } = parameters[i];
+      const isTyped = values[i] !== undefined && values[i] !== '';
+      if (isTyped || defaultValue === undefined) return isTyped ? formatRoutineArgument(client, type, values[i]) : 'NULL';
+      return /^[a-z_]\w*$/i.test(defaultValue) && !/^null$/i.test(defaultValue) ? literalsOf(client).string(defaultValue) : defaultValue;
+   };
+
+   const before = outputs
+      .filter(([, { context }]) => !isSession || context === 'INOUT')
+      .map(([i, parameter]) => `${variable(parameter)}${isSession ? '' : ` ${declaredType(parameter)}`} = ${initial(i)}`);
+   for (const [i, parameter] of outputs)
+      args[i] = `${variable(parameter)}${isSession ? '' : ' OUTPUT'}`;
+
+   return [
+      ...(before.length ? [`${isSession ? 'SET' : 'DECLARE'} ${before.join(', ')}`] : []),
+      buildProcedureCall(client, name, args, schema),
+      `SELECT ${outputs.map(([, parameter]) => `${variable(parameter)} AS ${alias(parameter)}`).join(', ')}`
+   ].map(statement => `${statement};`).join('\n');
 };

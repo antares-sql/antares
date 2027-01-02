@@ -159,7 +159,8 @@ export const customizations: Customizations = {
    connectionIcon: 'brand:mysql',
    sqlDialect: 'mysql',
    formatterLanguage: 'mysql',
-   procedureCall: 'CALL {name}({params})',
+   outputArguments: 'sessionVariables',
+   procedureCall: 'CALL `{name}`({params})',
    functionCall: 'SELECT `{name}` ({params})',
    versionOverrides: [
       // CHECK constraints are parsed and ignored before 8.0.16

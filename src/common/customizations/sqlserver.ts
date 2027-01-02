@@ -146,6 +146,7 @@ export const customizations: Customizations = {
    connectionIcon: 'brand:sqlserver',
    sqlDialect: 'sqlserver',
    formatterLanguage: 'transactsql',
+   outputArguments: 'declaredVariables',
    procedureCall: 'EXEC [{schema}].[{name}] {params}',
    // Scalar functions are called with their schema
    functionCall: 'SELECT [{schema}].[{name}]({params})',

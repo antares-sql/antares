@@ -1,5 +1,5 @@
 /** Saving a procedure or a function changes only what the editor shows: its text has more than the catalog tells */
-import { buildFunctionCall, buildProcedureCall, buildRoutineArguments } from 'common/libs/routineCalls';
+import { buildFunctionCall, buildProcedureCall, buildProcedureRun, buildRoutineArguments, callParameters } from 'common/libs/routineCalls';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { getTestEngines } from './helpers/engines';
@@ -105,6 +105,14 @@ for (const engine of getTestEngines().filter(({ name }) => name === 'mssql')) {
          expect(await text('p').catch((): null => null)).toBeNull();
          const [{ d }] = await run(`SELECT OBJECT_DEFINITION(OBJECT_ID('${SCHEMA}.[new name]')) AS d`);
          expect(d).toContain('WITH RECOMPILE, EXECUTE AS OWNER');
+      });
+
+      it('run with output parameters', async () => {
+         await run(`CREATE PROCEDURE ${SCHEMA}.outputs @a INT = 5, @b NVARCHAR(9) OUTPUT, @c ${SCHEMA}.code = abc OUTPUT, @d DECIMAL(5, 2) OUTPUT AS BEGIN SET @b += N'x'; SET @d = @a; END`);
+         const parameters = callParameters('mssql', (await procedure('outputs')).parameters, true);
+         const call = (values: (string | undefined)[]) => run(buildProcedureRun('mssql', 'outputs', parameters, values, SCHEMA));
+         expect(await call(['1', 'it\'s', 'z', ''])).toEqual([{ b: 'it\'sx', c: 'z', d: '1.00' }]);
+         expect(await call([])).toEqual([{ b: null, c: 'abc', d: '5.00' }]);
       });
 
       it('run with their default values', async () => {

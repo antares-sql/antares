@@ -200,7 +200,7 @@
 
 <script setup lang="ts">
 import { AlterRoutineParams, FunctionParam, RoutineInfos, SavedRoutine } from 'common/interfaces/antares';
-import { buildProcedureCall, buildRoutineArguments, callParameters, isAskedParameter } from 'common/libs/routineCalls';
+import { buildProcedureRun, callParameters, isAskedParameter } from 'common/libs/routineCalls';
 import { uidGen } from 'common/libs/uidGen';
 import { ipcRenderer } from 'electron';
 import { Component, computed, onBeforeUnmount, onMounted, Ref, ref, watch } from 'vue';
@@ -404,20 +404,20 @@ const parametersUpdate = (parameters: FunctionParam[]) => {
    localRoutine.value = { ...localRoutine.value, parameters };
 };
 
+const argumentsOf = (routine: RoutineInfos) => callParameters(props.connection.client, routine.parameters, true);
+
 const runRoutineCheck = () => {
-   const parameters = callParameters(props.connection.client, localRoutine.value.parameters, true);
-   if (parameters.some(isAskedParameter))
+   if (argumentsOf(localRoutine.value).some(parameter => isAskedParameter(props.connection.client, parameter)))
       showAskParamsModal();
    else
-      runRoutine(buildRoutineArguments(props.connection.client, parameters, []));
+      runRoutine();
 };
 
-const runRoutine = (params?: string[]) => {
-   if (!params) params = [];
+/** `values`: the ones of the window, in the order of the arguments */
+const runRoutine = (values: string[] = []) => {
+   const sql = buildProcedureRun(props.connection.client, originalRoutine.value.name, argumentsOf(localRoutine.value), values, props.schema);
 
-   const sql = buildProcedureCall(props.connection.client, originalRoutine.value.name, params, props.schema);
-
-   newTab({ uid: props.connection.uid, content: sql, type: 'query', autorun: true });
+   newTab({ uid: props.connection.uid, content: sql, type: 'query', schema: props.schema, autorun: true });
 };
 
 const showParamsModal = () => {

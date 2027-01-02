@@ -120,7 +120,7 @@
 
 <script setup lang="ts">
 import { EventInfos, FunctionInfos, IpcResponse, RoutineInfos, TriggerInfos } from 'common/interfaces/antares';
-import { buildFunctionCall, buildProcedureCall, buildRoutineArguments, callParameters, isAskedParameter } from 'common/libs/routineCalls';
+import { buildFunctionCall, buildProcedureRun, buildRoutineArguments, callParameters, isAskedParameter } from 'common/libs/routineCalls';
 import { storeToRefs } from 'pinia';
 import { computed, Prop, Ref, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -396,16 +396,17 @@ const runRoutineCheck = async () => {
 
    const { client } = workspace.value;
    const parameters = callParameters(client, (localElement.value as RoutineInfos).parameters, true);
-   if (parameters.some(isAskedParameter))
+   if (parameters.some(parameter => isAskedParameter(client, parameter)))
       showAskParamsModal();
    else
-      runRoutine(buildRoutineArguments(client, parameters, []));
+      runRoutine();
 };
 
-const runRoutine = (params?: string[]) => {
-   if (!params) params = [];
-
-   const sql = buildProcedureCall(workspace.value.client, localElement.value.name, params, props.selectedSchema);
+/** `values`: the ones of the window, in the order of the arguments */
+const runRoutine = (values: string[] = []) => {
+   const { client } = workspace.value;
+   const parameters = callParameters(client, (localElement.value as RoutineInfos).parameters, true);
+   const sql = buildProcedureRun(client, localElement.value.name, parameters, values, props.selectedSchema);
 
    newTab({
       uid: workspace.value.uid,
@@ -444,10 +445,10 @@ const runFunctionCheck = async () => {
       runFunction();
 };
 
-const runFunction = (params?: string[]) => {
-   if (!params) params = [];
-
-   const sql = buildFunctionCall(workspace.value.client, localElement.value.name, params, props.selectedSchema, (localElement.value as FunctionInfos).returns === 'TABLE');
+const runFunction = (values: string[] = []) => {
+   const { client } = workspace.value;
+   const params = buildRoutineArguments(client, callParameters(client, (localElement.value as FunctionInfos).parameters, false), values);
+   const sql = buildFunctionCall(client, localElement.value.name, params, props.selectedSchema, (localElement.value as FunctionInfos).returns === 'TABLE');
 
    newTab({
       uid: workspace.value.uid,

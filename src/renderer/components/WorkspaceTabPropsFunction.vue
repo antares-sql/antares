@@ -232,7 +232,7 @@
 
 <script setup lang="ts">
 import { AlterFunctionParams, FunctionInfos, FunctionParam, SavedRoutine } from 'common/interfaces/antares';
-import { buildFunctionCall, callParameters } from 'common/libs/routineCalls';
+import { buildFunctionCall, buildRoutineArguments, callParameters } from 'common/libs/routineCalls';
 import { uidGen } from 'common/libs/uidGen';
 import { ipcRenderer } from 'electron';
 import { Component, computed, onBeforeUnmount, onMounted, Ref, ref, watch } from 'vue';
@@ -454,12 +454,13 @@ const runFunctionCheck = () => {
       runFunction();
 };
 
-const runFunction = (params?: string[]) => {
-   if (!params) params = [];
+/** `values`: the ones of the window, in the order of the arguments */
+const runFunction = (values: string[] = []) => {
+   const { client } = props.connection;
+   const params = buildRoutineArguments(client, callParameters(client, localFunction.value.parameters, false), values);
+   const sql = buildFunctionCall(client, originalFunction.value.name, params, props.schema, originalFunction.value.returns === 'TABLE');
 
-   const sql = buildFunctionCall(props.connection.client, originalFunction.value.name, params, props.schema, originalFunction.value.returns === 'TABLE');
-
-   newTab({ uid: props.connection.uid, content: sql, type: 'query', autorun: true });
+   newTab({ uid: props.connection.uid, content: sql, type: 'query', schema: props.schema, autorun: true });
 };
 
 const showParamsModal = () => {
