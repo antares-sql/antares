@@ -222,6 +222,16 @@ describe('compareSchemas', () => {
       });
    });
 
+   it('never creates or drops what one of the two sides can\'t read', () => {
+      const objects: SnapshotObject[] = [{ type: 'procedure', name: 'P', definition: 'AS SELECT 1' }, { type: 'view', name: 'v', definition: 'SELECT 1' }];
+      const notices = [{ code: 'unreadable' as const, names: ['P'] }];
+      const described = (...args: Parameters<typeof compareSchemas>) => compareSchemas(...args).objects.map(({ name, status }) => [name, status]);
+      expect(described(schema([], { notices }), target([], { objects }))).toEqual([['v', 'drop']]);
+      expect(described(schema([], { objects }), target([], { notices }))).toEqual([['v', 'create']]);
+      // The one that can't be read has the same name, but is of another type
+      expect(described(schema([], { objects, notices }), target([], { objects, notices }))).toEqual([['P', 'equal'], ['v', 'equal']]);
+   });
+
    it('carries what each side can\'t compare', () => {
       const notices = [{ code: 'partitions' as const, names: ['t'] }];
       expect(compareSchemas(schema([], { notices }), target([]))).toMatchObject({ source: { schema: 'src', notices }, target: { schema: 'dst', notices: [] } });

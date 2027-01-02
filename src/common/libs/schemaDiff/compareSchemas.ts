@@ -106,11 +106,22 @@ class Comparison {
                return pairUp(ofType(this._source), ofType(this._target),
                   (object, isTarget) => this._objectKey(object, isTarget, name => name),
                   (object, isTarget) => this._objectKey(object, isTarget, name => this._foldObject(name))
-               ).map(pair => this._object(pair));
+               ).filter(pair => !this._isUnreadable(pair)).map(pair => this._object(pair));
             })
          ],
          ignored: this._ignored
       };
+   }
+
+   /**
+    * The other schema has an object with this name whose definition can't be read: its notice tells it. It would look as if
+    * it weren't there, and a script would drop the one of the destination, or create it over the one that is there.
+    */
+   private _isUnreadable ({ source, target }: Pair<SnapshotObject>) {
+      if (source && target) return false;
+      const { notices } = source ? this._target : this._source;
+      const name = this._foldObject((source ?? target).name);
+      return notices.some(({ code, names }) => code === 'unreadable' && names.some(other => this._foldObject(other) === name));
    }
 
    // Names, by the rules of the destination

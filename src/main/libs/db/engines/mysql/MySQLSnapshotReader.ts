@@ -137,7 +137,11 @@ export class MySQLSnapshotReader extends SnapshotReader<MySQLClient> {
          sequences.push({ type: 'sequence', name: sequence, definition: String(Object.values(row)[1]).replace(/^.*?(?=\bstart with\b)/i, '') });
       }
 
-      const unreadable = [...rows.routines.filter(({ body }) => body === null), ...rows.views.filter(({ definition }) => !definition)].map(({ name }) => name);
+      const unreadable = [
+         ...rows.routines.filter(({ body }) => body === null),
+         ...rows.views.filter(({ definition }) => !definition),
+         ...rows.triggers.filter(({ statement }) => statement === null)
+      ].map(({ name }) => name);
       return {
          caseSensitive: { objects: !Number(rows.vars[0].lower_case), columns: false },
          tables: tables.list,
@@ -234,7 +238,7 @@ export class MySQLSnapshotReader extends SnapshotReader<MySQLClient> {
             definer: view.definer,
             properties: { security: view.security, ...(view.check_option === 'NONE' ? {} : { checkOption: view.check_option }) }
          })),
-         ...rows.triggers.map((trigger): SnapshotObject => filled({
+         ...rows.triggers.filter(({ statement }) => statement !== null).map((trigger): SnapshotObject => filled({
             type: 'trigger',
             name: trigger.name,
             table: trigger.tab,

@@ -5,6 +5,7 @@ import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { getEngine } from '../helpers/loadedEngines';
+import { compareConnections } from './helpers/compare';
 import { copy } from './helpers/copy';
 import { getTestEngines } from './helpers/engines';
 import { openPlace, Place } from './helpers/places';
@@ -98,6 +99,19 @@ for (const engine of getTestEngines().filter(({ name }) => ['mysql', 'maria'].in
          }
          finally {
             fs.rmSync(outputFile, { force: true });
+         }
+      });
+
+      it('a comparison says what it can\'t compare', async () => {
+         const target = await openPlace(engine, `${SCHEMA}_compare`);
+         try {
+            await target.reset();
+            const { objects, source } = await compareConnections(reader, target.client, { schema: SCHEMA, targetSchema: target.schema }, { tabUids: ['1', '2'] });
+            expect(JSON.stringify(objects)).not.toMatch(/\bnull"/);
+            for (const [name] of await readHidden()) expect(JSON.stringify(source.notices)).toContain(`"${name}"`);
+         }
+         finally {
+            await target.close();
          }
       });
 
