@@ -1,8 +1,9 @@
 import SSHConfig from '@fabio286/ssh2-promise/lib/sshConfig';
 import * as antares from 'common/interfaces/antares';
 import * as mysql from 'mysql2/promise';
+import { isIP } from 'net';
 
-import { LostConnectionError, readableError, TCP_KEEPALIVE_DELAY_MS } from '../../core/connectionHealth';
+import { certificateError, LostConnectionError, readableError, TCP_KEEPALIVE_DELAY_MS } from '../../core/connectionHealth';
 import { ConnectionLease, createLease, NestedLeases } from '../../core/ConnectionLease';
 import { RunningQueries } from '../../core/RunningQueries';
 import { ScriptTransactions } from '../../core/scriptTransactions';
@@ -81,6 +82,12 @@ export class MySQLConnections {
          dbConfig.port = await this._tunnel.open(this._params.host, this._params.port);
       }
 
+      // Without it the driver accepts a trusted certificate of any other host, and sends it the password.
+      // It can't compare an address, nor the host at the end of a tunnel
+      const ssl = this._params.ssl as mysql.SslOptions | undefined;
+      if (ssl && ssl.rejectUnauthorized !== false && dbConfig.host && !isIP(dbConfig.host))
+         dbConfig.ssl = { ...ssl, verifyIdentity: true };
+
       return dbConfig;
    }
 
@@ -89,7 +96,9 @@ export class MySQLConnections {
 
       // ANSI_QUOTES would turn "strings" into identifiers. With NO_BACKSLASH_ESCAPES the quotes that the app writes as \'
       // would end a text, and the rest of a value would run as SQL
-      const [response] = await this._main.query<mysql.RowDataPacket[]>('SELECT @@SESSION.sql_mode AS mode');
+      const [response] = await this._main.query<mysql.RowDataPacket[]>('SELECT @@SESSION.sql_mode AS mode').catch(err => {
+         throw certificateError(err, this._params.host);
+      });
       const sqlMode: string[] = response[0]?.mode?.split(',') ?? [];
       const safeMode = sqlMode.filter(mode => !['ANSI', 'ANSI_QUOTES', 'NO_BACKSLASH_ESCAPES'].includes(mode));
 
@@ -113,7 +122,9 @@ export class MySQLConnections {
    /** A new standalone connection */
    async createConnection () {
       const dbConfig = await this.getDbConfig();
-      const connection = await mysql.createConnection({ ...dbConfig, dateStrings: true });
+      const connection = await mysql.createConnection({ ...dbConfig, dateStrings: true }).catch(err => {
+         throw certificateError(err, this._params.host);
+      });
       // Fatal errors of an idle connection (server restart, network drop) would be unhandled errors
       // of the main process: mark the connection, it is replaced on the next acquire
       connection.on('error', () => this._broken.add(connection));
