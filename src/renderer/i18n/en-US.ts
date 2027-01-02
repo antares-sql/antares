@@ -363,6 +363,8 @@ export const enUS = {
       createNewTrigger: 'Create new trigger',
       currentUser: 'Current user',
       routineBody: 'Routine body',
+      unreadableCode: 'The code can\'t be read',
+      unreadableCodeInfo: 'It\'s encrypted, or this user isn\'t allowed to read it. It can\'t be edited here, because saving would replace it.',
       dataAccess: 'Data access',
       thereAreNoParameters: 'There are no parameters',
       createNewParameter: 'Create new parameter',

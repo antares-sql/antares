@@ -694,14 +694,23 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
       return await this.raw(this._ddl.dropTable(params));
    }
 
-   /** Definition of a module (view, procedure, function, trigger) */
-   private async _moduleDefinition (schema: string, name: string): Promise<string | null> {
-      const { rows } = await this.raw<antares.QueryResult<{ definition: string }>>(`SELECT OBJECT_DEFINITION(${this._objectId(schema, name)}) AS definition`);
-      return rows[0]?.definition ?? null;
+   /** Definition of a module (view, procedure, function, trigger). Nobody can read the one that is encrypted or in an assembly */
+   private async _moduleDefinition (schema: string, name: string): Promise<{ definition: string | null; isUnreadable: boolean }> {
+      const id = this._objectId(schema, name);
+      const { rows: [row] } = await this.raw<antares.QueryResult<{ id: number | null; definition: string | null }>>(`SELECT ${id} AS id, OBJECT_DEFINITION(${id}) AS definition`);
+      return { definition: row?.definition ?? null, isUnreadable: !!row && row.id !== null && row.definition === null };
+   }
+
+   /** Definition of a module to change: without it, an empty code would take the place of the one that is there */
+   private async _definitionToChange (schema: string, name: string) {
+      const { definition, isUnreadable } = await this._moduleDefinition(schema, name);
+      if (isUnreadable) throw new Error(`The code of ${name} can't be read, as it's encrypted, in an assembly, or not allowed to this user: saving would replace it`);
+      return definition;
    }
 
    async getViewInformations ({ schema, view }: { schema: string; view: string }) {
-      const definition = withLineFeeds(await this._moduleDefinition(schema, view) ?? '');
+      const { definition: text, isUnreadable } = await this._moduleDefinition(schema, view);
+      const definition = withLineFeeds(text ?? '');
       const header = viewHeader(definition);
 
       return {
@@ -710,6 +719,7 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
          security: '',
          updateOption: '',
          sql: header ? viewBody(definition, header) : moduleBody(definition),
+         isUnreadable,
          name: view
       };
    }
@@ -739,7 +749,7 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
    async alterView ({ view }: { view: antares.AlterViewParams }) {
       const { schema, name } = view;
       const oldName = view.oldName || name;
-      const definition = await this._moduleDefinition(schema, oldName);
+      const definition = await this._definitionToChange(schema, oldName);
       const sql = this._ddl.changeView(definition, view) ?? this._ddl.createView(view, true);
       return await this._alterModule({ schema, name, sql, oldName, indexes: await this.getViewIndexes({ schema, view: oldName }) });
    }
@@ -770,6 +780,7 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
 
       return rows.map(row => ({
          sql: moduleBody(row.definition),
+         isUnreadable: row.definition === null,
          name: row.name,
          table: row.table_name,
          event: (row.events || '').split(',').filter(Boolean),
@@ -786,7 +797,7 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
       const { schema, name } = trigger;
       const oldName = trigger.oldName || name;
       const current = await this.getTriggerInformations({ schema, trigger: oldName });
-      const definition = await this._moduleDefinition(schema, oldName);
+      const definition = await this._definitionToChange(schema, oldName);
       const { rows: orders } = await this.raw<antares.QueryResult<{ event: string; isFirst: boolean }>>(`
          SELECT type_desc AS event, is_first AS isFirst FROM sys.trigger_events
          WHERE object_id = ${this._objectId(schema, oldName)} AND (is_first = 1 OR is_last = 1)
@@ -850,8 +861,9 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
 
    /** Definition of a procedure or a function, with the places of its parts (null if it's encrypted) */
    private async _routineText (schema: string, name: string) {
-      const definition = withLineFeeds(await this._moduleDefinition(schema, name) ?? '');
-      return { definition, header: moduleHeader(definition) };
+      const { definition: text, isUnreadable } = await this._moduleDefinition(schema, name);
+      const definition = withLineFeeds(text ?? '');
+      return { definition, header: moduleHeader(definition), isUnreadable };
    }
 
    private async _moduleComment (schema: string, name: string) {
@@ -863,7 +875,7 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
    }
 
    async getRoutineInformations ({ schema, routine }: { schema: string; routine: string }) {
-      const { definition, header } = await this._routineText(schema, routine);
+      const { definition, header, isUnreadable } = await this._routineText(schema, routine);
       const parameters = (await this._parameters(schema, routine, header)).filter(({ id }) => id > 0).map(({ param }) => param);
 
       return {
@@ -874,7 +886,8 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
          security: '',
          deterministic: null as null,
          dataAccess: null as null,
-         sql: header ? definition.slice(header.body).trimEnd() : moduleBody(definition)
+         sql: header ? definition.slice(header.body).trimEnd() : moduleBody(definition),
+         isUnreadable
       };
    }
 
@@ -892,7 +905,8 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
 
    async alterRoutine ({ routine }: { routine: antares.AlterRoutineParams }) {
       const oldName = routine.oldName || routine.name;
-      const { definition, header } = await this._routineText(routine.schema, oldName);
+      const definition = withLineFeeds(await this._definitionToChange(routine.schema, oldName) ?? '');
+      const header = moduleHeader(definition);
       const parameters = (await this._parameters(routine.schema, oldName, header)).map(({ param }) => param);
       const result = await this._alterModule({
          schema: routine.schema,
@@ -909,7 +923,7 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
    }
 
    async getFunctionInformations ({ schema, func }: { schema: string; func: string }) {
-      const { definition, header } = await this._routineText(schema, func);
+      const { definition, header, isUnreadable } = await this._routineText(schema, func);
       const { rows: [object] } = await this.raw<antares.QueryResult<{ type: string }>>(`SELECT RTRIM(type) AS type FROM sys.objects WHERE object_id = ${this._objectId(schema, func)}`);
       const all = await this._parameters(schema, func, header);
       const result = all.find(({ id }) => id === 0)?.param;
@@ -927,7 +941,8 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
          // Table-valued: inline (IF) bodies follow AS, multi-statement (TF) ones keep their table variable
          returns: type === 'IF' || type === 'TF' ? 'TABLE' : result?.type ?? '',
          returnsLength: type === 'IF' || type === 'TF' ? '' : result?.length ?? '',
-         sql: header ? definition.slice(type === 'TF' ? header.returns.start : header.body).trimEnd() : moduleBody(definition)
+         sql: header ? definition.slice(type === 'TF' ? header.returns.start : header.body).trimEnd() : moduleBody(definition),
+         isUnreadable
       };
    }
 
@@ -939,7 +954,8 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
 
    async alterFunction ({ func }: { func: antares.AlterFunctionParams }) {
       const oldName = func.oldName || func.name;
-      const { definition, header } = await this._routineText(func.schema, oldName);
+      const definition = withLineFeeds(await this._definitionToChange(func.schema, oldName) ?? '');
+      const header = moduleHeader(definition);
       const all = await this._parameters(func.schema, oldName, header);
       const returned = all.find(({ id }) => id === 0)?.param;
       const parameters = all.filter(({ id }) => id > 0).map(({ param }) => param);

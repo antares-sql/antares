@@ -34,7 +34,11 @@
          </BaseToolbar>
       </div>
       <div class="px-2">
-         <div class="columns">
+         <div
+            class="columns"
+            :class="{'unreadable-fields': originalTrigger?.isUnreadable}"
+            :inert="originalTrigger?.isUnreadable"
+         >
             <div class="column col-auto">
                <div class="form-group">
                   <label class="form-label">{{ t('general.name') }}</label>
@@ -106,8 +110,9 @@
       <div class="workspace-query-results column col-12 mt-2 p-relative">
          <BaseLoader v-if="isLoading" />
          <label class="form-label ml-2">{{ t('database.triggerStatement') }}</label>
+         <WorkspaceUnreadableCode v-if="originalTrigger?.isUnreadable" />
          <QueryEditor
-            v-show="isVisible"
+            v-show="isVisible && !originalTrigger?.isUnreadable"
             ref="queryEditor"
             v-model="localTrigger.sql"
             :original="originalTrigger?.sql ?? null"
@@ -131,6 +136,7 @@ import BaseLoader from '@/components/BaseLoader.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import BaseToolbar from '@/components/BaseToolbar.vue';
 import QueryEditor from '@/components/QueryEditor.vue';
+import WorkspaceUnreadableCode from '@/components/WorkspaceUnreadableCode.vue';
 import { useFillHeight } from '@/composables/useFillHeight';
 import { useSchemaTables } from '@/composables/useSchemaTables';
 import Triggers from '@/ipc-api/Triggers';

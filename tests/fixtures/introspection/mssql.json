@@ -44,7 +44,7 @@
               }
             ],
             "keys": [],
-            "duration": 2
+            "duration": 3
           }
         },
         {
@@ -162,7 +162,7 @@
               }
             ],
             "keys": [],
-            "duration": 31
+            "duration": 34
           }
         },
         {
@@ -223,7 +223,7 @@
               }
             ],
             "keys": [],
-            "duration": 10
+            "duration": 11
           }
         }
       ],
@@ -761,7 +761,7 @@
               }
             ],
             "keys": [],
-            "duration": 51
+            "duration": 36
           }
         }
       ],
@@ -1255,7 +1255,7 @@
               }
             ],
             "keys": [],
-            "duration": 34
+            "duration": 44
           }
         }
       ],
@@ -1462,7 +1462,7 @@
               }
             ],
             "keys": [],
-            "duration": 34
+            "duration": 39
           }
         }
       ],
@@ -1640,7 +1640,7 @@
               }
             ],
             "keys": [],
-            "duration": 37
+            "duration": 38
           }
         }
       ],
@@ -1819,7 +1819,7 @@
               }
             ],
             "keys": [],
-            "duration": 9
+            "duration": 10
           }
         },
         {
@@ -1880,7 +1880,7 @@
               }
             ],
             "keys": [],
-            "duration": 3
+            "duration": 4
           }
         }
       ],
@@ -1904,15 +1904,27 @@
       ],
       "queries": [
         {
-          "sql": "SELECT OBJECT_DEFINITION(OBJECT_ID(N'[antares_fixtures].[cheap_products]')) AS definition",
+          "sql": "SELECT OBJECT_ID(N'[antares_fixtures].[cheap_products]') AS id, OBJECT_DEFINITION(OBJECT_ID(N'[antares_fixtures].[cheap_products]')) AS definition",
           "result": {
             "rows": [
               {
+                "id": 217116610,
                 "definition": "CREATE VIEW antares_fixtures.cheap_products AS SELECT id, name FROM antares_fixtures.products WHERE price < 10"
               }
             ],
             "report": null,
             "fields": [
+              {
+                "name": "id",
+                "alias": "id",
+                "orgName": "id",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "INT",
+                "length": 4
+              },
               {
                 "name": "definition",
                 "alias": "definition",
@@ -1936,6 +1948,7 @@
         "security": "",
         "updateOption": "",
         "sql": "SELECT id, name FROM antares_fixtures.products WHERE price < 10",
+        "isUnreadable": false,
         "name": "cheap_products"
       }
     },
@@ -2035,6 +2048,7 @@
       ],
       "output": {
         "sql": "BEGIN SET NOCOUNT ON; UPDATE p SET price = ABS(p.price) FROM antares_fixtures.products p JOIN inserted i ON i.id = p.id; END",
+        "isUnreadable": false,
         "name": "products_bi",
         "table": "products",
         "event": [
@@ -2532,7 +2546,7 @@
               }
             ],
             "keys": [],
-            "duration": 3
+            "duration": 2
           }
         },
         {
@@ -2853,7 +2867,7 @@
               }
             ],
             "keys": [],
-            "duration": 2
+            "duration": 3
           }
         },
         {
@@ -3067,7 +3081,7 @@
               }
             ],
             "keys": [],
-            "duration": 4
+            "duration": 3
           }
         }
       ],
@@ -3083,15 +3097,27 @@
       ],
       "queries": [
         {
-          "sql": "SELECT OBJECT_DEFINITION(OBJECT_ID(N'[antares_fixtures].[get_product]')) AS definition",
+          "sql": "SELECT OBJECT_ID(N'[antares_fixtures].[get_product]') AS id, OBJECT_DEFINITION(OBJECT_ID(N'[antares_fixtures].[get_product]')) AS definition",
           "result": {
             "rows": [
               {
+                "id": 249116724,
                 "definition": "CREATE PROCEDURE antares_fixtures.get_product @p_id INT, @p_name NVARCHAR(100) OUTPUT AS BEGIN SELECT @p_name = name FROM antares_fixtures.products WHERE id = @p_id; END"
               }
             ],
             "report": null,
             "fields": [
+              {
+                "name": "id",
+                "alias": "id",
+                "orgName": "id",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "INT",
+                "length": 4
+              },
               {
                 "name": "definition",
                 "alias": "definition",
@@ -3105,7 +3131,7 @@
               }
             ],
             "keys": [],
-            "duration": 3
+            "duration": 2
           }
         },
         {
@@ -3207,7 +3233,7 @@
               }
             ],
             "keys": [],
-            "duration": 2
+            "duration": 5
           }
         },
         {
@@ -3229,7 +3255,7 @@
               }
             ],
             "keys": [],
-            "duration": 4
+            "duration": 3
           }
         }
       ],
@@ -3256,7 +3282,8 @@
         "security": "",
         "deterministic": null,
         "dataAccess": null,
-        "sql": "BEGIN SELECT @p_name = name FROM antares_fixtures.products WHERE id = @p_id; END"
+        "sql": "BEGIN SELECT @p_name = name FROM antares_fixtures.products WHERE id = @p_id; END",
+        "isUnreadable": false
       }
     },
     {
@@ -3269,15 +3296,27 @@
       ],
       "queries": [
         {
-          "sql": "SELECT OBJECT_DEFINITION(OBJECT_ID(N'[antares_fixtures].[product_price]')) AS definition",
+          "sql": "SELECT OBJECT_ID(N'[antares_fixtures].[product_price]') AS id, OBJECT_DEFINITION(OBJECT_ID(N'[antares_fixtures].[product_price]')) AS definition",
           "result": {
             "rows": [
               {
+                "id": 265116781,
                 "definition": "CREATE FUNCTION antares_fixtures.product_price (@p_id INT) RETURNS DECIMAL(10, 2) AS BEGIN RETURN (SELECT price FROM antares_fixtures.products WHERE id = @p_id); END"
               }
             ],
             "report": null,
             "fields": [
+              {
+                "name": "id",
+                "alias": "id",
+                "orgName": "id",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "INT",
+                "length": 4
+              },
               {
                 "name": "definition",
                 "alias": "definition",
@@ -3291,7 +3330,7 @@
               }
             ],
             "keys": [],
-            "duration": 3
+            "duration": 2
           }
         },
         {
@@ -3317,7 +3356,7 @@
               }
             ],
             "keys": [],
-            "duration": 1
+            "duration": 4
           }
         },
         {
@@ -3419,7 +3458,7 @@
               }
             ],
             "keys": [],
-            "duration": 3
+            "duration": 4
           }
         },
         {
@@ -3441,7 +3480,7 @@
               }
             ],
             "keys": [],
-            "duration": 2
+            "duration": 4
           }
         }
       ],
@@ -3463,7 +3502,8 @@
         "dataAccess": null,
         "returns": "DECIMAL",
         "returnsLength": "10,2",
-        "sql": "BEGIN RETURN (SELECT price FROM antares_fixtures.products WHERE id = @p_id); END"
+        "sql": "BEGIN RETURN (SELECT price FROM antares_fixtures.products WHERE id = @p_id); END",
+        "isUnreadable": false
       }
     }
   ]

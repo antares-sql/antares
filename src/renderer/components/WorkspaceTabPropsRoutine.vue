@@ -49,6 +49,7 @@
                   <button
                      class="btn btn-dark btn-sm"
                      :title="t('database.parameters')"
+                     :disabled="originalRoutine?.isUnreadable"
                      @click="showParamsModal"
                   >
                      <BaseIcon
@@ -63,7 +64,11 @@
          </BaseToolbar>
       </div>
       <div class="container">
-         <div class="columns">
+         <div
+            class="columns"
+            :class="{'unreadable-fields': originalRoutine?.isUnreadable}"
+            :inert="originalRoutine?.isUnreadable"
+         >
             <div class="column col-auto">
                <div class="form-group">
                   <label class="form-label">
@@ -154,8 +159,9 @@
       <div class="workspace-query-results column col-12 mt-2 p-relative">
          <BaseLoader v-if="isLoading" />
          <label class="form-label ml-2">{{ t('database.routineBody') }}</label>
+         <WorkspaceUnreadableCode v-if="originalRoutine?.isUnreadable" />
          <QueryEditor
-            v-show="isVisible"
+            v-show="isVisible && !originalRoutine?.isUnreadable"
             ref="queryEditor"
             v-model="localRoutine.sql"
             :original="originalRoutine?.sql ?? null"
@@ -200,6 +206,7 @@ import BaseToolbarOverflow from '@/components/BaseToolbarOverflow.vue';
 import ModalAskParameters from '@/components/ModalAskParameters.vue';
 import QueryEditor from '@/components/QueryEditor.vue';
 import WorkspaceTabPropsRoutineParamsModal from '@/components/WorkspaceTabPropsRoutineParamsModal.vue';
+import WorkspaceUnreadableCode from '@/components/WorkspaceUnreadableCode.vue';
 import { useFillHeight } from '@/composables/useFillHeight';
 import Routines from '@/ipc-api/Routines';
 import { EditorApi } from '@/libs/editorApi';

@@ -1007,3 +1007,8 @@ code.sql {
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+// Fields of an object whose code can't be read (WorkspaceUnreadableCode.vue)
+.unreadable-fields {
+  opacity: 0.5;
+}

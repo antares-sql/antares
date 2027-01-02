@@ -1047,7 +1047,7 @@ exports[`mssql client SQL generation > alterFunction 1`] = `
 {
   "queries": [
     {
-      "sql": "SELECT OBJECT_DEFINITION(OBJECT_ID(N'[test_schema].[product_price_old]')) AS definition",
+      "sql": "SELECT OBJECT_ID(N'[test_schema].[product_price_old]') AS id, OBJECT_DEFINITION(OBJECT_ID(N'[test_schema].[product_price_old]')) AS definition",
     },
     {
       "sql": "SELECT parameter_id, name, TYPE_NAME(user_type_id) AS type, max_length, precision, scale, is_output FROM sys.parameters WHERE object_id = OBJECT_ID(N'[test_schema].[product_price_old]') ORDER BY parameter_id",
@@ -1069,7 +1069,7 @@ exports[`mssql client SQL generation > alterRoutine 1`] = `
 {
   "queries": [
     {
-      "sql": "SELECT OBJECT_DEFINITION(OBJECT_ID(N'[test_schema].[get_product_old]')) AS definition",
+      "sql": "SELECT OBJECT_ID(N'[test_schema].[get_product_old]') AS id, OBJECT_DEFINITION(OBJECT_ID(N'[test_schema].[get_product_old]')) AS definition",
     },
     {
       "sql": "SELECT parameter_id, name, TYPE_NAME(user_type_id) AS type, max_length, precision, scale, is_output FROM sys.parameters WHERE object_id = OBJECT_ID(N'[test_schema].[get_product_old]') ORDER BY parameter_id",
@@ -1116,7 +1116,7 @@ exports[`mssql client SQL generation > alterTrigger 1`] = `
       "sql": "SELECT t.name, OBJECT_NAME(t.parent_id) AS table_name, t.is_instead_of_trigger, t.is_disabled, OBJECT_DEFINITION(t.object_id) AS definition, (SELECT STRING_AGG(te.type_desc, ',') FROM sys.trigger_events te WHERE te.object_id = t.object_id) AS events FROM sys.triggers t WHERE t.object_id = OBJECT_ID(N'[test_schema].[products_bi_old]')",
     },
     {
-      "sql": "SELECT OBJECT_DEFINITION(OBJECT_ID(N'[test_schema].[products_bi_old]')) AS definition",
+      "sql": "SELECT OBJECT_ID(N'[test_schema].[products_bi_old]') AS id, OBJECT_DEFINITION(OBJECT_ID(N'[test_schema].[products_bi_old]')) AS definition",
     },
     {
       "sql": "SELECT type_desc AS event, is_first AS isFirst FROM sys.trigger_events WHERE object_id = OBJECT_ID(N'[test_schema].[products_bi_old]') AND (is_first = 1 OR is_last = 1)",
@@ -1135,7 +1135,7 @@ exports[`mssql client SQL generation > alterView 1`] = `
 {
   "queries": [
     {
-      "sql": "SELECT OBJECT_DEFINITION(OBJECT_ID(N'[test_schema].[old_expensive_products]')) AS definition",
+      "sql": "SELECT OBJECT_ID(N'[test_schema].[old_expensive_products]') AS id, OBJECT_DEFINITION(OBJECT_ID(N'[test_schema].[old_expensive_products]')) AS definition",
     },
     {
       "sql": "SELECT i.*, OBJECT_NAME(i.object_id) AS [view], i.type_desc AS kind, s.no_recompute, d.name AS space, ( SELECT STRING_AGG(CONVERT(nvarchar(max), QUOTENAME(c.name)) + CASE ic.is_descending_key WHEN 1 THEN ' DESC' ELSE '' END, ', ') WITHIN GROUP (ORDER BY ic.key_ordinal) FROM sys.index_columns ic JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id WHERE ic.object_id = i.object_id AND ic.index_id = i.index_id AND ic.key_ordinal > 0) AS keys, ( SELECT STRING_AGG(CONVERT(nvarchar(max), QUOTENAME(c.name)), ', ') WITHIN GROUP (ORDER BY ic.index_column_id) FROM sys.index_columns ic JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id WHERE ic.object_id = i.object_id AND ic.index_id = i.index_id AND ic.is_included_column = 1) AS included, (SELECT c.name FROM sys.index_columns ic JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id WHERE ic.object_id = i.object_id AND ic.index_id = i.index_id AND ic.partition_ordinal = 1) AS partition_column, CASE d.type WHEN 'PS' THEN ( SELECT STRING_AGG(CONCAT(CONVERT(nvarchar(max), 'DATA_COMPRESSION = '), p.data_compression_desc, ' ON PARTITIONS (', p.partition_number, ')'), ', ') FROM sys.partitions p WHERE p.object_id = i.object_id AND p.index_id = i.index_id AND p.data_compression_desc NOT IN ('NONE', 'COLUMNSTORE')) ELSE ( SELECT MAX('DATA_COMPRESSION = ' + p.data_compression_desc) FROM sys.partitions p WHERE p.object_id = i.object_id AND p.index_id = i.index_id AND p.data_compression_desc NOT IN ('NONE', 'COLUMNSTORE')) END AS compression, (SELECT CAST(e.value AS nvarchar(max)) FROM sys.extended_properties e WHERE e.class = 7 AND e.major_id = i.object_id AND e.minor_id = i.index_id AND e.name = N'MS_Description') AS comment FROM sys.indexes i LEFT JOIN sys.stats s ON s.object_id = i.object_id AND s.stats_id = i.index_id LEFT JOIN sys.data_spaces d ON d.data_space_id = i.data_space_id WHERE i.object_id = OBJECT_ID(N'[test_schema].[old_expensive_products]') AND i.type > 0 AND i.is_hypothetical = 0 ORDER BY i.object_id, i.index_id",

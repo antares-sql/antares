@@ -50,6 +50,7 @@
                      v-if="!customizations.functionHeaderInSql"
                      class="btn btn-dark btn-sm"
                      :title="t('database.parameters')"
+                     :disabled="originalFunction?.isUnreadable"
                      @click="showParamsModal"
                   >
                      <BaseIcon
@@ -64,7 +65,11 @@
          </BaseToolbar>
       </div>
       <div class="container">
-         <div class="columns">
+         <div
+            class="columns"
+            :class="{'unreadable-fields': originalFunction?.isUnreadable}"
+            :inert="originalFunction?.isUnreadable"
+         >
             <div class="column col-auto">
                <div class="form-group">
                   <label class="form-label">
@@ -185,8 +190,9 @@
             {{ t(functionTermKey('database.functionBody', customizations)) }}
             <small v-if="customizations.functionHeaderInSql" class="text-gray ml-2">{{ t('database.macroDefinitionInfo') }}</small>
          </label>
+         <WorkspaceUnreadableCode v-if="originalFunction?.isUnreadable" />
          <QueryEditor
-            v-show="isVisible"
+            v-show="isVisible && !originalFunction?.isUnreadable"
             ref="queryEditor"
             v-model="localFunction.sql"
             :original="originalFunction?.sql ?? null"
@@ -231,6 +237,7 @@ import BaseToolbarOverflow from '@/components/BaseToolbarOverflow.vue';
 import ModalAskParameters from '@/components/ModalAskParameters.vue';
 import QueryEditor from '@/components/QueryEditor.vue';
 import WorkspaceTabPropsFunctionParamsModal from '@/components/WorkspaceTabPropsFunctionParamsModal.vue';
+import WorkspaceUnreadableCode from '@/components/WorkspaceUnreadableCode.vue';
 import { useFillHeight } from '@/composables/useFillHeight';
 import Functions from '@/ipc-api/Functions';
 import { EditorApi } from '@/libs/editorApi';

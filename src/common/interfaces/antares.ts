@@ -431,6 +431,8 @@ export interface RoutineInfos {
    // eslint-disable-next-line @typescript-eslint/no-explicit-any
    returns?: any;
    returnsLength?: number | string;
+   /** The server doesn't give its code: it can't be changed */
+   isUnreadable?: boolean;
 }
 
 export type FunctionInfos = RoutineInfos

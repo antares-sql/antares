@@ -34,7 +34,11 @@
          </BaseToolbar>
       </div>
       <div class="container">
-         <div class="columns">
+         <div
+            class="columns"
+            :class="{'unreadable-fields': originalView?.isUnreadable}"
+            :inert="originalView?.isUnreadable"
+         >
             <div class="column col-auto">
                <div class="form-group">
                   <label class="form-label">{{ t('general.name') }}</label>
@@ -93,8 +97,9 @@
       <div class="workspace-query-results column col-12 mt-2 p-relative">
          <BaseLoader v-if="isLoading" />
          <label class="form-label ml-2">{{ t('database.selectStatement') }}</label>
+         <WorkspaceUnreadableCode v-if="originalView?.isUnreadable" />
          <QueryEditor
-            v-show="isVisible"
+            v-show="isVisible && !originalView?.isUnreadable"
             ref="queryEditor"
             v-model="localView.sql"
             :original="originalView?.sql ?? null"
@@ -118,6 +123,7 @@ import BaseLoader from '@/components/BaseLoader.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import BaseToolbar from '@/components/BaseToolbar.vue';
 import QueryEditor from '@/components/QueryEditor.vue';
+import WorkspaceUnreadableCode from '@/components/WorkspaceUnreadableCode.vue';
 import { useFillHeight } from '@/composables/useFillHeight';
 import Views from '@/ipc-api/Views';
 import { EditorApi } from '@/libs/editorApi';
