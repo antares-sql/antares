@@ -1,6 +1,6 @@
 import { Marked } from 'marked';
 
-import { sanitizeHtml } from '@/libs/sanitize';
+import { escapeHtml, sanitizeHtml } from '@/libs/sanitize';
 import type { ConnectionNote } from '@/stores/scratchpad';
 
 /** Titles the note modals give to notes saved without one ("NOTE: <uid>", "QUERY: <uid>"...) */
@@ -23,7 +23,8 @@ export const noteTitle = (note: ConnectionNote): string => {
 /** What's in parentheses in the text of some HTML: never in its tags, or an attribute could end elsewhere and become code */
 const parenthesesOrTag = /<[^>]*>| *\((?:<[^>]*>|[^<)])*\) */g;
 
-// Links are shown without a target, list items without what's in parentheses (as the notes always did)
+// Links are shown without a target, images that are not embedded as their text (a note can come from someone else: loading
+// them would tell a server, or a shared folder, that it was opened), list items without what's in parentheses (as the notes always did)
 const marked = new Marked({
    renderer: {
       listitem ({ tokens }) {
@@ -31,6 +32,9 @@ const marked = new Marked({
       },
       link ({ tokens }) {
          return `<a>${this.parser.parseInline(tokens)}</a>`;
+      },
+      image ({ text, href }) {
+         return /^data:image\//i.test(href) ? false : text || escapeHtml(href); // false: the default <img>
       }
    }
 });

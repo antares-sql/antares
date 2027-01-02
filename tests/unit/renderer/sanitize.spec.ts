@@ -21,6 +21,35 @@ describe('sanitizeSvg', () => {
       expect(clean).toContain('<path d="M0 0"');
    });
 
+   it('removes what would load files or URLs', () => {
+      const outside = [
+         '<image href="//evil.example/share/p.png"/>',
+         '<image xlink:href="https://evil.example/p.png"/>',
+         '<filter id="f"><feImage href="https://evil.example/p.png"/></filter>',
+         '<rect fill="url(//evil.example/a#b)"/>',
+         '<rect style="fill:url( \'https://evil.example/a#b\' )"/>',
+         '<rect style="fill:u\\72l(//evil.example/a)"/>',
+         '<style>@import "//evil.example/a.css";</style>',
+         '<style>@im<!-- -->port "//evil.example/a.css";</style>',
+         '<style>* { background: url(#a), URL("https://evil.example/a") }</style>',
+         '<style>* { background: image-set("https://evil.example/a" 1x) }</style>'
+      ];
+      for (const element of outside) {
+         const clean = sanitizeSvg(`<svg xmlns:xlink="http://www.w3.org/1999/xlink">${element}<path d="M0 0"/></svg>`);
+         expect(clean, element).not.toContain('evil.example');
+         expect(clean, element).toContain('<path d="M0 0"');
+      }
+   });
+
+   it('keeps what is inside the file: styles, its own elements, embedded images', () => {
+      const svg = '<svg xmlns:xlink="http://www.w3.org/1999/xlink"><style>.st0{fill:#FFF;filter:url(#f)}</style>' +
+         '<linearGradient id="a"/><linearGradient id="b" xlink:href="#a"/><rect class="st0" style="fill:url(\'#b\')"/>' +
+         '<image href="data:image/png;base64,iVBORw0KGgo="/></svg>';
+      const clean = sanitizeSvg(svg);
+      for (const kept of ['.st0{fill:#FFF;filter:url(#f)}', 'xlink:href="#a"', 'style="fill:url(\'#b\')"', 'href="data:image/png;base64,iVBORw0KGgo="'])
+         expect(clean).toContain(kept);
+   });
+
    it('returns an empty string when no svg is left', () => {
       expect(sanitizeSvg('<img src=x onerror=alert(1)>')).toBe('');
       expect(sanitizeSvg('')).toBe('');

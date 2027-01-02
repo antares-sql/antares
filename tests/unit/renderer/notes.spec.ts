@@ -48,7 +48,19 @@ describe('notes', () => {
 
    it('the parentheses of a list item are removed also around other marks, never in the HTML of an image', () => {
       expect(renderNoteMarkdown('- item (a **bold** detail) end', '')).toContain('<li>itemend</li>');
-      expect(renderNoteMarkdown('- ![logo (small)](https://example.com/a_(1).png)', '')).toContain('<img src="https://example.com/a_(1).png" alt="logo (small)">');
+      expect(renderNoteMarkdown('- ![logo (small)](data:image/png;base64,AAAA)', '')).toContain('<img src="data:image/png;base64,AAAA" alt="logo (small)">');
+   });
+
+   it('an image that is not embedded is shown as its text, never loaded', () => {
+      for (const src of ['https://example.com/a.png', '//example.com/share/a.png', 'file:///a.png', 'a.png', 'DATA:text/html,a']) {
+         for (const search of ['', 'logo']) {
+            const element = document.createElement('div');
+            element.innerHTML = renderNoteMarkdown(`![my logo](${src})\n\n![my logo][ref]\n\n[ref]: ${src}`, search);
+            expect(element.querySelector('img'), src).toBeNull();
+            expect(element.textContent).toContain('my logo');
+         }
+      }
+      expect(renderNoteMarkdown('![](https://example.com/a.png)', '')).toContain('https://example.com/a.png');
    });
 
    it.each([
