@@ -20,6 +20,11 @@ export function sanitizeSvgBase64 (base64: string): string {
    return Buffer.from(sanitizeSvg(svg), 'utf-8').toString('base64');
 }
 
+const htmlEntities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' };
+
+/** A text to put in HTML as it is */
+export const escapeHtml = (text: string): string => text.replace(/[&<>"']/g, c => htmlEntities[c]);
+
 /** HTML without scripts or event handlers; links may keep `target` */
 export function sanitizeHtml (html: string): string {
    return DOMPurify.sanitize(html ?? '', { ADD_ATTR: ['target'] });

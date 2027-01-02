@@ -1,6 +1,7 @@
 import { formatDateTime, isValidDateTime } from 'common/libs/dates';
 
 import { i18n } from '@/i18n';
+import { escapeHtml } from '@/libs/sanitize';
 
 export function useFilters () {
    const cutText = (string: string, length: number, escape?: boolean) => {
@@ -32,11 +33,11 @@ export function useFilters () {
 
    const parseKeys = (keys: Record<number, string>[]) => {
       const isMacOS = process.platform === 'darwin';
-      // dir="ltr": key combinations keep their order in right-to-left languages
+      // Shortcuts can come from an imported file: their keys are escaped. dir="ltr": key combinations keep their order in right-to-left languages
       return `<span dir="ltr">${(keys as string[]).map(k => (
          k.split('+')
             .map(sk => (
-               `<code class="text-bold">${sk}</code>`
+               `<code class="text-bold">${escapeHtml(sk)}</code>`
             )))
          .join('+')
          .replaceAll('CommandOrControl', isMacOS ? 'Command' : 'Control')

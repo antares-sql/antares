@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 
 import { noteTitle, queryTargetTab, renderNoteMarkdown } from '@/libs/notes';
@@ -43,6 +44,25 @@ describe('notes', () => {
       const html = renderNoteMarkdown('use <b> tags', 'TAGS');
       expect(html).toContain('&lt;b&gt;');
       expect(html).toContain('<span class="text-primary text-bold">tags</span>');
+   });
+
+   it('the parentheses of a list item are removed also around other marks, never in the HTML of an image', () => {
+      expect(renderNoteMarkdown('- item (a **bold** detail) end', '')).toContain('<li>itemend</li>');
+      expect(renderNoteMarkdown('- ![logo (small)](https://example.com/a_(1).png)', '')).toContain('<img src="https://example.com/a_(1).png" alt="logo (small)">');
+   });
+
+   it.each([
+      ['alternative text', '- ![(](x) y) ![a](/onerror=alert&#40;1&#41;//)'],
+      ['title', '- ![a](x "(") b) ![c](/onerror=alert&#40;1&#41;//)'],
+      ['html', '<img src=x onerror=alert(1)>'],
+      ['nested list', '- a\n  - ![(](x) y) ![a](/onerror=alert&#40;1&#41;//)']
+   ])('a note of an imported file never runs code: %s', (_, text) => {
+      for (const search of ['', 'a', 'x', '(']) {
+         const element = document.createElement('div');
+         element.innerHTML = renderNoteMarkdown(text, search);
+         const attributes = [...element.querySelectorAll('*')].flatMap(({ attributes }) => [...attributes].map(({ name }) => name));
+         expect(attributes.filter(name => name.startsWith('on'))).toEqual([]);
+      }
    });
 });
 

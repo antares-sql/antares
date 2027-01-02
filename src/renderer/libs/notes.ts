@@ -1,5 +1,6 @@
 import { Marked } from 'marked';
 
+import { sanitizeHtml } from '@/libs/sanitize';
 import type { ConnectionNote } from '@/stores/scratchpad';
 
 /** Titles the note modals give to notes saved without one ("NOTE: <uid>", "QUERY: <uid>"...) */
@@ -19,11 +20,14 @@ export const noteTitle = (note: ConnectionNote): string => {
    return firstLine.replace(lineMarks, '').replace(inlineMarks, '').trim() || firstLine;
 };
 
+/** What's in parentheses in the text of some HTML: never in its tags, or an attribute could end elsewhere and become code */
+const parenthesesOrTag = /<[^>]*>| *\((?:<[^>]*>|[^<)])*\) */g;
+
 // Links are shown without a target, list items without what's in parentheses (as the notes always did)
 const marked = new Marked({
    renderer: {
       listitem ({ tokens }) {
-         return `<li>${this.parser.parse(tokens).replace(/ *\([^)]*\) */g, '')}</li>`;
+         return `<li>${this.parser.parse(tokens).replace(parenthesesOrTag, match => match.startsWith('<') ? match : '')}</li>`;
       },
       link ({ tokens }) {
          return `<a>${this.parser.parseInline(tokens)}</a>`;
@@ -31,7 +35,7 @@ const marked = new Marked({
    }
 });
 
-/** A note (or TODO) as HTML: its markdown with HTML tags escaped and the search term highlighted */
+/** A note (or TODO) as HTML: its markdown with HTML tags escaped and the search term highlighted. It can come from an imported file */
 export const renderNoteMarkdown = (text: string, searchTerm: string): string => {
    let escaped = text.replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
@@ -40,7 +44,7 @@ export const renderNoteMarkdown = (text: string, searchTerm: string): string => 
       escaped = escaped.replace(regexp, '<span class="text-primary text-bold">$1</span>');
    }
 
-   return marked.parse(escaped, { async: false }) as string;
+   return sanitizeHtml(marked.parse(escaped, { async: false }) as string);
 };
 
 /**
