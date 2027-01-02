@@ -13,7 +13,7 @@ import { startsTransaction, withRollbackNote } from '../db/core/scriptTransactio
 import { maskSecrets } from '../db/core/users';
 import { ModuleHeader, moduleHeader, viewBody, viewHeader, withLineFeeds } from '../db/engines/sqlserver/moduleText';
 import { SQLServerConnections, SQLServerParams } from '../db/engines/sqlserver/SQLServerConnections';
-import { SQLServerDdl } from '../db/engines/sqlserver/SQLServerDdl';
+import { SQLServerDdl, ViewIndex } from '../db/engines/sqlserver/SQLServerDdl';
 import { SQLServerDialect } from '../db/engines/sqlserver/SQLServerDialect';
 import { ConfigurationRow, mapSqlServerConfigurations, moduleBody, parseVersion, referentialAction, sqlServerErrorHints, typeLength, unwrapDefault } from '../db/engines/sqlserver/SQLServerParsers';
 import { databasePrivileges, DatabaseUsers, SQLServerUsers } from '../db/engines/sqlserver/SQLServerUsers';
@@ -735,10 +735,50 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
       return await this._runModule(this._ddl.createView(params));
    }
 
+   /** Indexes of a view with all their options, the clustered one first */
+   private async _viewIndexes (schema: string, view: string) {
+      const columns = (condition: string, order: string, suffix = '') => `(
+         SELECT STRING_AGG(CONVERT(nvarchar(max), QUOTENAME(c.name))${suffix}, ', ') WITHIN GROUP (ORDER BY ic.${order})
+         FROM sys.index_columns ic JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+         WHERE ic.object_id = i.object_id AND ic.index_id = i.index_id AND ${condition})`;
+
+      const compression = (expression: string) => `(
+         SELECT ${expression} FROM sys.partitions p
+         WHERE p.object_id = i.object_id AND p.index_id = i.index_id AND p.data_compression_desc NOT IN ('NONE', 'COLUMNSTORE'))`;
+
+      const { rows } = await this.raw<antares.QueryResult<ViewIndex>>(`
+         SELECT i.*, i.type_desc AS kind, s.no_recompute, d.name AS space,
+            ${columns('ic.key_ordinal > 0', 'key_ordinal', ' + CASE ic.is_descending_key WHEN 1 THEN \' DESC\' ELSE \'\' END')} AS keys,
+            ${columns('ic.is_included_column = 1', 'index_column_id')} AS included,
+            (SELECT c.name FROM sys.index_columns ic JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+               WHERE ic.object_id = i.object_id AND ic.index_id = i.index_id AND ic.partition_ordinal = 1) AS partition_column,
+            CASE d.type WHEN 'PS' THEN ${compression('STRING_AGG(CONCAT(CONVERT(nvarchar(max), \'DATA_COMPRESSION = \'), p.data_compression_desc, \' ON PARTITIONS (\', p.partition_number, \')\'), \', \')')}
+               ELSE ${compression('MAX(\'DATA_COMPRESSION = \' + p.data_compression_desc)')} END AS compression,
+            (SELECT CAST(e.value AS nvarchar(max)) FROM sys.extended_properties e
+               WHERE e.class = 7 AND e.major_id = i.object_id AND e.minor_id = i.index_id AND e.name = N'MS_Description') AS comment
+         FROM sys.indexes i
+         LEFT JOIN sys.stats s ON s.object_id = i.object_id AND s.stats_id = i.index_id
+         LEFT JOIN sys.data_spaces d ON d.data_space_id = i.data_space_id
+         WHERE i.object_id = ${this._objectId(schema, view)} AND i.type > 0 AND i.is_hypothetical = 0
+         ORDER BY i.index_id
+      `);
+      return rows;
+   }
+
    async alterView ({ view }: { view: antares.AlterViewParams }) {
-      const definition = await this._moduleDefinition(view.schema, view.oldName || view.name);
-      return await this._alterModule(view.oldName, view.name,
-         orAlter => this._ddl.changeView(definition, view, orAlter) ?? this._ddl.createView(view, orAlter),
+      const { schema, name } = view;
+      const oldName = view.oldName || name;
+      const definition = await this._moduleDefinition(schema, oldName);
+      const create = (orAlter: boolean) => this._ddl.changeView(definition, view, orAlter) ?? this._ddl.createView(view, orAlter);
+
+      const indexes = await this._viewIndexes(schema, oldName);
+      if (indexes.length) {
+         const isRenamed = oldName !== name;
+         return await this._runModule(this._ddl.alterIndexedView({ schema, name, sql: create(!isRenamed), ...(isRenamed ? { oldName } : {}), indexes }));
+      }
+
+      return await this._alterModule(view.oldName, name,
+         create,
          () => this._ddl.dropView({ schema: view.schema, view: view.oldName }));
    }
 

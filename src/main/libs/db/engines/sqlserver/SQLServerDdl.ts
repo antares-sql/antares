@@ -20,6 +20,32 @@ const COLLATABLE = ['CHAR', 'VARCHAR', 'NCHAR', 'NVARCHAR', 'VARCHAR(MAX)', 'NVA
  * Builds T-SQL DDL statements. Pure: returns SQL, never executes it.
  * Statements are joined in one batch: they run in order and stop at the first error.
  */
+/* eslint-disable camelcase */
+export interface ViewIndex {
+   name: string;
+   kind: string;
+   is_unique: boolean;
+   is_disabled: boolean;
+   is_padded: boolean;
+   fill_factor: number;
+   ignore_dup_key: boolean;
+   allow_row_locks: boolean;
+   allow_page_locks: boolean;
+   no_recompute: boolean;
+   /** Only since SQL Server 2019 */
+   optimize_for_sequential_key?: boolean;
+   /** Quoted columns, as in SQL */
+   keys: string | null;
+   included: string | null;
+   /** DATA_COMPRESSION options */
+   compression: string | null;
+   /** Filegroup or partition scheme */
+   space: string | null;
+   partition_column: string | null;
+   comment: string | null;
+}
+/* eslint-enable camelcase */
+
 export class SQLServerDdl extends DdlGenerator {
    private readonly _dialect = new SQLServerDialect();
 
@@ -390,6 +416,62 @@ export class SQLServerDdl extends DdlGenerator {
       const text = withLineFeeds(definition ?? '');
       const header = viewHeader(text);
       return header && changeView(text, header, { orAlter, name: this._ref(params.schema, params.name), sql: params.sql.trim() });
+   }
+
+   /** An index of a view, with the options that are not the default ones */
+   private _viewIndex (ref: string, index: ViewIndex): string[] {
+      const name = this._q(index.name);
+      const isColumnstore = index.kind.includes('COLUMNSTORE');
+      const options = [
+         index.is_padded && 'PAD_INDEX = ON',
+         index.fill_factor && `FILLFACTOR = ${index.fill_factor}`,
+         index.ignore_dup_key && 'IGNORE_DUP_KEY = ON',
+         index.no_recompute && 'STATISTICS_NORECOMPUTE = ON',
+         !isColumnstore && !index.allow_row_locks && 'ALLOW_ROW_LOCKS = OFF',
+         !isColumnstore && !index.allow_page_locks && 'ALLOW_PAGE_LOCKS = OFF',
+         index.optimize_for_sequential_key && 'OPTIMIZE_FOR_SEQUENTIAL_KEY = ON',
+         index.compression
+      ].filter(Boolean);
+      const columns = isColumnstore ? `(${index.included})` : `(${index.keys})${index.included ? ` INCLUDE (${index.included})` : ''}`;
+      const space = index.space ? ` ON ${this._q(index.space)}${index.partition_column ? `(${this._q(index.partition_column)})` : ''}` : '';
+      return [
+         `CREATE${index.is_unique ? ' UNIQUE' : ''} ${index.kind} INDEX ${name} ON ${ref} ${columns}${options.length ? ` WITH (${options.join(', ')})` : ''}${space}`,
+         ...(index.is_disabled ? [`ALTER INDEX ${name} ON ${ref} DISABLE`] : [])
+      ];
+   }
+
+   /**
+    * SQL Server drops the indexes of a view at every change of it: they are created again with it, or nothing changes.
+    * `sql` is CREATE OR ALTER VIEW, `oldName` the view to drop if this one takes its place.
+    */
+   alterIndexedView (params: { schema: string; name: string; sql: string; oldName?: string; indexes: ViewIndex[] }): string {
+      const { schema, name, sql, oldName, indexes } = params;
+      // Each one in its own EXEC: a CREATE VIEW must be alone in its batch, and the errors go to the CATCH
+      const execute = (statement: string) => `EXEC (${this._str(statement)});`;
+      // All are created before, as nothing can be when the clustered one is disabled
+      const statements = indexes.map(index => ({ index, sql: this._viewIndex(this._ref(schema, name), index) }));
+      const describe = (index: ViewIndex) => index.comment === null
+         ? []
+         : [`EXEC sys.sp_addextendedproperty N'MS_Description', ${this._str(index.comment)}, 'SCHEMA', ${this._str(schema)}, 'VIEW', ${this._str(name)}, 'INDEX', ${this._str(index.name)};`];
+
+      return [
+         'DECLARE @index NVARCHAR(128), @message NVARCHAR(2048);',
+         'BEGIN TRY',
+         'BEGIN TRANSACTION;',
+         execute(sql),
+         ...statements.flatMap(({ index, sql: [create] }) => [`SET @index = ${this._str(index.name)};`, execute(create), ...describe(index)]),
+         ...statements.flatMap(({ index, sql: [, ...disable] }) => disable.flatMap(statement => [`SET @index = ${this._str(index.name)};`, execute(statement)])),
+         'SET @index = NULL;',
+         ...(oldName ? [execute(this.dropView({ schema, view: oldName }))] : []),
+         'COMMIT;',
+         'END TRY',
+         'BEGIN CATCH',
+         'IF @@TRANCOUNT > 0 ROLLBACK;',
+         'IF @index IS NULL THROW;',
+         'SET @message = LEFT(CONCAT(N\'The view has not been changed, as its index \', @index, N\' can\'\'t be created again: \', ERROR_MESSAGE()), 2048);',
+         'THROW 50000, @message, 1;',
+         'END CATCH'
+      ].join('\n');
    }
 
    /** The definition of a trigger with the changes of the user. null if its text can't be read */
