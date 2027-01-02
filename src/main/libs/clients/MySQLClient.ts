@@ -966,7 +966,8 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
       return results.rows.map(async row => {
          const sql = `SELECT * 
             FROM information_schema.parameters 
-            WHERE SPECIFIC_NAME = ${this._str(routine)}
+            WHERE ROUTINE_TYPE = 'PROCEDURE'
+            AND SPECIFIC_NAME = ${this._str(routine)}
             AND SPECIFIC_SCHEMA = ${this._str(schema)}
             ORDER BY ORDINAL_POSITION
          `;
@@ -1048,7 +1049,8 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
       return results.rows.map(async row => {
          const sql = `SELECT * 
             FROM information_schema.parameters 
-            WHERE SPECIFIC_NAME = ${this._str(func)}
+            WHERE ROUTINE_TYPE = 'FUNCTION'
+            AND SPECIFIC_NAME = ${this._str(func)}
             AND SPECIFIC_SCHEMA = ${this._str(schema)}
             ORDER BY ORDINAL_POSITION
          `;

@@ -3719,7 +3719,7 @@
           }
         },
         {
-          "sql": "SELECT * FROM information_schema.parameters WHERE SPECIFIC_NAME = 'get_product' AND SPECIFIC_SCHEMA = 'antares_fixtures' ORDER BY ORDINAL_POSITION",
+          "sql": "SELECT * FROM information_schema.parameters WHERE ROUTINE_TYPE = 'PROCEDURE' AND SPECIFIC_NAME = 'get_product' AND SPECIFIC_SCHEMA = 'antares_fixtures' ORDER BY ORDINAL_POSITION",
           "result": {
             "duration": 2,
             "rows": [
@@ -4063,7 +4063,7 @@
           }
         },
         {
-          "sql": "SELECT * FROM information_schema.parameters WHERE SPECIFIC_NAME = 'product_price' AND SPECIFIC_SCHEMA = 'antares_fixtures' ORDER BY ORDINAL_POSITION",
+          "sql": "SELECT * FROM information_schema.parameters WHERE ROUTINE_TYPE = 'FUNCTION' AND SPECIFIC_NAME = 'product_price' AND SPECIFIC_SCHEMA = 'antares_fixtures' ORDER BY ORDINAL_POSITION",
           "result": {
             "duration": 2,
             "rows": [
