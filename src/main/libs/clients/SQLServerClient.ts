@@ -736,7 +736,7 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
    }
 
    /** Indexes of a view with all their options, the clustered one first */
-   private async _viewIndexes (schema: string, view: string) {
+   async getViewIndexes ({ schema, view }: { schema: string; view: string }) {
       const columns = (condition: string, order: string, suffix = '') => `(
          SELECT STRING_AGG(CONVERT(nvarchar(max), QUOTENAME(c.name))${suffix}, ', ') WITHIN GROUP (ORDER BY ic.${order})
          FROM sys.index_columns ic JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
@@ -771,7 +771,7 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
       const definition = await this._moduleDefinition(schema, oldName);
       const create = (orAlter: boolean) => this._ddl.changeView(definition, view, orAlter) ?? this._ddl.createView(view, orAlter);
 
-      const indexes = await this._viewIndexes(schema, oldName);
+      const indexes = await this.getViewIndexes({ schema, view: oldName });
       if (indexes.length) {
          const isRenamed = oldName !== name;
          return await this._runModule(this._ddl.alterIndexedView({ schema, name, sql: create(!isRenamed), ...(isRenamed ? { oldName } : {}), indexes }));

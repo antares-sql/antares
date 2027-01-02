@@ -419,8 +419,7 @@ export class SQLServerDdl extends DdlGenerator {
    }
 
    /** An index of a view, with the options that are not the default ones */
-   private _viewIndex (ref: string, index: ViewIndex): string[] {
-      const name = this._q(index.name);
+   private _viewIndex (ref: string, index: ViewIndex): string {
       const isColumnstore = index.kind.includes('COLUMNSTORE');
       const options = [
          index.is_padded && 'PAD_INDEX = ON',
@@ -434,9 +433,30 @@ export class SQLServerDdl extends DdlGenerator {
       ].filter(Boolean);
       const columns = isColumnstore ? `(${index.included})` : `(${index.keys})${index.included ? ` INCLUDE (${index.included})` : ''}`;
       const space = index.space ? ` ON ${this._q(index.space)}${index.partition_column ? `(${this._q(index.partition_column)})` : ''}` : '';
+      return `CREATE${index.is_unique ? ' UNIQUE' : ''} ${index.kind} INDEX ${this._q(index.name)} ON ${ref} ${columns}${options.length ? ` WITH (${options.join(', ')})` : ''}${space}`;
+   }
+
+   /**
+    * Statements of the indexes of a view, each with the name of its index. With `isPortable` they leave out what another
+    * server or database may not have: filegroup, partitions and options of the last versions.
+    */
+   createViewIndexes ({ schema, name, indexes, isPortable }: { schema: string; name: string; indexes: ViewIndex[]; isPortable?: boolean }): { index: string; sql: string }[] {
+      const ref = this._ref(schema, name);
+      const portable = (index: ViewIndex): ViewIndex => ({
+         ...index, space: null, compression: index.partition_column ? null : index.compression, optimize_for_sequential_key: false
+      });
       return [
-         `CREATE${index.is_unique ? ' UNIQUE' : ''} ${index.kind} INDEX ${name} ON ${ref} ${columns}${options.length ? ` WITH (${options.join(', ')})` : ''}${space}`,
-         ...(index.is_disabled ? [`ALTER INDEX ${name} ON ${ref} DISABLE`] : [])
+         ...indexes.flatMap(index => [
+            { index: index.name, sql: this._viewIndex(ref, isPortable ? portable(index) : index) },
+            ...(index.comment === null
+               ? []
+               : [{
+                  index: index.name,
+                  sql: `EXEC sys.sp_addextendedproperty N'MS_Description', ${this._str(index.comment)}, 'SCHEMA', ${this._str(schema)}, 'VIEW', ${this._str(name)}, 'INDEX', ${this._str(index.name)}`
+               }])
+         ]),
+         // At the end, as no index can be created when the clustered one is disabled
+         ...indexes.filter(index => index.is_disabled).map(index => ({ index: index.name, sql: `ALTER INDEX ${this._q(index.name)} ON ${ref} DISABLE` }))
       ];
    }
 
@@ -448,19 +468,12 @@ export class SQLServerDdl extends DdlGenerator {
       const { schema, name, sql, oldName, indexes } = params;
       // Each one in its own EXEC: a CREATE VIEW must be alone in its batch, and the errors go to the CATCH
       const execute = (statement: string) => `EXEC (${this._str(statement)});`;
-      // All are created before, as nothing can be when the clustered one is disabled
-      const statements = indexes.map(index => ({ index, sql: this._viewIndex(this._ref(schema, name), index) }));
-      const describe = (index: ViewIndex) => index.comment === null
-         ? []
-         : [`EXEC sys.sp_addextendedproperty N'MS_Description', ${this._str(index.comment)}, 'SCHEMA', ${this._str(schema)}, 'VIEW', ${this._str(name)}, 'INDEX', ${this._str(index.name)};`];
-
       return [
          'DECLARE @index NVARCHAR(128), @message NVARCHAR(2048);',
          'BEGIN TRY',
          'BEGIN TRANSACTION;',
          execute(sql),
-         ...statements.flatMap(({ index, sql: [create] }) => [`SET @index = ${this._str(index.name)};`, execute(create), ...describe(index)]),
-         ...statements.flatMap(({ index, sql: [, ...disable] }) => disable.flatMap(statement => [`SET @index = ${this._str(index.name)};`, execute(statement)])),
+         ...this.createViewIndexes({ schema, name, indexes }).flatMap(({ index, sql: statement }) => [`SET @index = ${this._str(index)};`, execute(statement)]),
          'SET @index = NULL;',
          ...(oldName ? [execute(this.dropView({ schema, view: oldName }))] : []),
          'COMMIT;',

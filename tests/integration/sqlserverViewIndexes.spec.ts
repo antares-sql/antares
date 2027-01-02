@@ -1,8 +1,19 @@
 /** SQL Server drops the indexes of a view whenever it changes: saving it creates them again, or changes nothing */
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { getEngine } from '../helpers/loadedEngines';
+import { copy } from './helpers/copy';
 import { getTestEngines } from './helpers/engines';
 import { openPlace, Place } from './helpers/places';
+
+interface IndexRow {
+   name: string;
+   space: string;
+   compression: string;
+}
 
 const SCHEMA = 'it_view_indexes';
 const QUERY = `SELECT id, n, t, d FROM ${SCHEMA}.t`;
@@ -13,7 +24,7 @@ for (const engine of getTestEngines().filter(({ name }) => name === 'mssql')) {
       const run = async (sql: string) => (await place.client.raw(sql, { split: false })).rows;
       const save = async (changes: object = {}) => place.client.alterView({ view: { ...await place.client.getViewInformations({ schema: SCHEMA, view: 'v' }), ...changes, schema: SCHEMA, oldName: 'v' } });
       const exists = async (name: string) => (await run(`SELECT OBJECT_ID('${SCHEMA}.${name}') AS id`))[0].id !== null;
-      const indexes = (view = 'v') => run(`
+      const indexes = (view = 'v', schema = SCHEMA): Promise<IndexRow[]> => run(`
          SELECT i.name, i.type_desc, CAST(i.is_unique AS INT) AS is_unique, CAST(i.is_disabled AS INT) AS is_disabled, CAST(i.is_padded AS INT) AS is_padded, i.fill_factor,
             CAST(i.ignore_dup_key AS INT) AS ignore_dup_key, CAST(i.allow_row_locks AS INT) AS row_locks, CAST(i.allow_page_locks AS INT) AS page_locks, CAST(s.no_recompute AS INT) AS no_recompute,
             (SELECT STRING_AGG(CONCAT(c.name, ':', ic.key_ordinal, ':', ic.is_descending_key, ':', ic.is_included_column), ',') WITHIN GROUP (ORDER BY ic.index_column_id)
@@ -21,7 +32,9 @@ for (const engine of getTestEngines().filter(({ name }) => name === 'mssql')) {
             (SELECT STRING_AGG(CONCAT(p.partition_number, p.data_compression_desc), ',') WITHIN GROUP (ORDER BY p.partition_number) FROM sys.partitions p WHERE p.object_id = i.object_id AND p.index_id = i.index_id) AS compression,
             (SELECT name FROM sys.data_spaces d WHERE d.data_space_id = i.data_space_id) AS space,
             (SELECT CAST(value AS NVARCHAR(99)) FROM sys.extended_properties e WHERE e.class = 7 AND e.major_id = i.object_id AND e.minor_id = i.index_id) AS comment
-         FROM sys.indexes i LEFT JOIN sys.stats s ON s.object_id = i.object_id AND s.stats_id = i.index_id WHERE i.object_id = OBJECT_ID('${SCHEMA}.${view}') ORDER BY i.index_id`);
+         FROM sys.indexes i LEFT JOIN sys.stats s ON s.object_id = i.object_id AND s.stats_id = i.index_id WHERE i.object_id = OBJECT_ID('${schema}.${view}') ORDER BY i.index_id`);
+      /** Partitions and filegroups are of the database: the indexes of the tables leave them out too */
+      const withoutSpaces = (rows: IndexRow[]) => rows.map(row => row.name === 'ix_part' ? { ...row, space: 'PRIMARY', compression: '1NONE' } : row);
       const dropPartitions = async () => {
          await run('IF EXISTS (SELECT 1 FROM sys.partition_schemes WHERE name = \'it_ps\') DROP PARTITION SCHEME it_ps');
          await run('IF EXISTS (SELECT 1 FROM sys.partition_functions WHERE name = \'it_pf\') DROP PARTITION FUNCTION it_pf');
@@ -67,6 +80,37 @@ for (const engine of getTestEngines().filter(({ name }) => name === 'mssql')) {
          await save({ name: 'w]x' });
          expect(await indexes('[w]]x]')).toEqual(before);
          expect(await exists('v')).toBe(false);
+      });
+
+      it('are in a copy', async () => {
+         const target = await openPlace(engine, 'it_view_indexes_dst');
+         try {
+            await target.reset();
+            const warnings = [{ code: 'schemaInCode', name: 'v', schema: SCHEMA }];
+            expect(await copy(place, target)).toEqual({ type: 'end', error: undefined, warnings });
+            expect(await indexes('v', target.schema)).toEqual(withoutSpaces(await indexes()));
+         }
+         finally {
+            await target.close();
+         }
+      });
+
+      it('are in a dump, also of a view without them', async () => {
+         const before = await indexes();
+         await run(`CREATE VIEW ${SCHEMA}.[w]]x] AS SELECT 1 AS a`);
+         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'antares-indexes-'));
+         try {
+            const outputFile = path.join(dir, 'dump.sql');
+            const options = { schema: SCHEMA, outputFile, outputFormat: 'sql', includes: { views: true }, sqlInsertAfter: 250, sqlInsertDivider: 'bytes' };
+            await (await getEngine(engine.name).createExporter(place.client, [], options as never)).run();
+            const dump = fs.readFileSync(outputFile, 'utf8');
+            await place.client.raw(dump);
+            expect(await indexes()).toEqual(withoutSpaces(before));
+            expect(await indexes('[w]]x]')).toEqual([]);
+         }
+         finally {
+            await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 10 });
+         }
       });
 
       it.each([

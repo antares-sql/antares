@@ -398,9 +398,9 @@ export default class SQLServerExporter extends SqlExporter {
    /**
     * Modules of the schema: OBJECT_DEFINITION gives the CREATE statement as it was written. With another target schema
     * only its header changes, not the names in the body. The ones without a text (encrypted, of an assembly, or that this user
-    * can't read) are told: a comment in their place, a warning in a copy
+    * can't read) are told: a comment in their place, a warning in a copy. `after` has what follows a module, by name
     */
-   private async _modules (types: string[], drop: string) {
+   private async _modules (types: string[], drop: string, after = new Map<string, string>()) {
       const { rows } = await this._client.raw<antares.QueryResult<{ name: string; definition: string | null; parent: string | null }>>(`
          SELECT o.name, OBJECT_NAME(NULLIF(o.parent_object_id, 0)) AS parent, OBJECT_DEFINITION(o.object_id) AS definition
          FROM sys.objects o
@@ -424,7 +424,7 @@ export default class SQLServerExporter extends SqlExporter {
             if (isMoved && this._namesSource(row.definition)) this._options.copy?.onWarning({ code: 'schemaInCode', name: row.name, schema: this.schemaName });
             return row;
          })
-         .map(row => `DROP ${drop} IF EXISTS ${this.qualified(row.name)};\nGO\n${row.definition.trim()}\nGO\n`);
+         .map(row => `DROP ${drop} IF EXISTS ${this.qualified(row.name)};\nGO\n${row.definition.trim()}\nGO\n${after.get(row.name) ?? ''}`);
       return [...skipped, ...modules].join('\n');
    }
 
@@ -439,7 +439,18 @@ export default class SQLServerExporter extends SqlExporter {
    }
 
    async getViews () {
-      return this._modules(['V'], 'VIEW');
+      const { rows } = await this._client.raw<antares.QueryResult<{ name: string }>>(`
+         SELECT v.name FROM sys.views v
+         WHERE v.schema_id = SCHEMA_ID(${this.quoteString(this.schemaName)}) AND EXISTS (SELECT 1 FROM sys.indexes i WHERE i.object_id = v.object_id AND i.type > 0)
+      `);
+      const indexes = new Map<string, string>();
+      for (const { name } of rows) {
+         const statements = this._ddl.createViewIndexes({
+            schema: this.targetSchema, name, indexes: await this._client.getViewIndexes({ schema: this.schemaName, view: name }), isPortable: true
+         });
+         indexes.set(name, statements.map(({ sql: statement }) => `${statement};\nGO\n`).join(''));
+      }
+      return this._modules(['V'], 'VIEW', indexes);
    }
 
    async getTriggers () {
