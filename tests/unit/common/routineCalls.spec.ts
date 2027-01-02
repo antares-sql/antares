@@ -46,6 +46,11 @@ describe('buildRoutineArguments', () => {
       expect(buildRoutineArguments('duckdb', params, ['1', undefined, '7'])).toEqual(['1', '"c d" := 7']);
    });
 
+   it('quotes the names with uppercase letters, that PostgreSQL would make lowercase', () => {
+      const withDefaults = [{ name: 'a', type: 'INTEGER', default: '1' }, { name: 'maxRows', type: 'INTEGER', default: '2' }];
+      expect(buildRoutineArguments('pg', withDefaults, [undefined, '7'])).toEqual(['"maxRows" := 7']);
+   });
+
    it('keeps the position of the others when one without a default is missing', () => {
       expect(buildRoutineArguments('pg', [{ name: 'a', type: 'INTEGER' }, { name: 'b', type: 'INTEGER' }], [undefined, '2'])).toEqual(['NULL', '2']);
    });

@@ -345,3 +345,21 @@ describe.each(alterEngines)('%s foreign keys on several columns', (engine, creat
          expect(alter({ [kind]: [row('Shop', 'Id', 'other')] })).toContain(`REFERENCES ${q('other')}.${q('p')} (${q('Id')})`);
    });
 });
+
+describe('PostgreSQL routine parameters', () => {
+   const params = (...parameters: Record<string, string>[]) => ({
+      schema: 'public', name: 'p', language: 'sql', security: 'INVOKER', sql: '$$$$', returns: 'integer', parameters
+   }) as never;
+
+   it('writes their default value, except for the OUT ones and the empty ones', () => {
+      const ddl = new PostgreSQLDdl();
+      const routine = params(
+         { context: 'OUT', name: 'r', type: 'INTEGER', default: '1' },
+         { context: 'IN', name: 'a', type: 'INTEGER', default: ' ' },
+         { context: 'INOUT', name: 'b', type: 'TEXT', default: '\'x, y\'::text' }
+      );
+      const expected = '(OUT r INTEGER,IN a INTEGER,INOUT b TEXT DEFAULT \'x, y\'::text)';
+      expect(ddl.createRoutine(routine)).toContain(expected);
+      expect(ddl.createFunction(routine)).toContain(expected);
+   });
+});

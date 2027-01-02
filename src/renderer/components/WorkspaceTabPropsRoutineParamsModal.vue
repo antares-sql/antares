@@ -73,7 +73,7 @@
                            <div class="tile-title">
                               {{ param.name }}
                            </div>
-                           <small class="tile-subtitle text-gray">{{ param.type }}{{ param.length ? `(${param.length})` : '' }} · {{ param.context }}</small>
+                           <small class="tile-subtitle text-gray">{{ param.type }}{{ param.length ? `(${param.length})` : '' }} · {{ param.context }}{{ param.default && param.context !== 'OUT' ? ` = ${param.default}` : '' }}</small>
                         </div>
                         <div class="tile-action">
                            <button
@@ -138,6 +138,21 @@
                            v-model="selectedParamObj.length"
                            class="form-input"
                            type="text"
+                        >
+                     </div>
+                  </div>
+                  <div v-if="customizations.parametersDefault" class="form-group">
+                     <label class="form-label col-3">
+                        {{ t('database.default') }}
+                     </label>
+                     <div class="column">
+                        <input
+                           v-model="selectedParamObj.default"
+                           class="form-input"
+                           type="text"
+                           spellcheck="false"
+                           :placeholder="t('database.noDefault')"
+                           :disabled="selectedParamObj.context === 'OUT'"
                         >
                      </div>
                   </div>
@@ -226,7 +241,8 @@ const customizations = computed(() => {
 });
 
 const confirmParametersChange = () => {
-   emit('parameters-update', parametersProxy.value);
+   // Without a value there is no default: an empty one would make the argument look optional when the routine is run
+   emit('parameters-update', parametersProxy.value.map(param => ({ ...param, default: param.default?.trim() || undefined })));
 };
 
 const selectParameter = (event: MouseEvent, uid: string) => {

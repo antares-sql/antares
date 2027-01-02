@@ -125,6 +125,7 @@ export const defaults: Customizations = {
    triggerFunctionSql: null,
    triggerFunctionlanguages: null,
    parametersLength: false,
+   parametersDefault: false,
    languages: null,
    readOnlyMode: false,
    connectionString: false,

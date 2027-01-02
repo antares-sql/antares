@@ -414,10 +414,16 @@ export class PostgreSQLDdl extends DdlGenerator {
       return sql;
    }
 
+   private _parameterSql ({ context, name, type, default: defaultValue }: antares.FunctionParam): string {
+      // An OUT parameter can't have a default value
+      const defaultSql = defaultValue?.trim() && context !== 'OUT' ? ` DEFAULT ${defaultValue.trim()}` : '';
+      return `${context} ${name || ''} ${type}${defaultSql}`;
+   }
+
    createRoutine (routine: antares.CreateRoutineParams): string {
       const parameters = 'parameters' in routine
          ? routine.parameters.reduce((acc, curr) => {
-            acc.push(`${curr.context} ${curr.name} ${curr.type}`);
+            acc.push(this._parameterSql(curr));
             return acc;
          }, []).join(',')
          : '';
@@ -438,7 +444,7 @@ export class PostgreSQLDdl extends DdlGenerator {
    createFunction (func: antares.CreateFunctionParams): string {
       const parameters = 'parameters' in func
          ? func.parameters.reduce((acc, curr) => {
-            acc.push(`${curr.context} ${curr.name || ''} ${curr.type}`);
+            acc.push(this._parameterSql(curr));
             return acc;
          }, []).join(',')
          : '';

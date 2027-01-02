@@ -131,6 +131,7 @@ export const customizations: Customizations = {
    triggerFunctionSql: '$function$\r\nBEGIN\r\n\r\nEND\r\n$function$',
    triggerFunctionlanguages: ['plpgsql'],
    functionContext: true,
+   parametersDefault: true,
    functionLanguage: true,
    triggerSql: 'EXECUTE PROCEDURE ',
    triggerStatementInCreation: true,

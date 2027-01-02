@@ -44,7 +44,7 @@ export const buildRoutineArguments = (client: ClientCode, parameters: Pick<Funct
          continue;
       }
       const value = formatRoutineArgument(client, type, values[i]);
-      args.push(isByName ? `${/^[a-z_]\w*$/i.test(name) ? name : `"${name}"`} := ${value}` : value);
+      args.push(isByName ? `${/^[a-z_][a-z0-9_]*$/.test(name) ? name : `"${name}"`} := ${value}` : value);
    }
    return args;
 };

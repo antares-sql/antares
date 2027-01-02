@@ -87,7 +87,7 @@ const schemaSql: Partial<Record<EngineName, { schema: string; setup: string[]; t
          `CREATE VIEW ${S}.cheap_products AS SELECT id, name FROM ${S}.products WHERE price < 10`,
          `CREATE MATERIALIZED VIEW ${S}.products_count AS SELECT count(*) AS n FROM ${S}.products`,
          `CREATE FUNCTION ${S}.product_price(p_id integer) RETURNS numeric LANGUAGE plpgsql AS $$ BEGIN RETURN (SELECT price FROM ${S}.products WHERE id = p_id); END $$`,
-         `CREATE PROCEDURE ${S}.touch_product(IN p_id integer, INOUT p_name text) LANGUAGE plpgsql AS $$ BEGIN UPDATE ${S}.products SET created_at = now() WHERE id = p_id; END $$`,
+         `CREATE PROCEDURE ${S}.touch_product(IN p_id integer, INOUT p_name text DEFAULT 'unnamed') LANGUAGE plpgsql AS $$ BEGIN UPDATE ${S}.products SET created_at = now() WHERE id = p_id; END $$`,
          `CREATE FUNCTION ${S}.products_trg_fn() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.price := abs(NEW.price); RETURN NEW; END $$`,
          `CREATE TRIGGER products_bi BEFORE INSERT ON ${S}.products FOR EACH ROW EXECUTE FUNCTION ${S}.products_trg_fn()`
       ],

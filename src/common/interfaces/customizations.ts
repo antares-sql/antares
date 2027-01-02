@@ -260,6 +260,8 @@ export interface Customizations {
    triggerFunctionSql?: string;
    triggerFunctionlanguages?: string[];
    parametersLength?: boolean;
+   /** The parameters of routines and functions can have a default value, edited in the parameters window */
+   parametersDefault?: boolean;
    languages?: string[];
    readOnlyMode?: boolean;
    /** Authentication methods offered by the connection panel (common/libs/connectionAuth.ts), the first is the default */

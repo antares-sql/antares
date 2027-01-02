@@ -257,6 +257,40 @@ for (const engine of getTestEngines()) {
          }
       });
 
+      // #1127: the default values of the parameters were not read, and saving the routine removed them
+      it('keeps the default values of routine parameters when saving them back', async ({ skip }) => {
+         if (engine.name !== 'pg') skip();
+         const common = { schema, oldName: '', definer: '', deterministic: false, dataAccess: '', comment: '' };
+         const parameters = '(a smallint, INOUT b text DEFAULT \'x, \'\'y\'\' = 1\', c integer = 1 + 2, d timestamp DEFAULT now(), e text DEFAULT NULL)';
+         const expected = [undefined, '\'x, \'\'y\'\' = 1\'::text', '(1 + 2)', 'now()', 'NULL::text'];
+         const defaultsOf = (info: { parameters: { default?: string }[] }) => info.parameters.map(param => param.default);
+
+         try {
+            await client.raw(`CREATE PROCEDURE ${qualified('it_proc_def')}${parameters} LANGUAGE plpgsql AS $$ BEGIN b := b || c; END $$`);
+            const proc = await client.getRoutineInformations({ schema, routine: 'it_proc_def' });
+            expect(defaultsOf(proc)).toEqual(expected);
+
+            await client.alterRoutine({ routine: { ...common, ...proc, oldName: 'it_proc_def' } });
+            expect(defaultsOf(await client.getRoutineInformations({ schema, routine: 'it_proc_def' }))).toEqual(expected);
+            const { rows: called } = await client.raw(`CALL ${qualified('it_proc_def')}(1::smallint)`);
+            expect(called).toMatchObject([{ b: 'x, \'y\' = 13' }]);
+
+            // An OUT parameter before the others: the position of the default counts it too
+            await client.raw(`CREATE FUNCTION ${qualified('it_func_def')}(OUT r integer, a integer, b integer DEFAULT 7) LANGUAGE plpgsql AS $$ BEGIN r := a + b; END $$`);
+            const func = await client.getFunctionInformations({ schema, func: 'it_func_def' });
+            expect(defaultsOf(func)).toEqual([undefined, undefined, '7']);
+
+            await client.alterFunction({ func: { ...common, ...func, oldName: 'it_func_def' } });
+            expect(defaultsOf(await client.getFunctionInformations({ schema, func: 'it_func_def' }))).toEqual([undefined, undefined, '7']);
+            const { rows: selected } = await client.raw(`SELECT ${qualified('it_func_def')}(1) AS r`);
+            expect(selected).toMatchObject([{ r: 8 }]);
+         }
+         finally {
+            await dropIfExists(`DROP PROCEDURE IF EXISTS ${qualified('it_proc_def')}`);
+            await dropIfExists(`DROP FUNCTION IF EXISTS ${qualified('it_func_def')}`);
+         }
+      });
+
       // #927: triggers written by hand (lowercase, unquoted table) could not be opened on SQLite
       it('reads a trigger created by a query', async ({ skip }) => {
          if (engine.name !== 'sqlite') skip();

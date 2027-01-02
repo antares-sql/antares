@@ -1287,7 +1287,8 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
             proc.external_language,
             args.parameter_name,
             args.parameter_mode,
-            args.data_type
+            args.data_type,
+            pg_get_function_arg_default(substring(args.specific_name FROM '[0-9]+$')::oid, args.ordinal_position::int) AS parameter_default
          FROM information_schema.routines proc
          LEFT JOIN information_schema.parameters args
             ON proc.specific_schema = args.specific_schema
@@ -1310,7 +1311,8 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
                name: row.parameter_name,
                type: row.data_type ? row.data_type.toUpperCase() : '',
                length: '',
-               context: row.parameter_mode
+               context: row.parameter_mode,
+               default: row.parameter_default ?? undefined
             };
          });
 
@@ -1361,6 +1363,7 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
          parameter_mode: string;
          parameter_name: string;
          data_type: string;
+         parameter_default: string | null;
       }
       /* eslint-enable camelcase */
 
@@ -1387,7 +1390,8 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
             proc.external_language,
             args.parameter_name,
             args.parameter_mode,
-            args.data_type
+            args.data_type,
+            pg_get_function_arg_default(substring(args.specific_name FROM '[0-9]+$')::oid, args.ordinal_position::int) AS parameter_default
          FROM information_schema.routines proc
          LEFT JOIN information_schema.parameters args
             ON proc.specific_schema = args.specific_schema
@@ -1409,7 +1413,8 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
                name: row.parameter_name,
                type: row.data_type.toUpperCase(),
                length: '',
-               context: row.parameter_mode
+               context: row.parameter_mode,
+               default: row.parameter_default ?? undefined
             };
          });
 
