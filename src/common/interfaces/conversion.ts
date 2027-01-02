@@ -115,8 +115,8 @@ export interface ModelTable {
    checks: string[];
    /** Policies limit the rows each user can see or change */
    hasRowSecurity?: boolean;
-   /** Each connection has its own rows, and loses them: the other engines have nothing like it that stays in the schema */
-   isTemporary?: boolean;
+   /** Where its rows are, if not in the database: each connection has its own ones and loses them, or they are in a file of the server */
+   kind?: 'temporary' | 'external';
    /** Partitions whose rows are read with the ones of the table */
    partitions?: string[];
 }
@@ -216,7 +216,7 @@ export type DifferenceCode =
    | 'indexSkipped' | 'indexTooLong' | 'partialIndex' | 'primaryKeySkipped' | 'renamed' | 'nameNotAllowed'
    | 'foreignKeyOutside' | 'foreignKeyCycle' | 'foreignKeyTypes' | 'foreignKeyAction' | 'checkSkipped'
    // Objects
-   | 'objectSkipped' | 'partitionMerged' | 'rowSecurityLost' | 'temporaryTable';
+   | 'objectSkipped' | 'partitionMerged' | 'rowSecurityLost' | 'temporaryTable' | 'externalTable';
 
 export interface Difference {
    code: DifferenceCode;

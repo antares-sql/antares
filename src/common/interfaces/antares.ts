@@ -165,6 +165,8 @@ export interface TableInfos {
    autoIncrement?: boolean;
    /** Of the temporary tables that belong to the schema: each connection sees only its own rows */
    temporary?: TemporaryRows | '';
+   /** File of the server with the rows of an external table */
+   externalFile?: string;
 }
 
 export type TableOptions = Partial<TableInfos>;

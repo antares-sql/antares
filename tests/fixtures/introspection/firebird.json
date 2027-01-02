@@ -1,6 +1,6 @@
 {
   "engine": "firebird",
-  "server": "{\"number\":\"5.0.4\",\"name\":\"Firebird SQL\",\"arch\":\"TCPv4\",\"os\":\"172.18.0.1/56836\"}",
+  "server": "{\"number\":\"5.0.4\",\"name\":\"Firebird SQL\",\"arch\":\"TCPv4\",\"os\":\"172.18.0.1/36372\"}",
   "calls": [
     {
       "method": "getStructure",
@@ -34,11 +34,11 @@
               }
             ],
             "keys": [],
-            "duration": 5
+            "duration": 6
           }
         },
         {
-          "sql": "SELECT rdb$relation_name AS NAME, rdb$format AS FORMAT, rdb$description AS DESCRIPTION, RDB$RELATION_TYPE AS KIND, 'table' AS TYPE FROM RDB$RELATIONS a WHERE COALESCE(RDB$SYSTEM_FLAG, 0) = 0 AND (RDB$RELATION_TYPE IN (0, 4, 5) OR (RDB$RELATION_TYPE IS NULL AND RDB$VIEW_BLR IS NULL))",
+          "sql": "SELECT rdb$relation_name AS NAME, rdb$format AS FORMAT, rdb$description AS DESCRIPTION, RDB$RELATION_TYPE AS KIND, RDB$EXTERNAL_FILE AS FILE, 'table' AS TYPE FROM RDB$RELATIONS a WHERE COALESCE(RDB$SYSTEM_FLAG, 0) = 0 AND (RDB$RELATION_TYPE IN (0, 2, 4, 5) OR (RDB$RELATION_TYPE IS NULL AND RDB$VIEW_BLR IS NULL))",
           "result": {
             "rows": [
               {
@@ -46,6 +46,7 @@
                 "FORMAT": 1,
                 "DESCRIPTION": null,
                 "KIND": 0,
+                "FILE": null,
                 "TYPE": "table"
               },
               {
@@ -53,6 +54,7 @@
                 "FORMAT": 1,
                 "DESCRIPTION": null,
                 "KIND": 0,
+                "FILE": null,
                 "TYPE": "table"
               }
             ],
@@ -97,6 +99,16 @@
                 "orgTable": "RDB$RELATIONS",
                 "type": "SMALLINT",
                 "length": 2
+              },
+              {
+                "name": "FILE",
+                "alias": "FILE",
+                "orgName": "RDB$EXTERNAL_FILE",
+                "table": "RDB$RELATIONS",
+                "tableAlias": "RDB$RELATIONS",
+                "orgTable": "RDB$RELATIONS",
+                "type": "VARCHAR",
+                "length": 1020
               },
               {
                 "name": "TYPE",
@@ -251,7 +263,7 @@
               }
             ],
             "keys": [],
-            "duration": 6
+            "duration": 8
           }
         }
       ],
@@ -629,7 +641,7 @@
               }
             ],
             "keys": [],
-            "duration": 24
+            "duration": 25
           }
         }
       ],
@@ -979,7 +991,7 @@
               }
             ],
             "keys": [],
-            "duration": 6
+            "duration": 7
           }
         }
       ],
@@ -1057,7 +1069,7 @@
               }
             ],
             "keys": [],
-            "duration": 5
+            "duration": 6
           }
         },
         {
@@ -1065,7 +1077,7 @@
           "result": {
             "rows": [
               {
-                "INDEX_NAME": "RDB$PRIMARY573                                                 ",
+                "INDEX_NAME": "RDB$PRIMARY579                                                 ",
                 "FIELD_NAME": "id                                                             ",
                 "TABLE_NAME": "products                                                       ",
                 "INDEX_TYPE": "PRIMARY KEY",
@@ -1161,13 +1173,13 @@
               }
             ],
             "keys": [],
-            "duration": 5
+            "duration": 8
           }
         }
       ],
       "output": [
         {
-          "name": "RDB$PRIMARY573",
+          "name": "RDB$PRIMARY579",
           "column": "id",
           "indexType": null,
           "type": "PRIMARY",
@@ -1225,7 +1237,7 @@
                 "KEY_SEQ": 1,
                 "UPDATE_RULE": "CASCADE    ",
                 "DELETE_RULE": "SET NULL   ",
-                "PK_NAME": "INTEG_1436                                                     ",
+                "PK_NAME": "INTEG_1455                                                     ",
                 "FK_NAME": "products_category_fk                                           "
               }
             ],
@@ -1323,7 +1335,7 @@
               }
             ],
             "keys": [],
-            "duration": 5
+            "duration": 7
           }
         }
       ],
@@ -1387,7 +1399,7 @@
               }
             ],
             "keys": [],
-            "duration": 5
+            "duration": 10
           }
         }
       ],
@@ -1460,7 +1472,7 @@
               }
             ],
             "keys": [],
-            "duration": 5
+            "duration": 7
           }
         }
       ],
@@ -1574,7 +1586,7 @@
               }
             ],
             "keys": [],
-            "duration": 9
+            "duration": 8
           }
         },
         {
@@ -1586,7 +1598,7 @@
                 "CONTEXT": 0,
                 "DEFAULT_SOURCE": null,
                 "notnull": null,
-                "source": "RDB$3949",
+                "source": "RDB$4099",
                 "mechanism": 0,
                 "relation": null,
                 "field": null,
@@ -1605,7 +1617,7 @@
                 "CONTEXT": 1,
                 "DEFAULT_SOURCE": null,
                 "notnull": null,
-                "source": "RDB$3950",
+                "source": "RDB$4100",
                 "mechanism": 0,
                 "relation": null,
                 "field": null,

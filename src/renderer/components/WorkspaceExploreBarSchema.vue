@@ -71,7 +71,7 @@
                   tabindex="-1"
                   data-tree-item
                   :class="{'selected': breadcrumbs.schema === database.name && [breadcrumbs.table, breadcrumbs.view].includes(table.name)}"
-                  :title="table.temporary ? t(`database.temporaryTableHint.${table.temporary}`) : undefined"
+                  :title="hintOfTable(table, t)"
                   @mousedown.left="selectTable({schema: database.name, table})"
                   @dblclick="openDataTab({schema: database.name, table})"
                   @contextmenu.prevent="showTableContext($event, table)"
@@ -624,7 +624,7 @@ import { useBusyElements } from '@/composables/useBusyElements';
 import { isAiAllowed } from '@/libs/ai/agentSettings';
 import { elementMatches, highlightElementName, highlightSchemaName, isWholeSchemaShown, schemaNameMatches } from '@/libs/explorebarSearch';
 import { functionTermKey } from '@/libs/functionTerm';
-import { iconOfTable } from '@/libs/tabLabel';
+import { hintOfTable, iconOfTable } from '@/libs/tabLabel';
 import { taskLabel } from '@/libs/tasks';
 import { useConnectionsStore } from '@/stores/connections';
 import { useSettingsStore } from '@/stores/settings';

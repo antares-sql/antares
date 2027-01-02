@@ -22,6 +22,7 @@ interface ColumnInfo extends FieldType {
 
 interface TableInfo {
    relationType: number | null;
+   externalFile: string | null;
    security: boolean | null;
    comment: string | null;
    columns: ColumnInfo[];
@@ -308,7 +309,7 @@ END`]);
 
    private async _readTableInfo (tableName: string): Promise<TableInfo> {
       const [relation] = await this._query<Omit<TableInfo, 'columns'>>(
-         `SELECT RDB$RELATION_TYPE AS "relationType", ${this._securityColumn} AS "security", RDB$DESCRIPTION AS "comment" FROM RDB$RELATIONS WHERE RDB$RELATION_NAME = ?`,
+         `SELECT RDB$RELATION_TYPE AS "relationType", TRIM(RDB$EXTERNAL_FILE) AS "externalFile", ${this._securityColumn} AS "security", RDB$DESCRIPTION AS "comment" FROM RDB$RELATIONS WHERE RDB$RELATION_NAME = ?`,
          [tableName]
       );
       if (!relation) throw new Error(`Table "${tableName}" not found`);
@@ -346,7 +347,7 @@ END`]);
    }
 
    async getCreateTable (tableName: string) {
-      const { relationType, security, comment, columns } = await this._tableInfo(tableName);
+      const { relationType, externalFile, security, comment, columns } = await this._tableInfo(tableName);
       const table = this.quoteName(tableName);
 
       const definitions = [];
@@ -423,7 +424,7 @@ END`]);
          definitions.push(`${constraintName(check.name)}${check.source.trim()}`);
 
       const temporary = relationType === 4 || relationType === 5;
-      let sql = `CREATE ${temporary ? 'GLOBAL TEMPORARY ' : ''}TABLE ${table} (\n   ${definitions.join(',\n   ')}\n)`;
+      let sql = `CREATE ${temporary ? 'GLOBAL TEMPORARY ' : ''}TABLE ${table}${externalFile ? ` EXTERNAL FILE ${this.quoteString(externalFile)}` : ''} (\n   ${definitions.join(',\n   ')}\n)`;
       if (temporary) sql += ` ON COMMIT ${relationType === 4 ? 'PRESERVE' : 'DELETE'} ROWS`;
       if (sqlSecurity(security)) sql += `${temporary ? ',' : ''} SQL SECURITY ${sqlSecurity(security)}`;
       sql += ';\n';
@@ -555,7 +556,12 @@ END`]);
    }
 
    async writeTableData (tableName: string) {
-      const { columns: tableColumns } = await this._tableInfo(tableName);
+      const { columns: tableColumns, externalFile } = await this._tableInfo(tableName);
+      if (externalFile) {
+         // They are in the file, that the new table uses too: an INSERT would add them to it again
+         this._options.copy?.onWarning({ code: 'externalRows', table: tableName, file: externalFile });
+         return await this.writeString(`${this.buildComment(`The rows of ${tableName} are not in this dump: they are in a file of the server, ${externalFile}`)}\n`);
+      }
       if (tableColumns.some(c => c.identity === 0))
          this._overridingTables.add(tableName);
 

@@ -48,7 +48,12 @@ const normalizeType = (elementType = '') => {
 };
 
 /** A table or a view of the structure */
-export const iconOfTable = ({ type, temporary }: { type?: string; temporary?: string }) => type !== 'table' ? 'view' : temporary ? 'table+clock' : 'table';
+export const iconOfTable = ({ type, temporary, externalFile }: { type?: string; temporary?: string; externalFile?: string }) =>
+   type !== 'table' ? 'view' : temporary ? 'table+clock' : externalFile ? 'table+arrow' : 'table';
+
+/** Tooltip of a table whose rows are not in the database as the ones of the others */
+export const hintOfTable = ({ temporary, externalFile }: { temporary?: string; externalFile?: string }, t: (key: string, params?: Record<string, unknown>) => string) =>
+   temporary ? t(`database.temporaryTableHint.${temporary}`) : externalFile ? t('database.externalTableHint', { file: externalFile }) : undefined;
 
 /** Icon of a database element: the actions on it add their badge (`+plus` new, `+pencil` edit, `+minus` delete) */
 export const iconOfElement = (elementType?: string) => elementIcons[normalizeType(elementType)] ?? 'table';

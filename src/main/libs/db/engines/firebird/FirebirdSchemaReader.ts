@@ -1,5 +1,5 @@
 import { isUtf8 } from 'buffer';
-import { ColumnCheck, ModelColumn, TakenName } from 'common/interfaces/conversion';
+import { ColumnCheck, ModelColumn, ModelTable, TakenName } from 'common/interfaces/conversion';
 import { SourceField } from 'common/libs/conversion/columnModel';
 
 import type { FirebirdSQLClient } from '../../../clients/FirebirdSQLClient';
@@ -42,9 +42,9 @@ export class FirebirdSchemaReader extends SchemaReader<FirebirdSQLClient> {
       return rows.map(({ NAME }) => NAME);
    }
 
-   protected async _isTemporary ({ table }: TableRef) {
-      const rows = await this._rows(`SELECT 1 AS FOUND FROM RDB$RELATIONS WHERE RDB$RELATION_NAME = ${this._str(table)} AND RDB$RELATION_TYPE IN (4, 5)`);
-      return rows.length > 0;
+   protected async _tableKind ({ table }: TableRef): Promise<ModelTable['kind']> {
+      const [row] = await this._rows<{ KIND: number | null }>(`SELECT RDB$RELATION_TYPE AS KIND FROM RDB$RELATIONS WHERE RDB$RELATION_NAME = ${this._str(table)}`);
+      return ({ 2: 'external', 4: 'temporary', 5: 'temporary' } as const)[row?.KIND];
    }
 
    async getTakenNames (): Promise<TakenName[]> {

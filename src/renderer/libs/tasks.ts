@@ -53,6 +53,8 @@ export function warningText (warning: TaskWarning, t: Translate): string {
          return t('tasks.moduleSkipped', { name: warning.name, type: warning.type });
       case 'objectSkipped':
          return t('tasks.objectSkipped', { name: warning.name, type: warning.type });
+      case 'externalRows':
+         return t('tasks.externalRows', { table: warning.table, file: warning.file });
    }
 }
 

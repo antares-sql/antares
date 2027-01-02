@@ -181,6 +181,7 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
          NAME: string;
          TYPE: string;
          KIND?: number | null;
+         FILE?: string | null;
          DESCRIPTION: string | null;
       }
 
@@ -212,17 +213,18 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
       for (const _db of filteredDatabases) {
          // if (!schemas.has(db.name)) continue;
 
-         // 4 and 5 are the global temporary ones: only their rows are temporary. RDB$RELATION_TYPE is NULL in databases created before ODS 11.1 (Firebird 2.5 and older)
+         // 2 are the external ones, 4 and 5 the global temporary ones: only their rows are temporary. RDB$RELATION_TYPE is NULL in databases created before ODS 11.1 (Firebird 2.5 and older)
          const { rows: tables } = await this.raw<antares.QueryResult<TableResult>>(`
             SELECT 
                rdb$relation_name AS NAME,
                rdb$format AS FORMAT,
                rdb$description AS DESCRIPTION,
                RDB$RELATION_TYPE AS KIND,
+               RDB$EXTERNAL_FILE AS FILE,
                'table' AS TYPE
             FROM RDB$RELATIONS a
             WHERE COALESCE(RDB$SYSTEM_FLAG, 0) = 0 
-            AND (RDB$RELATION_TYPE IN (0, 4, 5) OR (RDB$RELATION_TYPE IS NULL AND RDB$VIEW_BLR IS NULL))
+            AND (RDB$RELATION_TYPE IN (0, 2, 4, 5) OR (RDB$RELATION_TYPE IS NULL AND RDB$VIEW_BLR IS NULL))
          `);
 
          const { rows: views } = await this.raw<antares.QueryResult<TableResult>>(`
@@ -271,7 +273,8 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
                type: table.TYPE?.trim(),
                rows: false,
                size: false,
-               ...(table.KIND === 4 || table.KIND === 5 ? { temporary: table.KIND === 4 ? 'PRESERVE ROWS' : 'DELETE ROWS' } : {})
+               ...(table.KIND === 4 || table.KIND === 5 ? { temporary: table.KIND === 4 ? 'PRESERVE ROWS' : 'DELETE ROWS' } : {}),
+               ...(table.FILE ? { externalFile: table.FILE.trim() } : {})
             };
          });
 

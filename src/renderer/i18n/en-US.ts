@@ -484,6 +484,7 @@ export const enUS = {
          'PRESERVE ROWS': 'Temporary table: every connection sees only its own rows, and loses them when it closes',
          'DELETE ROWS': 'Temporary table: every connection sees only its own rows, and loses them at each commit'
       },
+      externalTableHint: 'External table: its rows are in a file of the server, {file}. They can be read and added, not changed or deleted',
       tableTypeFixed: 'The type of a table can\'t be changed after its creation',
       newView: 'New view',
       newMaterializedView: 'New materialized view',
@@ -597,7 +598,8 @@ export const enUS = {
          checkSkipped: '1 check | {n} checks',
          partitionMerged: '1 partitioned table becomes an ordinary one, with all its rows | {n} partitioned tables become ordinary ones, with all their rows',
          rowSecurityLost: '1 table loses its row-level security: whoever can read it will see all its rows | {n} tables lose their row-level security: whoever can read them will see all their rows',
-         temporaryTable: '1 temporary table becomes an ordinary one: its rows stay, and everyone sees them | {n} temporary tables become ordinary ones: their rows stay, and everyone sees them'
+         temporaryTable: '1 temporary table becomes an ordinary one: its rows stay, and everyone sees them | {n} temporary tables become ordinary ones: their rows stay, and everyone sees them',
+         externalTable: '1 external table becomes an ordinary one, with the rows its file has now | {n} external tables become ordinary ones, with the rows their files have now'
       },
       comparison: {
          title: 'Schema comparison',
@@ -1287,6 +1289,7 @@ export const enUS = {
       policiesUnknown: '{schema}: this user can\'t see the security policies. If the tables have some, they were not copied and the rows are open to whoever can read the tables',
       moduleSkipped: '{name} ({type}) was left out: its code is encrypted, in an assembly, or this user can\'t read it',
       objectSkipped: '{name} ({type}) was left out, Antares can\'t copy it: what uses it needs one in the destination',
+      externalRows: 'The rows of {table} were not copied: they are in a file of the server, {file}, that the new table uses too',
       completed: 'Completed',
       cancelled: 'Cancelled',
       failed: 'Failed',

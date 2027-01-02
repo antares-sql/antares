@@ -7,9 +7,9 @@ import { iconOfElement, iconOfTable, tabLabel } from '@/libs/tabLabel';
 const hasKey = (key: string) => !!key.split('.').reduce<any>((messages, part) => messages?.[part], enUS); // eslint-disable-line @typescript-eslint/no-explicit-any
 
 describe('tabLabel', () => {
-   it('tables, temporary tables and views have their own icon', () => {
-      const icons = [{ type: 'table' }, { type: 'table', temporary: 'DELETE ROWS' }, { type: 'view' }, { type: 'materializedView' }].map(iconOfTable);
-      expect(icons).toEqual(['table', 'table+clock', 'view', 'view']);
+   it('tables, temporary and external tables and views have their own icon', () => {
+      const icons = [{ type: 'table' }, { type: 'table', temporary: 'DELETE ROWS' }, { type: 'table', externalFile: '/a' }, { type: 'view' }, { type: 'materializedView' }].map(iconOfTable);
+      expect(icons).toEqual(['table', 'table+clock', 'table+arrow', 'view', 'view']);
       expect(icons.every(hasIcon)).toBe(true);
    });
 

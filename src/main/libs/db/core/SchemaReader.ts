@@ -107,12 +107,13 @@ export abstract class SchemaReader<C extends DatabaseClient = DatabaseClient> {
    }
 
    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-   protected async _isTemporary (_ref: TableRef): Promise<boolean> {
-      return false;
+   protected async _tableKind (_ref: TableRef): Promise<ModelTable['kind']> {
+      return undefined;
    }
 
    private async _table (ref: TableRef, comment?: string): Promise<ModelTable> {
       const fields = await this._fields(ref);
+      const kind = await this._tableKind(ref);
       return {
          name: ref.table,
          ...(comment ? { comment } : {}),
@@ -121,7 +122,7 @@ export abstract class SchemaReader<C extends DatabaseClient = DatabaseClient> {
          foreigns: groupForeignKeys(await this._client.getKeyUsage(ref) as antares.TableForeign[], ref.schema),
          checks: await this._checks(ref),
          ...(await this._hasRowSecurity(ref) ? { hasRowSecurity: true } : {}),
-         ...(await this._isTemporary(ref) ? { isTemporary: true } : {})
+         ...(kind ? { kind } : {})
       };
    }
 

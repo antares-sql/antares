@@ -52,7 +52,8 @@ export type TaskWarning =
    | { code: 'policyRoleMissing'; table: string; policy: string; role: string }
    | { code: 'policiesUnknown'; schema: string }
    | { code: 'moduleSkipped'; name: string; type: string }
-   | { code: 'objectSkipped'; name: string; type: string };
+   | { code: 'objectSkipped'; name: string; type: string }
+   | { code: 'externalRows'; table: string; file: string };
 
 export interface TaskInfo {
    id: string;
