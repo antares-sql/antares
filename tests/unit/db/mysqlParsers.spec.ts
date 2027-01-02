@@ -111,6 +111,11 @@ describe('MySQL parseRoutine', () => {
    it('handles parentheses and quotes inside parameters', () => {
       expect(parseRoutine('CREATE PROCEDURE `p`(IN a DECIMAL(10,2), IN b ENUM(\'x)\',\'y\'))\nSELECT a').sql).toBe('SELECT a');
    });
+
+   it('reads the comment as it is, and nothing else from it', () => {
+      const statement = 'CREATE DEFINER=`root`@`%` PROCEDURE `p`()\n    COMMENT \'It\'\'s C:\\\\new\\nNO SQL DETERMINISTIC SQL SECURITY INVOKER\'\nSELECT 1';
+      expect(parseRoutine(statement)).toMatchObject({ comment: 'It\'s C:\\new\nNO SQL DETERMINISTIC SQL SECURITY INVOKER', sql: 'SELECT 1', deterministic: false, dataAccess: 'CONTAINS SQL', security: 'DEFINER' });
+   });
 });
 
 describe('MySQL parseReturnType', () => {
@@ -168,6 +173,12 @@ describe('MySQL parseEvent', () => {
 
    it('reads the state from the header, not from the body', () => {
       expect(parseEvent('CREATE EVENT `e` ON SCHEDULE EVERY 1 HOUR ON COMPLETION NOT PRESERVE DISABLE DO UPDATE flags SET mode = \'ENABLE\'', 'e').state).toBe('DISABLE');
+   });
+
+   it('reads the comment as it is, and nothing else from it or from the name', () => {
+      const name = 'a DO b EVERY 3';
+      const statement = `CREATE DEFINER=\`root\`@\`%\` EVENT \`${name}\` ON SCHEDULE AT '2030-05-01 10:00:00' ON COMPLETION NOT PRESERVE DISABLE COMMENT 'It''s to DO, ENABLE EVERY 2 DAY' DO SELECT 'don''t DO'`;
+      expect(parseEvent(statement, name)).toMatchObject({ comment: 'It\'s to DO, ENABLE EVERY 2 DAY', sql: 'SELECT \'don\'\'t DO\'', state: 'DISABLE', execution: 'ONCE', every: [], at: '2030-05-01 10:00:00', preserve: false });
    });
 });
 

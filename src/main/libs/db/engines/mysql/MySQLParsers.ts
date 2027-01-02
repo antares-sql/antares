@@ -29,8 +29,18 @@ function skipParens (text: string, start: number) {
    return text.length;
 }
 
+/** Characters that the server escapes in a quoted text, besides the ones written as they are after a backslash */
+const ESCAPED: Record<string, string> = { 0: '\0', b: '\b', n: '\n', r: '\r', t: '\t', Z: '\x1a' };
+
+/** Value of a text quoted by the server ('It''s'), in any SQL mode */
+const unquoted = (quoted: string) => quoted.slice(1, -1).replace(/''|\\(.)/gs, (_, char) => char === undefined ? '\'' : ESCAPED[char] ?? char);
+
+/** The same statement, with nothing to read in its names and texts: the words of the syntax are found where they really are */
+const maskQuoted = (statement: string) =>
+   statement.replace(/`(?:[^`]|``)*`|'(?:[^'\\]|\\.|'')*'/gs, quoted => quoted[0] + '_'.repeat(quoted.length - 2) + quoted[0]);
+
 /** Routine characteristics that may follow the parameters, before the body */
-const CHARACTERISTIC = /^\s*(COMMENT\s+'(?:[^'\\]|\\.|'')*'|LANGUAGE\s+SQL|NOT\s+DETERMINISTIC|DETERMINISTIC|CONTAINS\s+SQL|NO\s+SQL|READS\s+SQL\s+DATA|MODIFIES\s+SQL\s+DATA|SQL\s+SECURITY\s+(?:DEFINER|INVOKER))/i;
+const CHARACTERISTIC = /^\s*(COMMENT\s+('(?:[^'\\]|\\.|'')*')|LANGUAGE\s+SQL|NOT\s+DETERMINISTIC|DETERMINISTIC|CONTAINS\s+SQL|NO\s+SQL|READS\s+SQL\s+DATA|MODIFIES\s+SQL\s+DATA|SQL\s+SECURITY\s+(?:DEFINER|INVOKER))/is;
 
 /** RETURNS clause of a function: type, optional length and charset/collation */
 const RETURNS = /^\s*RETURNS\s+([a-z]+(?:\s+unsigned)?(?:\([^)]*\))?(?:\s+(?:unsigned|zerofill|CHARSET\s+\w+|COLLATE\s+\w+))*)/i;
@@ -81,9 +91,11 @@ export function parseRoutine (statement: string): RoutineDefinition {
    }
 
    let header = '';
+   let comment = '';
    let characteristic: RegExpMatchArray;
    while ((characteristic = rest.match(CHARACTERISTIC))) {
-      header += ` ${characteristic[1]}`;
+      if (characteristic[2]) comment = unquoted(characteristic[2]);
+      else header += ` ${characteristic[1]}`;
       rest = rest.slice(characteristic[0].length);
    }
 
@@ -95,7 +107,7 @@ export function parseRoutine (statement: string): RoutineDefinition {
    return {
       definer: match(statement, /(?<=DEFINER=).*?(?=\s)/s),
       sql: rest.trim(),
-      comment: header.match(/COMMENT\s+'((?:[^'\\]|\\.|'')*)'/i)?.[1] ?? '',
+      comment,
       security: /SQL SECURITY INVOKER/i.test(header) ? 'INVOKER' : 'DEFINER',
       deterministic: /(?<!NOT )\bDETERMINISTIC\b/i.test(header),
       dataAccess,
@@ -169,25 +181,33 @@ export interface EventDefinition {
 
 /** Parses SHOW CREATE EVENT. Characteristics are read from the part before DO, never from the body */
 export function parseEvent (statement: string, name: string): EventDefinition {
-   const doMatch = statement.match(/\sDO\s/);
-   const header = doMatch ? statement.slice(0, doMatch.index) : statement;
-   const body = doMatch ? statement.slice(doMatch.index + doMatch[0].length) : '';
+   const masked = maskQuoted(statement);
+   const doMatch = masked.match(/\sDO\s/);
+   const headerEnd = doMatch?.index ?? statement.length;
+   const body = doMatch ? statement.slice(headerEnd + doMatch[0].length) : '';
+   const scheduleStart = Math.max(masked.search(/\sON SCHEDULE\s/), 0);
+   const completion = masked.search(/\sON COMPLETION\s/);
+   const optionsStart = completion === -1 ? headerEnd : completion;
+   const schedule = statement.slice(scheduleStart, optionsStart);
+   const options = masked.slice(optionsStart, headerEnd);
+   const comment = /\sCOMMENT\s+('_*')/.exec(options);
+   const commentEnd = comment && optionsStart + comment.index + comment[0].length;
 
-   const execution = /\bEVERY\b/.test(header) ? 'EVERY' : 'ONCE';
-   const every = execution === 'EVERY' ? match(header, /(?<=EVERY )(\s*([^\s]+)){0,2}/s).replaceAll('\'', '').split(' ') : [];
-   const starts = execution === 'EVERY' ? match(header, /(?<=STARTS ').*?(?=')/s) ?? '' : '';
-   const ends = execution === 'EVERY' ? match(header, /(?<=ENDS ').*?(?=')/s) ?? '' : '';
-   const at = execution === 'ONCE' ? match(header, /(?<=\bAT ').*?(?=')/s) ?? '' : '';
+   const execution = /\bEVERY\b/.test(schedule) ? 'EVERY' : 'ONCE';
+   const every = execution === 'EVERY' ? match(schedule, /(?<=EVERY )(\s*([^\s]+)){0,2}/s).replaceAll('\'', '').split(' ') : [];
+   const starts = execution === 'EVERY' ? match(schedule, /(?<=STARTS ').*?(?=')/s) ?? '' : '';
+   const ends = execution === 'EVERY' ? match(schedule, /(?<=ENDS ').*?(?=')/s) ?? '' : '';
+   const at = execution === 'ONCE' ? match(schedule, /(?<=\bAT ').*?(?=')/s) ?? '' : '';
 
    return {
       definer: match(statement, /(?<=DEFINER=).*?(?=\s)/s),
       sql: body,
       name,
-      comment: match(header, /(?<=COMMENT ').*?(?=')/s) ?? '',
-      state: /\bDISABLE ON SLAVE\b/.test(header)
+      comment: comment ? unquoted(statement.slice(commentEnd - comment[1].length, commentEnd)) : '',
+      state: /\bDISABLE ON SLAVE\b/.test(options)
          ? 'DISABLE ON SLAVE'
-         : /\bENABLE\b/.test(header) ? 'ENABLE' : 'DISABLE',
-      preserve: /ON COMPLETION PRESERVE/.test(header),
+         : /\bENABLE\b/.test(options) ? 'ENABLE' : 'DISABLE',
+      preserve: /ON COMPLETION PRESERVE/.test(options),
       execution,
       every,
       starts,
