@@ -112,6 +112,7 @@ export const koKR = {
       sshTunnel: 'SSH 터널',
       passphrase: '암호',
       connectionString: '연결 문자열',
+      setByConnectionString: '연결 문자열에서 설정됨',
       addConnection: '연결 추가',
       createConnection: '연결 생성',
       createNewConnection: '새로운 연결 생성',
@@ -155,6 +156,8 @@ export const koKR = {
       memoryDatabase: '메모리 내 데이터베이스',
       memoryDatabaseHint: '빈 상태로 시작하며 연결을 끊으면 사라집니다',
       untrustedConnection: '신뢰할 수 없는 연결',
+      skipHostNameCheck: '호스트 이름 확인 안 함',
+      skipHostNameCheckHint: '인증서는 여전히 CA가 신뢰하는 것이어야 하지만 이름은 달라도 됩니다: 예를 들어 MySQL이 스스로 만드는 인증서나, 주소 또는 터널을 통해 접속하는 서버의 경우입니다',
       allConnections: '모든 연결',
       expandConnections: '연결 이름 표시',
       collapseConnections: '연결 이름 숨기기',
@@ -311,6 +314,7 @@ export const koKR = {
       sqlPreview: 'SQL 미리보기',
       noDefault: '기본값 없음',
       deleteField: '필드 삭제',
+      removedItems: '제거됨(저장 안 됨): {names}',
       removedFields: '제거된 필드(저장 안 됨): {names} | 제거된 필드(저장 안 됨): {names}',
       createNewIndex: '새 인덱스 생성',
       createNewCheck: '새 체크 만들기',
@@ -352,6 +356,8 @@ export const koKR = {
       createNewTrigger: '새로운 트리거 생성',
       currentUser: '현재 사용자',
       routineBody: '루틴 본문',
+      unreadableCode: '코드를 읽을 수 없습니다',
+      unreadableCodeInfo: '암호화되어 있거나 이 사용자에게 읽기 권한이 없습니다. 저장하면 코드가 대체되므로 여기에서 편집할 수 없습니다.',
       dataAccess: '데이터 접근',
       thereAreNoParameters: '매개변수가 없습니다.',
       createNewParameter: '새 매개변수 생성',
@@ -464,6 +470,18 @@ export const koKR = {
       runQuery: '쿼리 실행',
       thereAreNoTableFields: '테이블 필드가 없습니다',
       newTable: '새 테이블',
+      tableType: '테이블 유형',
+      ordinaryTable: '일반',
+      temporaryTable: {
+         'PRESERVE ROWS': '임시, 연결 해제까지 행 유지',
+         'DELETE ROWS': '임시, 커밋까지 행 유지'
+      },
+      temporaryTableHint: {
+         'PRESERVE ROWS': '임시 테이블: 각 연결은 자신의 행만 볼 수 있으며, 연결이 닫히면 행이 사라집니다',
+         'DELETE ROWS': '임시 테이블: 각 연결은 자신의 행만 볼 수 있으며, 커밋할 때마다 행이 사라집니다'
+      },
+      externalTableHint: '외부 테이블: 행이 서버의 파일 {file}에 있습니다. 읽고 추가할 수 있지만 변경하거나 삭제할 수 없습니다',
+      tableTypeFixed: '테이블 유형은 생성 후 변경할 수 없습니다',
       newView: '새 뷰',
       newMaterializedView: '새 구체화된 뷰',
       newTrigger: '새 트리거',
@@ -575,7 +593,9 @@ export const koKR = {
          foreignKeyAction: '{from} 없는 외래 키 1개 | {from} 없는 외래 키 {n}개',
          checkSkipped: '체크 1개 | 체크 {n}개',
          partitionMerged: '파티션 테이블 1개가 모든 행을 가진 일반 테이블이 됩니다 | 파티션 테이블 {n}개가 모든 행을 가진 일반 테이블이 됩니다',
-         rowSecurityLost: '테이블 1개의 행 수준 보안이 사라집니다: 읽을 수 있는 사람은 모든 행을 보게 됩니다 | 테이블 {n}개의 행 수준 보안이 사라집니다: 읽을 수 있는 사람은 모든 행을 보게 됩니다'
+         rowSecurityLost: '테이블 1개의 행 수준 보안이 사라집니다: 읽을 수 있는 사람은 모든 행을 보게 됩니다 | 테이블 {n}개의 행 수준 보안이 사라집니다: 읽을 수 있는 사람은 모든 행을 보게 됩니다',
+         temporaryTable: '임시 테이블 1개가 일반 테이블이 됩니다: 행이 유지되고 모든 사람이 보게 됩니다 | 임시 테이블 {n}개가 일반 테이블이 됩니다: 행이 유지되고 모든 사람이 보게 됩니다',
+         externalTable: '외부 테이블 1개가 현재 파일에 있는 행을 가진 일반 테이블이 됩니다 | 외부 테이블 {n}개가 현재 파일에 있는 행을 가진 일반 테이블이 됩니다'
       },
       comparison: {
          title: '스키마 비교',
@@ -1268,6 +1288,7 @@ export const koKR = {
       policiesUnknown: '{schema}: 이 사용자는 보안 정책을 볼 수 없습니다. 테이블에 정책이 있다면 복사되지 않았으며, 테이블을 읽을 수 있는 누구나 행을 볼 수 있습니다',
       moduleSkipped: '{name}({type})을(를) 제외했습니다: 코드가 암호화되었거나, 어셈블리에 있거나, 이 사용자가 읽을 수 없습니다',
       objectSkipped: '{name}({type})을(를) 제외했습니다. Antares가 복사할 수 없습니다: 이를 사용하는 항목은 대상에 이것이 있어야 합니다',
+      externalRows: '{table}의 행은 복사되지 않았습니다: 행이 서버의 파일 {file}에 있으며, 새 테이블도 이 파일을 사용합니다',
       completed: '완료됨',
       cancelled: '취소됨',
       failed: '실패',

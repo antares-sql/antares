@@ -110,6 +110,7 @@ export const uzUZ = {
       sshTunnel: 'SSH tunnel',
       passphrase: 'Parol frazasi',
       connectionString: 'Ulanish qatori',
+      setByConnectionString: 'Ulanish qatori orqali belgilangan',
       addConnection: 'Ulanish qoʻshish',
       createConnection: 'Ulanish yaratish',
       createNewConnection: 'Yangi ulanish yaratish',
@@ -153,6 +154,8 @@ export const uzUZ = {
       memoryDatabase: 'Xotiradagi maʼlumotlar bazasi',
       memoryDatabaseHint: 'Boʻsh holda boshlanadi va uzilganda yoʻqoladi',
       untrustedConnection: 'Ishonchsiz ulanish',
+      skipHostNameCheck: 'Xost nomini tekshirmaslik',
+      skipHostNameCheckHint: 'Sertifikat baribir CA tomonidan ishonchli boʻlishi kerak, lekin boshqa nomga ega boʻlishi mumkin: masalan, MySQL oʻzi uchun yaratadigan sertifikatlar yoki manzili yoxud tunnel orqali ulaniladigan server',
       allConnections: 'Barcha ulanishlar',
       expandConnections: 'Ulanish nomlarini koʻrsatish',
       collapseConnections: 'Ulanish nomlarini yashirish',
@@ -309,6 +312,7 @@ export const uzUZ = {
       sqlPreview: 'SQL ni oldindan koʻrish',
       noDefault: 'Standart qiymat yoʻq',
       deleteField: 'Maydonni oʻchirish',
+      removedItems: 'Olib tashlangan, hali saqlanmagan: {names}',
       removedFields: 'Olib tashlangan, hali saqlanmagan maydon: {names} | Olib tashlangan, hali saqlanmagan maydonlar: {names}',
       createNewIndex: 'Yangi indeks yaratish',
       createNewCheck: 'Yangi cheklov yaratish',
@@ -346,6 +350,8 @@ export const uzUZ = {
       createNewTrigger: 'Yangi trigger yaratish',
       currentUser: 'Hozirgi foydalanuvchi',
       routineBody: 'Protsedura matni',
+      unreadableCode: 'Kodni oʻqib boʻlmaydi',
+      unreadableCodeInfo: 'U shifrlangan yoki bu foydalanuvchiga uni oʻqishga ruxsat berilmagan. Uni bu yerda tahrirlab boʻlmaydi, chunki saqlash uni almashtirib yuboradi.',
       dataAccess: 'Maʼlumotlarga kirish',
       thereAreNoParameters: 'Parametrlar yoʻq',
       createNewParameter: 'Yangi parametr yaratish',
@@ -458,6 +464,18 @@ export const uzUZ = {
       runQuery: 'Soʻrovni bajarish',
       thereAreNoTableFields: 'Jadvalda maydonlar yoʻq',
       newTable: 'Yangi jadval',
+      tableType: 'Jadval turi',
+      ordinaryTable: 'Oddiy',
+      temporaryTable: {
+         'PRESERVE ROWS': 'Vaqtinchalik, qatorlar uzilguncha saqlanadi',
+         'DELETE ROWS': 'Vaqtinchalik, qatorlar tasdiqlashgacha saqlanadi'
+      },
+      temporaryTableHint: {
+         'PRESERVE ROWS': 'Vaqtinchalik jadval: har bir ulanish faqat oʻz qatorlarini koʻradi va yopilganda ularni yoʻqotadi',
+         'DELETE ROWS': 'Vaqtinchalik jadval: har bir ulanish faqat oʻz qatorlarini koʻradi va har bir tasdiqlashda ularni yoʻqotadi'
+      },
+      externalTableHint: 'Tashqi jadval: uning qatorlari serverdagi faylda, {file}. Ularni oʻqish va qoʻshish mumkin, oʻzgartirish yoki oʻchirish mumkin emas',
+      tableTypeFixed: 'Jadval turini yaratilgandan keyin oʻzgartirib boʻlmaydi',
       newView: 'Yangi ko‘rinish',
       newTrigger: 'Yangi trigger',
       newRoutine: 'Yangi protsedura',
@@ -568,7 +586,9 @@ export const uzUZ = {
          foreignKeyAction: '{from} siz 1 ta tashqi kalit | {from} siz {n} ta tashqi kalit',
          checkSkipped: '1 ta cheklov (CHECK) | {n} ta cheklov (CHECK)',
          partitionMerged: '1 ta boʻlimlangan jadval barcha qatorlari bilan oddiy jadvalga aylanadi | {n} ta boʻlimlangan jadval barcha qatorlari bilan oddiy jadvalga aylanadi',
-         rowSecurityLost: '1 ta jadval qator darajasidagi xavfsizligini yoʻqotadi: uni oʻqiy oladiganlar barcha qatorlarni koʻradi | {n} ta jadval qator darajasidagi xavfsizligini yoʻqotadi: ularni oʻqiy oladiganlar barcha qatorlarni koʻradi'
+         rowSecurityLost: '1 ta jadval qator darajasidagi xavfsizligini yoʻqotadi: uni oʻqiy oladiganlar barcha qatorlarni koʻradi | {n} ta jadval qator darajasidagi xavfsizligini yoʻqotadi: ularni oʻqiy oladiganlar barcha qatorlarni koʻradi',
+         temporaryTable: '1 ta vaqtinchalik jadval oddiy jadvalga aylanadi: qatorlari qoladi va ularni hamma koʻradi | {n} ta vaqtinchalik jadval oddiy jadvalga aylanadi: qatorlari qoladi va ularni hamma koʻradi',
+         externalTable: '1 ta tashqi jadval faylida hozir mavjud qatorlar bilan oddiy jadvalga aylanadi | {n} ta tashqi jadval fayllarida hozir mavjud qatorlar bilan oddiy jadvalga aylanadi'
       },
       comparison: {
          title: 'Shemalarni solishtirish',
@@ -1268,6 +1288,7 @@ export const uzUZ = {
       policiesUnknown: '{schema}: bu foydalanuvchi xavfsizlik siyosatlarini koʻra olmaydi. Jadvallarda ular boʻlsa, nusxalanmagan va qatorlar jadvallarni oʻqiy oladigan har kimga ochiq',
       moduleSkipped: '{name} ({type}) oʻtkazib yuborildi: kodi shifrlangan, assembly ichida yoki bu foydalanuvchi uni oʻqiy olmaydi',
       objectSkipped: '{name} ({type}) oʻtkazib yuborildi, Antares uni nusxalay olmaydi: undan foydalanadigan obyektlar uchun u maqsadda mavjud boʻlishi kerak',
+      externalRows: '{table} qatorlari nusxalanmadi: ular serverdagi faylda, {file}, yangi jadval ham shu fayldan foydalanadi',
       completed: 'Tugallandi',
       cancelled: 'Bekor qilindi',
       failed: 'Bajarilmadi',

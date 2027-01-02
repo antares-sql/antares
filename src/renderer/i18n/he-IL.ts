@@ -120,6 +120,8 @@ export const heIL = {
       caCertificate: 'תעודת CA',
       ciphers: 'צפנים',
       untrustedConnection: 'חיבור לא מהימן',
+      skipHostNameCheck: 'אל תבדוק את שם המארח',
+      skipHostNameCheckHint: 'האישור עדיין חייב להיות מהימן על ידי ה-CA, אך יכול לשאת שם אחר: למשל האישורים ש-MySQL יוצר לעצמו, או שרת שניגשים אליו לפי כתובתו או דרך מנהרה',
       passphrase: 'ביטוי סיסמה',
       sshTunnel: 'מנהרת SSH',
       enableSsh: 'הפעל SSH',
@@ -142,6 +144,7 @@ export const heIL = {
       sshTrustAndConnect: 'תן אמון והתחבר',
       sshTrustNewKey: 'תן אמון במפתח החדש והתחבר',
       connectionString: 'מחרוזת חיבור',
+      setByConnectionString: 'נקבע על ידי מחרוזת החיבור',
       addConnection: 'הוסף חיבור',
       createConnection: 'צור חיבור',
       createNewConnection: 'צור חיבור חדש',
@@ -320,6 +323,7 @@ export const heIL = {
       sqlPreview: 'תצוגה מקדימה של SQL',
       noDefault: 'ללא ערך ברירת מחדל',
       deleteField: 'מחק שדה',
+      removedItems: 'הוסרו, טרם נשמרו: {names}',
       removedFields: 'שדה שהוסר, טרם נשמר: {names} | שדות שהוסרו, טרם נשמרו: {names}',
       createNewIndex: 'צור אינדקס חדש',
       createNewCheck: 'צור בדיקה חדשה',
@@ -362,6 +366,8 @@ export const heIL = {
       createNewTrigger: 'צור טריגר חדש',
       currentUser: 'משתמש נוכחי',
       routineBody: 'גוף השגרה',
+      unreadableCode: 'לא ניתן לקרוא את הקוד',
+      unreadableCodeInfo: 'הקוד מוצפן, או שמשתמש זה אינו מורשה לקרוא אותו. לא ניתן לערוך אותו כאן, כי השמירה תחליף אותו.',
       dataAccess: 'גישה לנתונים',
       thereAreNoParameters: 'אין פרמטרים',
       createNewParameter: 'צור פרמטר חדש',
@@ -473,6 +479,18 @@ export const heIL = {
       runQuery: 'הרץ שאילתה',
       thereAreNoTableFields: 'אין שדות בטבלה',
       newTable: 'טבלה חדשה',
+      tableType: 'סוג טבלה',
+      ordinaryTable: 'רגילה',
+      temporaryTable: {
+         'PRESERVE ROWS': 'זמנית, השורות נשמרות עד לניתוק',
+         'DELETE ROWS': 'זמנית, השורות נשמרות עד לביצוע (commit)'
+      },
+      temporaryTableHint: {
+         'PRESERVE ROWS': 'טבלה זמנית: כל חיבור רואה רק את השורות שלו, ומאבד אותן כשהוא נסגר',
+         'DELETE ROWS': 'טבלה זמנית: כל חיבור רואה רק את השורות שלו, ומאבד אותן בכל ביצוע (commit)'
+      },
+      externalTableHint: 'טבלה חיצונית: השורות שלה נמצאות בקובץ בשרת, {file}. אפשר לקרוא אותן ולהוסיף שורות, אך לא לשנות או למחוק',
+      tableTypeFixed: 'לא ניתן לשנות את סוג הטבלה לאחר יצירתה',
       newView: 'תצוגה חדשה',
       newMaterializedView: 'תצוגה ממומשת חדשה',
       newTrigger: 'טריגר חדש',
@@ -584,7 +602,9 @@ export const heIL = {
          foreignKeyAction: 'מפתח זר אחד ללא {from} | {n} מפתחות זרים ללא {from}',
          checkSkipped: 'בדיקה אחת | {n} בדיקות',
          partitionMerged: 'טבלה מחולקת אחת הופכת לרגילה, עם כל השורות | {n} טבלאות מחולקות הופכות לרגילות, עם כל השורות',
-         rowSecurityLost: 'טבלה אחת מאבדת את האבטחה ברמת השורה: מי שיכול לקרוא אותה יראה את כל השורות | {n} טבלאות מאבדות את האבטחה ברמת השורה: מי שיכול לקרוא אותן יראה את כל השורות'
+         rowSecurityLost: 'טבלה אחת מאבדת את האבטחה ברמת השורה: מי שיכול לקרוא אותה יראה את כל השורות | {n} טבלאות מאבדות את האבטחה ברמת השורה: מי שיכול לקרוא אותן יראה את כל השורות',
+         temporaryTable: 'טבלה זמנית אחת הופכת לרגילה: השורות שלה נשארות, וכולם רואים אותן | {n} טבלאות זמניות הופכות לרגילות: השורות שלהן נשארות, וכולם רואים אותן',
+         externalTable: 'טבלה חיצונית אחת הופכת לרגילה, עם השורות שנמצאות כעת בקובץ שלה | {n} טבלאות חיצוניות הופכות לרגילות, עם השורות שנמצאות כעת בקבצים שלהן'
       },
       comparison: {
          title: 'השוואת סכימות',
@@ -1274,6 +1294,7 @@ export const heIL = {
       policiesUnknown: '{schema}: משתמש זה אינו יכול לראות את מדיניות האבטחה. אם לטבלאות יש כזו, היא לא הועתקה, והשורות פתוחות לכל מי שיכול לקרוא את הטבלאות',
       moduleSkipped: '{name} ({type}) דולג: הקוד שלו מוצפן, נמצא ב-assembly, או שמשתמש זה אינו יכול לקרוא אותו',
       objectSkipped: '{name} ({type}) דולג, Antares אינה יכולה להעתיק אותו: מה שמשתמש בו זקוק לקיומו ביעד',
+      externalRows: 'השורות של {table} לא הועתקו: הן נמצאות בקובץ בשרת, {file}, שגם הטבלה החדשה משתמשת בו',
       completed: 'הושלם',
       cancelled: 'בוטלה',
       failed: 'נכשלה',

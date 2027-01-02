@@ -112,6 +112,7 @@ export const caES = {
       sshTunnel: 'Túnel SSH',
       passphrase: 'Frase de contrasenya',
       connectionString: 'Cadena de connexió',
+      setByConnectionString: 'Definit per la cadena de connexió',
       addConnection: 'Afegeix connexió',
       createConnection: 'Crea connexió',
       createNewConnection: 'Crea una nova connexió',
@@ -155,6 +156,8 @@ export const caES = {
       memoryDatabase: 'Base de dades en memòria',
       memoryDatabaseHint: 'Comença buida i es perd en desconnectar-se',
       untrustedConnection: 'Connexió no confiable',
+      skipHostNameCheck: 'No comprovar el nom de l\'amfitrió',
+      skipHostNameCheckHint: 'El certificat ha de continuar sent de confiança per a la CA, però pot tenir un altre nom: per exemple, els que MySQL crea per a si mateix, o un servidor al qual s\'accedeix per la seva adreça o a través d\'un túnel',
       allConnections: 'Totes les connexions',
       expandConnections: 'Mostra els noms de les connexions',
       collapseConnections: 'Amaga els noms de les connexions',
@@ -311,6 +314,7 @@ export const caES = {
       sqlPreview: 'Previsualització SQL',
       noDefault: 'Sense valor per defecte',
       deleteField: 'Esborra camp',
+      removedItems: 'Eliminats, encara sense desar: {names}',
       removedFields: 'Camp eliminat, encara sense desar: {names} | Camps eliminats, encara sense desar: {names}',
       createNewIndex: 'Crea un nou índex',
       createNewCheck: 'Crea una comprovació nova',
@@ -352,6 +356,8 @@ export const caES = {
       createNewTrigger: 'Crea un nou disparador',
       currentUser: 'Usuari actual',
       routineBody: 'Cos de la rutina',
+      unreadableCode: 'No es pot llegir el codi',
+      unreadableCodeInfo: 'Està xifrat, o aquest usuari no té permís per llegir-lo. No es pot editar aquí, perquè en desar se substituiria.',
       dataAccess: 'Accés a dades',
       thereAreNoParameters: 'No hi ha paràmetres',
       createNewParameter: 'Crea un nou paràmetre',
@@ -464,6 +470,18 @@ export const caES = {
       runQuery: 'Executa consulta',
       thereAreNoTableFields: 'No hi ha camps a la taula',
       newTable: 'Nova taula',
+      tableType: 'Tipus de taula',
+      ordinaryTable: 'Normal',
+      temporaryTable: {
+         'PRESERVE ROWS': 'Temporal, files conservades fins a la desconnexió',
+         'DELETE ROWS': 'Temporal, files conservades fins a la validació'
+      },
+      temporaryTableHint: {
+         'PRESERVE ROWS': 'Taula temporal: cada connexió només veu les seves files, i les perd quan es tanca',
+         'DELETE ROWS': 'Taula temporal: cada connexió només veu les seves files, i les perd a cada validació'
+      },
+      externalTableHint: 'Taula externa: les seves files són en un fitxer del servidor, {file}. Es poden llegir i afegir, però no modificar ni eliminar',
+      tableTypeFixed: 'El tipus d\'una taula no es pot canviar després de crear-la',
       newView: 'Nova vista',
       newMaterializedView: 'Vista materialitzada nova',
       newTrigger: 'Nou disparador',
@@ -575,7 +593,9 @@ export const caES = {
          foreignKeyAction: '1 clau forana sense {from} | {n} claus foranes sense {from}',
          checkSkipped: '1 comprovació | {n} comprovacions',
          partitionMerged: '1 taula particionada passa a ser normal, amb totes les files | {n} taules particionades passen a ser normals, amb totes les files',
-         rowSecurityLost: '1 taula perd la seguretat a nivell de fila: qui la pugui llegir en veurà totes les files | {n} taules perden la seguretat a nivell de fila: qui les pugui llegir en veurà totes les files'
+         rowSecurityLost: '1 taula perd la seguretat a nivell de fila: qui la pugui llegir en veurà totes les files | {n} taules perden la seguretat a nivell de fila: qui les pugui llegir en veurà totes les files',
+         temporaryTable: '1 taula temporal passa a ser normal: les files es mantenen i tothom les veu | {n} taules temporals passen a ser normals: les files es mantenen i tothom les veu',
+         externalTable: '1 taula externa passa a ser normal, amb les files que té ara el seu fitxer | {n} taules externes passen a ser normals, amb les files que tenen ara els seus fitxers'
       },
       comparison: {
          title: 'Comparació d\'esquemes',
@@ -1268,6 +1288,7 @@ export const caES = {
       policiesUnknown: '{schema}: aquest usuari no pot veure les polítiques de seguretat. Si les taules en tenen, no s\'han copiat i les files són obertes a qualsevol que pugui llegir les taules',
       moduleSkipped: 'S\'ha omès {name} ({type}): el seu codi està xifrat, és en un assemblat, o aquest usuari no el pot llegir',
       objectSkipped: 'S\'ha omès {name} ({type}), Antares no el pot copiar: el que l\'utilitza necessita que existeixi a la destinació',
+      externalRows: 'No s\'han copiat les files de {table}: són en un fitxer del servidor, {file}, que també utilitza la taula nova',
       completed: 'Completat',
       cancelled: 'Cancel·lada',
       failed: 'Ha fallat',

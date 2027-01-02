@@ -110,6 +110,7 @@ export const nlNL = {
       sshTunnel: 'SSH tunnel',
       passphrase: 'Passphrase',
       connectionString: 'Connection string',
+      setByConnectionString: 'Ingesteld door de connection string',
       addConnection: 'Voeg verbinding toe',
       createConnection: 'Maak verbinding',
       createNewConnection: 'Maak nieuwe connection',
@@ -153,6 +154,8 @@ export const nlNL = {
       memoryDatabase: 'Database in het geheugen',
       memoryDatabaseHint: 'Deze is in het begin leeg en gaat verloren wanneer je de verbinding verbreekt',
       untrustedConnection: 'Niet vertrouwde verbinding',
+      skipHostNameCheck: 'Servernaam niet controleren',
+      skipHostNameCheckHint: 'Het certificaat moet nog steeds door de CA worden vertrouwd, maar mag een andere naam hebben: bijvoorbeeld de certificaten die MySQL voor zichzelf maakt, of een server die via zijn adres of een tunnel wordt bereikt',
       allConnections: 'Alle verbindingen',
       expandConnections: 'Verbindingsnamen tonen',
       collapseConnections: 'Verbindingsnamen verbergen',
@@ -309,6 +312,7 @@ export const nlNL = {
       sqlPreview: 'SQL-voorbeeld',
       noDefault: 'Geen standaardwaarde',
       deleteField: 'Verwijder veld',
+      removedItems: 'Verwijderd, nog niet opgeslagen: {names}',
       removedFields: 'Veld verwijderd, nog niet opgeslagen: {names} | Velden verwijderd, nog niet opgeslagen: {names}',
       createNewIndex: 'Maak nieuwe index',
       createNewCheck: 'Maak nieuwe check',
@@ -346,6 +350,8 @@ export const nlNL = {
       createNewTrigger: 'Maak nieuwe trigger',
       currentUser: 'Huidige gebruiker',
       routineBody: 'Routine body',
+      unreadableCode: 'De code kan niet worden gelezen',
+      unreadableCodeInfo: 'De code is versleuteld, of deze gebruiker mag die niet lezen. Bewerken kan hier niet, omdat opslaan de code zou vervangen.',
       dataAccess: 'Data access',
       thereAreNoParameters: 'Er zijn geen parameters',
       createNewParameter: 'Maak nieuwe parameter',
@@ -458,6 +464,18 @@ export const nlNL = {
       runQuery: 'Run query',
       thereAreNoTableFields: 'There are no table fields',
       newTable: 'Nieuwe table',
+      tableType: 'Tabeltype',
+      ordinaryTable: 'Gewoon',
+      temporaryTable: {
+         'PRESERVE ROWS': 'Tijdelijk, rijen blijven tot de verbinding wordt verbroken',
+         'DELETE ROWS': 'Tijdelijk, rijen blijven tot de commit'
+      },
+      temporaryTableHint: {
+         'PRESERVE ROWS': 'Tijdelijke tabel: elke verbinding ziet alleen haar eigen rijen, en verliest ze bij het sluiten',
+         'DELETE ROWS': 'Tijdelijke tabel: elke verbinding ziet alleen haar eigen rijen, en verliest ze bij elke commit'
+      },
+      externalTableHint: 'Externe tabel: de rijen staan in een bestand op de server, {file}. Ze kunnen worden gelezen en toegevoegd, niet gewijzigd of verwijderd',
+      tableTypeFixed: 'Het type van een tabel kan na het aanmaken niet meer worden gewijzigd',
       newView: 'Nieuwe view',
       newTrigger: 'Nieuwe trigger',
       newRoutine: 'Nieuwe routine',
@@ -568,7 +586,9 @@ export const nlNL = {
          foreignKeyAction: '1 foreign key zonder {from} | {n} foreign keys zonder {from}',
          checkSkipped: '1 controle | {n} controles',
          partitionMerged: '1 gepartitioneerde tabel wordt een gewone, met alle rijen | {n} gepartitioneerde tabellen worden gewone, met alle rijen',
-         rowSecurityLost: '1 tabel verliest de beveiliging op rijniveau: wie de tabel kan lezen, ziet alle rijen | {n} tabellen verliezen de beveiliging op rijniveau: wie de tabellen kan lezen, ziet alle rijen'
+         rowSecurityLost: '1 tabel verliest de beveiliging op rijniveau: wie de tabel kan lezen, ziet alle rijen | {n} tabellen verliezen de beveiliging op rijniveau: wie de tabellen kan lezen, ziet alle rijen',
+         temporaryTable: '1 tijdelijke tabel wordt een gewone: de rijen blijven, en iedereen ziet ze | {n} tijdelijke tabellen worden gewone: de rijen blijven, en iedereen ziet ze',
+         externalTable: '1 externe tabel wordt een gewone, met de rijen die nu in het bestand staan | {n} externe tabellen worden gewone, met de rijen die nu in de bestanden staan'
       },
       comparison: {
          title: 'Schemavergelijking',
@@ -1268,6 +1288,7 @@ export const nlNL = {
       policiesUnknown: '{schema}: deze gebruiker kan het beveiligingsbeleid niet zien. Als de tabellen er een hebben, is dat niet gekopieerd en zijn de rijen zichtbaar voor iedereen die de tabellen kan lezen',
       moduleSkipped: '{name} ({type}) is weggelaten: de code is versleuteld, zit in een assembly, of deze gebruiker kan die niet lezen',
       objectSkipped: '{name} ({type}) is weggelaten, Antares kan het niet kopiëren: wat het gebruikt, heeft er een nodig in de bestemming',
+      externalRows: 'De rijen van {table} zijn niet gekopieerd: ze staan in een bestand op de server, {file}, dat de nieuwe tabel ook gebruikt',
       completed: 'Completed',
       cancelled: 'Geannuleerd',
       failed: 'Mislukt',

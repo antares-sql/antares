@@ -120,6 +120,8 @@ export const plPL = {
       caCertificate: 'Certyfikat CA',
       ciphers: 'Szyfry',
       untrustedConnection: 'Niezaufane połączenie',
+      skipHostNameCheck: 'Nie sprawdzaj nazwy hosta',
+      skipHostNameCheckHint: 'Certyfikat nadal musi być zaufany dla CA, ale może mieć inną nazwę: na przykład certyfikaty, które MySQL tworzy dla siebie, albo serwer dostępny przez swój adres lub tunel',
       passphrase: 'Hasło',
       sshTunnel: 'Tunel SSH',
       enableSsh: 'Włącz SSH',
@@ -142,6 +144,7 @@ export const plPL = {
       sshTrustAndConnect: 'Zaufaj i połącz',
       sshTrustNewKey: 'Zaufaj nowemu kluczowi i połącz',
       connectionString: 'Ciąg połączeniowy',
+      setByConnectionString: 'Ustawione przez ciąg połączeniowy',
       addConnection: 'Dodaj połączenie',
       createConnection: 'Utwórz połączenie',
       createNewConnection: 'Utwórz nowe połączenie',
@@ -320,6 +323,7 @@ export const plPL = {
       sqlPreview: 'Podgląd SQL',
       noDefault: 'Brak wartości domyślnej',
       deleteField: 'Usuń pole',
+      removedItems: 'Usunięto, jeszcze nie zapisano: {names}',
       removedFields: 'Usunięto pole, jeszcze nie zapisano: {names} | Usunięto pola, jeszcze nie zapisano: {names}',
       createNewIndex: 'Utwórz nowy indeks',
       createNewCheck: 'Utwórz nowe sprawdzenie',
@@ -362,6 +366,8 @@ export const plPL = {
       createNewTrigger: 'Utwórz nowy trigger',
       currentUser: 'Bieżący użytkownik',
       routineBody: 'Treść rutyny',
+      unreadableCode: 'Nie można odczytać kodu',
+      unreadableCodeInfo: 'Jest zaszyfrowany lub ten użytkownik nie ma prawa go odczytać. Nie można go tutaj edytować, ponieważ zapis by go zastąpił.',
       dataAccess: 'Dostęp do danych',
       thereAreNoParameters: 'Brak parametrów',
       createNewParameter: 'Utwórz nowy parametr',
@@ -473,6 +479,18 @@ export const plPL = {
       runQuery: 'Uruchom zapytanie',
       thereAreNoTableFields: 'Brak pól tabeli',
       newTable: 'Nowa tabela',
+      tableType: 'Typ tabeli',
+      ordinaryTable: 'Zwykła',
+      temporaryTable: {
+         'PRESERVE ROWS': 'Tymczasowa, wiersze zachowane do rozłączenia',
+         'DELETE ROWS': 'Tymczasowa, wiersze zachowane do zatwierdzenia'
+      },
+      temporaryTableHint: {
+         'PRESERVE ROWS': 'Tabela tymczasowa: każde połączenie widzi tylko własne wiersze i traci je po zamknięciu',
+         'DELETE ROWS': 'Tabela tymczasowa: każde połączenie widzi tylko własne wiersze i traci je przy każdym zatwierdzeniu'
+      },
+      externalTableHint: 'Tabela zewnętrzna: jej wiersze są w pliku na serwerze, {file}. Można je odczytywać i dodawać, ale nie zmieniać ani usuwać',
+      tableTypeFixed: 'Typu tabeli nie można zmienić po jej utworzeniu',
       newView: 'Nowy widok',
       newMaterializedView: 'Nowy materializowany widok',
       newTrigger: 'Nowy trigger',
@@ -584,7 +602,9 @@ export const plPL = {
          foreignKeyAction: '1 klucz obcy bez {from} | Klucze obce bez {from}: {n}',
          checkSkipped: '1 sprawdzenie | Sprawdzenia: {n}',
          partitionMerged: '1 partycjonowana tabela stanie się zwykłą, ze wszystkimi wierszami | Partycjonowane tabele, które staną się zwykłymi, ze wszystkimi wierszami: {n}',
-         rowSecurityLost: '1 tabela straci zabezpieczenia na poziomie wierszy: każdy, kto może ją odczytać, zobaczy wszystkie jej wiersze | Tabele, które stracą zabezpieczenia na poziomie wierszy: {n}; każdy, kto może je odczytać, zobaczy wszystkie ich wiersze'
+         rowSecurityLost: '1 tabela straci zabezpieczenia na poziomie wierszy: każdy, kto może ją odczytać, zobaczy wszystkie jej wiersze | Tabele, które stracą zabezpieczenia na poziomie wierszy: {n}; każdy, kto może je odczytać, zobaczy wszystkie ich wiersze',
+         temporaryTable: '1 tabela tymczasowa stanie się zwykłą: jej wiersze pozostaną i zobaczą je wszyscy | Tabele tymczasowe, które staną się zwykłymi: {n}; ich wiersze pozostaną i zobaczą je wszyscy',
+         externalTable: '1 tabela zewnętrzna stanie się zwykłą, z wierszami, które są teraz w jej pliku | Tabele zewnętrzne, które staną się zwykłymi, z wierszami, które są teraz w ich plikach: {n}'
       },
       comparison: {
          title: 'Porównanie schematów',
@@ -1274,6 +1294,7 @@ export const plPL = {
       policiesUnknown: '{schema}: ten użytkownik nie widzi zasad zabezpieczeń. Jeśli tabele je mają, nie zostały skopiowane, a wiersze są dostępne dla każdego, kto może odczytać tabele',
       moduleSkipped: 'Pominięto {name} ({type}): jego kod jest zaszyfrowany, znajduje się w zestawie (assembly) lub ten użytkownik nie może go odczytać',
       objectSkipped: 'Pominięto {name} ({type}), Antares nie może go skopiować: to, co z niego korzysta, wymaga go w miejscu docelowym',
+      externalRows: 'Wiersze {table} nie zostały skopiowane: są w pliku na serwerze, {file}, którego używa też nowa tabela',
       completed: 'Zakończony',
       cancelled: 'Anulowane',
       failed: 'Niepowodzenie',

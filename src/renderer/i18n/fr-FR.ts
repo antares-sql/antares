@@ -112,6 +112,7 @@ export const frFR = {
       sshTunnel: 'Tunnel SSH',
       passphrase: 'Phrase secrète',
       connectionString: 'Chaîne de connexion',
+      setByConnectionString: 'Défini par la chaîne de connexion',
       addConnection: 'Ajouter une connexion',
       createConnection: 'Créer une connexion',
       createNewConnection: 'Créer une nouvelle connexion',
@@ -155,6 +156,8 @@ export const frFR = {
       memoryDatabase: 'Base de données en mémoire',
       memoryDatabaseHint: 'Elle est vide au départ et perdue à la déconnexion',
       untrustedConnection: 'Connexion non approuvée',
+      skipHostNameCheck: 'Ne pas vérifier le nom du host',
+      skipHostNameCheckHint: 'Le certificat doit toujours être approuvé par la CA, mais il peut porter un autre nom : par exemple ceux que MySQL crée pour lui-même, ou un serveur joint par son adresse ou via un tunnel',
       allConnections: 'Toutes les connexions',
       expandConnections: 'Afficher les noms des connexions',
       collapseConnections: 'Masquer les noms des connexions',
@@ -311,6 +314,7 @@ export const frFR = {
       sqlPreview: 'Aperçu SQL',
       noDefault: 'Aucune valeur par défaut',
       deleteField: 'Supprimer le champ',
+      removedItems: 'Supprimés, pas encore enregistrés : {names}',
       removedFields: 'Champ supprimé, pas encore enregistré : {names} | Champs supprimés, pas encore enregistrés : {names}',
       createNewIndex: 'Créer un nouvel index',
       createNewCheck: 'Créer une nouvelle vérification',
@@ -352,6 +356,8 @@ export const frFR = {
       createNewTrigger: 'Créer un nouveau déclencheur',
       currentUser: 'utilisateur actuel',
       routineBody: 'Corps de la routine',
+      unreadableCode: 'Le code ne peut pas être lu',
+      unreadableCodeInfo: 'Il est chiffré, ou cet utilisateur n\'a pas le droit de le lire. Il ne peut pas être modifié ici, car l\'enregistrement le remplacerait.',
       dataAccess: 'Accès aux données',
       thereAreNoParameters: 'Il n\'y a pas de paramètre',
       createNewParameter: 'Créer un nouveau paramètre',
@@ -464,6 +470,18 @@ export const frFR = {
       runQuery: 'Lancer la requête',
       thereAreNoTableFields: 'Il n\'y a pas de champ table',
       newTable: 'Nouvelle table',
+      tableType: 'Type de table',
+      ordinaryTable: 'Ordinaire',
+      temporaryTable: {
+         'PRESERVE ROWS': 'Temporaire, lignes conservées jusqu\'à la déconnexion',
+         'DELETE ROWS': 'Temporaire, lignes conservées jusqu\'au commit'
+      },
+      temporaryTableHint: {
+         'PRESERVE ROWS': 'Table temporaire : chaque connexion ne voit que ses propres lignes, et les perd à sa fermeture',
+         'DELETE ROWS': 'Table temporaire : chaque connexion ne voit que ses propres lignes, et les perd à chaque commit'
+      },
+      externalTableHint: 'Table externe : ses lignes sont dans un fichier du serveur, {file}. On peut les lire et en ajouter, mais pas les modifier ni les supprimer',
+      tableTypeFixed: 'Le type d\'une table ne peut pas être changé après sa création',
       newView: 'Nouvelle vue',
       newMaterializedView: 'Nouvelle vue matérialisée',
       newTrigger: 'Nouveau déclencheur',
@@ -575,7 +593,9 @@ export const frFR = {
          foreignKeyAction: '1 clé étrangère sans {from} | {n} clés étrangères sans {from}',
          checkSkipped: '1 vérification | {n} vérifications',
          partitionMerged: '1 table partitionnée devient une table ordinaire, avec toutes ses lignes | {n} tables partitionnées deviennent des tables ordinaires, avec toutes leurs lignes',
-         rowSecurityLost: '1 table perd sa sécurité au niveau des lignes : quiconque peut la lire verra toutes ses lignes | {n} tables perdent leur sécurité au niveau des lignes : quiconque peut les lire verra toutes leurs lignes'
+         rowSecurityLost: '1 table perd sa sécurité au niveau des lignes : quiconque peut la lire verra toutes ses lignes | {n} tables perdent leur sécurité au niveau des lignes : quiconque peut les lire verra toutes leurs lignes',
+         temporaryTable: '1 table temporaire devient une table ordinaire : ses lignes restent, et tout le monde les voit | {n} tables temporaires deviennent des tables ordinaires : leurs lignes restent, et tout le monde les voit',
+         externalTable: '1 table externe devient une table ordinaire, avec les lignes que son fichier contient maintenant | {n} tables externes deviennent des tables ordinaires, avec les lignes que leurs fichiers contiennent maintenant'
       },
       comparison: {
          title: 'Comparaison de schémas',
@@ -1268,6 +1288,7 @@ export const frFR = {
       policiesUnknown: '{schema} : cet utilisateur ne peut pas voir les politiques de sécurité. Si les tables en ont, elles n\'ont pas été copiées et les lignes sont accessibles à quiconque peut lire les tables',
       moduleSkipped: '{name} ({type}) a été omis : son code est chiffré, dans un assembly, ou cet utilisateur ne peut pas le lire',
       objectSkipped: '{name} ({type}) a été omis, Antares ne peut pas le copier : ce qui l\'utilise a besoin qu\'il existe dans la destination',
+      externalRows: 'Les lignes de {table} n\'ont pas été copiées : elles sont dans un fichier du serveur, {file}, que la nouvelle table utilise aussi',
       completed: 'Terminé',
       cancelled: 'Annulée',
       failed: 'Échouée',

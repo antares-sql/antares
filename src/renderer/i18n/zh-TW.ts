@@ -111,6 +111,8 @@ export const zhTW = {
       caCertificate: 'CA 憑證',
       ciphers: '加密套件',
       untrustedConnection: '不受信任的連線',
+      skipHostNameCheck: '不檢查主機名稱',
+      skipHostNameCheckHint: '憑證仍必須受 CA 信任，但可以使用其他名稱：例如 MySQL 為自己建立的憑證，或透過位址或通道連線的伺服器',
       passphrase: '通關密語',
       sshTunnel: 'SSH 通道',
       enableSsh: '啟用 SSH',
@@ -133,6 +135,7 @@ export const zhTW = {
       sshTrustAndConnect: '信任並連線',
       sshTrustNewKey: '信任新金鑰並連線',
       connectionString: '連線字串',
+      setByConnectionString: '由連線字串設定',
       addConnection: '新增連線',
       createConnection: '建立連線',
       createNewConnection: '建立新連線',
@@ -311,6 +314,7 @@ export const zhTW = {
       sqlPreview: 'SQL 預覽',
       noDefault: '無預設值',
       deleteField: '刪除欄位',
+      removedItems: '已移除，尚未儲存：{names}',
       removedFields: '欄位已移除，尚未儲存：{names} | 欄位已移除，尚未儲存：{names}',
       createNewIndex: '建立新索引',
       createNewCheck: '建立新檢查約束',
@@ -353,6 +357,8 @@ export const zhTW = {
       createNewTrigger: '建立新觸發器',
       currentUser: '目前使用者',
       routineBody: '程序主體',
+      unreadableCode: '無法讀取程式碼',
+      unreadableCodeInfo: '程式碼已加密，或此使用者無權讀取。無法在此編輯，因為儲存會將其取代。',
       dataAccess: '資料存取',
       thereAreNoParameters: '沒有參數',
       createNewParameter: '建立新參數',
@@ -464,6 +470,18 @@ export const zhTW = {
       runQuery: '執行查詢',
       thereAreNoTableFields: '沒有資料表的欄位',
       newTable: '新資料表',
+      tableType: '資料表類型',
+      ordinaryTable: '一般',
+      temporaryTable: {
+         'PRESERVE ROWS': '暫存，資料列保留到斷開連線',
+         'DELETE ROWS': '暫存，資料列保留到提交'
+      },
+      temporaryTableHint: {
+         'PRESERVE ROWS': '暫存資料表：每個連線只能看到自己的資料列，連線關閉時這些資料列會遺失',
+         'DELETE ROWS': '暫存資料表：每個連線只能看到自己的資料列，每次提交時這些資料列會遺失'
+      },
+      externalTableHint: '外部資料表：其資料列位於伺服器上的檔案 {file} 中。可以讀取和新增，但無法變更或刪除',
+      tableTypeFixed: '資料表建立後無法變更其類型',
       newView: '新檢視表',
       newMaterializedView: '新實體化檢視表',
       newTrigger: '新觸發器',
@@ -575,7 +593,9 @@ export const zhTW = {
          foreignKeyAction: '1 個不含 {from} 的外鍵 | {n} 個不含 {from} 的外鍵',
          checkSkipped: '1 個檢查 | {n} 個檢查',
          partitionMerged: '1 個分割資料表變為一般資料表，保留其所有資料列 | {n} 個分割資料表變為一般資料表，保留其所有資料列',
-         rowSecurityLost: '1 個資料表失去資料列層級安全性：任何能讀取它的人都會看到其所有資料列 | {n} 個資料表失去資料列層級安全性：任何能讀取它們的人都會看到其所有資料列'
+         rowSecurityLost: '1 個資料表失去資料列層級安全性：任何能讀取它的人都會看到其所有資料列 | {n} 個資料表失去資料列層級安全性：任何能讀取它們的人都會看到其所有資料列',
+         temporaryTable: '1 個暫存資料表變為一般資料表：其資料列會保留，所有人都能看到 | {n} 個暫存資料表變為一般資料表：其資料列會保留，所有人都能看到',
+         externalTable: '1 個外部資料表變為一般資料表，包含其檔案中現有的資料列 | {n} 個外部資料表變為一般資料表，包含其檔案中現有的資料列'
       },
       comparison: {
          title: '結構描述比較',
@@ -1265,6 +1285,7 @@ export const zhTW = {
       policiesUnknown: '{schema}：此使用者無法檢視安全性原則。若資料表有安全性原則，它們並未被複製，任何能讀取資料表的人都能看到其中的資料列',
       moduleSkipped: '已略過 {name}（{type}）：其程式碼已加密、位於組件中，或此使用者無法讀取',
       objectSkipped: '已略過 {name}（{type}），Antares 無法複製它：使用它的物件需要目的地中有一個',
+      externalRows: '未複製 {table} 的資料列：它們位於伺服器上的檔案 {file} 中，新資料表也使用該檔案',
       completed: '已完成',
       cancelled: '已取消',
       failed: '失敗',

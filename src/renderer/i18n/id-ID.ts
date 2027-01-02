@@ -112,6 +112,7 @@ export const idID = {
       sshTunnel: 'Tunel SSH',
       passphrase: 'Frasa sandi',
       connectionString: 'Rangkaian sambungan',
+      setByConnectionString: 'Ditetapkan oleh rangkaian sambungan',
       addConnection: 'Tambahkan koneksi',
       createConnection: 'Buat koneksi',
       createNewConnection: 'Buat koneksi baru',
@@ -155,6 +156,8 @@ export const idID = {
       memoryDatabase: 'Basis data dalam memori',
       memoryDatabaseHint: 'Dimulai dalam keadaan kosong dan hilang saat koneksi diputus',
       untrustedConnection: 'Koneksi tidak tepercaya',
+      skipHostNameCheck: 'Jangan periksa nama host',
+      skipHostNameCheckHint: 'Sertifikat tetap harus dipercaya oleh CA, tetapi boleh memiliki nama lain: misalnya sertifikat yang dibuat MySQL untuk dirinya sendiri, atau server yang dijangkau melalui alamatnya atau melalui tunel',
       allConnections: 'Semua koneksi',
       expandConnections: 'Tampilkan nama koneksi',
       collapseConnections: 'Sembunyikan nama koneksi',
@@ -311,6 +314,7 @@ export const idID = {
       sqlPreview: 'Pratinjau SQL',
       noDefault: 'Tanpa nilai bawaan',
       deleteField: 'Hapus bidang',
+      removedItems: 'Dihapus, belum disimpan: {names}',
       removedFields: 'Bidang yang dihapus, belum disimpan: {names} | Bidang yang dihapus, belum disimpan: {names}',
       createNewIndex: 'Buat indeks baru',
       createNewCheck: 'Buat pemeriksaan baru',
@@ -352,6 +356,8 @@ export const idID = {
       createNewTrigger: 'Buat pemicu baru',
       currentUser: 'Pengguna saat ini',
       routineBody: 'Badan rutin',
+      unreadableCode: 'Kode tidak dapat dibaca',
+      unreadableCodeInfo: 'Kode terenkripsi, atau pengguna ini tidak diizinkan membacanya. Kode tidak dapat diedit di sini, karena penyimpanan akan menggantinya.',
       dataAccess: 'Akses data',
       thereAreNoParameters: 'Tidak ada parameter',
       createNewParameter: 'Buat parameter baru',
@@ -464,6 +470,18 @@ export const idID = {
       runQuery: 'Jalankan kueri',
       thereAreNoTableFields: 'Tidak ada bidang tabel',
       newTable: 'Tabel baru',
+      tableType: 'Tipe tabel',
+      ordinaryTable: 'Biasa',
+      temporaryTable: {
+         'PRESERVE ROWS': 'Sementara, baris disimpan hingga koneksi diputus',
+         'DELETE ROWS': 'Sementara, baris disimpan hingga komit'
+      },
+      temporaryTableHint: {
+         'PRESERVE ROWS': 'Tabel sementara: setiap koneksi hanya melihat barisnya sendiri, dan kehilangannya saat ditutup',
+         'DELETE ROWS': 'Tabel sementara: setiap koneksi hanya melihat barisnya sendiri, dan kehilangannya pada setiap komit'
+      },
+      externalTableHint: 'Tabel eksternal: barisnya berada dalam file di server, {file}. Baris dapat dibaca dan ditambahkan, tetapi tidak dapat diubah atau dihapus',
+      tableTypeFixed: 'Tipe tabel tidak dapat diubah setelah dibuat',
       newView: 'Pemandangan baru',
       newMaterializedView: 'Tampilan termaterialisasi baru',
       newTrigger: 'Pemicu baru',
@@ -575,7 +593,9 @@ export const idID = {
          foreignKeyAction: '1 foreign key tanpa {from} | {n} foreign key tanpa {from}',
          checkSkipped: '1 pemeriksaan | {n} pemeriksaan',
          partitionMerged: '1 tabel terpartisi menjadi tabel biasa, dengan semua barisnya | {n} tabel terpartisi menjadi tabel biasa, dengan semua barisnya',
-         rowSecurityLost: '1 tabel kehilangan keamanan tingkat barisnya: siapa pun yang dapat membacanya akan melihat semua baris | {n} tabel kehilangan keamanan tingkat barisnya: siapa pun yang dapat membacanya akan melihat semua baris'
+         rowSecurityLost: '1 tabel kehilangan keamanan tingkat barisnya: siapa pun yang dapat membacanya akan melihat semua baris | {n} tabel kehilangan keamanan tingkat barisnya: siapa pun yang dapat membacanya akan melihat semua baris',
+         temporaryTable: '1 tabel sementara menjadi tabel biasa: barisnya tetap ada, dan semua orang melihatnya | {n} tabel sementara menjadi tabel biasa: barisnya tetap ada, dan semua orang melihatnya',
+         externalTable: '1 tabel eksternal menjadi tabel biasa, dengan baris yang kini ada di filenya | {n} tabel eksternal menjadi tabel biasa, dengan baris yang kini ada di filenya'
       },
       comparison: {
          title: 'Perbandingan skema',
@@ -1265,6 +1285,7 @@ export const idID = {
       policiesUnknown: '{schema}: pengguna ini tidak dapat melihat kebijakan keamanan. Jika tabel memilikinya, kebijakan itu tidak disalin dan barisnya terbuka bagi siapa pun yang dapat membaca tabel',
       moduleSkipped: '{name} ({type}) dilewati: kodenya terenkripsi, berada di dalam assembly, atau tidak dapat dibaca pengguna ini',
       objectSkipped: '{name} ({type}) dilewati, Antares tidak dapat menyalinnya: yang menggunakannya membutuhkannya ada di tujuan',
+      externalRows: 'Baris {table} tidak disalin: baris berada dalam file di server, {file}, yang juga digunakan tabel baru',
       completed: 'Selesai',
       cancelled: 'Dibatalkan',
       failed: 'Gagal',

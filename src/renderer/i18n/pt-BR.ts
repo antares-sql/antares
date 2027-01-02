@@ -111,6 +111,8 @@ export const ptBR = {
       caCertificate: 'Certificado CA',
       ciphers: 'Cifras (ciphers)',
       untrustedConnection: 'Conexão insegura',
+      skipHostNameCheck: 'Não verificar o nome do host',
+      skipHostNameCheckHint: 'O certificado ainda precisa ser confiável para a CA, mas pode ter outro nome: por exemplo, os que o MySQL cria para si mesmo, ou um servidor acessado pelo endereço ou por um túnel',
       passphrase: 'Palavara-Passe',
       sshTunnel: 'SSH túnel',
       enableSsh: 'Habilitar SSH',
@@ -133,6 +135,7 @@ export const ptBR = {
       sshTrustAndConnect: 'Confiar e conectar',
       sshTrustNewKey: 'Confiar na nova chave e conectar',
       connectionString: 'String da conexão',
+      setByConnectionString: 'Definido pela string da conexão',
       addConnection: 'Adicionar Conexão',
       createConnection: 'Criar Conexão',
       createNewConnection: 'Criar Nova Conexão',
@@ -311,6 +314,7 @@ export const ptBR = {
       sqlPreview: 'Pré-visualização do SQL',
       noDefault: 'Sem padrão',
       deleteField: 'Apagar campo',
+      removedItems: 'Removidos, ainda não salvos: {names}',
       removedFields: 'Campo removido, ainda não salvo: {names} | Campos removidos, ainda não salvos: {names}',
       createNewIndex: 'Criar novo índice',
       createNewCheck: 'Criar novo check',
@@ -353,6 +357,8 @@ export const ptBR = {
       createNewTrigger: 'Criar nova trigger',
       currentUser: 'Usuário atual',
       routineBody: 'Corpo da rotina',
+      unreadableCode: 'O código não pode ser lido',
+      unreadableCodeInfo: 'Ele está criptografado, ou este usuário não tem permissão para lê-lo. Não pode ser editado aqui, porque salvar o substituiria.',
       dataAccess: 'Acesso de dados',
       thereAreNoParameters: 'Não há parametros',
       createNewParameter: 'Criar novo parametro',
@@ -464,6 +470,18 @@ export const ptBR = {
       runQuery: 'Executar Query',
       thereAreNoTableFields: 'Nenhum campo na tabela',
       newTable: 'Nova tabela',
+      tableType: 'Tipo de tabela',
+      ordinaryTable: 'Comum',
+      temporaryTable: {
+         'PRESERVE ROWS': 'Temporária, linhas mantidas até a desconexão',
+         'DELETE ROWS': 'Temporária, linhas mantidas até o commit'
+      },
+      temporaryTableHint: {
+         'PRESERVE ROWS': 'Tabela temporária: cada conexão vê apenas suas próprias linhas, e as perde ao ser fechada',
+         'DELETE ROWS': 'Tabela temporária: cada conexão vê apenas suas próprias linhas, e as perde a cada commit'
+      },
+      externalTableHint: 'Tabela externa: suas linhas estão em um arquivo do servidor, {file}. Elas podem ser lidas e adicionadas, mas não alteradas nem excluídas',
+      tableTypeFixed: 'O tipo de uma tabela não pode ser alterado depois da criação',
       newView: 'Nova vista',
       newMaterializedView: 'Nova view materializada',
       newTrigger: 'Novo gatilho',
@@ -575,7 +593,9 @@ export const ptBR = {
          foreignKeyAction: '1 chave estrangeira sem {from} | {n} chaves estrangeiras sem {from}',
          checkSkipped: '1 verificação | {n} verificações',
          partitionMerged: '1 tabela particionada vira comum, com todas as suas linhas | {n} tabelas particionadas viram comuns, com todas as suas linhas',
-         rowSecurityLost: '1 tabela perde sua segurança em nível de linha: quem puder lê-la verá todas as suas linhas | {n} tabelas perdem sua segurança em nível de linha: quem puder lê-las verá todas as suas linhas'
+         rowSecurityLost: '1 tabela perde sua segurança em nível de linha: quem puder lê-la verá todas as suas linhas | {n} tabelas perdem sua segurança em nível de linha: quem puder lê-las verá todas as suas linhas',
+         temporaryTable: '1 tabela temporária vira comum: suas linhas permanecem, e todos as veem | {n} tabelas temporárias viram comuns: suas linhas permanecem, e todos as veem',
+         externalTable: '1 tabela externa vira comum, com as linhas que seu arquivo tem agora | {n} tabelas externas viram comuns, com as linhas que seus arquivos têm agora'
       },
       comparison: {
          title: 'Comparação de esquemas',
@@ -1265,6 +1285,7 @@ export const ptBR = {
       policiesUnknown: '{schema}: este usuário não pode ver as políticas de segurança. Se as tabelas tiverem alguma, elas não foram copiadas e as linhas estão abertas a quem puder ler as tabelas',
       moduleSkipped: '{name} ({type}) foi omitido: seu código está criptografado, em um assembly, ou este usuário não pode lê-lo',
       objectSkipped: '{name} ({type}) foi omitido, o Antares não consegue copiá-lo: o que o usa precisa que ele exista no destino',
+      externalRows: 'As linhas de {table} não foram copiadas: estão em um arquivo do servidor, {file}, que a nova tabela também usa',
       completed: 'Concluída',
       cancelled: 'Cancelada',
       failed: 'Falhou',

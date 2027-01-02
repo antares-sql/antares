@@ -110,6 +110,8 @@ export const deDE = {
       caCertificate: 'CA Zertifikat',
       ciphers: 'Chiffren',
       untrustedConnection: 'Nicht vertrauenswürdige Verbindung',
+      skipHostNameCheck: 'Hostnamen nicht prüfen',
+      skipHostNameCheckHint: 'Die CA muss dem Zertifikat weiterhin vertrauen, es darf aber einen anderen Namen haben: zum Beispiel die Zertifikate, die MySQL für sich selbst erstellt, oder ein Server, der über seine Adresse oder einen Tunnel erreicht wird',
       passphrase: 'Passphrase',
       sshTunnel: 'SSH Tunnel',
       addConnection: 'Verbindung hinzufügen',
@@ -164,6 +166,7 @@ export const deDE = {
       sshTrustAndConnect: 'Vertrauen und verbinden',
       sshTrustNewKey: 'Neuem Schlüssel vertrauen und verbinden',
       connectionString: 'Verbindungszeichenfolge',
+      setByConnectionString: 'Durch die Verbindungszeichenfolge festgelegt',
       keepAliveInterval: 'Keep-Alive-Intervall',
       singleConnection: 'Einzelne Verbindung',
       showTableSize: 'Tabellengröße in der Seitenleiste anzeigen',
@@ -349,7 +352,9 @@ export const deDE = {
          foreignKeyAction: '1 Fremdschlüssel ohne {from} | {n} Fremdschlüssel ohne {from}',
          checkSkipped: '1 Prüfung | {n} Prüfungen',
          partitionMerged: '1 partitionierte Tabelle wird zu einer normalen, mit allen ihren Zeilen | {n} partitionierte Tabellen werden zu normalen, mit allen ihren Zeilen',
-         rowSecurityLost: '1 Tabelle verliert ihre Sicherheit auf Zeilenebene: Wer sie lesen darf, sieht alle ihre Zeilen | {n} Tabellen verlieren ihre Sicherheit auf Zeilenebene: Wer sie lesen darf, sieht alle ihre Zeilen'
+         rowSecurityLost: '1 Tabelle verliert ihre Sicherheit auf Zeilenebene: Wer sie lesen darf, sieht alle ihre Zeilen | {n} Tabellen verlieren ihre Sicherheit auf Zeilenebene: Wer sie lesen darf, sieht alle ihre Zeilen',
+         temporaryTable: '1 temporäre Tabelle wird zu einer normalen: Ihre Zeilen bleiben erhalten, und alle sehen sie | {n} temporäre Tabellen werden zu normalen: Ihre Zeilen bleiben erhalten, und alle sehen sie',
+         externalTable: '1 externe Tabelle wird zu einer normalen, mit den Zeilen, die ihre Datei jetzt enthält | {n} externe Tabellen werden zu normalen, mit den Zeilen, die ihre Dateien jetzt enthalten'
       },
       comparison: {
          title: 'Schemavergleich',
@@ -749,6 +754,7 @@ export const deDE = {
       sqlPreview: 'SQL-Vorschau',
       noDefault: 'Kein Standardwert',
       deleteField: 'Feld löschen',
+      removedItems: 'Entfernt, noch nicht gespeichert: {names}',
       removedFields: 'Feld entfernt, noch nicht gespeichert: {names} | Felder entfernt, noch nicht gespeichert: {names}',
       createNewIndex: 'Neuen Index erstellen',
       createNewCheck: 'Neuen Check erstellen',
@@ -791,6 +797,8 @@ export const deDE = {
       createNewTrigger: 'Neuen Trigger erstellen',
       currentUser: 'Aktueller Nutzer',
       routineBody: 'Routineninhalt',
+      unreadableCode: 'Der Code kann nicht gelesen werden',
+      unreadableCodeInfo: 'Er ist verschlüsselt, oder dieser Benutzer darf ihn nicht lesen. Er kann hier nicht bearbeitet werden, weil er beim Speichern ersetzt würde.',
       dataAccess: 'Datenzugriff',
       thereAreNoParameters: 'Es gibt keine Parameter',
       createNewParameter: 'Neue Parameter erstellen',
@@ -902,6 +910,18 @@ export const deDE = {
       runQuery: 'Abfrage ausführen',
       thereAreNoTableFields: 'Es gibt keine Tabellenfelder',
       newTable: 'Neue Tabelle',
+      tableType: 'Tabellentyp',
+      ordinaryTable: 'Normal',
+      temporaryTable: {
+         'PRESERVE ROWS': 'Temporär, Zeilen bleiben bis zur Trennung',
+         'DELETE ROWS': 'Temporär, Zeilen bleiben bis zum Commit'
+      },
+      temporaryTableHint: {
+         'PRESERVE ROWS': 'Temporäre Tabelle: Jede Verbindung sieht nur ihre eigenen Zeilen und verliert sie beim Schließen',
+         'DELETE ROWS': 'Temporäre Tabelle: Jede Verbindung sieht nur ihre eigenen Zeilen und verliert sie bei jedem Commit'
+      },
+      externalTableHint: 'Externe Tabelle: Ihre Zeilen liegen in einer Datei des Servers, {file}. Sie können gelesen und hinzugefügt, aber nicht geändert oder gelöscht werden',
+      tableTypeFixed: 'Der Typ einer Tabelle kann nach dem Erstellen nicht mehr geändert werden',
       newView: 'Neue View',
       newMaterializedView: 'Neue materialisierte View',
       newTrigger: 'Neuer Trigger',
@@ -1266,6 +1286,7 @@ export const deDE = {
       policiesUnknown: '{schema}: Dieser Benutzer kann die Sicherheitsrichtlinien nicht sehen. Falls die Tabellen welche haben, wurden sie nicht kopiert, und die Zeilen sind für alle sichtbar, die die Tabellen lesen dürfen',
       moduleSkipped: '{name} ({type}) wurde weggelassen: Der Code ist verschlüsselt, liegt in einer Assembly, oder dieser Benutzer kann ihn nicht lesen',
       objectSkipped: '{name} ({type}) wurde weggelassen, Antares kann es nicht kopieren: Was es verwendet, benötigt es auch im Ziel',
+      externalRows: 'Die Zeilen von {table} wurden nicht kopiert: Sie liegen in einer Datei des Servers, {file}, die auch die neue Tabelle verwendet',
       completed: 'Abgeschlossen',
       cancelled: 'Abgebrochen',
       failed: 'Fehlgeschlagen',

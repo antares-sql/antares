@@ -111,6 +111,8 @@ export const jaJP = {
       caCertificate: 'CA 証明書',
       ciphers: '暗号化アルゴリズム',
       untrustedConnection: '信頼できない接続',
+      skipHostNameCheck: 'ホスト名を確認しない',
+      skipHostNameCheckHint: '証明書はCAに信頼されている必要がありますが、別の名前でもかまいません。たとえば、MySQLが自身のために作成する証明書や、アドレスまたはトンネル経由で接続するサーバーの場合です',
       passphrase: 'パスフレーズ',
       sshTunnel: 'SSH トンネル',
       enableSsh: 'SSH を有効化',
@@ -133,6 +135,7 @@ export const jaJP = {
       sshTrustAndConnect: '信頼して接続',
       sshTrustNewKey: '新しい鍵を信頼して接続',
       connectionString: '接続文字列',
+      setByConnectionString: '接続文字列で設定されています',
       addConnection: '接続を追加',
       createConnection: '接続を作成',
       createNewConnection: '新規接続の作成',
@@ -311,6 +314,7 @@ export const jaJP = {
       sqlPreview: 'SQLプレビュー',
       noDefault: 'デフォルト値なし',
       deleteField: 'フィールドを削除',
+      removedItems: '削除済み(未保存): {names}',
       removedFields: '削除されたフィールド(未保存): {names} | 削除されたフィールド(未保存): {names}',
       createNewIndex: '新規インデックスの作成',
       createNewCheck: '新しいチェック制約を作成',
@@ -353,6 +357,8 @@ export const jaJP = {
       createNewTrigger: '新規トリガーの作成',
       currentUser: '現在のユーザー',
       routineBody: 'ルーチンの本体',
+      unreadableCode: 'コードを読み取れません',
+      unreadableCodeInfo: '暗号化されているか、このユーザーに読み取り権限がありません。保存すると置き換えられてしまうため、ここでは編集できません。',
       dataAccess: 'データアクセス',
       thereAreNoParameters: 'パラメーターがありません',
       createNewParameter: '新規パラメータの作成',
@@ -464,6 +470,18 @@ export const jaJP = {
       runQuery: 'クエリを実行',
       thereAreNoTableFields: 'テーブルにフィールドがありません。',
       newTable: '新規テーブル',
+      tableType: 'テーブルの種類',
+      ordinaryTable: '通常',
+      temporaryTable: {
+         'PRESERVE ROWS': '一時、切断まで行を保持',
+         'DELETE ROWS': '一時、コミットまで行を保持'
+      },
+      temporaryTableHint: {
+         'PRESERVE ROWS': '一時テーブル: 各接続には自身の行だけが見え、接続を閉じると失われます',
+         'DELETE ROWS': '一時テーブル: 各接続には自身の行だけが見え、コミットのたびに失われます'
+      },
+      externalTableHint: '外部テーブル: 行はサーバー上のファイル {file} にあります。読み取りと追加はできますが、変更や削除はできません',
+      tableTypeFixed: 'テーブルの種類は作成後に変更できません',
       newView: '新規ビュー',
       newMaterializedView: '新しいマテリアライズドビュー',
       newTrigger: '新規トリガー',
@@ -575,7 +593,9 @@ export const jaJP = {
          foreignKeyAction: '{from}のない外部キー1件 | {from}のない外部キー{n}件',
          checkSkipped: 'チェック制約1件 | チェック制約{n}件',
          partitionMerged: 'パーティションテーブル1件が、全行を含む通常のテーブルになります | パーティションテーブル{n}件が、全行を含む通常のテーブルになります',
-         rowSecurityLost: 'テーブル1件の行レベルセキュリティが失われ、読み取れる人には全行が見えます | テーブル{n}件の行レベルセキュリティが失われ、読み取れる人には全行が見えます'
+         rowSecurityLost: 'テーブル1件の行レベルセキュリティが失われ、読み取れる人には全行が見えます | テーブル{n}件の行レベルセキュリティが失われ、読み取れる人には全行が見えます',
+         temporaryTable: '一時テーブル1件が通常のテーブルになります。行は残り、全員に見えます | 一時テーブル{n}件が通常のテーブルになります。行は残り、全員に見えます',
+         externalTable: '外部テーブル1件が、現在ファイルにある行を含む通常のテーブルになります | 外部テーブル{n}件が、現在ファイルにある行を含む通常のテーブルになります'
       },
       comparison: {
          title: 'スキーマの比較',
@@ -1266,6 +1286,7 @@ export const jaJP = {
       policiesUnknown: '{schema}: このユーザーはセキュリティポリシーを参照できません。テーブルにポリシーがある場合、それらはコピーされておらず、テーブルを読み取れる人なら誰でも行を参照できます',
       moduleSkipped: '{name} ({type})は省略しました。コードが暗号化されているか、アセンブリ内にあるか、このユーザーには読み取れません',
       objectSkipped: '{name} ({type})は省略しました。Antaresではコピーできません。これを使用するものには、宛先に存在している必要があります',
+      externalRows: '{table} の行はコピーされませんでした。行はサーバー上のファイル {file} にあり、新しいテーブルもこのファイルを使用します',
       completed: '完了しました',
       cancelled: 'キャンセルしました',
       failed: '失敗',

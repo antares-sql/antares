@@ -111,6 +111,8 @@ export const zhCN = {
       caCertificate: 'CA 证书',
       ciphers: '密码',
       untrustedConnection: '不受信任的连接',
+      skipHostNameCheck: '不检查主机名',
+      skipHostNameCheckHint: '证书仍必须受 CA 信任，但可以使用其他名称：例如 MySQL 为自己创建的证书，或通过地址或隧道访问的服务器',
       passphrase: '密码短语',
       sshTunnel: 'SSH 隧道',
       enableSsh: '启用 SSH',
@@ -133,6 +135,7 @@ export const zhCN = {
       sshTrustAndConnect: '信任并连接',
       sshTrustNewKey: '信任新密钥并连接',
       connectionString: '连接字符串',
+      setByConnectionString: '由连接字符串设置',
       addConnection: '添加连接',
       createConnection: '创建连接',
       createNewConnection: '创建新连接',
@@ -311,6 +314,7 @@ export const zhCN = {
       sqlPreview: 'SQL 预览',
       noDefault: '无默认值',
       deleteField: '删除字段',
+      removedItems: '已移除，尚未保存：{names}',
       removedFields: '字段已移除，尚未保存：{names} | 字段已移除，尚未保存：{names}',
       createNewIndex: '创建新索引',
       createNewCheck: '创建新 check 约束',
@@ -353,6 +357,8 @@ export const zhCN = {
       createNewTrigger: '创建新触发器',
       currentUser: '当前用户',
       routineBody: '例程主体',
+      unreadableCode: '无法读取代码',
+      unreadableCodeInfo: '代码已加密，或此用户无权读取。无法在此处编辑，因为保存会将其替换。',
       dataAccess: '数据访问',
       thereAreNoParameters: '没有参数',
       createNewParameter: '创建新参数',
@@ -464,6 +470,18 @@ export const zhCN = {
       runQuery: '运行查询',
       thereAreNoTableFields: '没有表的字段',
       newTable: '新表',
+      tableType: '表类型',
+      ordinaryTable: '普通',
+      temporaryTable: {
+         'PRESERVE ROWS': '临时，行保留到断开连接',
+         'DELETE ROWS': '临时，行保留到提交'
+      },
+      temporaryTableHint: {
+         'PRESERVE ROWS': '临时表：每个连接只能看到自己的行，连接关闭时这些行会丢失',
+         'DELETE ROWS': '临时表：每个连接只能看到自己的行，每次提交时这些行会丢失'
+      },
+      externalTableHint: '外部表：其行位于服务器上的文件 {file} 中。可以读取和添加，但不能更改或删除',
+      tableTypeFixed: '表创建后无法更改其类型',
       newView: '新视图',
       newMaterializedView: '新实体化视图',
       newTrigger: '新触发器',
@@ -575,7 +593,9 @@ export const zhCN = {
          foreignKeyAction: '1 个不带 {from} 的外键 | {n} 个不带 {from} 的外键',
          checkSkipped: '1 个检查 | {n} 个检查',
          partitionMerged: '1 个分区表变为普通表，保留其所有行 | {n} 个分区表变为普通表，保留其所有行',
-         rowSecurityLost: '1 个表失去行级安全性：任何能读取它的人都会看到其所有行 | {n} 个表失去行级安全性：任何能读取它们的人都会看到其所有行'
+         rowSecurityLost: '1 个表失去行级安全性：任何能读取它的人都会看到其所有行 | {n} 个表失去行级安全性：任何能读取它们的人都会看到其所有行',
+         temporaryTable: '1 个临时表变为普通表：其行会保留，所有人都能看到 | {n} 个临时表变为普通表：其行会保留，所有人都能看到',
+         externalTable: '1 个外部表变为普通表，包含其文件中现有的行 | {n} 个外部表变为普通表，包含其文件中现有的行'
       },
       comparison: {
          title: '模式比较',
@@ -1265,6 +1285,7 @@ export const zhCN = {
       policiesUnknown: '{schema}：此用户无法查看安全策略。如果表有安全策略，它们未被复制，任何能读取这些表的人都可以看到其中的行',
       moduleSkipped: '已省略 {name}（{type}）：其代码已加密、位于程序集中，或此用户无法读取',
       objectSkipped: '已省略 {name}（{type}），Antares 无法复制它：使用它的对象需要目标中有一个',
+      externalRows: '未复制 {table} 的行：它们位于服务器上的文件 {file} 中，新表也使用该文件',
       completed: '已完成',
       cancelled: '已取消',
       failed: '失败',

@@ -112,6 +112,7 @@ export const viVN = {
       sshTunnel: 'SSH tunnel',
       passphrase: 'Cụm mật khẩu',
       connectionString: 'Chuỗi kết nối',
+      setByConnectionString: 'Được đặt bởi chuỗi kết nối',
       addConnection: 'Thêm kết nối',
       createConnection: 'Tạo kết nối',
       createNewConnection: 'Tạo kết nối mới',
@@ -170,7 +171,9 @@ export const viVN = {
       savedConnectionsReadOnly: 'Không thể mở khoá các kết nối đã lưu trong cửa sổ này vì khoá mã hoá không khả dụng (có cửa sổ Antares khác đang mở?). Các thay đổi kết nối thực hiện ở đây sẽ không được lưu: hãy khởi động lại Antares để dùng chúng.',
       savedConnectionsReset: 'Không thể giải mã các kết nối đã lưu nên chúng đã được đặt lại. Tệp gốc được giữ tại {path}.',
       unsupportedServerVersion: '{name} {version} cũ hơn phiên bản cũ nhất được hỗ trợ ({minVersion}): một số tính năng có thể không hoạt động.',
-      untrustedConnection: 'Kết nối không đáng tin cậy'
+      untrustedConnection: 'Kết nối không đáng tin cậy',
+      skipHostNameCheck: 'Không kiểm tra tên máy chủ',
+      skipHostNameCheckHint: 'Chứng chỉ vẫn phải được CA tin cậy, nhưng có thể mang tên khác: ví dụ các chứng chỉ MySQL tự tạo cho mình, hoặc máy chủ được truy cập qua địa chỉ hay qua tunnel'
    },
    database: {
       filters: 'Bộ lọc',
@@ -311,6 +314,7 @@ export const viVN = {
       sqlPreview: 'Xem trước SQL',
       noDefault: 'Không có giá trị mặc định',
       deleteField: 'Xoá trường',
+      removedItems: 'Đã xoá, chưa lưu: {names}',
       removedFields: 'Trường đã xoá, chưa lưu: {names} | Các trường đã xoá, chưa lưu: {names}',
       createNewIndex: 'Tạo index mới',
       createNewCheck: 'Tạo ràng buộc kiểm tra mới',
@@ -352,6 +356,8 @@ export const viVN = {
       createNewTrigger: 'Tạo trình kích hoạt mới',
       currentUser: 'Người dùng hiện tại',
       routineBody: 'Body quy trình',
+      unreadableCode: 'Không đọc được mã',
+      unreadableCodeInfo: 'Mã được mã hoá, hoặc người dùng này không được phép đọc. Không thể chỉnh sửa tại đây, vì khi lưu mã sẽ bị thay thế.',
       dataAccess: 'Truy cập dữ liệu',
       thereAreNoParameters: 'Không có tham số',
       createNewParameter: 'Tạo tham số mới',
@@ -464,6 +470,18 @@ export const viVN = {
       runQuery: 'Chạy truy vấn',
       thereAreNoTableFields: 'Không có trường bảng',
       newTable: 'Bảng mới',
+      tableType: 'Loại bảng',
+      ordinaryTable: 'Thường',
+      temporaryTable: {
+         'PRESERVE ROWS': 'Tạm thời, giữ các hàng đến khi ngắt kết nối',
+         'DELETE ROWS': 'Tạm thời, giữ các hàng đến khi cam kết'
+      },
+      temporaryTableHint: {
+         'PRESERVE ROWS': 'Bảng tạm: mỗi kết nối chỉ thấy các hàng của mình, và mất chúng khi đóng',
+         'DELETE ROWS': 'Bảng tạm: mỗi kết nối chỉ thấy các hàng của mình, và mất chúng sau mỗi lần cam kết'
+      },
+      externalTableHint: 'Bảng ngoài: các hàng nằm trong một tệp trên máy chủ, {file}. Có thể đọc và thêm hàng, không thể sửa hay xoá',
+      tableTypeFixed: 'Không thể đổi loại của bảng sau khi tạo',
       newView: 'Chế độ xem mới',
       newMaterializedView: 'Chế độ xem cụ thể hoá mới',
       newTrigger: 'Trình kích hoạt mới',
@@ -575,7 +593,9 @@ export const viVN = {
          foreignKeyAction: '1 khoá ngoại không có {from} | {n} khoá ngoại không có {from}',
          checkSkipped: '1 ràng buộc kiểm tra | {n} ràng buộc kiểm tra',
          partitionMerged: '1 bảng phân vùng trở thành bảng thường, với tất cả các hàng | {n} bảng phân vùng trở thành bảng thường, với tất cả các hàng',
-         rowSecurityLost: '1 bảng mất bảo mật mức hàng: ai đọc được bảng sẽ thấy mọi hàng | {n} bảng mất bảo mật mức hàng: ai đọc được bảng sẽ thấy mọi hàng'
+         rowSecurityLost: '1 bảng mất bảo mật mức hàng: ai đọc được bảng sẽ thấy mọi hàng | {n} bảng mất bảo mật mức hàng: ai đọc được bảng sẽ thấy mọi hàng',
+         temporaryTable: '1 bảng tạm trở thành bảng thường: các hàng được giữ lại và mọi người đều thấy | {n} bảng tạm trở thành bảng thường: các hàng được giữ lại và mọi người đều thấy',
+         externalTable: '1 bảng ngoài trở thành bảng thường, với các hàng hiện có trong tệp của nó | {n} bảng ngoài trở thành bảng thường, với các hàng hiện có trong tệp của chúng'
       },
       comparison: {
          title: 'So sánh schema',
@@ -1266,6 +1286,7 @@ export const viVN = {
       policiesUnknown: '{schema}: người dùng này không xem được các chính sách bảo mật. Nếu các bảng có chính sách, chúng chưa được sao chép và bất kỳ ai đọc được bảng đều xem được các hàng',
       moduleSkipped: 'Đã bỏ qua {name} ({type}): mã của nó được mã hoá, nằm trong một assembly, hoặc người dùng này không đọc được',
       objectSkipped: 'Đã bỏ qua {name} ({type}), Antares không sao chép được: những gì dùng nó cần nó có ở đích',
+      externalRows: 'Các hàng của {table} không được sao chép: chúng nằm trong một tệp trên máy chủ, {file}, mà bảng mới cũng dùng',
       completed: 'Completed',
       cancelled: 'Đã hủy',
       failed: 'Thất bại',

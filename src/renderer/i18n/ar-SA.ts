@@ -111,6 +111,8 @@ export const arSA = {
       caCertificate: 'شهادة CA',
       ciphers: 'خوارزميات التشفير',
       untrustedConnection: 'اتصال غير موثوق',
+      skipHostNameCheck: 'عدم التحقق من اسم المستضيف',
+      skipHostNameCheckHint: 'يجب أن تظل الشهادة موثوقة من سلطة التصديق (CA)، لكن يمكن أن تحمل اسمًا آخر: مثل الشهادات التي ينشئها MySQL لنفسه، أو خادم يتم الوصول إليه بعنوانه أو عبر نفق',
       passphrase: 'عبارة المرور',
       sshTunnel: 'نفق SSH',
       enableSsh: 'تفعيل SSH',
@@ -133,6 +135,7 @@ export const arSA = {
       sshTrustAndConnect: 'الوثوق والاتصال',
       sshTrustNewKey: 'الوثوق بالمفتاح الجديد والاتصال',
       connectionString: 'سلسلة الاتصال',
+      setByConnectionString: 'محدد في سلسلة الاتصال',
       addConnection: 'إضافة إتصال',
       createConnection: 'إنشاء إتصال',
       createNewConnection: 'إنشاء إتصال جديد',
@@ -311,6 +314,7 @@ export const arSA = {
       sqlPreview: 'معاينة SQL',
       noDefault: 'بدون قيمة افتراضية',
       deleteField: 'حذف الحقل',
+      removedItems: 'عناصر أزيلت ولم تُحفظ بعد: {names}',
       removedFields: 'حقل أزيل ولم يُحفظ بعد: {names} | حقول أزيلت ولم تُحفظ بعد: {names}',
       createNewIndex: 'إنشاء فهرس جديد',
       createNewCheck: 'إنشاء قيد تحقق جديد',
@@ -353,6 +357,8 @@ export const arSA = {
       createNewTrigger: 'إنشاء مشغل جديد',
       currentUser: 'المستخدم الحالي',
       routineBody: 'نص الإجراء',
+      unreadableCode: 'لا يمكن قراءة الكود',
+      unreadableCodeInfo: 'الكود مشفر، أو لا يُسمح لهذا المستخدم بقراءته. لا يمكن تعديله هنا، لأن الحفظ سيستبدله.',
       dataAccess: 'الوصول إلى البيانات',
       thereAreNoParameters: 'لا توجد معاملات',
       createNewParameter: 'إنشاء معامل جديد',
@@ -464,6 +470,18 @@ export const arSA = {
       runQuery: 'تشغيل الاستعلام',
       thereAreNoTableFields: 'لا توجد حقول في الجدول',
       newTable: 'جدول جديد',
+      tableType: 'نوع الجدول',
+      ordinaryTable: 'عادي',
+      temporaryTable: {
+         'PRESERVE ROWS': 'مؤقت، تبقى الصفوف حتى قطع الاتصال',
+         'DELETE ROWS': 'مؤقت، تبقى الصفوف حتى التثبيت'
+      },
+      temporaryTableHint: {
+         'PRESERVE ROWS': 'جدول مؤقت: كل اتصال يرى صفوفه فقط، ويفقدها عند إغلاقه',
+         'DELETE ROWS': 'جدول مؤقت: كل اتصال يرى صفوفه فقط، ويفقدها عند كل تثبيت'
+      },
+      externalTableHint: 'جدول خارجي: صفوفه في ملف على الخادم، {file}. يمكن قراءتها والإضافة إليها، لا تعديلها أو حذفها',
+      tableTypeFixed: 'لا يمكن تغيير نوع الجدول بعد إنشائه',
       newView: 'عرض جديد',
       newMaterializedView: 'عرض مُجسّد جديد',
       newTrigger: 'مشغل جديد',
@@ -575,7 +593,9 @@ export const arSA = {
          foreignKeyAction: 'مفتاح خارجي واحد بدون {from} | مفاتيح خارجية بدون {from}: ‏{n}',
          checkSkipped: 'قيد تحقق واحد | قيود التحقق: {n}',
          partitionMerged: 'يصبح جدول مقسَّم واحد عاديًا مع كل صفوفه | جداول مقسَّمة تصبح عادية مع كل صفوفها: {n}',
-         rowSecurityLost: 'يفقد جدول واحد الأمان على مستوى الصفوف: من يستطيع قراءته سيرى كل الصفوف | جداول تفقد الأمان على مستوى الصفوف: {n}. من يستطيع قراءتها سيرى كل الصفوف'
+         rowSecurityLost: 'يفقد جدول واحد الأمان على مستوى الصفوف: من يستطيع قراءته سيرى كل الصفوف | جداول تفقد الأمان على مستوى الصفوف: {n}. من يستطيع قراءتها سيرى كل الصفوف',
+         temporaryTable: 'يصبح جدول مؤقت واحد عاديًا: تبقى صفوفه ويراها الجميع | جداول مؤقتة تصبح عادية: {n}. تبقى صفوفها ويراها الجميع',
+         externalTable: 'يصبح جدول خارجي واحد عاديًا، بالصفوف الموجودة الآن في ملفه | جداول خارجية تصبح عادية، بالصفوف الموجودة الآن في ملفاتها: {n}'
       },
       comparison: {
          title: 'مقارنة Schema',
@@ -1265,6 +1285,7 @@ export const arSA = {
       policiesUnknown: '{schema}: لا يستطيع هذا المستخدم رؤية سياسات الأمان. إن كانت للجداول سياسات فلم تُنسخ، والصفوف متاحة لكل من يستطيع قراءة الجداول',
       moduleSkipped: 'تم تخطي {name} ({type}): الكود الخاص به مشفر، أو موجود في assembly، أو لا يستطيع هذا المستخدم قراءته',
       objectSkipped: 'تم تخطي {name} ({type})، لا يستطيع Antares نسخه: ما يستخدمه يحتاج إلى وجوده في الوجهة',
+      externalRows: 'لم تُنسخ صفوف {table}: فهي في ملف على الخادم، {file}، يستخدمه الجدول الجديد أيضًا',
       completed: 'مكتملة',
       cancelled: 'ملغاة',
       failed: 'فشلت',

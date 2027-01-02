@@ -120,6 +120,8 @@ export const esES = {
       caCertificate: 'Certificado CA',
       ciphers: 'Cifrado',
       untrustedConnection: 'Conexión no confiable',
+      skipHostNameCheck: 'No comprobar el nombre del servidor',
+      skipHostNameCheckHint: 'La CA debe seguir validando el certificado, pero este puede tener otro nombre: por ejemplo, los que MySQL crea para sí mismo, o un servidor al que se accede por su dirección o a través de un túnel',
       passphrase: 'Frase de paso',
       sshTunnel: 'Túnel SSH',
       enableSsh: 'Habilitar SSH',
@@ -142,6 +144,7 @@ export const esES = {
       sshTrustAndConnect: 'Confiar y conectar',
       sshTrustNewKey: 'Confiar en la nueva clave y conectar',
       connectionString: 'Cadena de conexión',
+      setByConnectionString: 'Definido por la cadena de conexión',
       addConnection: 'Añadir conexión',
       createConnection: 'Crear conexión',
       createNewConnection: 'Crear nueva conexión',
@@ -320,6 +323,7 @@ export const esES = {
       sqlPreview: 'Vista previa del SQL',
       noDefault: 'Sin valor por defecto',
       deleteField: 'Eliminar campo',
+      removedItems: 'Eliminados, aún sin guardar: {names}',
       removedFields: 'Campo eliminado, aún sin guardar: {names} | Campos eliminados, aún sin guardar: {names}',
       createNewIndex: 'Crear nuevo índice',
       createNewCheck: 'Crear nueva validación',
@@ -362,6 +366,8 @@ export const esES = {
       createNewTrigger: 'Crear nuevo disparador',
       currentUser: 'Usuario actual',
       routineBody: 'Cuerpo de rutina',
+      unreadableCode: 'No se puede leer el código',
+      unreadableCodeInfo: 'Está cifrado, o este usuario no tiene permiso para leerlo. No se puede editar aquí, porque al guardar se reemplazaría.',
       dataAccess: 'Acceso a datos',
       thereAreNoParameters: 'No hay parámetros',
       createNewParameter: 'Crear nuevo parámetro',
@@ -473,6 +479,18 @@ export const esES = {
       runQuery: 'Ejecutar consulta',
       thereAreNoTableFields: 'No hay campos en la tabla',
       newTable: 'Nueva tabla',
+      tableType: 'Tipo de tabla',
+      ordinaryTable: 'Normal',
+      temporaryTable: {
+         'PRESERVE ROWS': 'Temporal, filas conservadas hasta la desconexión',
+         'DELETE ROWS': 'Temporal, filas conservadas hasta el commit'
+      },
+      temporaryTableHint: {
+         'PRESERVE ROWS': 'Tabla temporal: cada conexión ve solo sus propias filas, y las pierde al cerrarse',
+         'DELETE ROWS': 'Tabla temporal: cada conexión ve solo sus propias filas, y las pierde en cada commit'
+      },
+      externalTableHint: 'Tabla externa: sus filas están en un archivo del servidor, {file}. Se pueden leer y añadir, pero no modificar ni eliminar',
+      tableTypeFixed: 'El tipo de una tabla no se puede cambiar después de crearla',
       newView: 'Nueva vista',
       newMaterializedView: 'Nueva vista materializada',
       newTrigger: 'Nuevo disparador',
@@ -584,7 +602,9 @@ export const esES = {
          foreignKeyAction: '1 clave foránea sin {from} | {n} claves foráneas sin {from}',
          checkSkipped: '1 comprobación | {n} comprobaciones',
          partitionMerged: '1 tabla particionada pasa a ser normal, con todas sus filas | {n} tablas particionadas pasan a ser normales, con todas sus filas',
-         rowSecurityLost: '1 tabla pierde su seguridad a nivel de fila: quien pueda leerla verá todas sus filas | {n} tablas pierden su seguridad a nivel de fila: quien pueda leerlas verá todas sus filas'
+         rowSecurityLost: '1 tabla pierde su seguridad a nivel de fila: quien pueda leerla verá todas sus filas | {n} tablas pierden su seguridad a nivel de fila: quien pueda leerlas verá todas sus filas',
+         temporaryTable: '1 tabla temporal pasa a ser normal: sus filas permanecen y todos las ven | {n} tablas temporales pasan a ser normales: sus filas permanecen y todos las ven',
+         externalTable: '1 tabla externa pasa a ser normal, con las filas que tiene ahora su archivo | {n} tablas externas pasan a ser normales, con las filas que tienen ahora sus archivos'
       },
       comparison: {
          title: 'Comparación de esquemas',
@@ -1274,6 +1294,7 @@ export const esES = {
       policiesUnknown: '{schema}: este usuario no puede ver las políticas de seguridad. Si las tablas las tienen, no se han copiado y las filas están abiertas a cualquiera que pueda leer las tablas',
       moduleSkipped: 'Se ha omitido {name} ({type}): su código está cifrado, en un ensamblado, o este usuario no puede leerlo',
       objectSkipped: 'Se ha omitido {name} ({type}), Antares no puede copiarlo: lo que lo usa necesita que exista en el destino',
+      externalRows: 'No se han copiado las filas de {table}: están en un archivo del servidor, {file}, que también usa la nueva tabla',
       completed: 'Completada',
       cancelled: 'Cancelada',
       failed: 'Fallida',

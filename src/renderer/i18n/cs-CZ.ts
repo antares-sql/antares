@@ -121,6 +121,8 @@ export const csCZ = {
       caCertificate: 'CA certifikát',
       ciphers: 'Šifrování',
       untrustedConnection: 'Nedůvěryhodné připojení',
+      skipHostNameCheck: 'Nekontrolovat název hostitele',
+      skipHostNameCheckHint: 'Certifikát musí být pro CA stále důvěryhodný, ale může mít jiný název: například certifikáty, které si MySQL vytváří sám, nebo server dostupný přes svou adresu či tunel',
       passphrase: 'Heslová fráze',
       sshTunnel: 'SSH tunel',
       enableSsh: 'Použít SSH',
@@ -143,6 +145,7 @@ export const csCZ = {
       sshTrustAndConnect: 'Důvěřovat a připojit',
       sshTrustNewKey: 'Důvěřovat novému klíči a připojit',
       connectionString: 'String připojení',
+      setByConnectionString: 'Nastaveno stringem připojení',
       addConnection: 'Add connection',
       createConnection: 'Vytvořit připojení',
       createNewConnection: 'Vytvořit nové připojení',
@@ -321,6 +324,7 @@ export const csCZ = {
       sqlPreview: 'Náhled SQL',
       noDefault: 'Bez výchozí hodnoty',
       deleteField: 'Smazat sloupec',
+      removedItems: 'Odebráno, zatím neuloženo: {names}',
       removedFields: 'Sloupec odebrán, zatím neuloženo: {names} | Sloupce odebrány, zatím neuloženo: {names}',
       createNewIndex: 'Vytvořit nový index',
       createNewCheck: 'Vytvořit novou kontrolu',
@@ -363,6 +367,8 @@ export const csCZ = {
       createNewTrigger: 'Vytvořit nový trigger',
       currentUser: 'Současný uživatel',
       routineBody: 'Definice routiny',
+      unreadableCode: 'Kód nelze přečíst',
+      unreadableCodeInfo: 'Je zašifrovaný, nebo ho tento uživatel nesmí číst. Zde ho nelze upravit, protože uložením by se nahradil.',
       dataAccess: 'Přístup k datům',
       thereAreNoParameters: 'Nemá žádné parametry',
       createNewParameter: 'Vytvořit nový parametr',
@@ -474,6 +480,18 @@ export const csCZ = {
       runQuery: 'Spustit dotaz',
       thereAreNoTableFields: 'Nemá žádné sloupce',
       newTable: 'Nová tabulka',
+      tableType: 'Typ tabulky',
+      ordinaryTable: 'Běžná',
+      temporaryTable: {
+         'PRESERVE ROWS': 'Dočasná, řádky zůstanou do odpojení',
+         'DELETE ROWS': 'Dočasná, řádky zůstanou do commitu'
+      },
+      temporaryTableHint: {
+         'PRESERVE ROWS': 'Dočasná tabulka: každé připojení vidí jen své vlastní řádky a při zavření o ně přijde',
+         'DELETE ROWS': 'Dočasná tabulka: každé připojení vidí jen své vlastní řádky a při každém commitu o ně přijde'
+      },
+      externalTableHint: 'Externí tabulka: její řádky jsou v souboru na serveru, {file}. Lze je číst a přidávat, ne měnit ani mazat',
+      tableTypeFixed: 'Typ tabulky nelze po jejím vytvoření změnit',
       newView: 'Nový pohled',
       newMaterializedView: 'Nový materializovaný pohled',
       newTrigger: 'Nový trigger',
@@ -585,7 +603,9 @@ export const csCZ = {
          foreignKeyAction: '1 cizí klíč bez {from} | Cizí klíče bez {from}: {n}',
          checkSkipped: '1 kontrola | Kontroly: {n}',
          partitionMerged: '1 tabulka s partitions se změní na běžnou, se všemi řádky | Tabulky s partitions, které se změní na běžné, se všemi řádky: {n}',
-         rowSecurityLost: '1 tabulka ztratí zabezpečení na úrovni řádků: kdo ji může číst, uvidí všechny její řádky | Tabulky, které ztratí zabezpečení na úrovni řádků: {n}; kdo je může číst, uvidí všechny jejich řádky'
+         rowSecurityLost: '1 tabulka ztratí zabezpečení na úrovni řádků: kdo ji může číst, uvidí všechny její řádky | Tabulky, které ztratí zabezpečení na úrovni řádků: {n}; kdo je může číst, uvidí všechny jejich řádky',
+         temporaryTable: '1 dočasná tabulka se změní na běžnou: její řádky zůstanou a uvidí je všichni | Dočasné tabulky, které se změní na běžné: {n}; jejich řádky zůstanou a uvidí je všichni',
+         externalTable: '1 externí tabulka se změní na běžnou, s řádky, které jsou teď v jejím souboru | Externí tabulky, které se změní na běžné, s řádky, které jsou teď v jejich souborech: {n}'
       },
       comparison: {
          title: 'Porovnání schémat',
@@ -1275,6 +1295,7 @@ export const csCZ = {
       policiesUnknown: '{schema}: tento uživatel nevidí bezpečnostní zásady. Pokud je tabulky mají, nebyly zkopírovány a řádky jsou přístupné každému, kdo může tabulky číst',
       moduleSkipped: 'Vynecháno: {name} ({type}). Jeho kód je zašifrovaný, v assembly, nebo ho tento uživatel nemůže číst',
       objectSkipped: 'Vynecháno: {name} ({type}). Antares to neumí zkopírovat: to, co to používá, to v cíli potřebuje',
+      externalRows: 'Řádky tabulky {table} nebyly zkopírovány: jsou v souboru na serveru, {file}, který používá i nová tabulka',
       completed: 'Dokončeno',
       cancelled: 'Zrušeno',
       failed: 'Selhalo',
