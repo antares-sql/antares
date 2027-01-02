@@ -261,9 +261,11 @@ export class FirebirdDdl extends DdlGenerator {
    }
 
    /** PRIMARY KEY or UNIQUE constraint clause of CREATE/ALTER TABLE */
+   /** PRIMARY is the name the window gives to every primary key, but here it can be used once in a database: the server gives one */
    private indexConstraint (index: { name: string; type: string; fields: string[] }): string {
       const fields = index.fields.map(field => `${this._q(field)}`).join(',');
-      return `CONSTRAINT ${this._q(index.name)} ${index.type === 'PRIMARY' ? 'PRIMARY KEY' : index.type} (${fields})`;
+      const name = index.type === 'PRIMARY' && index.name === 'PRIMARY' ? '' : `CONSTRAINT ${this._q(index.name)} `;
+      return `${name}${index.type === 'PRIMARY' ? 'PRIMARY KEY' : index.type} (${fields})`;
    }
 
    /** Created with CREATE [UNIQUE] INDEX: plain indexes and partial ones (Firebird 5+), constraints have no WHERE */
