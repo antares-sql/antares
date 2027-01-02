@@ -1,4 +1,5 @@
 /** Saving a function or a procedure changes only what was edited: its definition has more than the editor shows */
+import { buildFunctionCall, buildRoutineArguments } from 'common/libs/routineCalls';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { getTestEngines } from './helpers/engines';
@@ -203,6 +204,13 @@ for (const engine of getTestEngines().filter(({ name }) => name === 'pg')) {
          await place.client.alterTriggerFunction({ func: { ...await read('trg'), schema: SCHEMA, oldName: 'trg', name: 'trg2' } });
          expect(await stored('trg')).toEqual([]);
          expect(await stored('trg2')).toHaveLength(1);
+      });
+
+      it('can be run with the values of the window', async () => {
+         const { parameters } = await read('clauses');
+         await save('clauses', () => ({ name: 'mixedCase' }));
+         const sql = buildFunctionCall('pg', 'mixedCase', buildRoutineArguments('pg', parameters, ['5', '{7,8}']), SCHEMA);
+         expect(await rows(sql)).toEqual([{ mixedCase: '7' }]);
       });
 
       it('the code written without quotes', async ({ skip }) => {

@@ -145,8 +145,8 @@ export const customizations: Customizations = {
    connectionIcon: 'brand:postgresql',
    sqlDialect: 'postgresql',
    formatterLanguage: 'postgresql',
-   procedureCall: 'CALL {name}({params})',
-   functionCall: 'SELECT {name}({params})',
+   procedureCall: 'CALL "{schema}"."{name}"({params})',
+   functionCall: 'SELECT "{schema}"."{name}"({params})',
    versionOverrides: [
       // GENERATED ALWAYS AS (...) STORED; VIRTUAL (the default) from PostgreSQL 18
       { minVersion: '12', customizations: { generatedColumns: true, generatedStorages: ['STORED'] } },

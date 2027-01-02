@@ -6,12 +6,16 @@ describe('routine calls', () => {
    it.each([
       ['mysql', 'CALL p(1,\'a\')', 'SELECT `f` (1,\'a\')'],
       ['maria', 'CALL p(1,\'a\')', 'SELECT `f` (1,\'a\')'],
-      ['pg', 'CALL p(1,\'a\')', 'SELECT f(1,\'a\')'],
       ['firebird', 'EXECUTE PROCEDURE "p"(1,\'a\')', 'SELECT `f` (1,\'a\')'],
       ['sqlite', 'CALL `p`(1,\'a\')', 'SELECT `f` (1,\'a\')']
    ] as const)('%s', (client, procedure, func) => {
       expect(buildProcedureCall(client, 'p', ['1', '\'a\''])).toBe(procedure);
       expect(buildFunctionCall(client, 'f', ['1', '\'a\''])).toBe(func);
+   });
+
+   it('qualifies PostgreSQL routines, also with uppercase letters or out of the search_path', () => {
+      expect(buildProcedureCall('pg', 'myProc', ['1', '\'a\''], 'Sales')).toBe('CALL "Sales"."myProc"(1,\'a\')');
+      expect(buildFunctionCall('pg', 'f', ['1'], 'public')).toBe('SELECT "public"."f"(1)');
    });
 
    it('qualifies SQL Server routines with their schema', () => {
@@ -20,8 +24,8 @@ describe('routine calls', () => {
    });
 
    it('keeps "$" in names (valid in PostgreSQL identifiers)', () => {
-      expect(buildFunctionCall('pg', 'calc$total', ['1'])).toBe('SELECT calc$total(1)');
-      expect(buildProcedureCall('pg', 'p$&', [])).toBe('CALL p$&()');
+      expect(buildFunctionCall('pg', 'calc$total', ['1'], 's')).toBe('SELECT "s"."calc$total"(1)');
+      expect(buildProcedureCall('pg', 'p$&', [], 's')).toBe('CALL "s"."p$&"()');
    });
 });
 
@@ -29,7 +33,7 @@ describe('functions that return a table', () => {
    it('are read like tables where the engine wants it', () => {
       expect(buildFunctionCall('mssql', 'f', ['1'], 'dbo', true)).toBe('SELECT * FROM [dbo].[f](1)');
       expect(buildFunctionCall('duckdb', 'f', ['1'], 'main', true)).toBe('SELECT * FROM "main"."f"(1)');
-      expect(buildFunctionCall('pg', 'f', ['1'], 'public', true)).toBe('SELECT f(1)');
+      expect(buildFunctionCall('pg', 'f', ['1'], 'public', true)).toBe('SELECT "public"."f"(1)');
    });
 });
 
@@ -37,7 +41,7 @@ describe('buildProcedureCall without arguments', () => {
    it('has no parentheses in Firebird, that refuses empty ones', () => {
       expect(buildProcedureCall('firebird', 'p')).toBe('EXECUTE PROCEDURE "p"');
       expect(buildProcedureCall('firebird', 'p', ['1', '2'])).toBe('EXECUTE PROCEDURE "p"(1,2)');
-      expect(buildProcedureCall('pg', 'p')).toBe('CALL p()');
+      expect(buildProcedureCall('pg', 'p', [], 's')).toBe('CALL "s"."p"()');
    });
 });
 
