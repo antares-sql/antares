@@ -136,7 +136,8 @@
                   </label>
                   <BaseSelect
                      v-model="localFunction.security"
-                     :options="['DEFINER', 'INVOKER']"
+                     :options="customizations.routineSecurityValues"
+                     :option-label="(value: string) => value || t('database.default')"
                      class="form-select"
                   />
                </div>
@@ -334,7 +335,7 @@ originalFunction.value = {
    name: '',
    definer: '',
    comment: '',
-   security: 'DEFINER',
+   security: customizations.value.routineSecurity ? customizations.value.routineSecurityValues[0] : '',
    dataAccess: 'CONTAINS SQL',
    deterministic: false,
    // eslint-disable-next-line @typescript-eslint/no-explicit-any

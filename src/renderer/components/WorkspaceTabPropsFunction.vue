@@ -151,7 +151,8 @@
                   </label>
                   <BaseSelect
                      v-model="localFunction.security"
-                     :options="['DEFINER', 'INVOKER']"
+                     :options="customizations.routineSecurityValues"
+                     :option-label="(value: string) => value || t('database.default')"
                      class="form-select"
                   />
                </div>

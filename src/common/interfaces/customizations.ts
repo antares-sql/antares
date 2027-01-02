@@ -230,6 +230,8 @@ export interface Customizations {
    viewSqlSecurity?: boolean;
    /** SQL SECURITY (definer/invoker) of procedures and functions */
    routineSecurity?: boolean;
+   /** Its values, the first is the one of a new routine. Empty: not declared, the default of the database is used */
+   routineSecurityValues?: string[];
    viewUpdateOption?: boolean;
    procedureDeterministic?: boolean;
    procedureDataAccess?: boolean;

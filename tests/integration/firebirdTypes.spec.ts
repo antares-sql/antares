@@ -52,8 +52,8 @@ for (const engine of getTestEngines().filter(e => e.name === 'firebird')) {
       });
 
       // The parameters were saved with other types: DECIMAL(10,2) as BIGINT, VARCHAR(20) with its length in bytes
-      it('keeps the types of the parameters of a procedure when saving it back', async ({ skip }) => {
-         if (!firebird4) skip(); // SQL SECURITY of createRoutine
+      it('keeps the types of the parameters of a procedure when saving it back', async () => {
+         const precision = firebird4 ? 30 : 18;
          const clean = async () => {
             for (const sql of ['DROP PROCEDURE "it_fb_params"', `DROP TABLE "${TABLE}"`, 'DROP DOMAIN "it_fb_Domain"'])
                await client.raw(sql).catch((): null => null);
@@ -75,7 +75,7 @@ for (const engine of getTestEngines().filter(e => e.name === 'firebird')) {
             await client.raw('CREATE DOMAIN "it_fb_Domain" AS VARCHAR(15) CHECK (VALUE <> \'x\')');
             await client.raw(`CREATE TABLE "${TABLE}" (ID INTEGER, "Code" NUMERIC(6,3))`);
             await client.raw(`CREATE PROCEDURE "it_fb_params" (
-               AMOUNT DECIMAL(10,2), SMALL NUMERIC(4,1), BIG NUMERIC(30,5), N INTEGER NOT NULL, T TIME,
+               AMOUNT DECIMAL(10,2), SMALL NUMERIC(4,1), BIG NUMERIC(${precision},5), N INTEGER NOT NULL, T TIME,
                NAME VARCHAR(20), LATIN VARCHAR(20) CHARACTER SET WIN1252 NOT NULL COLLATE WIN_PTBR, FIXED CHAR(3), BYTES VARCHAR(8) CHARACTER SET OCTETS,
                TXT BLOB SUB_TYPE TEXT, BIN BLOB, D "it_fb_Domain", TD TYPE OF "it_fb_Domain", C TYPE OF COLUMN "${TABLE}"."Code"
             ) RETURNS (TOTAL DECIMAL(12,4), LABEL VARCHAR(40)) AS BEGIN TOTAL = AMOUNT; LABEL = NAME; SUSPEND; END`, { split: false });
@@ -84,7 +84,7 @@ for (const engine of getTestEngines().filter(e => e.name === 'firebird')) {
             expect(Object.fromEntries(parameters.map((p: { name: string; type: string; length: unknown }) => [p.name, [p.type, p.length]]))).toEqual({
                AMOUNT: ['DECIMAL', '10,2'],
                SMALL: ['NUMERIC', '4,1'],
-               BIG: ['NUMERIC', '30,5'],
+               BIG: ['NUMERIC', `${precision},5`],
                N: ['INTEGER', null],
                T: ['TIME', null],
                NAME: ['VARCHAR', 20],
@@ -114,6 +114,36 @@ for (const engine of getTestEngines().filter(e => e.name === 'firebird')) {
          }
          finally {
             await clean();
+         }
+      });
+
+      // Without SQL SECURITY a procedure runs as its caller: it was saved as DEFINER. Firebird 3 doesn't have the clause
+      it('keeps the SQL SECURITY of a procedure when saving it back', async () => {
+         const drop = () => client.raw('DROP PROCEDURE "it_fb_security"').catch((): null => null);
+         const stored = async () => firebird4
+            ? (await client.raw('SELECT RDB$SQL_SECURITY AS S FROM RDB$PROCEDURES WHERE RDB$PROCEDURE_NAME = \'it_fb_security\'')).rows[0].S
+            : null;
+         const save = async (change = {}) => {
+            const info = await client.getRoutineInformations({ schema, routine: 'it_fb_security' });
+            await client.alterRoutine({ routine: { ...info, ...change, schema, oldName: 'it_fb_security' } });
+            return info.security;
+         };
+
+         await drop();
+         try {
+            const cases: [clause: string, security: string, value: boolean | null][] = [['', '', null]];
+            if (firebird4) cases.push([' SQL SECURITY INVOKER', 'INVOKER', false], [' SQL SECURITY DEFINER', 'DEFINER', true]);
+
+            for (const [clause, security, value] of cases) {
+               await client.raw(`CREATE PROCEDURE "it_fb_security" RETURNS (N INTEGER)${clause} AS BEGIN N = 1; SUSPEND; END`, { split: false });
+               expect(await stored()).toBe(value);
+               expect(await save()).toBe(security);
+               expect(await stored()).toBe(value);
+               await drop();
+            }
+         }
+         finally {
+            await drop();
          }
       });
 

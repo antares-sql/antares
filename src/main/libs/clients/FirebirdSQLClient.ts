@@ -881,7 +881,8 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
          COMMENT: string;
          DEFINER: string;
          SOURCE: string;
-         SECURITY: boolean;
+         /** null when it isn't declared: the default of the database is used */
+         SECURITY: boolean | null;
       }
 
       interface ProcedureParamsResult extends ParameterType {
@@ -944,7 +945,7 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
             parameters: remappedParams || [],
             name: procedure.NAME.trim(),
             comment: '',
-            security: procedure.SECURITY === false ? 'INVOKER' : 'DEFINER',
+            security: procedure.SECURITY === null ? '' : procedure.SECURITY ? 'DEFINER' : 'INVOKER',
             deterministic: false,
             dataAccess: 'CONTAINS SQL'
          };
@@ -956,7 +957,7 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
             parameters: [],
             name: routine,
             comment: '',
-            security: 'DEFINER',
+            security: '',
             deterministic: false,
             dataAccess: 'CONTAINS SQL'
          };

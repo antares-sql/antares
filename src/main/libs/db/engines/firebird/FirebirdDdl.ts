@@ -347,7 +347,7 @@ export class FirebirdDdl extends DdlGenerator {
       const sql = `
          CREATE PROCEDURE ${this._q(params.name)}(${inParams})
          ${ourParams ? `RETURNS (${ourParams})` : ''}
-         SQL SECURITY ${params.security}
+         ${params.security ? `SQL SECURITY ${params.security}` : ''}
          AS 
             ${params.sql}
          `;

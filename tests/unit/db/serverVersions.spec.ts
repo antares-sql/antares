@@ -24,7 +24,7 @@ describe('Firebird procedures', () => {
    const procedure = { NAME: 'GET_PRODUCT ', COMMENT: null as string, DEFINER: 'SYSDBA', SOURCE: 'BEGIN END', SECURITY: false };
 
    it.each([
-      ['Firebird 3 (no RDB$SQL_SECURITY)', 0, 'NULL AS SECURITY', 'DEFINER'],
+      ['Firebird 3 (no RDB$SQL_SECURITY)', 0, 'NULL AS SECURITY', ''],
       ['Firebird 4+', 1, 'RDB$SQL_SECURITY AS SECURITY', 'INVOKER']
    ])('%s', async (_name, found, column, security) => {
       const client = offlineClient('firebird');

@@ -99,6 +99,7 @@ export const defaults: Customizations = {
    viewAlgorithm: false,
    viewSqlSecurity: false,
    routineSecurity: true,
+   routineSecurityValues: ['DEFINER', 'INVOKER'],
    viewUpdateOption: false,
    procedureDeterministic: false,
    procedureDataAccess: false,

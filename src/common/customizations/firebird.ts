@@ -102,6 +102,7 @@ export const customizations: Customizations = {
    triggerMultipleEvents: true,
    triggerSql: 'BEGIN\r\n\r\nEND',
    routineAdd: true,
+   routineSecurity: false,
    procedureContext: true,
    procedureContextValues: ['IN', 'OUT'],
    procedureSql: 'BEGIN\r\n\r\nEND',
@@ -119,6 +120,8 @@ export const customizations: Customizations = {
       {
          minVersion: '4.0',
          customizations: {
+            routineSecurity: true,
+            routineSecurityValues: ['', 'DEFINER', 'INVOKER'],
             conversion: {
                ...firebirdConversion,
                types: {

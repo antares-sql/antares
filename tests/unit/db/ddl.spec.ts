@@ -2,6 +2,7 @@
  * DDL generators are pure: they build SQL without a connection.
  * The clients must execute exactly what the generators build.
  */
+import { resolveCustomizations } from 'common/customizations/resolve';
 import { describe, expect, it } from 'vitest';
 
 import { FirebirdSQLClient } from '../../../src/main/libs/clients/FirebirdSQLClient';
@@ -361,5 +362,19 @@ describe('PostgreSQL routine parameters', () => {
       const expected = '(OUT r INTEGER,IN a INTEGER,INOUT b TEXT DEFAULT \'x, y\'::text)';
       expect(ddl.createRoutine(routine)).toContain(expected);
       expect(ddl.createFunction(routine)).toContain(expected);
+   });
+});
+
+describe('Firebird SQL SECURITY', () => {
+   it('is written only when it was chosen', () => {
+      const ddl = new FirebirdDdl();
+      const routine = (security: string) => ({ name: 'p', sql: 'BEGIN END', parameters: [], security }) as never;
+      expect(ddl.createRoutine(routine('INVOKER'))).toContain('SQL SECURITY INVOKER');
+      expect(ddl.createRoutine(routine(''))).not.toContain('SECURITY');
+   });
+
+   it('is offered from Firebird 4, where a new procedure leaves it to the database', () => {
+      expect(resolveCustomizations('firebird', '3.0.12').routineSecurity).toBe(false);
+      expect(resolveCustomizations('firebird', '4.0.5')).toMatchObject({ routineSecurity: true, routineSecurityValues: ['', 'DEFINER', 'INVOKER'] });
    });
 });

@@ -123,7 +123,8 @@
                   </label>
                   <BaseSelect
                      v-model="localRoutine.security"
-                     :options="['DEFINER', 'INVOKER']"
+                     :options="customizations.routineSecurityValues"
+                     :option-label="(value: string) => value || t('database.default')"
                      class="form-select"
                   />
                </div>
