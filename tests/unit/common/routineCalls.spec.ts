@@ -33,6 +33,14 @@ describe('functions that return a table', () => {
    });
 });
 
+describe('buildProcedureCall without arguments', () => {
+   it('has no parentheses in Firebird, that refuses empty ones', () => {
+      expect(buildProcedureCall('firebird', 'p')).toBe('EXECUTE PROCEDURE "p"');
+      expect(buildProcedureCall('firebird', 'p', ['1', '2'])).toBe('EXECUTE PROCEDURE "p"(1,2)');
+      expect(buildProcedureCall('pg', 'p')).toBe('CALL p()');
+   });
+});
+
 describe('buildRoutineArguments', () => {
    const params = [{ name: 'a', type: null as string }, { name: 'b', type: 'VARCHAR', default: '\'x\'' }, { name: 'c d', type: 'INTEGER', default: '3' }];
 
@@ -44,6 +52,12 @@ describe('buildRoutineArguments', () => {
 
    it('passes by name the ones after a default left out', () => {
       expect(buildRoutineArguments('duckdb', params, ['1', undefined, '7'])).toEqual(['1', '"c d" := 7']);
+   });
+
+   it('writes the default of the left out ones where arguments have no name', () => {
+      const withDefaults = [{ name: 'A', type: 'INTEGER', default: '1' }, { name: 'B', type: 'TIMESTAMP', default: 'CURRENT_TIMESTAMP' }, { name: 'C', type: 'INTEGER', default: '3' }];
+      expect(buildRoutineArguments('firebird', withDefaults, ['', undefined, '7'])).toEqual(['1', 'CURRENT_TIMESTAMP', '7']);
+      expect(buildRoutineArguments('firebird', withDefaults, ['5', '', ''])).toEqual(['5']);
    });
 
    it('quotes the names with uppercase letters, that PostgreSQL would make lowercase', () => {

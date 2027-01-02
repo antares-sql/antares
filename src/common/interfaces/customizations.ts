@@ -264,6 +264,8 @@ export interface Customizations {
    parametersLength?: boolean;
    /** The parameters of routines and functions can have a default value, edited in the parameters window */
    parametersDefault?: boolean;
+   /** The arguments of a call can be passed by name (a := 1), after one that was left out */
+   namedArguments?: boolean;
    languages?: string[];
    readOnlyMode?: boolean;
    /** Authentication methods offered by the connection panel (common/libs/connectionAuth.ts), the first is the default */
@@ -275,7 +277,7 @@ export interface Customizations {
    sqlDialect?: 'mysql' | 'mariadb' | 'postgresql' | 'sqlite' | 'firebird' | 'sqlserver' | 'duckdb' | 'sql';
    /** sql-formatter language used by "format query" */
    formatterLanguage?: 'mysql' | 'mariadb' | 'postgresql' | 'transactsql' | 'duckdb' | 'sql';
-   /** SQL to run a stored procedure: {schema}, {name} and {params} placeholders */
+   /** SQL to run a stored procedure: {schema}, {name} and {params} placeholders, or {arguments} for the parentheses too where there can't be empty ones */
    procedureCall?: string;
    /** SQL to call a function: {schema}, {name} and {params} placeholders */
    functionCall?: string;

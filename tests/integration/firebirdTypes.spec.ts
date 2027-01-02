@@ -4,6 +4,7 @@
  * On Firebird 3 (legacy test profile) only the types offered are checked.
  */
 import { resolveCustomizations } from 'common/customizations/resolve';
+import { buildProcedureCall, buildRoutineArguments } from 'common/libs/routineCalls';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { getTestEngines } from './helpers/engines';
@@ -114,6 +115,38 @@ for (const engine of getTestEngines().filter(e => e.name === 'firebird')) {
          }
          finally {
             await clean();
+         }
+      });
+
+      // #1127: as in PostgreSQL, the default values were not read and saving the procedure removed them
+      it('keeps the default values of the parameters of a procedure when saving it back', async () => {
+         const drop = () => client.raw('DROP PROCEDURE "it_fb_defaults"').catch((): null => null);
+         const call = async (args: string[]) => (await client.raw(`SELECT * FROM "it_fb_defaults"${args.length ? `(${args.join(',')})` : ''}`)).rows;
+         const read = () => client.getRoutineInformations({ schema, routine: 'it_fb_defaults' });
+         const expected = [undefined, '1.5', '\'x, \'\'=y\'\' z\'', 'CURRENT_TIMESTAMP', '\'è\'', 'NULL', undefined];
+         const defaultsOf = (info: { parameters: { default?: string }[] }) => info.parameters.map(param => param.default);
+
+         await drop();
+         try {
+            await client.raw(`CREATE PROCEDURE "it_fb_defaults" (A INTEGER, D DECIMAL(10,2) = 1.5, B VARCHAR(20) DEFAULT 'x, ''=y'' z', C TIMESTAMP default CURRENT_TIMESTAMP,
+               L VARCHAR(9) CHARACTER SET WIN1252 NOT NULL COLLATE WIN_PTBR = 'è', N INTEGER = NULL) RETURNS (R VARCHAR(80)) AS BEGIN R = A || D || B || L; SUSPEND; END`, { split: false });
+            const info = await read();
+            expect(defaultsOf(info)).toEqual(expected);
+
+            await client.alterRoutine({ routine: { ...info, schema, oldName: 'it_fb_defaults' } });
+            expect(defaultsOf(await read())).toEqual(expected);
+            expect(await call(['1'])).toMatchObject([{ R: '11.50x, \'=y\' zè' }]);
+
+            // All with a default: called without arguments. A left out one before a given one is written with its value
+            const parameters = info.parameters.map((param: { name: string }) => param.name === 'A' ? { ...param, default: '7' } : param);
+            await client.alterRoutine({ routine: { ...info, parameters, schema, oldName: 'it_fb_defaults' } });
+            const inputs = parameters.filter((param: { context: string }) => param.context === 'IN');
+            await client.raw(buildProcedureCall('firebird', 'it_fb_defaults', buildRoutineArguments('firebird', inputs, [])));
+            expect(await call(buildRoutineArguments('firebird', inputs, []))).toMatchObject([{ R: '71.50x, \'=y\' zè' }]);
+            expect(await call(buildRoutineArguments('firebird', inputs, ['', '', 'z']))).toMatchObject([{ R: '71.50zè' }]);
+         }
+         finally {
+            await drop();
          }
       });
 

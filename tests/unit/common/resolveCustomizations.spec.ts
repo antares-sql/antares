@@ -216,7 +216,7 @@ const STATIC_KEYS = [
    'fileConnection', 'readOnlyMode', 'showTableSizeOption', 'singleConnectionMode', 'sshConnection', 'sslConnection',
    'connectionIcon', 'preview',
    // common/libs/sqlUtils, routineCalls, renderer/libs/tableFilters, WorkspaceTabTableFilters
-   'elementsWrapper', 'procedureCall', 'functionCall', 'operators',
+   'elementsWrapper', 'procedureCall', 'functionCall', 'namedArguments', 'operators',
    // ModalHistory, ScratchpadNote
    'sqlDialect',
    // Resolved before the overrides are applied

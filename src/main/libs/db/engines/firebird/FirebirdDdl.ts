@@ -320,9 +320,11 @@ export class FirebirdDdl extends DdlGenerator {
    }
 
    /** The type is written as it was declared (domain, character set...), unless the user changed it */
-   private _parameterSql ({ name, type, length, declared, notNull }: antares.FunctionParam) {
+   private _parameterSql ({ name, type, length, declared, notNull, context, default: defaultValue }: antares.FunctionParam) {
       const isUnchanged = declared && declared.type === type && String(declared.length ?? '') === String(length ?? '');
-      return `${this._q(name)} ${isUnchanged ? declared.sql : `${this._type(type, length ? `(${length})` : '')}${notNull ? ' NOT NULL' : ''}`}`;
+      // Only the input ones can have a default value
+      const defaultSql = defaultValue?.trim() && context === 'IN' ? ` = ${defaultValue.trim()}` : '';
+      return `${this._q(name)} ${isUnchanged ? declared.sql : `${this._type(type, length ? `(${length})` : '')}${notNull ? ' NOT NULL' : ''}`}${defaultSql}`;
    }
 
    createRoutine (params: antares.CreateRoutineParams): string {

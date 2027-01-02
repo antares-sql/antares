@@ -107,10 +107,12 @@ export const customizations: Customizations = {
    procedureContextValues: ['IN', 'OUT'],
    procedureSql: 'BEGIN\r\n\r\nEND',
    parametersLength: true,
+   parametersDefault: true,
+   namedArguments: false,
    indexes: true,
    foreigns: true,
    nullable: true,
-   procedureCall: 'EXECUTE PROCEDURE "{name}"({params})',
+   procedureCall: 'EXECUTE PROCEDURE "{name}"{arguments}',
    connectionIcon: 'brand:firebird',
    sqlDialect: 'firebird',
    // COMPUTED BY columns

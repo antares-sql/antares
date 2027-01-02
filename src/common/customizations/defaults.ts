@@ -127,6 +127,7 @@ export const defaults: Customizations = {
    triggerFunctionlanguages: null,
    parametersLength: false,
    parametersDefault: false,
+   namedArguments: true,
    languages: null,
    readOnlyMode: false,
    connectionString: false,

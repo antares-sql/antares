@@ -2,7 +2,7 @@ import { SnapshotObject } from 'common/interfaces/schemaDiff';
 
 import type { FirebirdSQLClient } from '../../../clients/FirebirdSQLClient';
 import { filled, noticesOf, SnapshotContent, SnapshotReader, TableSet, words } from '../../core/SnapshotReader';
-import { FIELD_TYPE_COLUMNS, FieldType, ParameterType, parameterTypeSql, triggerEvent, typeSql } from './fieldTypes';
+import { defaultExpression, FIELD_TYPE_COLUMNS, FieldType, ParameterType, parameterTypeSql, triggerEvent, typeSql } from './fieldTypes';
 
 interface FirebirdRows {
    tables: { name: string; kind: number | null; comment: string | null; view: string | null; external: string | null };
@@ -157,7 +157,7 @@ export class FirebirdSnapshotReader extends SnapshotReader<FirebirdSQLClient> {
             name: column.name,
             type: isDomain ? this._id(column.source) : typeSql(column, false),
             nullable: !column.notnull && !column.domainNotnull,
-            default: column.default ? withoutKeyword(column.default, /^(?:DEFAULT\b|=)/i) : undefined,
+            default: column.default ? defaultExpression(column.default) : undefined,
             autoIncrement: isIdentity ? words(column.identity === 0 ? 'ALWAYS AS IDENTITY' : 'BY DEFAULT AS IDENTITY', Number(column.increment ?? 1) !== 1 && `INCREMENT ${column.increment}`) : undefined,
             generated: column.computed ? { expression: column.computed.trim(), stored: false } : undefined,
             charset: isDomain ? undefined : column.charset ?? undefined,
@@ -201,7 +201,7 @@ export class FirebirdSnapshotReader extends SnapshotReader<FirebirdSQLClient> {
       const comment = ({ comment }: { comment: string | null }) => comment ?? undefined;
       const parameterSql = (parameter: FirebirdRows['parameters']) => {
          const type = parameterTypeSql(parameter, name => this._id(name));
-         return words(this._id(parameter.name), type, parameter.default && `= ${withoutKeyword(parameter.default, /^(?:DEFAULT\b|=)/i)}`);
+         return words(this._id(parameter.name), type, parameter.default && `= ${defaultExpression(parameter.default)}`);
       };
       const parametersOf = (procedure: string, isOutput: boolean) => rows.parameters
          .filter(parameter => parameter.procedure === procedure && !!parameter.output === isOutput).map(parameterSql).join(', ');

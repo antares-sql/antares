@@ -3,11 +3,12 @@ import { FLOAT, NUMBER } from 'common/fieldTypes';
 import { ClientCode, FunctionParam } from 'common/interfaces/antares';
 import { literalsOf } from 'common/libs/sqlLiterals';
 
-/** Fills a call template ({schema}, {name}, {params}) from customizations */
+/** Fills a call template ({schema}, {name}, {params} or {arguments}) from customizations */
 const fill = (template: string, name: string, params: string[], schema = '') => template
    // Replacer functions: names may contain "$" (valid in PostgreSQL), which string replacements interpret
    .replaceAll('{schema}', () => schema)
    .replaceAll('{name}', () => name)
+   .replaceAll('{arguments}', () => params.length ? `(${params.join(',')})` : '')
    .replaceAll('{params}', () => params.join(','));
 
 /** SQL that runs a stored procedure, e.g. CALL p(1,'a') / EXECUTE PROCEDURE "p"(1,'a') */
@@ -29,7 +30,7 @@ export const formatRoutineArgument = (client: ClientCode, type: string | null, v
 
 /**
  * Arguments of a call. `values` has the ones typed by the user, in the order of the parameters: the others are left
- * out, and the ones that follow a left out default are passed by name.
+ * out, and the ones that follow a left out default are passed by name. Where arguments have no name, that default is written.
  */
 export const buildRoutineArguments = (client: ClientCode, parameters: Pick<FunctionParam, 'name' | 'type' | 'default'>[], values: (string | undefined)[]): string[] => {
    const isOmitted = (i: number) => values[i] === undefined || (values[i] === '' && parameters[i].default !== undefined);
@@ -40,6 +41,7 @@ export const buildRoutineArguments = (client: ClientCode, parameters: Pick<Funct
    for (const [i, { name, type, default: defaultValue }] of parameters.slice(0, last + 1).entries()) {
       if (isOmitted(i)) {
          if (defaultValue === undefined) args.push('NULL');
+         else if (!customizations[client].namedArguments) args.push(defaultValue);
          else isByName = true;
          continue;
       }

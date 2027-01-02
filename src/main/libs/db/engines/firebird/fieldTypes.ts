@@ -91,6 +91,9 @@ export function parameterTypeSql (parameter: ParameterType, quote: (name: string
    return `${typeSql(parameter)}${notNull}${collation && collation !== charset ? ` COLLATE ${collation}` : ''}`;
 }
 
+/** Default value without the keyword the server keeps with it: DEFAULT 1, = 1 */
+export const defaultExpression = (source: string) => source.trim().replace(/^(?:DEFAULT\b|=)/i, '').trim();
+
 /** BEFORE INSERT OR UPDATE, AFTER DELETE, ON CONNECT... from RDB$TRIGGER_TYPE */
 export function triggerEvent (type: number) {
    const databaseEvents: Record<number, string> = {

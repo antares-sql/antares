@@ -12,7 +12,7 @@ import { DatabaseClient, DatabasesCapability, DbConfigCapability, ExplainCapabil
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
 import { maskSecrets, trimmed } from '../db/core/users';
-import { FIELD_TYPE_COLUMNS, ParameterType, parameterTypeSql, typeLength } from '../db/engines/firebird/fieldTypes';
+import { defaultExpression, FIELD_TYPE_COLUMNS, ParameterType, parameterTypeSql, typeLength } from '../db/engines/firebird/fieldTypes';
 import { FirebirdConnections } from '../db/engines/firebird/FirebirdConnections';
 import { FirebirdDdl } from '../db/engines/firebird/FirebirdDdl';
 import { FirebirdDialect } from '../db/engines/firebird/FirebirdDialect';
@@ -889,6 +889,7 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
          PARAMETER_NAME: string;
          FIELD_TYPE: string;
          CONTEXT: string;
+         DEFAULT_SOURCE: string | null;
       }
 
       const { rows: [procedure] } = await this.raw<antares.QueryResult<ProcedureResult>>(`
@@ -908,6 +909,7 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
             SELECT 
                p.RDB$PARAMETER_NAME AS PARAMETER_NAME,
                p.RDB$PARAMETER_TYPE AS CONTEXT,
+               p.RDB$DEFAULT_SOURCE AS DEFAULT_SOURCE,
                p.RDB$NULL_FLAG AS "notnull",
                TRIM(p.RDB$FIELD_SOURCE) AS "source",
                p.RDB$PARAMETER_MECHANISM AS "mechanism",
@@ -934,6 +936,7 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
                type,
                length,
                context: param.CONTEXT ? 'OUT' : 'IN',
+               default: param.DEFAULT_SOURCE ? defaultExpression(param.DEFAULT_SOURCE) : undefined,
                notNull: !!param.notnull,
                declared: { type, length, sql: parameterTypeSql(param, name => this._id(name)) }
             };
