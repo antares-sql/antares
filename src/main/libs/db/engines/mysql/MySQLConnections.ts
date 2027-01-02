@@ -31,7 +31,7 @@ export class MySQLConnections {
    private _main?: mysql.Pool | mysql.Connection;
    private _tunnel?: SshTunnel;
    private _keepaliveTimer?: NodeJS.Timeout;
-   /** SQL run on every new session (read only mode, ANSI_QUOTES removal) */
+   /** SQL run on every new session (read only mode, modes that change how the texts are read) */
    private _sessionSetup: string[] = [];
    /** Dedicated connections of query tabs with autocommit off */
    private readonly _tabConnections = new Map<string, mysql.Connection>();
@@ -87,14 +87,15 @@ export class MySQLConnections {
    async connect () {
       this._main = this.isPool ? await this.createPool() : await this.createConnection();
 
-      // ANSI_QUOTES would turn "strings" into identifiers: remove it from the session sql_mode
-      const [response] = await this._main.query<mysql.RowDataPacket[]>('SHOW GLOBAL VARIABLES LIKE \'%sql_mode%\'');
-      const sqlMode: string[] = response[0]?.Value?.split(',') ?? [];
-      const hasAnsiQuotes = sqlMode.includes('ANSI') || sqlMode.includes('ANSI_QUOTES');
+      // ANSI_QUOTES would turn "strings" into identifiers. With NO_BACKSLASH_ESCAPES the quotes that the app writes as \'
+      // would end a text, and the rest of a value would run as SQL
+      const [response] = await this._main.query<mysql.RowDataPacket[]>('SELECT @@SESSION.sql_mode AS mode');
+      const sqlMode: string[] = response[0]?.mode?.split(',') ?? [];
+      const safeMode = sqlMode.filter(mode => !['ANSI', 'ANSI_QUOTES', 'NO_BACKSLASH_ESCAPES'].includes(mode));
 
       this._sessionSetup = [];
-      if (hasAnsiQuotes)
-         this._sessionSetup.push(`SET SESSION sql_mode = '${sqlMode.filter(m => !['ANSI', 'ANSI_QUOTES'].includes(m)).join(',')}'`);
+      if (safeMode.length !== sqlMode.length)
+         this._sessionSetup.push(`SET SESSION sql_mode = '${safeMode.join(',')}'`);
       if (this._params.readonly)
          this._sessionSetup.push('SET SESSION TRANSACTION READ ONLY');
 

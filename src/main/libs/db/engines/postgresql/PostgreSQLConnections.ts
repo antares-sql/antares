@@ -144,6 +144,9 @@ export class PostgreSQLConnections {
       // Before PostgreSQL 12 the server rounds the floats it sends to 15 digits, if not told otherwise.
       // A server that doesn't know the setting (only compatible with PostgreSQL) can be used anyway
       await client.query('SET extra_float_digits = 3').catch((): null => null);
+      // The owner of a database can turn it off for who connects to it: a backslash in a name or in a value would
+      // escape the quote after it, and the rest would run as SQL
+      await client.query('SET standard_conforming_strings = on').catch((): null => null);
 
       if (this._params.readonly)
          await client.query('SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY');
