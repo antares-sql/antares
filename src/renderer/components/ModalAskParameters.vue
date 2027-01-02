@@ -20,7 +20,7 @@
          <div class="content">
             <form class="form-horizontal">
                <div
-                  v-for="(parameter, i) in inParameters"
+                  v-for="[i, parameter] in askedParameters"
                   :key="parameter._antares_id"
                   class="form-group"
                >
@@ -54,7 +54,7 @@
 
 <script setup lang="ts">
 import { ClientCode, FunctionInfos, RoutineInfos } from 'common/interfaces/antares';
-import { buildRoutineArguments } from 'common/libs/routineCalls';
+import { buildRoutineArguments, callParameters, isAskedParameter } from 'common/libs/routineCalls';
 import { computed, onBeforeUnmount, PropType, Ref, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -69,20 +69,21 @@ const { wrapNumber } = useFilters();
 
 const props = defineProps({
    localRoutine: Object as PropType<RoutineInfos | FunctionInfos>,
-   client: String
+   client: String,
+   isProcedure: Boolean
 });
 
 const emit = defineEmits(['confirm', 'close']);
 
 const values: Ref<Record<string, string>> = ref({});
 
-const inParameters = computed(() => {
-   return props.localRoutine.parameters.filter(param => ['IN', 'VARIADIC'].includes(param.context));
-});
+const parameters = computed(() => callParameters(props.client as ClientCode, props.localRoutine.parameters, props.isProcedure));
+/** With their position among the arguments */
+const askedParameters = computed(() => [...parameters.value.entries()].filter(([, param]) => isAskedParameter(param)));
 
 const runRoutine = () => {
-   const typed = inParameters.value.map((param, i) => values.value[`${i}-${param.name}`]);
-   emit('confirm', buildRoutineArguments(props.client as ClientCode, inParameters.value, typed));
+   const typed = parameters.value.map((param, i) => values.value[`${i}-${param.name}`]);
+   emit('confirm', buildRoutineArguments(props.client as ClientCode, parameters.value, typed));
 };
 
 const closeModal = () => emit('close');

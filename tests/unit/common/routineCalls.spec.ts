@@ -1,5 +1,5 @@
 import customizations from 'common/customizations';
-import { buildFunctionCall, buildProcedureCall, buildRoutineArguments, formatRoutineArgument } from 'common/libs/routineCalls';
+import { buildFunctionCall, buildProcedureCall, buildRoutineArguments, callParameters, formatRoutineArgument, isAskedParameter } from 'common/libs/routineCalls';
 import { describe, expect, it } from 'vitest';
 
 describe('routine calls', () => {
@@ -90,6 +90,34 @@ describe('buildRoutineArguments', () => {
 
    it('keeps the position of the others when one without a default is missing', () => {
       expect(buildRoutineArguments('pg', [{ name: 'a', type: 'INTEGER' }, { name: 'b', type: 'INTEGER' }], [undefined, '2'])).toEqual(['NULL', '2']);
+   });
+});
+
+describe('output parameters', () => {
+   const params = [
+      { name: 'a', type: 'INTEGER', context: 'IN' },
+      { name: 'b', type: 'TEXT', context: 'INOUT' },
+      { name: 'c', type: 'INTEGER', context: 'OUT' }
+   ];
+   const names = (list: { name: string }[]) => list.map(({ name }) => name).join();
+
+   it('PostgreSQL wants a value for INOUT, and a placeholder for OUT in the procedures', () => {
+      expect(names(callParameters('pg', params, true))).toBe('a,b,c');
+      expect(names(callParameters('pg', params, false))).toBe('a,b');
+      expect(names(callParameters('pg', params, true).filter(isAskedParameter))).toBe('a,b');
+      expect(buildRoutineArguments('pg', params, ['1', 'x'])).toEqual(['1', '\'x\'', 'NULL']);
+      expect(buildRoutineArguments('pg', params, ['1'])).toEqual(['1', 'NULL', 'NULL']);
+      expect(buildRoutineArguments('pg', params.map(param => ({ ...param, cast: 'text' })), ['1'])).toEqual(['1::text', 'NULL::text', 'NULL::text']);
+   });
+
+   it('an INOUT with a default can be left out', () => {
+      const withDefault = [params[0], { ...params[1], default: '\'x\'' }];
+      expect(buildRoutineArguments('pg', withDefault, ['1'])).toEqual(['1']);
+   });
+
+   it('the other engines are called as before', () => {
+      for (const client of ['mysql', 'mssql', 'firebird'] as const)
+         expect(names(callParameters(client, params, true))).toBe('a');
    });
 });
 

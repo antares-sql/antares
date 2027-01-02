@@ -111,6 +111,7 @@
          v-if="isAskingParameters"
          :local-routine="(localElement as any)"
          :client="workspace.client"
+         :is-procedure="['procedure', 'routine'].includes(selectedMisc.type)"
          @confirm="runElement"
          @close="hideAskParamsModal"
       />
@@ -119,7 +120,7 @@
 
 <script setup lang="ts">
 import { EventInfos, FunctionInfos, IpcResponse, RoutineInfos, TriggerInfos } from 'common/interfaces/antares';
-import { buildFunctionCall, buildProcedureCall } from 'common/libs/routineCalls';
+import { buildFunctionCall, buildProcedureCall, buildRoutineArguments, callParameters, isAskedParameter } from 'common/libs/routineCalls';
 import { storeToRefs } from 'pinia';
 import { computed, Prop, Ref, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -393,10 +394,12 @@ const runRoutineCheck = async () => {
 
    if (!localElement.value) return; // The error is told
 
-   if ((localElement.value as RoutineInfos).parameters.length)
+   const { client } = workspace.value;
+   const parameters = callParameters(client, (localElement.value as RoutineInfos).parameters, true);
+   if (parameters.some(isAskedParameter))
       showAskParamsModal();
    else
-      runRoutine();
+      runRoutine(buildRoutineArguments(client, parameters, []));
 };
 
 const runRoutine = (params?: string[]) => {
@@ -435,7 +438,7 @@ const runFunctionCheck = async () => {
 
    if (!localElement.value) return; // The error is told
 
-   if ((localElement.value as FunctionInfos).parameters.length)
+   if (callParameters(workspace.value.client, (localElement.value as FunctionInfos).parameters, false).length)
       showAskParamsModal();
    else
       runFunction();

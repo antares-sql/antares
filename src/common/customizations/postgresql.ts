@@ -145,6 +145,7 @@ export const customizations: Customizations = {
    connectionIcon: 'brand:postgresql',
    sqlDialect: 'postgresql',
    formatterLanguage: 'postgresql',
+   outputArguments: true,
    procedureCall: 'CALL "{schema}"."{name}"({params})',
    functionCall: 'SELECT "{schema}"."{name}"({params})',
    versionOverrides: [

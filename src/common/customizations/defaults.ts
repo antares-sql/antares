@@ -129,6 +129,7 @@ export const defaults: Customizations = {
    parametersLength: false,
    parametersDefault: false,
    namedArguments: true,
+   outputArguments: false,
    languages: null,
    readOnlyMode: false,
    connectionString: false,

@@ -1,5 +1,5 @@
 /** Saving a function or a procedure changes only what was edited: its definition has more than the editor shows */
-import { buildFunctionCall, buildRoutineArguments } from 'common/libs/routineCalls';
+import { buildFunctionCall, buildProcedureCall, buildRoutineArguments, callParameters } from 'common/libs/routineCalls';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { getTestEngines } from './helpers/engines';
@@ -211,6 +211,39 @@ for (const engine of getTestEngines().filter(({ name }) => name === 'pg')) {
          await save('clauses', () => ({ name: 'mixedCase' }));
          const sql = buildFunctionCall('pg', 'mixedCase', buildRoutineArguments('pg', parameters, ['5', '{7,8}']), SCHEMA);
          expect(await rows(sql)).toEqual([{ mixedCase: '7' }]);
+      });
+
+      it('output parameters', async () => {
+         const call = async (name: string, values: string[], isProcedure = true) => {
+            const parameters = callParameters('pg', (await read(name, isProcedure)).parameters, isProcedure);
+            const args = buildRoutineArguments('pg', parameters, values);
+            return await rows((isProcedure ? buildProcedureCall : buildFunctionCall)('pg', name, args, SCHEMA));
+         };
+         const body = '$$ BEGIN b := b || a; END $$';
+         expect(await call('proc', ['1', 'y'])).toEqual([{ b: 'y1' }]);
+         expect(await call('proc', ['1'])).toEqual([{ b: 'x1' }]);
+         await rows(`CREATE PROCEDURE ${S}.io(a integer, INOUT b text) LANGUAGE plpgsql AS ${body}`);
+         expect(await call('io', ['1', 'y'])).toEqual([{ b: 'y1' }]);
+         expect(await call('io', ['1'])).toEqual([{ b: null }]);
+         await rows(`CREATE PROCEDURE ${S}.io(a text, INOUT b text) LANGUAGE plpgsql AS ${body}`);
+         expect(await call('io', ['1', 'y'])).toEqual([{ b: 'y1' }]);
+         await rows(`CREATE FUNCTION ${S}.fio(a integer, OUT c integer, INOUT b text) LANGUAGE plpgsql AS $$ BEGIN b := b || a; c := 3; END $$`);
+         expect(await call('fio', ['1', 'y'], false)).toEqual([{ fio: '(3,y1)' }]);
+      });
+
+      it('output parameters without a value (PostgreSQL 14)', async ({ skip }) => {
+         const [{ version }] = await rows('SELECT current_setting(\'server_version_num\')::int AS version');
+         if (version < 140000) skip();
+         const call = async (name: string, values: string[]) => await rows(buildProcedureCall('pg', name,
+            buildRoutineArguments('pg', callParameters('pg', (await read(name, true)).parameters, true), values), SCHEMA));
+         await rows(`CREATE PROCEDURE ${S}.placeholders(OUT c integer, a integer, OUT "D" date, INOUT b text DEFAULT 'x') LANGUAGE plpgsql AS $$ BEGIN c := a; b := b || a; END $$`);
+         await rows(`CREATE PROCEDURE ${S}.only(OUT c integer) LANGUAGE plpgsql AS $$ BEGIN c := 4; END $$`);
+         expect(await call('placeholders', [undefined, '1', undefined, 'y'])).toEqual([{ c: 1, D: null, b: 'y1' }]);
+         expect(await call('placeholders', [undefined, '1'])).toEqual([{ c: 1, D: null, b: 'x1' }]);
+         expect(await call('only', [])).toEqual([{ c: 4 }]);
+         await rows(`CREATE PROCEDURE ${S}.only(a text, OUT c integer) LANGUAGE plpgsql AS $$ BEGIN c := 5; END $$`);
+         const { parameters } = await place.client.getRoutineInformations({ schema: SCHEMA, routine: 'only', overload: 'text' });
+         expect(await rows(buildProcedureCall('pg', 'only', buildRoutineArguments('pg', callParameters('pg', parameters, true), ['5']), SCHEMA))).toEqual([{ c: 5 }]);
       });
 
       describe('with the same name', () => {

@@ -232,7 +232,7 @@
 
 <script setup lang="ts">
 import { AlterFunctionParams, FunctionInfos, FunctionParam, SavedRoutine } from 'common/interfaces/antares';
-import { buildFunctionCall } from 'common/libs/routineCalls';
+import { buildFunctionCall, callParameters } from 'common/libs/routineCalls';
 import { uidGen } from 'common/libs/uidGen';
 import { ipcRenderer } from 'electron';
 import { Component, computed, onBeforeUnmount, onMounted, Ref, ref, watch } from 'vue';
@@ -448,7 +448,7 @@ const parametersUpdate = (parameters: FunctionParam[]) => {
 };
 
 const runFunctionCheck = () => {
-   if (localFunction.value.parameters.length)
+   if (callParameters(props.connection.client, localFunction.value.parameters, false).length)
       showAskParamsModal();
    else
       runFunction();

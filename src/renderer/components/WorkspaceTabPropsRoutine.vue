@@ -190,6 +190,7 @@
       <ModalAskParameters
          v-if="isAskingParameters"
          :local-routine="localRoutine"
+         is-procedure
          :client="workspace.client"
          @confirm="runRoutine"
          @close="hideAskParamsModal"
@@ -199,7 +200,7 @@
 
 <script setup lang="ts">
 import { AlterRoutineParams, FunctionParam, RoutineInfos, SavedRoutine } from 'common/interfaces/antares';
-import { buildProcedureCall } from 'common/libs/routineCalls';
+import { buildProcedureCall, buildRoutineArguments, callParameters, isAskedParameter } from 'common/libs/routineCalls';
 import { uidGen } from 'common/libs/uidGen';
 import { ipcRenderer } from 'electron';
 import { Component, computed, onBeforeUnmount, onMounted, Ref, ref, watch } from 'vue';
@@ -404,10 +405,11 @@ const parametersUpdate = (parameters: FunctionParam[]) => {
 };
 
 const runRoutineCheck = () => {
-   if (localRoutine.value.parameters.length)
+   const parameters = callParameters(props.connection.client, localRoutine.value.parameters, true);
+   if (parameters.some(isAskedParameter))
       showAskParamsModal();
    else
-      runRoutine();
+      runRoutine(buildRoutineArguments(props.connection.client, parameters, []));
 };
 
 const runRoutine = (params?: string[]) => {

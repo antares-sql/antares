@@ -28,17 +28,31 @@ const isNumeric = (type: string | null, value: string) => type
 export const formatRoutineArgument = (client: ClientCode, type: string | null, value: string) =>
    isNumeric(type, String(value)) ? value : literalsOf(client).string(String(value));
 
+type Parameter = Pick<FunctionParam, 'name' | 'type' | 'default' | 'cast'> & { context?: string };
+
+/** Parameters that have an argument in a call */
+export const callParameters = <T extends Parameter>(client: ClientCode, parameters: T[], isProcedure: boolean): T[] => {
+   const { outputArguments } = customizations[client];
+   const contexts = ['IN', 'VARIADIC', ...(outputArguments ? ['INOUT'] : []), ...(outputArguments && isProcedure ? ['OUT'] : [])];
+   return parameters.filter(({ context }) => contexts.includes(context));
+};
+
+/** The ones the user gives a value to */
+export const isAskedParameter = ({ context }: { context?: string }) => context !== 'OUT';
+
 /**
  * Arguments of a call. `values` has the ones typed by the user, in the order of the parameters: the others are left
  * out, and the ones that follow a left out default are passed by name. Where arguments have no name, that default is
  * written, or the keyword of the engine for it (the functions of SQL Server want it for the last arguments too).
  * With a `cast` other routines have the same name: all the arguments are written, with their types, or another one would run.
+ * An output parameter without a value is NULL.
  */
-export const buildRoutineArguments = (client: ClientCode, parameters: (Pick<FunctionParam, 'name' | 'type' | 'default' | 'cast'> & { context?: string })[], values: (string | undefined)[]): string[] => {
+export const buildRoutineArguments = (client: ClientCode, parameters: Parameter[], values: (string | undefined)[]): string[] => {
    const isOmitted = (i: number) => values[i] === undefined || (values[i] === '' && parameters[i].default !== undefined);
    const { namedArguments, omittedArgument } = customizations[client];
    const withCast = (i: number, value: string) => parameters[i].cast ? `${value}::${parameters[i].cast}` : value;
-   const isWritten = (i: number) => !isOmitted(i) || !!parameters[i].cast || (omittedArgument && parameters[i].default !== undefined);
+   const isOutput = (i: number) => ['OUT', 'INOUT'].includes(parameters[i].context) && parameters[i].default === undefined;
+   const isWritten = (i: number) => !isOmitted(i) || isOutput(i) || !!parameters[i].cast || (omittedArgument && parameters[i].default !== undefined);
    const last = parameters.reduce((acc, _, i) => isWritten(i) ? i : acc, -1);
    const args: string[] = [];
    let isByName = false;
