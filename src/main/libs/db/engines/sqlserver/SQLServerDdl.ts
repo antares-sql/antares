@@ -21,6 +21,20 @@ const COLLATABLE = ['CHAR', 'VARCHAR', 'NCHAR', 'NVARCHAR', 'VARCHAR(MAX)', 'NVA
  * Builds T-SQL DDL statements. Pure: returns SQL, never executes it.
  * Statements are joined in one batch: they run in order and stop at the first error.
  */
+interface ModuleAlteration {
+   schema: string;
+   name: string;
+   sql: string;
+   /** If it has another name now */
+   oldName?: string;
+   /** Statement that drops it, when it can't be altered */
+   drop?: string;
+   /** Indexes of a view */
+   indexes?: ViewIndex[];
+   /** Statements that follow */
+   after?: string[];
+}
+
 export class SQLServerDdl extends DdlGenerator {
    private readonly _dialect = new SQLServerDialect();
 
@@ -387,10 +401,10 @@ export class SQLServerDdl extends DdlGenerator {
    }
 
    /** The definition of a view with the changes of the user. null if its text can't be read */
-   changeView (definition: string | null, params: antares.CreateViewParams, orAlter: boolean): string | null {
+   changeView (definition: string | null, params: antares.CreateViewParams): string | null {
       const text = withLineFeeds(definition ?? '');
       const header = viewHeader(text);
-      return header && changeView(text, header, { orAlter, name: this._ref(params.schema, params.name), sql: params.sql.trim() });
+      return header && changeView(text, header, { orAlter: true, name: this._ref(params.schema, params.name), sql: params.sql.trim() });
    }
 
    /**
@@ -415,21 +429,24 @@ export class SQLServerDdl extends DdlGenerator {
    }
 
    /**
-    * SQL Server drops the indexes of a view at every change of it: they are created again with it, or nothing changes.
-    * `sql` is CREATE OR ALTER VIEW, `oldName` the view to drop if this one takes its place.
+    * Changes a module (view, trigger, procedure, function) with what goes with it, or nothing. `sql` is its CREATE OR ALTER.
+    * With another name it's still the same object, with its permissions, triggers and comments: `oldName` is the one it has.
+    * SQL Server drops the indexes of a view at every change of it: they are created again.
     */
-   alterIndexedView (params: { schema: string; name: string; sql: string; oldName?: string; indexes: ViewIndex[] }): string {
-      const { schema, name, sql, oldName, indexes } = params;
-      // Each one in its own EXEC: a CREATE VIEW must be alone in its batch, and the errors go to the CATCH
+   alterModule (params: ModuleAlteration): string {
+      const { schema, name, sql, oldName, drop, indexes = [], after = [] } = params;
+      // Each one in its own EXEC: a CREATE must be alone in its batch, and the errors go to the CATCH
       const execute = (statement: string) => `EXEC (${this._str(statement)});`;
       return [
          'DECLARE @index NVARCHAR(128), @message NVARCHAR(2048);',
          'BEGIN TRY',
          'BEGIN TRANSACTION;',
+         ...(drop ? [execute(drop)] : []),
+         ...(oldName && !drop ? [`EXEC sys.sp_rename ${this._str(this._ref(schema, oldName))}, ${this._str(name)}, 'OBJECT';`] : []),
          execute(sql),
          ...this.createViewIndexes({ schema, name, indexes }).flatMap(({ index, sql: statement }) => [`SET @index = ${this._str(index)};`, execute(statement)]),
          'SET @index = NULL;',
-         ...(oldName ? [execute(this.dropView({ schema, view: oldName }))] : []),
+         ...after.map(execute),
          'COMMIT;',
          'END TRY',
          'BEGIN CATCH',
@@ -442,7 +459,7 @@ export class SQLServerDdl extends DdlGenerator {
    }
 
    /** The definition of a trigger with the changes of the user. null if its text can't be read */
-   changeTrigger (definition: string | null, current: { activation: string; event: string[] }, params: antares.CreateTriggerParams, orAlter: boolean): string | null {
+   changeTrigger (definition: string | null, current: { activation: string; event: string[] }, params: antares.CreateTriggerParams): string | null {
       const text = withLineFeeds(definition ?? '');
       const header = triggerHeader(text);
       if (!header) return null;
@@ -450,7 +467,7 @@ export class SQLServerDdl extends DdlGenerator {
       const events = [params.event].flat();
       const isSameEvent = params.activation === current.activation && [...events].sort().join() === [...current.event].sort().join();
       return changeTrigger(text, header, {
-         orAlter,
+         orAlter: true,
          name: this._ref(params.schema, params.name),
          table: this._ref(params.schema, params.table),
          ...(isSameEvent ? {} : { event: `${params.activation} ${events.join(', ')}` }),
@@ -488,7 +505,7 @@ export class SQLServerDdl extends DdlGenerator {
     * The definition of a procedure or a function with the changes of the user, and the rest of its text as it is.
     * null if the text can't be read: it's then written from what is known of it.
     */
-   changeModule (definition: string | null, current: antares.FunctionParam[], params: antares.CreateRoutineParams | antares.CreateFunctionParams, orAlter: boolean, currentReturns?: { returns: string; returnsLength: number | string }): string | null {
+   changeModule (definition: string | null, current: antares.FunctionParam[], params: antares.CreateRoutineParams | antares.CreateFunctionParams, currentReturns?: { returns: string; returnsLength: number | string }): string | null {
       const text = withLineFeeds(definition ?? '');
       const header = moduleHeader(text);
       if (!header || header.parameters.length !== current.length) return null;
@@ -506,7 +523,7 @@ export class SQLServerDdl extends DdlGenerator {
       });
       if (parameters.filter(({ index }) => index > -1).some(({ index }, i, all) => i > 0 && index <= all[i - 1].index)) return null;
 
-      const changes = { orAlter, name: this._ref(params.schema, params.name), parameters, sql: params.sql.trim() };
+      const changes = { orAlter: true, name: this._ref(params.schema, params.name), parameters, sql: params.sql.trim() };
       if (!header.returns) return changeModule(text, header, changes);
 
       const func = params as antares.CreateFunctionParams;

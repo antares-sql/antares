@@ -719,17 +719,11 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
       return this.raw(sql, { split: false });
    }
 
-   /**
-    * Changes a module (view, trigger, procedure, function) with CREATE OR ALTER, which keeps its permissions.
-    * A renamed one is created with the new name before the old one is dropped (sp_rename leaves the
-    * definition in sys.sql_modules with the old name).
-    */
-   private async _alterModule (oldName: string | undefined, name: string, create: (orAlter: boolean) => string, drop: () => string) {
-      if (!oldName || oldName === name)
-         return await this._runModule(create(true));
-
-      await this._runModule(create(false));
-      return await this.raw(drop());
+   /** Changes a module (view, trigger, procedure, function). Alone if nothing goes with it: the errors have the lines of its text */
+   private _alterModule (params: Parameters<SQLServerDdl['alterModule']>[0]) {
+      const isRenamed = !!params.oldName && params.oldName !== params.name;
+      const isAlone = !isRenamed && !params.drop && !params.indexes?.length && !params.after?.length;
+      return this._runModule(isAlone ? params.sql : this._ddl.alterModule({ ...params, oldName: isRenamed ? params.oldName : undefined }));
    }
 
    async createView (params: antares.CreateViewParams) {
@@ -746,17 +740,8 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
       const { schema, name } = view;
       const oldName = view.oldName || name;
       const definition = await this._moduleDefinition(schema, oldName);
-      const create = (orAlter: boolean) => this._ddl.changeView(definition, view, orAlter) ?? this._ddl.createView(view, orAlter);
-
-      const indexes = await this.getViewIndexes({ schema, view: oldName });
-      if (indexes.length) {
-         const isRenamed = oldName !== name;
-         return await this._runModule(this._ddl.alterIndexedView({ schema, name, sql: create(!isRenamed), ...(isRenamed ? { oldName } : {}), indexes }));
-      }
-
-      return await this._alterModule(view.oldName, name,
-         create,
-         () => this._ddl.dropView({ schema: view.schema, view: view.oldName }));
+      const sql = this._ddl.changeView(definition, view) ?? this._ddl.createView(view, true);
+      return await this._alterModule({ schema, name, sql, oldName, indexes: await this.getViewIndexes({ schema, view: oldName }) });
    }
 
    async dropView (params: { schema: string; view: string }) {
@@ -807,19 +792,20 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
          WHERE object_id = ${this._objectId(schema, oldName)} AND (is_first = 1 OR is_last = 1)
       `);
 
-      const result = await this._alterModule(trigger.oldName, name,
-         orAlter => (current && this._ddl.changeTrigger(definition, current, trigger, orAlter)) ?? this._ddl.createTrigger(trigger, orAlter),
-         () => [
-            // The new one would be enabled
-            ...(current && !current.enabled ? [this._ddl.disableTrigger({ schema, trigger: name, table: trigger.table })] : []),
-            this._ddl.dropTrigger({ schema, trigger: oldName })
-         ].join(';\n'));
-
       // Any change of a trigger takes its order away
       const kept = trigger.activation === 'INSTEAD OF' ? [] : orders.filter(({ event }) => [trigger.event].flat().includes(event));
-      for (const { event, isFirst } of kept)
-         await this.raw(this._ddl.triggerOrder({ schema, trigger: name, order: isFirst ? 'First' : 'Last', event }));
-      return result;
+      const order = kept.map(({ event, isFirst }) => this._ddl.triggerOrder({ schema, trigger: name, order: isFirst ? 'First' : 'Last', event }));
+      // On another table it's another trigger, and it would be enabled
+      const isMoved = !!current && current.table !== trigger.table;
+
+      return await this._alterModule({
+         schema,
+         name,
+         sql: (current && this._ddl.changeTrigger(definition, current, trigger)) ?? this._ddl.createTrigger(trigger, true),
+         oldName,
+         ...(isMoved ? { drop: this._ddl.dropTrigger({ schema, trigger: oldName }) } : {}),
+         after: [...(isMoved && !current.enabled ? [this._ddl.disableTrigger({ schema, trigger: name, table: trigger.table })] : []), ...order]
+      });
    }
 
    /** Parameters of a procedure or function (parameter 0 is the return value of scalar functions) */
@@ -908,9 +894,12 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
       const oldName = routine.oldName || routine.name;
       const { definition, header } = await this._routineText(routine.schema, oldName);
       const parameters = (await this._parameters(routine.schema, oldName, header)).map(({ param }) => param);
-      const result = await this._alterModule(routine.oldName, routine.name,
-         orAlter => this._ddl.changeModule(definition, parameters, routine, orAlter) ?? this._ddl.createRoutine(routine, orAlter),
-         () => this._ddl.dropRoutine({ schema: routine.schema, routine: routine.oldName }));
+      const result = await this._alterModule({
+         schema: routine.schema,
+         name: routine.name,
+         sql: this._ddl.changeModule(definition, parameters, routine) ?? this._ddl.createRoutine(routine, true),
+         oldName
+      });
       await this._setModuleComment(routine.schema, routine.name, 'PROCEDURE', routine.comment);
       return result;
    }
@@ -955,9 +944,12 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
       const returned = all.find(({ id }) => id === 0)?.param;
       const parameters = all.filter(({ id }) => id > 0).map(({ param }) => param);
       const returns = { returns: returned?.type ?? 'TABLE', returnsLength: returned?.length ?? '' };
-      const result = await this._alterModule(func.oldName, func.name,
-         orAlter => this._ddl.changeModule(definition, parameters, func, orAlter, returns) ?? this._ddl.createFunction(func, orAlter),
-         () => this._ddl.dropFunction({ schema: func.schema, func: func.oldName }));
+      const result = await this._alterModule({
+         schema: func.schema,
+         name: func.name,
+         sql: this._ddl.changeModule(definition, parameters, func, returns) ?? this._ddl.createFunction(func, true),
+         oldName
+      });
       await this._setModuleComment(func.schema, func.name, 'FUNCTION', func.comment);
       return result;
    }

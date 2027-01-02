@@ -1056,10 +1056,7 @@ exports[`mssql client SQL generation > alterFunction 1`] = `
       "args": {
         "split": false,
       },
-      "sql": "CREATE FUNCTION [test_schema].[product_price] (@p_id INT(11)) RETURNS DECIMAL(10) AS BEGIN RETURN (SELECT price FROM products WHERE id = p_id); END",
-    },
-    {
-      "sql": "DROP FUNCTION [test_schema].[product_price_old]",
+      "sql": "DECLARE @index NVARCHAR(128), @message NVARCHAR(2048); BEGIN TRY BEGIN TRANSACTION; EXEC sys.sp_rename N'[test_schema].[product_price_old]', N'product_price', 'OBJECT'; EXEC (N'CREATE OR ALTER FUNCTION [test_schema].[product_price] (@p_id INT(11)) RETURNS DECIMAL(10) AS BEGIN RETURN (SELECT price FROM products WHERE id = p_id); END'); SET @index = NULL; COMMIT; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; IF @index IS NULL THROW; SET @message = LEFT(CONCAT(N'The view has not been changed, as its index ', @index, N' can''t be created again: ', ERROR_MESSAGE()), 2048); THROW 50000, @message, 1; END CATCH",
     },
     {
       "sql": "IF EXISTS (SELECT 1 FROM sys.extended_properties WHERE class = 1 AND major_id = OBJECT_ID(N'[test_schema].[product_price]') AND minor_id = 0 AND name = N'MS_Description') EXEC sys.sp_dropextendedproperty @name = N'MS_Description', @level0type = N'SCHEMA', @level0name = N'test_schema', @level1type = N'FUNCTION', @level1name = N'product_price'; EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Price of a product', @level0type = N'SCHEMA', @level0name = N'test_schema', @level1type = N'FUNCTION', @level1name = N'product_price'",
@@ -1081,10 +1078,7 @@ exports[`mssql client SQL generation > alterRoutine 1`] = `
       "args": {
         "split": false,
       },
-      "sql": "CREATE PROCEDURE [test_schema].[get_product] @p_id INT(11), @p_name NVARCHAR(100) OUTPUT AS BEGIN SELECT name INTO p_name FROM products WHERE id = p_id; END",
-    },
-    {
-      "sql": "DROP PROCEDURE [test_schema].[get_product_old]",
+      "sql": "DECLARE @index NVARCHAR(128), @message NVARCHAR(2048); BEGIN TRY BEGIN TRANSACTION; EXEC sys.sp_rename N'[test_schema].[get_product_old]', N'get_product', 'OBJECT'; EXEC (N'CREATE OR ALTER PROCEDURE [test_schema].[get_product] @p_id INT(11), @p_name NVARCHAR(100) OUTPUT AS BEGIN SELECT name INTO p_name FROM products WHERE id = p_id; END'); SET @index = NULL; COMMIT; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; IF @index IS NULL THROW; SET @message = LEFT(CONCAT(N'The view has not been changed, as its index ', @index, N' can''t be created again: ', ERROR_MESSAGE()), 2048); THROW 50000, @message, 1; END CATCH",
     },
     {
       "sql": "IF EXISTS (SELECT 1 FROM sys.extended_properties WHERE class = 1 AND major_id = OBJECT_ID(N'[test_schema].[get_product]') AND minor_id = 0 AND name = N'MS_Description') EXEC sys.sp_dropextendedproperty @name = N'MS_Description', @level0type = N'SCHEMA', @level0name = N'test_schema', @level1type = N'PROCEDURE', @level1name = N'get_product'; EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Fetch a product', @level0type = N'SCHEMA', @level0name = N'test_schema', @level1type = N'PROCEDURE', @level1name = N'get_product'",
@@ -1131,10 +1125,7 @@ exports[`mssql client SQL generation > alterTrigger 1`] = `
       "args": {
         "split": false,
       },
-      "sql": "CREATE TRIGGER [test_schema].[products_bi] ON [test_schema].[products] BEFORE INSERT AS BEGIN SET NEW.price = ABS(NEW.price); END",
-    },
-    {
-      "sql": "DROP TRIGGER [test_schema].[products_bi_old]",
+      "sql": "DECLARE @index NVARCHAR(128), @message NVARCHAR(2048); BEGIN TRY BEGIN TRANSACTION; EXEC sys.sp_rename N'[test_schema].[products_bi_old]', N'products_bi', 'OBJECT'; EXEC (N'CREATE OR ALTER TRIGGER [test_schema].[products_bi] ON [test_schema].[products] BEFORE INSERT AS BEGIN SET NEW.price = ABS(NEW.price); END'); SET @index = NULL; COMMIT; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; IF @index IS NULL THROW; SET @message = LEFT(CONCAT(N'The view has not been changed, as its index ', @index, N' can''t be created again: ', ERROR_MESSAGE()), 2048); THROW 50000, @message, 1; END CATCH",
     },
   ],
 }
@@ -1153,10 +1144,7 @@ exports[`mssql client SQL generation > alterView 1`] = `
       "args": {
         "split": false,
       },
-      "sql": "CREATE VIEW [test_schema].[expensive_products] AS SELECT * FROM products WHERE price > 100",
-    },
-    {
-      "sql": "DROP VIEW [test_schema].[old_expensive_products]",
+      "sql": "DECLARE @index NVARCHAR(128), @message NVARCHAR(2048); BEGIN TRY BEGIN TRANSACTION; EXEC sys.sp_rename N'[test_schema].[old_expensive_products]', N'expensive_products', 'OBJECT'; EXEC (N'CREATE OR ALTER VIEW [test_schema].[expensive_products] AS SELECT * FROM products WHERE price > 100'); SET @index = NULL; COMMIT; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; IF @index IS NULL THROW; SET @message = LEFT(CONCAT(N'The view has not been changed, as its index ', @index, N' can''t be created again: ', ERROR_MESSAGE()), 2048); THROW 50000, @message, 1; END CATCH",
     },
   ],
 }
