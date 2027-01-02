@@ -474,6 +474,17 @@ export const enUS = {
       runQuery: 'Run query',
       thereAreNoTableFields: 'There are no table fields',
       newTable: 'New table',
+      tableType: 'Table type',
+      ordinaryTable: 'Ordinary',
+      temporaryTable: {
+         'PRESERVE ROWS': 'Temporary, rows kept until disconnection',
+         'DELETE ROWS': 'Temporary, rows kept until commit'
+      },
+      temporaryTableHint: {
+         'PRESERVE ROWS': 'Temporary table: every connection sees only its own rows, and loses them when it closes',
+         'DELETE ROWS': 'Temporary table: every connection sees only its own rows, and loses them at each commit'
+      },
+      tableTypeFixed: 'The type of a table can\'t be changed after its creation',
       newView: 'New view',
       newMaterializedView: 'New materialized view',
       newTrigger: 'New trigger',

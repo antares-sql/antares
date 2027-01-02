@@ -8,6 +8,7 @@ import { FUNCTION_EVENTS, FunctionEvent, shortcutEvents, ShortcutRecord } from '
 import { functionTermKey } from '@/libs/functionTerm';
 import { noteTitle } from '@/libs/notes';
 import { SETTINGS_TABS } from '@/libs/settingsTabs';
+import { iconOfTable } from '@/libs/tabLabel';
 import type { ConnectionNote } from '@/stores/scratchpad';
 
 export type PaletteGroup = 'commands' | 'connections' | 'tabs' | 'tables' | 'queries' | 'settings' | 'scratchpad';
@@ -336,7 +337,7 @@ const tableItems = (ctx: PaletteContext): PaletteItem[] => {
    return selected.structure.flatMap(schema => schema.tables.map(table => ({
       id: `table:${selected.uid}:${schema.name}.${table.name}`,
       group: 'tables' as const,
-      icon: table.type === 'view' ? 'view' : 'table',
+      icon: iconOfTable(table),
       label: table.name,
       detail: schema.name,
       action: { type: 'openData' as const, uid: selected.uid, schema: schema.name, name: table.name, elementType: table.type }

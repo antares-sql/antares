@@ -1,6 +1,6 @@
 {
   "engine": "firebird",
-  "server": "{\"number\":\"5.0.4\",\"name\":\"Firebird SQL\",\"arch\":\"TCPv4\",\"os\":\"172.18.0.1/33414\"}",
+  "server": "{\"number\":\"5.0.4\",\"name\":\"Firebird SQL\",\"arch\":\"TCPv4\",\"os\":\"172.18.0.1/56836\"}",
   "calls": [
     {
       "method": "getStructure",
@@ -38,19 +38,21 @@
           }
         },
         {
-          "sql": "SELECT rdb$relation_name AS NAME, rdb$format AS FORMAT, rdb$description AS DESCRIPTION, 'table' AS TYPE FROM RDB$RELATIONS a WHERE COALESCE(RDB$SYSTEM_FLAG, 0) = 0 AND (RDB$RELATION_TYPE IN (0, 4, 5) OR (RDB$RELATION_TYPE IS NULL AND RDB$VIEW_BLR IS NULL))",
+          "sql": "SELECT rdb$relation_name AS NAME, rdb$format AS FORMAT, rdb$description AS DESCRIPTION, RDB$RELATION_TYPE AS KIND, 'table' AS TYPE FROM RDB$RELATIONS a WHERE COALESCE(RDB$SYSTEM_FLAG, 0) = 0 AND (RDB$RELATION_TYPE IN (0, 4, 5) OR (RDB$RELATION_TYPE IS NULL AND RDB$VIEW_BLR IS NULL))",
           "result": {
             "rows": [
               {
                 "NAME": "categories                                                     ",
                 "FORMAT": 1,
                 "DESCRIPTION": null,
+                "KIND": 0,
                 "TYPE": "table"
               },
               {
                 "NAME": "products                                                       ",
                 "FORMAT": 1,
                 "DESCRIPTION": null,
+                "KIND": 0,
                 "TYPE": "table"
               }
             ],
@@ -87,6 +89,16 @@
                 "length": 8
               },
               {
+                "name": "KIND",
+                "alias": "KIND",
+                "orgName": "RDB$RELATION_TYPE",
+                "table": "RDB$RELATIONS",
+                "tableAlias": "RDB$RELATIONS",
+                "orgTable": "RDB$RELATIONS",
+                "type": "SMALLINT",
+                "length": 2
+              },
+              {
                 "name": "TYPE",
                 "alias": "TYPE",
                 "orgName": "CONSTANT",
@@ -98,7 +110,7 @@
               }
             ],
             "keys": [],
-            "duration": 5
+            "duration": 6
           }
         },
         {
@@ -181,7 +193,7 @@
               }
             ],
             "keys": [],
-            "duration": 6
+            "duration": 7
           }
         },
         {
@@ -617,7 +629,7 @@
               }
             ],
             "keys": [],
-            "duration": 22
+            "duration": 24
           }
         }
       ],
@@ -1053,7 +1065,7 @@
           "result": {
             "rows": [
               {
-                "INDEX_NAME": "RDB$PRIMARY563                                                 ",
+                "INDEX_NAME": "RDB$PRIMARY573                                                 ",
                 "FIELD_NAME": "id                                                             ",
                 "TABLE_NAME": "products                                                       ",
                 "INDEX_TYPE": "PRIMARY KEY",
@@ -1149,13 +1161,13 @@
               }
             ],
             "keys": [],
-            "duration": 6
+            "duration": 5
           }
         }
       ],
       "output": [
         {
-          "name": "RDB$PRIMARY563",
+          "name": "RDB$PRIMARY573",
           "column": "id",
           "indexType": null,
           "type": "PRIMARY",
@@ -1213,7 +1225,7 @@
                 "KEY_SEQ": 1,
                 "UPDATE_RULE": "CASCADE    ",
                 "DELETE_RULE": "SET NULL   ",
-                "PK_NAME": "INTEG_1406                                                     ",
+                "PK_NAME": "INTEG_1436                                                     ",
                 "FK_NAME": "products_category_fk                                           "
               }
             ],
@@ -1311,7 +1323,7 @@
               }
             ],
             "keys": [],
-            "duration": 6
+            "duration": 5
           }
         }
       ],
@@ -1375,7 +1387,7 @@
               }
             ],
             "keys": [],
-            "duration": 6
+            "duration": 5
           }
         }
       ],
@@ -1448,7 +1460,7 @@
               }
             ],
             "keys": [],
-            "duration": 6
+            "duration": 5
           }
         }
       ],
@@ -1562,7 +1574,7 @@
               }
             ],
             "keys": [],
-            "duration": 6
+            "duration": 9
           }
         },
         {
@@ -1574,7 +1586,7 @@
                 "CONTEXT": 0,
                 "DEFAULT_SOURCE": null,
                 "notnull": null,
-                "source": "RDB$3782",
+                "source": "RDB$3949",
                 "mechanism": 0,
                 "relation": null,
                 "field": null,
@@ -1593,7 +1605,7 @@
                 "CONTEXT": 1,
                 "DEFAULT_SOURCE": null,
                 "notnull": null,
-                "source": "RDB$3783",
+                "source": "RDB$3950",
                 "mechanism": 0,
                 "relation": null,
                 "field": null,

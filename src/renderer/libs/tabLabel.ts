@@ -47,6 +47,9 @@ const normalizeType = (elementType = '') => {
    return type === 'procedure' ? 'routine' : type;
 };
 
+/** A table or a view of the structure */
+export const iconOfTable = ({ type, temporary }: { type?: string; temporary?: string }) => type !== 'table' ? 'view' : temporary ? 'table+clock' : 'table';
+
 /** Icon of a database element: the actions on it add their badge (`+plus` new, `+pencil` edit, `+minus` delete) */
 export const iconOfElement = (elementType?: string) => elementIcons[normalizeType(elementType)] ?? 'table';
 

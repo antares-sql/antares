@@ -46,6 +46,32 @@ for (const engine of getTestEngines().filter(({ name }) => name === 'firebird'))
          expect(await tablesOf(source)).toEqual(['table CHILD', 'table EMPTIED', 'table PLAIN', 'table kept']);
       });
 
+      it('are told from the others', async () => {
+         const [{ tables }] = await source.client.getStructure(new Set([source.schema]));
+         expect(Object.fromEntries(tables.map(({ name, temporary }: { name: string; temporary?: string }) => [name, temporary])))
+            .toEqual({ PLAIN: undefined, kept: 'PRESERVE ROWS', CHILD: 'PRESERVE ROWS', EMPTIED: 'DELETE ROWS' });
+      });
+
+      it('are created with their keys and indexes', async () => {
+         const field = (name: string) => ({ name, type: 'INTEGER', nullable: false, default: null as string });
+         const create = (name: string, temporary: string, foreigns: object[] = []) => target.client.createTable({
+            schema: target.schema,
+            fields: [field('ID'), field('N')],
+            indexes: [{ name: 'PRIMARY', type: 'PRIMARY', fields: ['ID'] }, { name: `BY_${name}`, type: 'INDEX', fields: ['N'] }],
+            foreigns,
+            options: { name, type: 'table', temporary }
+         });
+         await create('ORDINARY', '');
+         await create('SESSION', 'PRESERVE ROWS');
+         await create('CHILD', 'PRESERVE ROWS', [{ constraintName: 'TO_SESSION', field: 'N', refTable: 'SESSION', refField: 'ID', onUpdate: 'RESTRICT', onDelete: 'CASCADE' }]);
+         await create('SINGLE', 'DELETE ROWS');
+         const [{ tables }] = await target.client.getStructure(new Set([target.schema]));
+         expect(Object.fromEntries(tables.map(({ name, temporary }: { name: string; temporary?: string }) => [name, temporary])))
+            .toEqual({ ORDINARY: undefined, SESSION: 'PRESERVE ROWS', CHILD: 'PRESERVE ROWS', SINGLE: 'DELETE ROWS' });
+         expect(await target.client.getTableIndexes({ schema: target.schema, table: 'SESSION' })).not.toEqual([]);
+         expect(await target.client.getKeyUsage({ schema: target.schema, table: 'CHILD' })).toHaveLength(1);
+      });
+
       it('are copied as they are', async () => {
          expect(await copy(source, target)).toEqual({ type: 'end', error: undefined, warnings: [] });
          expect(await differences(source, target, { comments: true, columnOrder: true })).toEqual([]);

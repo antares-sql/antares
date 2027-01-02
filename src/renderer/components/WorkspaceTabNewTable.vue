@@ -114,6 +114,20 @@
                </div>
             </div>
 
+            <div v-if="workspace.customizations.temporaryTables" class="column col-auto">
+               <div class="form-group">
+                  <label class="form-label">{{ t('database.tableType') }}</label>
+                  <BaseSelect
+                     v-model="localOptions.temporary"
+                     class="form-select"
+                     :title="localOptions.temporary ? t(`database.temporaryTableHint.${localOptions.temporary}`) : undefined"
+                     :options="tableTypes"
+                     option-label="label"
+                     option-track-by="value"
+                  />
+               </div>
+            </div>
+
             <div v-if="workspace.customizations.collations" class="column col-auto">
                <div class="form-group">
                   <label class="form-label">
@@ -282,6 +296,11 @@ const defaultCollation = computed(() => {
    return '';
 });
 
+const tableTypes = computed(() => [
+   { value: '', label: t('database.ordinaryTable') },
+   ...['PRESERVE ROWS', 'DELETE ROWS'].map(value => ({ value, label: t(`database.temporaryTable.${value}`) }))
+]);
+
 const defaultEngine = computed(() => {
    if (workspace.value.customizations.engines)
       return workspace.value.engines?.find(engine => engine.isDefault)?.name as string || '';
@@ -353,6 +372,7 @@ const clearChanges = () => {
    tableOptions.value = {
       name: '',
       type: 'table',
+      temporary: '',
       engine: defaultEngine.value,
       comment: '',
       collation: defaultCollation.value
@@ -501,6 +521,7 @@ watch(isChanged, (val) => {
 tableOptions.value = {
    name: '',
    type: 'table',
+   temporary: '',
    engine: defaultEngine.value,
    comment: '',
    collation: defaultCollation.value

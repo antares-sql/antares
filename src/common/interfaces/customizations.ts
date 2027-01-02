@@ -154,6 +154,8 @@ export interface Customizations {
    /** Backslash is an escape character in the texts. How values are written is in common/libs/sqlLiterals.ts */
    backslashEscapes?: boolean;
    tableAdd?: boolean;
+   /** Temporary tables that belong to the schema, where only the rows are temporary */
+   temporaryTables?: boolean;
    tableSettings?: boolean;
    tableDuplicate?: boolean;
    tableArray?: boolean;

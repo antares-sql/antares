@@ -77,6 +77,7 @@ export const customizations: Customizations = {
       'TIMESTAMP WITH TIME ZONE': 'CURRENT_TIMESTAMP'
    },
    tableAdd: true,
+   temporaryTables: true,
    dataImport: DATA_FILE_TYPES,
    parquetExport: true,
    explain: true,

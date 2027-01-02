@@ -91,7 +91,7 @@ Key icons (PK/FK/unique/index) come from [_table-keys.scss](src/renderer/scss/_t
   `table+off` crosses the glyph out; `brand:docker` is a brand logo ([brands.ts](src/renderer/libs/icons/brands.ts), the only
   icons not drawn in the Antares style). One badge per icon.
 - **Badges have one meaning each**: `plus` new, `minus` remove, `x` delete permanently, `check` checked/constraint, `ban` blocked,
-  `cog` properties/settings, `eye` view, `pencil` edit, `arrow` reference/move/go to, `up` export, `down` import, `clock` scheduled,
+  `cog` properties/settings, `eye` view, `pencil` edit, `arrow` reference/move/go to, `up` export, `down` import, `clock` scheduled, temporary,
   `sync` refresh/replace, `play` run, `alert` warning, `search` search, `heart` favorite, `lock` protected, `code` code/SQL, `bolt` trigger, `spark` AI agent (`chat+spark` is the AI icon).
   Prefer a glyph + badge to a new glyph; draw a new glyph only for a new object or action.
 - **Style** of a new glyph: 24×24 grid, content inside 2–22, stroke 2.25 with round caps and joins

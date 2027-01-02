@@ -148,6 +148,7 @@ const FEATURES: [keyof Customizations, string][] = [
    ['indexes', 'Indexes'],
    ['foreigns', 'Foreign keys'],
    ['generatedColumns', 'Generated columns'],
+   ['temporaryTables', 'Temporary tables that stay in the database, where only the rows are temporary: a clock on the icon of the table in the explorer. Table type, when a new table is created, chooses them; it can\'t be changed later. Every connection sees only its own rows, and with auto commit Antares uses several connections: to work on those rows use a query tab with manual commit'],
    ['tableDuplicate', 'Duplicate a table'],
    ['tableCheck', 'Check constraints'],
    ['tableDdl', 'Show the DDL of tables'],

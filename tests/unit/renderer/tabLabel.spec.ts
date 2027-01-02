@@ -2,11 +2,17 @@ import { describe, expect, it } from 'vitest';
 
 import { enUS } from '@/i18n/en-US';
 import { hasIcon } from '@/libs/icons';
-import { iconOfElement, tabLabel } from '@/libs/tabLabel';
+import { iconOfElement, iconOfTable, tabLabel } from '@/libs/tabLabel';
 
 const hasKey = (key: string) => !!key.split('.').reduce<any>((messages, part) => messages?.[part], enUS); // eslint-disable-line @typescript-eslint/no-explicit-any
 
 describe('tabLabel', () => {
+   it('tables, temporary tables and views have their own icon', () => {
+      const icons = [{ type: 'table' }, { type: 'table', temporary: 'DELETE ROWS' }, { type: 'view' }, { type: 'materializedView' }].map(iconOfTable);
+      expect(icons).toEqual(['table', 'table+clock', 'view', 'view']);
+      expect(icons.every(hasIcon)).toBe(true);
+   });
+
    it('names query tabs after the AI title, the saved name, the content or "Query"', () => {
       expect(tabLabel({ type: 'query', index: 3 })).toMatchObject({ icon: 'code', name: 'Query', index: 3, isTemp: false });
       expect(tabLabel({ type: 'query', index: 3, content: 'SELECT  *\n  FROM actor' }).name).toBe('SELECT * FROM actor');

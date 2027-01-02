@@ -41,7 +41,7 @@ export class FirebirdDdl extends DdlGenerator {
       const newIndexes: string[] = [];
       const newForeigns: string[] = [];
 
-      let sql = `CREATE TABLE ${this._q(options.name)}`;
+      let sql = `CREATE ${options.temporary ? 'GLOBAL TEMPORARY ' : ''}TABLE ${this._q(options.name)}`;
 
       // ADD FIELDS
       fields.forEach(field => {
@@ -79,7 +79,7 @@ export class FirebirdDdl extends DdlGenerator {
          `);
       });
 
-      sql = `${sql} (${[...newColumns, ...newIndexes].join(', ')})`;
+      sql = `${sql} (${[...newColumns, ...newIndexes].join(', ')})${options.temporary ? ` ON COMMIT ${options.temporary}` : ''}`;
 
       if (plainIndexes.length)
          sql = `${sql}; ${plainIndexes.join('; ')}`;

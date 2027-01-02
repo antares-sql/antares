@@ -151,6 +151,9 @@ export interface TypesGroup {
 }
 
 // Tables
+/** When a temporary table loses its rows: at the end of the connection, or of the transaction */
+export type TemporaryRows = 'PRESERVE ROWS' | 'DELETE ROWS';
+
 export interface TableInfos {
    name: string;
    type: string;
@@ -160,6 +163,8 @@ export interface TableInfos {
    size: number | false;
    collation: string;
    autoIncrement?: boolean;
+   /** Of the temporary tables that belong to the schema: each connection sees only its own rows */
+   temporary?: TemporaryRows | '';
 }
 
 export type TableOptions = Partial<TableInfos>;

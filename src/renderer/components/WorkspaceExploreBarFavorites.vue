@@ -25,7 +25,7 @@
                   class="menu-item"
                   tabindex="-1"
                   data-tree-item
-                  :title="`${schema}.${table.name}`"
+                  :title="[`${schema}.${table.name}`, table.temporary && t(`database.temporaryTableHint.${table.temporary}`)].filter(Boolean).join('\n')"
                   :class="{ selected: isSelected(schema, table) }"
                   @mousedown.left="open(schema, table, 'temp-data')"
                   @dblclick="open(schema, table, 'data')"
@@ -34,7 +34,7 @@
                   <a class="table-name">
                      <BaseIcon
                         class="table-icon mr-1"
-                        :icon-name="table.type === 'table' ? 'table' : 'view'"
+                        :icon-name="iconOfTable(table)"
                         :size="18"
                         style="min-width: 18px"
                      />
@@ -56,6 +56,7 @@ import { useI18n } from 'vue-i18n';
 import BaseIcon from '@/components/BaseIcon.vue';
 import { ExplorebarSearch, highlightElementName } from '@/libs/explorebarSearch';
 import { ShownFavorite } from '@/libs/favoriteTables';
+import { iconOfTable } from '@/libs/tabLabel';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
 /** Favorite tables and views of every schema, at the top of the explorer */

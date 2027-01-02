@@ -180,6 +180,7 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
          FORMAT: number;
          NAME: string;
          TYPE: string;
+         KIND?: number | null;
          DESCRIPTION: string | null;
       }
 
@@ -217,6 +218,7 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
                rdb$relation_name AS NAME,
                rdb$format AS FORMAT,
                rdb$description AS DESCRIPTION,
+               RDB$RELATION_TYPE AS KIND,
                'table' AS TYPE
             FROM RDB$RELATIONS a
             WHERE COALESCE(RDB$SYSTEM_FLAG, 0) = 0 
@@ -268,7 +270,8 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
                name: table.NAME?.trim(),
                type: table.TYPE?.trim(),
                rows: false,
-               size: false
+               size: false,
+               ...(table.KIND === 4 || table.KIND === 5 ? { temporary: table.KIND === 4 ? 'PRESERVE ROWS' : 'DELETE ROWS' } : {})
             };
          });
 

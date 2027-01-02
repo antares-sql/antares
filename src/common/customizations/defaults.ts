@@ -45,6 +45,7 @@ export const defaults: Customizations = {
    // Misc
    elementsWrapper: '',
    tableAdd: false,
+   temporaryTables: false,
    tableTruncateDisableFKCheck: false,
    tableDdl: false,
    viewAdd: false,

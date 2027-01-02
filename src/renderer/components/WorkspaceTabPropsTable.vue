@@ -154,6 +154,18 @@
                   >
                </div>
             </div>
+            <div v-if="temporaryRows" class="column col-auto">
+               <div class="form-group" :title="`${t(`database.temporaryTableHint.${temporaryRows}`)}\n${t('database.tableTypeFixed')}`">
+                  <label class="form-label">{{ t('database.tableType') }}</label>
+                  <input
+                     class="form-input"
+                     type="text"
+                     :value="t(`database.temporaryTable.${temporaryRows}`)"
+                     :size="t(`database.temporaryTable.${temporaryRows}`).length"
+                     disabled
+                  >
+               </div>
+            </div>
             <div v-if="workspace.customizations.collations" class="column col-auto">
                <div class="form-group">
                   <label class="form-label">
@@ -351,6 +363,8 @@ const isChanged = computed(() => {
       areChecksChanged.value ||
       JSON.stringify(tableOptions.value) !== JSON.stringify(localOptions.value);
 });
+
+const temporaryRows = computed(() => workspace.value.structure.find(({ name }) => name === props.schema)?.tables.find(({ name }) => name === props.table)?.temporary);
 
 const savedStructure = computed(() => ({
    fields: originalFields.value,

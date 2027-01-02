@@ -28,7 +28,7 @@ export const badges: Record<string, string> = {
    up: '<path d="M18 22v-8M14.5 17.5L18 14l3.5 3.5"/>',
    // import, download
    down: '<path d="M18 14v8M14.5 18.5L18 22l3.5-3.5"/>',
-   // scheduled, history
+   // scheduled, history, temporary
    clock: '<circle cx="18" cy="18" r="4.2"/><path d="M18 16v2.1l1.4 1"/>',
    // refresh, replace
    sync: '<path d="M21.3 16.1A3.8 3.8 0 1 0 21.6 19.6"/><path d="M22.3 13.3v3h-3"/>',
