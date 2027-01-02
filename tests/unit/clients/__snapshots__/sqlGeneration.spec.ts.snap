@@ -681,6 +681,9 @@ exports[`maria client SQL generation > alterFunction 1`] = `
 {
   "queries": [
     {
+      "sql": "SHOW CREATE FUNCTION \`test_schema\`.\`product_price_old\`",
+    },
+    {
       "args": {
         "split": false,
       },
@@ -705,6 +708,9 @@ exports[`maria client SQL generation > alterFunction 1`] = `
 exports[`maria client SQL generation > alterRoutine 1`] = `
 {
   "queries": [
+    {
+      "sql": "SHOW CREATE PROCEDURE \`test_schema\`.\`get_product_old\`",
+    },
     {
       "args": {
         "split": false,
@@ -1423,6 +1429,9 @@ exports[`mysql client SQL generation > alterFunction 1`] = `
 {
   "queries": [
     {
+      "sql": "SHOW CREATE FUNCTION \`test_schema\`.\`product_price_old\`",
+    },
+    {
       "args": {
         "split": false,
       },
@@ -1447,6 +1456,9 @@ exports[`mysql client SQL generation > alterFunction 1`] = `
 exports[`mysql client SQL generation > alterRoutine 1`] = `
 {
   "queries": [
+    {
+      "sql": "SHOW CREATE PROCEDURE \`test_schema\`.\`get_product_old\`",
+    },
     {
       "args": {
         "split": false,

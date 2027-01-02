@@ -902,6 +902,49 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
       return await this.raw(this._ddl.createTrigger(params), { split: false });
    }
 
+   /** What is known of a routine whose code is given only to who owns it or has the rights on it (`SHOW CREATE` answers null) */
+   private async _unreadableRoutine (type: 'PROCEDURE' | 'FUNCTION', schema: string, name: string) {
+      interface RoutineRow {
+         definer: string;
+         note: string;
+         security: string;
+         isDeterministic: string;
+         dataAccess: string;
+         returnType: string | null;
+      }
+
+      const { rows: [row] } = await this.raw<antares.QueryResult<RoutineRow>>(`SELECT
+            DEFINER AS definer,
+            ROUTINE_COMMENT AS note,
+            SECURITY_TYPE AS security,
+            IS_DETERMINISTIC AS isDeterministic,
+            SQL_DATA_ACCESS AS dataAccess,
+            DTD_IDENTIFIER AS returnType
+         FROM information_schema.routines
+         WHERE ROUTINE_TYPE = '${type}'
+         AND ROUTINE_SCHEMA = ${this._str(schema)}
+         AND ROUTINE_NAME = ${this._str(name)}`);
+      const at = row?.definer.lastIndexOf('@');
+
+      return {
+         definer: row ? `${this._id(row.definer.slice(0, at))}@${this._id(row.definer.slice(at + 1))}` : null,
+         sql: '',
+         comment: row?.note ?? '',
+         security: row?.security ?? 'DEFINER',
+         deterministic: row?.isDeterministic === 'YES',
+         dataAccess: row?.dataAccess ?? 'CONTAINS SQL',
+         returns: row?.returnType ?? 'INT',
+         isUnreadable: true
+      };
+   }
+
+   /** A routine is saved by creating it again: without its code an empty one would take its place */
+   private async _checkReadable (type: 'PROCEDURE' | 'FUNCTION', schema: string, name: string) {
+      const { rows: [row] } = await this.raw<antares.QueryResult<Record<string, string | null>>>(`SHOW CREATE ${type} ${this._id(schema)}.${this._id(name)}`);
+      if (row && !row[type === 'PROCEDURE' ? 'Create Procedure' : 'Create Function'])
+         throw new Error(`The code of ${name} can't be read, as this user isn't allowed to: saving would replace it`);
+   }
+
    async getRoutineInformations ({ schema, routine }: { schema: string; routine: string }) {
       interface CreateProcedureResult {
          'Create Procedure'?: string;
@@ -921,19 +964,6 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
       const results = await this.raw<antares.QueryResult<CreateProcedureResult>>(`SHOW CREATE PROCEDURE ${this._id(schema)}.${this._id(routine)}`);
 
       return results.rows.map(async row => {
-         if (!row['Create Procedure']) {
-            return {
-               definer: null as string,
-               sql: '',
-               parameters: [] as antares.FunctionParam[],
-               name: row.Procedure,
-               comment: '',
-               security: 'DEFINER',
-               deterministic: false,
-               dataAccess: 'CONTAINS SQL'
-            };
-         }
-
          const sql = `SELECT * 
             FROM information_schema.parameters 
             WHERE SPECIFIC_NAME = ${this._str(routine)}
@@ -951,6 +981,12 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
                context: row.PARAMETER_MODE
             };
          });
+
+         if (!row['Create Procedure']) {
+            // eslint-disable-next-line @typescript-eslint/no-unused-vars
+            const { returns, ...infos } = await this._unreadableRoutine('PROCEDURE', schema, routine);
+            return { ...infos, parameters, name: row.Procedure };
+         }
 
          const { definer, sql: body, comment, security, deterministic, dataAccess } = parseRoutine(row['Create Procedure']);
 
@@ -976,6 +1012,7 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
       tempProcedure.name = `Antares_${tempProcedure.name}_tmp`;
 
       try {
+         await this._checkReadable('PROCEDURE', routine.schema, routine.oldName);
          await this.createRoutine(tempProcedure);
          await this.dropRoutine({ schema: routine.schema, routine: tempProcedure.name });
          await this.dropRoutine({ schema: routine.schema, routine: routine.oldName });
@@ -1009,21 +1046,6 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
       const results = await this.raw<antares.QueryResult<CreateFunctionResult>>(`SHOW CREATE FUNCTION ${this._id(schema)}.${this._id(func)}`);
 
       return results.rows.map(async row => {
-         if (!row['Create Function']) {
-            return {
-               definer: null as string,
-               sql: '',
-               parameters: [] as antares.FunctionParam[],
-               name: row.Function,
-               comment: '',
-               security: 'DEFINER',
-               deterministic: false,
-               dataAccess: 'CONTAINS SQL',
-               returns: 'INT',
-               returnsLength: null as number
-            };
-         }
-
          const sql = `SELECT * 
             FROM information_schema.parameters 
             WHERE SPECIFIC_NAME = ${this._str(func)}
@@ -1041,6 +1063,11 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
                context: row.PARAMETER_MODE
             };
          });
+
+         if (!row['Create Function']) {
+            const { returns, ...infos } = await this._unreadableRoutine('FUNCTION', schema, func);
+            return { ...infos, parameters, name: row.Function, ...parseReturnType(returns) };
+         }
 
          const { definer, sql: body, comment, security, deterministic, dataAccess, returns } = parseRoutine(row['Create Function']);
 
@@ -1067,6 +1094,7 @@ export class MySQLClient extends BaseClient implements DatabaseClient, SchemasCa
       tempProcedure.name = `Antares_${tempProcedure.name}_tmp`;
 
       try {
+         await this._checkReadable('FUNCTION', func.schema, func.oldName);
          await this.createFunction(tempProcedure);
          await this.dropFunction({ schema: func.schema, func: tempProcedure.name });
          await this.dropFunction({ schema: func.schema, func: func.oldName });
