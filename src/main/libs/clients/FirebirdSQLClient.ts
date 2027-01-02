@@ -1151,8 +1151,10 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
                               reject(err);
                               return;
                            }
+                           // EXECUTE PROCEDURE and INSERT ... RETURNING: the driver returns their only row, not a list of rows
+                           if (Array.isArray(res) && res.length && !Array.isArray(res[0])) res = [res];
                            // Streamed rows: the driver returns an empty array
-                           if (args.maxRows && Array.isArray(res)) res = keptRows;
+                           else if (args.maxRows && (Array.isArray(res) || keptRows.length)) res = keptRows;
 
                            try { // An error here would leave the query pending forever
                               const remappedResponse = [];
