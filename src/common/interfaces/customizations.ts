@@ -268,6 +268,8 @@ export interface Customizations {
    parametersDefault?: boolean;
    /** The arguments of a call can be passed by name (a := 1), after one that was left out */
    namedArguments?: boolean;
+   /** Keyword written in a call for an argument that was left out and has a default value, also for the last ones */
+   omittedArgument?: string;
    languages?: string[];
    readOnlyMode?: boolean;
    /** Authentication methods offered by the connection panel (common/libs/connectionAuth.ts), the first is the default */

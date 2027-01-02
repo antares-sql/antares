@@ -30,18 +30,21 @@ export const formatRoutineArgument = (client: ClientCode, type: string | null, v
 
 /**
  * Arguments of a call. `values` has the ones typed by the user, in the order of the parameters: the others are left
- * out, and the ones that follow a left out default are passed by name. Where arguments have no name, that default is written.
+ * out, and the ones that follow a left out default are passed by name. Where arguments have no name, that default is
+ * written, or the keyword of the engine for it (the functions of SQL Server want it for the last arguments too).
  */
 export const buildRoutineArguments = (client: ClientCode, parameters: Pick<FunctionParam, 'name' | 'type' | 'default'>[], values: (string | undefined)[]): string[] => {
    const isOmitted = (i: number) => values[i] === undefined || (values[i] === '' && parameters[i].default !== undefined);
-   const last = parameters.reduce((acc, _, i) => isOmitted(i) ? acc : i, -1);
+   const { namedArguments, omittedArgument } = customizations[client];
+   const isWritten = (i: number) => !isOmitted(i) || (omittedArgument && parameters[i].default !== undefined);
+   const last = parameters.reduce((acc, _, i) => isWritten(i) ? i : acc, -1);
    const args: string[] = [];
    let isByName = false;
 
    for (const [i, { name, type, default: defaultValue }] of parameters.slice(0, last + 1).entries()) {
       if (isOmitted(i)) {
          if (defaultValue === undefined) args.push('NULL');
-         else if (!customizations[client].namedArguments) args.push(defaultValue);
+         else if (!namedArguments) args.push(omittedArgument ?? defaultValue);
          else isByName = true;
          continue;
       }

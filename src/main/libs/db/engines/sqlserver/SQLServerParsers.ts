@@ -3,6 +3,7 @@ import { scanSql } from 'common/libs/sqlScanner';
 
 import { ErrorHints, errorMessage, lastNamePart } from '../../core/errorLocation';
 import { variablesResult, variableText } from '../../core/serverVariables';
+import { moduleTokens } from './moduleText';
 
 /**
  * Pure parsers of SQL Server metadata.
@@ -50,17 +51,7 @@ export function moduleBody (definition: string): string {
  * `schema` is quoted, like the `names` to write in place of the ones of the text: a module that was renamed has still the old one.
  */
 export function moveModule (definition: string, schema: string, names: { name?: string; table?: string } = {}): string {
-   const tokens: { text: string; start: number; end: number }[] = [];
-   for (const { type, start, end } of scanSql(definition, 'mssql')) {
-      if (type === 'comment') continue;
-      if (type !== 'code') {
-         tokens.push({ text: definition.slice(start, end), start, end });
-         continue;
-      }
-      for (const match of definition.slice(start, end).matchAll(/[\p{L}_#@][\p{L}\p{N}_@#$]*|[^\s]/gu))
-         tokens.push({ text: match[0], start: start + match.index, end: start + match.index + match[0].length });
-   }
-
+   const tokens = moduleTokens(definition);
    const word = (i: number) => tokens[i]?.text.toUpperCase();
    /** Index after a name with one or more parts */
    const nameEnd = (i: number) => {
@@ -142,32 +133,6 @@ export function parseVersion (version: string) {
    const os = lines[lines.length - 1]?.split(' on ')[1] ?? '';
 
    return { name, number, arch, os };
-}
-
-/**
- * What follows RETURNS in a function definition, outside the parameter list:
- * `@t TABLE (id INT) AS BEGIN ... END` for multi-statement table-valued functions.
- */
-export function returnsClause (definition: string): string {
-   if (!definition) return '';
-   definition = definition.replace(/\r\n?/g, '\n');
-
-   let depth = 0;
-   for (const segment of scanSql(definition, 'mssql')) {
-      if (segment.type !== 'code') continue;
-      const code = definition.slice(segment.start, segment.end);
-      const token = /\(|\)|\b[A-Za-z_][\w@#$]*\b/g;
-      let match: RegExpExecArray;
-
-      while ((match = token.exec(code))) {
-         if (match[0] === '(') depth++;
-         else if (match[0] === ')') depth--;
-         else if (depth === 0 && match[0].toUpperCase() === 'RETURNS')
-            return definition.slice(segment.start + match.index + 7).replace(/^\s+/, '').trimEnd();
-      }
-   }
-
-   return '';
 }
 
 /** Length of a parameter or return type as written in SQL: 50, MAX, 10,2 (empty for types without one) */

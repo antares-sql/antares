@@ -60,6 +60,12 @@ describe('buildRoutineArguments', () => {
       expect(buildRoutineArguments('firebird', withDefaults, ['5', '', ''])).toEqual(['5']);
    });
 
+   it('writes DEFAULT in SQL Server, whose functions want all the arguments', () => {
+      const withDefaults = [{ name: 'a', type: 'INT', default: '1' }, { name: 'b', type: 'INT' }, { name: 'c', type: 'NVARCHAR', default: 'abc' }];
+      expect(buildRoutineArguments('mssql', withDefaults, ['', '2', undefined])).toEqual(['DEFAULT', '2', 'DEFAULT']);
+      expect(buildRoutineArguments('mssql', withDefaults.slice(0, 2), [undefined, undefined])).toEqual(['DEFAULT']);
+   });
+
    it('quotes the names with uppercase letters, that PostgreSQL would make lowercase', () => {
       const withDefaults = [{ name: 'a', type: 'INTEGER', default: '1' }, { name: 'maxRows', type: 'INTEGER', default: '2' }];
       expect(buildRoutineArguments('pg', withDefaults, [undefined, '7'])).toEqual(['"maxRows" := 7']);

@@ -2,6 +2,7 @@ import dataTypes from 'common/data-types/sqlserver';
 import * as antares from 'common/interfaces/antares';
 
 import { DdlGenerator, droppedForeigns, groupForeigns } from '../../core/DdlGenerator';
+import { changeModule, moduleHeader, withLineFeeds } from './moduleText';
 import type { SecurityPolicy } from './securityPolicies';
 import { SQLServerDialect } from './SQLServerDialect';
 import { unwrapDefault } from './SQLServerParsers';
@@ -392,10 +393,54 @@ export class SQLServerDdl extends DdlGenerator {
    }
 
    /** @name TYPE(length) [OUTPUT]: names are written without the @ in the UI */
-   private _parameterSql (param: antares.FunctionParam): string {
-      const name = param.name.startsWith('@') ? param.name : `@${param.name}`;
-      const output = ['OUT', 'INOUT', 'OUTPUT'].includes((param.context || '').toUpperCase()) ? ' OUTPUT' : '';
-      return `${name} ${param.type}${param.length ? `(${param.length})` : ''}${output}`;
+   /** The type is written as it was declared (schema of a user type, READONLY...), unless the user changed it */
+   private _parameterSql ({ name, type, length, declared, context, default: defaultValue }: antares.FunctionParam): string {
+      const isUnchanged = declared && declared.type === type && String(declared.length ?? '') === String(length ?? '');
+      const typeSql = isUnchanged ? declared.sql : `${type}${length ? `(${length})` : ''}`;
+      const defaultSql = defaultValue?.trim() ? ` = ${defaultValue.trim()}` : '';
+      const output = ['OUT', 'INOUT', 'OUTPUT'].includes((context || '').toUpperCase()) ? ' OUTPUT' : '';
+      return `${name.startsWith('@') ? name : `@${name}`} ${typeSql}${defaultSql}${output}`;
+   }
+
+   private _returns ({ returns, returnsLength }: { returns?: string; returnsLength?: number | string }) {
+      return `${returns}${returnsLength ? `(${returnsLength})` : ''}`;
+   }
+
+   /**
+    * The definition of a procedure or a function with the changes of the user, and the rest of its text as it is.
+    * null if the text can't be read: it's then written from what is known of it.
+    */
+   changeModule (definition: string | null, current: antares.FunctionParam[], params: antares.CreateRoutineParams | antares.CreateFunctionParams, orAlter: boolean, currentReturns?: { returns: string; returnsLength: number | string }): string | null {
+      const text = withLineFeeds(definition ?? '');
+      const header = moduleHeader(text);
+      if (!header || header.parameters.length !== current.length) return null;
+
+      const context = header.returns ? { context: 'IN' } : {};
+      const submitted = params.parameters ?? [];
+      const nameOf = ({ name }: antares.FunctionParam) => name.replace(/^@/, '').toLowerCase();
+      const indexOf = (list: antares.FunctionParam[], param: antares.FunctionParam) => list.findIndex(other => nameOf(other) === nameOf(param));
+      const parameters = submitted.map((param, i) => {
+         // The window gives other ids to the parameters: a renamed one is known by its place
+         const isRenamed = submitted.length === current.length && indexOf(current, param) === -1 && indexOf(submitted, current[i]) === -1;
+         const index = isRenamed ? i : indexOf(current, param);
+         const sql = this._parameterSql({ ...param, ...context });
+         return index > -1 && sql === this._parameterSql({ ...current[index], ...context }) ? { index } : { index, sql };
+      });
+      if (parameters.filter(({ index }) => index > -1).some(({ index }, i, all) => i > 0 && index <= all[i - 1].index)) return null;
+
+      const changes = { orAlter, name: this._ref(params.schema, params.name), parameters, sql: params.sql.trim() };
+      if (!header.returns) return changeModule(text, header, changes);
+
+      const func = params as antares.CreateFunctionParams;
+      const isTableVariable = text[header.returns.start] === '@';
+      // All that follows RETURNS is in the editor
+      if (isTableVariable || changes.sql.startsWith('@')) {
+         const isStillTable = (func.returns || '').toUpperCase() === 'TABLE' && changes.sql.startsWith('@');
+         const sql = isStillTable ? changes.sql : `${this._returns(func)}\nAS\n${changes.sql}`;
+         return changeModule(text, { ...header, body: header.returns.start }, { ...changes, sql });
+      }
+      const returns = this._returns(func);
+      return changeModule(text, header, { ...changes, ...(returns !== this._returns(currentReturns ?? {}) ? { returns } : {}) });
    }
 
    createRoutine (params: antares.CreateRoutineParams, orAlter = false): string {
@@ -416,8 +461,7 @@ export class SQLServerDdl extends DdlGenerator {
       if ((params.returns || '').toUpperCase() === 'TABLE')
          return sql.startsWith('@') ? `${head}\nRETURNS ${sql}` : `${head}\nRETURNS TABLE\nAS\n${sql}`;
 
-      const returns = `${params.returns}${params.returnsLength ? `(${params.returnsLength})` : ''}`;
-      return `${head}\nRETURNS ${returns}\nAS\n${sql}`;
+      return `${head}\nRETURNS ${this._returns(params)}\nAS\n${sql}`;
    }
 
    dropView (params: { schema: string; view: string }): string {

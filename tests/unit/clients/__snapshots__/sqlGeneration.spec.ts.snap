@@ -1047,6 +1047,12 @@ exports[`mssql client SQL generation > alterFunction 1`] = `
 {
   "queries": [
     {
+      "sql": "SELECT OBJECT_DEFINITION(OBJECT_ID(N'[test_schema].[product_price_old]')) AS definition",
+    },
+    {
+      "sql": "SELECT parameter_id, name, TYPE_NAME(user_type_id) AS type, max_length, precision, scale, is_output FROM sys.parameters WHERE object_id = OBJECT_ID(N'[test_schema].[product_price_old]') ORDER BY parameter_id",
+    },
+    {
       "args": {
         "split": false,
       },
@@ -1065,6 +1071,12 @@ exports[`mssql client SQL generation > alterFunction 1`] = `
 exports[`mssql client SQL generation > alterRoutine 1`] = `
 {
   "queries": [
+    {
+      "sql": "SELECT OBJECT_DEFINITION(OBJECT_ID(N'[test_schema].[get_product_old]')) AS definition",
+    },
+    {
+      "sql": "SELECT parameter_id, name, TYPE_NAME(user_type_id) AS type, max_length, precision, scale, is_output FROM sys.parameters WHERE object_id = OBJECT_ID(N'[test_schema].[get_product_old]') ORDER BY parameter_id",
+    },
     {
       "args": {
         "split": false,

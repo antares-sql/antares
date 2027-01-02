@@ -11,10 +11,11 @@ import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
 import { startsTransaction, withRollbackNote } from '../db/core/scriptTransactions';
 import { maskSecrets } from '../db/core/users';
+import { ModuleHeader, moduleHeader, withLineFeeds } from '../db/engines/sqlserver/moduleText';
 import { SQLServerConnections, SQLServerParams } from '../db/engines/sqlserver/SQLServerConnections';
 import { SQLServerDdl } from '../db/engines/sqlserver/SQLServerDdl';
 import { SQLServerDialect } from '../db/engines/sqlserver/SQLServerDialect';
-import { ConfigurationRow, mapSqlServerConfigurations, moduleBody, parseVersion, referentialAction, returnsClause, sqlServerErrorHints, typeLength, unwrapDefault } from '../db/engines/sqlserver/SQLServerParsers';
+import { ConfigurationRow, mapSqlServerConfigurations, moduleBody, parseVersion, referentialAction, sqlServerErrorHints, typeLength, unwrapDefault } from '../db/engines/sqlserver/SQLServerParsers';
 import { databasePrivileges, DatabaseUsers, SQLServerUsers } from '../db/engines/sqlserver/SQLServerUsers';
 import { convertRow, resultLength, typeName } from '../db/engines/sqlserver/SQLServerValues';
 import { BaseClient } from './BaseClient';
@@ -784,7 +785,7 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
    }
 
    /** Parameters of a procedure or function (parameter 0 is the return value of scalar functions) */
-   private async _parameters (schema: string, name: string) {
+   private async _parameters (schema: string, name: string, header: ModuleHeader | null) {
       /* eslint-disable camelcase */
       interface ParameterRow {
          parameter_id: number;
@@ -802,16 +803,31 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
          FROM sys.parameters WHERE object_id = ${this._objectId(schema, name)} ORDER BY parameter_id
       `);
 
-      return rows.map(row => ({
-         id: row.parameter_id,
-         param: {
-            _antares_id: String(row.parameter_id),
-            name: row.name.replace(/^@/, ''),
-            type: row.type.toUpperCase(),
-            length: typeLength(row.type, row.max_length, row.precision, row.scale),
-            context: row.is_output ? 'OUT' : 'IN'
-         }
-      }));
+      return rows.map(row => {
+         const type = row.type.toUpperCase();
+         const length = typeLength(row.type, row.max_length, row.precision, row.scale);
+         // The catalog has neither the default values nor the types as they were declared
+         const written = header?.parameters[row.parameter_id - 1];
+         const isSameType = !written || written.declared.replace(/\s/g, '').toUpperCase() === `${type}${length ? `(${length})` : ''}`;
+         return {
+            id: row.parameter_id,
+            param: {
+               _antares_id: String(row.parameter_id),
+               name: row.name.replace(/^@/, ''),
+               type,
+               length,
+               context: row.is_output ? 'OUT' : 'IN',
+               ...(written?.default !== undefined ? { default: written.default } : {}),
+               ...(isSameType ? {} : { declared: { type, length, sql: written.declared } })
+            }
+         };
+      });
+   }
+
+   /** Definition of a procedure or a function, with the places of its parts (null if it's encrypted) */
+   private async _routineText (schema: string, name: string) {
+      const definition = withLineFeeds(await this._moduleDefinition(schema, name) ?? '');
+      return { definition, header: moduleHeader(definition) };
    }
 
    private async _moduleComment (schema: string, name: string) {
@@ -823,8 +839,8 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
    }
 
    async getRoutineInformations ({ schema, routine }: { schema: string; routine: string }) {
-      const definition = await this._moduleDefinition(schema, routine);
-      const parameters = (await this._parameters(schema, routine)).filter(({ id }) => id > 0).map(({ param }) => param);
+      const { definition, header } = await this._routineText(schema, routine);
+      const parameters = (await this._parameters(schema, routine, header)).filter(({ id }) => id > 0).map(({ param }) => param);
 
       return {
          definer: '',
@@ -834,7 +850,7 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
          security: '',
          deterministic: null as null,
          dataAccess: null as null,
-         sql: moduleBody(definition)
+         sql: header ? definition.slice(header.body).trimEnd() : moduleBody(definition)
       };
    }
 
@@ -851,8 +867,11 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
    }
 
    async alterRoutine ({ routine }: { routine: antares.AlterRoutineParams }) {
+      const oldName = routine.oldName || routine.name;
+      const { definition, header } = await this._routineText(routine.schema, oldName);
+      const parameters = (await this._parameters(routine.schema, oldName, header)).map(({ param }) => param);
       const result = await this._alterModule(routine.oldName, routine.name,
-         orAlter => this._ddl.createRoutine(routine, orAlter),
+         orAlter => this._ddl.changeModule(definition, parameters, routine, orAlter) ?? this._ddl.createRoutine(routine, orAlter),
          () => this._ddl.dropRoutine({ schema: routine.schema, routine: routine.oldName }));
       await this._setModuleComment(routine.schema, routine.name, 'PROCEDURE', routine.comment);
       return result;
@@ -863,9 +882,9 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
    }
 
    async getFunctionInformations ({ schema, func }: { schema: string; func: string }) {
-      const definition = await this._moduleDefinition(schema, func);
+      const { definition, header } = await this._routineText(schema, func);
       const { rows: [object] } = await this.raw<antares.QueryResult<{ type: string }>>(`SELECT RTRIM(type) AS type FROM sys.objects WHERE object_id = ${this._objectId(schema, func)}`);
-      const all = await this._parameters(schema, func);
+      const all = await this._parameters(schema, func, header);
       const result = all.find(({ id }) => id === 0)?.param;
       const parameters = all.filter(({ id }) => id > 0).map(({ param }) => param);
       const type = object?.type;
@@ -881,7 +900,7 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
          // Table-valued: inline (IF) bodies follow AS, multi-statement (TF) ones keep their table variable
          returns: type === 'IF' || type === 'TF' ? 'TABLE' : result?.type ?? '',
          returnsLength: type === 'IF' || type === 'TF' ? '' : result?.length ?? '',
-         sql: type === 'TF' ? returnsClause(definition) : moduleBody(definition)
+         sql: header ? definition.slice(type === 'TF' ? header.returns.start : header.body).trimEnd() : moduleBody(definition)
       };
    }
 
@@ -892,8 +911,14 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
    }
 
    async alterFunction ({ func }: { func: antares.AlterFunctionParams }) {
+      const oldName = func.oldName || func.name;
+      const { definition, header } = await this._routineText(func.schema, oldName);
+      const all = await this._parameters(func.schema, oldName, header);
+      const returned = all.find(({ id }) => id === 0)?.param;
+      const parameters = all.filter(({ id }) => id > 0).map(({ param }) => param);
+      const returns = { returns: returned?.type ?? 'TABLE', returnsLength: returned?.length ?? '' };
       const result = await this._alterModule(func.oldName, func.name,
-         orAlter => this._ddl.createFunction(func, orAlter),
+         orAlter => this._ddl.changeModule(definition, parameters, func, orAlter, returns) ?? this._ddl.createFunction(func, orAlter),
          () => this._ddl.dropFunction({ schema: func.schema, func: func.oldName }));
       await this._setModuleComment(func.schema, func.name, 'FUNCTION', func.comment);
       return result;

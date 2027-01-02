@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { withExactValues } from '../../../src/main/libs/db/engines/sqlserver/exactValues';
 import { SQLServerDialect } from '../../../src/main/libs/db/engines/sqlserver/SQLServerDialect';
-import { moduleBody, moveModule, movePredicate, parseVersion, predicateObjects, referentialAction, returnsClause, typeLength, unwrapDefault } from '../../../src/main/libs/db/engines/sqlserver/SQLServerParsers';
+import { moduleBody, moveModule, movePredicate, parseVersion, predicateObjects, referentialAction, typeLength, unwrapDefault } from '../../../src/main/libs/db/engines/sqlserver/SQLServerParsers';
 import { formatTemporal } from '../../../src/main/libs/db/engines/sqlserver/SQLServerValues';
 
 describe('SQL Server moduleBody', () => {
@@ -49,13 +49,6 @@ describe('SQL Server moveModule', () => {
       expect(moveModule('create trigger s.[old one] on s.t after insert as select 1 from s.t', '[d]', { name: '[new]', table: '[u]' }))
          .toBe('create trigger [d].[new] on [d].[u] after insert as select 1 from s.t');
       expect(moveModule('CREATE VIEW v AS SELECT 1 AS a', '[d]', { name: '[w]' })).toBe('CREATE VIEW [d].[w] AS SELECT 1 AS a');
-   });
-});
-
-describe('SQL Server returnsClause', () => {
-   it('returns what follows RETURNS outside the parameters', () => {
-      expect(returnsClause('CREATE FUNCTION f (@a INT = (SELECT 1)) RETURNS @t TABLE (n INT) AS BEGIN RETURN END')).toBe('@t TABLE (n INT) AS BEGIN RETURN END');
-      expect(returnsClause('CREATE VIEW v AS SELECT 1')).toBe('');
    });
 });
 
