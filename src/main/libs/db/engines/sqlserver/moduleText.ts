@@ -1,8 +1,9 @@
 import { scanSql } from 'common/libs/sqlScanner';
 
 /**
- * Text of the procedures and functions of SQL Server. The catalog doesn't tell the default values of the parameters, nor
- * the options after WITH as they are written: they are read from the definition, and a change replaces only its own part.
+ * Text of the modules of SQL Server (views, triggers, procedures, functions). The catalog doesn't tell the default values of
+ * the parameters, nor the options after WITH as they are written: they are read from the definition, and a change replaces
+ * only its own part.
  */
 
 interface Range {
@@ -22,10 +23,28 @@ export interface ModuleParameter extends Range {
    default?: string;
 }
 
-export interface ModuleHeader {
-   /** From CREATE to PROCEDURE or FUNCTION, excluded */
+interface ModuleStart {
+   /** From CREATE to the kind of the module, excluded */
    create: Range;
    name: Range;
+}
+
+export interface ViewHeader extends ModuleStart {
+   /** With the names of the columns after the one of the view */
+   hasColumns: boolean;
+   /** Start of the query, after AS */
+   body: number;
+}
+
+export interface TriggerHeader extends ModuleStart {
+   table: Range;
+   /** AFTER INSERT, UPDATE */
+   event: Range;
+   /** Start of the code, after AS */
+   body: number;
+}
+
+export interface ModuleHeader extends ModuleStart {
    /** Where the first parameter goes if there are none */
    parametersStart: number;
    parameters: ModuleParameter[];
@@ -56,8 +75,8 @@ function textOf (sql: string, { start, end }: Range): string {
       .trim();
 }
 
-/** Parts of CREATE PROCEDURE or CREATE FUNCTION. null if the text is another one */
-export function moduleHeader (definition: string): ModuleHeader | null {
+/** Reads the beginning of CREATE <kind> <name>. null if the text is another one */
+function readStart (definition: string, kinds: RegExp) {
    const tokens = moduleTokens(definition);
    const word = (i: number) => tokens[i]?.text.toUpperCase();
    const rangeOf = (first: number, end: number): Range => ({ start: tokens[first].start, end: tokens[end - 1].end });
@@ -73,14 +92,76 @@ export function moduleHeader (definition: string): ModuleHeader | null {
       return -1;
    };
 
-   const kind = tokens.findIndex((_, i) => /^(PROC|PROCEDURE|FUNCTION)$/.test(word(i)));
-   if (kind < 1 || !tokens[kind + 1] || !/^(CREATE|ALTER)$/.test(word(0))) return null;
-   const isFunction = word(kind) === 'FUNCTION';
+   /** Index after a name with one or more parts */
+   const nameEnd = (i: number) => {
+      while (word(i + 1) === '.') i += 2;
+      return i + 1;
+   };
 
-   const name = kind + 1;
-   let i = name + 1;
-   while (word(i) === '.') i += 2;
-   const nameRange = rangeOf(name, i);
+   /** Start of the code: after that AS, without spaces */
+   const bodyAt = (i: number) => {
+      const start = word(i) === 'AS' ? tokens[i].end : tokens[i].start;
+      return start + /^\s*/.exec(definition.slice(start))[0].length;
+   };
+
+   // WITH EXECUTE AS OWNER is an option
+   const isBodyAs = (i: number) => word(i) === 'AS' && !/^(EXEC|EXECUTE)$/.test(word(i - 1));
+
+   const kind = tokens.findIndex((_, i) => kinds.test(word(i)));
+   if (kind < 1 || !tokens[kind + 1] || !/^(CREATE|ALTER)$/.test(word(0))) return null;
+
+   const next = nameEnd(kind + 1);
+   if (next > tokens.length) return null;
+   return {
+      tokens,
+      word,
+      rangeOf,
+      find,
+      nameEnd,
+      bodyAt,
+      isBodyAs,
+      kind: word(kind),
+      next,
+      start: { create: { start: tokens[0].start, end: tokens[kind].start }, name: rangeOf(kind + 1, next) }
+   };
+}
+
+/** Parts of CREATE VIEW. null if the text is another one */
+export function viewHeader (definition: string): ViewHeader | null {
+   const read = readStart(definition, /^VIEW$/);
+   if (!read) return null;
+   const { word, find, next } = read;
+
+   const hasColumns = word(next) === '(';
+   const options = hasColumns ? find(next + 1, i => word(i) === ')') + 1 : next;
+   // Without them, that parenthesis would be the one of a query
+   if (!options || !/^(WITH|AS)$/.test(word(options) ?? '')) return null;
+   const body = find(options, read.isBodyAs);
+   return body === -1 ? null : { ...read.start, hasColumns, body: read.bodyAt(body) };
+}
+
+/** Parts of CREATE TRIGGER on a table or a view. null if the text is another one */
+export function triggerHeader (definition: string): TriggerHeader | null {
+   const read = readStart(definition, /^TRIGGER$/);
+   if (!read || read.word(read.next) !== 'ON' || !read.tokens[read.next + 1]) return null;
+   const { word, find, rangeOf, next } = read;
+
+   const tableEnd = read.nameEnd(next + 1);
+   const event = find(tableEnd, i => /^(FOR|AFTER|INSTEAD)$/.test(word(i)));
+   const body = find(tableEnd, read.isBodyAs);
+   if (event === -1 || body < event) return null;
+   // NOT FOR REPLICATION isn't one of the events
+   const eventEnd = find(event, i => i === body || /^(WITH|NOT)$/.test(word(i)));
+   return { ...read.start, table: rangeOf(next + 1, tableEnd), event: rangeOf(event, eventEnd), body: read.bodyAt(body) };
+}
+
+/** Parts of CREATE PROCEDURE or CREATE FUNCTION. null if the text is another one */
+export function moduleHeader (definition: string): ModuleHeader | null {
+   const read = readStart(definition, /^(PROC|PROCEDURE|FUNCTION)$/);
+   if (!read) return null;
+   const { tokens, word, rangeOf, find } = read;
+   const isFunction = read.kind === 'FUNCTION';
+   let i = read.next;
 
    // Number of a procedure: p;1
    if (word(i) === ';') {
@@ -134,25 +215,69 @@ export function moduleHeader (definition: string): ModuleHeader | null {
       i = end;
    }
 
-   // WITH EXECUTE AS OWNER is an option. The AS of a function can be left out
-   const body = find(i, j => (word(j) === 'AS' && !/^(EXEC|EXECUTE)$/.test(word(j - 1))) || (isFunction && /^(BEGIN|RETURN)$/.test(word(j))));
+   // The AS of a function can be left out
+   const body = find(i, j => read.isBodyAs(j) || (isFunction && /^(BEGIN|RETURN)$/.test(word(j))));
    if (body === -1) return null;
-   const afterAs = word(body) === 'AS' ? tokens[body].end : tokens[body].start;
 
    return {
-      create: { start: tokens[0].start, end: tokens[kind].start },
-      name: nameRange,
+      ...read.start,
       parametersStart,
       parameters,
       returns,
-      body: afterAs + /^\s*/.exec(definition.slice(afterAs))[0].length
+      body: read.bodyAt(body)
    };
 }
 
-export interface ModuleChanges {
+interface StartChanges {
    orAlter: boolean;
    /** Quoted, with the schema */
    name: string;
+}
+
+interface TextEdit extends Range {
+   text: string;
+}
+
+function editText (definition: string, edits: TextEdit[]): string {
+   return [...edits]
+      .sort((a, b) => b.start - a.start || b.end - a.end)
+      .reduce((sql, { start, end, text }) => sql.slice(0, start) + text + sql.slice(end), definition);
+}
+
+function startEdits (definition: string, { create, name }: ModuleStart, changes: StartChanges): TextEdit[] {
+   const between = definition.slice(create.start, create.end);
+   const comments = scanSql(between, 'mssql').filter(({ type }) => type === 'comment').map(({ start, end }) => `${between.slice(start, end)}\n`);
+   return [{ ...create, text: `CREATE ${changes.orAlter ? 'OR ALTER ' : ''}${comments.join('')}` }, { ...name, text: changes.name }];
+}
+
+/** The code in place of the one that starts at `start`, never next to the word before it */
+const bodyEdit = (definition: string, start: number, sql: string): TextEdit =>
+   ({ start, end: definition.length, text: /\s/.test(definition[start - 1]) ? sql : `\n${sql}` });
+
+/** The query of a view as it's edited: with all that follows the name if the columns have names there, as they go together */
+export const viewBody = (definition: string, header: ViewHeader) => definition.slice(header.hasColumns ? header.name.end : header.body).trim();
+
+/** The definition of a view with another name or query (the one of `viewBody()`), and everything else as it is */
+export function changeView (definition: string, header: ViewHeader, changes: StartChanges & { sql: string }): string {
+   const isWithHeader = /^(\(|AS\b|WITH\s+(SCHEMABINDING|VIEW_METADATA|ENCRYPTION)\b)/i;
+   const typed = header.hasColumns && isWithHeader.test(changes.sql) && viewHeader(`CREATE VIEW v ${changes.sql}`);
+   return editText(definition, [
+      ...startEdits(definition, header, changes),
+      bodyEdit(definition, header.hasColumns ? header.name.end : header.body, header.hasColumns && !typed ? `AS\n${changes.sql}` : changes.sql)
+   ]);
+}
+
+/** The definition of a trigger with the changes, and everything else as it is. `event` is missing if it didn't change */
+export function changeTrigger (definition: string, header: TriggerHeader, changes: StartChanges & { table: string; event?: string; sql: string }): string {
+   return editText(definition, [
+      ...startEdits(definition, header, changes),
+      { ...header.table, text: changes.table },
+      ...(changes.event ? [{ ...header.event, text: changes.event }] : []),
+      bodyEdit(definition, header.body, changes.sql)
+   ]);
+}
+
+export interface ModuleChanges extends StartChanges {
    /** All the parameters after the change: `index` is the one in the text, `sql` is missing if it stays as it is */
    parameters: { index: number; sql?: string }[];
    /** What takes the place of the type a function returns, if it changed */
@@ -163,13 +288,8 @@ export interface ModuleChanges {
 /** The definition with the changes, and everything else as it is: options, comments, parameters that didn't change */
 export function changeModule (definition: string, header: ModuleHeader, changes: ModuleChanges): string {
    const old = header.parameters;
-   const edits: (Range & { text: string })[] = [];
+   const edits = startEdits(definition, header, changes);
    const replace = ({ start, end }: Range, text: string) => edits.push({ start, end, text });
-
-   const between = definition.slice(header.create.start, header.create.end);
-   const comments = scanSql(between, 'mssql').filter(({ type }) => type === 'comment').map(({ start, end }) => `${between.slice(start, end)}\n`);
-   replace(header.create, `CREATE ${changes.orAlter ? 'OR ALTER ' : ''}${comments.join('')}`);
-   replace(header.name, changes.name);
 
    const kept = changes.parameters.filter(({ index }) => index > -1);
    const isProcedure = !header.returns;
@@ -211,9 +331,6 @@ export function changeModule (definition: string, header: ModuleHeader, changes:
    }
 
    if (changes.returns) replace(header.returns, changes.returns);
-   replace({ start: header.body, end: definition.length }, /\s/.test(definition[header.body - 1]) ? changes.sql : `\n${changes.sql}`);
-
-   return edits
-      .sort((a, b) => b.start - a.start || b.end - a.end)
-      .reduce((sql, { start, end, text }) => sql.slice(0, start) + text + sql.slice(end), definition);
+   edits.push(bodyEdit(definition, header.body, changes.sql));
+   return editText(definition, edits);
 }

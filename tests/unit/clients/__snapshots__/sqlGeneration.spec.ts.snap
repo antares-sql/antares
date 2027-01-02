@@ -1119,6 +1119,15 @@ exports[`mssql client SQL generation > alterTrigger 1`] = `
 {
   "queries": [
     {
+      "sql": "SELECT t.name, OBJECT_NAME(t.parent_id) AS table_name, t.is_instead_of_trigger, t.is_disabled, OBJECT_DEFINITION(t.object_id) AS definition, (SELECT STRING_AGG(te.type_desc, ',') FROM sys.trigger_events te WHERE te.object_id = t.object_id) AS events FROM sys.triggers t WHERE t.object_id = OBJECT_ID(N'[test_schema].[products_bi_old]')",
+    },
+    {
+      "sql": "SELECT OBJECT_DEFINITION(OBJECT_ID(N'[test_schema].[products_bi_old]')) AS definition",
+    },
+    {
+      "sql": "SELECT type_desc AS event, is_first AS isFirst FROM sys.trigger_events WHERE object_id = OBJECT_ID(N'[test_schema].[products_bi_old]') AND (is_first = 1 OR is_last = 1)",
+    },
+    {
       "args": {
         "split": false,
       },
@@ -1134,6 +1143,9 @@ exports[`mssql client SQL generation > alterTrigger 1`] = `
 exports[`mssql client SQL generation > alterView 1`] = `
 {
   "queries": [
+    {
+      "sql": "SELECT OBJECT_DEFINITION(OBJECT_ID(N'[test_schema].[old_expensive_products]')) AS definition",
+    },
     {
       "args": {
         "split": false,

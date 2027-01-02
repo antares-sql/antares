@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { changeModule, moduleHeader } from '../../../src/main/libs/db/engines/sqlserver/moduleText';
+import { changeModule, changeTrigger, changeView, moduleHeader, triggerHeader, viewBody, viewHeader } from '../../../src/main/libs/db/engines/sqlserver/moduleText';
 
 const parts = (sql: string) => {
    const header = moduleHeader(sql);
@@ -67,5 +67,41 @@ describe('changeModule', () => {
 
    it('keeps words apart, and the comments in the header', () => {
       expect(change([], 'CREATE /* x */ PROC p AS[sp_who]')).toBe('CREATE OR ALTER /* x */\nPROC [s].[q] AS\nSELECT 2');
+   });
+});
+
+describe('changeView', () => {
+   const body = (sql: string) => viewBody(sql, viewHeader(sql));
+   const change = (text: string, sql: string) => changeView(text, viewHeader(text), { orAlter: true, name: '[s].[w]', sql });
+
+   it.each([
+      ['CREATE VIEW v AS WITH x AS (SELECT 1 AS a) SELECT a FROM x', 'WITH x AS (SELECT 1 AS a) SELECT a FROM x'],
+      ['-- VIEW AS\nCREATE VIEW [v AS x] WITH SCHEMABINDING AS (SELECT 1 AS a)', '(SELECT 1 AS a)'],
+      ['CREATE VIEW v(a) WITH SCHEMABINDING AS SELECT 1', '(a) WITH SCHEMABINDING AS SELECT 1']
+   ])('the same query leaves the text as it is: %s', (text, sql) => {
+      expect(body(text)).toBe(sql);
+      expect(change(text, sql).replace(/\n\(a\)/, '(a)')).toBe(text.replace('CREATE VIEW', 'CREATE OR ALTER VIEW').replace(/\[v AS x\]|\bv\b/, '[s].[w]'));
+   });
+
+   it('writes the AS when the columns are taken away', () => {
+      const text = 'CREATE VIEW v (a) AS SELECT 1';
+      for (const sql of ['SELECT 1 AS a', '(SELECT 1 AS a)', 'WITH x AS (SELECT 1 AS a) SELECT a FROM x', '(SELECT 1 AS a) UNION SELECT 2 AS b'])
+         expect(change(text, sql)).toBe(`CREATE OR ALTER VIEW [s].[w]\nAS\n${sql}`);
+      expect(change(text, 'WITH SCHEMABINDING AS SELECT 1 AS a')).toBe('CREATE OR ALTER VIEW [s].[w]\nWITH SCHEMABINDING AS SELECT 1 AS a');
+   });
+});
+
+describe('changeTrigger', () => {
+   it.each([
+      ['CREATE TRIGGER tr ON t FOR INSERT AS SELECT 1', 'CREATE TRIGGER [s].[x] ON [s].[t] INSTEAD OF DELETE AS SELECT 2'],
+      ['CREATE TRIGGER a.tr ON a.[FOR] WITH EXECUTE AS \'AS\' AFTER INSERT, UPDATE NOT FOR REPLICATION AS SELECT 1', 'CREATE TRIGGER [s].[x] ON [s].[t] WITH EXECUTE AS \'AS\' INSTEAD OF DELETE NOT FOR REPLICATION AS SELECT 2']
+   ])('%s', (text, expected) => {
+      const changes = { orAlter: false, name: '[s].[x]', table: '[s].[t]', sql: 'SELECT 2' };
+      expect(changeTrigger(text, triggerHeader(text), { ...changes, event: 'INSTEAD OF DELETE' })).toBe(expected);
+   });
+
+   it('doesn\'t read the triggers of a database', () => {
+      expect(triggerHeader('CREATE VIEW v AS SELECT 1 AS a')).toBeNull();
+      expect(triggerHeader('CREATE TRIGGER tr')).toBeNull();
    });
 });

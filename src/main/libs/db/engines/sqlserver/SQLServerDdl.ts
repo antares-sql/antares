@@ -2,7 +2,7 @@ import dataTypes from 'common/data-types/sqlserver';
 import * as antares from 'common/interfaces/antares';
 
 import { DdlGenerator, droppedForeigns, groupForeigns } from '../../core/DdlGenerator';
-import { changeModule, moduleHeader, withLineFeeds } from './moduleText';
+import { changeModule, changeTrigger, changeView, moduleHeader, triggerHeader, viewHeader, withLineFeeds } from './moduleText';
 import type { SecurityPolicy } from './securityPolicies';
 import { SQLServerDialect } from './SQLServerDialect';
 import { unwrapDefault } from './SQLServerParsers';
@@ -385,6 +385,36 @@ export class SQLServerDdl extends DdlGenerator {
       return `CREATE ${orAlter ? 'OR ALTER ' : ''}VIEW ${this._ref(params.schema, params.name)} AS\n${params.sql}`;
    }
 
+   /** The definition of a view with the changes of the user. null if its text can't be read */
+   changeView (definition: string | null, params: antares.CreateViewParams, orAlter: boolean): string | null {
+      const text = withLineFeeds(definition ?? '');
+      const header = viewHeader(text);
+      return header && changeView(text, header, { orAlter, name: this._ref(params.schema, params.name), sql: params.sql.trim() });
+   }
+
+   /** The definition of a trigger with the changes of the user. null if its text can't be read */
+   changeTrigger (definition: string | null, current: { activation: string; event: string[] }, params: antares.CreateTriggerParams, orAlter: boolean): string | null {
+      const text = withLineFeeds(definition ?? '');
+      const header = triggerHeader(text);
+      if (!header) return null;
+
+      const events = [params.event].flat();
+      const isSameEvent = params.activation === current.activation && [...events].sort().join() === [...current.event].sort().join();
+      return changeTrigger(text, header, {
+         orAlter,
+         name: this._ref(params.schema, params.name),
+         table: this._ref(params.schema, params.table),
+         ...(isSameEvent ? {} : { event: `${params.activation} ${events.join(', ')}` }),
+         sql: params.sql.trim()
+      });
+   }
+
+   /** A trigger runs first or last among the ones of an event */
+   triggerOrder (params: { schema: string; trigger: string; order: 'First' | 'Last'; event: string }): string {
+      const name = this._dialect.literals.string(this._ref(params.schema, params.trigger));
+      return `EXEC sp_settriggerorder @triggername = ${name}, @order = '${params.order}', @stmttype = '${params.event}'`;
+   }
+
    /** Events as a list: INSERT, UPDATE */
    createTrigger (params: antares.CreateTriggerParams, orAlter = false): string {
       const events = Array.isArray(params.event) ? params.event.join(', ') : params.event;
@@ -392,8 +422,7 @@ export class SQLServerDdl extends DdlGenerator {
          `${params.activation} ${events} AS\n${params.sql}`;
    }
 
-   /** @name TYPE(length) [OUTPUT]: names are written without the @ in the UI */
-   /** The type is written as it was declared (schema of a user type, READONLY...), unless the user changed it */
+   /** Names are written without the @ in the UI. The type is written as it was declared (schema of a user type, READONLY...), unless the user changed it */
    private _parameterSql ({ name, type, length, declared, context, default: defaultValue }: antares.FunctionParam): string {
       const isUnchanged = declared && declared.type === type && String(declared.length ?? '') === String(length ?? '');
       const typeSql = isUnchanged ? declared.sql : `${type}${length ? `(${length})` : ''}`;

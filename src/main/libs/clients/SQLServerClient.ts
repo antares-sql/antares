@@ -11,7 +11,7 @@ import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
 import { startsTransaction, withRollbackNote } from '../db/core/scriptTransactions';
 import { maskSecrets } from '../db/core/users';
-import { ModuleHeader, moduleHeader, withLineFeeds } from '../db/engines/sqlserver/moduleText';
+import { ModuleHeader, moduleHeader, viewBody, viewHeader, withLineFeeds } from '../db/engines/sqlserver/moduleText';
 import { SQLServerConnections, SQLServerParams } from '../db/engines/sqlserver/SQLServerConnections';
 import { SQLServerDdl } from '../db/engines/sqlserver/SQLServerDdl';
 import { SQLServerDialect } from '../db/engines/sqlserver/SQLServerDialect';
@@ -700,14 +700,15 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
    }
 
    async getViewInformations ({ schema, view }: { schema: string; view: string }) {
-      const definition = await this._moduleDefinition(schema, view);
+      const definition = withLineFeeds(await this._moduleDefinition(schema, view) ?? '');
+      const header = viewHeader(definition);
 
       return {
          algorithm: '',
          definer: '',
          security: '',
          updateOption: '',
-         sql: moduleBody(definition),
+         sql: header ? viewBody(definition, header) : moduleBody(definition),
          name: view
       };
    }
@@ -735,8 +736,9 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
    }
 
    async alterView ({ view }: { view: antares.AlterViewParams }) {
+      const definition = await this._moduleDefinition(view.schema, view.oldName || view.name);
       return await this._alterModule(view.oldName, view.name,
-         orAlter => this._ddl.createView(view, orAlter),
+         orAlter => this._ddl.changeView(definition, view, orAlter) ?? this._ddl.createView(view, orAlter),
          () => this._ddl.dropView({ schema: view.schema, view: view.oldName }));
    }
 
@@ -779,9 +781,28 @@ export class SQLServerClient extends BaseClient implements DatabaseClient, Schem
    }
 
    async alterTrigger ({ trigger }: { trigger: antares.AlterTriggerParams }) {
-      return await this._alterModule(trigger.oldName, trigger.name,
-         orAlter => this._ddl.createTrigger(trigger, orAlter),
-         () => this._ddl.dropTrigger({ schema: trigger.schema, trigger: trigger.oldName }));
+      const { schema, name } = trigger;
+      const oldName = trigger.oldName || name;
+      const current = await this.getTriggerInformations({ schema, trigger: oldName });
+      const definition = await this._moduleDefinition(schema, oldName);
+      const { rows: orders } = await this.raw<antares.QueryResult<{ event: string; isFirst: boolean }>>(`
+         SELECT type_desc AS event, is_first AS isFirst FROM sys.trigger_events
+         WHERE object_id = ${this._objectId(schema, oldName)} AND (is_first = 1 OR is_last = 1)
+      `);
+
+      const result = await this._alterModule(trigger.oldName, name,
+         orAlter => (current && this._ddl.changeTrigger(definition, current, trigger, orAlter)) ?? this._ddl.createTrigger(trigger, orAlter),
+         () => [
+            // The new one would be enabled
+            ...(current && !current.enabled ? [this._ddl.disableTrigger({ schema, trigger: name, table: trigger.table })] : []),
+            this._ddl.dropTrigger({ schema, trigger: oldName })
+         ].join(';\n'));
+
+      // Any change of a trigger takes its order away
+      const kept = trigger.activation === 'INSTEAD OF' ? [] : orders.filter(({ event }) => [trigger.event].flat().includes(event));
+      for (const { event, isFirst } of kept)
+         await this.raw(this._ddl.triggerOrder({ schema, trigger: name, order: isFirst ? 'First' : 'Last', event }));
+      return result;
    }
 
    /** Parameters of a procedure or function (parameter 0 is the return value of scalar functions) */
