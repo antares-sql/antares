@@ -303,15 +303,33 @@ export class FirebirdDdl extends DdlGenerator {
       return sql;
    }
 
-   createTrigger (params: antares.CreateTriggerParams): string {
-      const eventsString = Array.isArray(params.event) ? params.event.join(' OR ') : params.event;
+   private _triggerEvent ({ activation, event }: antares.CreateTriggerParams) {
+      return `${activation} ${Array.isArray(event) ? event.join(' OR ') : event}`;
+   }
 
+   /** `settings`: of the trigger it takes the place of */
+   createTrigger (params: antares.CreateTriggerParams, settings: { isInactive?: boolean; position?: number; security?: string } = {}): string {
+      const { isInactive, position, security } = settings;
       const sql = `
          CREATE TRIGGER ${this._q(params.name)} FOR ${this._q(params.table)}
-         ${params.activation} ${eventsString}
+         ${isInactive ? 'INACTIVE ' : ''}${this._triggerEvent(params)}${position ? ` POSITION ${position}` : ''}${security ? ` SQL SECURITY ${security}` : ''}
          AS ${params.sql}
       `;
       return sql;
+   }
+
+   /** State, position, security and comment stay as they are */
+   alterTrigger (params: antares.CreateTriggerParams): string {
+      const sql = `
+         ALTER TRIGGER ${this._q(params.name)}
+         ${this._triggerEvent(params)}
+         AS ${params.sql}
+      `;
+      return sql;
+   }
+
+   commentTrigger (trigger: string, comment: string): string {
+      return `COMMENT ON TRIGGER ${this._q(trigger)} IS ${this._dialect.quoteString(comment)}`;
    }
 
    dropRoutine (params: { routine: string }): string {

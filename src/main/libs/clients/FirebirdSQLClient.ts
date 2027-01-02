@@ -12,7 +12,7 @@ import { DatabaseClient, DatabasesCapability, DbConfigCapability, ExplainCapabil
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
 import { maskSecrets, trimmed } from '../db/core/users';
-import { defaultExpression, FIELD_TYPE_COLUMNS, ParameterType, parameterTypeSql, typeLength } from '../db/engines/firebird/fieldTypes';
+import { defaultExpression, FIELD_TYPE_COLUMNS, ParameterType, parameterTypeSql, sqlSecurity, triggerEvent, typeLength } from '../db/engines/firebird/fieldTypes';
 import { FirebirdConnections } from '../db/engines/firebird/FirebirdConnections';
 import { FirebirdDdl } from '../db/engines/firebird/FirebirdDdl';
 import { FirebirdDialect } from '../db/engines/firebird/FirebirdDialect';
@@ -809,30 +809,15 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
       `;
       const results = await this.raw(sql);
 
-      const eventsMap = new Map([
-         [1, ['INSERT']],
-         [2, ['INSERT']],
-         [3, ['UPDATE']],
-         [4, ['UPDATE']],
-         [5, ['DELETE']],
-         [6, ['DELETE']],
-         [17, ['INSERT', 'UPDATE']],
-         [18, ['INSERT', 'UPDATE']],
-         [25, ['INSERT', 'DELETE']],
-         [26, ['INSERT', 'DELETE']],
-         [27, ['UPDATE', 'DELETE']],
-         [28, ['UPDATE', 'DELETE']],
-         [113, ['INSERT', 'UPDATE', 'DELETE']],
-         [114, ['INSERT', 'UPDATE', 'DELETE']]
-      ]);
-
       return results.rows.map(row => {
+         const [activation, ...events] = triggerEvent(Number(row.TYPE)).split(/ OR | /);
          return {
-            sql: row.SQL.match(/(BEGIN|begin)(.*)(END|end)/gs)[0],
+            // The text of the server starts with AS: what is before BEGIN (variables, comments) is part of the code
+            sql: row.SQL.trim().replace(/^AS\b/i, '').trim(),
             name: trigger,
             table: row.RELATION.trim(),
-            activation: row.TYPE%2 ? 'BEFORE' : 'AFTER',
-            event: eventsMap.get(row.TYPE)
+            activation,
+            event: events
          };
       })[0];
    }
@@ -841,19 +826,37 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
       return await this.raw(this._ddl.dropTrigger(params));
    }
 
-   async alterTrigger ({ trigger } : {trigger: antares.AlterTriggerParams}) {
-      const tempTrigger = Object.assign({}, trigger);
-      tempTrigger.name = `Antares_${tempTrigger.name}_tmp`;
+   /** What the editor doesn't show */
+   private async _triggerSettings (trigger: string) {
+      const hasSecurity = await this._hasSystemColumn('RDB$TRIGGERS', 'RDB$SQL_SECURITY');
+      const { rows } = await this.raw<antares.QueryResult<{ RELATION: string | null; POS: number | null; INACTIVE: number | null; SECURITY: boolean | null; COMMENT: string | null }>>(`
+         SELECT
+            TRIM(RDB$RELATION_NAME) AS RELATION,
+            RDB$TRIGGER_SEQUENCE AS POS,
+            RDB$TRIGGER_INACTIVE AS INACTIVE,
+            ${hasSecurity ? 'RDB$SQL_SECURITY' : 'NULL'} AS SECURITY,
+            RDB$DESCRIPTION AS COMMENT
+         FROM RDB$TRIGGERS
+         WHERE RDB$TRIGGER_NAME = ${this._str(trigger)}
+      `);
+      if (!rows.length) return undefined;
+      const [{ RELATION, POS, INACTIVE, SECURITY, COMMENT }] = rows;
+      return { table: RELATION, position: POS ?? 0, isInactive: !!INACTIVE, security: sqlSecurity(SECURITY), comment: COMMENT };
+   }
 
-      try {
-         await this.createTrigger(tempTrigger);
-         await this.dropTrigger({ schema: trigger.schema, trigger: tempTrigger.name });
-         await this.dropTrigger({ schema: trigger.schema, trigger: trigger.oldName });
-         await this.createTrigger(trigger);
-      }
-      catch (err) {
-         return Promise.reject(err);
-      }
+   async alterTrigger ({ trigger } : {trigger: antares.AlterTriggerParams}) {
+      const { schema, name, oldName = name } = trigger;
+      const settings = await this._triggerSettings(oldName);
+      // One statement, that leaves the rest as it is. One that isn't there anymore is an error of the server
+      if (!settings || (name === oldName && trigger.table === settings.table)) return await this.raw(this._ddl.alterTrigger({ ...trigger, name: oldName }), { split: false });
+
+      // A trigger can't change its name or its table. The code is tried first, without running it twice
+      const tempName = 'Antares_trigger_tmp';
+      await this.raw(this._ddl.createTrigger({ ...trigger, name: tempName }, { ...settings, isInactive: true }), { split: false });
+      await this.dropTrigger({ schema, trigger: tempName });
+      await this.dropTrigger({ schema, trigger: oldName });
+      await this.raw(this._ddl.createTrigger(trigger, settings), { split: false });
+      if (settings.comment) await this.raw(this._ddl.commentTrigger(name, settings.comment), { split: false });
    }
 
    async createTrigger (params: antares.CreateTriggerParams) {

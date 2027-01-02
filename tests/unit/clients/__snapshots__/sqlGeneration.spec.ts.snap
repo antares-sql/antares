@@ -475,22 +475,16 @@ exports[`firebird client SQL generation > alterTrigger 1`] = `
 {
   "queries": [
     {
-      "args": {
-        "split": false,
-      },
-      "sql": "CREATE TRIGGER "Antares_products_bi_tmp" FOR "products" BEFORE INSERT AS BEGIN SET NEW.price = ABS(NEW.price); END",
+      "sql": "SELECT COUNT(*) AS FOUND FROM RDB$RELATION_FIELDS WHERE RDB$RELATION_NAME = 'RDB$TRIGGERS' AND RDB$FIELD_NAME = 'RDB$SQL_SECURITY'",
     },
     {
-      "sql": "DROP TRIGGER "Antares_products_bi_tmp"",
-    },
-    {
-      "sql": "DROP TRIGGER "products_bi_old"",
+      "sql": "SELECT TRIM(RDB$RELATION_NAME) AS RELATION, RDB$TRIGGER_SEQUENCE AS POS, RDB$TRIGGER_INACTIVE AS INACTIVE, NULL AS SECURITY, RDB$DESCRIPTION AS COMMENT FROM RDB$TRIGGERS WHERE RDB$TRIGGER_NAME = 'products_bi_old'",
     },
     {
       "args": {
         "split": false,
       },
-      "sql": "CREATE TRIGGER "products_bi" FOR "products" BEFORE INSERT AS BEGIN SET NEW.price = ABS(NEW.price); END",
+      "sql": "ALTER TRIGGER "products_bi_old" BEFORE INSERT AS BEGIN SET NEW.price = ABS(NEW.price); END",
     },
   ],
 }
