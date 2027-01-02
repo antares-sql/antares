@@ -342,18 +342,18 @@
                               >
                            </div>
                         </div>
-                        <div class="form-group columns">
+                        <div class="form-group columns mb-0">
                            <div class="column col-5 col-sm-12" />
                            <div class="column col-7 col-sm-12">
-                              <label class="form-checkbox form-inline">
+                              <label class="form-checkbox form-inline my-0">
                                  <input v-model="connection.untrustedConnection" type="checkbox"><i class="form-icon" /> {{ t('connection.untrustedConnection') }}
                               </label>
                            </div>
                         </div>
-                        <div v-if="clientCustomizations.sslHostNameOption" class="form-group columns">
+                        <div v-if="clientCustomizations.sslHostNameOption" class="form-group columns mb-0">
                            <div class="column col-5 col-sm-12" />
                            <div class="column col-7 col-sm-12">
-                              <label class="form-checkbox form-inline" :title="t('connection.skipHostNameCheckHint')">
+                              <label class="form-checkbox form-inline my-0" :title="t('connection.skipHostNameCheckHint')">
                                  <input
                                     v-model="connection.skipHostNameCheck"
                                     type="checkbox"
