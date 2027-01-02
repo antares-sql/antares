@@ -78,6 +78,14 @@ for (const engine of getTestEngines().filter(({ name }) => customizations[name].
          expect(rows(response.root)).toContain(2);
       });
 
+      it.runIf(engine.name === 'pg')('a second statement after the query is refused by the server, never run', async () => {
+         const query = `SELECT * FROM ${table()}; DELETE FROM ${table()}`;
+         for (const params of [{ forAgent: true }, {}, { analyze: true }])
+            await expect(client.explainQuery({ query, schema, autocommit: true, ...params })).rejects.toThrow(/multiple commands/);
+         const { rows } = await client.raw(`SELECT COUNT(*)::int AS c FROM ${table()}`, { schema });
+         expect(rows).toEqual([{ c: 3 }]);
+      });
+
       it.runIf(engine.name === 'mssql')('SHOWPLAN on the session of a manual-commit tab, turned off after: rows again, transaction kept', async () => {
          const tab = { tabUid: 'showplan', autocommit: false };
          await client.raw(`UPDATE ${table()} SET ${q('n')} = 77 WHERE ${q('id')} = 2`, { schema, ...tab });

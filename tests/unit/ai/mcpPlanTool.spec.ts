@@ -71,7 +71,7 @@ describe('explain_query', () => {
 
    it('refuses changes, several statements and a written EXPLAIN, without asking the database', async () => {
       const { client, explain } = await connect();
-      for (const sql of ['DELETE FROM orders', 'SELECT 1; DROP TABLE orders', 'EXPLAIN ANALYZE SELECT * FROM orders', 'WITH d AS (DELETE FROM orders RETURNING *) SELECT * FROM d', '  '])
+      for (const sql of ['DELETE FROM orders', 'SELECT 1; DROP TABLE orders', 'SELECT 1 -- x\r; DROP TABLE orders', 'EXPLAIN ANALYZE SELECT * FROM orders', 'WITH d AS (DELETE FROM orders RETURNING *) SELECT * FROM d', '  '])
          expect((await call(client, { sql })).isError, sql).toBe(true);
       expect(explain).not.toHaveBeenCalled();
    });

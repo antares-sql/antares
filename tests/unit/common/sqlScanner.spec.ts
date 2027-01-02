@@ -17,6 +17,17 @@ describe('querySplitter', () => {
       expect(querySplitter('/* a; b */ SELECT 1; -- x; y\nSELECT 2;', 'pg')).toEqual(['/* a; b */ SELECT 1;', '-- x; y\nSELECT 2;']);
    });
 
+   it('ends a line comment at a lone carriage return where the server does', () => {
+      const sql = 'SELECT 1 -- x\r; DROP TABLE t';
+      for (const client of ['pg', 'duckdb'] as const) {
+         expect(querySplitter(sql, client)).toEqual(['SELECT 1 -- x\r;', 'DROP TABLE t']);
+         expect(removeComments(sql, client)).toBe('SELECT 1 \r; DROP TABLE t');
+      }
+      for (const client of ['mysql', 'maria', 'sqlite', 'firebird'] as const)
+         expect(querySplitter(sql, client)).toEqual([sql]);
+      expect(querySplitter('SELECT 1; -- x; y\r\nSELECT 2;', 'pg')).toEqual(['SELECT 1;', '-- x; y\r\nSELECT 2;']);
+   });
+
    it('keeps semicolons and whitespace inside strings and quoted identifiers', () => {
       expect(querySplitter('INSERT INTO t VALUES (\'a;\n   b\'); SELECT "x;y" FROM t;', 'pg'))
          .toEqual(['INSERT INTO t VALUES (\'a;\n   b\');', 'SELECT "x;y" FROM t;']);

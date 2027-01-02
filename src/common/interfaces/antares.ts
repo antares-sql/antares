@@ -729,6 +729,8 @@ export interface QueryParams {
    tabUid?: string;
    /** Logged instead of the SQL (e.g. with masked passwords) */
    logContent?: string;
+   /** PostgreSQL: the server refuses a text with more than one statement, instead of running them all */
+   singleStatement?: boolean;
    /**
     * Rows kept of each result set (query tabs): the others are not loaded and the result is `truncated`.
     * A whole huge result would exceed the memory of the app

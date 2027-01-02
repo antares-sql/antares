@@ -1447,10 +1447,10 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
 
    /**
     * EXPLAIN (FORMAT JSON) on the connection of the tab. In a transaction of the tab an error would abort it:
-    * a savepoint keeps it usable.
+    * a savepoint keeps it usable. Only the first statement would be explained, the others would run: the server refuses them.
     */
    async explainQuery ({ query, schema, tabUid, autocommit, analyze }: ExplainParams): Promise<QueryPlan> {
-      const args = { schema, tabUid, autocommit, split: false };
+      const args = { schema, tabUid, autocommit, split: false, singleStatement: true };
       // Without the schema: raw sets it first, and SET fails in an aborted transaction before the rollback
       const savepointArgs = { tabUid, autocommit, split: false };
       const inTransaction = !!tabUid && autocommit === false;
@@ -1621,7 +1621,7 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
                         truncated = limited.truncated;
                      }
                      else
-                        res = await connection.query({ rowMode: args.nest ? 'array' : null, text: query });
+                        res = await connection.query({ rowMode: args.nest ? 'array' : null, text: query, ...(args.singleStatement ? { queryMode: 'extended' } : {}) });
 
                      timeStop = new Date();
 

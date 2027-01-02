@@ -38,6 +38,13 @@ function quotedEnd (sql: string, start: number, close: string, backslashEscapes:
    return sql.length;
 }
 
+/** End (exclusive) of the line comment opened at `start`. In PostgreSQL and DuckDB a lone carriage return ends it too: what follows runs */
+function lineCommentEnd (sql: string, start: number, dbType: ClientCode) {
+   const lineEnd = hasPgStrings(dbType) ? /[\r\n]/g : /\n/g;
+   lineEnd.lastIndex = start;
+   return lineEnd.exec(sql)?.index ?? sql.length;
+}
+
 /** End (exclusive) of the block comment opened at `start`. They nest in PostgreSQL, DuckDB and SQL Server, elsewhere the first closing ends them */
 export function blockCommentEnd (sql: string, start: number, dbType: ClientCode) {
    if (!hasPgStrings(dbType) && dbType !== 'mssql') {
@@ -85,13 +92,10 @@ export function scanSql (sql: string, dbType: ClientCode): Segment[] {
          push('identifier', quotedEnd(sql, i, ']', false));
       else if (char === '-' && next === '-' && (!isMySQL(dbType) || !sql[i + 2] || /\s/.test(sql[i + 2]))) {
          // MySQL needs a whitespace after "--" (SELECT 1--1 is a subtraction)
-         const newline = sql.indexOf('\n', i);
-         push('comment', newline === -1 ? sql.length : newline);
+         push('comment', lineCommentEnd(sql, i, dbType));
       }
-      else if (char === '#' && isMySQL(dbType)) {
-         const newline = sql.indexOf('\n', i);
-         push('comment', newline === -1 ? sql.length : newline);
-      }
+      else if (char === '#' && isMySQL(dbType))
+         push('comment', lineCommentEnd(sql, i, dbType));
       else if (char === '/' && next === '*') {
          const end = blockCommentEnd(sql, i, dbType);
          const isHint = isMySQL(dbType) && (sql[i + 2] === '!' || sql[i + 2] === '+');
