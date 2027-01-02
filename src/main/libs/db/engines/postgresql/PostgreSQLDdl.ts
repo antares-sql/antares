@@ -430,9 +430,8 @@ export class PostgreSQLDdl extends DdlGenerator {
       return sql;
    }
 
-   dropRoutine (params: { schema: string; routine: string }): string {
-      const sql = `DROP PROCEDURE ${this._q(params.schema)}.${this._q(params.routine)}`;
-      return sql;
+   dropRoutine (kind: 'f' | 'p', { qualified, signature }: PgRoutineRow): string {
+      return `DROP ${kind === 'p' ? 'PROCEDURE' : 'FUNCTION'} ${qualified}(${signature})`;
    }
 
    private _parameterSql ({ context, name, type, default: defaultValue }: antares.FunctionParam): string {
@@ -460,11 +459,6 @@ export class PostgreSQLDdl extends DdlGenerator {
          AS ${routine.sql}`;
 
       return sql + this._newComment('PROCEDURE', routine);
-   }
-
-   dropFunction (params: { schema: string; func: string }): string {
-      const sql = `DROP FUNCTION ${this._q(params.schema)}.${this._q(params.func)}`;
-      return sql;
    }
 
    createFunction (func: antares.CreateFunctionParams): string {

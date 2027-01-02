@@ -91,6 +91,7 @@ import { computed, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import BaseIcon from '@/components/BaseIcon.vue';
+import { routineName } from '@/libs/tabLabel';
 import { useApplicationStore } from '@/stores/application';
 import { useConnectionsStore } from '@/stores/connections';
 import { useSettingsStore } from '@/stores/settings';
@@ -131,7 +132,10 @@ const windowTitle = computed(() => {
 
    const connectionName = getConnectionName(selectedWorkspace.value);
    const workspace = getWorkspace(selectedWorkspace.value);
-   const breadcrumbs = workspace ? Object.values(workspace.breadcrumbs).filter(breadcrumb => breadcrumb) || [workspace.client] : [];
+   const { overload, ...elements } = workspace?.breadcrumbs ?? {};
+   const breadcrumbs = Object.entries(elements)
+      .filter(([, name]) => name)
+      .map(([type, name]) => type === 'schema' ? name : routineName(name, overload ?? undefined));
 
    return [connectionName, ...breadcrumbs].join(' • ');
 });

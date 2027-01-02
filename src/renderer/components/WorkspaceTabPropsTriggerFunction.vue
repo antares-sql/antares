@@ -95,7 +95,7 @@
 </template>
 
 <script setup lang="ts">
-import { AlterFunctionParams, TriggerFunctionInfos } from 'common/interfaces/antares';
+import { AlterFunctionParams, SavedRoutine, TriggerFunctionInfos } from 'common/interfaces/antares';
 import { ipcRenderer } from 'electron';
 import { Component, computed, onBeforeUnmount, onMounted, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -110,6 +110,7 @@ import { useFillHeight } from '@/composables/useFillHeight';
 import Functions from '@/ipc-api/Functions';
 import { EditorApi } from '@/libs/editorApi';
 import { isCurrentTabLoad, isTabChanged } from '@/libs/tabGroups';
+import { routineName } from '@/libs/tabLabel';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
@@ -119,6 +120,8 @@ const props = defineProps({
    tabUid: String,
    connection: Object,
    function: String,
+   /** Types of the parameters, if others have the same name */
+   overload: String,
    /** The tab is shown (its group shows it and the workspace is selected) */
    isVisible: Boolean,
    /** The tab is the one in use: it gets shortcuts, saving and breadcrumbs */
@@ -148,6 +151,9 @@ const editorHeight = ref(300);
 const hasLoaded = ref(false);
 let loadRequestId = 0;
 
+/** Which one is shown: it changes also among the ones with the same name */
+const shownRoutine = computed(() => routineName(props.function, props.overload));
+
 const workspace = computed(() => getWorkspace(props.connection.uid));
 const customizations = computed(() => workspace.value.customizations);
 const isChanged = computed(() => isTabChanged(hasLoaded.value, originalFunction.value, localFunction.value));
@@ -164,20 +170,21 @@ const getFunctionData = async () => {
    hasLoaded.value = false;
    isLoading.value = true;
    localFunction.value = { name: '', sql: '', type: '', definer: null };
-   lastFunction.value = props.function;
+   lastFunction.value = shownRoutine.value;
 
    const params = {
       uid: props.connection.uid,
       schema: props.schema,
-      func: props.function
+      func: props.function,
+      overload: props.overload
    };
    const isCurrentRequest = () => isCurrentTabLoad(
       requestId,
       loadRequestId,
       params.schema,
       props.schema,
-      params.func,
-      props.function
+      routineName(params.func, params.overload),
+      shownRoutine.value
    );
 
    try {
@@ -223,16 +230,21 @@ const saveChanges = async () => {
 
          await refreshStructure(props.connection.uid);
 
-         if (oldName !== localFunction.value.name) {
+         const overload = (response as SavedRoutine).overload;
+
+         // With other parameters, or another name, it's found in another way: the tab reads it again
+         if (oldName !== localFunction.value.name || overload !== props.overload) {
             renameTabs({
                uid: props.connection.uid,
                schema: props.schema,
                elementName: oldName,
                elementNewName: localFunction.value.name,
-               elementType: 'triggerFunction'
+               elementType: 'triggerFunction',
+               overload: props.overload,
+               newOverload: overload
             });
 
-            changeBreadcrumbs({ schema: props.schema, triggerFunction: localFunction.value.name });
+            changeBreadcrumbs({ schema: props.schema, triggerFunction: localFunction.value.name, overload });
          }
          else
             getFunctionData();
@@ -267,20 +279,20 @@ watch(() => props.schema, async () => {
    if (props.isVisible) {
       await getFunctionData();
       queryEditor.value.setValue(localFunction.value.sql);
-      lastFunction.value = props.function;
+      lastFunction.value = shownRoutine.value;
    }
 });
 
-watch(() => props.function, async () => {
+watch(shownRoutine, async () => {
    if (props.isVisible) {
       await getFunctionData();
       queryEditor.value.setValue(localFunction.value.sql);
-      lastFunction.value = props.function;
+      lastFunction.value = shownRoutine.value;
    }
 });
 
 watch(() => props.isActive, (val) => {
-   if (val) changeBreadcrumbs({ schema: props.schema, triggerFunction: props.function });
+   if (val) changeBreadcrumbs({ schema: props.schema, triggerFunction: props.function, overload: props.overload });
 });
 
 watch(isChanged, (val) => {

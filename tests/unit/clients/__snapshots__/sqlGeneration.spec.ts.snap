@@ -1810,7 +1810,7 @@ exports[`pg client SQL generation > alterFunction 1`] = `
       "args": {
         "schema": "test_schema",
       },
-      "sql": "SELECT a.name AS parameter_name, COALESCE(a.mode, 'i') AS parameter_mode, format_type(a.type, NULL) AS data_type, t.typnamespace = 'pg_catalog'::regnamespace AS is_builtin_type, pg_get_function_arg_default(p.oid, a.position::int) AS parameter_default FROM pg_catalog.pg_proc p CROSS JOIN LATERAL unnest(COALESCE(p.proallargtypes, p.proargtypes::oid[]), p.proargmodes, p.proargnames) WITH ORDINALITY AS a(type, mode, name, position) JOIN pg_catalog.pg_type t ON t.oid = a.type WHERE p.oid = 1 ORDER BY a.position",
+      "sql": "SELECT a.name AS parameter_name, COALESCE(a.mode, 'i') AS parameter_mode, format_type(a.type, NULL) AS data_type, t.typnamespace = 'pg_catalog'::regnamespace AS is_builtin_type, pg_get_function_arg_default(p.oid, a.position::int) AS parameter_default, CASE WHEN CASE WHEN EXISTS (SELECT 1 FROM pg_catalog.pg_proc o WHERE o.pronamespace = p.pronamespace AND o.proname = p.proname AND o.oid <> p.oid AND (o.prokind = 'p') = (p.prokind = 'p')) THEN COALESCE((SELECT string_agg((SELECT CASE WHEN COALESCE(e.typnamespace, t.typnamespace) = 'pg_catalog'::regnamespace THEN format_type(t.oid, NULL) ELSE quote_ident(n.nspname) || '.' || quote_ident(COALESCE(e.typname, t.typname)) || CASE WHEN e.oid IS NULL THEN '' ELSE '[]' END END FROM pg_catalog.pg_type t LEFT JOIN pg_catalog.pg_type e ON e.oid = t.typelem AND t.typtype = 'b' AND t.typlen = -1 JOIN pg_catalog.pg_namespace n ON n.oid = COALESCE(e.typnamespace, t.typnamespace) WHERE t.oid = a.type), ', ' ORDER BY a.position) FROM unnest(p.proargtypes::oid[]) WITH ORDINALITY AS a(type, position)), '') END IS NOT NULL THEN (SELECT CASE WHEN COALESCE(e.typnamespace, t.typnamespace) = 'pg_catalog'::regnamespace THEN format_type(t.oid, NULL) ELSE quote_ident(n.nspname) || '.' || quote_ident(COALESCE(e.typname, t.typname)) || CASE WHEN e.oid IS NULL THEN '' ELSE '[]' END END FROM pg_catalog.pg_type t LEFT JOIN pg_catalog.pg_type e ON e.oid = t.typelem AND t.typtype = 'b' AND t.typlen = -1 JOIN pg_catalog.pg_namespace n ON n.oid = COALESCE(e.typnamespace, t.typnamespace) WHERE t.oid = a.type) END AS cast_type FROM pg_catalog.pg_proc p CROSS JOIN LATERAL unnest(COALESCE(p.proallargtypes, p.proargtypes::oid[]), p.proargmodes, p.proargnames) WITH ORDINALITY AS a(type, mode, name, position) JOIN pg_catalog.pg_type t ON t.oid = a.type WHERE p.oid = 1 ORDER BY a.position",
     },
     {
       "args": {
@@ -1820,10 +1820,22 @@ exports[`pg client SQL generation > alterFunction 1`] = `
     },
     {
       "args": {
+        "split": false,
+      },
+      "sql": "SELECT p.oid::text AS oid, CASE WHEN EXISTS (SELECT 1 FROM pg_catalog.pg_proc o WHERE o.pronamespace = p.pronamespace AND o.proname = p.proname AND o.oid <> p.oid AND (o.prokind = 'p') = (p.prokind = 'p')) THEN COALESCE((SELECT string_agg((SELECT CASE WHEN COALESCE(e.typnamespace, t.typnamespace) = 'pg_catalog'::regnamespace THEN format_type(t.oid, NULL) ELSE quote_ident(n.nspname) || '.' || quote_ident(COALESCE(e.typname, t.typname)) || CASE WHEN e.oid IS NULL THEN '' ELSE '[]' END END FROM pg_catalog.pg_type t LEFT JOIN pg_catalog.pg_type e ON e.oid = t.typelem AND t.typtype = 'b' AND t.typlen = -1 JOIN pg_catalog.pg_namespace n ON n.oid = COALESCE(e.typnamespace, t.typnamespace) WHERE t.oid = a.type), ', ' ORDER BY a.position) FROM unnest(p.proargtypes::oid[]) WITH ORDINALITY AS a(type, position)), '') END AS overload FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'test_schema' AND p.proname = 'product_price' AND p.prokind IN ('f', 'w')",
+    },
+    {
+      "args": {
         "schema": "test_schema",
         "split": false,
       },
       "sql": "DROP FUNCTION test_schema.product_price_old(); CREATE FUNCTION "test_schema"."product_price"(IN p_id INTEGER) RETURNS NUMERIC LANGUAGE plpgsql IMMUTABLE COST 7 AS BEGIN RETURN (SELECT price FROM products WHERE id = p_id); END; COMMENT ON FUNCTION "test_schema"."product_price"(IN INTEGER) IS 'Price of a product'; REVOKE ALL ON FUNCTION "test_schema"."product_price"(IN INTEGER) FROM PUBLIC; GRANT EXECUTE ON FUNCTION "test_schema"."product_price"(IN INTEGER) TO PUBLIC; GRANT EXECUTE ON FUNCTION "test_schema"."product_price"(IN INTEGER) TO somebody WITH GRANT OPTION",
+    },
+    {
+      "args": {
+        "split": false,
+      },
+      "sql": "SELECT p.oid::text AS oid, CASE WHEN EXISTS (SELECT 1 FROM pg_catalog.pg_proc o WHERE o.pronamespace = p.pronamespace AND o.proname = p.proname AND o.oid <> p.oid AND (o.prokind = 'p') = (p.prokind = 'p')) THEN COALESCE((SELECT string_agg((SELECT CASE WHEN COALESCE(e.typnamespace, t.typnamespace) = 'pg_catalog'::regnamespace THEN format_type(t.oid, NULL) ELSE quote_ident(n.nspname) || '.' || quote_ident(COALESCE(e.typname, t.typname)) || CASE WHEN e.oid IS NULL THEN '' ELSE '[]' END END FROM pg_catalog.pg_type t LEFT JOIN pg_catalog.pg_type e ON e.oid = t.typelem AND t.typtype = 'b' AND t.typlen = -1 JOIN pg_catalog.pg_namespace n ON n.oid = COALESCE(e.typnamespace, t.typnamespace) WHERE t.oid = a.type), ', ' ORDER BY a.position) FROM unnest(p.proargtypes::oid[]) WITH ORDINALITY AS a(type, position)), '') END AS overload FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'test_schema' AND p.proname = 'product_price' AND p.prokind IN ('f', 'w')",
     },
   ],
 }
@@ -1861,7 +1873,7 @@ exports[`pg client SQL generation > alterRoutine 1`] = `
       "args": {
         "schema": "test_schema",
       },
-      "sql": "SELECT a.name AS parameter_name, COALESCE(a.mode, 'i') AS parameter_mode, format_type(a.type, NULL) AS data_type, t.typnamespace = 'pg_catalog'::regnamespace AS is_builtin_type, pg_get_function_arg_default(p.oid, a.position::int) AS parameter_default FROM pg_catalog.pg_proc p CROSS JOIN LATERAL unnest(COALESCE(p.proallargtypes, p.proargtypes::oid[]), p.proargmodes, p.proargnames) WITH ORDINALITY AS a(type, mode, name, position) JOIN pg_catalog.pg_type t ON t.oid = a.type WHERE p.oid = 1 ORDER BY a.position",
+      "sql": "SELECT a.name AS parameter_name, COALESCE(a.mode, 'i') AS parameter_mode, format_type(a.type, NULL) AS data_type, t.typnamespace = 'pg_catalog'::regnamespace AS is_builtin_type, pg_get_function_arg_default(p.oid, a.position::int) AS parameter_default, CASE WHEN CASE WHEN EXISTS (SELECT 1 FROM pg_catalog.pg_proc o WHERE o.pronamespace = p.pronamespace AND o.proname = p.proname AND o.oid <> p.oid AND (o.prokind = 'p') = (p.prokind = 'p')) THEN COALESCE((SELECT string_agg((SELECT CASE WHEN COALESCE(e.typnamespace, t.typnamespace) = 'pg_catalog'::regnamespace THEN format_type(t.oid, NULL) ELSE quote_ident(n.nspname) || '.' || quote_ident(COALESCE(e.typname, t.typname)) || CASE WHEN e.oid IS NULL THEN '' ELSE '[]' END END FROM pg_catalog.pg_type t LEFT JOIN pg_catalog.pg_type e ON e.oid = t.typelem AND t.typtype = 'b' AND t.typlen = -1 JOIN pg_catalog.pg_namespace n ON n.oid = COALESCE(e.typnamespace, t.typnamespace) WHERE t.oid = a.type), ', ' ORDER BY a.position) FROM unnest(p.proargtypes::oid[]) WITH ORDINALITY AS a(type, position)), '') END IS NOT NULL THEN (SELECT CASE WHEN COALESCE(e.typnamespace, t.typnamespace) = 'pg_catalog'::regnamespace THEN format_type(t.oid, NULL) ELSE quote_ident(n.nspname) || '.' || quote_ident(COALESCE(e.typname, t.typname)) || CASE WHEN e.oid IS NULL THEN '' ELSE '[]' END END FROM pg_catalog.pg_type t LEFT JOIN pg_catalog.pg_type e ON e.oid = t.typelem AND t.typtype = 'b' AND t.typlen = -1 JOIN pg_catalog.pg_namespace n ON n.oid = COALESCE(e.typnamespace, t.typnamespace) WHERE t.oid = a.type) END AS cast_type FROM pg_catalog.pg_proc p CROSS JOIN LATERAL unnest(COALESCE(p.proallargtypes, p.proargtypes::oid[]), p.proargmodes, p.proargnames) WITH ORDINALITY AS a(type, mode, name, position) JOIN pg_catalog.pg_type t ON t.oid = a.type WHERE p.oid = 1 ORDER BY a.position",
     },
     {
       "args": {
@@ -1871,10 +1883,22 @@ exports[`pg client SQL generation > alterRoutine 1`] = `
     },
     {
       "args": {
+        "split": false,
+      },
+      "sql": "SELECT p.oid::text AS oid, CASE WHEN EXISTS (SELECT 1 FROM pg_catalog.pg_proc o WHERE o.pronamespace = p.pronamespace AND o.proname = p.proname AND o.oid <> p.oid AND (o.prokind = 'p') = (p.prokind = 'p')) THEN COALESCE((SELECT string_agg((SELECT CASE WHEN COALESCE(e.typnamespace, t.typnamespace) = 'pg_catalog'::regnamespace THEN format_type(t.oid, NULL) ELSE quote_ident(n.nspname) || '.' || quote_ident(COALESCE(e.typname, t.typname)) || CASE WHEN e.oid IS NULL THEN '' ELSE '[]' END END FROM pg_catalog.pg_type t LEFT JOIN pg_catalog.pg_type e ON e.oid = t.typelem AND t.typtype = 'b' AND t.typlen = -1 JOIN pg_catalog.pg_namespace n ON n.oid = COALESCE(e.typnamespace, t.typnamespace) WHERE t.oid = a.type), ', ' ORDER BY a.position) FROM unnest(p.proargtypes::oid[]) WITH ORDINALITY AS a(type, position)), '') END AS overload FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'test_schema' AND p.proname = 'get_product' AND p.prokind IN ('p')",
+    },
+    {
+      "args": {
         "schema": "test_schema",
         "split": false,
       },
       "sql": "DROP PROCEDURE test_schema.get_product_old(); CREATE PROCEDURE "test_schema"."get_product"(IN p_id INTEGER, OUT p_name CHARACTER VARYING) LANGUAGE plpgsql SECURITY DEFINER IMMUTABLE COST 7 AS BEGIN SELECT name INTO p_name FROM products WHERE id = p_id; END; COMMENT ON PROCEDURE "test_schema"."get_product"(IN INTEGER, OUT CHARACTER VARYING) IS 'Fetch a product'; REVOKE ALL ON PROCEDURE "test_schema"."get_product"(IN INTEGER, OUT CHARACTER VARYING) FROM PUBLIC; GRANT EXECUTE ON PROCEDURE "test_schema"."get_product"(IN INTEGER, OUT CHARACTER VARYING) TO PUBLIC; GRANT EXECUTE ON PROCEDURE "test_schema"."get_product"(IN INTEGER, OUT CHARACTER VARYING) TO somebody WITH GRANT OPTION",
+    },
+    {
+      "args": {
+        "split": false,
+      },
+      "sql": "SELECT p.oid::text AS oid, CASE WHEN EXISTS (SELECT 1 FROM pg_catalog.pg_proc o WHERE o.pronamespace = p.pronamespace AND o.proname = p.proname AND o.oid <> p.oid AND (o.prokind = 'p') = (p.prokind = 'p')) THEN COALESCE((SELECT string_agg((SELECT CASE WHEN COALESCE(e.typnamespace, t.typnamespace) = 'pg_catalog'::regnamespace THEN format_type(t.oid, NULL) ELSE quote_ident(n.nspname) || '.' || quote_ident(COALESCE(e.typname, t.typname)) || CASE WHEN e.oid IS NULL THEN '' ELSE '[]' END END FROM pg_catalog.pg_type t LEFT JOIN pg_catalog.pg_type e ON e.oid = t.typelem AND t.typtype = 'b' AND t.typlen = -1 JOIN pg_catalog.pg_namespace n ON n.oid = COALESCE(e.typnamespace, t.typnamespace) WHERE t.oid = a.type), ', ' ORDER BY a.position) FROM unnest(p.proargtypes::oid[]) WITH ORDINALITY AS a(type, position)), '') END AS overload FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'test_schema' AND p.proname = 'get_product' AND p.prokind IN ('p')",
     },
   ],
 }
@@ -1937,7 +1961,7 @@ exports[`pg client SQL generation > alterTriggerFunction 1`] = `
       "args": {
         "schema": "test_schema",
       },
-      "sql": "SELECT a.name AS parameter_name, COALESCE(a.mode, 'i') AS parameter_mode, format_type(a.type, NULL) AS data_type, t.typnamespace = 'pg_catalog'::regnamespace AS is_builtin_type, pg_get_function_arg_default(p.oid, a.position::int) AS parameter_default FROM pg_catalog.pg_proc p CROSS JOIN LATERAL unnest(COALESCE(p.proallargtypes, p.proargtypes::oid[]), p.proargmodes, p.proargnames) WITH ORDINALITY AS a(type, mode, name, position) JOIN pg_catalog.pg_type t ON t.oid = a.type WHERE p.oid = 1 ORDER BY a.position",
+      "sql": "SELECT a.name AS parameter_name, COALESCE(a.mode, 'i') AS parameter_mode, format_type(a.type, NULL) AS data_type, t.typnamespace = 'pg_catalog'::regnamespace AS is_builtin_type, pg_get_function_arg_default(p.oid, a.position::int) AS parameter_default, CASE WHEN CASE WHEN EXISTS (SELECT 1 FROM pg_catalog.pg_proc o WHERE o.pronamespace = p.pronamespace AND o.proname = p.proname AND o.oid <> p.oid AND (o.prokind = 'p') = (p.prokind = 'p')) THEN COALESCE((SELECT string_agg((SELECT CASE WHEN COALESCE(e.typnamespace, t.typnamespace) = 'pg_catalog'::regnamespace THEN format_type(t.oid, NULL) ELSE quote_ident(n.nspname) || '.' || quote_ident(COALESCE(e.typname, t.typname)) || CASE WHEN e.oid IS NULL THEN '' ELSE '[]' END END FROM pg_catalog.pg_type t LEFT JOIN pg_catalog.pg_type e ON e.oid = t.typelem AND t.typtype = 'b' AND t.typlen = -1 JOIN pg_catalog.pg_namespace n ON n.oid = COALESCE(e.typnamespace, t.typnamespace) WHERE t.oid = a.type), ', ' ORDER BY a.position) FROM unnest(p.proargtypes::oid[]) WITH ORDINALITY AS a(type, position)), '') END IS NOT NULL THEN (SELECT CASE WHEN COALESCE(e.typnamespace, t.typnamespace) = 'pg_catalog'::regnamespace THEN format_type(t.oid, NULL) ELSE quote_ident(n.nspname) || '.' || quote_ident(COALESCE(e.typname, t.typname)) || CASE WHEN e.oid IS NULL THEN '' ELSE '[]' END END FROM pg_catalog.pg_type t LEFT JOIN pg_catalog.pg_type e ON e.oid = t.typelem AND t.typtype = 'b' AND t.typlen = -1 JOIN pg_catalog.pg_namespace n ON n.oid = COALESCE(e.typnamespace, t.typnamespace) WHERE t.oid = a.type) END AS cast_type FROM pg_catalog.pg_proc p CROSS JOIN LATERAL unnest(COALESCE(p.proallargtypes, p.proargtypes::oid[]), p.proargmodes, p.proargnames) WITH ORDINALITY AS a(type, mode, name, position) JOIN pg_catalog.pg_type t ON t.oid = a.type WHERE p.oid = 1 ORDER BY a.position",
     },
     {
       "args": {
@@ -1947,10 +1971,22 @@ exports[`pg client SQL generation > alterTriggerFunction 1`] = `
     },
     {
       "args": {
+        "split": false,
+      },
+      "sql": "SELECT p.oid::text AS oid, CASE WHEN EXISTS (SELECT 1 FROM pg_catalog.pg_proc o WHERE o.pronamespace = p.pronamespace AND o.proname = p.proname AND o.oid <> p.oid AND (o.prokind = 'p') = (p.prokind = 'p')) THEN COALESCE((SELECT string_agg((SELECT CASE WHEN COALESCE(e.typnamespace, t.typnamespace) = 'pg_catalog'::regnamespace THEN format_type(t.oid, NULL) ELSE quote_ident(n.nspname) || '.' || quote_ident(COALESCE(e.typname, t.typname)) || CASE WHEN e.oid IS NULL THEN '' ELSE '[]' END END FROM pg_catalog.pg_type t LEFT JOIN pg_catalog.pg_type e ON e.oid = t.typelem AND t.typtype = 'b' AND t.typlen = -1 JOIN pg_catalog.pg_namespace n ON n.oid = COALESCE(e.typnamespace, t.typnamespace) WHERE t.oid = a.type), ', ' ORDER BY a.position) FROM unnest(p.proargtypes::oid[]) WITH ORDINALITY AS a(type, position)), '') END AS overload FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'test_schema' AND p.proname = 'trg_fn' AND p.prokind IN ('f', 'w')",
+    },
+    {
+      "args": {
         "schema": "test_schema",
         "split": false,
       },
       "sql": "DROP FUNCTION test_schema.product_price_old(); CREATE FUNCTION "test_schema"."trg_fn"(IN p_id INTEGER) RETURNS NUMERIC LANGUAGE plpgsql IMMUTABLE COST 7 AS BEGIN RETURN (SELECT price FROM products WHERE id = p_id); END; COMMENT ON FUNCTION "test_schema"."trg_fn"(IN INTEGER) IS 'Price of a product'; REVOKE ALL ON FUNCTION "test_schema"."trg_fn"(IN INTEGER) FROM PUBLIC; GRANT EXECUTE ON FUNCTION "test_schema"."trg_fn"(IN INTEGER) TO PUBLIC; GRANT EXECUTE ON FUNCTION "test_schema"."trg_fn"(IN INTEGER) TO somebody WITH GRANT OPTION",
+    },
+    {
+      "args": {
+        "split": false,
+      },
+      "sql": "SELECT p.oid::text AS oid, CASE WHEN EXISTS (SELECT 1 FROM pg_catalog.pg_proc o WHERE o.pronamespace = p.pronamespace AND o.proname = p.proname AND o.oid <> p.oid AND (o.prokind = 'p') = (p.prokind = 'p')) THEN COALESCE((SELECT string_agg((SELECT CASE WHEN COALESCE(e.typnamespace, t.typnamespace) = 'pg_catalog'::regnamespace THEN format_type(t.oid, NULL) ELSE quote_ident(n.nspname) || '.' || quote_ident(COALESCE(e.typname, t.typname)) || CASE WHEN e.oid IS NULL THEN '' ELSE '[]' END END FROM pg_catalog.pg_type t LEFT JOIN pg_catalog.pg_type e ON e.oid = t.typelem AND t.typtype = 'b' AND t.typlen = -1 JOIN pg_catalog.pg_namespace n ON n.oid = COALESCE(e.typnamespace, t.typnamespace) WHERE t.oid = a.type), ', ' ORDER BY a.position) FROM unnest(p.proargtypes::oid[]) WITH ORDINALITY AS a(type, position)), '') END AS overload FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'test_schema' AND p.proname = 'trg_fn' AND p.prokind IN ('f', 'w')",
     },
   ],
 }
@@ -1986,7 +2022,19 @@ exports[`pg client SQL generation > createFunction 1`] = `
       "args": {
         "split": false,
       },
+      "sql": "SELECT p.oid::text AS oid, CASE WHEN EXISTS (SELECT 1 FROM pg_catalog.pg_proc o WHERE o.pronamespace = p.pronamespace AND o.proname = p.proname AND o.oid <> p.oid AND (o.prokind = 'p') = (p.prokind = 'p')) THEN COALESCE((SELECT string_agg((SELECT CASE WHEN COALESCE(e.typnamespace, t.typnamespace) = 'pg_catalog'::regnamespace THEN format_type(t.oid, NULL) ELSE quote_ident(n.nspname) || '.' || quote_ident(COALESCE(e.typname, t.typname)) || CASE WHEN e.oid IS NULL THEN '' ELSE '[]' END END FROM pg_catalog.pg_type t LEFT JOIN pg_catalog.pg_type e ON e.oid = t.typelem AND t.typtype = 'b' AND t.typlen = -1 JOIN pg_catalog.pg_namespace n ON n.oid = COALESCE(e.typnamespace, t.typnamespace) WHERE t.oid = a.type), ', ' ORDER BY a.position) FROM unnest(p.proargtypes::oid[]) WITH ORDINALITY AS a(type, position)), '') END AS overload FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'test_schema' AND p.proname = 'product_price' AND p.prokind IN ('f', 'w')",
+    },
+    {
+      "args": {
+        "split": false,
+      },
       "sql": "CREATE FUNCTION "test_schema"."product_price" (IN p_id INTEGER) RETURNS NUMERIC LANGUAGE plpgsql SECURITY INVOKER AS BEGIN RETURN (SELECT price FROM products WHERE id = p_id); END; COMMENT ON FUNCTION "test_schema"."product_price"(IN INTEGER) IS 'Price of a product'",
+    },
+    {
+      "args": {
+        "split": false,
+      },
+      "sql": "SELECT p.oid::text AS oid, CASE WHEN EXISTS (SELECT 1 FROM pg_catalog.pg_proc o WHERE o.pronamespace = p.pronamespace AND o.proname = p.proname AND o.oid <> p.oid AND (o.prokind = 'p') = (p.prokind = 'p')) THEN COALESCE((SELECT string_agg((SELECT CASE WHEN COALESCE(e.typnamespace, t.typnamespace) = 'pg_catalog'::regnamespace THEN format_type(t.oid, NULL) ELSE quote_ident(n.nspname) || '.' || quote_ident(COALESCE(e.typname, t.typname)) || CASE WHEN e.oid IS NULL THEN '' ELSE '[]' END END FROM pg_catalog.pg_type t LEFT JOIN pg_catalog.pg_type e ON e.oid = t.typelem AND t.typtype = 'b' AND t.typlen = -1 JOIN pg_catalog.pg_namespace n ON n.oid = COALESCE(e.typnamespace, t.typnamespace) WHERE t.oid = a.type), ', ' ORDER BY a.position) FROM unnest(p.proargtypes::oid[]) WITH ORDINALITY AS a(type, position)), '') END AS overload FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'test_schema' AND p.proname = 'product_price' AND p.prokind IN ('f', 'w')",
     },
   ],
 }
@@ -2012,7 +2060,19 @@ exports[`pg client SQL generation > createRoutine 1`] = `
       "args": {
         "split": false,
       },
+      "sql": "SELECT p.oid::text AS oid, CASE WHEN EXISTS (SELECT 1 FROM pg_catalog.pg_proc o WHERE o.pronamespace = p.pronamespace AND o.proname = p.proname AND o.oid <> p.oid AND (o.prokind = 'p') = (p.prokind = 'p')) THEN COALESCE((SELECT string_agg((SELECT CASE WHEN COALESCE(e.typnamespace, t.typnamespace) = 'pg_catalog'::regnamespace THEN format_type(t.oid, NULL) ELSE quote_ident(n.nspname) || '.' || quote_ident(COALESCE(e.typname, t.typname)) || CASE WHEN e.oid IS NULL THEN '' ELSE '[]' END END FROM pg_catalog.pg_type t LEFT JOIN pg_catalog.pg_type e ON e.oid = t.typelem AND t.typtype = 'b' AND t.typlen = -1 JOIN pg_catalog.pg_namespace n ON n.oid = COALESCE(e.typnamespace, t.typnamespace) WHERE t.oid = a.type), ', ' ORDER BY a.position) FROM unnest(p.proargtypes::oid[]) WITH ORDINALITY AS a(type, position)), '') END AS overload FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'test_schema' AND p.proname = 'get_product' AND p.prokind IN ('p')",
+    },
+    {
+      "args": {
+        "split": false,
+      },
       "sql": "CREATE PROCEDURE "test_schema"."get_product"(IN p_id INTEGER,OUT p_name CHARACTER VARYING) LANGUAGE plpgsql SECURITY DEFINER AS BEGIN SELECT name INTO p_name FROM products WHERE id = p_id; END; COMMENT ON PROCEDURE "test_schema"."get_product"(IN INTEGER, OUT CHARACTER VARYING) IS 'Fetch a product'",
+    },
+    {
+      "args": {
+        "split": false,
+      },
+      "sql": "SELECT p.oid::text AS oid, CASE WHEN EXISTS (SELECT 1 FROM pg_catalog.pg_proc o WHERE o.pronamespace = p.pronamespace AND o.proname = p.proname AND o.oid <> p.oid AND (o.prokind = 'p') = (p.prokind = 'p')) THEN COALESCE((SELECT string_agg((SELECT CASE WHEN COALESCE(e.typnamespace, t.typnamespace) = 'pg_catalog'::regnamespace THEN format_type(t.oid, NULL) ELSE quote_ident(n.nspname) || '.' || quote_ident(COALESCE(e.typname, t.typname)) || CASE WHEN e.oid IS NULL THEN '' ELSE '[]' END END FROM pg_catalog.pg_type t LEFT JOIN pg_catalog.pg_type e ON e.oid = t.typelem AND t.typtype = 'b' AND t.typlen = -1 JOIN pg_catalog.pg_namespace n ON n.oid = COALESCE(e.typnamespace, t.typnamespace) WHERE t.oid = a.type), ', ' ORDER BY a.position) FROM unnest(p.proargtypes::oid[]) WITH ORDINALITY AS a(type, position)), '') END AS overload FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'test_schema' AND p.proname = 'get_product' AND p.prokind IN ('p')",
     },
   ],
 }
@@ -2064,7 +2124,19 @@ exports[`pg client SQL generation > createTriggerFunction 1`] = `
       "args": {
         "split": false,
       },
+      "sql": "SELECT p.oid::text AS oid, CASE WHEN EXISTS (SELECT 1 FROM pg_catalog.pg_proc o WHERE o.pronamespace = p.pronamespace AND o.proname = p.proname AND o.oid <> p.oid AND (o.prokind = 'p') = (p.prokind = 'p')) THEN COALESCE((SELECT string_agg((SELECT CASE WHEN COALESCE(e.typnamespace, t.typnamespace) = 'pg_catalog'::regnamespace THEN format_type(t.oid, NULL) ELSE quote_ident(n.nspname) || '.' || quote_ident(COALESCE(e.typname, t.typname)) || CASE WHEN e.oid IS NULL THEN '' ELSE '[]' END END FROM pg_catalog.pg_type t LEFT JOIN pg_catalog.pg_type e ON e.oid = t.typelem AND t.typtype = 'b' AND t.typlen = -1 JOIN pg_catalog.pg_namespace n ON n.oid = COALESCE(e.typnamespace, t.typnamespace) WHERE t.oid = a.type), ', ' ORDER BY a.position) FROM unnest(p.proargtypes::oid[]) WITH ORDINALITY AS a(type, position)), '') END AS overload FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'test_schema' AND p.proname = 'trg_fn' AND p.prokind IN ('f', 'w')",
+    },
+    {
+      "args": {
+        "split": false,
+      },
       "sql": "CREATE FUNCTION "test_schema"."trg_fn" () RETURNS TRIGGER LANGUAGE plpgsql AS BEGIN RETURN (SELECT price FROM products WHERE id = p_id); END; COMMENT ON FUNCTION "test_schema"."trg_fn"() IS 'Price of a product'",
+    },
+    {
+      "args": {
+        "split": false,
+      },
+      "sql": "SELECT p.oid::text AS oid, CASE WHEN EXISTS (SELECT 1 FROM pg_catalog.pg_proc o WHERE o.pronamespace = p.pronamespace AND o.proname = p.proname AND o.oid <> p.oid AND (o.prokind = 'p') = (p.prokind = 'p')) THEN COALESCE((SELECT string_agg((SELECT CASE WHEN COALESCE(e.typnamespace, t.typnamespace) = 'pg_catalog'::regnamespace THEN format_type(t.oid, NULL) ELSE quote_ident(n.nspname) || '.' || quote_ident(COALESCE(e.typname, t.typname)) || CASE WHEN e.oid IS NULL THEN '' ELSE '[]' END END FROM pg_catalog.pg_type t LEFT JOIN pg_catalog.pg_type e ON e.oid = t.typelem AND t.typtype = 'b' AND t.typlen = -1 JOIN pg_catalog.pg_namespace n ON n.oid = COALESCE(e.typnamespace, t.typnamespace) WHERE t.oid = a.type), ', ' ORDER BY a.position) FROM unnest(p.proargtypes::oid[]) WITH ORDINALITY AS a(type, position)), '') END AS overload FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'test_schema' AND p.proname = 'trg_fn' AND p.prokind IN ('f', 'w')",
     },
   ],
 }
@@ -2107,7 +2179,29 @@ exports[`pg client SQL generation > dropFunction 1`] = `
 {
   "queries": [
     {
-      "sql": "DROP FUNCTION "test_schema"."product_price"",
+      "args": {
+        "split": false,
+      },
+      "sql": "SELECT p.oid::text AS oid, CASE WHEN EXISTS (SELECT 1 FROM pg_catalog.pg_proc o WHERE o.pronamespace = p.pronamespace AND o.proname = p.proname AND o.oid <> p.oid AND (o.prokind = 'p') = (p.prokind = 'p')) THEN COALESCE((SELECT string_agg((SELECT CASE WHEN COALESCE(e.typnamespace, t.typnamespace) = 'pg_catalog'::regnamespace THEN format_type(t.oid, NULL) ELSE quote_ident(n.nspname) || '.' || quote_ident(COALESCE(e.typname, t.typname)) || CASE WHEN e.oid IS NULL THEN '' ELSE '[]' END END FROM pg_catalog.pg_type t LEFT JOIN pg_catalog.pg_type e ON e.oid = t.typelem AND t.typtype = 'b' AND t.typlen = -1 JOIN pg_catalog.pg_namespace n ON n.oid = COALESCE(e.typnamespace, t.typnamespace) WHERE t.oid = a.type), ', ' ORDER BY a.position) FROM unnest(p.proargtypes::oid[]) WITH ORDINALITY AS a(type, position)), '') END AS overload FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'test_schema' AND p.proname = 'product_price' AND p.prokind IN ('f', 'w')",
+    },
+    {
+      "args": {
+        "schema": "test_schema",
+      },
+      "sql": "SELECT p.oid::text AS oid, pg_get_functiondef(p.oid) AS definition, quote_ident(n.nspname) || '.' || quote_ident(p.proname) AS qualified, pg_get_function_arguments(p.oid) AS arguments, pg_get_function_identity_arguments(p.oid) AS signature, pg_get_function_result(p.oid) AS result, format_type(p.prorettype, NULL) AS return_type, t.typnamespace = 'pg_catalog'::regnamespace AS is_builtin_type, p.proretset AS returns_set, obj_description(p.oid, 'pg_proc') AS comment FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace JOIN pg_catalog.pg_type t ON t.oid = p.prorettype WHERE p.prokind IN ('f', 'w') AND p.proname = 'product_price' AND n.nspname = 'test_schema' ORDER BY p.oid LIMIT 1",
+    },
+    {
+      "args": {
+        "schema": "test_schema",
+      },
+      "sql": "SELECT a.name AS parameter_name, COALESCE(a.mode, 'i') AS parameter_mode, format_type(a.type, NULL) AS data_type, t.typnamespace = 'pg_catalog'::regnamespace AS is_builtin_type, pg_get_function_arg_default(p.oid, a.position::int) AS parameter_default, CASE WHEN CASE WHEN EXISTS (SELECT 1 FROM pg_catalog.pg_proc o WHERE o.pronamespace = p.pronamespace AND o.proname = p.proname AND o.oid <> p.oid AND (o.prokind = 'p') = (p.prokind = 'p')) THEN COALESCE((SELECT string_agg((SELECT CASE WHEN COALESCE(e.typnamespace, t.typnamespace) = 'pg_catalog'::regnamespace THEN format_type(t.oid, NULL) ELSE quote_ident(n.nspname) || '.' || quote_ident(COALESCE(e.typname, t.typname)) || CASE WHEN e.oid IS NULL THEN '' ELSE '[]' END END FROM pg_catalog.pg_type t LEFT JOIN pg_catalog.pg_type e ON e.oid = t.typelem AND t.typtype = 'b' AND t.typlen = -1 JOIN pg_catalog.pg_namespace n ON n.oid = COALESCE(e.typnamespace, t.typnamespace) WHERE t.oid = a.type), ', ' ORDER BY a.position) FROM unnest(p.proargtypes::oid[]) WITH ORDINALITY AS a(type, position)), '') END IS NOT NULL THEN (SELECT CASE WHEN COALESCE(e.typnamespace, t.typnamespace) = 'pg_catalog'::regnamespace THEN format_type(t.oid, NULL) ELSE quote_ident(n.nspname) || '.' || quote_ident(COALESCE(e.typname, t.typname)) || CASE WHEN e.oid IS NULL THEN '' ELSE '[]' END END FROM pg_catalog.pg_type t LEFT JOIN pg_catalog.pg_type e ON e.oid = t.typelem AND t.typtype = 'b' AND t.typlen = -1 JOIN pg_catalog.pg_namespace n ON n.oid = COALESCE(e.typnamespace, t.typnamespace) WHERE t.oid = a.type) END AS cast_type FROM pg_catalog.pg_proc p CROSS JOIN LATERAL unnest(COALESCE(p.proallargtypes, p.proargtypes::oid[]), p.proargmodes, p.proargnames) WITH ORDINALITY AS a(type, mode, name, position) JOIN pg_catalog.pg_type t ON t.oid = a.type WHERE p.oid = 1 ORDER BY a.position",
+    },
+    {
+      "args": {
+        "schema": "test_schema",
+        "split": false,
+      },
+      "sql": "DROP FUNCTION test_schema.product_price()",
     },
   ],
 }
@@ -2127,7 +2221,29 @@ exports[`pg client SQL generation > dropRoutine 1`] = `
 {
   "queries": [
     {
-      "sql": "DROP PROCEDURE "test_schema"."get_product"",
+      "args": {
+        "split": false,
+      },
+      "sql": "SELECT p.oid::text AS oid, CASE WHEN EXISTS (SELECT 1 FROM pg_catalog.pg_proc o WHERE o.pronamespace = p.pronamespace AND o.proname = p.proname AND o.oid <> p.oid AND (o.prokind = 'p') = (p.prokind = 'p')) THEN COALESCE((SELECT string_agg((SELECT CASE WHEN COALESCE(e.typnamespace, t.typnamespace) = 'pg_catalog'::regnamespace THEN format_type(t.oid, NULL) ELSE quote_ident(n.nspname) || '.' || quote_ident(COALESCE(e.typname, t.typname)) || CASE WHEN e.oid IS NULL THEN '' ELSE '[]' END END FROM pg_catalog.pg_type t LEFT JOIN pg_catalog.pg_type e ON e.oid = t.typelem AND t.typtype = 'b' AND t.typlen = -1 JOIN pg_catalog.pg_namespace n ON n.oid = COALESCE(e.typnamespace, t.typnamespace) WHERE t.oid = a.type), ', ' ORDER BY a.position) FROM unnest(p.proargtypes::oid[]) WITH ORDINALITY AS a(type, position)), '') END AS overload FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'test_schema' AND p.proname = 'get_product' AND p.prokind IN ('p')",
+    },
+    {
+      "args": {
+        "schema": "test_schema",
+      },
+      "sql": "SELECT p.oid::text AS oid, pg_get_functiondef(p.oid) AS definition, quote_ident(n.nspname) || '.' || quote_ident(p.proname) AS qualified, pg_get_function_arguments(p.oid) AS arguments, pg_get_function_identity_arguments(p.oid) AS signature, pg_get_function_result(p.oid) AS result, format_type(p.prorettype, NULL) AS return_type, t.typnamespace = 'pg_catalog'::regnamespace AS is_builtin_type, p.proretset AS returns_set, obj_description(p.oid, 'pg_proc') AS comment FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace JOIN pg_catalog.pg_type t ON t.oid = p.prorettype WHERE p.prokind IN ('p') AND p.proname = 'get_product' AND n.nspname = 'test_schema' ORDER BY p.oid LIMIT 1",
+    },
+    {
+      "args": {
+        "schema": "test_schema",
+      },
+      "sql": "SELECT a.name AS parameter_name, COALESCE(a.mode, 'i') AS parameter_mode, format_type(a.type, NULL) AS data_type, t.typnamespace = 'pg_catalog'::regnamespace AS is_builtin_type, pg_get_function_arg_default(p.oid, a.position::int) AS parameter_default, CASE WHEN CASE WHEN EXISTS (SELECT 1 FROM pg_catalog.pg_proc o WHERE o.pronamespace = p.pronamespace AND o.proname = p.proname AND o.oid <> p.oid AND (o.prokind = 'p') = (p.prokind = 'p')) THEN COALESCE((SELECT string_agg((SELECT CASE WHEN COALESCE(e.typnamespace, t.typnamespace) = 'pg_catalog'::regnamespace THEN format_type(t.oid, NULL) ELSE quote_ident(n.nspname) || '.' || quote_ident(COALESCE(e.typname, t.typname)) || CASE WHEN e.oid IS NULL THEN '' ELSE '[]' END END FROM pg_catalog.pg_type t LEFT JOIN pg_catalog.pg_type e ON e.oid = t.typelem AND t.typtype = 'b' AND t.typlen = -1 JOIN pg_catalog.pg_namespace n ON n.oid = COALESCE(e.typnamespace, t.typnamespace) WHERE t.oid = a.type), ', ' ORDER BY a.position) FROM unnest(p.proargtypes::oid[]) WITH ORDINALITY AS a(type, position)), '') END IS NOT NULL THEN (SELECT CASE WHEN COALESCE(e.typnamespace, t.typnamespace) = 'pg_catalog'::regnamespace THEN format_type(t.oid, NULL) ELSE quote_ident(n.nspname) || '.' || quote_ident(COALESCE(e.typname, t.typname)) || CASE WHEN e.oid IS NULL THEN '' ELSE '[]' END END FROM pg_catalog.pg_type t LEFT JOIN pg_catalog.pg_type e ON e.oid = t.typelem AND t.typtype = 'b' AND t.typlen = -1 JOIN pg_catalog.pg_namespace n ON n.oid = COALESCE(e.typnamespace, t.typnamespace) WHERE t.oid = a.type) END AS cast_type FROM pg_catalog.pg_proc p CROSS JOIN LATERAL unnest(COALESCE(p.proallargtypes, p.proargtypes::oid[]), p.proargmodes, p.proargnames) WITH ORDINALITY AS a(type, mode, name, position) JOIN pg_catalog.pg_type t ON t.oid = a.type WHERE p.oid = 1 ORDER BY a.position",
+    },
+    {
+      "args": {
+        "schema": "test_schema",
+        "split": false,
+      },
+      "sql": "DROP PROCEDURE test_schema.get_product()",
     },
   ],
 }

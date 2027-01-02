@@ -106,6 +106,9 @@ const schemaStructure = computed(() => props.workspace
    ? props.workspace.structure.filter(schema => schema.name === props.schema)
    : []);
 
+/** More routines can have the same name: once is enough */
+const routineNames = (routines: { name: string }[]) => new Set(routines.map(({ name }) => name));
+
 const entities = computed<SqlEntity[]>(() => {
    const list: SqlEntity[] = [];
    for (const schema of schemaStructure.value) {
@@ -113,10 +116,10 @@ const entities = computed<SqlEntity[]>(() => {
          list.push({ name: table.name, type: (table.type || 'table') as SqlEntity['type'] });
       for (const trigger of schema.triggers)
          list.push({ name: trigger.name, type: 'trigger' });
-      for (const procedure of schema.procedures)
-         list.push({ name: `${procedure.name}()`, type: 'routine' });
-      for (const func of schema.functions)
-         list.push({ name: `${func.name}()`, type: 'function' });
+      for (const name of routineNames(schema.procedures))
+         list.push({ name: `${name}()`, type: 'routine' });
+      for (const name of routineNames(schema.functions))
+         list.push({ name: `${name}()`, type: 'function' });
       for (const scheduler of schema.schedulers)
          list.push({ name: scheduler.name, type: 'scheduler' });
    }
@@ -126,8 +129,8 @@ const entities = computed<SqlEntity[]>(() => {
 /** What can follow `schema.` in a query: tables, views and routines (triggers and events are not referenced) */
 const schemaElements = (schema: Workspace['structure'][number]): SqlEntity[] => [
    ...schema.tables.map(table => ({ name: table.name, type: (table.type || 'table') as SqlEntity['type'] })),
-   ...schema.procedures.map(procedure => ({ name: `${procedure.name}()`, type: 'routine' as const })),
-   ...schema.functions.map(func => ({ name: `${func.name}()`, type: 'function' as const }))
+   ...[...routineNames(schema.procedures)].map(name => ({ name: `${name}()`, type: 'routine' as const })),
+   ...[...routineNames(schema.functions)].map(name => ({ name: `${name}()`, type: 'function' as const }))
 ];
 
 const tableNames = computed(() => new Set(schemaStructure.value.flatMap(schema => schema.tables.map(table => table.name as string))));

@@ -154,6 +154,7 @@ const context = computed((): PaletteContext => {
                type: tab.type,
                index: tab.index,
                elementName: tab.elementName,
+               overload: tab.overload,
                schema: tab.schema,
                content: tab.content,
                aiTitle: tab.ai?.title,

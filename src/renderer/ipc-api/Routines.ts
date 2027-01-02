@@ -4,11 +4,11 @@ import { ipcRenderer } from 'electron';
 import { unproxify } from '../libs/unproxify';
 
 export default class {
-   static getRoutineInformations (params: { uid: string; schema: string; routine: string}): Promise<IpcResponse> {
+   static getRoutineInformations (params: { uid: string; schema: string; routine: string; overload?: string }): Promise<IpcResponse> {
       return ipcRenderer.invoke('get-routine-informations', unproxify(params));
    }
 
-   static dropRoutine (params: { uid: string; schema: string; routine: string}): Promise<IpcResponse> {
+   static dropRoutine (params: { uid: string; schema: string; routine: string; overload?: string }): Promise<IpcResponse> {
       return ipcRenderer.invoke('drop-routine', unproxify(params));
    }
 

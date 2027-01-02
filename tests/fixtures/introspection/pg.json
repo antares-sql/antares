@@ -1886,6 +1886,71 @@
           }
         },
         {
+          "sql": "SELECT * FROM (SELECT p.oid::text AS oid, CASE WHEN EXISTS (SELECT 1 FROM pg_catalog.pg_proc o WHERE o.pronamespace = p.pronamespace AND o.proname = p.proname AND o.oid <> p.oid AND (o.prokind = 'p') = (p.prokind = 'p')) THEN COALESCE((SELECT string_agg((SELECT CASE WHEN COALESCE(e.typnamespace, t.typnamespace) = 'pg_catalog'::regnamespace THEN format_type(t.oid, NULL) ELSE quote_ident(n.nspname) || '.' || quote_ident(COALESCE(e.typname, t.typname)) || CASE WHEN e.oid IS NULL THEN '' ELSE '[]' END END FROM pg_catalog.pg_type t LEFT JOIN pg_catalog.pg_type e ON e.oid = t.typelem AND t.typtype = 'b' AND t.typlen = -1 JOIN pg_catalog.pg_namespace n ON n.oid = COALESCE(e.typnamespace, t.typnamespace) WHERE t.oid = a.type), ', ' ORDER BY a.position) FROM unnest(p.proargtypes::oid[]) WITH ORDINALITY AS a(type, position)), '') END AS overload FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname IN ('antares_fixtures') AND p.prokind <> 'a') routines WHERE overload IS NOT NULL",
+          "args": {
+            "split": false
+          },
+          "result": {
+            "rows": [
+              {
+                "oid": "16422",
+                "overload": ""
+              },
+              {
+                "oid": "16424",
+                "overload": "antares_fixtures.price_range[]"
+              },
+              {
+                "oid": "16423",
+                "overload": "antares_fixtures.price_range"
+              },
+              {
+                "oid": "16420",
+                "overload": "numeric, numeric"
+              },
+              {
+                "oid": "16421",
+                "overload": "numeric, numeric, text"
+              }
+            ],
+            "report": false,
+            "fields": [
+              {
+                "name": "oid",
+                "tableID": 0,
+                "columnID": 0,
+                "dataTypeID": 25,
+                "dataTypeSize": -1,
+                "dataTypeModifier": -1,
+                "format": "text",
+                "alias": "oid",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "TEXT"
+              },
+              {
+                "name": "overload",
+                "tableID": 0,
+                "columnID": 0,
+                "dataTypeID": 25,
+                "dataTypeSize": -1,
+                "dataTypeModifier": -1,
+                "format": "text",
+                "alias": "overload",
+                "schema": null,
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "TEXT"
+              }
+            ],
+            "keys": [],
+            "duration": 53
+          }
+        },
+        {
           "sql": "SELECT n.nspname, t.typname, t.typtype FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace WHERE n.nspname IN ('antares_fixtures') AND (t.typtype IN ('e', 'd', 'r') OR (t.typtype = 'c' AND EXISTS (SELECT 1 FROM pg_class c WHERE c.oid = t.typrelid AND c.relkind = 'c'))) AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_type'::regclass AND d.objid = t.oid AND d.deptype = 'e') ORDER BY t.typname",
           "result": {
             "rows": [
@@ -3089,29 +3154,34 @@
           ],
           "functions": [
             {
+              "name": "price_multirange",
+              "type": "FUNCTION",
+              "security": "INVOKER",
+              "overload": ""
+            },
+            {
+              "name": "price_multirange",
+              "type": "FUNCTION",
+              "security": "INVOKER",
+              "overload": "antares_fixtures.price_range"
+            },
+            {
+              "name": "price_multirange",
+              "type": "FUNCTION",
+              "security": "INVOKER",
+              "overload": "antares_fixtures.price_range[]"
+            },
+            {
               "name": "price_range",
               "type": "FUNCTION",
-              "security": "INVOKER"
+              "security": "INVOKER",
+              "overload": "numeric, numeric"
             },
             {
               "name": "price_range",
               "type": "FUNCTION",
-              "security": "INVOKER"
-            },
-            {
-              "name": "price_multirange",
-              "type": "FUNCTION",
-              "security": "INVOKER"
-            },
-            {
-              "name": "price_multirange",
-              "type": "FUNCTION",
-              "security": "INVOKER"
-            },
-            {
-              "name": "price_multirange",
-              "type": "FUNCTION",
-              "security": "INVOKER"
+              "security": "INVOKER",
+              "overload": "numeric, numeric, text"
             },
             {
               "name": "product_price",
@@ -8690,7 +8760,7 @@
           }
         },
         {
-          "sql": "SELECT a.name AS parameter_name, COALESCE(a.mode, 'i') AS parameter_mode, format_type(a.type, NULL) AS data_type, t.typnamespace = 'pg_catalog'::regnamespace AS is_builtin_type, pg_get_function_arg_default(p.oid, a.position::int) AS parameter_default FROM pg_catalog.pg_proc p CROSS JOIN LATERAL unnest(COALESCE(p.proallargtypes, p.proargtypes::oid[]), p.proargmodes, p.proargnames) WITH ORDINALITY AS a(type, mode, name, position) JOIN pg_catalog.pg_type t ON t.oid = a.type WHERE p.oid = 19863 ORDER BY a.position",
+          "sql": "SELECT a.name AS parameter_name, COALESCE(a.mode, 'i') AS parameter_mode, format_type(a.type, NULL) AS data_type, t.typnamespace = 'pg_catalog'::regnamespace AS is_builtin_type, pg_get_function_arg_default(p.oid, a.position::int) AS parameter_default, CASE WHEN CASE WHEN EXISTS (SELECT 1 FROM pg_catalog.pg_proc o WHERE o.pronamespace = p.pronamespace AND o.proname = p.proname AND o.oid <> p.oid AND (o.prokind = 'p') = (p.prokind = 'p')) THEN COALESCE((SELECT string_agg((SELECT CASE WHEN COALESCE(e.typnamespace, t.typnamespace) = 'pg_catalog'::regnamespace THEN format_type(t.oid, NULL) ELSE quote_ident(n.nspname) || '.' || quote_ident(COALESCE(e.typname, t.typname)) || CASE WHEN e.oid IS NULL THEN '' ELSE '[]' END END FROM pg_catalog.pg_type t LEFT JOIN pg_catalog.pg_type e ON e.oid = t.typelem AND t.typtype = 'b' AND t.typlen = -1 JOIN pg_catalog.pg_namespace n ON n.oid = COALESCE(e.typnamespace, t.typnamespace) WHERE t.oid = a.type), ', ' ORDER BY a.position) FROM unnest(p.proargtypes::oid[]) WITH ORDINALITY AS a(type, position)), '') END IS NOT NULL THEN (SELECT CASE WHEN COALESCE(e.typnamespace, t.typnamespace) = 'pg_catalog'::regnamespace THEN format_type(t.oid, NULL) ELSE quote_ident(n.nspname) || '.' || quote_ident(COALESCE(e.typname, t.typname)) || CASE WHEN e.oid IS NULL THEN '' ELSE '[]' END END FROM pg_catalog.pg_type t LEFT JOIN pg_catalog.pg_type e ON e.oid = t.typelem AND t.typtype = 'b' AND t.typlen = -1 JOIN pg_catalog.pg_namespace n ON n.oid = COALESCE(e.typnamespace, t.typnamespace) WHERE t.oid = a.type) END AS cast_type FROM pg_catalog.pg_proc p CROSS JOIN LATERAL unnest(COALESCE(p.proallargtypes, p.proargtypes::oid[]), p.proargmodes, p.proargnames) WITH ORDINALITY AS a(type, mode, name, position) JOIN pg_catalog.pg_type t ON t.oid = a.type WHERE p.oid = 19863 ORDER BY a.position",
           "args": {
             "schema": "antares_fixtures"
           },
@@ -8701,14 +8771,16 @@
                 "parameter_mode": "i",
                 "data_type": "integer",
                 "is_builtin_type": true,
-                "parameter_default": null
+                "parameter_default": null,
+                "cast_type": null
               },
               {
                 "parameter_name": "p_name",
                 "parameter_mode": "b",
                 "data_type": "text",
                 "is_builtin_type": true,
-                "parameter_default": "'unnamed'::text"
+                "parameter_default": "'unnamed'::text",
+                "cast_type": null
               }
             ],
             "report": false,
@@ -8782,6 +8854,21 @@
                 "dataTypeModifier": -1,
                 "format": "text",
                 "alias": "parameter_default",
+                "schema": "antares_fixtures",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "TEXT"
+              },
+              {
+                "name": "cast_type",
+                "tableID": 0,
+                "columnID": 0,
+                "dataTypeID": 25,
+                "dataTypeSize": -1,
+                "dataTypeModifier": -1,
+                "format": "text",
+                "alias": "cast_type",
                 "schema": "antares_fixtures",
                 "table": null,
                 "tableAlias": null,
@@ -8998,7 +9085,7 @@
           }
         },
         {
-          "sql": "SELECT a.name AS parameter_name, COALESCE(a.mode, 'i') AS parameter_mode, format_type(a.type, NULL) AS data_type, t.typnamespace = 'pg_catalog'::regnamespace AS is_builtin_type, pg_get_function_arg_default(p.oid, a.position::int) AS parameter_default FROM pg_catalog.pg_proc p CROSS JOIN LATERAL unnest(COALESCE(p.proallargtypes, p.proargtypes::oid[]), p.proargmodes, p.proargnames) WITH ORDINALITY AS a(type, mode, name, position) JOIN pg_catalog.pg_type t ON t.oid = a.type WHERE p.oid = 19862 ORDER BY a.position",
+          "sql": "SELECT a.name AS parameter_name, COALESCE(a.mode, 'i') AS parameter_mode, format_type(a.type, NULL) AS data_type, t.typnamespace = 'pg_catalog'::regnamespace AS is_builtin_type, pg_get_function_arg_default(p.oid, a.position::int) AS parameter_default, CASE WHEN CASE WHEN EXISTS (SELECT 1 FROM pg_catalog.pg_proc o WHERE o.pronamespace = p.pronamespace AND o.proname = p.proname AND o.oid <> p.oid AND (o.prokind = 'p') = (p.prokind = 'p')) THEN COALESCE((SELECT string_agg((SELECT CASE WHEN COALESCE(e.typnamespace, t.typnamespace) = 'pg_catalog'::regnamespace THEN format_type(t.oid, NULL) ELSE quote_ident(n.nspname) || '.' || quote_ident(COALESCE(e.typname, t.typname)) || CASE WHEN e.oid IS NULL THEN '' ELSE '[]' END END FROM pg_catalog.pg_type t LEFT JOIN pg_catalog.pg_type e ON e.oid = t.typelem AND t.typtype = 'b' AND t.typlen = -1 JOIN pg_catalog.pg_namespace n ON n.oid = COALESCE(e.typnamespace, t.typnamespace) WHERE t.oid = a.type), ', ' ORDER BY a.position) FROM unnest(p.proargtypes::oid[]) WITH ORDINALITY AS a(type, position)), '') END IS NOT NULL THEN (SELECT CASE WHEN COALESCE(e.typnamespace, t.typnamespace) = 'pg_catalog'::regnamespace THEN format_type(t.oid, NULL) ELSE quote_ident(n.nspname) || '.' || quote_ident(COALESCE(e.typname, t.typname)) || CASE WHEN e.oid IS NULL THEN '' ELSE '[]' END END FROM pg_catalog.pg_type t LEFT JOIN pg_catalog.pg_type e ON e.oid = t.typelem AND t.typtype = 'b' AND t.typlen = -1 JOIN pg_catalog.pg_namespace n ON n.oid = COALESCE(e.typnamespace, t.typnamespace) WHERE t.oid = a.type) END AS cast_type FROM pg_catalog.pg_proc p CROSS JOIN LATERAL unnest(COALESCE(p.proallargtypes, p.proargtypes::oid[]), p.proargmodes, p.proargnames) WITH ORDINALITY AS a(type, mode, name, position) JOIN pg_catalog.pg_type t ON t.oid = a.type WHERE p.oid = 19862 ORDER BY a.position",
           "args": {
             "schema": "antares_fixtures"
           },
@@ -9009,7 +9096,8 @@
                 "parameter_mode": "i",
                 "data_type": "integer",
                 "is_builtin_type": true,
-                "parameter_default": null
+                "parameter_default": null,
+                "cast_type": null
               }
             ],
             "report": false,
@@ -9088,10 +9176,25 @@
                 "tableAlias": null,
                 "orgTable": null,
                 "type": "TEXT"
+              },
+              {
+                "name": "cast_type",
+                "tableID": 0,
+                "columnID": 0,
+                "dataTypeID": 25,
+                "dataTypeSize": -1,
+                "dataTypeModifier": -1,
+                "format": "text",
+                "alias": "cast_type",
+                "schema": "antares_fixtures",
+                "table": null,
+                "tableAlias": null,
+                "orgTable": null,
+                "type": "TEXT"
               }
             ],
             "keys": [],
-            "duration": 1
+            "duration": 2
           }
         }
       ],

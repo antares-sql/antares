@@ -103,7 +103,7 @@
          </template>
          <template #body>
             <div class="mb-2">
-               {{ t('general.deleteConfirm') }} "<b>{{ selectedMisc.name }}</b>"?
+               {{ t('general.deleteConfirm') }} "<b>{{ routineName(selectedMisc.name, selectedMisc.overload) }}</b>"?
             </div>
          </template>
       </ConfirmModal>
@@ -136,7 +136,7 @@ import Triggers from '@/ipc-api/Triggers';
 import UserTypes from '@/ipc-api/UserTypes';
 import { copyText } from '@/libs/copyText';
 import { functionTermKey } from '@/libs/functionTerm';
-import { iconOfElement } from '@/libs/tabLabel';
+import { iconOfElement, routineName } from '@/libs/tabLabel';
 import { useConnectionsStore } from '@/stores/connections';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore } from '@/stores/workspaces';
@@ -145,7 +145,7 @@ const { t } = useI18n();
 
 const props = defineProps({
    contextEvent: MouseEvent,
-   selectedMisc: Object as Prop<{ name:string; type:string; enabled?: boolean }>,
+   selectedMisc: Object as Prop<{ name:string; type:string; overload?: string; enabled?: boolean }>,
    selectedSchema: String
 });
 
@@ -229,7 +229,7 @@ const deleteMessage = computed(() => {
 
 /** The permanent tab of the element, as a double click on it */
 const openEditTab = () => {
-   const { name, type } = props.selectedMisc;
+   const { name, type, overload } = props.selectedMisc;
    const editTabs: Record<string, string> = {
       trigger: 'trigger-props',
       triggerFunction: 'trigger-function-props',
@@ -243,12 +243,13 @@ const openEditTab = () => {
    newTab({
       uid: selectedWorkspace.value,
       elementName: name,
+      overload,
       schema: props.selectedSchema,
       type: editTabs[type],
       elementType: type
    });
 
-   changeBreadcrumbs({ schema: props.selectedSchema, [type]: name });
+   changeBreadcrumbs({ schema: props.selectedSchema, [type]: name, overload });
    closeContext();
 };
 
@@ -299,7 +300,8 @@ const deleteMisc = async () => {
             res = await Routines.dropRoutine({
                uid,
                schema: props.selectedSchema,
-               routine: props.selectedMisc.name
+               routine: props.selectedMisc.name,
+               overload: props.selectedMisc.overload
             });
             break;
          case 'function':
@@ -307,7 +309,8 @@ const deleteMisc = async () => {
             res = await Functions.dropFunction({
                uid,
                schema: props.selectedSchema,
-               func: props.selectedMisc.name
+               func: props.selectedMisc.name,
+               overload: props.selectedMisc.overload
             });
             break;
          case 'scheduler':
@@ -340,6 +343,7 @@ const deleteMisc = async () => {
             uid,
             elementName: props.selectedMisc.name,
             elementType: props.selectedMisc.type,
+            overload: props.selectedMisc.overload,
             schema: props.selectedSchema
          });
 
@@ -371,7 +375,8 @@ const runRoutineCheck = async () => {
    const params = {
       uid: selectedWorkspace.value,
       schema: props.selectedSchema,
-      routine: props.selectedMisc.name
+      routine: props.selectedMisc.name,
+      overload: props.selectedMisc.overload
    };
 
    try {
@@ -385,6 +390,8 @@ const runRoutineCheck = async () => {
    catch (err) {
       addNotification({ status: 'error', message: err.stack });
    }
+
+   if (!localElement.value) return; // The error is told
 
    if ((localElement.value as RoutineInfos).parameters.length)
       showAskParamsModal();
@@ -411,7 +418,8 @@ const runFunctionCheck = async () => {
    const params = {
       uid: selectedWorkspace.value,
       schema: props.selectedSchema,
-      func: props.selectedMisc.name
+      func: props.selectedMisc.name,
+      overload: props.selectedMisc.overload
    };
 
    try {
@@ -424,6 +432,8 @@ const runFunctionCheck = async () => {
    catch (err) {
       addNotification({ status: 'error', message: err.stack });
    }
+
+   if (!localElement.value) return; // The error is told
 
    if ((localElement.value as FunctionInfos).parameters.length)
       showAskParamsModal();

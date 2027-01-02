@@ -154,14 +154,14 @@ export interface RoutinesCapability {
    getRoutineInformations (params: { schema: string; routine: string }): Promise<unknown>;
    createRoutine (params: antares.CreateRoutineParams): Promise<unknown>;
    alterRoutine (params: { routine: antares.AlterRoutineParams }): Promise<unknown>;
-   dropRoutine (params: { schema?: string; routine: string }): Promise<unknown>;
+   dropRoutine (params: { schema?: string; routine: string; overload?: string }): Promise<unknown>;
 }
 
 export interface FunctionsCapability {
-   getFunctionInformations (params: { schema: string; func: string }): Promise<unknown>;
+   getFunctionInformations (params: { schema: string; func: string; overload?: string }): Promise<unknown>;
    createFunction (params: antares.CreateFunctionParams): Promise<unknown>;
    alterFunction (params: { func: antares.AlterFunctionParams }): Promise<unknown>;
-   dropFunction (params: { schema: string; func: string }): Promise<unknown>;
+   dropFunction (params: { schema: string; func: string; overload?: string }): Promise<unknown>;
 }
 
 export interface TriggerFunctionsCapability {

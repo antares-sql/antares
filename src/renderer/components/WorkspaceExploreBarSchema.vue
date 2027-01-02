@@ -323,7 +323,7 @@
                            class="menu-item"
                            tabindex="-1"
                            data-tree-item
-                           :class="{'selected': breadcrumbs.schema === database.name && breadcrumbs.routine === routine.name}"
+                           :class="{'selected': isSelectedRoutine('routine', routine)}"
                            @mousedown.left="selectMisc({schema: database.name, misc: routine, type: 'routine'})"
                            @dblclick="openMiscPermanentTab({schema: database.name, misc: routine, type: 'routine'})"
                            @contextmenu.prevent="showMiscContext($event, {...routine, type: 'routine'})"
@@ -335,7 +335,7 @@
                                  :size="18"
                                  :style="`min-width: 18px`"
                               />
-                              <span v-html="highlightElement(routine.name)" />
+                              <span><span v-html="highlightElement(routine.name)" /><span v-if="routine.overload !== undefined" class="routine-overload">({{ routine.overload }})</span></span>
                            </a>
                         </li>
                      </ul>
@@ -374,7 +374,7 @@
                            class="menu-item"
                            tabindex="-1"
                            data-tree-item
-                           :class="{'selected': breadcrumbs.schema === database.name && breadcrumbs.triggerFunction === func.name}"
+                           :class="{'selected': isSelectedRoutine('triggerFunction', func)}"
                            @mousedown.left="selectMisc({schema: database.name, misc: func, type: 'triggerFunction'})"
                            @dblclick="openMiscPermanentTab({schema: database.name, misc: func, type: 'triggerFunction'})"
                            @contextmenu.prevent="showMiscContext($event, {...func, type: 'triggerFunction'})"
@@ -385,7 +385,7 @@
                                  icon-name="function+bolt"
                                  :size="18"
                               />
-                              <span v-html="highlightElement(func.name)" />
+                              <span><span v-html="highlightElement(func.name)" /><span v-if="func.overload !== undefined" class="routine-overload">({{ func.overload }})</span></span>
                            </a>
                         </li>
                      </ul>
@@ -423,7 +423,7 @@
                            class="menu-item"
                            tabindex="-1"
                            data-tree-item
-                           :class="{'selected': breadcrumbs.schema === database.name && breadcrumbs.function === func.name}"
+                           :class="{'selected': isSelectedRoutine('function', func)}"
                            @mousedown.left="selectMisc({schema: database.name, misc: func, type: 'function'})"
                            @dblclick="openMiscPermanentTab({schema: database.name, misc: func, type: 'function'})"
                            @contextmenu.prevent="showMiscContext($event, {...func, type: 'function'})"
@@ -435,7 +435,7 @@
                                  :size="18"
                                  :style="`min-width: 18px`"
                               />
-                              <span v-html="highlightElement(func.name)" />
+                              <span><span v-html="highlightElement(func.name)" /><span v-if="func.overload !== undefined" class="routine-overload">({{ func.overload }})</span></span>
                            </a>
                         </li>
                      </ul>
@@ -738,6 +738,9 @@ const customizations = computed(() => {
    return workspace.value.customizations;
 });
 
+const isSelectedRoutine = (type: 'routine' | 'function' | 'triggerFunction', { name, overload }: { name: string; overload?: string }) =>
+   breadcrumbs.value.schema === props.database.name && breadcrumbs.value[type] === name && (breadcrumbs.value.overload ?? undefined) === overload;
+
 const attachedLabel = computed(() => t(customizations.value.editAttached ? 'database.attachedDatabaseEditable' : 'database.attachedDatabase'));
 
 const loadedSchemas = computed(() => {
@@ -799,7 +802,7 @@ const selectTable = ({ schema, table }: { schema: string; table: TableInfos }) =
 
 type MiscType = 'trigger' | 'triggerFunction' | 'function' | 'routine' | 'scheduler' | 'userType' | 'sequence';
 
-const selectMisc = ({ schema, misc, type }: { schema: string; misc: { name: string }; type: MiscType }) => {
+const selectMisc = ({ schema, misc, type }: { schema: string; misc: { name: string; overload?: string }; type: MiscType }) => {
    const miscTempTabs = {
       userType: 'temp-user-type-props',
       sequence: 'temp-sequence-props',
@@ -813,12 +816,13 @@ const selectMisc = ({ schema, misc, type }: { schema: string; misc: { name: stri
    newTab({
       uid: props.connection.uid,
       elementName: misc.name,
+      overload: misc.overload,
       schema: props.database.name,
       type: miscTempTabs[type],
       elementType: type
    });
 
-   setBreadcrumbs({ schema, [type]: misc.name });
+   setBreadcrumbs({ schema, [type]: misc.name, overload: misc.overload ?? null });
 };
 
 const openDataTab = ({ schema, table }: { schema: string; table: TableInfos }) => {
@@ -832,7 +836,7 @@ const openDataTab = ({ schema, table }: { schema: string; table: TableInfos }) =
    setBreadcrumbs({ schema, [table.type]: table.name });
 };
 
-const openMiscPermanentTab = ({ schema, misc, type }: { schema: string; misc: { name: string }; type: MiscType }) => {
+const openMiscPermanentTab = ({ schema, misc, type }: { schema: string; misc: { name: string; overload?: string }; type: MiscType }) => {
    const miscTabs = {
       userType: 'user-type-props',
       sequence: 'sequence-props',
@@ -846,11 +850,12 @@ const openMiscPermanentTab = ({ schema, misc, type }: { schema: string; misc: { 
    newTab({
       uid: props.connection.uid,
       elementName: misc.name,
+      overload: misc.overload,
       schema: props.database.name,
       type: miscTabs[type],
       elementType: type
    });
-   setBreadcrumbs({ schema, [type]: misc.name });
+   setBreadcrumbs({ schema, [type]: misc.name, overload: misc.overload ?? null });
 };
 
 const showSchemaContext = (event: MouseEvent, schema: string) => {
@@ -889,6 +894,7 @@ const setBreadcrumbs = (payload: Breadcrumb) => {
       userType: null,
       sequence: null,
       view: null,
+      overload: null,
       ...payload
    };
    if ((Object.keys(nextBreadcrumbs) as (keyof Breadcrumb)[]).every(key => breadcrumbs.value[key] === nextBreadcrumbs[key]))
@@ -1059,6 +1065,11 @@ defineExpose({ selectSchema, schemaAccordion });
     flex-shrink: 0;
     margin-left: 0.3rem;
     opacity: 0.6;
+  }
+
+  .routine-overload {
+    color: var(--text-muted);
+    font-weight: 400;
   }
 
   .misc-name {

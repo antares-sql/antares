@@ -411,6 +411,8 @@ export interface FunctionParam {
    length: number | string;
    /** Value used when the argument is omitted, as SQL */
    default?: string;
+   /** Type to write with the value in a call, where only the types tell which routine is run */
+   cast?: string;
    /** Type as it was declared, with what `type` and `length` don't tell: it's written again if they didn't change */
    declared?: { type: string; length: number | string; sql: string };
    notNull?: boolean;
@@ -437,6 +439,13 @@ export interface RoutineInfos {
    isUnreadable?: boolean;
    /** Where more routines can have the same name: the parameters that tell this one from the others */
    signature?: string;
+   /** In the structure, only where others have the same name: the types of the parameters, shown after the name */
+   overload?: string;
+}
+
+/** How a routine just saved is found among the ones with its name */
+export interface SavedRoutine {
+   overload?: string;
 }
 
 export type FunctionInfos = RoutineInfos

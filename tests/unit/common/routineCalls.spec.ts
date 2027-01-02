@@ -54,6 +54,13 @@ describe('buildRoutineArguments', () => {
       expect(buildRoutineArguments('duckdb', params, ['one', '', ''])).toEqual(['\'one\'']);
    });
 
+   it('writes the types, and the values left out, where other routines have the same name', () => {
+      const typed = [{ name: 'a', type: 'TEXT', cast: 'text' }, { name: 'b', type: 'INTEGER', default: '1', cast: 'integer' }];
+      expect(buildRoutineArguments('pg', typed, ['5', '2'])).toEqual(['\'5\'::text', '2::integer']);
+      expect(buildRoutineArguments('pg', typed, ['5'])).toEqual(['\'5\'::text', '(1)::integer']);
+      expect(buildRoutineArguments('pg', typed, [])).toEqual(['NULL::text', '(1)::integer']);
+   });
+
    it('passes the values of a VARIADIC parameter together', () => {
       const variadic = [{ name: 'a', type: 'INTEGER', default: '1' }, { name: 'rest', type: 'INTEGER[]', context: 'VARIADIC' }];
       expect(buildRoutineArguments('pg', variadic, ['5', '{1,2}'])).toEqual(['5', 'VARIADIC \'{1,2}\'']);

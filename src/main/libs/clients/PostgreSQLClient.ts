@@ -22,7 +22,7 @@ import { PostgreSQLDialect } from '../db/engines/postgresql/PostgreSQLDialect';
 import { mapPgSettings, nonFiniteAsText, parseReal, pgErrorHints, PgSettingRow } from '../db/engines/postgresql/PostgreSQLParsers';
 import { PostgreSQLTypes, typeKinds } from '../db/engines/postgresql/PostgreSQLTypes';
 import { databasePrivileges, PostgreSQLUsers, schemaPrivileges } from '../db/engines/postgresql/PostgreSQLUsers';
-import { changedRoutine, PgParameterRow, PgRoutineRow, routineInfos, routineParameters } from '../db/engines/postgresql/routineText';
+import { CAST_TYPE_SQL, changedRoutine, OVERLOAD_SQL, PgParameterRow, PgRoutineRow, routineInfos, routineParameters } from '../db/engines/postgresql/routineText';
 import { BaseClient } from './BaseClient';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -268,6 +268,27 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
       const { rows: routines } = schemaList
          ? await this.raw<antares.QueryResult<RoutineRow>>(`SELECT * FROM information_schema.routines WHERE routine_type IN ('FUNCTION', 'PROCEDURE') AND routine_schema IN (${schemaList})`)
          : { rows: [] as RoutineRow[] };
+      const { rows: overloads } = routines.length
+         ? await this.raw<antares.QueryResult<{ oid: string; overload: string }>>(`
+            SELECT * FROM (SELECT p.oid::text AS oid, ${OVERLOAD_SQL} AS overload FROM pg_catalog.pg_proc p
+               JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname IN (${schemaList}) AND p.prokind <> 'a') routines
+            WHERE overload IS NOT NULL
+         `, { split: false })
+         : { rows: [] as { oid: string; overload: string }[] };
+      const overloadOf = new Map(overloads.map(({ oid, overload }) => [oid, overload]));
+      // The specific name ends with the oid
+      const remapRoutine = (routine: RoutineRow) => {
+         const overload = overloadOf.get(/_(\d+)$/.exec(routine.specific_name)?.[1]);
+         return {
+            name: routine.routine_name,
+            type: routine.routine_type,
+            security: routine.security_type,
+            ...(overload === undefined ? {} : { overload })
+         };
+      };
+      // The server gives them in an order that changes at every save: the ones with the same name stay together
+      const sortRoutines = (elements: RoutineRow[]) => elements.map(remapRoutine)
+         .sort((a, b) => a.name.localeCompare(b.name) || (a.overload ?? '').localeCompare(b.overload ?? ''));
       const functions = routines.filter(routine => routine.routine_type === 'FUNCTION');
       const procedures = routines.filter(routine => routine.routine_type === 'PROCEDURE');
       // User-defined types: enums, domains, ranges and composite types (not the row types of tables), without the ones of extensions
@@ -378,31 +399,13 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
             });
 
             // PROCEDURES
-            const remappedProcedures = procedures.filter(procedure => procedure.routine_schema === db.database).map(procedure => {
-               return {
-                  name: procedure.routine_name,
-                  type: procedure.routine_type,
-                  security: procedure.security_type
-               };
-            });
+            const remappedProcedures = sortRoutines(procedures.filter(procedure => procedure.routine_schema === db.database));
 
             // FUNCTIONS
-            const remappedFunctions = functions.filter(func => func.routine_schema === db.database && func.data_type !== 'trigger').map(func => {
-               return {
-                  name: func.routine_name,
-                  type: func.routine_type,
-                  security: func.security_type
-               };
-            });
+            const remappedFunctions = sortRoutines(functions.filter(func => func.routine_schema === db.database && func.data_type !== 'trigger'));
 
             // TRIGGER FUNCTIONS
-            const remappedTriggerFunctions = functions.filter(func => func.routine_schema === db.database && func.data_type === 'trigger').map(func => {
-               return {
-                  name: func.routine_name,
-                  type: func.routine_type,
-                  security: func.security_type
-               };
-            });
+            const remappedTriggerFunctions = sortRoutines(functions.filter(func => func.routine_schema === db.database && func.data_type === 'trigger'));
 
             // TRIGGERS
             const remappedTriggers = triggersArr.filter(trigger => trigger.Db === db.database).map(trigger => {
@@ -1264,12 +1267,12 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
       return await this.raw(this._ddl.disableTrigger(params), { split: false });
    }
 
-   async getRoutineInformations ({ schema, routine }: { schema: string; routine: string }) {
-      return await this._routineInformations('p', schema, routine);
+   async getRoutineInformations ({ schema, routine, overload }: { schema: string; routine: string; overload?: string }) {
+      return await this._routineInformations('p', schema, routine, overload);
    }
 
-   /** Procedures ('p') and functions ('f'). With a signature it's the one of the routines with this name that has those parameters */
-   private async _readRoutine (kind: 'f' | 'p', schema: string, name: string, signature?: string) {
+   /** Procedures ('p') and functions ('f'). The signature, or the overload of the structure, tells which one of the routines with this name */
+   private async _readRoutine (kind: 'f' | 'p', schema: string, name: string, { signature, overload }: { signature?: string; overload?: string } = {}) {
       const { rows: [routine] } = await this.raw<antares.QueryResult<PgRoutineRow>>(`
          SELECT p.oid::text AS oid, pg_get_functiondef(p.oid) AS definition, quote_ident(n.nspname) || '.' || quote_ident(p.proname) AS qualified, pg_get_function_arguments(p.oid) AS arguments,
             pg_get_function_identity_arguments(p.oid) AS signature, pg_get_function_result(p.oid) AS result,
@@ -1279,13 +1282,14 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
          JOIN pg_catalog.pg_type t ON t.oid = p.prorettype
          WHERE p.prokind IN (${kind === 'p' ? '\'p\'' : '\'f\', \'w\''}) AND p.proname = ${this._str(name)} AND n.nspname = ${this._str(schema)}
             ${signature === undefined ? '' : `AND pg_get_function_identity_arguments(p.oid) = ${this._str(signature)}`}
+            ${overload === undefined ? '' : `AND ${OVERLOAD_SQL} = ${this._str(overload)}`}
          ORDER BY p.oid LIMIT 1
       `, { schema });
       if (!routine) return null;
 
       const { rows: parameters } = await this.raw<antares.QueryResult<PgParameterRow>>(`
          SELECT a.name AS parameter_name, COALESCE(a.mode, 'i') AS parameter_mode, format_type(a.type, NULL) AS data_type, t.typnamespace = 'pg_catalog'::regnamespace AS is_builtin_type,
-            pg_get_function_arg_default(p.oid, a.position::int) AS parameter_default
+            pg_get_function_arg_default(p.oid, a.position::int) AS parameter_default, ${CAST_TYPE_SQL} AS cast_type
          FROM pg_catalog.pg_proc p
          CROSS JOIN LATERAL unnest(COALESCE(p.proallargtypes, p.proargtypes::oid[]), p.proargmodes, p.proargnames) WITH ORDINALITY AS a(type, mode, name, position)
          JOIN pg_catalog.pg_type t ON t.oid = a.type
@@ -1295,8 +1299,41 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
       return { routine, parameters: routineParameters(parameters) };
    }
 
-   private async _routineInformations (kind: 'f' | 'p', schema: string, name: string) {
-      const found = await this._readRoutine(kind, schema, name);
+   private _missingRoutine (name: string) {
+      return new Error(`"${name}" doesn't exist anymore, or its parameters are changed`);
+   }
+
+   /** Routines with a name, the overload is null for a single one */
+   private async _overloads (kind: 'f' | 'p', schema: string, name: string) {
+      const { rows } = await this.raw<antares.QueryResult<{ oid: string; overload: string | null }>>(`
+         SELECT p.oid::text AS oid, ${OVERLOAD_SQL} AS overload FROM pg_catalog.pg_proc p
+         JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+         WHERE n.nspname = ${this._str(schema)} AND p.proname = ${this._str(name)} AND p.prokind IN (${kind === 'p' ? '\'p\'' : '\'f\', \'w\''})
+      `, { split: false });
+      return rows;
+   }
+
+   /** Saves a routine and tells which one it is among the ones with its name: the one with `oid`, or the one that wasn't there */
+   private async _saveRoutine (kind: 'f' | 'p', { schema, name }: { schema: string; name: string }, save: () => Promise<unknown>, oid?: string): Promise<antares.SavedRoutine> {
+      const before = new Set((await this._overloads(kind, schema, name)).map(routine => routine.oid));
+      await save();
+      const after = await this._overloads(kind, schema, name);
+      const saved = after.find(routine => routine.oid === oid) ?? after.find(routine => !before.has(routine.oid));
+      return { overload: saved?.overload ?? undefined };
+   }
+
+   /** Always with its parameters: the old servers don't tell a function from a procedure by the name alone */
+   private async _dropRoutine (kind: 'f' | 'p', schema: string, name: string, overload?: string) {
+      if (overload === undefined && (await this._overloads(kind, schema, name)).length > 1)
+         throw new Error(`There is more than one "${name}": refresh the structure to choose which one to delete`);
+      const found = await this._readRoutine(kind, schema, name, { overload });
+      if (!found) throw this._missingRoutine(name);
+      return await this.raw(this._ddl.dropRoutine(kind, found.routine), { schema, split: false });
+   }
+
+   private async _routineInformations (kind: 'f' | 'p', schema: string, name: string, overload?: string) {
+      const found = await this._readRoutine(kind, schema, name, { overload });
+      if (!found && overload !== undefined) throw this._missingRoutine(name);
       if (!found) {
          return {
             definer: null as null,
@@ -1323,8 +1360,8 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
    /** Changes only the edited parts. It's one text, that the server runs as a transaction: if it's refused, all stays as it was */
    private async _alterRoutine (kind: 'f' | 'p', routine: antares.AlterRoutineParams | antares.AlterFunctionParams) {
       const { schema, name, oldName = name } = routine;
-      const found = await this._readRoutine(kind, schema, oldName, routine.signature);
-      if (!found) throw new Error(`"${oldName}" doesn't exist anymore, or its parameters are changed`);
+      const found = await this._readRoutine(kind, schema, oldName, { signature: routine.signature });
+      if (!found) throw this._missingRoutine(oldName);
 
       const change = changedRoutine(found.routine, found.parameters, routine, name => this._id(name));
       const { rows: [details] } = change.isReplaced
@@ -1336,11 +1373,12 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
                   FROM aclexplode(p.proacl) a) AS grants
             FROM pg_catalog.pg_proc p WHERE p.oid = ${found.routine.oid}
          `, { schema });
-      await this.raw(this._ddl.alterRoutine({ kind, routine, original: found.routine, change, details }), { schema, split: false });
+      const sql = this._ddl.alterRoutine({ kind, routine, original: found.routine, change, details });
+      return await this._saveRoutine(kind, { schema, name }, () => this.raw(sql, { schema, split: false }), found.routine.oid);
    }
 
-   async dropRoutine (params: { schema: string; routine: string }) {
-      return await this.raw(this._ddl.dropRoutine(params));
+   async dropRoutine (params: { schema: string; routine: string; overload?: string }) {
+      return await this._dropRoutine('p', params.schema, params.routine, params.overload);
    }
 
    async alterRoutine ({ routine }: {routine: antares.AlterRoutineParams}) {
@@ -1350,15 +1388,15 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
    async createRoutine (routine: antares.CreateRoutineParams) {
       if (routine.schema !== 'public')
          await this.use(routine.schema);
-      return await this.raw(this._ddl.createRoutine(routine), { split: false });
+      return await this._saveRoutine('p', routine, () => this.raw(this._ddl.createRoutine(routine), { split: false }));
    }
 
-   async getFunctionInformations ({ schema, func }: { schema: string; func: string }) {
-      return await this._routineInformations('f', schema, func);
+   async getFunctionInformations ({ schema, func, overload }: { schema: string; func: string; overload?: string }) {
+      return await this._routineInformations('f', schema, func, overload);
    }
 
-   async dropFunction (params: { schema: string; func: string }) {
-      return await this.raw(this._ddl.dropFunction(params));
+   async dropFunction (params: { schema: string; func: string; overload?: string }) {
+      return await this._dropRoutine('f', params.schema, params.func, params.overload);
    }
 
    /**
@@ -1374,7 +1412,7 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
    async createFunction (func: antares.CreateFunctionParams) {
       if (func.schema !== 'public')
          await this.use(func.schema);
-      return await this.raw(this._ddl.createFunction(func), { split: false });
+      return await this._saveRoutine('f', func, () => this.raw(this._ddl.createFunction(func), { split: false }));
    }
 
    async alterTriggerFunction ({ func }: { func: antares.AlterFunctionParams}) {
@@ -1384,7 +1422,7 @@ export class PostgreSQLClient extends BaseClient implements DatabaseClient, Sche
    async createTriggerFunction (func: antares.CreateFunctionParams) {
       if (func.schema !== 'public')
          await this.use(func.schema);
-      return await this.raw(this._ddl.createTriggerFunction(func), { split: false });
+      return await this._saveRoutine('f', func, () => this.raw(this._ddl.createTriggerFunction(func), { split: false }));
    }
 
    async getVariables () {

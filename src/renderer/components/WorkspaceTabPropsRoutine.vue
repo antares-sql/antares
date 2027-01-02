@@ -198,7 +198,7 @@
 </template>
 
 <script setup lang="ts">
-import { AlterRoutineParams, FunctionParam, RoutineInfos } from 'common/interfaces/antares';
+import { AlterRoutineParams, FunctionParam, RoutineInfos, SavedRoutine } from 'common/interfaces/antares';
 import { buildProcedureCall } from 'common/libs/routineCalls';
 import { uidGen } from 'common/libs/uidGen';
 import { ipcRenderer } from 'electron';
@@ -219,6 +219,7 @@ import { useFillHeight } from '@/composables/useFillHeight';
 import Routines from '@/ipc-api/Routines';
 import { EditorApi } from '@/libs/editorApi';
 import { isCurrentTabLoad, isTabChanged } from '@/libs/tabGroups';
+import { routineName } from '@/libs/tabLabel';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
@@ -228,6 +229,8 @@ const props = defineProps({
    tabUid: String,
    connection: Object,
    routine: String,
+   /** Types of the parameters, if others have the same name */
+   overload: String,
    /** The tab is shown (its group shows it and the workspace is selected) */
    isVisible: Boolean,
    /** The tab is the one in use: it gets shortcuts, saving and breadcrumbs */
@@ -261,6 +264,9 @@ const sqlProxy = ref('');
 const editorHeight = ref(300);
 let loadRequestId = 0;
 
+/** Which one is shown: it changes also among the ones with the same name */
+const shownRoutine = computed(() => routineName(props.routine, props.overload));
+
 const workspace = computed(() => {
    return getWorkspace(props.connection.uid);
 });
@@ -289,20 +295,21 @@ const getRoutineData = async () => {
    hasLoaded.value = false;
    localRoutine.value = { name: '', sql: '', definer: null };
    isLoading.value = true;
-   lastRoutine.value = props.routine;
+   lastRoutine.value = shownRoutine.value;
 
    const params = {
       uid: props.connection.uid,
       schema: props.schema,
-      routine: props.routine
+      routine: props.routine,
+      overload: props.overload
    };
    const isCurrentRequest = () => isCurrentTabLoad(
       requestId,
       loadRequestId,
       params.schema,
       props.schema,
-      params.routine,
-      props.routine
+      routineName(params.routine, params.overload),
+      shownRoutine.value
    );
 
    try {
@@ -353,16 +360,21 @@ const saveChanges = async () => {
 
          await refreshStructure(props.connection.uid);
 
-         if (oldName !== localRoutine.value.name) {
+         const overload = (response as SavedRoutine).overload;
+
+         // With other parameters, or another name, it's found in another way: the tab reads it again
+         if (oldName !== localRoutine.value.name || overload !== props.overload) {
             renameTabs({
                uid: props.connection.uid,
                schema: props.schema,
                elementName: oldName,
                elementNewName: localRoutine.value.name,
-               elementType: 'procedure'
+               elementType: 'routine',
+               overload: props.overload,
+               newOverload: overload
             });
 
-            changeBreadcrumbs({ schema: props.schema, routine: localRoutine.value.name });
+            changeBreadcrumbs({ schema: props.schema, routine: localRoutine.value.name, overload });
          }
          else
             getRoutineData();
@@ -432,20 +444,20 @@ watch(() => props.schema, async () => {
    if (props.isVisible) {
       await getRoutineData();
       queryEditor.value.setValue(localRoutine.value.sql);
-      lastRoutine.value = props.routine;
+      lastRoutine.value = shownRoutine.value;
    }
 });
 
-watch(() => props.routine, async () => {
+watch(shownRoutine, async () => {
    if (props.isVisible) {
       await getRoutineData();
       queryEditor.value.setValue(localRoutine.value.sql);
-      lastRoutine.value = props.routine;
+      lastRoutine.value = shownRoutine.value;
    }
 });
 
 watch(() => props.isActive, (val) => {
-   if (val) changeBreadcrumbs({ schema: props.schema, routine: props.routine });
+   if (val) changeBreadcrumbs({ schema: props.schema, routine: props.routine, overload: props.overload });
 });
 
 watch(() => props.isVisible, async (val) => {
@@ -454,7 +466,7 @@ watch(() => props.isVisible, async (val) => {
          resizeQueryEditor();
       }, 200);
 
-      if (lastRoutine.value !== props.routine)
+      if (lastRoutine.value !== shownRoutine.value)
          getRoutineData();
    }
 });

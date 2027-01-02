@@ -73,6 +73,8 @@ export interface WorkspaceTab {
    schema?: string;
    elementName?: string;
    elementNewName?: string;
+   /** Types of the parameters, for a routine with the name of others */
+   overload?: string;
    elementType?: string;
    isChanged?: boolean;
    content?: string;
@@ -120,6 +122,8 @@ export interface Breadcrumb {
    sequence?: string;
    view?: string;
    materializedView?: string;
+   /** With `function`, `triggerFunction` or `routine`: which one of those with its name */
+   overload?: string;
 }
 
 export interface Workspace {
@@ -802,7 +806,8 @@ export const useWorkspacesStore = defineStore('workspaces', {
             scheduler: null,
             view: null,
             materializedView: null,
-            query: null
+            query: null,
+            overload: null
          };
 
          this.workspaces = (this.workspaces as Workspace[]).map(workspace => workspace.uid === this.getSelected
@@ -857,7 +862,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
             }
             : workspace);
       },
-      _addTab ({ uid, tab, content, type, autorun, schema, database, elementName, elementType, filePath, chart }: WorkspaceTab) {
+      _addTab ({ uid, tab, content, type, autorun, schema, database, elementName, elementType, overload, filePath, chart }: WorkspaceTab) {
          if (type === 'query')
             tabIndex[uid] = tabIndex[uid] ? ++tabIndex[uid] : 1;
 
@@ -870,6 +875,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
             schema,
             elementName,
             elementType,
+            ...(overload === undefined ? {} : { overload }),
             content: content || '',
             autorun: !!autorun,
             filePath: filePath || '',
@@ -893,7 +899,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
 
          persistentStore.set(uid, (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid).tabs);
       },
-      _replaceTab ({ uid, tab: tUid, type, database, schema, content, elementName, elementType, filePath, chart }: WorkspaceTab) {
+      _replaceTab ({ uid, tab: tUid, type, database, schema, content, elementName, elementType, overload, filePath, chart }: WorkspaceTab) {
          this.workspaces = (this.workspaces as Workspace[]).map(workspace => {
             if (workspace.uid === uid) {
                return {
@@ -911,6 +917,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
                            content,
                            elementName,
                            elementType,
+                           overload,
                            filePath,
                            // `undefined` is not saved: a null chart leaves the stored tab without one
                            ...(chart !== undefined ? { chart: chart ?? undefined, resultView: chart ? 'chart' as const : 'grid' as const } : {})
@@ -927,7 +934,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
 
          persistentStore.set(uid, (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid).tabs);
       },
-      newTab ({ uid, content, type, autorun, schema, elementName, elementType, filePath, chart }: WorkspaceTab) {
+      newTab ({ uid, content, type, autorun, schema, elementName, elementType, overload, filePath, chart }: WorkspaceTab) {
          let tabUid;
          const workspaceTabs = (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid);
 
@@ -969,6 +976,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
                      tab.schema === schema &&
                      tab.elementName === elementName &&
                      tab.elementType === elementType &&
+                     tab.overload === overload &&
                      tab.database === workspaceTabs.database &&
                      [type, type.replace('temp-', '')].includes(tab.type))
                   : false;
@@ -997,6 +1005,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
                               schema: tab.schema,
                               elementName: tab.elementName,
                               elementType: tab.elementType,
+                              overload: tab.overload,
                               filePath: tab.filePath
                            });
 
@@ -1011,6 +1020,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
                               schema,
                               elementName,
                               elementType,
+                              overload,
                               filePath
                            });
                         }
@@ -1022,6 +1032,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
                               schema,
                               elementName,
                               elementType,
+                              overload,
                               filePath
                            });
                            tabUid = tab.uid;
@@ -1040,6 +1051,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
                         schema,
                         elementName,
                         elementType,
+                        overload,
                         filePath
                      });
                   }
@@ -1064,6 +1076,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
                      tab.schema === schema &&
                      tab.elementName === elementName &&
                      tab.elementType === elementType &&
+                     tab.overload === overload &&
                      tab.database === workspaceTabs.database &&
                      [`temp-${type}`, type].includes(tab.type))
                   : false;
@@ -1076,6 +1089,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
                      schema,
                      elementName,
                      elementType,
+                     overload,
                      filePath
                   });
                   tabUid = existentTab.uid;
@@ -1091,6 +1105,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
                      schema,
                      elementName,
                      elementType,
+                     overload,
                      filePath
                   });
                }
@@ -1213,33 +1228,22 @@ export const useWorkspacesStore = defineStore('workspaces', {
                : closed);
          }
       },
-      renameTabs ({ uid, schema, elementName, elementNewName }: WorkspaceTab) {
-         if (this.closedTabs[uid]) {
-            this.closedTabs[uid] = (this.closedTabs[uid] as WorkspaceTab[]).map(tab =>
-               tab.type !== 'query' && tab.elementName === elementName && tab.schema === schema
-                  ? { ...tab, elementName: elementNewName }
-                  : tab);
-         }
+      /** `overload` is the one of the old name, `newOverload` of the new one: only the tabs of that routine change */
+      renameTabs ({ uid, schema, elementName, elementNewName, elementType, overload, newOverload }: WorkspaceTab & { newOverload?: string }) {
+         if (elementType === 'procedure') elementType = 'routine';
+         // A table, a procedure and a function can have the same name
+         const isRoutine = ['routine', 'function', 'triggerFunction'].includes(elementType);
+         const renamed = (tab: WorkspaceTab): WorkspaceTab =>
+            tab.type !== 'query' && tab.elementName === elementName && tab.schema === schema && (!isRoutine || (tab.elementType === elementType && tab.overload === overload))
+               ? { ...tab, elementName: elementNewName, overload: newOverload }
+               : tab;
 
-         this.workspaces = (this.workspaces as Workspace[]).map(workspace => {
-            if (workspace.uid === uid) {
-               return {
-                  ...workspace,
-                  tabs: workspace.tabs.map(tab => {
-                     if (tab.elementName === elementName && tab.schema === schema) {
-                        return {
-                           ...tab,
-                           elementName: elementNewName
-                        };
-                     }
+         if (this.closedTabs[uid])
+            this.closedTabs[uid] = (this.closedTabs[uid] as WorkspaceTab[]).map(renamed);
 
-                     return tab;
-                  })
-               };
-            }
-            else
-               return workspace;
-         });
+         this.workspaces = (this.workspaces as Workspace[]).map(workspace => workspace.uid === uid
+            ? { ...workspace, tabs: workspace.tabs.map(renamed) }
+            : workspace);
 
          persistentStore.set(uid, (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid).tabs);
       },
@@ -1285,7 +1289,7 @@ export const useWorkspacesStore = defineStore('workspaces', {
          persistentStore.set(uid, (this.workspaces as Workspace[]).find(workspace => workspace.uid === uid).tabs);
          this.checkSelectedTabExists(uid, closedGroup);
       },
-      removeTabs ({ uid, schema, elementName, elementType }: WorkspaceTab) { // Multiple tabs based on schema and element name
+      removeTabs ({ uid, schema, elementName, elementType, overload }: WorkspaceTab) { // Multiple tabs based on schema and element name
          if (elementType === 'procedure') elementType = 'routine'; // TODO: pass directly "routine"
 
          // The element is gone: its closed tabs too
@@ -1293,7 +1297,8 @@ export const useWorkspacesStore = defineStore('workspaces', {
             this.closedTabs[uid] = (this.closedTabs[uid] as WorkspaceTab[]).filter(tab =>
                tab.schema !== schema ||
                tab.elementName !== elementName ||
-               tab.elementType !== elementType);
+               tab.elementType !== elementType ||
+               tab.overload !== overload);
          }
 
          this.workspaces = (this.workspaces as Workspace[]).map(workspace => {
@@ -1303,7 +1308,8 @@ export const useWorkspacesStore = defineStore('workspaces', {
                   tabs: normalizeGroups(workspace.tabs.filter(tab =>
                      tab.schema !== schema ||
                      tab.elementName !== elementName ||
-                     tab.elementType !== elementType
+                     tab.elementType !== elementType ||
+                     tab.overload !== overload
                   ))
                };
             }

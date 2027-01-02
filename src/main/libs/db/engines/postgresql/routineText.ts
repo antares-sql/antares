@@ -31,8 +31,25 @@ export interface PgParameterRow {
    data_type: string;
    is_builtin_type: boolean;
    parameter_default: string | null;
+   /** Only where others have the name of the routine: the type with its schema */
+   cast_type: string | null;
 }
 /* eslint-enable camelcase */
+
+/** Type with its schema if it's not one of the server: the same text with any search_path */
+const typeSql = (oid: string) => `(SELECT CASE WHEN COALESCE(e.typnamespace, t.typnamespace) = 'pg_catalog'::regnamespace THEN format_type(t.oid, NULL)
+   ELSE quote_ident(n.nspname) || '.' || quote_ident(COALESCE(e.typname, t.typname)) || CASE WHEN e.oid IS NULL THEN '' ELSE '[]' END END
+   FROM pg_catalog.pg_type t
+   LEFT JOIN pg_catalog.pg_type e ON e.oid = t.typelem AND t.typtype = 'b' AND t.typlen = -1
+   JOIN pg_catalog.pg_namespace n ON n.oid = COALESCE(e.typnamespace, t.typnamespace)
+   WHERE t.oid = ${oid})`;
+
+/** Types of the parameters of a routine `p`, null if no other one has its name. An aggregate has one too, for the server */
+export const OVERLOAD_SQL = `CASE WHEN EXISTS (SELECT 1 FROM pg_catalog.pg_proc o
+      WHERE o.pronamespace = p.pronamespace AND o.proname = p.proname AND o.oid <> p.oid AND (o.prokind = 'p') = (p.prokind = 'p'))
+   THEN COALESCE((SELECT string_agg(${typeSql('a.type')}, ', ' ORDER BY a.position) FROM unnest(p.proargtypes::oid[]) WITH ORDINALITY AS a(type, position)), '') END`;
+
+export const CAST_TYPE_SQL = `CASE WHEN ${OVERLOAD_SQL} IS NOT NULL THEN ${typeSql('a.type')} END`;
 
 const CONTEXTS = { i: 'IN', o: 'OUT', b: 'INOUT', v: 'VARIADIC' };
 
@@ -47,7 +64,8 @@ export const routineParameters = (rows: PgParameterRow[]): FunctionParam[] => ro
       type: shownType(row.data_type, row.is_builtin_type),
       length: '',
       context: CONTEXTS[row.parameter_mode as keyof typeof CONTEXTS],
-      default: row.parameter_default ?? undefined
+      default: row.parameter_default ?? undefined,
+      ...(row.cast_type ? { cast: row.cast_type } : {})
    } as FunctionParam));
 
 interface RoutineText {

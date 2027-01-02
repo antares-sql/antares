@@ -4,11 +4,11 @@ import { ipcRenderer } from 'electron';
 import { unproxify } from '../libs/unproxify';
 
 export default class {
-   static getFunctionInformations (params: { uid: string; schema: string; func: string}): Promise<IpcResponse> {
+   static getFunctionInformations (params: { uid: string; schema: string; func: string; overload?: string }): Promise<IpcResponse> {
       return ipcRenderer.invoke('get-function-informations', unproxify(params));
    }
 
-   static dropFunction (params: { uid: string; schema: string; func: string}): Promise<IpcResponse> {
+   static dropFunction (params: { uid: string; schema: string; func: string; overload?: string }): Promise<IpcResponse> {
       return ipcRenderer.invoke('drop-function', unproxify(params));
    }
 

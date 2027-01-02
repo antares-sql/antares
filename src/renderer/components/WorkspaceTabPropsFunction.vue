@@ -231,7 +231,7 @@
 </template>
 
 <script setup lang="ts">
-import { AlterFunctionParams, FunctionInfos, FunctionParam } from 'common/interfaces/antares';
+import { AlterFunctionParams, FunctionInfos, FunctionParam, SavedRoutine } from 'common/interfaces/antares';
 import { buildFunctionCall } from 'common/libs/routineCalls';
 import { uidGen } from 'common/libs/uidGen';
 import { ipcRenderer } from 'electron';
@@ -254,6 +254,7 @@ import { EditorApi } from '@/libs/editorApi';
 import { functionTermKey } from '@/libs/functionTerm';
 import { withUsedTypes } from '@/libs/selectValues';
 import { isCurrentTabLoad, isTabChanged } from '@/libs/tabGroups';
+import { routineName } from '@/libs/tabLabel';
 import { useNotificationsStore } from '@/stores/notifications';
 import { useWorkspacesStore } from '@/stores/workspaces';
 
@@ -263,6 +264,8 @@ const props = defineProps({
    tabUid: String,
    connection: Object,
    function: String,
+   /** Types of the parameters, if others have the same name */
+   overload: String,
    /** The tab is shown (its group shows it and the workspace is selected) */
    isVisible: Boolean,
    /** The tab is the one in use: it gets shortcuts, saving and breadcrumbs */
@@ -295,6 +298,9 @@ const lastFunction = ref(null);
 const sqlProxy = ref('');
 const editorHeight = ref(300);
 let loadRequestId = 0;
+
+/** Which one is shown: it changes also among the ones with the same name */
+const shownRoutine = computed(() => routineName(props.function, props.overload));
 
 const workspace = computed(() => {
    return getWorkspace(props.connection.uid);
@@ -331,20 +337,21 @@ const getFunctionData = async () => {
    hasLoaded.value = false;
    isLoading.value = true;
    localFunction.value = { name: '', sql: '', definer: null };
-   lastFunction.value = props.function;
+   lastFunction.value = shownRoutine.value;
 
    const params = {
       uid: props.connection.uid,
       schema: props.schema,
-      func: props.function
+      func: props.function,
+      overload: props.overload
    };
    const isCurrentRequest = () => isCurrentTabLoad(
       requestId,
       loadRequestId,
       params.schema,
       props.schema,
-      params.func,
-      props.function
+      routineName(params.func, params.overload),
+      shownRoutine.value
    );
 
    try {
@@ -397,16 +404,21 @@ const saveChanges = async () => {
 
          await refreshStructure(props.connection.uid);
 
-         if (oldName !== localFunction.value.name) {
+         const overload = (response as SavedRoutine).overload;
+
+         // With other parameters, or another name, it's found in another way: the tab reads it again
+         if (oldName !== localFunction.value.name || overload !== props.overload) {
             renameTabs({
                uid: props.connection.uid,
                schema: props.schema,
                elementName: oldName,
                elementNewName: localFunction.value.name,
-               elementType: 'function'
+               elementType: 'function',
+               overload: props.overload,
+               newOverload: overload
             });
 
-            changeBreadcrumbs({ schema: props.schema, function: localFunction.value.name });
+            changeBreadcrumbs({ schema: props.schema, function: localFunction.value.name, overload });
          }
          else
             getFunctionData();
@@ -476,20 +488,20 @@ watch(() => props.schema, async () => {
    if (props.isVisible) {
       await getFunctionData();
       queryEditor.value.setValue(localFunction.value.sql);
-      lastFunction.value = props.function;
+      lastFunction.value = shownRoutine.value;
    }
 });
 
-watch(() => props.function, async () => {
+watch(shownRoutine, async () => {
    if (props.isVisible) {
       await getFunctionData();
       queryEditor.value.setValue(localFunction.value.sql);
-      lastFunction.value = props.function;
+      lastFunction.value = shownRoutine.value;
    }
 });
 
 watch(() => props.isActive, (val) => {
-   if (val) changeBreadcrumbs({ schema: props.schema, function: props.function });
+   if (val) changeBreadcrumbs({ schema: props.schema, function: props.function, overload: props.overload });
 });
 
 watch(() => props.isVisible, async (val) => {
@@ -498,7 +510,7 @@ watch(() => props.isVisible, async (val) => {
          resizeQueryEditor();
       }, 200);
 
-      if (lastFunction.value !== props.function) {
+      if (lastFunction.value !== shownRoutine.value) {
          await getFunctionData();
          queryEditor.value.setValue(localFunction.value.sql);
       }

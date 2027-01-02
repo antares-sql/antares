@@ -17,6 +17,7 @@ interface LabelledTab {
    type?: string;
    elementType?: string;
    elementName?: string;
+   overload?: string;
    schema?: string;
    content?: string;
    filePath?: string;
@@ -57,6 +58,9 @@ export const hintOfTable = ({ temporary, externalFile }: { temporary?: string; e
 
 /** Icon of a database element: the actions on it add their badge (`+plus` new, `+pencil` edit, `+minus` delete) */
 export const iconOfElement = (elementType?: string) => elementIcons[normalizeType(elementType)] ?? 'table';
+
+/** Name of a routine, with the types of its parameters if others have the same one */
+export const routineName = (name: string, overload?: string) => overload === undefined ? name : `${name}(${overload})`;
 
 const cleanName = (name = '') => name.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME);
 
@@ -99,7 +103,7 @@ export const tabLabel = (tab: LabelledTab): TabLabel => {
    const isData = ['data', 'temp-data'].includes(type);
    return {
       icon: isData ? icon : `${icon}+pencil`,
-      name: cleanName(tab.elementName),
+      name: cleanName(routineName(tab.elementName, tab.overload)),
       isTemp,
       prefixKey: isData ? 'general.data' : 'general.edit',
       typeKey

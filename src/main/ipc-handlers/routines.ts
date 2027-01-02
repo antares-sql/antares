@@ -2,6 +2,7 @@ import { ipcMain } from 'electron';
 
 import { DatabaseClient, requireCapability } from '../libs/db/core/contracts';
 import { createHandle, IpcMainLike } from './handle';
+import { savedRoutine } from './savedRoutine';
 
 export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = ipcMain) => {
    const handle = createHandle(ipc);
@@ -15,10 +16,10 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
    });
 
    handle('alter-routine', async (params) => {
-      await requireCapability(connections[params.uid], 'routines').alterRoutine(params);
+      return savedRoutine(await requireCapability(connections[params.uid], 'routines').alterRoutine(params));
    });
 
    handle('create-routine', async (params) => {
-      await requireCapability(connections[params.uid], 'routines').createRoutine(params);
+      return savedRoutine(await requireCapability(connections[params.uid], 'routines').createRoutine(params));
    });
 };

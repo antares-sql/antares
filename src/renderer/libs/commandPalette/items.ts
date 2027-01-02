@@ -8,7 +8,7 @@ import { FUNCTION_EVENTS, FunctionEvent, shortcutEvents, ShortcutRecord } from '
 import { functionTermKey } from '@/libs/functionTerm';
 import { noteTitle } from '@/libs/notes';
 import { SETTINGS_TABS } from '@/libs/settingsTabs';
-import { iconOfTable } from '@/libs/tabLabel';
+import { iconOfTable, routineName } from '@/libs/tabLabel';
 import type { ConnectionNote } from '@/stores/scratchpad';
 
 export type PaletteGroup = 'commands' | 'connections' | 'tabs' | 'tables' | 'queries' | 'settings' | 'scratchpad';
@@ -43,6 +43,7 @@ export interface PaletteTab {
    type: string;
    index?: number;
    elementName?: string;
+   overload?: string;
    schema?: string;
    content?: string;
    aiTitle?: string;
@@ -219,7 +220,7 @@ export const tabLabel = (tab: PaletteTab): string => {
       const name = tab.aiTitle || tab.elementName || firstLine(tab.content) || 'Query';
       return tab.filePath || tab.aiTitle ? name : `${name} #${tab.index}`;
    }
-   return tab.elementName || tab.type;
+   return routineName(tab.elementName, tab.overload) || tab.type;
 };
 
 const commandItems = (ctx: PaletteContext): PaletteItem[] => {

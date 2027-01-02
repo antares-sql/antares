@@ -308,6 +308,7 @@
                   :is-visible="isTabVisible(tab)"
                   :is-active="isTabActive(tab)"
                   :function="tab.elementName"
+                  :overload="tab.overload"
                   :schema="tab.schema"
                />
                <WorkspaceTabNewRoutine
@@ -327,6 +328,7 @@
                   :is-visible="isTabVisible(tab)"
                   :is-active="isTabActive(tab)"
                   :routine="tab.elementName"
+                  :overload="tab.overload"
                   :schema="tab.schema"
                />
                <WorkspaceTabNewFunction
@@ -346,6 +348,7 @@
                   :is-visible="isTabVisible(tab)"
                   :is-active="isTabActive(tab)"
                   :function="tab.elementName"
+                  :overload="tab.overload"
                   :schema="tab.schema"
                />
                <WorkspaceTabNewScheduler
@@ -860,6 +863,7 @@ const openAsPermanentTab = (tab: WorkspaceTab) => {
       uid: props.connection.uid,
       schema: tab.schema,
       elementName: tab.elementName,
+      overload: tab.overload,
       type: permanentTabs[tab.elementType],
       elementType: tab.elementType
    });

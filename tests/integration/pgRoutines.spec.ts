@@ -213,6 +213,88 @@ for (const engine of getTestEngines().filter(({ name }) => name === 'pg')) {
          expect(await rows(sql)).toEqual([{ mixedCase: '7' }]);
       });
 
+      describe('with the same name', () => {
+         const INT = { schema: SCHEMA, func: 'over', overload: 'integer' };
+         const TEXT = { schema: SCHEMA, func: 'over', overload: 'text, text' };
+         /** What the explorer shows */
+         const listed = async (kind: 'functions' | 'procedures', name: string) => {
+            const structure = await place.client.getStructure(new Set([SCHEMA]));
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const elements: any[] = structure.find((schema: any) => schema.name === SCHEMA)[kind];
+            return elements.filter(element => element.name === name).map(({ overload }) => overload);
+         };
+         // eslint-disable-next-line @typescript-eslint/no-explicit-any
+         const info = (params: typeof INT) => place.client.getFunctionInformations(params) as Promise<any>;
+
+         it('each one is told by its types, and only where it\'s needed', async () => {
+            expect(await listed('functions', 'over')).toEqual(['integer', 'text, text']);
+            expect(await listed('functions', 'used')).toEqual([undefined]);
+            expect(await listed('procedures', 'over')).toEqual([undefined]);
+            await rows(`CREATE FUNCTION ${S}.used() RETURNS integer LANGUAGE sql AS 'SELECT 1'`);
+            await rows(`CREATE FUNCTION ${S}.used(a ${S}."Code"[], b "char", OUT c integer, VARIADIC d text[]) LANGUAGE sql AS 'SELECT 1'`);
+            expect(await listed('functions', 'used')).toEqual(['', `"${SCHEMA}"."Code"[], "char", text[]`, 'integer']);
+            for (const overload of await listed('functions', 'used'))
+               expect((await info({ schema: SCHEMA, func: 'used', overload })).sql).toContain('SELECT');
+         });
+
+         it('each one is read, saved and dropped alone', async () => {
+            const [int, text, procedure] = await stored('over');
+            expect((await info(INT)).sql).toContain('SELECT 1');
+            const infos = await info(TEXT);
+            expect(infos.sql).toContain('\'2\'');
+            await place.client.alterFunction({ func: { ...infos, sql: '$function$ SELECT \'9\' $function$', schema: SCHEMA, oldName: 'over' } });
+            expect(await stored('over')).toEqual([int, { ...text, definition: expect.stringContaining('\'9\'') }, procedure]);
+            await expect(place.client.dropFunction({ schema: SCHEMA, func: 'over' })).rejects.toThrow('more than one');
+            await place.client.dropFunction(TEXT);
+            expect(await stored('over')).toEqual([int, procedure]);
+            await expect(info(TEXT)).rejects.toThrow('over');
+            await expect(place.client.dropFunction(TEXT)).rejects.toThrow('over');
+            await place.client.dropFunction({ schema: SCHEMA, func: 'over' });
+            expect(await stored('over')).toEqual([procedure]);
+         });
+
+         it('procedures too', async () => {
+            await rows(`CREATE PROCEDURE ${S}.over(INOUT k text) LANGUAGE sql AS 'SELECT ''4'''`);
+            expect(await listed('procedures', 'over')).toEqual(['boolean', 'text']);
+            expect((await place.client.getRoutineInformations({ schema: SCHEMA, routine: 'over', overload: 'text' })).sql).toContain('4');
+            await place.client.dropRoutine({ schema: SCHEMA, routine: 'over', overload: 'text' });
+            expect(await listed('procedures', 'over')).toEqual([undefined]);
+         });
+
+         it('a change tells how the saved one is found', async () => {
+            const edited = async (params: typeof INT, changes: object) =>
+               await place.client.alterFunction({ func: { ...await info(params), schema: SCHEMA, oldName: params.func, ...changes } });
+            const { parameters } = await info(INT);
+            expect(await edited(INT, { sql: '$$ SELECT 5 $$' })).toEqual({ overload: 'integer' });
+            expect(await edited(INT, { parameters: [{ ...parameters[0], type: 'BIGINT' }] })).toEqual({ overload: 'bigint' });
+            expect(await edited({ ...INT, overload: 'bigint' }, { name: 'alone' })).toEqual({ overload: undefined });
+            // The name of another one
+            expect(await edited({ ...INT, func: 'alone', overload: undefined }, { name: 'used' })).toEqual({ overload: 'bigint' });
+         });
+
+         it('a new one tells it too', async () => {
+            const created = { schema: SCHEMA, name: 'over', definer: '', deterministic: false, dataAccess: '', security: 'INVOKER', language: 'sql', returns: 'INTEGER', returnsLength: '', sql: '$$ SELECT 1 $$' };
+            const parameters = [{ _antares_id: 'a', context: 'IN', name: 'a', type: 'BIGINT', length: '' }];
+            expect(await place.client.createFunction({ ...created, parameters })).toEqual({ overload: 'bigint' });
+            expect(await place.client.createFunction({ ...created, name: 'single', parameters })).toEqual({ overload: undefined });
+            expect(await place.client.createRoutine({ ...created, parameters: [{ ...parameters[0], type: 'DATE' }] })).toEqual({ overload: 'date' });
+         });
+
+         it('the one that is run is the chosen one', async () => {
+            await rows(`CREATE FUNCTION ${S}.run(a integer, b integer DEFAULT 1) RETURNS text LANGUAGE sql AS 'SELECT ''int'''`);
+            await rows(`CREATE FUNCTION ${S}.run(a text) RETURNS text LANGUAGE sql AS 'SELECT ''text'''`);
+            await rows(`CREATE FUNCTION ${S}.run(a ${S}."Code", VARIADIC b integer[]) RETURNS text LANGUAGE sql AS 'SELECT ''many'''`);
+            const run = async (overload: string, values: (string | undefined)[]) => {
+               const { parameters } = await info({ schema: SCHEMA, func: 'run', overload });
+               return (await rows(buildFunctionCall('pg', 'run', buildRoutineArguments('pg', parameters, values), SCHEMA)))[0].run;
+            };
+            expect(await run('integer, integer', ['5'])).toBe('int');
+            expect(await run('integer, integer', [undefined])).toBe('int');
+            expect(await run('text', ['5'])).toBe('text');
+            expect(await run(`"${SCHEMA}"."Code", integer[]`, ['5', '{1,2}'])).toBe('many');
+         });
+      });
+
       it('the code written without quotes', async ({ skip }) => {
          const [{ version }] = await rows('SELECT current_setting(\'server_version_num\')::int AS version');
          if (version < 140000) skip();

@@ -2,6 +2,7 @@ import { ipcMain } from 'electron';
 
 import { DatabaseClient, requireCapability } from '../libs/db/core/contracts';
 import { createHandle, IpcMainLike } from './handle';
+import { savedRoutine } from './savedRoutine';
 
 export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = ipcMain) => {
    const handle = createHandle(ipc);
@@ -15,18 +16,18 @@ export default (connections: Record<string, DatabaseClient>, ipc: IpcMainLike = 
    });
 
    handle('alter-function', async (params) => {
-      await requireCapability(connections[params.uid], 'functions').alterFunction(params);
+      return savedRoutine(await requireCapability(connections[params.uid], 'functions').alterFunction(params));
    });
 
    handle('alter-trigger-function', async (params) => {
-      await requireCapability(connections[params.uid], 'triggerFunctions').alterTriggerFunction(params);
+      return savedRoutine(await requireCapability(connections[params.uid], 'triggerFunctions').alterTriggerFunction(params));
    });
 
    handle('create-function', async (params) => {
-      await requireCapability(connections[params.uid], 'functions').createFunction(params);
+      return savedRoutine(await requireCapability(connections[params.uid], 'functions').createFunction(params));
    });
 
    handle('create-trigger-function', async (params) => {
-      await requireCapability(connections[params.uid], 'triggerFunctions').createTriggerFunction(params);
+      return savedRoutine(await requireCapability(connections[params.uid], 'triggerFunctions').createTriggerFunction(params));
    });
 };

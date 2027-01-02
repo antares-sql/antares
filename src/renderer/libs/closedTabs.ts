@@ -8,6 +8,7 @@ interface ClosableTab {
    schema?: string;
    elementName?: string;
    elementType?: string;
+   overload?: string;
    content?: string;
    filePath?: string;
    autorun?: boolean;
@@ -25,7 +26,8 @@ export const isSameElement = (a: ClosableTab, b: ClosableTab) => a.type !== 'que
    a.database === b.database &&
    a.schema === b.schema &&
    a.elementName === b.elementName &&
-   a.elementType === b.elementType;
+   a.elementType === b.elementType &&
+   a.overload === b.overload;
 
 export const isEmptyQuery = (tab: ClosableTab) => tab.type === 'query' && !tab.filePath && !tab.content?.trim();
 

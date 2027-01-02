@@ -65,4 +65,9 @@ describe('tabLabel', () => {
             expect(hasIcon(`${iconOfElement(type)}+${badge}`), `${type}+${badge}`).toBe(true);
       }
    });
+
+   it('a routine with the name of others shows its types', () => {
+      const name = (overload?: string) => tabLabel({ type: 'function-props', elementType: 'function', elementName: 'f', overload }).name;
+      expect([name(), name(''), name('integer, text')]).toEqual(['f', 'f()', 'f(integer, text)']);
+   });
 });

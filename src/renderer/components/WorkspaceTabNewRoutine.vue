@@ -162,7 +162,7 @@
 </template>
 
 <script setup lang="ts">
-import { FunctionParam } from 'common/interfaces/antares';
+import { FunctionParam, SavedRoutine } from 'common/interfaces/antares';
 import { ipcRenderer } from 'electron';
 import { Component, computed, onBeforeUnmount, onMounted, Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -244,12 +244,13 @@ const saveChanges = async () => {
             uid: props.connection.uid,
             schema: props.schema,
             elementName: localRoutine.value.name,
+            overload: (response as SavedRoutine).overload,
             elementType: 'routine',
             type: 'routine-props'
          });
 
          removeTab({ uid: props.connection.uid, tab: props.tab.uid });
-         changeBreadcrumbs({ schema: props.schema, routine: localRoutine.value.name });
+         changeBreadcrumbs({ schema: props.schema, routine: localRoutine.value.name, overload: (response as SavedRoutine).overload });
       }
       else
          addNotification({ status: 'error', message: response });
