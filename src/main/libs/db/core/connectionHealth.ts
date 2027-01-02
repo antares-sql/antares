@@ -13,7 +13,7 @@ export const readableError = (error: unknown): unknown => error instanceof Aggre
 /** The certificate of the server is trusted, but it's the one of another host: how to go on is not in the error of Node, that the drivers give with codes of their own */
 export const certificateError = (error: unknown, host: string): unknown => error instanceof Error && error.message.includes('does not match certificate\'s altnames')
    ? new Error(`The certificate of the server is not for the host "${host}": connect with a name that the certificate has, or give the server one with this name. ` +
-      `For a certificate that MySQL created for itself, turn on "Don't check the host name" in the SSL settings. (${error.message})`)
+      `If the certificate is the right one, as the one that MySQL creates for itself, turn on "Don't check the host name" in the SSL settings. (${error.message})`)
    : error;
 
 /** The dedicated connection of a query tab (autocommit off) was closed while its transaction was open */

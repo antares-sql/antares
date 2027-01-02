@@ -25,6 +25,7 @@ export const customizations: Customizations = {
    // Core
    database: true,
    sslConnection: true,
+   sslHostNameOption: true,
    sshConnection: true,
    socketConnection: 'folder',
    cancelQueries: true,

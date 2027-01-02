@@ -98,7 +98,7 @@ export interface ConnectionParams {
    /** `database` was chosen after connecting: it wins over the one of the connection string */
    isDatabaseSwitched?: boolean;
    untrustedConnection: boolean;
-   /** The certificate of the server must be trusted, but can be of another host (MySQL/MariaDB) */
+   /** The certificate of the server must be trusted, but can be of another host (engines with `sslHostNameOption`) */
    skipHostNameCheck?: boolean;
    ciphers?: string;
    ssh: boolean;

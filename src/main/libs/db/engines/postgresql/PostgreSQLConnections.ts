@@ -7,7 +7,7 @@ import * as pg from 'pg';
 import { parse } from 'pg-connection-string';
 import { ConnectionOptions } from 'tls';
 
-import { LostConnectionError, readableError, TCP_KEEPALIVE_DELAY_MS } from '../../core/connectionHealth';
+import { certificateError, LostConnectionError, readableError, TCP_KEEPALIVE_DELAY_MS } from '../../core/connectionHealth';
 import { ConnectionLease, createLease, NestedLeases } from '../../core/ConnectionLease';
 import { RunningQueries } from '../../core/RunningQueries';
 import { ScriptTransactions, startsTransaction } from '../../core/scriptTransactions';
@@ -26,6 +26,11 @@ export type PostgreSQLParams = pg.ClientConfig & {
 export type PostgreSQLConnection = pg.Client | pg.PoolClient;
 
 type SslOptions = ConnectionOptions & { isAnyNameAccepted?: boolean };
+
+/** The option of the app to not check the host name, that this driver doesn't have */
+function sslOptions ({ verifyIdentity, ...ssl }: ConnectionOptions & { verifyIdentity?: boolean }): SslOptions {
+   return verifyIdentity === false ? { ...ssl, isAnyNameAccepted: true } : ssl;
+}
 
 /** The configuration goes to the workers too, that can't receive functions: the one of the string accepts any name in the certificate */
 function withoutFunctions (ssl: unknown): unknown {
@@ -49,6 +54,8 @@ export class PostgreSQLConnections {
    private readonly _keepaliveMs: number;
    private _main?: pg.Pool | pg.Client;
    private _tunnel?: SshTunnel;
+   /** What the certificate of the server is checked with */
+   private _certificateHost: string;
    private _keepaliveTimer?: NodeJS.Timeout;
    /** Dedicated clients of query tabs with autocommit off */
    private readonly _tabConnections = new Map<string, pg.Client>();
@@ -86,7 +93,7 @@ export class PostgreSQLConnections {
 
       if (this._params.database?.length) dbConfig.database = this._params.database;
 
-      if (this._params.ssl) dbConfig.ssl = this._params.ssl;
+      if (this._params.ssl) dbConfig.ssl = sslOptions(this._params.ssl);
 
       // The name the certificate is checked with through a tunnel, that can't be an address
       let servername = 'localhost';
@@ -110,6 +117,7 @@ export class PostgreSQLConnections {
          if (values.host && !isIP(values.host)) servername = values.host;
       }
       dbConfig.connectionString = undefined;
+      this._certificateHost = this._params.ssh ? servername : dbConfig.host;
 
       if (this._params.ssh) {
          if (isSocketHost(dbConfig.host)) throw new Error(SOCKET_WITH_SSH);
@@ -134,7 +142,9 @@ export class PostgreSQLConnections {
       // main process: mark the client, it is replaced on the next acquire
       client.on('error', () => this._broken.add(client));
       client.on('end', () => this._broken.add(client));
-      await client.connect();
+      await client.connect().catch(err => {
+         throw certificateError(err, this._certificateHost);
+      });
       await this._setUp(client);
 
       return client;
@@ -203,7 +213,9 @@ export class PostgreSQLConnections {
          await this.begin(connection, args, statement);
       }
       else if (this.isPool) {
-         connection = await (this._main as pg.Pool).connect();
+         connection = await (this._main as pg.Pool).connect().catch(err => {
+            throw certificateError(err, this._certificateHost);
+         });
          fromPool = true;
       }
       else {

@@ -66,6 +66,14 @@ describe('connection string through an SSH tunnel', () => {
       expect(structuredClone(any).ssl).toMatchObject({ isAnyNameAccepted: true });
    });
 
+   it('leaves the name of the certificate out only with its option, and never against the string', async () => {
+      const ssl = { rejectUnauthorized: true, verifyIdentity: false } as PostgreSQLParams['ssl'];
+      const config = await configOf('', { ssl });
+      expect(structuredClone(config).ssl).toEqual({ rejectUnauthorized: true, isAnyNameAccepted: true, servername: 'localhost' });
+      expect((await configOf('', { ssl: { rejectUnauthorized: true } })).ssl).not.toHaveProperty('isAnyNameAccepted');
+      expect((await configOf('postgres://db.internal/shop?sslmode=verify-full', { ssl })).ssl).not.toHaveProperty('isAnyNameAccepted');
+   });
+
    it('refuses what is not a connection string', async () => {
       await expect(configOf('localhost:5432/shop')).rejects.toThrow(/postgres:\/\//);
    });

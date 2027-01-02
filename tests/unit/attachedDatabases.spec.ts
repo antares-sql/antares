@@ -83,6 +83,9 @@ describe('databases attached to duckdb', () => {
       expect(mysql.createSecret).toBe('CREATE OR REPLACE TEMPORARY SECRET "antares_x" (TYPE mysql, HOST \'db\', PORT \'5432\', USER \'me\', DATABASE \'information_schema\', SSL_MODE \'required\', SSL_CA \'/ca.pem\')');
       expect(mysql.attach).toBe('ATTACH \'connect_timeout=10\' AS "x" (TYPE mysql, READ_ONLY, SECRET "antares_x")');
       expect(attachServer(dialect, 'x', connection({ client: 'mysql', ssl: true, skipHostNameCheck: true })).createSecret).toContain('SSL_MODE \'verify_ca\'');
+      expect(attachServer(dialect, 'x', connection({ ssl: true, skipHostNameCheck: true, ca: '/ca.pem' })).attach).toContain('sslmode=\'\'verify-ca\'\' sslrootcert=\'\'/ca.pem\'\'');
+      // libpq refuses verify-ca with the authorities of the system
+      expect(attachServer(dialect, 'x', connection({ ssl: true, skipHostNameCheck: true })).attach).toContain('sslmode=\'\'verify-full\'\' sslrootcert=\'\'system\'\'');
    });
 
    it('servers reached through a local socket', () => {

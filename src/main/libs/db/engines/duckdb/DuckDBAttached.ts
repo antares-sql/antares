@@ -90,10 +90,11 @@ const connectionString = (values: Record<string, string>) => Object.entries(valu
    .map(([key, value]) => `${key}='${value.replaceAll('\\', '\\\\').replaceAll('\'', '\\\'')}'`)
    .join(' ');
 
-function postgresSsl ({ ssl, untrustedConnection, cert, key, ca }: ConnectionParams): Record<string, string> {
+function postgresSsl ({ ssl, untrustedConnection, skipHostNameCheck, cert, key, ca }: ConnectionParams): Record<string, string> {
    if (!ssl) return {};
    return {
-      sslmode: untrustedConnection ? 'require' : 'verify-full',
+      // `verify-ca` is refused with the authorities of the system: any site could have a certificate of theirs
+      sslmode: untrustedConnection ? 'require' : skipHostNameCheck && ca ? 'verify-ca' : 'verify-full',
       sslcert: cert,
       sslkey: key,
       // With a certificate authority `require` verifies it too

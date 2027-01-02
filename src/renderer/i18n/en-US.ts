@@ -121,7 +121,7 @@ export const enUS = {
       ciphers: 'Ciphers',
       untrustedConnection: 'Untrusted connection',
       skipHostNameCheck: 'Don\'t check the host name',
-      skipHostNameCheckHint: 'The certificate must still be trusted by the CA, but it can have another name, as the ones that MySQL creates for itself',
+      skipHostNameCheckHint: 'The certificate must still be trusted by the CA, but it can have another name: for example the ones that MySQL creates for itself, or a server reached by its address or through a tunnel',
       passphrase: 'Passphrase',
       sshTunnel: 'SSH tunnel',
       enableSsh: 'Enable SSH',
