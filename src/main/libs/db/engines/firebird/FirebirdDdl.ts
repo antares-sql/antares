@@ -319,12 +319,18 @@ export class FirebirdDdl extends DdlGenerator {
       return sql;
    }
 
+   /** The type is written as it was declared (domain, character set...), unless the user changed it */
+   private _parameterSql ({ name, type, length, declared, notNull }: antares.FunctionParam) {
+      const isUnchanged = declared && declared.type === type && String(declared.length ?? '') === String(length ?? '');
+      return `${this._q(name)} ${isUnchanged ? declared.sql : `${this._type(type, length ? `(${length})` : '')}${notNull ? ' NOT NULL' : ''}`}`;
+   }
+
    createRoutine (params: antares.CreateRoutineParams): string {
       const inParams = 'parameters' in params
          ? params.parameters
             .filter(param => param.context === 'IN')
             .reduce((acc: string[], curr) => {
-               acc.push(`${this._q(curr.name)} ${curr.type}${curr.length ? `(${curr.length})` : ''}`);
+               acc.push(this._parameterSql(curr));
                return acc;
             }, []).join(',')
          : '';
@@ -333,7 +339,7 @@ export class FirebirdDdl extends DdlGenerator {
          ? params.parameters
             .filter(param => param.context === 'OUT')
             .reduce((acc: string[], curr) => {
-               acc.push(`${this._q(curr.name)} ${curr.type}${curr.length ? `(${curr.length})` : ''}`);
+               acc.push(this._parameterSql(curr));
                return acc;
             }, []).join(',')
          : '';

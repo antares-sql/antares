@@ -12,6 +12,7 @@ import { DatabaseClient, DatabasesCapability, DbConfigCapability, ExplainCapabil
 import { arrayRowsToObjects, uniqueColumnNames } from '../db/core/resultRows';
 import { failedStatement } from '../db/core/scriptError';
 import { maskSecrets, trimmed } from '../db/core/users';
+import { FIELD_TYPE_COLUMNS, ParameterType, parameterTypeSql, typeLength } from '../db/engines/firebird/fieldTypes';
 import { FirebirdConnections } from '../db/engines/firebird/FirebirdConnections';
 import { FirebirdDdl } from '../db/engines/firebird/FirebirdDdl';
 import { FirebirdDialect } from '../db/engines/firebird/FirebirdDialect';
@@ -883,12 +884,9 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
          SECURITY: boolean;
       }
 
-      interface ProcedureParamsResult {
+      interface ProcedureParamsResult extends ParameterType {
          PARAMETER_NAME: string;
          FIELD_TYPE: string;
-         FIELD_LENGTH: string;
-         FIELD_PRECISION: string;
-         FIELD_SCALE: string;
          CONTEXT: string;
       }
 
@@ -909,24 +907,34 @@ export class FirebirdSQLClient extends BaseClient implements DatabaseClient, Dat
             SELECT 
                p.RDB$PARAMETER_NAME AS PARAMETER_NAME,
                p.RDB$PARAMETER_TYPE AS CONTEXT,
+               p.RDB$NULL_FLAG AS "notnull",
+               TRIM(p.RDB$FIELD_SOURCE) AS "source",
+               p.RDB$PARAMETER_MECHANISM AS "mechanism",
+               TRIM(p.RDB$RELATION_NAME) AS "relation",
+               TRIM(p.RDB$FIELD_NAME) AS "field",
+               TRIM(co.RDB$COLLATION_NAME) AS "collation",
                ${FIELD_TYPE} AS FIELD_TYPE,
-               f.RDB$FIELD_LENGTH AS FIELD_LENGTH,
-               f.RDB$FIELD_PRECISION AS FIELD_PRECISION,
-               f.RDB$FIELD_SCALE AS FIELD_SCALE
+               ${FIELD_TYPE_COLUMNS}
             FROM RDB$PROCEDURE_PARAMETERS p
             JOIN RDB$FIELDS f ON f.RDB$FIELD_NAME = p.RDB$FIELD_SOURCE
+            LEFT JOIN RDB$CHARACTER_SETS cs ON cs.RDB$CHARACTER_SET_ID = f.RDB$CHARACTER_SET_ID
+            LEFT JOIN RDB$COLLATIONS co ON co.RDB$CHARACTER_SET_ID = f.RDB$CHARACTER_SET_ID
+               AND co.RDB$COLLATION_ID = COALESCE(p.RDB$COLLATION_ID, f.RDB$COLLATION_ID)
             WHERE p.RDB$SYSTEM_FLAG = 0
             AND RDB$PROCEDURE_NAME = ${this._str(routine)}
             ORDER BY p.RDB$PARAMETER_TYPE, p.RDB$PARAMETER_NUMBER
          `);
 
          const remappedParams = parameters.map(param => {
-            const length = this.getTypeInfo(param.FIELD_TYPE.trim()).length ? param.FIELD_LENGTH || param.FIELD_PRECISION : null;
+            const type = this._getType(param.FIELD_TYPE, param.subType, param.charset === 'OCTETS');
+            const length = typeLength(param);
             return {
                name: param.PARAMETER_NAME.trim(),
-               type: param.FIELD_TYPE.trim(),
-               length: length,
-               context: param.CONTEXT ? 'OUT' : 'IN'
+               type,
+               length,
+               context: param.CONTEXT ? 'OUT' : 'IN',
+               notNull: !!param.notnull,
+               declared: { type, length, sql: parameterTypeSql(param, name => this._id(name)) }
             };
          });
 

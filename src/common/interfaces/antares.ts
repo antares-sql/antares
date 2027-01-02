@@ -402,6 +402,9 @@ export interface FunctionParam {
    length: number | string;
    /** Value used when the argument is omitted, as SQL */
    default?: string;
+   /** Type as it was declared, with what `type` and `length` don't tell: it's written again if they didn't change */
+   declared?: { type: string; length: number | string; sql: string };
+   notNull?: boolean;
 }
 
 export interface RoutineInfos {

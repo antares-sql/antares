@@ -2,7 +2,7 @@ import { SnapshotObject } from 'common/interfaces/schemaDiff';
 
 import type { FirebirdSQLClient } from '../../../clients/FirebirdSQLClient';
 import { filled, noticesOf, SnapshotContent, SnapshotReader, TableSet, words } from '../../core/SnapshotReader';
-import { FIELD_TYPE_COLUMNS, FieldType, triggerEvent, typeSql } from './fieldTypes';
+import { FIELD_TYPE_COLUMNS, FieldType, ParameterType, parameterTypeSql, triggerEvent, typeSql } from './fieldTypes';
 
 interface FirebirdRows {
    tables: { name: string; kind: number | null; comment: string | null; view: string | null; external: string | null };
@@ -15,7 +15,7 @@ interface FirebirdRows {
    exceptions: { name: string; message: string | null; comment: string | null };
    triggers: { name: string; tab: string | null; type: number; position: number | null; inactive: number | null; source: string | null; comment: string | null };
    procedures: { name: string; source: string | null; comment: string | null };
-   parameters: FieldType & { procedure: string; name: string; output: number; source: string; mechanism: number | null; relation: string | null; field: string | null; default: string | null; notnull: number | null };
+   parameters: ParameterType & { procedure: string; name: string; output: number; default: string | null };
    others: { code: 'functions' | 'packages'; name: string };
 }
 
@@ -200,10 +200,8 @@ export class FirebirdSnapshotReader extends SnapshotReader<FirebirdSQLClient> {
    private _objects (rows: { [K in keyof FirebirdRows]: FirebirdRows[K][] }): SnapshotObject[] {
       const comment = ({ comment }: { comment: string | null }) => comment ?? undefined;
       const parameterSql = (parameter: FirebirdRows['parameters']) => {
-         const type = parameter.relation && parameter.field
-            ? `TYPE OF COLUMN ${this._id(parameter.relation)}.${this._id(parameter.field)}`
-            : isSystemName(parameter.source) ? this._fullType(parameter) : words(parameter.mechanism === 1 && 'TYPE OF', this._id(parameter.source));
-         return words(this._id(parameter.name), type, parameter.notnull && 'NOT NULL', parameter.default && `= ${withoutKeyword(parameter.default, /^(?:DEFAULT\b|=)/i)}`);
+         const type = parameterTypeSql(parameter, name => this._id(name));
+         return words(this._id(parameter.name), type, parameter.default && `= ${withoutKeyword(parameter.default, /^(?:DEFAULT\b|=)/i)}`);
       };
       const parametersOf = (procedure: string, isOutput: boolean) => rows.parameters
          .filter(parameter => parameter.procedure === procedure && !!parameter.output === isOutput).map(parameterSql).join(', ');

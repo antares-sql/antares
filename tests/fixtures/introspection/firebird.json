@@ -1,6 +1,6 @@
 {
   "engine": "firebird",
-  "server": "{\"number\":\"5.0.4\",\"name\":\"Firebird SQL\",\"arch\":\"TCPv4\",\"os\":\"172.18.0.1/60190\"}",
+  "server": "{\"number\":\"5.0.4\",\"name\":\"Firebird SQL\",\"arch\":\"TCPv4\",\"os\":\"172.18.0.1/33266\"}",
   "calls": [
     {
       "method": "getStructure",
@@ -34,7 +34,7 @@
               }
             ],
             "keys": [],
-            "duration": 4
+            "duration": 5
           }
         },
         {
@@ -98,7 +98,7 @@
               }
             ],
             "keys": [],
-            "duration": 7
+            "duration": 6
           }
         },
         {
@@ -134,7 +134,7 @@
               }
             ],
             "keys": [],
-            "duration": 4
+            "duration": 5
           }
         },
         {
@@ -181,7 +181,7 @@
               }
             ],
             "keys": [],
-            "duration": 7
+            "duration": 8
           }
         },
         {
@@ -617,7 +617,7 @@
               }
             ],
             "keys": [],
-            "duration": 21
+            "duration": 23
           }
         }
       ],
@@ -1053,7 +1053,7 @@
           "result": {
             "rows": [
               {
-                "INDEX_NAME": "RDB$PRIMARY159                                                 ",
+                "INDEX_NAME": "RDB$PRIMARY479                                                 ",
                 "FIELD_NAME": "id                                                             ",
                 "TABLE_NAME": "products                                                       ",
                 "INDEX_TYPE": "PRIMARY KEY",
@@ -1155,7 +1155,7 @@
       ],
       "output": [
         {
-          "name": "RDB$PRIMARY159",
+          "name": "RDB$PRIMARY479",
           "column": "id",
           "indexType": null,
           "type": "PRIMARY",
@@ -1213,7 +1213,7 @@
                 "KEY_SEQ": 1,
                 "UPDATE_RULE": "CASCADE    ",
                 "DELETE_RULE": "SET NULL   ",
-                "PK_NAME": "INTEG_358                                                      ",
+                "PK_NAME": "INTEG_1187                                                     ",
                 "FK_NAME": "products_category_fk                                           "
               }
             ],
@@ -1493,7 +1493,7 @@
               }
             ],
             "keys": [],
-            "duration": 4
+            "duration": 5
           }
         },
         {
@@ -1566,24 +1566,44 @@
           }
         },
         {
-          "sql": "SELECT p.RDB$PARAMETER_NAME AS PARAMETER_NAME, p.RDB$PARAMETER_TYPE AS CONTEXT, CASE f.RDB$FIELD_TYPE WHEN 261 THEN 'BLOB' WHEN 14 THEN 'CHAR' WHEN 40 THEN 'CSTRING' WHEN 11 THEN 'D_FLOAT' WHEN 27 THEN 'DOUBLE PRECISION' WHEN 10 THEN 'FLOAT' WHEN 16 THEN 'BIGINT' WHEN 8 THEN 'INTEGER' WHEN 9 THEN 'QUAD' WHEN 7 THEN 'SMALLINT' WHEN 12 THEN 'DATE' WHEN 13 THEN 'TIME' WHEN 35 THEN 'TIMESTAMP' WHEN 37 THEN 'VARCHAR' WHEN 23 THEN 'BOOLEAN' WHEN 24 THEN 'DECFLOAT(16)' WHEN 25 THEN 'DECFLOAT(34)' WHEN 26 THEN 'INT128' WHEN 28 THEN 'TIME WITH TIME ZONE' WHEN 29 THEN 'TIMESTAMP WITH TIME ZONE' ELSE 'UNKNOWN' END AS FIELD_TYPE, f.RDB$FIELD_LENGTH AS FIELD_LENGTH, f.RDB$FIELD_PRECISION AS FIELD_PRECISION, f.RDB$FIELD_SCALE AS FIELD_SCALE FROM RDB$PROCEDURE_PARAMETERS p JOIN RDB$FIELDS f ON f.RDB$FIELD_NAME = p.RDB$FIELD_SOURCE WHERE p.RDB$SYSTEM_FLAG = 0 AND RDB$PROCEDURE_NAME = 'get_product' ORDER BY p.RDB$PARAMETER_TYPE, p.RDB$PARAMETER_NUMBER",
+          "sql": "SELECT p.RDB$PARAMETER_NAME AS PARAMETER_NAME, p.RDB$PARAMETER_TYPE AS CONTEXT, p.RDB$NULL_FLAG AS \"notnull\", TRIM(p.RDB$FIELD_SOURCE) AS \"source\", p.RDB$PARAMETER_MECHANISM AS \"mechanism\", TRIM(p.RDB$RELATION_NAME) AS \"relation\", TRIM(p.RDB$FIELD_NAME) AS \"field\", TRIM(co.RDB$COLLATION_NAME) AS \"collation\", CASE f.RDB$FIELD_TYPE WHEN 261 THEN 'BLOB' WHEN 14 THEN 'CHAR' WHEN 40 THEN 'CSTRING' WHEN 11 THEN 'D_FLOAT' WHEN 27 THEN 'DOUBLE PRECISION' WHEN 10 THEN 'FLOAT' WHEN 16 THEN 'BIGINT' WHEN 8 THEN 'INTEGER' WHEN 9 THEN 'QUAD' WHEN 7 THEN 'SMALLINT' WHEN 12 THEN 'DATE' WHEN 13 THEN 'TIME' WHEN 35 THEN 'TIMESTAMP' WHEN 37 THEN 'VARCHAR' WHEN 23 THEN 'BOOLEAN' WHEN 24 THEN 'DECFLOAT(16)' WHEN 25 THEN 'DECFLOAT(34)' WHEN 26 THEN 'INT128' WHEN 28 THEN 'TIME WITH TIME ZONE' WHEN 29 THEN 'TIMESTAMP WITH TIME ZONE' ELSE 'UNKNOWN' END AS FIELD_TYPE, f.RDB$FIELD_TYPE AS \"type\", f.RDB$FIELD_SUB_TYPE AS \"subType\", f.RDB$FIELD_LENGTH AS \"length\", f.RDB$CHARACTER_LENGTH AS \"charLength\", f.RDB$FIELD_PRECISION AS \"precision\", f.RDB$FIELD_SCALE AS \"scale\", TRIM(cs.RDB$CHARACTER_SET_NAME) AS \"charset\" FROM RDB$PROCEDURE_PARAMETERS p JOIN RDB$FIELDS f ON f.RDB$FIELD_NAME = p.RDB$FIELD_SOURCE LEFT JOIN RDB$CHARACTER_SETS cs ON cs.RDB$CHARACTER_SET_ID = f.RDB$CHARACTER_SET_ID LEFT JOIN RDB$COLLATIONS co ON co.RDB$CHARACTER_SET_ID = f.RDB$CHARACTER_SET_ID AND co.RDB$COLLATION_ID = COALESCE(p.RDB$COLLATION_ID, f.RDB$COLLATION_ID) WHERE p.RDB$SYSTEM_FLAG = 0 AND RDB$PROCEDURE_NAME = 'get_product' ORDER BY p.RDB$PARAMETER_TYPE, p.RDB$PARAMETER_NUMBER",
           "result": {
             "rows": [
               {
                 "PARAMETER_NAME": "P_ID                                                           ",
                 "CONTEXT": 0,
+                "notnull": null,
+                "source": "RDB$2162",
+                "mechanism": 0,
+                "relation": null,
+                "field": null,
+                "collation": null,
                 "FIELD_TYPE": "INTEGER                 ",
-                "FIELD_LENGTH": 4,
-                "FIELD_PRECISION": 0,
-                "FIELD_SCALE": 0
+                "type": 8,
+                "subType": 0,
+                "length": 4,
+                "charLength": null,
+                "precision": 0,
+                "scale": 0,
+                "charset": null
               },
               {
                 "PARAMETER_NAME": "P_NAME                                                         ",
                 "CONTEXT": 1,
+                "notnull": null,
+                "source": "RDB$2163",
+                "mechanism": 0,
+                "relation": null,
+                "field": null,
+                "collation": "UTF8",
                 "FIELD_TYPE": "VARCHAR                 ",
-                "FIELD_LENGTH": 400,
-                "FIELD_PRECISION": null,
-                "FIELD_SCALE": 0
+                "type": 37,
+                "subType": 0,
+                "length": 400,
+                "charLength": 100,
+                "precision": null,
+                "scale": 0,
+                "charset": "UTF8"
               }
             ],
             "report": null,
@@ -1609,6 +1629,66 @@
                 "length": 2
               },
               {
+                "name": "notnull",
+                "alias": "notnull",
+                "orgName": "RDB$NULL_FLAG",
+                "table": "RDB$PROCEDURE_PARAMETERS",
+                "tableAlias": "RDB$PROCEDURE_PARAMETERS",
+                "orgTable": "RDB$PROCEDURE_PARAMETERS",
+                "type": "SMALLINT",
+                "length": 2
+              },
+              {
+                "name": "source",
+                "alias": "source",
+                "orgName": "TRIM",
+                "table": "",
+                "tableAlias": "",
+                "orgTable": "",
+                "type": "VARCHAR",
+                "length": 252
+              },
+              {
+                "name": "mechanism",
+                "alias": "mechanism",
+                "orgName": "RDB$PARAMETER_MECHANISM",
+                "table": "RDB$PROCEDURE_PARAMETERS",
+                "tableAlias": "RDB$PROCEDURE_PARAMETERS",
+                "orgTable": "RDB$PROCEDURE_PARAMETERS",
+                "type": "SMALLINT",
+                "length": 2
+              },
+              {
+                "name": "relation",
+                "alias": "relation",
+                "orgName": "TRIM",
+                "table": "",
+                "tableAlias": "",
+                "orgTable": "",
+                "type": "VARCHAR",
+                "length": 252
+              },
+              {
+                "name": "field",
+                "alias": "field",
+                "orgName": "TRIM",
+                "table": "",
+                "tableAlias": "",
+                "orgTable": "",
+                "type": "VARCHAR",
+                "length": 252
+              },
+              {
+                "name": "collation",
+                "alias": "collation",
+                "orgName": "TRIM",
+                "table": "",
+                "tableAlias": "",
+                "orgTable": "",
+                "type": "VARCHAR",
+                "length": 252
+              },
+              {
                 "name": "FIELD_TYPE",
                 "alias": "FIELD_TYPE",
                 "orgName": "CASE",
@@ -1619,8 +1699,28 @@
                 "length": 96
               },
               {
-                "name": "FIELD_LENGTH",
-                "alias": "FIELD_LENGTH",
+                "name": "type",
+                "alias": "type",
+                "orgName": "RDB$FIELD_TYPE",
+                "table": "RDB$FIELDS",
+                "tableAlias": "RDB$FIELDS",
+                "orgTable": "RDB$FIELDS",
+                "type": "SMALLINT",
+                "length": 2
+              },
+              {
+                "name": "subType",
+                "alias": "subType",
+                "orgName": "RDB$FIELD_SUB_TYPE",
+                "table": "RDB$FIELDS",
+                "tableAlias": "RDB$FIELDS",
+                "orgTable": "RDB$FIELDS",
+                "type": "SMALLINT",
+                "length": 2
+              },
+              {
+                "name": "length",
+                "alias": "length",
                 "orgName": "RDB$FIELD_LENGTH",
                 "table": "RDB$FIELDS",
                 "tableAlias": "RDB$FIELDS",
@@ -1629,8 +1729,18 @@
                 "length": 2
               },
               {
-                "name": "FIELD_PRECISION",
-                "alias": "FIELD_PRECISION",
+                "name": "charLength",
+                "alias": "charLength",
+                "orgName": "RDB$CHARACTER_LENGTH",
+                "table": "RDB$FIELDS",
+                "tableAlias": "RDB$FIELDS",
+                "orgTable": "RDB$FIELDS",
+                "type": "SMALLINT",
+                "length": 2
+              },
+              {
+                "name": "precision",
+                "alias": "precision",
                 "orgName": "RDB$FIELD_PRECISION",
                 "table": "RDB$FIELDS",
                 "tableAlias": "RDB$FIELDS",
@@ -1639,18 +1749,28 @@
                 "length": 2
               },
               {
-                "name": "FIELD_SCALE",
-                "alias": "FIELD_SCALE",
+                "name": "scale",
+                "alias": "scale",
                 "orgName": "RDB$FIELD_SCALE",
                 "table": "RDB$FIELDS",
                 "tableAlias": "RDB$FIELDS",
                 "orgTable": "RDB$FIELDS",
                 "type": "SMALLINT",
                 "length": 2
+              },
+              {
+                "name": "charset",
+                "alias": "charset",
+                "orgName": "TRIM",
+                "table": "",
+                "tableAlias": "",
+                "orgTable": "",
+                "type": "VARCHAR",
+                "length": 252
               }
             ],
             "keys": [],
-            "duration": 5
+            "duration": 6
           }
         }
       ],
@@ -1662,13 +1782,25 @@
             "name": "P_ID",
             "type": "INTEGER",
             "length": null,
-            "context": "IN"
+            "context": "IN",
+            "notNull": false,
+            "declared": {
+              "type": "INTEGER",
+              "length": null,
+              "sql": "INTEGER"
+            }
           },
           {
             "name": "P_NAME",
             "type": "VARCHAR",
-            "length": 400,
-            "context": "OUT"
+            "length": 100,
+            "context": "OUT",
+            "notNull": false,
+            "declared": {
+              "type": "VARCHAR",
+              "length": 100,
+              "sql": "VARCHAR(100) CHARACTER SET UTF8"
+            }
           }
         ],
         "name": "get_product",

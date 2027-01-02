@@ -66,6 +66,31 @@ export function typeSql (field: FieldType, hasCharset = true) {
    }
 }
 
+/** Precision and scale of a number with them (10,2), or characters of a text: the length in bytes depends on the character set */
+export function typeLength ({ type, subType, length, charLength, precision, scale }: FieldType): string | number | null {
+   if (INTEGER_TYPES.includes(type) && (subType === 1 || subType === 2))
+      return `${precision || DEFAULT_PRECISION[type]},${-scale}`;
+   return [14, 37, 40].includes(type) ? charLength ?? length : null;
+}
+
+/** Type of a parameter of a procedure (RDB$PROCEDURE_PARAMETERS): its own, or the one of a domain or of a column */
+export interface ParameterType extends FieldType {
+   source: string;
+   mechanism: number | null;
+   relation: string | null;
+   field: string | null;
+   notnull: number | null;
+}
+
+/** Type of a parameter as it was declared, with NOT NULL: a collation can only follow it. `quote` writes the names */
+export function parameterTypeSql (parameter: ParameterType, quote: (name: string) => string) {
+   const { source, mechanism, relation, field, notnull, collation, charset } = parameter;
+   const notNull = notnull ? ' NOT NULL' : '';
+   if (relation && field) return `TYPE OF COLUMN ${quote(relation)}.${quote(field)}${notNull}`;
+   if (!source.startsWith('RDB$')) return `${mechanism === 1 ? 'TYPE OF ' : ''}${quote(source)}${notNull}`;
+   return `${typeSql(parameter)}${notNull}${collation && collation !== charset ? ` COLLATE ${collation}` : ''}`;
+}
+
 /** BEFORE INSERT OR UPDATE, AFTER DELETE, ON CONNECT... from RDB$TRIGGER_TYPE */
 export function triggerEvent (type: number) {
    const databaseEvents: Record<number, string> = {

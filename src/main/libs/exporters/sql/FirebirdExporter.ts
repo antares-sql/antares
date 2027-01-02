@@ -4,7 +4,7 @@ import * as firebird from 'node-firebird';
 
 import { FirebirdSQLClient } from '../../clients/FirebirdSQLClient';
 import { dropReferencedTable } from '../../db/engines/firebird/dropReferencedTable';
-import { BLOB_TYPE, FIELD_TYPE_COLUMNS, FieldType, INTEGER_TYPES, triggerEvent, typeSql } from '../../db/engines/firebird/fieldTypes';
+import { BLOB_TYPE, FIELD_TYPE_COLUMNS, FieldType, INTEGER_TYPES, ParameterType, parameterTypeSql, triggerEvent, typeSql } from '../../db/engines/firebird/fieldTypes';
 import { DataColumn, SqlExporter, TableReference, ValueFormatter } from './SqlExporter';
 
 interface ColumnInfo extends FieldType {
@@ -677,7 +677,7 @@ END`]);
    }
 
    private async _procedureHeader (name: string) {
-      const parameters = await this._query<FieldType & { name: string; output: number; source: string; mechanism: number | null; relation: string | null; field: string | null; default: string | null; notnull: number | null }>(`
+      const parameters = await this._query<ParameterType & { name: string; output: number; default: string | null }>(`
          SELECT TRIM(pp.RDB$PARAMETER_NAME) AS "name",
             pp.RDB$PARAMETER_TYPE AS "output",
             TRIM(pp.RDB$FIELD_SOURCE) AS "source",
@@ -698,16 +698,7 @@ END`]);
       `, [name]);
 
       const parameterSql = (parameter: typeof parameters[number]) => {
-         let type: string;
-         if (parameter.relation && parameter.field)
-            type = `TYPE OF COLUMN ${this.quoteName(parameter.relation)}.${this.quoteName(parameter.field)}`;
-         else if (!parameter.source.startsWith('RDB$'))
-            type = `${parameter.mechanism === 1 ? 'TYPE OF ' : ''}${this.quoteName(parameter.source)}`;
-         else
-            type = typeSql(parameter) + this._collateSql(parameter);
-
-         let sql = `${this.quoteName(parameter.name)} ${type}`;
-         if (parameter.notnull) sql += ' NOT NULL';
+         let sql = `${this.quoteName(parameter.name)} ${parameterTypeSql(parameter, name => this.quoteName(name))}`;
          if (parameter.default) sql += ` ${parameter.default.trim()}`;
          return sql;
       };

@@ -51,6 +51,72 @@ for (const engine of getTestEngines().filter(e => e.name === 'firebird')) {
          }
       });
 
+      // The parameters were saved with other types: DECIMAL(10,2) as BIGINT, VARCHAR(20) with its length in bytes
+      it('keeps the types of the parameters of a procedure when saving it back', async ({ skip }) => {
+         if (!firebird4) skip(); // SQL SECURITY of createRoutine
+         const clean = async () => {
+            for (const sql of ['DROP PROCEDURE "it_fb_params"', `DROP TABLE "${TABLE}"`, 'DROP DOMAIN "it_fb_Domain"'])
+               await client.raw(sql).catch((): null => null);
+         };
+         const catalog = async () => (await client.raw(`
+            SELECT TRIM(p.RDB$PARAMETER_NAME) AS NAME, p.RDB$PARAMETER_TYPE AS KIND, p.RDB$NULL_FLAG AS NOT_NULL, p.RDB$PARAMETER_MECHANISM AS MECHANISM,
+               TRIM(p.RDB$RELATION_NAME) AS RELATION, TRIM(p.RDB$FIELD_NAME) AS FIELD, IIF(p.RDB$FIELD_SOURCE STARTING WITH 'RDB$', NULL, TRIM(p.RDB$FIELD_SOURCE)) AS DOMAIN_NAME,
+               COALESCE(p.RDB$COLLATION_ID, f.RDB$COLLATION_ID) AS COLLATION_ID, f.RDB$CHARACTER_SET_ID AS CHARSET, f.RDB$FIELD_TYPE AS TYPE, f.RDB$FIELD_SUB_TYPE AS SUB_TYPE,
+               f.RDB$FIELD_LENGTH AS LEN, f.RDB$FIELD_PRECISION AS PREC, f.RDB$FIELD_SCALE AS SCALE
+            FROM RDB$PROCEDURE_PARAMETERS p JOIN RDB$FIELDS f ON f.RDB$FIELD_NAME = p.RDB$FIELD_SOURCE
+            WHERE p.RDB$PROCEDURE_NAME = 'it_fb_params' ORDER BY p.RDB$PARAMETER_TYPE, p.RDB$PARAMETER_NUMBER`)).rows;
+         const save = async (change = (params: Record<string, unknown>[]) => params) => {
+            const info = await client.getRoutineInformations({ schema, routine: 'it_fb_params' });
+            await client.alterRoutine({ routine: { ...info, schema, parameters: change(info.parameters), oldName: 'it_fb_params' } });
+         };
+
+         await clean();
+         try {
+            await client.raw('CREATE DOMAIN "it_fb_Domain" AS VARCHAR(15) CHECK (VALUE <> \'x\')');
+            await client.raw(`CREATE TABLE "${TABLE}" (ID INTEGER, "Code" NUMERIC(6,3))`);
+            await client.raw(`CREATE PROCEDURE "it_fb_params" (
+               AMOUNT DECIMAL(10,2), SMALL NUMERIC(4,1), BIG NUMERIC(30,5), N INTEGER NOT NULL, T TIME,
+               NAME VARCHAR(20), LATIN VARCHAR(20) CHARACTER SET WIN1252 NOT NULL COLLATE WIN_PTBR, FIXED CHAR(3), BYTES VARCHAR(8) CHARACTER SET OCTETS,
+               TXT BLOB SUB_TYPE TEXT, BIN BLOB, D "it_fb_Domain", TD TYPE OF "it_fb_Domain", C TYPE OF COLUMN "${TABLE}"."Code"
+            ) RETURNS (TOTAL DECIMAL(12,4), LABEL VARCHAR(40)) AS BEGIN TOTAL = AMOUNT; LABEL = NAME; SUSPEND; END`, { split: false });
+
+            const { parameters } = await client.getRoutineInformations({ schema, routine: 'it_fb_params' });
+            expect(Object.fromEntries(parameters.map((p: { name: string; type: string; length: unknown }) => [p.name, [p.type, p.length]]))).toEqual({
+               AMOUNT: ['DECIMAL', '10,2'],
+               SMALL: ['NUMERIC', '4,1'],
+               BIG: ['NUMERIC', '30,5'],
+               N: ['INTEGER', null],
+               T: ['TIME', null],
+               NAME: ['VARCHAR', 20],
+               LATIN: ['VARCHAR', 20],
+               FIXED: ['CHAR', 3],
+               BYTES: ['VARBINARY', 8],
+               TXT: ['BLOB-TEXT', null],
+               BIN: ['BLOB', null],
+               D: ['VARCHAR', 15],
+               TD: ['VARCHAR', 15],
+               C: ['NUMERIC', '6,3'],
+               TOTAL: ['DECIMAL', '12,4'],
+               LABEL: ['VARCHAR', 40]
+            });
+
+            const before = await catalog();
+            await save();
+            expect(await catalog()).toEqual(before);
+
+            // Only the edited parameter changes. The length of the window is a text
+            await save(params => params.map(param => param.name === 'NAME' ? { ...param, length: '30' } : param.name === 'N' ? { ...param, type: 'BLOB-TEXT' } : param));
+            const after = await catalog();
+            const isEdited = ({ NAME }: { NAME: string }) => ['NAME', 'N'].includes(NAME);
+            expect(after.filter((row: { NAME: string }) => !isEdited(row))).toEqual(before.filter((row: { NAME: string }) => !isEdited(row)));
+            expect(after.find((row: { NAME: string }) => row.NAME === 'NAME').LEN).toBe(before.find((row: { NAME: string }) => row.NAME === 'NAME').LEN * 1.5);
+            expect(after.find((row: { NAME: string }) => row.NAME === 'N')).toMatchObject({ TYPE: 261, SUB_TYPE: 1, NOT_NULL: 1 });
+         }
+         finally {
+            await clean();
+         }
+      });
+
       it('offers the Firebird 4 types on the server version', async () => {
          const { number } = await client.getVersion();
          const names = resolveCustomizations('firebird', number).dataTypes.flatMap(group => group.types.map(type => type.name));

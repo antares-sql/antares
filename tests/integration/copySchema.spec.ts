@@ -133,7 +133,7 @@ const scenarios: Record<EngineName, Scenario> = {
          'INSERT INTO "child" ("parent_id", "name") VALUES (1, \'x\')',
          'INSERT INTO "child" ("parent_id", "name") VALUES (2, NULL)',
          'CREATE VIEW "v" AS SELECT "id", "name" FROM "child"',
-         'CREATE PROCEDURE "p" RETURNS (N INTEGER) AS BEGIN N = 8; SUSPEND; END',
+         'CREATE PROCEDURE "p" (A VARCHAR(9) CHARACTER SET WIN1252 NOT NULL COLLATE WIN_PTBR = \'x\') RETURNS (N INTEGER) AS BEGIN N = 8; SUSPEND; END',
          'CREATE TRIGGER "tr" FOR "child" BEFORE INSERT AS BEGIN NEW."name" = \'t:\' || NEW."name"; END'
       ],
       rows: 'SELECT "id", "parent_id", "name" FROM "child" ORDER BY "id"',
