@@ -43,6 +43,7 @@ export const customizations: Customizations = {
    collations: true,
    engines: true,
    sslConnection: true,
+   sslHostNameOption: true,
    sshConnection: true,
    socketConnection: 'file',
    cancelQueries: true,

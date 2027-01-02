@@ -85,7 +85,7 @@ export class MySQLConnections {
       // Without it the driver accepts a trusted certificate of any other host, and sends it the password.
       // It can't compare an address, nor the host at the end of a tunnel
       const ssl = this._params.ssl as mysql.SslOptions | undefined;
-      if (ssl && ssl.rejectUnauthorized !== false && dbConfig.host && !isIP(dbConfig.host))
+      if (ssl && ssl.rejectUnauthorized !== false && ssl.verifyIdentity !== false && dbConfig.host && !isIP(dbConfig.host))
          dbConfig.ssl = { ...ssl, verifyIdentity: true };
 
       return dbConfig;

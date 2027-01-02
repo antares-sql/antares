@@ -95,6 +95,8 @@ export interface Customizations {
    engines?: boolean;
    connectionSchema?: boolean;
    sslConnection?: boolean;
+   /** The check of the host name of the certificate can be turned off by itself */
+   sslHostNameOption?: boolean;
    sshConnection?: boolean;
    /** The host can be a local socket: the path of its file, or the folder where the port names it (PostgreSQL) */
    socketConnection?: false | 'file' | 'folder';

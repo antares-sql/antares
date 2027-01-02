@@ -101,9 +101,9 @@ function postgresSsl ({ ssl, untrustedConnection, cert, key, ca }: ConnectionPar
    };
 }
 
-function mysqlSsl ({ ssl, untrustedConnection, cert, key, ca }: ConnectionParams): Record<string, string> {
+function mysqlSsl ({ ssl, untrustedConnection, skipHostNameCheck, cert, key, ca }: ConnectionParams): Record<string, string> {
    if (!ssl) return {};
-   return { SSL_MODE: untrustedConnection ? 'required' : 'verify_identity', SSL_CERT: cert, SSL_KEY: key, SSL_CA: ca };
+   return { SSL_MODE: untrustedConnection ? 'required' : skipHostNameCheck ? 'verify_ca' : 'verify_identity', SSL_CERT: cert, SSL_KEY: key, SSL_CA: ca };
 }
 
 /** The library of MySQL wants the socket apart from the host; of a named pipe, only the name */

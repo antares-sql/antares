@@ -350,6 +350,18 @@
                               </label>
                            </div>
                         </div>
+                        <div v-if="clientCustomizations.sslHostNameOption" class="form-group columns">
+                           <div class="column col-5 col-sm-12" />
+                           <div class="column col-7 col-sm-12">
+                              <label class="form-checkbox form-inline" :title="t('connection.skipHostNameCheckHint')">
+                                 <input
+                                    v-model="connection.skipHostNameCheck"
+                                    type="checkbox"
+                                    :disabled="connection.untrustedConnection"
+                                 ><i class="form-icon" /> {{ t('connection.skipHostNameCheck') }}
+                              </label>
+                           </div>
+                        </div>
                      </fieldset>
                   </form>
                </div>
@@ -484,6 +496,7 @@ const connection = ref({
    ca: '',
    ciphers: '',
    untrustedConnection: false,
+   skipHostNameCheck: false,
    ssh: false,
    sshHost: '',
    sshUser: '',

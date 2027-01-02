@@ -82,6 +82,7 @@ describe('databases attached to duckdb', () => {
       const mysql = attachServer(dialect, 'x', connection({ client: 'maria', ssl: true, untrustedConnection: true, password: '', ca: '/ca.pem' }));
       expect(mysql.createSecret).toBe('CREATE OR REPLACE TEMPORARY SECRET "antares_x" (TYPE mysql, HOST \'db\', PORT \'5432\', USER \'me\', DATABASE \'information_schema\', SSL_MODE \'required\', SSL_CA \'/ca.pem\')');
       expect(mysql.attach).toBe('ATTACH \'connect_timeout=10\' AS "x" (TYPE mysql, READ_ONLY, SECRET "antares_x")');
+      expect(attachServer(dialect, 'x', connection({ client: 'mysql', ssl: true, skipHostNameCheck: true })).createSecret).toContain('SSL_MODE \'verify_ca\'');
    });
 
    it('servers reached through a local socket', () => {

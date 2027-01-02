@@ -16,9 +16,9 @@ describe.runIf(getTestEngines().some(({ name }) => name === 'mysql') && getTestP
       ca = String(stdout);
    });
 
-   const connect = async (host: string, rejectUnauthorized: boolean, poolSize: number) => {
+   const connect = async (host: string, rejectUnauthorized: boolean, poolSize: number, ssl = {}) => {
       const { port, user, password } = getTestDatabases().mysql;
-      const params = { host, port, user, password, schema: '', ssl: { ca, rejectUnauthorized } };
+      const params = { host, port, user, password, schema: '', ssl: { ca, rejectUnauthorized, ...ssl } };
       const client = createClient({ client: 'mysql', uid: 'tls', params: params as never, poolSize });
       try {
          await client.connect();
@@ -30,11 +30,16 @@ describe.runIf(getTestEngines().some(({ name }) => name === 'mysql') && getTestP
    };
 
    it.each([0, 5])('with another name is refused, before the password is sent (pool: %s)', async poolSize => {
-      await expect(connect('localhost', true, poolSize)).rejects.toThrow(/certificate.*localhost[^]*Untrusted connection/s);
+      await expect(connect('localhost', true, poolSize)).rejects.toThrow(/certificate.*localhost[^]*Don't check the host name/s);
    });
 
    it('is accepted with the option that trusts any certificate', async () => {
       expect(await connect('localhost', false, 5)).not.toBe('');
+   });
+
+   it('is accepted without the check of the name, but only from its CA', async () => {
+      expect(await connect('localhost', true, 5, { verifyIdentity: false })).not.toBe('');
+      await expect(connect('localhost', true, 5, { verifyIdentity: false, ca: undefined })).rejects.toThrow(/certificate/);
    });
 
    it('is checked only against its CA when the host is an address, that has no name to compare', async () => {

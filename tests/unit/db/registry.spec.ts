@@ -84,6 +84,13 @@ describe('buildClientParams', () => {
       expect(buildClientParams({ ...base, showTableSize: true }).showTableSize).toBe(true);
    });
 
+   it('leaves the host name of the certificate out only where it can be chosen', () => {
+      const ssl = (client: 'mysql' | 'pg', skipHostNameCheck?: boolean) => buildClientParams({ ...base, client, ssl: true, skipHostNameCheck }).ssl;
+      expect(ssl('mysql', true)).toMatchObject({ rejectUnauthorized: true, verifyIdentity: false });
+      expect(ssl('mysql')).not.toHaveProperty('verifyIdentity');
+      expect(ssl('pg', true)).not.toHaveProperty('verifyIdentity');
+   });
+
    it('reads SSL files and SSH keys through the injected reader', () => {
       const read = (path: string) => `content of ${path}`;
       const params = buildClientParams({

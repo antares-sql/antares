@@ -1,3 +1,4 @@
+import customizations from 'common/customizations';
 import * as antares from 'common/interfaces/antares';
 import * as fs from 'fs';
 import { SslOptions } from 'mysql2';
@@ -90,7 +91,8 @@ export function buildClientParams (
          cert: conn.cert ? readFile(conn.cert) : null,
          ca: conn.ca ? readFile(conn.ca) : null,
          ciphers: conn.ciphers,
-         rejectUnauthorized: !conn.untrustedConnection
+         rejectUnauthorized: !conn.untrustedConnection,
+         ...(conn.skipHostNameCheck && customizations[conn.client].sslHostNameOption ? { verifyIdentity: false } : {})
       };
    }
 
