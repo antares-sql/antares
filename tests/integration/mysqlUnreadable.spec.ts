@@ -1,6 +1,11 @@
 /** MySQL and MariaDB give no code of a routine to who isn't allowed to read it: saving it would put an empty one in its place */
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { getEngine } from '../helpers/loadedEngines';
+import { copy } from './helpers/copy';
 import { getTestEngines } from './helpers/engines';
 import { openPlace, Place } from './helpers/places';
 
@@ -26,9 +31,11 @@ for (const engine of getTestEngines().filter(({ name }) => ['mysql', 'maria'].in
             `CREATE USER ${OWNER} IDENTIFIED BY '${PASSWORD}'`,
             `CREATE USER ${READER} IDENTIFIED BY '${PASSWORD}'`,
             `GRANT ALL ON ${SCHEMA}.* TO ${OWNER}`,
-            `GRANT SELECT, EXECUTE, CREATE ROUTINE, ALTER ROUTINE ON ${SCHEMA}.* TO ${READER}`,
+            `GRANT SELECT, INSERT, EXECUTE, CREATE ROUTINE, ALTER ROUTINE ON ${SCHEMA}.* TO ${READER}`,
             `CREATE DEFINER=${OWNER} PROCEDURE ${SCHEMA}.p (IN a INT, IN b DECIMAL(12,2)) READS SQL DATA COMMENT 'A note' SELECT 7 AS a`,
-            `CREATE DEFINER=${OWNER} FUNCTION ${SCHEMA}.f (a VARCHAR(20)) RETURNS DECIMAL(10,2) DETERMINISTIC NO SQL SQL SECURITY INVOKER RETURN 7`
+            `CREATE DEFINER=${OWNER} FUNCTION ${SCHEMA}.f (a VARCHAR(20)) RETURNS DECIMAL(10,2) DETERMINISTIC NO SQL SQL SECURITY INVOKER RETURN 7`,
+            `CREATE TABLE ${SCHEMA}.t (id INT PRIMARY KEY)`,
+            `CREATE DEFINER=${OWNER} TRIGGER ${SCHEMA}.tr BEFORE INSERT ON ${SCHEMA}.t FOR EACH ROW SET NEW.id = NEW.id + 1`
          ]) await raw(place.client, sql);
          reader = await engine.connect({ overrides: { user: 'it_unread_user', password: PASSWORD } });
       });
@@ -64,6 +71,47 @@ for (const engine of getTestEngines().filter(({ name }) => ['mysql', 'maria'].in
          expect(infos).toMatchObject({ sql: 'SELECT 7 AS a' });
          await save.p({ ...infos, schema: SCHEMA, oldName: 'mine', sql: 'SELECT 8 AS a' });
          expect((await read.p(reader, 'mine')).sql).toBe('SELECT 8 AS a');
+      });
+
+      const ROUTINES = [['f', 'FUNCTION'], ['p', 'PROCEDURE']];
+      /** MySQL and the old MariaDB don't even list a trigger to who has no rights on it: nobody can tell there is one */
+      const readHidden = async () => (await raw(reader, `SHOW TRIGGERS FROM ${SCHEMA}`)).length ? [...ROUTINES, ['tr', 'TRIGGER']] : ROUTINES;
+
+      it.each([false, true])('a dump says what it leaves out (compatibility: %s)', async compatibility => {
+         const outputFile = path.join(os.tmpdir(), `antares-unreadable-${engine.name}-${process.pid}.sql`);
+         const includes = { functions: true, routines: true, triggers: true };
+         const options = { schema: SCHEMA, tables: [] as never[], includes, compatibility, outputFormat: 'sql', outputFile, sqlInsertAfter: 250, sqlInsertDivider: 'bytes' };
+         try {
+            const exporter = getEngine(engine.name).createExporter(reader as never, [], options as never);
+            let error: unknown;
+            exporter.on('error', err => {
+               error = err;
+            });
+            await exporter.run();
+            expect(error).toBeUndefined();
+            const text = fs.readFileSync(outputFile, 'utf8');
+            expect([...text.matchAll(/^# The (\w+) (\w+) is not in this dump: this user can't read its code$/gm)].map(([, type, name]) => [name, type.toUpperCase()]).sort()).toEqual(await readHidden());
+            // Never dropped without being created again
+            expect(text).not.toMatch(/DROP \w+ IF EXISTS `(f|p|tr)`/);
+            expect(text).not.toMatch(/FOR EACH ROW null/);
+            expect(text).toContain('PROCEDURE `mine`');
+         }
+         finally {
+            fs.rmSync(outputFile, { force: true });
+         }
+      });
+
+      it('a copy says what it leaves out', async () => {
+         const target = await openPlace(engine, `${SCHEMA}_copy`);
+         try {
+            await target.reset();
+            const { type, error, warnings } = await copy({ client: reader, schema: SCHEMA }, target, { includes: { functions: true, routines: true, triggers: true, views: false, schedulers: false } });
+            expect({ type, error }).toEqual({ type: 'end', error: undefined });
+            expect(warnings.sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))).toEqual((await readHidden()).map(([name, type]) => ({ code: 'moduleSkipped', name, type })));
+         }
+         finally {
+            await target.close();
+         }
       });
    });
 }

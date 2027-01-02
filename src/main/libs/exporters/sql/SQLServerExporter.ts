@@ -412,10 +412,8 @@ export default class SQLServerExporter extends SqlExporter {
       const isMoved = this.targetSchema !== this.schemaName;
 
       const included = rows.filter(({ parent }) => !this._isExcluded(parent));
-      const skipped = included.filter(({ definition }) => !definition).map(({ name }) => {
-         this._options.copy?.onWarning({ code: 'moduleSkipped', name, type: drop });
-         return `${this.buildComment(`The ${drop.toLowerCase()} ${name} is not in this dump: its code is encrypted, in an assembly, or this user can't read it`)}\n`;
-      });
+      const skipped = included.filter(({ definition }) => !definition).map(({ name }) =>
+         this._skippedModule(drop, name, 'its code is encrypted, in an assembly, or this user can\'t read it'));
 
       const modules = included
          .filter(({ definition }) => definition)

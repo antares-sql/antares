@@ -103,6 +103,12 @@ export abstract class SqlExporter extends BaseExporter {
       return `${this.buildComment(`The ${type.toLowerCase()} ${name} is not in this dump: what uses it needs one in the destination`)}\n`;
    }
 
+   /** The same for a view, a trigger, a procedure or a function whose code the server doesn't give */
+   protected _skippedModule (type: string, name: string, reason: string) {
+      this._options.copy?.onWarning({ code: 'moduleSkipped', name, type });
+      return `${this.buildComment(`The ${type.toLowerCase()} ${name} is not in this dump: ${reason}`)}\n`;
+   }
+
    /** The dump would only drop it, or be without its rows and say nothing */
    protected _missingTable (tableName: string) {
       return new Error(`Table "${tableName}" doesn't exist anymore`);

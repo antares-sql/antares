@@ -8,6 +8,8 @@ import { MySQLField, readDouble } from '../../db/engines/mysql/MySQLValues';
 import { portableCollations, portableConditionalComments, portableSqlMode, stripDefiner } from './mysqlCompat';
 import { DataColumn, SqlExporter, ValueFormatter } from './SqlExporter';
 
+/** The server lists them also to who has no right to read them */
+const UNREADABLE = 'this user can\'t read its code';
 const NUMERIC_TYPES = new Set([...NUMBER, ...FLOAT]);
 /** SQL mode set by the dump header: restored after each object created with its own mode */
 const DUMP_SQL_MODE = 'NO_AUTO_VALUE_ON_ZERO';
@@ -301,6 +303,11 @@ ${footer}
             sql_mode: sqlMode
          } = trigger;
          if (this._isExcluded(table)) continue;
+         // MariaDB: null, with the definer, to who has no TRIGGER privilege
+         if (statement === null) {
+            sqlString += `${this._skippedModule('TRIGGER', name, UNREADABLE)}\n`;
+            continue;
+         }
 
          if (this._compat) {
             sqlString += this._compatObject(
@@ -418,28 +425,28 @@ ${footer}
       const fieldName = `Create ${type === 'PROCEDURE' ? 'Procedure' : 'Function'}`;
       const sqlMode = routine.sql_mode;
       const createProcedure = routine[fieldName];
+      if (!createProcedure) return `${this._skippedModule(type, name, UNREADABLE)}\n`;
+
       let sqlString = '';
 
-      if (createProcedure) { // If procedure body not empty
-         const startOffset = createProcedure.indexOf(type);
-         const procedureBody = createProcedure.substring(startOffset);
+      const startOffset = createProcedure.indexOf(type);
+      const procedureBody = createProcedure.substring(startOffset);
 
-         if (this._compat) {
-            return this._compatObject(
-               sqlMode,
-               `DROP ${type} IF EXISTS ${this.quoteName(name)}`,
-               portableCollations(`CREATE ${procedureBody}`)
-            );
-         }
-
-         sqlString += `/*!50003 DROP ${type} IF EXISTS ${this.quoteName(name)}*/;\n`;
-         sqlString += '/*!50003 SET @OLD_SQL_MODE=@@SQL_MODE*/;\n';
-         sqlString += `/*!50003 SET SQL_MODE=${this.escapeAndQuote(sqlMode)}*/;\n`;
-         sqlString += 'DELIMITER ;;\n';
-         sqlString += `/*!50003 CREATE*/ /*!50020 DEFINER=${definer}*/ /*!50003 ${procedureBody}*/;;\n`;
-         sqlString += 'DELIMITER ;\n';
-         sqlString += '/*!50003 SET SQL_MODE=@OLD_SQL_MODE*/;\n\n';
+      if (this._compat) {
+         return this._compatObject(
+            sqlMode,
+            `DROP ${type} IF EXISTS ${this.quoteName(name)}`,
+            portableCollations(`CREATE ${procedureBody}`)
+         );
       }
+
+      sqlString += `/*!50003 DROP ${type} IF EXISTS ${this.quoteName(name)}*/;\n`;
+      sqlString += '/*!50003 SET @OLD_SQL_MODE=@@SQL_MODE*/;\n';
+      sqlString += `/*!50003 SET SQL_MODE=${this.escapeAndQuote(sqlMode)}*/;\n`;
+      sqlString += 'DELIMITER ;;\n';
+      sqlString += `/*!50003 CREATE*/ /*!50020 DEFINER=${definer}*/ /*!50003 ${procedureBody}*/;;\n`;
+      sqlString += 'DELIMITER ;\n';
+      sqlString += '/*!50003 SET SQL_MODE=@OLD_SQL_MODE*/;\n\n';
 
       return sqlString;
    }
