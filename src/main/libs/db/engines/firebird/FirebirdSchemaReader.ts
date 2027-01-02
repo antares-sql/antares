@@ -42,6 +42,11 @@ export class FirebirdSchemaReader extends SchemaReader<FirebirdSQLClient> {
       return rows.map(({ NAME }) => NAME);
    }
 
+   protected async _isTemporary ({ table }: TableRef) {
+      const rows = await this._rows(`SELECT 1 AS FOUND FROM RDB$RELATIONS WHERE RDB$RELATION_NAME = ${this._str(table)} AND RDB$RELATION_TYPE IN (4, 5)`);
+      return rows.length > 0;
+   }
+
    async getTakenNames (): Promise<TakenName[]> {
       const rows = await this._rows<{ NAME: string; TAB: string | null }>(`
          SELECT TRIM(RDB$RELATION_NAME) AS NAME, CAST(NULL AS VARCHAR(63)) AS TAB FROM RDB$RELATIONS WHERE COALESCE(RDB$SYSTEM_FLAG, 0) = 0

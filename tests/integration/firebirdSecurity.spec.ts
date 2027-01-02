@@ -2,12 +2,8 @@
  * SQL SECURITY of Firebird 4+ says with whose privileges the code and the tables work: a copy or a migration that loses it
  * would run them with the ones of somebody else.
  */
-import * as fs from 'fs';
-import * as os from 'os';
-import * as path from 'path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { getEngine } from '../helpers/loadedEngines';
 import { copy } from './helpers/copy';
 import { getTestEngines } from './helpers/engines';
 import { differences, migrate, scriptFor } from './helpers/migrate';
@@ -66,21 +62,6 @@ for (const engine of getTestEngines().filter(({ name }) => name === 'firebird'))
          if (!isSupported) skip();
          expect(await securities(source)).toEqual(expected(0));
          expect(await copy(source, target)).toEqual({ type: 'end', error: undefined, warnings: [] });
-         expect(await securities(target)).toEqual(Object.fromEntries(Object.entries(expected(0)).filter(([name]) => !name.startsWith('G'))));
-
-         // The app doesn't list the temporary tables: only the statement
-         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'antares-security-'));
-         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-         const exporter: any = await getEngine(engine.name).createExporter(source.client, [], { schema: source.schema, outputFile: path.join(dir, 'unused.sql'), includes: {} } as never);
-         await exporter.prepare();
-         try {
-            for (const i of [0, 1, 2]) await run(target, [await exporter.getCreateTable(`G${i}`)]);
-         }
-         finally {
-            await exporter.cleanup();
-            exporter._outputFileStream?.destroy();
-            await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 10 });
-         }
          expect(await securities(target)).toEqual(expected(0));
       });
 

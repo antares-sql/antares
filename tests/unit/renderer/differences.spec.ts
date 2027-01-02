@@ -38,7 +38,8 @@ const CODES = Object.keys({
    checkSkipped: 1,
    objectSkipped: 1,
    partitionMerged: 1,
-   rowSecurityLost: 1
+   rowSecurityLost: 1,
+   temporaryTable: 1
 } satisfies Record<DifferenceCode, 1>) as DifferenceCode[];
 
 const translator = (locale: 'en-US' | 'it-IT') => {

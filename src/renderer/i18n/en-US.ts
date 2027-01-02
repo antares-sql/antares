@@ -585,7 +585,8 @@ export const enUS = {
          foreignKeyAction: '1 foreign key without {from} | {n} foreign keys without {from}',
          checkSkipped: '1 check | {n} checks',
          partitionMerged: '1 partitioned table becomes an ordinary one, with all its rows | {n} partitioned tables become ordinary ones, with all their rows',
-         rowSecurityLost: '1 table loses its row-level security: whoever can read it will see all its rows | {n} tables lose their row-level security: whoever can read them will see all their rows'
+         rowSecurityLost: '1 table loses its row-level security: whoever can read it will see all its rows | {n} tables lose their row-level security: whoever can read them will see all their rows',
+         temporaryTable: '1 temporary table becomes an ordinary one: its rows stay, and everyone sees them | {n} temporary tables become ordinary ones: their rows stay, and everyone sees them'
       },
       comparison: {
          title: 'Schema comparison',

@@ -449,6 +449,7 @@ class SchemaConversion {
       });
       if (table.partitions?.length) this._add({ code: 'partitionMerged', level: 'adapted', table: table.name, count: table.partitions.length });
       if (table.hasRowSecurity) this._add({ code: 'rowSecurityLost', level: 'lossy', table: table.name });
+      if (table.isTemporary) this._add({ code: 'temporaryTable', level: 'lossy', table: table.name });
       for (const check of table.checks) this._add({ code: 'checkSkipped', level: 'excluded', table: table.name, name: check });
       if (table.comment && !this._conversion.comments) this._add({ code: 'commentLost', level: 'lossy', table: table.name });
 
